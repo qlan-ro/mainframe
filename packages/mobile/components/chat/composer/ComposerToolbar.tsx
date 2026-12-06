@@ -1,3 +1,4 @@
+import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
 import { ArrowUp, Check, Plus, Shield, ClipboardList, Square } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
@@ -14,6 +15,9 @@ interface ComposerToolbarProps {
   onAttach: () => void;
   onOpenSheet: (view: ComposerSheetView) => void;
   onSend: () => void;
+  onSteer?: () => void;
+  sendDisabled?: boolean;
+  contextPercent?: number;
   /** A turn is running: with nothing typed the send slot becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
@@ -29,6 +33,9 @@ export function ComposerToolbar({
   onAttach,
   onOpenSheet,
   onSend,
+  onSteer,
+  sendDisabled,
+  contextPercent,
   isWorking = false,
   isStopping = false,
   onStop,
@@ -84,6 +91,24 @@ export function ComposerToolbar({
         ) : null}
       </ScrollView>
 
+      {contextPercent !== undefined && (
+        <Text
+          accessibilityLabel={`Context used: ${Math.round(contextPercent)} percent`}
+          className="text-xs text-mv-text"
+        >
+          {Math.round(contextPercent)}%
+        </Text>
+      )}
+      {onSteer && isWorking && hasContent && !isEditing && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSteer}
+          disabled={sendDisabled}
+          className="min-h-11 justify-center px-2"
+        >
+          <Text className="text-mv-text">Steer</Text>
+        </Pressable>
+      )}
       {showStop ? (
         <Pressable
           testID={isStopping ? 'composer-stopping' : 'composer-stop'}
@@ -104,8 +129,10 @@ export function ComposerToolbar({
       ) : (
         <Pressable
           testID="composer-send"
+          accessibilityLabel={isWorking && onSteer && !isEditing ? 'Queue message' : 'Send message'}
+          hitSlop={6}
           onPress={onSend}
-          disabled={!hasContent}
+          disabled={!hasContent || sendDisabled}
           className="items-center justify-center"
           style={{
             width: 32,

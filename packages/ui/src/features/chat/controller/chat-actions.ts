@@ -61,7 +61,11 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   return true;
 }
 
-export async function sendChatMessage(host: ChatActionHost, message: AppendMessage): Promise<void> {
+export async function sendChatMessage(
+  host: ChatActionHost,
+  message: AppendMessage,
+  commandOverride?: PromptSendMeta['command'],
+): Promise<void> {
   const unsentId = unsentIdOf(message);
   if (refuseIfDirectoryMissing(host)) {
     failUnsent(unsentId, new Error('The working directory is missing.'));
@@ -83,7 +87,7 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
   // literal "/launch-config" string. Computed before the pending is built
   // so a later retry can re-carry it (T34) — attachmentIds are NOT part of
   // it: a retry is text-only.
-  const command = matchCommandInvocation(text);
+  const command = commandOverride ?? matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
   const running = host.getState().runState.type === 'running';
   if (running && wantsSteer(message) && !command) sendMeta.steer = true;

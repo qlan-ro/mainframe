@@ -3,7 +3,9 @@ import {
   embedCommand,
   embedRequestId,
   type EmbedEvent,
+  type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -20,7 +22,10 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Controller = Pick<AcpChatController, 'getState' | 'subscribeState' | 'cancel' | 'sendMessage'>;
+type Controller = Pick<
+  AcpChatController,
+  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued'
+>;
 
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
@@ -41,7 +46,11 @@ function observe(controller: Controller): () => void {
       chatId: state.chatId,
       load: state.loadState.type,
       runState: state.runState.type,
+      contextPercent: state.contextUsage?.percentage,
       queuedCount: Object.keys(state.interactions.queued).length,
+      queueRows: Object.values(state.interactions.queued)
+        .filter((row) => !row.steered)
+        .map(({ messageId, content }) => ({ messageId, content })),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -55,24 +64,41 @@ function observe(controller: Controller): () => void {
   return unsubscribe;
 }
 
-async function act(controller: Controller, command: { type: 'stop' } | { type: 'send'; text: string }) {
+async function act(controller: Controller, command: EmbedComposerCommand) {
   const state = controller.getState();
+  if (command.chatId && state.chatId !== command.chatId) return false;
   if (command.type === 'stop') {
     if (state.runState.type !== 'running') return false;
     await controller.cancel();
-  } else {
-    if (!canSend(state)) return false;
-    await controller.sendMessage({
+    return true;
+  }
+  if (!canSend(state)) return false;
+  if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
+  if (command.type === 'edit-queued') {
+    await controller.editQueued(command.messageId, command.text);
+    return true;
+  }
+  if (!command.text.trim() && !command.images?.length) return false;
+  await controller.sendMessage(
+    {
       role: 'user',
       content: [{ type: 'text', text: command.text }],
-      attachments: [],
+      attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
+        id: String(index),
+        type: 'image',
+        name,
+        contentType: mediaType,
+        status: { type: 'complete' },
+        content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
+      })),
       createdAt: new Date(),
       metadata: { custom: {} },
       parentId: null,
       sourceId: null,
-      runConfig: undefined,
-    });
-  }
+      runConfig: command.steer ? withSteer(undefined) : undefined,
+    },
+    command.command,
+  );
   return true;
 }
 
@@ -108,7 +134,7 @@ export function installBridge({
         } else if (command.type === 'open-chat' && controller) {
           attach(openChat(command.chatId));
           ok = true;
-        } else if (controller && (command.type === 'send' || command.type === 'stop')) {
+        } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
           ok = await act(controller, command);
         }
       }

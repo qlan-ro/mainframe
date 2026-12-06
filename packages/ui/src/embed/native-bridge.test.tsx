@@ -9,13 +9,13 @@ afterEach(() => {
   delete window.mainframeTranscriptReceive;
 });
 
-function fixture(chatId: string) {
+function fixture(chatId: string, ready = false) {
   const state = {
     chatId,
-    loadState: { type: 'loading' },
+    loadState: { type: ready ? 'ready' : 'loading' },
     runState: { type: 'running' },
     interactions: { queued: {}, permissions: { fixture: {} } },
-    chatConfig: { status: 'archived' },
+    chatConfig: { status: ready ? 'active' : 'archived' },
   };
   const unsubscribe = vi.fn();
   const subscribeState = vi.fn<(publish: () => void) => () => void>(() => unsubscribe);
@@ -26,6 +26,8 @@ function fixture(chatId: string) {
     subscribeState,
     cancel,
     sendMessage,
+    editQueued: vi.fn(),
+    cancelQueued: vi.fn().mockResolvedValue(true),
   };
   return { controller, subscribeState, unsubscribe, cancel, sendMessage };
 }
@@ -66,4 +68,37 @@ it('validates prewarm commands, reports gated runs and switches subscriptions', 
   await command({ type: 'open-chat', chatId: 'second' }, true);
   expect(first.unsubscribe).toHaveBeenCalledOnce();
   expect(publish).toHaveBeenCalledWith(expect.objectContaining({ type: 'chat-state', chatId: 'second' }));
+});
+
+it('sends image-only steers and guards queued edits against the wrong chat', async () => {
+  const { controller, sendMessage } = fixture('first', true);
+  installBridge({ init: () => controller, openChat: () => controller });
+  const receive = window.mainframeTranscriptReceive!;
+  await receive({ version: 1, requestId: 'init', type: 'init', config });
+  await receive({
+    version: 1,
+    requestId: 'send',
+    type: 'send',
+    chatId: 'first',
+    text: '',
+    steer: true,
+    images: [{ name: 'fixture.png', mediaType: 'image/png', base64: 'AAAA' }],
+  });
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attachments: [
+        expect.objectContaining({
+          name: 'fixture.png',
+          content: [{ type: 'image', image: 'data:image/png;base64,AAAA' }],
+        }),
+      ],
+      runConfig: { custom: { mainframeSteer: true } },
+    }),
+    undefined,
+  );
+  const edit = { version: 1, requestId: 'edit', type: 'edit-queued', messageId: 'queued', text: 'Updated' };
+  await receive({ ...edit, chatId: 'second' });
+  expect(controller.editQueued).not.toHaveBeenCalled();
+  await receive({ ...edit, chatId: 'first' });
+  expect(controller.editQueued).toHaveBeenCalledWith('queued', 'Updated');
 });

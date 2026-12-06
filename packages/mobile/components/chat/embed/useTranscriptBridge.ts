@@ -1,10 +1,11 @@
+import { setComposerQuote } from '../../../store/composer-quote';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import type { WebView } from 'react-native-webview';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
 import { decodeEmbedEvent, embedExternalLink } from '../../../lib/transcript-bridge';
 
-type ChatCommand = { type: 'send'; text: string } | { type: 'stop' };
+import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
 type CommandOutcome = 'accepted' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
 
@@ -15,7 +16,16 @@ function commandDiagnostic(command: Command, outcome: CommandOutcome, started: n
   return outcome === 'accepted';
 }
 
-const emptyState = { chatId: '', load: 'idle', canSend: false, running: false, queuedCount: 0 };
+const emptyState = {
+  chatId: '',
+  load: 'idle',
+  canSend: false,
+  running: false,
+  queuedCount: 0,
+  stopping: false,
+  contextPercent: undefined as number | undefined,
+  queueRows: [] as { messageId: string; content: string }[],
+};
 
 export function useTranscriptBridge(
   document: string,
@@ -55,7 +65,8 @@ export function useTranscriptBridge(
     state: ready ? state : emptyState,
     failed,
     receive,
-    chatRequest: (id: string, command: ChatCommand) => request(command, () => ready && id === opened.current),
+    chatRequest: (id: string, command: ChatCommand) =>
+      request({ ...command, chatId: id }, () => ready && id === opened.current),
   };
 
   function receive(data: string) {
@@ -77,7 +88,13 @@ export function useTranscriptBridge(
         canSend: event.canSend,
         running: event.runState === 'running',
         queuedCount: event.queuedCount,
+        contextPercent: event.contextPercent,
+        stopping: event.runState === 'cancelling',
+        queueRows: event.queueRows ?? [],
       });
+    }
+    if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
+      setComposerQuote(event.text);
     }
     if (event.type === 'open-link' && endpoint.current) {
       const url = embedExternalLink(event.url, document, endpoint.current);

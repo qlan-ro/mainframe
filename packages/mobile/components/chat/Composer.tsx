@@ -1,12 +1,11 @@
+import { useComposerImages } from './composer/useComposerImages';
 import { transcriptBenchEnabled, transcriptProbe } from '../../gallery/transcript-bench/probe';
 import { ApiRequestError } from '../../lib/api';
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
-import type { PasteEventPayload } from 'expo-paste-input';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
-import * as ImagePicker from 'expo-image-picker';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 import { AttachmentSheet } from './AttachmentSheet';
 import { ImageLightbox } from './ImageLightbox';
@@ -18,7 +17,6 @@ import { QuotePill } from './composer/QuotePill';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
 import { useComposerConfig } from './composer/useComposerConfig';
-import { imagesFromPaste } from './composer/pasted-images';
 import { PasteInputWrapper } from './composer/PasteInputWrapper';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
@@ -38,7 +36,12 @@ interface ComposerProps {
     text: string,
     images: SelectedImage[],
     metadata?: { command?: { name: string; source: string; args?: string } },
+    steer?: boolean,
   ) => void | Promise<void>;
+  shared?: boolean;
+  contextPercent?: number;
+  queuedCount?: number;
+  sendDisabled?: boolean;
   chatId: string;
   projectId?: string;
   projectPath?: string;
@@ -56,10 +59,12 @@ interface ComposerProps {
   onStop?: () => void;
 }
 
-const MAX_IMAGES = 5;
-
 export const Composer = memo(function Composer({
   onSend,
+  shared,
+  contextPercent,
+  queuedCount,
+  sendDisabled,
   chatId,
   projectId,
   projectPath,
@@ -79,8 +84,9 @@ export const Composer = memo(function Composer({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
 
+  const [focused, setFocused] = useState(false);
   const [text, setText] = useState('');
-  const [images, setImages] = useState<SelectedImage[]>([]);
+  const { images, setImages, handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
@@ -100,10 +106,13 @@ export const Composer = memo(function Composer({
     };
   }, []);
 
-  const config = useComposerConfig(chatId);
+  const config = useComposerConfig(
+    chatId,
+    shared ? { queuedCount: queuedCount ?? 0, running: Boolean(isWorking) } : undefined,
+  );
 
   useEffect(() => {
-    if (prefillText) {
+    if (prefillText != null) {
       setText(prefillText);
       onPrefillConsumed?.();
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -116,7 +125,7 @@ export const Composer = memo(function Composer({
     setImages((current) => [...current, ...copiedDraft.images]);
     onCopiedDraftConsumed?.();
     inputRef.current?.focus();
-  }, [copiedDraft, onCopiedDraftConsumed]);
+  }, [copiedDraft, onCopiedDraftConsumed, setImages]);
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
@@ -126,74 +135,25 @@ export const Composer = memo(function Composer({
 
   const hasContent = text.trim().length > 0 || images.length > 0 || quote !== null;
 
-  const handlePaste = useCallback(async (payload: PasteEventPayload) => {
-    const pasted = await imagesFromPaste(payload);
-    if (pasted.length > 0) setImages((prev) => [...prev, ...pasted.slice(0, Math.max(0, MAX_IMAGES - prev.length))]);
-  }, []);
-
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
   const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker]);
-
-  const pickFromLibrary = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      base64: true,
-      quality: 0.8,
-      selectionLimit: MAX_IMAGES,
-    });
-    if (result.canceled) return;
-    const picked: SelectedImage[] = result.assets
-      .filter((a) => a.base64)
-      .map((a) => ({
-        uri: a.uri,
-        base64: a.base64!,
-        mediaType: a.mimeType ?? 'image/jpeg',
-        name: a.fileName ?? `image-${Date.now()}.jpg`,
-      }));
-    setImages((prev) => [...prev, ...picked.slice(0, Math.max(0, MAX_IMAGES - prev.length))]);
-  }, []);
-
-  const openCamera = useCallback(async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) return;
-    const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 });
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    if (!asset?.base64) return;
-    setImages((prev) =>
-      prev.length >= MAX_IMAGES
-        ? prev
-        : [
-            ...prev,
-            {
-              uri: asset.uri,
-              base64: asset.base64!,
-              mediaType: asset.mimeType ?? 'image/jpeg',
-              name: asset.fileName ?? `photo-${Date.now()}.jpg`,
-            },
-          ],
-    );
-  }, []);
-
-  const removeImage = useCallback((idx: number) => {
-    setImages((prev) => prev.filter((_, i) => i !== idx));
-  }, []);
 
   const pickFiles = useCallback(() => {
     // No document-picker dependency wired up yet — placeholder to match the attach sheet's 3-tile layout.
     console.warn('[Composer] file attachment is not implemented yet');
   }, []);
 
-  const handleSend = async () => {
-    if (!hasContent || sendingRef.current) return;
+  const handleSend = async (steer?: boolean) => {
+    if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
     const trimmed = text.trim();
     const metadata = parseCommandMetadata(trimmed, picker.resolveCommand);
 
     try {
-      await onSend(picker.expandSessionReferences(formatQuotedMessage(quote, trimmed)), images, metadata);
+      const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
+      if (steer) await onSend(content, images, metadata, true);
+      else await onSend(content, images, metadata);
       setText((current) => (current === text ? '' : current));
       if (!isEditing) setImages((current) => current.filter((image) => !images.includes(image)));
       if (useComposerQuoteStore.getState().quote === quote) clearQuote();
@@ -228,14 +188,18 @@ export const Composer = memo(function Composer({
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
         <View
-          style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: keyboardUp ? 10 : Math.max(insets.bottom, 10) }}
+          style={{
+            paddingHorizontal: shared ? 8 : 12,
+            paddingTop: 6,
+            paddingBottom: keyboardUp ? 10 : Math.max(insets.bottom, 10),
+          }}
         >
           <View
             style={{
-              borderRadius: 18,
+              borderRadius: shared ? 16 : 18,
               backgroundColor: t.content,
-              borderWidth: 0.5,
-              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : t.borderH,
+              borderWidth: shared && focused ? 2 : 0.5,
+              borderColor: shared && focused ? t.accent : isEditing ? hexAlpha(t.amber, 0.67) : t.borderH,
               shadowColor: shadow.shadowColor,
               shadowOffset: { width: 0, height: 8 },
               shadowOpacity: shadow.shadowOpacity * 0.5,
@@ -263,10 +227,10 @@ export const Composer = memo(function Composer({
                   ref={inputRef}
                   testID="composer-input"
                   style={{
-                    fontSize: 16,
+                    fontSize: shared ? 17 : 16,
                     lineHeight: 22,
                     minHeight: 22,
-                    maxHeight: 110,
+                    maxHeight: shared ? 132 : 110,
                     paddingTop: 3,
                     paddingBottom: 5,
                     color: t.text,
@@ -276,6 +240,8 @@ export const Composer = memo(function Composer({
                   placeholderTextColor={t.text4}
                   value={text}
                   onChangeText={setText}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
                   editable
                   multiline
                 />
@@ -293,7 +259,10 @@ export const Composer = memo(function Composer({
                 setSheetVisible(true);
               }}
               onOpenSheet={openConfigSheet}
-              onSend={handleSend}
+              onSend={() => void handleSend()}
+              onSteer={shared ? () => void handleSend(true) : undefined}
+              sendDisabled={sendDisabled}
+              contextPercent={contextPercent}
               isWorking={isWorking}
               isStopping={isStopping}
               onStop={onStop}

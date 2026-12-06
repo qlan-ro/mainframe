@@ -1,4 +1,4 @@
-import { EMBED_VERSION, httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { EMBED_VERSION, embedQueueRows, httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 export const transcriptEmbedEnabled = process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1';
 
@@ -21,7 +21,17 @@ type BridgeEvent =
   | { type: 'ready' | 'error' }
   | { type: 'result'; requestId: string; ok: boolean }
   | { type: 'open-link'; url: string }
-  | { type: 'chat-state'; chatId: string; canSend: boolean; load: string; runState: string; queuedCount: number };
+  | { type: 'quote'; chatId: string; text: string }
+  | {
+      type: 'chat-state';
+      chatId: string;
+      canSend: boolean;
+      load: string;
+      runState: string;
+      queuedCount: number;
+      contextPercent?: number;
+      queueRows?: { messageId: string; content: string }[];
+    };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
   try {
@@ -31,6 +41,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'ready':
       case 'error':
         return event;
+      case 'quote':
+        return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
         return typeof event.url === 'string' ? event : undefined;
       case 'result':
@@ -41,7 +53,9 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
           ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
           Number.isSafeInteger(event.queuedCount) &&
-          event.queuedCount >= 0
+          event.queuedCount >= 0 &&
+          (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
+          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success)
           ? event
           : undefined;
     }

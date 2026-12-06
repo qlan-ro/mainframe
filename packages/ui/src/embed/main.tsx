@@ -1,3 +1,4 @@
+import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
@@ -26,7 +27,11 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
     <DaemonPortProvider port={port}>
       <AssistantRuntimeProvider runtime={runtime}>
         <TooltipProvider>
-          <ChatThread nativeComposer />
+          <TranscriptQuoteContext.Provider
+            value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
+          >
+            <ChatThread nativeComposer />
+          </TranscriptQuoteContext.Provider>
         </TooltipProvider>
       </AssistantRuntimeProvider>
     </DaemonPortProvider>
