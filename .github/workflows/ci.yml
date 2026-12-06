@@ -118,6 +118,18 @@ jobs:
       - name: Check for changeset
         run: pnpm changeset status --since=origin/main
 
+  required-checks:
+    name: Required checks
+    if: ${{ always() }}
+    needs: [typecheck, test, changeset-check]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check dependency results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS"
+
   # The mock e2e suite gates ONLY the changesets version PR: that PR is the
   # last stop before a release, and a red suite after merging it means a
   # merged version bump and a failed release. It does not run on every update
