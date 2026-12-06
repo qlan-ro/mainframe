@@ -161,7 +161,8 @@ function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 
         touch={touch}
         testID="composer-chip-permission"
         icon={Shield}
-        label={config.effectivePermissionLabel}
+        hideLabel={touch && config.planSupported}
+        label={config.effectivePermissionLabel ?? (touch ? config.perm?.label : undefined)}
         permissionMismatch={Boolean(config.requestedPermissionLabel)}
         suffix={config.requestedPermissionLabel ? `· Requested: ${config.requestedPermissionLabel}` : null}
         onPress={() => onOpenSheet('perm')}
