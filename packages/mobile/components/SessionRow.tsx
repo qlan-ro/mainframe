@@ -57,7 +57,6 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
       ? 'Working'
       : (session.statusLabel ?? meta?.label ?? session.adapter);
   const statusText = `${baseLabel}${session.model ? ` · ${session.model}` : ''}`;
-  const spinning = session.working || session.attention;
   const depth = session.depth ?? 0;
   const chipSize = depth > 0 ? 32 : 40;
 
@@ -99,7 +98,9 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
               {session.title}
             </Text>
             <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
-              {spinning ? <Spin size={11} color={session.attention ? t.amber : t.accent} /> : null}
+              {session.attention ? (
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
+              ) : session.working ? <Spin size={11} color={t.live} /> : null}
               <Text
                 numberOfLines={1}
                 style={{

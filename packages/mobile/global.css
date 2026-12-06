@@ -1,40 +1,10 @@
+@import './desktop-palette.generated.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --mv-accent: 10 132 255;
-  --mv-window-bg: 233 231 226;
-  --mv-glass: 240 237 231;
-  --mv-glass-a: 0.84;
-  --mv-content: 255 255 255;
-  --mv-content-2: 248 246 242;
-  --mv-raised: 243 239 231;
-  --mv-pop-bg: 255 255 255;
-  --mv-border: 0 0 0;
-  --mv-border-a: 0.08;
-  --mv-border-h: 0 0 0;
-  --mv-border-h-a: 0.14;
-  --mv-hairline: 0 0 0;
-  --mv-hairline-a: 0.06;
-  --mv-text: 28 28 30;
-  --mv-text-2: 94 93 90;
-  --mv-text-3: 146 145 141;
-  --mv-text-4: 188 186 181;
-  --mv-chip-bg: 0 0 0;
-  --mv-chip-bg-a: 0.05;
-  --mv-sel-bg: 10 132 255;
-  --mv-sel-bg-a: 0.1;
-  --mv-term-bg: 29 29 32;
-  --mv-term-fg: 231 230 227;
-  --mv-term-cmt: 122 122 130;
-  --mv-term-green: 48 209 88;
-  --mv-term-cyan: 90 200 250;
-  --mv-term-amber: 255 159 10;
-  --mv-red: 220 53 69;
-  --mv-amber: 217 119 6;
-  --mv-green: 40 167 69;
-  --mv-code-bg: 251 250 247;
   --mv-ink: 27 30 38;
   --mv-edge: 40 70 150;
   --mv-edge-a: 0.13;
@@ -43,38 +13,6 @@
 }
 
 .dark:root {
-  --mv-accent: 10 132 255;
-  --mv-window-bg: 27 28 37;
-  --mv-glass: 34 36 47;
-  --mv-glass-a: 0.85;
-  --mv-content: 38 40 53;
-  --mv-content-2: 33 35 48;
-  --mv-raised: 49 52 71;
-  --mv-pop-bg: 44 46 61;
-  --mv-border: 255 255 255;
-  --mv-border-a: 0.1;
-  --mv-border-h: 255 255 255;
-  --mv-border-h-a: 0.18;
-  --mv-hairline: 255 255 255;
-  --mv-hairline-a: 0.06;
-  --mv-text: 242 242 248;
-  --mv-text-2: 169 173 195;
-  --mv-text-3: 125 128 153;
-  --mv-text-4: 85 88 112;
-  --mv-chip-bg: 255 255 255;
-  --mv-chip-bg-a: 0.07;
-  --mv-sel-bg: 10 132 255;
-  --mv-sel-bg-a: 0.3;
-  --mv-term-bg: 21 22 30;
-  --mv-term-fg: 240 241 247;
-  --mv-term-cmt: 110 114 148;
-  --mv-term-green: 90 247 142;
-  --mv-term-cyan: 132 232 245;
-  --mv-term-amber: 255 184 108;
-  --mv-red: 255 98 114;
-  --mv-amber: 245 169 96;
-  --mv-green: 80 217 124;
-  --mv-code-bg: 33 34 44;
   --mv-ink: 235 238 251;
   --mv-edge: 160 180 250;
   --mv-edge-a: 0.22;

@@ -202,3 +202,12 @@ python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcr
 Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. The regular app uses the native transcript by default. Opt in under **Settings → Shared transcript**.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
+
+
+## Theme palette
+
+The mobile shell draws its light and dark palette from the desktop CSS in
+`packages/ui/src/styles`. Metro regenerates the React Native and NativeWind
+palettes when it starts. After editing a mapped desktop token, run
+`pnpm --filter @qlan-ro/mainframe-mobile generate:theme` and commit both generated
+files. The mobile token test checks that they match the desktop source.

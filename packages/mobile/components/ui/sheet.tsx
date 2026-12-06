@@ -35,14 +35,14 @@ interface SheetProps {
 
 function SheetHandle() {
   return (
-    <View className="h-[22px] shrink-0 items-center justify-center rounded-t-r13 bg-mv-content-2 dark:bg-mv-pop-bg">
+    <View className="h-[22px] shrink-0 items-center justify-center rounded-t-r13 bg-mv-window-bg">
       <View className="h-[5px] w-9 rounded-full bg-mv-text-4" />
     </View>
   );
 }
 
 function SheetBackground({ style }: BottomSheetBackgroundProps) {
-  return <View style={style} className="rounded-t-r13 bg-mv-content-2 dark:bg-mv-pop-bg" />;
+  return <View style={style} className="rounded-t-r13 bg-mv-window-bg" />;
 }
 
 const renderBackdrop = (props: BottomSheetBackdropProps) => (
@@ -104,7 +104,7 @@ function SheetBody({ testID, header, scroll, contentKey, fixedHeight, bottomPadd
         stickyHeaderIndices={header ? [0] : undefined}
         contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
-        {header ? <View className="bg-mv-content-2 dark:bg-mv-pop-bg">{header}</View> : null}
+        {header ? <View className="bg-mv-window-bg">{header}</View> : null}
         {children}
       </BottomSheetScrollView>
     );
@@ -181,15 +181,16 @@ export function SheetTitle({ title, action, onClose, testID = 'sheet-title' }: S
 
   return (
     <View className="flex-row items-center justify-between px-5 pb-2.5 pt-0.5">
-      <Text className="text-mv-20 font-bold text-mv-text" style={{ letterSpacing: -0.3 }}>
+      <Text className="min-w-0 shrink text-mv-20 font-semibold text-mv-text" style={{ letterSpacing: -0.3 }}>
         {title}
       </Text>
       {action ?? (
         <Pressable
           testID={`${testID}-close`}
           onPress={onClose}
-          hitSlop={8}
-          className="h-7 w-7 items-center justify-center rounded-full bg-mv-chip-bg"
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          className="h-11 w-11 items-center justify-center"
         >
           <X size={15} color={t.text3} />
         </Pressable>

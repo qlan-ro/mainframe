@@ -15,6 +15,8 @@ const cases = {
   'packages/core-rs/crates/mainframe-server/src/lib.rs': ['daemon', 'changelog'],
   'packages/core-rs/crates/mainframe-server/Cargo.toml': ['daemon', 'changelog'],
   'packages/ui/src/App.tsx': ['static', 'ui', 'e2e'],
+  'packages/ui/src/styles/globals.css': ['static', 'ui', 'mobile', 'e2e'],
+  'packages/ui/src/styles/domain-tokens.css': ['static', 'ui', 'mobile', 'e2e'],
   'packages/mobile/App.tsx': ['static', 'mobile'],
   'packages/client-core/src/index.ts': ['static', 'ui', 'mobile'],
   'packages/core-rs/crates/mainframe-display/src/question_reply_vectors.json': ['ui', 'daemon', 'changelog'],

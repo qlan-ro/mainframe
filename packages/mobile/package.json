@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "main": "index.ts",
   "scripts": {
+    "generate:theme": "node scripts/generate-theme.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "./scripts/run-ios.sh sim",
