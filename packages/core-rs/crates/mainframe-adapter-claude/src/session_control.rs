@@ -13,8 +13,6 @@ use nanoid::nanoid;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
-/// `Raw = Record<string, unknown> | undefined` — a control_response object, or
-/// absent (timeout / drained).
 pub type Raw = Option<Value>;
 
 /// The stdin write handle the session hands to `send`/`send_awaiting` (`None`
@@ -144,8 +142,6 @@ impl ControlRequestChannel {
         let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(5_000));
         match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(raw)) => raw,
-            // Sender dropped without sending (drainAllAsFailed already ran, or the
-            // entry was removed) — the caller treats this as failure, like undefined.
             Ok(Err(_)) => None,
             Err(_) => {
                 tracing::warn!(
