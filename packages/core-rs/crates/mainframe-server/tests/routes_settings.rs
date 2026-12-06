@@ -7,7 +7,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use mainframe_types::settings::{GeneralConfig, NotificationConfig};
 use reqwest::StatusCode;

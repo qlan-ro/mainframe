@@ -5,7 +5,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use reqwest::StatusCode;
 use support::spawn_test_server;

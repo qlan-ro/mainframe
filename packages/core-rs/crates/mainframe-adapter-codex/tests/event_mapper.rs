@@ -6,7 +6,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Recorder, temp_registry};
 use mainframe_adapter_codex::event_mapper::{

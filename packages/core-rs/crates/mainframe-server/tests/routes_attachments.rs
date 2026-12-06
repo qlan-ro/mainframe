@@ -9,7 +9,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use reqwest::StatusCode;
 use serde_json::{Value, json};

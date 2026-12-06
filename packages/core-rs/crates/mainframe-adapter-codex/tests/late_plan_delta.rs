@@ -1,9 +1,4 @@
-#[expect(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    reason = "Shared test fixtures"
-)]
-mod common;
+use crate::common;
 
 use common::Recorder;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};

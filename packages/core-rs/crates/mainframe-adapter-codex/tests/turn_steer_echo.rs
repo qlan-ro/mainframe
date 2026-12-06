@@ -13,7 +13,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

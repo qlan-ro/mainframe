@@ -8,7 +8,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use std::os::unix::fs::DirBuilderExt;
 use std::process::Command;

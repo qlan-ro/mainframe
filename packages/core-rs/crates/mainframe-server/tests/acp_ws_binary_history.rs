@@ -8,7 +8,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use std::io::Read;
 use std::sync::Arc;

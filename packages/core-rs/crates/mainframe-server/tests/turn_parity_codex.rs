@@ -20,12 +20,12 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "turn_parity/codex_history.rs"]
-mod codex_history;
-#[path = "turn_parity/support.rs"]
-mod support;
+use crate::codex_history;
+use crate::parity_support as support;
 
-use codex_history::{Recording, registry, registry_with_rollouts, run_history, run_history_with};
+use codex_history::{
+    Recording, daemon_id, registry, registry_with_rollouts, run_history, run_history_with,
+};
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_adapter_codex::thread_registry::ThreadRegistryDeps;
 use mainframe_types::display::DisplayMessage;
@@ -38,12 +38,6 @@ use support::{
 const CHAT_ID: &str = "chat-turn-parity";
 const PLAIN: &str = "agent-message-delta-0.155.1.jsonl";
 const COLLAB: &str = "collab-delegation-0.144.3.jsonl";
-
-/// The id the daemon mints for a prompt it sends (and hands Codex as
-/// `clientUserMessageId`).
-pub(crate) fn daemon_id(item: &Value) -> String {
-    format!("daemon-sent-{}", item["id"].as_str().unwrap())
-}
 
 fn user_text(item: &Value) -> String {
     item["content"]
@@ -87,7 +81,7 @@ async fn both(name: &str, agents: &[(&str, &str)]) -> (Vec<DisplayMessage>, Vec<
     let deps = registry(dir.path(), agents);
     (
         run_live(&recording, deps.clone()),
-        run_history(&recording, deps).await,
+        run_history(&recording, deps, CHAT_ID).await,
     )
 }
 
@@ -107,7 +101,7 @@ async fn both_from_rollout() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
     );
     (
         run_live(&recording, deps.clone()),
-        run_history_with(&recording, deps, Some(&sessions)).await,
+        run_history_with(&recording, deps, CHAT_ID, Some(&sessions)).await,
     )
 }
 

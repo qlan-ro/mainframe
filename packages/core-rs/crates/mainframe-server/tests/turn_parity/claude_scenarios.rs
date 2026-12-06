@@ -1,5 +1,4 @@
 //! The Claude parity scenarios: each recording run live and from history.
-#![allow(dead_code, reason = "Each parity test binary uses a subset")]
 
 use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};

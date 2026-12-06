@@ -8,11 +8,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "turn_parity/claude_runs.rs"]
-#[expect(dead_code, reason = "Shared with the other parity tests")]
-mod claude_runs;
-#[path = "turn_parity/support.rs"]
-mod support;
+use crate::claude_runs;
+use crate::parity_support as support;
 
 use mainframe_acp::EncodedItem;
 use serde_json::{Value, json};

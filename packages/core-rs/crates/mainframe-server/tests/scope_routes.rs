@@ -4,7 +4,7 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-mod support;
+use crate::support;
 
 use mainframe_types::{chat::NewChat, chat_patch::ChatPatch};
 use support::spawn_test_server;

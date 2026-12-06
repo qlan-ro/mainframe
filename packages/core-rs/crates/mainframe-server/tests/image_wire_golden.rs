@@ -32,8 +32,7 @@
 mod live;
 #[path = "image_wire/recorder.rs"]
 mod recorder;
-#[path = "image_wire/transcript.rs"]
-mod transcript;
+use crate::transcript;
 
 use std::collections::BTreeMap;
 

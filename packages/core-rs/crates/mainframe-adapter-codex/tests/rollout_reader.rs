@@ -8,7 +8,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use common::capture_path;
 use mainframe_adapter_codex::item_types::{PatchChangeKind, ThreadItem};

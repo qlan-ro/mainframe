@@ -15,7 +15,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use std::collections::HashMap;
 use std::fs;

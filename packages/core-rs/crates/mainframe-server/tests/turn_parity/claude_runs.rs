@@ -12,7 +12,7 @@ use mainframe_types::adapter::SessionOptions;
 use mainframe_types::display::DisplayMessage;
 use serde_json::Value;
 
-use super::support::{LiveChat, claude_categories, remap};
+use crate::parity_support::{LiveChat, claude_categories, remap};
 
 const CHAT_ID: &str = "chat-turn-parity";
 const PROJECT_PATH: &str = "/tmp/turn-parity";

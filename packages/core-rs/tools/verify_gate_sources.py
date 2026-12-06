@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from collections import defaultdict
 from pathlib import Path
 
@@ -83,11 +84,11 @@ def module_directory(path: Path) -> Path:
     return path.parent if path.stem in ('lib', 'main', 'mod') else path.with_suffix('')
 
 
-def module_targets(path: Path, text: str, masked: str):
+def module_targets(path: Path, text: str, masked: str, crate_root: bool = False):
     pairs = braces(masked)
     modules = list(MODULE.finditer(masked))
     for match in modules:
-        base = module_directory(path)
+        base = path.parent if crate_root else module_directory(path)
         parents = [
             m for m in modules
             if m[2] == "{" and m.start() < match.start()
@@ -105,10 +106,10 @@ def module_targets(path: Path, text: str, masked: str):
             yield match.end() - 1, base / match[1] / 'mod.rs'
 
 
-def references(path: Path, text: str):
+def references(path: Path, text: str, crate_root: bool = False):
     masked = mask_code(text)
     spans = test_spans(masked, text)
-    for pos, target in module_targets(path, text, masked):
+    for pos, target in module_targets(path, text, masked, crate_root):
         if target.is_file():
             yield target.resolve(), in_test_span(spans, pos)
     for match in INCLUDE.finditer(masked):
@@ -138,3 +139,42 @@ def test_only_files(root: Path) -> set[Path]:
         return all(gated or test_only(owner, visiting | {path}) for owner, gated in owners)
 
     return {path for path in files if test_only(path, frozenset())}
+
+
+def integration_test_roots(crate: Path, targets: list[dict]) -> set[Path]:
+    roots = set()
+    for target in targets:
+        if "path" in target:
+            roots.add((crate / target["path"]).resolve())
+            continue
+        tests = crate / "tests"
+        name = target["name"]
+        candidates = [tests / f"{name}.rs", tests / name / "main.rs"]
+        existing = [path for path in candidates if path.is_file()]
+        if len(existing) == 1:
+            roots.add(existing[0].resolve())
+    return roots
+
+
+def check_integration_sources(crates_dir: Path) -> list[str]:
+    violations = []
+    for manifest in sorted(crates_dir.glob("*/Cargo.toml")):
+        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        if data.get("package", {}).get("autotests") is not False:
+            continue
+        crate = manifest.parent.resolve()
+        roots = integration_test_roots(crate, data.get("test", []))
+        pending = list(roots)
+        registered = set()
+        while pending:
+            path = pending.pop()
+            if path in registered or not path.is_file():
+                continue
+            registered.add(path)
+            text = path.read_text(encoding="utf-8")
+            pending.extend(target for target, _ in references(path, text, path in roots))
+        sources = set((crate / "tests").glob("*.rs"))
+        sources.update((crate / "tests").glob("*/main.rs"))
+        for path in sorted(sources - registered):
+            violations.append(f"{path}: register this integration source in a test target")
+    return violations

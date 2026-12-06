@@ -9,9 +9,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "../src/test_support/git_fixture.rs"]
-mod git_fixture;
-mod support;
+use crate::git_fixture;
+use crate::support;
 
 use mainframe_types::chat_patch::ChatPatch;
 use reqwest::StatusCode;

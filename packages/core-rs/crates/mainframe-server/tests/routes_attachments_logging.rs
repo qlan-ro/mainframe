@@ -3,8 +3,8 @@
 //! payload (file names, base64 bytes) or the bearer token.
 //!
 //! This binary installs a single capturing `tracing` subscriber via a
-//! `OnceLock`, so it affects only this file (`tests/*.rs` are separate
-//! binaries). Tests run on parallel threads within the binary, so every test
+//! `OnceLock`. Cargo declares this file as its own test target to isolate the
+//! subscriber. Tests run on parallel threads within the binary, so every test
 //! drives a unique chat id and filters the shared capture buffer by it.
 #![allow(
     clippy::unwrap_used,
@@ -12,6 +12,10 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[expect(
+    dead_code,
+    reason = "This standalone target uses a subset of the shared helpers"
+)]
 mod support;
 
 use std::io;

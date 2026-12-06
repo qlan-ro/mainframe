@@ -10,8 +10,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
-mod fork_support;
+use crate::common;
+use crate::fork_support;
 
 use std::sync::Arc;
 
