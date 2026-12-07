@@ -507,8 +507,7 @@ describe('EditorTab — live disk-change reload (D4)', () => {
     render(<EditorTab tabId="tab-d4-1" path={TEST_PATH} />);
     await screen.findByTestId('cm-editor-mock');
 
-    // subscribeFile and onFileChange must have been called with the path.
-    expect(mockSubscribeFile).toHaveBeenCalledWith(TEST_PATH);
+    await waitFor(() => expect(mockSubscribeFile).toHaveBeenCalledWith(TEST_PATH));
     expect(mockOnFileChange).toHaveBeenCalledWith(TEST_PATH, expect.any(Function));
   });
 
