@@ -78,12 +78,16 @@ impl RunActionVerb {
             },
         };
 
+        let project_root = match self.resolve_project_root(ctx.run_id).await {
+            Ok(root) => root,
+            Err(error) => return StepOutcome::Failed { error },
+        };
         let input = build_action_input(step, ctx.scope, ctx.names);
         let action_ctx = ActionCtx {
             creds,
             credential_label,
             idempotency_key: format!("{}:{}", ctx.run_id, ctx.step_ref),
-            project_root: self.resolve_project_root(ctx.run_id).await,
+            project_root,
             // Nothing populates run-in `worktree` yet; run_command fails
             // loudly.
             worktree_path: None,
@@ -101,20 +105,24 @@ impl RunActionVerb {
     }
 
     /// Resolves the project root: run → automation → its project.
-    async fn resolve_project_root(&self, run_id: &str) -> String {
-        let automation = match self.runs.get_run(run_id).await {
-            Ok(Some(run)) => self
-                .automations
-                .get(&run.automation_id)
-                .await
-                .ok()
-                .flatten(),
-            _ => None,
-        };
-        let project_id = automation.and_then(|record| record.project_id);
+    async fn resolve_project_root(&self, run_id: &str) -> Result<String, String> {
+        let run = self
+            .runs
+            .get_run(run_id)
+            .await
+            .map_err(|err| err.to_string())?
+            .ok_or_else(|| "automation run not found".to_string())?;
+        let automation = self
+            .automations
+            .get(&run.automation_id)
+            .await
+            .map_err(|err| err.to_string())?
+            .ok_or_else(|| "automation not found".to_string())?;
+        let project_id = automation.project_id;
         self.projects
             .resolve_project_root(project_id.as_deref())
             .await
+            .map_err(|err| err.to_string())
     }
 }
 

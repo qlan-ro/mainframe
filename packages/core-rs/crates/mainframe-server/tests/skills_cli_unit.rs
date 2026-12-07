@@ -1,31 +1,4 @@
-//! Unit-level tests for the `mainframe_server::skills_cli` module.
-//!
-//! Contract pinned here:
-//!
-//! ```ignore
-//! pub struct CommandSpec { pub program: String, pub args: Vec<String>, pub cwd: String }
-//! pub struct CliOutcome { pub started: bool, pub timed_out: bool, pub exit_code: Option<i32>, pub stdout: String, pub stderr: String }
-//! pub trait SkillsCliRunner: Send + Sync {
-//!     fn run(&self, spec: CommandSpec, timeout_ms: u64) -> BoxFuture<'_, CliOutcome>;
-//! }
-//! pub enum SkillsCliError { Rejected(String), Busy, Cli { reason: String, tail: String, exit_code: Option<i32> } }
-//! #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-//! pub enum Scope { Project, Global }
-//! pub struct SkillsCliEntry { pub name: String, pub scope: Scope, pub source: Option<String>, pub source_type: Option<String>, pub skill_path: Option<String> }
-//! pub enum ManifestOutcome { Available { entries: Vec<SkillsCliEntry> }, Unavailable { executable: String, package_runner: String } }
-//! pub struct ProbedSkill { pub name: String, pub description: Option<String> }
-//! pub enum ProbeOutcome { Probed { skills: Vec<ProbedSkill> }, Unparseable }
-//!
-//! pub async fn manifest(runner: &dyn SkillsCliRunner, path: &ResolvedPath, project_id: &str, project_path: &str) -> Result<ManifestOutcome, SkillsCliError>;
-//! pub async fn probe(runner: &dyn SkillsCliRunner, path: &ResolvedPath, project_id: &str, project_path: &str, source: &str) -> Result<ProbeOutcome, SkillsCliError>;
-//! pub async fn install(runner: &dyn SkillsCliRunner, path: &ResolvedPath, request: InstallRequest<'_>) -> Result<(), SkillsCliError>;
-//! pub async fn uninstall(runner: &dyn SkillsCliRunner, path: &ResolvedPath, project_id: &str, project_path: &str, skills: &[String], scope: Scope, adapter_id: Option<&str>) -> Result<(), SkillsCliError>;
-//! ```
-//!
-//! Submodules exercised directly by later tests: `skills_cli::validate`,
-//! `skills_cli::manifest::{parse_entries, merge}`, `skills_cli::resolve::{resolve_cli, CliBinary}`,
-//! `skills_cli::run::{tail, TAIL_CHARS}`, `skills_cli::probe_parse::parse_probe`,
-//! `skills_cli::locks::acquire`.
+//! Exercises skills CLI commands, manifest parsing, and operation locking.
 
 #![allow(clippy::too_many_lines, reason = "Test assertions and scenarios")]
 #![allow(
@@ -142,11 +115,8 @@ fn owned(names: &[&str]) -> Vec<String> {
 
 const PROJECT_PATH: &str = "/tmp/skills-cli-test-project";
 
-/// Every test below runs on its own `libtest` thread and shares
-/// [`mainframe_server::skills_cli::locks`]'s process-global guard set; giving
-/// each test a project id derived from its own name (rather than one shared
-/// literal) keeps overlapping runs from colliding on the same guard slot and
-/// spuriously losing the race with [`SkillsCliError::Busy`].
+static GLOBAL_INSTALL_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 async fn install_argv_is_add_with_explicit_skills_agent_and_yes() {
     let project_id = "install-argv-is-add-with-explicit-skills-agent-and-yes";
@@ -190,6 +160,7 @@ async fn install_argv_is_add_with_explicit_skills_agent_and_yes() {
 
 #[tokio::test]
 async fn install_global_scope_adds_the_global_flag() {
+    let _serial = GLOBAL_INSTALL_TESTS.lock().await;
     let project_id = "install-global-scope-adds-the-global-flag";
     let (_dir, path) = fake_skills_binary();
     let runner = RecordingRunner::new();
@@ -297,9 +268,16 @@ async fn probe_argv_is_add_source_list() {
 
 #[tokio::test]
 async fn no_argv_contains_a_telemetry_or_dangerously_accept_flag() {
+    let _serial = GLOBAL_INSTALL_TESTS.lock().await;
     let project_id = "no-argv-contains-a-telemetry-or-dangerously-accept-flag";
     let (_dir, path) = fake_skills_binary();
-    let runner = RecordingRunner::new();
+    let runner = RecordingRunner::queued(vec![
+        success_outcome(),
+        success_outcome(),
+        success_outcome(),
+        stdout_outcome("[]"),
+        stdout_outcome("[]"),
+    ]);
 
     mainframe_server::skills_cli::install(
         &runner,
@@ -623,9 +601,10 @@ async fn manifest_parses_the_lockfile_shaped_object_and_the_array_shape() {
     ]"#;
 
     let from_lockfile_shape =
-        mainframe_server::skills_cli::manifest::parse_entries(lockfile_shape, Scope::Project);
+        mainframe_server::skills_cli::manifest::parse_entries(lockfile_shape, Scope::Project)
+            .unwrap();
     let from_array_shape =
-        mainframe_server::skills_cli::manifest::parse_entries(array_shape, Scope::Project);
+        mainframe_server::skills_cli::manifest::parse_entries(array_shape, Scope::Project).unwrap();
 
     let mut lockfile_names: Vec<&str> = from_lockfile_shape
         .iter()
@@ -648,7 +627,8 @@ async fn manifest_parses_the_lockfile_shaped_object_and_the_array_shape() {
 async fn manifest_parses_a_name_only_entry_keeping_source_fields_none_not_defaulted() {
     let name_only = r#"[{"name":"no-source"}]"#;
 
-    let entries = mainframe_server::skills_cli::manifest::parse_entries(name_only, Scope::Project);
+    let entries =
+        mainframe_server::skills_cli::manifest::parse_entries(name_only, Scope::Project).unwrap();
 
     assert_eq!(entries.len(), 1);
     let entry = &entries[0];

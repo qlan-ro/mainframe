@@ -79,17 +79,21 @@ async fn returns_400_when_media_type_is_missing() {
 }
 
 #[tokio::test]
-async fn returns_400_when_declared_size_exceeds_5mb() {
+async fn persists_the_decoded_size_when_the_declared_size_is_negative() {
     let server = spawn_test_server(None).await;
     let mut item = small_image();
-    item["sizeBytes"] = json!(6 * 1024 * 1024);
+    item["sizeBytes"] = json!(-10);
     let res = post_attachments(&server, "c1", json!({ "attachments": [item] })).await;
-    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(res.status(), StatusCode::OK);
     let body: Value = res.json().await.unwrap();
-    assert_eq!(
-        body,
-        json!({ "success": false, "error": "Attachment exceeds 5MB limit" })
-    );
+    let id = body["data"]["attachments"][0]["id"].as_str().unwrap();
+    let stored: Value = reqwest::get(server.http_url(&format!("/api/chats/c1/attachments/{id}")))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(stored["data"]["sizeBytes"], 5);
 }
 
 #[tokio::test]

@@ -52,37 +52,30 @@ pub fn is_ws_auth_required(ip: &str, secret: Option<&str>) -> bool {
     }
 }
 
-/// Shared upgrade-auth check for every self-authenticating WS route (`/`,
-/// `/lsp/:projectId/:language`, `/acp/:profile`): a token query param unless
-/// the peer is loopback. Extracted once a third route needed the identical
-/// block (repo rule: extract shared helpers at 3+ duplications).
 pub(crate) async fn authenticate_ws_upgrade(
     ctx: &AppCtx,
     peer: &SocketAddr,
     headers: &HeaderMap,
     token: Option<String>,
-) -> bool {
+) -> Result<(), Response> {
     let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
     let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded);
     let secret = ctx.core.auth_secret.clone();
-
     if !is_ws_auth_required(&ip, secret.as_deref()) {
-        return true;
+        return Ok(());
     }
-    let authed = match (token, secret) {
-        (Some(token), Some(secret)) => validate_device_token(&ctx.core.db, secret, token)
+    if let (Some(token), Some(secret)) = (token, secret)
+        && validate_device_token(&ctx.core.db, secret, token)
             .await
-            .is_some(),
-        _ => false,
-    };
-    if !authed {
-        tracing::warn!(ip, "ws upgrade rejected: invalid or missing token");
+            .map_err(|err| crate::middleware::auth::auth_unavailable(&err))?
+            .is_some()
+    {
+        return Ok(());
     }
-    authed
+    tracing::warn!(ip, "WebSocket upgrade rejected");
+    Err((StatusCode::UNAUTHORIZED, "Unauthorized").into_response())
 }
 
-/// The `/` WS route handler: authenticates the upgrade (token query param unless
-/// loopback), then upgrades. Mirrors `setupUpgradeAuth` + the `connection` setup.
 pub(crate) async fn ws_handler(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -90,8 +83,8 @@ pub(crate) async fn ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if !authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
+    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        return response;
     }
 
     // LSP upgrades (`/lsp/:projectId/:language`) are a separate axum route

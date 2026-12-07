@@ -1,15 +1,4 @@
-//! Skills-CLI service: install/uninstall skills via the `skills` CLI, spawned
-//! on the daemon host. Split into submodules to keep every file under the
-//! 300-line/50-line limits.
-//!
-//! Each entry point validates input, resolves the CLI binary
-//! ([`resolve::resolve_cli`]), builds the argv ([`args`]), runs it
-//! ([`run::map_outcome`]) and maps the outcome. Only the two mutating
-//! entry points, [`install`] and [`uninstall`], take the per-project
-//! concurrency guard ([`locks::acquire`]) — `manifest`/`probe` only read, so
-//! they don't need to serialize against each other or against an in-flight
-//! install/uninstall. `routes/skills_cli.rs` is the only caller outside this
-//! module and its tests.
+//! Runs the skills CLI to list, install, and remove skills.
 
 use mainframe_runtime::ResolvedPath;
 
@@ -69,9 +58,8 @@ pub enum SkillsCliError {
     /// Rejected input (source/skill-name/empty-skills) — never reaches the
     /// CLI runner.
     Rejected(validate::SkillInputError),
-    /// A second operation for this project is already in flight.
     Busy,
-    /// The CLI itself failed: nonzero exit, spawn failure, or timeout.
+    ManifestDecode(manifest::DecodeError),
     Cli {
         reason: String,
         tail: String,
@@ -164,6 +152,7 @@ async fn run_command(
     mut args: Vec<String>,
     timeout_ms: u64,
 ) -> Result<String, SkillsCliError> {
+    let is_manifest = args.first().is_some_and(|arg| arg == "list");
     let mut full_args = binary.prefix.clone();
     full_args.append(&mut args);
     let spec = CommandSpec {
@@ -171,7 +160,7 @@ async fn run_command(
         args: full_args,
         cwd: project_path.to_string(),
     };
-    run::map_outcome(runner.run(spec, timeout_ms).await)
+    run::map_outcome(runner.run(spec, timeout_ms).await, is_manifest)
 }
 
 pub async fn manifest(
@@ -203,8 +192,10 @@ pub async fn manifest(
     )
     .await?;
     let entries = manifest::merge(
-        manifest::parse_entries(&project_raw, Scope::Project),
-        manifest::parse_entries(&global_raw, Scope::Global),
+        manifest::parse_entries(&project_raw, Scope::Project)
+            .map_err(SkillsCliError::ManifestDecode)?,
+        manifest::parse_entries(&global_raw, Scope::Global)
+            .map_err(SkillsCliError::ManifestDecode)?,
     );
     Ok(ManifestOutcome::Available { entries })
 }
@@ -252,7 +243,7 @@ pub async fn install(
         adapter_id,
     }: InstallRequest<'_>,
 ) -> Result<(), SkillsCliError> {
-    let _guard = locks::acquire(project_id).ok_or(SkillsCliError::Busy)?;
+    let _guard = locks::acquire_scope(project_id, scope).ok_or(SkillsCliError::Busy)?;
     validate::validate_source(source).map_err(SkillsCliError::Rejected)?;
     validate_skills(skills)?;
     let Some(binary) = resolve::resolve_cli(path) else {
@@ -273,7 +264,7 @@ pub async fn uninstall(
     scope: Scope,
     adapter_id: Option<&str>,
 ) -> Result<(), SkillsCliError> {
-    let _guard = locks::acquire(project_id).ok_or(SkillsCliError::Busy)?;
+    let _guard = locks::acquire_scope(project_id, scope).ok_or(SkillsCliError::Busy)?;
     validate_skills(skills)?;
     let Some(binary) = resolve::resolve_cli(path) else {
         return Err(unresolved_cli_error());
@@ -295,3 +286,7 @@ fn validate_skills(skills: &[String]) -> Result<(), SkillsCliError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "behavior_tests.rs"]
+mod tests;

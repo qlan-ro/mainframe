@@ -1,3 +1,7 @@
+mod attach;
+
+use attach::attach_worktree;
+
 use std::sync::Arc;
 
 use axum::Router;
@@ -113,41 +117,6 @@ async fn list_worktrees(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) 
     let worktrees = get_worktrees(&path).await;
     let filtered: Vec<_> = worktrees.into_iter().filter(|wt| wt.path != path).collect();
     ok(serde_json::json!({ "worktrees": filtered }))
-}
-
-#[derive(Deserialize)]
-struct AttachBody {
-    #[serde(rename = "worktreePath")]
-    worktree_path: Option<String>,
-    #[serde(rename = "branchName")]
-    branch_name: Option<String>,
-}
-
-async fn attach_worktree(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    body: Bytes,
-) -> Response {
-    // Attach body: non-empty worktreePath, then non-empty branchName — the first
-    // failing check wins.
-    let b = parse_body::<AttachBody>(&body).unwrap_or(AttachBody {
-        worktree_path: None,
-        branch_name: None,
-    });
-    let Some(worktree_path) = b.worktree_path.filter(|s| !s.is_empty()) else {
-        return fail(StatusCode::BAD_REQUEST, "Worktree path is required");
-    };
-    let Some(branch_name) = b.branch_name.filter(|s| !s.is_empty()) else {
-        return fail(StatusCode::BAD_REQUEST, "Branch name is required");
-    };
-    let cm = &ctx.chat.chat_manager;
-    match cm
-        .attach_worktree(&id, &worktree_path, Some(&branch_name))
-        .await
-    {
-        Ok(()) => ok_empty(),
-        Err(err) => crate::respond::fail_domain(format!("attach-worktree failed id={id}"), &err),
-    }
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,5 @@
+---
+"@qlan-ro/mainframe-app-tauri": patch
+---
+
+Fix several daemon issues. Content search in a folder now matches text such as `foo(` or `a[b` literally instead of returning nothing. A paired phone no longer looks signed out when the daemon's database is briefly busy, and `mainframe status` now shows when each device was last seen. A pairing code still works after a failed confirm. Stopping a chat or cancelling a delegated task finishes even if the request is dropped. Opening a very large file in a diff answers with a size error instead of loading it whole. Session review no longer shows an unreadable file as deleted, and the Agent tab no longer says a chat has no Claude session when a database read fails. Attaching a worktree now checks that it belongs to the project and is on the named branch. File watches stay active when the same file is opened under two paths. Global skill installs from two projects no longer run at the same time, and a skills list the CLI printed in an unexpected format shows an error instead of an empty list. An automation whose project was removed now fails instead of running in another project.

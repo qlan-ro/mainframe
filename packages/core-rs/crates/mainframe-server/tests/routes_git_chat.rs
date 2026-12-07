@@ -247,3 +247,28 @@ async fn diff_since_main_returns_404_when_project_not_found_without_chat() {
         json!({ "success": false, "error": "Project not found" })
     );
 }
+
+#[tokio::test]
+async fn branch_comparison_rejects_files_over_its_combined_budget() {
+    let name = "branch_comparison_rejects_files_over_its_combined_budget";
+    if git_fixture::ran_in_git_fixture(module_path!(), name) {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    for i in 0..9 {
+        std::fs::File::create(repo.path().join(format!("{i}.txt")))
+            .unwrap()
+            .set_len(2 * 1024 * 1024)
+            .unwrap();
+    }
+    support::helpers::run_git(repo.path(), &["add", "."]);
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+    let response = post(
+        &server,
+        &format!("/api/projects/{id}/git/diff-since-main"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}

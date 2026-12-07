@@ -69,7 +69,7 @@ impl FileWatcherService {
     /// while the original `/var` symlink path still fires. The caller passes the
     /// real path as `key` for the wire event and the original path as `watch_path`.
     /// On paths without a symlinked prefix the two are equal.
-    pub fn subscribe(&self, key: &str, watch_path: &str) {
+    pub fn subscribe(&self, key: &str, watch_path: &str) -> bool {
         {
             let mut map = self.lock();
             if let Some(existing) = map.get_mut(key) {
@@ -79,12 +79,12 @@ impl FileWatcherService {
                     ref_count = existing.ref_count,
                     "file watch ref++"
                 );
-                return;
+                return true;
             }
         }
 
         let Some(watcher) = self.start_watcher(key, watch_path) else {
-            return;
+            return false;
         };
 
         // Another subscriber may have registered the same key while the
@@ -107,6 +107,7 @@ impl FileWatcherService {
             tracing::debug!(path = key, "file watch started");
         }
         drop(redundant);
+        true
     }
 
     fn start_watcher(&self, key: &str, watch_path: &str) -> Option<notify::RecommendedWatcher> {

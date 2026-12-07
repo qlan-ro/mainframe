@@ -129,11 +129,16 @@ async fn boot_serves_launch_plugins_and_lsp_happy_paths() {
         "languages must be an array: {lsp}"
     );
 
-    // A missing projectId is a 400.
-    let bad = reqwest::get(format!("{base}/api/lsp/languages"))
-        .await
-        .unwrap();
-    assert_eq!(bad.status(), reqwest::StatusCode::BAD_REQUEST);
+    for query in ["", "?projectId="] {
+        let bad = reqwest::get(format!("{base}/api/lsp/languages{query}"))
+            .await
+            .unwrap();
+        assert_eq!(bad.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(
+            bad.json::<serde_json::Value>().await.unwrap()["error"],
+            "projectId is required"
+        );
+    }
 
     let _ = shutdown_tx.send(());
     server.await.unwrap().expect("server exits cleanly");

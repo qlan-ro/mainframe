@@ -181,7 +181,28 @@ async fn a_forged_leftmost_forwarded_for_cannot_claim_loopback() {
 
     let authed = authenticate_ws_upgrade(&ctx, &peer, &headers, None).await;
     assert!(
-        !authed,
+        authed.is_err(),
         "a forged leftmost 127.0.0.1 must not exempt the real client from auth"
     );
+}
+
+#[tokio::test]
+async fn upgrade_auth_returns_503_when_the_device_lookup_fails() {
+    let mut ctx = Arc::try_unwrap(AppCtx::test_ctx()).unwrap_or_else(|_| unreachable!());
+    let secret = "test-websocket-secret";
+    ctx.core.auth_secret = Some(secret.into());
+    ctx.core
+        .db
+        .call(|db| {
+            db.connection().execute_batch("DROP TABLE devices")?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let peer = "203.0.113.7:9999".parse().unwrap();
+    let token = mainframe_runtime::auth::generate_token(secret, "mobile-ws", Some(0));
+    let response = authenticate_ws_upgrade(&ctx, &peer, &HeaderMap::new(), Some(token))
+        .await
+        .unwrap_err();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

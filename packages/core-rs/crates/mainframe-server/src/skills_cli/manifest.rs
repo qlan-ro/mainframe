@@ -15,25 +15,39 @@ struct RawEntry {
     skill_path: Option<String>,
 }
 
-/// Accepts both shapes the CLI has been observed to emit: a lockfile-style
-/// object keyed by skill name, or a flat array of entries carrying their own
-/// `name` field.
-pub fn parse_entries(raw: &str, scope: Scope) -> Vec<SkillsCliEntry> {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
-        tracing::warn!(?scope, "skills CLI manifest output was not valid JSON");
-        return Vec::new();
+#[derive(Debug, thiserror::Error)]
+pub enum DecodeError {
+    #[error("Skills CLI manifest contained invalid JSON")]
+    Json(#[from] serde_json::Error),
+    #[error("Skills CLI manifest was neither an object nor an array")]
+    Shape,
+    #[error("Skills CLI manifest exceeded the output limit")]
+    Truncated,
+}
+
+pub fn parse_entries(raw: &str, scope: Scope) -> Result<Vec<SkillsCliEntry>, DecodeError> {
+    use serde_json::Value;
+    let (total, entries): (_, Vec<_>) = match serde_json::from_str::<Value>(raw)? {
+        Value::Array(items) => (
+            items.len(),
+            items
+                .into_iter()
+                .filter_map(|item| entry_from(item, None, scope))
+                .collect(),
+        ),
+        Value::Object(map) => (
+            map.len(),
+            map.into_iter()
+                .filter_map(|(key, item)| entry_from(item, Some(key), scope))
+                .collect(),
+        ),
+        _ => return Err(DecodeError::Shape),
     };
-    match value {
-        serde_json::Value::Array(items) => items
-            .into_iter()
-            .filter_map(|item| entry_from(item, None, scope))
-            .collect(),
-        serde_json::Value::Object(map) => map
-            .into_iter()
-            .filter_map(|(key, item)| entry_from(item, Some(key), scope))
-            .collect(),
-        _ => Vec::new(),
+    let skipped = total - entries.len();
+    if skipped > 0 {
+        tracing::debug!(?scope, skipped, "skipped malformed skills manifest rows");
     }
+    Ok(entries)
 }
 
 fn entry_from(
@@ -41,7 +55,9 @@ fn entry_from(
     key: Option<String>,
     scope: Scope,
 ) -> Option<SkillsCliEntry> {
-    let raw: RawEntry = serde_json::from_value(item).ok()?;
+    let Ok(raw) = serde_json::from_value::<RawEntry>(item) else {
+        return None;
+    };
     let name = raw.name.or(key).filter(|n| !n.is_empty())?;
     Some(SkillsCliEntry {
         name,

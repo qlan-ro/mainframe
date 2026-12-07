@@ -237,23 +237,37 @@ async fn ids_that_could_leave_the_session_directory_are_refused() {
     let root = tempfile::tempdir().unwrap();
     for run_id in ["", "wf_", "../wf_x", "wf_../x", "wf_a/b", "run_1", "wf_a.b"] {
         assert!(!is_run_id(run_id), "{run_id}");
-        assert_eq!(
+        assert!(matches!(
             read_agent_files(root.path(), SESSION, run_id, "aaa111").await,
             Err(AgentFilesError::InvalidRunId)
-        );
+        ));
     }
     let dir = run_files_dir(root.path(), SESSION, RUN).unwrap();
     assert_eq!(dir, run_dir(root.path()));
     for agent_id in ["", "..", "a/b", "a.jsonl"] {
         assert_eq!(agent_transcript_path(&dir, agent_id), None, "{agent_id}");
-        assert_eq!(
+        assert!(matches!(
             read_agent_files(root.path(), SESSION, RUN, agent_id).await,
             Err(AgentFilesError::InvalidAgentId)
-        );
+        ));
     }
     assert_eq!(
         agent_transcript_path(&dir, "aaa111").unwrap(),
         root.path()
             .join("session-1/subagents/workflows/wf_abc12345-x1y/agent-aaa111.jsonl")
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn agent_file_metadata_errors_reach_the_caller() {
+    let root = tempfile::tempdir().unwrap();
+    let run = run_dir(root.path());
+    std::fs::create_dir_all(&run).unwrap();
+    let transcript = agent_transcript_path(&run, "aaa111").unwrap();
+    std::os::unix::fs::symlink(&transcript, &transcript).unwrap();
+    assert!(matches!(
+        read_agent_files(root.path(), SESSION, RUN, "aaa111").await,
+        Err(AgentFilesError::Io(_))
+    ));
 }

@@ -4,6 +4,7 @@ use super::*;
 fn binary_extension_matches_simple_and_double_extensions() {
     assert!(has_binary_extension("logo.png"));
     assert!(has_binary_extension("src/app.min.js"));
+    assert!(has_binary_extension("src/app.vendor.min.js"));
     assert!(has_binary_extension("styles.min.css"));
     assert!(has_binary_extension("bundle.js.map"));
     assert!(!has_binary_extension("index.ts"));

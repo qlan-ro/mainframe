@@ -23,7 +23,7 @@ use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
 
 /// 5 MB — `MAX_ATTACHMENT_SIZE_BYTES`.
-const MAX_ATTACHMENT_SIZE_BYTES: f64 = 5.0 * 1024.0 * 1024.0;
+const MAX_ATTACHMENT_SIZE_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,30 +36,42 @@ struct UploadAttachmentsBody {
 struct UploadAttachmentItem {
     name: String,
     media_type: String,
-    size_bytes: Option<f64>,
     data: String,
     kind: Option<AttachmentKind>,
     original_path: Option<String>,
 }
 
-/// Count and per-item size checks, split out of `upload` to keep it under 50
-/// lines. Returns the human rejection reason on failure — reused as both the
-/// HTTP error body and the log record's `outcome`.
-fn validate(attachments: &[UploadAttachmentItem]) -> Result<(), &'static str> {
+fn prepare(attachments: Vec<UploadAttachmentItem>) -> Result<Vec<StoredAttachment>, &'static str> {
     if attachments.is_empty() || attachments.len() > 10 {
         return Err("Between 1 and 10 attachments required");
     }
-    for a in attachments {
-        if a.name.is_empty() || a.media_type.is_empty() || a.data.is_empty() {
-            return Err("Invalid attachment");
-        }
-        let computed = (a.data.len() * 3 / 4) as f64;
-        let effective = a.size_bytes.unwrap_or(computed);
-        if effective > MAX_ATTACHMENT_SIZE_BYTES || computed > MAX_ATTACHMENT_SIZE_BYTES {
-            return Err("Attachment exceeds 5MB limit");
-        }
+    attachments.into_iter().map(prepare_item).collect()
+}
+
+fn prepare_item(item: UploadAttachmentItem) -> Result<StoredAttachment, &'static str> {
+    if item.name.is_empty() || item.media_type.is_empty() || item.data.is_empty() {
+        return Err("Invalid attachment");
     }
-    Ok(())
+    let size = mainframe_types::base64_data::decode_lenient(&item.data).len();
+    if size > MAX_ATTACHMENT_SIZE_BYTES {
+        return Err("Attachment exceeds 5MB limit");
+    }
+    let kind = item
+        .kind
+        .unwrap_or(if item.media_type.starts_with("image/") {
+            AttachmentKind::Image
+        } else {
+            AttachmentKind::File
+        });
+    Ok(StoredAttachment {
+        size_bytes: size as i64,
+        name: item.name,
+        media_type: item.media_type,
+        data: item.data,
+        kind,
+        original_path: item.original_path,
+        materialized_path: None,
+    })
 }
 
 /// One structured record per upload outcome. Deliberately carries only the
@@ -73,13 +85,6 @@ fn log_upload(chat_id: &str, count: usize, total_bytes: usize, outcome: &str) {
     }
 }
 
-fn total_bytes_of(attachments: &[UploadAttachmentItem]) -> usize {
-    attachments
-        .iter()
-        .map(|a| a.size_bytes.unwrap_or((a.data.len() * 3 / 4) as f64) as usize)
-        .sum()
-}
-
 /// `POST /api/chats/:id/attachments`.
 async fn upload(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: Bytes) -> Response {
     let parsed: UploadAttachmentsBody = match serde_json::from_slice(&body) {
@@ -89,34 +94,15 @@ async fn upload(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>, body: By
             return fail(StatusCode::BAD_REQUEST, e.to_string());
         }
     };
-    let attachments = parsed.attachments;
-    if let Err(reason) = validate(&attachments) {
-        log_upload(&id, attachments.len(), total_bytes_of(&attachments), reason);
-        return fail(StatusCode::BAD_REQUEST, reason);
-    }
-
-    let count = attachments.len();
-    let total_bytes = total_bytes_of(&attachments);
-    let to_save: Vec<StoredAttachment> = attachments
-        .into_iter()
-        .map(|a| {
-            let computed = (a.data.len() * 3 / 4) as f64;
-            let kind = a.kind.unwrap_or(if a.media_type.starts_with("image/") {
-                AttachmentKind::Image
-            } else {
-                AttachmentKind::File
-            });
-            StoredAttachment {
-                size_bytes: a.size_bytes.unwrap_or(computed) as i64,
-                name: a.name,
-                media_type: a.media_type,
-                data: a.data,
-                kind,
-                original_path: a.original_path,
-                materialized_path: None,
-            }
-        })
-        .collect();
+    let count = parsed.attachments.len();
+    let to_save = match prepare(parsed.attachments) {
+        Ok(attachments) => attachments,
+        Err(reason) => {
+            log_upload(&id, count, 0, reason);
+            return fail(StatusCode::BAD_REQUEST, reason);
+        }
+    };
+    let total_bytes = to_save.iter().map(|item| item.size_bytes as usize).sum();
 
     match ctx.services.attachments.save(&id, to_save).await {
         Ok(saved) => {

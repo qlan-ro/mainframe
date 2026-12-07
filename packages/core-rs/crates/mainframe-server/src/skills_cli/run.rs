@@ -52,7 +52,7 @@ async fn spawn_and_capture(spec: CommandSpec, timeout_ms: u64, path: &str) -> Cl
     match mainframe_runtime::process::run_captured_prefix(
         command,
         Duration::from_millis(timeout_ms),
-        MAX_CAPTURE_BYTES,
+        MAX_CAPTURE_BYTES + 1,
     )
     .await
     {
@@ -129,7 +129,10 @@ pub fn tail(s: &str, n: usize) -> String {
 /// Success returns stdout alone so a JSON payload survives a chatty stderr;
 /// failures keep both streams, since the reason for the failure is usually on
 /// stderr and the tail is the only diagnostic the user gets.
-pub(crate) fn map_outcome(outcome: CliOutcome) -> Result<String, SkillsCliError> {
+pub(crate) fn map_outcome(
+    outcome: CliOutcome,
+    is_manifest: bool,
+) -> Result<String, SkillsCliError> {
     let stdout = strip_ansi(&outcome.stdout);
     if !outcome.started {
         return Err(cli_error(
@@ -146,6 +149,9 @@ pub(crate) fn map_outcome(outcome: CliOutcome) -> Result<String, SkillsCliError>
         ));
     }
     match outcome.exit_code {
+        Some(0) if is_manifest && outcome.stdout.len() > MAX_CAPTURE_BYTES => Err(
+            SkillsCliError::ManifestDecode(super::manifest::DecodeError::Truncated),
+        ),
         Some(0) => Ok(stdout),
         other => Err(cli_error(
             "skills CLI exited with a nonzero status",

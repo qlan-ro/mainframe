@@ -211,10 +211,7 @@ async fn diff_since_main(
     };
     match compute_diff_since_main(&ctx, &base_path, data.files.as_deref()).await {
         Ok(v) => ok(v),
-        Err(e) => {
-            tracing::error!(error = %e, base_path, "Failed to get diff since main");
-            fail(StatusCode::BAD_REQUEST, git_error_message(&e))
-        }
+        Err(response) => response,
     }
 }
 
@@ -231,43 +228,9 @@ async fn diff_since_main_not_found(ctx: &AppCtx, chat_id: Option<&str>) -> Respo
     crate::respond::ApiError::project_not_found().into_response()
 }
 
-async fn compute_diff_since_main(
-    ctx: &AppCtx,
-    base_path: &str,
-    files: Option<&[String]>,
-) -> Result<Value, GitServiceError> {
-    let svc = ctx.core.git.for_project(base_path.to_string());
-    let Some(bi) = svc.detect_base_branch().await? else {
-        return Ok(json!({ "diffs": {}, "baseBranch": null, "mergeBase": null }));
-    };
-
-    let mut name_status_args = vec!["--name-status".to_string(), bi.merge_base.clone()];
-    if let Some(files) = files {
-        name_status_args.push("--".to_string());
-        name_status_args.extend(files.iter().cloned());
-    }
-    let changed = parse_diff_name_status(&svc.diff(&name_status_args).await?);
-
-    let mut diffs = Map::new();
-    for entry in changed {
-        let mut main = String::new();
-        if !entry.status.starts_with('A') {
-            let key = entry.old_path.clone().unwrap_or_else(|| entry.path.clone());
-            if let Ok(m) = svc.show(&format!("{}:{}", bi.merge_base, key)).await {
-                main = m;
-            }
-        }
-        let mut worktree = String::new();
-        if !entry.status.starts_with('D')
-            && let Some(resolved) = resolve_and_validate_path(base_path, &entry.path).await
-            && let Ok(w) = tokio::fs::read_to_string(&resolved).await
-        {
-            worktree = w;
-        }
-        diffs.insert(entry.path, json!({ "main": main, "worktree": worktree }));
-    }
-    Ok(json!({ "diffs": diffs, "baseBranch": bi.base_branch, "mergeBase": bi.merge_base }))
-}
+#[path = "git_chat_compare.rs"]
+mod comparison;
+use comparison::compute_diff_since_main;
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()

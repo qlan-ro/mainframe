@@ -27,6 +27,8 @@ pub(super) struct FakeEnv {
     pub(super) version_after: &'static str,
     /// When set, the update blocks until notified.
     pub(super) gate: Option<Arc<Notify>>,
+    pub(super) slow_fetch: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
+
     pub(super) now: AtomicI64,
     pub(super) emitted: Mutex<Vec<ProviderCliStatus>>,
     pub(super) latest_fetches: AtomicUsize,
@@ -47,6 +49,8 @@ impl FakeEnv {
             outcome: RunOutcome::Exited(Some(0)),
             version_after: "0.163.0",
             gate: None,
+            slow_fetch: Mutex::new(None),
+
             now: AtomicI64::new(1_000),
             emitted: Mutex::new(Vec::new()),
             latest_fetches: AtomicUsize::new(0),
@@ -88,7 +92,14 @@ impl CliUpdateEnv for FakeEnv {
     fn fetch_latest(&self, _source: LatestSource) -> BoxFuture<'_, Option<String>> {
         self.latest_fetches.fetch_add(1, Ordering::SeqCst);
         let latest = self.latest.lock_recover().clone();
-        Box::pin(async move { latest })
+        let gate = self.slow_fetch.lock_recover().take();
+        Box::pin(async move {
+            if let Some((started, release)) = gate {
+                started.notify_one();
+                release.notified().await;
+            }
+            latest
+        })
     }
 
     fn run_update(&self, _command: CommandSpec, sink: OutputSink) -> BoxFuture<'_, RunOutcome> {

@@ -125,7 +125,7 @@ async fn invalid_workspaces_are_refused_before_anything_is_created() {
         .launch_chat(request(&project_id, &caller, foreign))
         .await
         .unwrap_err();
-    assert_eq!(code(err), Some(ErrorCode::WorkspaceInvalid));
+    assert!(matches!(err, PortError::Internal(_)));
     let no_project = LaunchWorkspace::NewWorktree {
         base_branch: "main".into(),
         branch_name: "x".into(),

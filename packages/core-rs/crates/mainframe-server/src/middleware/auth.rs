@@ -1,8 +1,7 @@
 //! Bearer-token gate with the loopback bypass. When `AUTH_TOKEN_SECRET` is unset
 //! the middleware is a no-op. `/health` and the three unauthenticated auth paths
-//! are always allowed. Loopback callers are never rejected — a token is validated
-//! and attached (into request extensions, the axum analogue of `req.auth`) only
-//! if present. Non-loopback callers must present a valid `Bearer <device token>`.
+//! are always allowed. Loopback callers may omit the token. Non-loopback callers
+//! must present a valid `Bearer <device token>`. Token lookup failures return 503.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -35,34 +34,43 @@ fn is_webhook_ingress(path: &str) -> bool {
         .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
 }
 
-/// Adapts a `&DevicesRepository` (fallible `find_by_device_id`) to the
-/// `DeviceLookup` trait `validate_authed_token` consumes. A DB error fails
-/// closed (`None`): the caller never distinguishes "absent" from "errored".
 struct RepoLookup<'a>(&'a mainframe_db::DevicesRepository);
 
 impl DeviceLookup for RepoLookup<'_> {
-    fn find_by_device_id(&self, device_id: &str) -> Option<DeviceRow> {
-        self.0.find_by_device_id(device_id).ok().flatten()
+    type Error = mainframe_db::DbError;
+
+    fn find_by_device_id(&self, device_id: &str) -> Result<Option<DeviceRow>, Self::Error> {
+        self.0.find_by_device_id(device_id)
+    }
+
+    fn record_activity(&self, row: &DeviceRow) {
+        let device = &row.device;
+        let cutoff =
+            mainframe_types::time::to_iso8601(chrono::Utc::now() - chrono::TimeDelta::minutes(1));
+        if device.last_seen.as_ref().is_some_and(|seen| seen > &cutoff) {
+            return;
+        }
+        if let Err(err) = self.0.update_last_seen(&device.device_id) {
+            tracing::warn!(device_id = device.device_id, error = %err, "Last seen write failed");
+        }
     }
 }
 
-/// Validate `token` against the devices table on the DB thread, reusing
-/// `validate_authed_token` verbatim. Shared with the WS upgrade path.
 pub(crate) async fn validate_device_token(
     db: &Db,
     secret: String,
     token: String,
-) -> Option<TokenPayload> {
-    db.call(move |mgr| {
-        Ok(validate_authed_token(
-            &secret,
-            &token,
-            &RepoLookup(&mgr.devices),
-        ))
-    })
-    .await
-    .ok()
-    .flatten()
+) -> Result<Option<TokenPayload>, mainframe_db::DbError> {
+    db.call(move |mgr| validate_authed_token(&secret, &token, &RepoLookup(&mgr.devices)))
+        .await
+}
+
+pub(crate) fn auth_unavailable(err: &mainframe_db::DbError) -> Response {
+    tracing::error!(error = %err, "Device authentication lookup failed");
+    fail(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Authentication unavailable",
+    )
 }
 
 fn bearer_token(req: &Request) -> Option<String> {
@@ -104,11 +112,14 @@ pub(crate) async fn auth_middleware(
     let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded.as_deref());
 
     if is_localhost(&ip) {
-        // Loopback: never rejected; attach `req.auth` only if a valid token rode along.
-        if let Some(token) = bearer_token(&req)
-            && let Some(payload) = validate_device_token(&ctx.core.db, secret, token).await
-        {
-            req.extensions_mut().insert(payload);
+        if let Some(token) = bearer_token(&req) {
+            match validate_device_token(&ctx.core.db, secret, token).await {
+                Ok(Some(payload)) => {
+                    req.extensions_mut().insert(payload);
+                }
+                Ok(None) => {}
+                Err(err) => return auth_unavailable(&err),
+            }
         }
         return next.run(req).await;
     }
@@ -117,8 +128,10 @@ pub(crate) async fn auth_middleware(
     let Some(token) = bearer_token(&req) else {
         return unauthorized(&path, "missing bearer");
     };
-    let Some(payload) = validate_device_token(&ctx.core.db, secret, token).await else {
-        return unauthorized(&path, "invalid token");
+    let payload = match validate_device_token(&ctx.core.db, secret, token).await {
+        Ok(Some(payload)) => payload,
+        Ok(None) => return unauthorized(&path, "invalid token"),
+        Err(err) => return auth_unavailable(&err),
     };
     req.extensions_mut().insert(payload);
     next.run(req).await

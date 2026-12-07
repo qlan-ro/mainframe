@@ -238,26 +238,7 @@ async fn file_content(
     let Some(full) = resolve_readable_path(&base, file_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
-    let Ok(meta) = tokio::fs::metadata(&full).await else {
-        return fail(StatusCode::NOT_FOUND, "File not found");
-    };
-    let max_mb: u64 = if is_base64 { 10 } else { 2 };
-    if meta.len() > max_mb * 1024 * 1024 {
-        return fail(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            format!("File too large (max {max_mb}MB)"),
-        );
-    }
-    let Ok(bytes) = tokio::fs::read(&full).await else {
-        return fail(StatusCode::NOT_FOUND, "File not found");
-    };
-    if is_base64 {
-        ok(
-            serde_json::json!({ "path": file_path, "content": mainframe_types::base64_data::encode(&bytes), "encoding": "base64" }),
-        )
-    } else {
-        ok(serde_json::json!({ "path": file_path, "content": String::from_utf8_lossy(&bytes) }))
-    }
+    read_file(&full, file_path, is_base64, false).await
 }
 
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
@@ -430,10 +411,7 @@ async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Resp
     if is_blocked_external(&resolved) {
         return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
     }
-    if let Err(response) = validate_external_file(&resolved, is_base64).await {
-        return *response;
-    }
-    read_external_file(&resolved, is_base64).await
+    read_file(&resolved, &resolved, is_base64, true).await
 }
 
 // ── GET /api/filesystem/browse ───────────────────────────────────────────────
@@ -585,7 +563,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod external;
-use external::{read_external_file, validate_external_file};
+use external::read_file;
 
 mod search;
 use search::{FileHit, file_hit};

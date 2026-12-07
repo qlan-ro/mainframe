@@ -20,26 +20,15 @@ use serde_json::json;
 
 use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
-use crate::respond::{fail, ok};
-use mainframe_runtime::fs::resolve_and_validate_path;
+use crate::respond::ok;
+#[path = "git_diff.rs"]
+mod git_diff;
 
 /// `?chatId=` query param shared by the project-scoped git routes.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatIdQuery {
     pub(crate) chat_id: Option<String>,
-}
-
-/// `source` is validated (rejects a non-`git` value with 400) but never branched
-/// on; the response hardcodes `source: "git"`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GitDiffQuery {
-    chat_id: Option<String>,
-    file: Option<String>,
-    old_path: Option<String>,
-    source: Option<String>,
-    base: Option<String>,
 }
 
 // ── shared helpers (crate-local; used by git_write + git_chat) ────────────────
@@ -54,6 +43,30 @@ pub(crate) fn is_not_git_repo_err(err: &GitServiceError) -> bool {
 /// failure envelopes.
 pub(crate) fn git_error_message(err: &GitServiceError) -> String {
     err.to_string()
+}
+
+pub(super) fn diff_too_large() -> Response {
+    crate::respond::fail(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "Diff exceeds the file or comparison size limit",
+    )
+}
+
+pub(super) async fn read_diff_blob(
+    svc: &mainframe_git::GitService,
+    object: &str,
+    limit: u64,
+) -> Result<String, Response> {
+    match svc.object_size(object).await {
+        Ok(size) if size > limit => return Err(diff_too_large()),
+        Ok(_) => {}
+        Err(_) => return Ok(String::new()),
+    }
+    match svc.show(object).await {
+        Ok(text) if text.len() as u64 > limit => Err(diff_too_large()),
+        Ok(text) => Ok(text),
+        Err(_) => Ok(String::new()),
+    }
 }
 
 /// The project-scoped effective-path resolver.
@@ -225,60 +238,6 @@ async fn compute_branch_diffs(
     }
 }
 
-/// `GET /api/projects/:id/git/diff`.
-async fn diff(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<GitDiffQuery>,
-) -> Response {
-    if let Some(source) = &q.source
-        && source != "git"
-    {
-        return fail(StatusCode::BAD_REQUEST, "Invalid source");
-    }
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
-
-    let svc = ctx.core.git.for_project(base_path.clone());
-    let diff_args: Vec<String> = match (&q.file, &q.base) {
-        (Some(f), Some(b)) => vec![format!("{b}..HEAD"), "--".into(), f.clone()],
-        (Some(f), None) => vec!["--".into(), f.clone()],
-        (None, Some(b)) => vec![format!("{b}..HEAD")],
-        (None, None) => vec![],
-    };
-    let diff = match svc.diff(&diff_args).await {
-        Ok(d) => d,
-        Err(e) => {
-            if !is_not_git_repo_err(&e) {
-                tracing::warn!(error = %e, base_path, file = ?q.file, "Failed to compute git diff");
-            }
-            return ok(json!({ "diff": "", "original": "", "modified": "", "source": "git" }));
-        }
-    };
-
-    let mut original = String::new();
-    let mut modified = String::new();
-    if let Some(file) = &q.file {
-        let head_path = q.old_path.clone().unwrap_or_else(|| file.clone());
-        let git_ref = q.base.clone().unwrap_or_else(|| "HEAD".into());
-        if let Ok(o) = svc.show(&format!("{git_ref}:{head_path}")).await {
-            original = o;
-        }
-        match resolve_and_validate_path(&base_path, file).await {
-            None => return fail(StatusCode::FORBIDDEN, "Path outside project"),
-            Some(resolved) => {
-                if let Ok(m) = tokio::fs::read_to_string(&resolved).await {
-                    modified = m;
-                }
-            }
-        }
-    }
-    ok(json!({ "diff": diff, "original": original, "modified": modified, "source": "git" }))
-}
-
 /// The 5 git-read routes. `git_write` / `git_chat` are mounted separately in
 /// `http.rs`.
 pub fn router() -> Router<Arc<AppCtx>> {
@@ -287,5 +246,5 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/status", get(status))
         .route("/api/projects/{id}/git/working-stat", get(working_stat))
         .route("/api/projects/{id}/git/branch", get(branch))
-        .route("/api/projects/{id}/git/diff", get(diff))
+        .route("/api/projects/{id}/git/diff", get(git_diff::diff))
 }

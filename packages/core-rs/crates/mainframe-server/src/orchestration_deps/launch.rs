@@ -7,7 +7,8 @@ use mainframe_orchestration::ports::{ChatView, LaunchRequest, LaunchWorkspace};
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
 
 use super::chat_port::DaemonOrchestrationPort;
-use super::workspace::{check_existing_worktree, check_new_worktree, invalid};
+use super::workspace::{check_new_worktree, invalid};
+use crate::worktree_membership::check_existing_worktree;
 
 /// Where the new chat's row points before any worktree is provisioned.
 struct Placement {

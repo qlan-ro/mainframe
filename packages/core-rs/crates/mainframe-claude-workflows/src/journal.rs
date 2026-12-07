@@ -110,25 +110,36 @@ fn unreadable(path: &Path, err: &std::io::Error) {
 /// Reads the agent's entries from `journal.jsonl`; a missing or unreadable
 /// journal says nothing.
 pub async fn read_agent_journal(run_dir: &Path, agent_id: &str) -> AgentJournal {
+    match try_read_agent_journal(run_dir, agent_id).await {
+        Ok(journal) => journal,
+        Err(err) => {
+            unreadable(&run_dir.join("journal.jsonl"), &err);
+            AgentJournal::default()
+        }
+    }
+}
+
+pub(crate) async fn try_read_agent_journal(
+    run_dir: &Path,
+    agent_id: &str,
+) -> std::io::Result<AgentJournal> {
     let path = run_dir.join("journal.jsonl");
     let slot = slot(&path);
     let mut held = slot.lock().await;
     let stamp = match tokio::fs::metadata(&path).await {
         Ok(metadata) if metadata.is_file() => Stamp::of(&metadata),
-        Ok(_) => return AgentJournal::default(),
+        Ok(_) => return Ok(AgentJournal::default()),
         Err(err) => {
-            unreadable(&path, &err);
             *held = None;
-            return AgentJournal::default();
+            return missing_journal(err);
         }
     };
     if held.as_ref().is_none_or(|journal| journal.stamp != stamp) {
         let bytes = match tokio::fs::read(&path).await {
             Ok(bytes) => bytes,
             Err(err) => {
-                unreadable(&path, &err);
                 *held = None;
-                return AgentJournal::default();
+                return missing_journal(err);
             }
         };
         count_read(bytes.len());
@@ -137,9 +148,18 @@ pub async fn read_agent_journal(run_dir: &Path, agent_id: &str) -> AgentJournal 
             agents: parse(&bytes),
         });
     }
-    held.as_ref()
+    Ok(held
+        .as_ref()
         .and_then(|journal| journal.agents.get(agent_id).cloned())
-        .unwrap_or_default()
+        .unwrap_or_default())
+}
+
+fn missing_journal(err: std::io::Error) -> std::io::Result<AgentJournal> {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        Ok(AgentJournal::default())
+    } else {
+        Err(err)
+    }
 }
 
 #[cfg(test)]

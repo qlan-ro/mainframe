@@ -51,8 +51,7 @@ impl DaemonAgentPort {
             .db
             .call(|d| Ok(d.projects.list()?.into_iter().next().map(|p| p.id)))
             .await
-            .ok()
-            .flatten();
+            .map_err(|err| AgentPortError(format!("project lookup failed: {err}")))?;
         first.ok_or_else(|| {
             AgentPortError(
                 "ask_agent step requires a projectId — either set `projectId` on the step or \
@@ -76,8 +75,7 @@ impl DaemonAgentPort {
             .db
             .call(move |d| Ok(d.projects.get(&id)?.map(|p| p.path)))
             .await
-            .ok()
-            .flatten()
+            .map_err(|err| AgentPortError(format!("project lookup failed: {err}")))?
             .ok_or_else(|| AgentPortError(format!("project not found: {project_id}")))?;
         self.git
             .for_project(path)

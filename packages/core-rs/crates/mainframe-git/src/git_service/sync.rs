@@ -87,7 +87,7 @@ impl<E: GitExec> GitService<E> {
         Ok(self.rev_parse(local).await? != before)
     }
 
-    async fn rev_parse(&self, rev: &str) -> Result<String, GitExecError> {
+    pub async fn rev_parse(&self, rev: &str) -> Result<String, GitExecError> {
         let out = self
             .git(argv!["rev-parse", "--verify", END_OF_OPTIONS, rev])
             .await?;

@@ -1,0 +1,110 @@
+use super::*;
+use crate::bounded_read::{self, ReadError, TEXT_LIMIT};
+use crate::respond::fail;
+use mainframe_runtime::fs::resolve_and_validate_path;
+
+/// `source` is validated (rejects a non-`git` value with 400) but never branched
+/// on; the response hardcodes `source: "git"`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct GitDiffQuery {
+    chat_id: Option<String>,
+    file: Option<String>,
+    old_path: Option<String>,
+    source: Option<String>,
+    base: Option<String>,
+}
+
+/// `GET /api/projects/:id/git/diff`.
+pub(super) async fn diff(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+    Query(q): Query<GitDiffQuery>,
+) -> Response {
+    if let Some(source) = &q.source
+        && source != "git"
+    {
+        return fail(StatusCode::BAD_REQUEST, "Invalid source");
+    }
+    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
+        Err(e) => return internal_error("Failed to resolve project path", &e),
+    };
+
+    let svc = ctx.core.git.for_project(base_path.clone());
+    let base = match q.base {
+        Some(base) if base.is_empty() || base.starts_with('-') => {
+            return fail(StatusCode::BAD_REQUEST, "Invalid diff base");
+        }
+        Some(base) => match svc.rev_parse(&format!("{base}^{{commit}}")).await {
+            Ok(commit) => Some(commit),
+            Err(_) => return fail(StatusCode::BAD_REQUEST, "Invalid diff base"),
+        },
+        None => None,
+    };
+    render_diff(&svc, &base_path, q.file, q.old_path, base).await
+}
+
+async fn render_diff(
+    svc: &mainframe_git::GitService,
+    base_path: &str,
+    file: Option<String>,
+    old_path: Option<String>,
+    base: Option<String>,
+) -> Response {
+    let diff_args: Vec<String> = match (&file, &base) {
+        (Some(f), Some(b)) => vec![format!("{b}..HEAD"), "--".into(), f.clone()],
+        (Some(f), None) => vec!["--".into(), f.clone()],
+        (None, Some(b)) => vec![format!("{b}..HEAD")],
+        (None, None) => vec![],
+    };
+    let diff = match svc.diff(&diff_args).await {
+        Ok(d) => d,
+        Err(e) => {
+            if !is_not_git_repo_err(&e) {
+                tracing::warn!(error = %e, base_path, file = ?file, "Failed to compute git diff");
+            }
+            return ok(json!({ "diff": "", "original": "", "modified": "", "source": "git" }));
+        }
+    };
+
+    let Some(file) = file else {
+        return ok(json!({ "diff": diff, "original": "", "modified": "", "source": "git" }));
+    };
+    match diff_sides(svc, base_path, &file, old_path.as_deref(), base).await {
+        Ok((original, modified)) => {
+            ok(json!({ "diff": diff, "original": original, "modified": modified, "source": "git" }))
+        }
+        Err(response) => response,
+    }
+}
+
+async fn diff_sides(
+    svc: &mainframe_git::GitService,
+    base_path: &str,
+    file: &str,
+    old_path: Option<&str>,
+    base: Option<String>,
+) -> Result<(String, String), Response> {
+    let Some(resolved) = resolve_and_validate_path(base_path, file).await else {
+        return Err(fail(StatusCode::FORBIDDEN, "Path outside project"));
+    };
+    let modified = match bounded_read::read(&resolved, TEXT_LIMIT).await {
+        Ok(bytes) => String::from_utf8(bytes).unwrap_or_else(|_| String::new()),
+        Err(ReadError::TooLarge) => return Err(diff_too_large()),
+        Err(ReadError::NotRegular) => String::new(),
+        Err(ReadError::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => return Err(internal_error("Failed to read modified file", &err)),
+    };
+    let head_path = old_path.unwrap_or(file);
+    let commit = match base {
+        Some(commit) => Ok(commit),
+        None => svc.rev_parse("HEAD").await,
+    };
+    let original = match commit {
+        Ok(commit) => read_diff_blob(svc, &format!("{commit}:{head_path}"), TEXT_LIMIT).await?,
+        Err(_) => String::new(),
+    };
+    Ok((original, modified))
+}

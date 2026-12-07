@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use mainframe_acp::{ThrottledFrame, gate_request_id};
-use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, RequestId};
+use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
 use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
@@ -204,16 +204,14 @@ impl FacadeConnection {
         if self.is_lazy_tool_images_opted_in() {
             mainframe_acp::tool_images::reference_images(chat_id, &mut update);
         }
-        let note = JsonRpcNotification {
-            jsonrpc: "2.0".into(),
-            method: "session/update".into(),
-            params: serde_json::to_value(UpdateSessionNotification {
+        let note = mainframe_acp::rpc::notification(
+            "session/update",
+            UpdateSessionNotification {
                 session_id: chat_id.to_string(),
                 update,
                 meta: None,
-            })
-            .ok(),
-        };
+            },
+        );
         self.send_json(&note);
     }
 
