@@ -1,3 +1,4 @@
+use mainframe_types::events::DaemonEvent;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 

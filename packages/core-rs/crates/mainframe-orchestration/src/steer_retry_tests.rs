@@ -107,3 +107,31 @@ async fn restart_keeps_a_steer_with_an_unreadable_transcript_stalled() {
         Some(OutboxDelivery::Stalled)
     );
 }
+
+#[tokio::test]
+async fn manual_retry_reports_pending_until_an_unconfirmed_steer_can_be_checked() {
+    let (f, task_id, _) = steered(FakeSteer::Unconfirmed).await;
+    let entry = f.svc.agent_outbox("parent").remove(0);
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(false)
+    );
+    assert_eq!(reads(&f), 0);
+
+    f.port.update("parent", |parent| parent.working = false);
+    f.port.lock().steering.transcript_fails = true;
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(false)
+    );
+    assert_eq!(reads(&f), 1);
+    assert!(parent_sends(&f).is_empty());
+
+    f.port.lock().steering.transcript_fails = false;
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(true)
+    );
+    assert_eq!(parent_sends(&f).len(), 1);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+}

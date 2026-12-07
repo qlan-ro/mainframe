@@ -53,19 +53,13 @@ describe('AgentOutboxChip', () => {
     expect(warning).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [true, undefined, 'Waiting for this turn to end'],
-    [false, undefined, 'Delivering'],
-    [true, 'delivering', 'Delivering'],
-    [false, 'stalled', 'Delivery stalled'],
-  ] as const)('shows task result state without message controls (%s, %s)', (isRunning, delivery, label) => {
+  it.each([undefined, 'delivering', 'stalled'] as const)('leaves task results out of the composer (%s)', (delivery) => {
     const result = { entryId: 'result', fromChatId: 'child', preview: 'Review', systemOriginated: true, delivery };
-    setSessions(entry('target', { agentOutbox: [result], isRunning }));
+    setSessions(entry('target', { agentOutbox: [result] }));
     renderChip();
 
-    expect(screen.getByTestId('chat-composer-task-result')).toHaveTextContent(`Task result · Review · ${label}`);
+    expect(screen.queryByTestId('chat-composer-task-result')).toBeNull();
     expect(screen.queryByTestId('chat-composer-agent-outbox-chip')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('says so when the message already went out', async () => {

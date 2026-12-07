@@ -57,6 +57,29 @@ impl OrchestrationService {
         if self.is_held(chat_id) {
             return Flush::default();
         }
+        self.flush_unheld(chat_id, false).await
+    }
+
+    /// Returns None for a missing result, or whether the result left the outbox.
+    pub async fn retry_task_delivery(&self, chat_id: &str, entry_id: &str) -> Option<bool> {
+        let _guard = self.flush_lock.lock().await;
+        let entry = self.outbox.list_for(chat_id).into_iter().find(|entry| {
+            entry.entry_id == entry_id && matches!(entry.kind, OutboxKind::TaskResult { .. })
+        })?;
+        if let Some(attempt) = entry.steer {
+            self.steer_backoff.forget(&attempt.input_id);
+        }
+        self.flush_unheld(chat_id, true).await;
+        Some(
+            !self
+                .outbox
+                .list_for(chat_id)
+                .iter()
+                .any(|entry| entry.entry_id == entry_id),
+        )
+    }
+
+    async fn flush_unheld(&self, chat_id: &str, results_only: bool) -> Flush {
         let chat = match self.port.chat(chat_id).await {
             Ok(chat) => chat,
             Err(err) => {
@@ -70,7 +93,7 @@ impl OrchestrationService {
         // Its held messages do not make a chat busy, so the outbox is ignored.
         let state = chat.as_ref().map(|chat| derive_state(chat, false));
         match (chat, state) {
-            (Some(chat), Some(ChatState::Idle)) => self.deliver(&chat, false).await,
+            (Some(chat), Some(ChatState::Idle)) => self.deliver(&chat, results_only).await,
             (Some(chat), Some(ChatState::Working)) if chat.queued_only => {
                 self.deliver(&chat, true).await
             }
@@ -80,7 +103,7 @@ impl OrchestrationService {
                 self.deliver_running_results(&chat).await;
                 Flush::default()
             }
-            (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) => {
+            (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) if !results_only => {
                 self.drop_held_messages(chat_id).await;
                 Flush::default()
             }
