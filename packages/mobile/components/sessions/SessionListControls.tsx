@@ -1,10 +1,14 @@
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import type { Project, SyntheticTag } from '@qlan-ro/mainframe-types';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
 import { hasSynthetic, tagsInUse } from '@qlan-ro/mainframe-client-core/sessions/filter/tags-in-use';
 import { SESSION_SORTS, type SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-model/group-sessions';
 import type { SessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { FilterPills } from '../FilterPills';
+
+import { Sheet, SheetTitle } from '../ui/sheet';
+import { Text } from '../ui/text';
 
 export interface SessionListControlProps {
   projects: Project[];
@@ -50,17 +54,63 @@ export function SessionListControls({
   synthetic,
   setSynthetic,
 }: SessionListControlProps & { onScope: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   const tagOptions = [...new Set([...tagsInUse(items, scope), ...tags])];
   const availableSynthetic = syntheticOptions.filter(({ id }) => synthetic.has(id) || hasSynthetic(items, id));
   return (
-    <View className="pt-2">
-      <FilterPills
-        options={[{ id: '', label: 'All projects' }, ...projects.map(({ id, name }) => ({ id, label: name }))]}
-        active={scope.size ? scope : ''}
-        onSelect={onScope}
-        scrollable
-        testID="session-scope"
-      />
+    <View className="flex-row items-center pt-2">
+      <View className="min-w-0 flex-1">
+        <FilterPills
+          options={[{ id: '', label: 'All projects' }, ...projects.map(({ id, name }) => ({ id, label: name }))]}
+          active={scope.size ? scope : ''}
+          onSelect={onScope}
+          scrollable
+          testID="session-scope"
+        />
+      </View>
+      <Pressable accessibilityRole="button" className="mr-4 justify-center px-2 py-3" onPress={() => setOpen(true)}>
+        <Text className="text-mv-text-2">Filters</Text>
+      </Pressable>
+      <Sheet visible={open} onClose={close} header={<SheetTitle title="Sort and filters" onClose={close} />} scroll>
+        <SessionFilterOptions
+          {...{
+            sort,
+            setSort,
+            status,
+            setStatus,
+            tags,
+            setTags,
+            synthetic,
+            setSynthetic,
+            tagOptions,
+            availableSynthetic,
+          }}
+        />
+      </Sheet>
+    </View>
+  );
+}
+
+type FilterOptionsProps = Omit<SessionListControlProps, 'projects' | 'scope' | 'items'> & {
+  tagOptions: string[];
+  availableSynthetic: readonly (typeof syntheticOptions)[number][];
+};
+
+function SessionFilterOptions({
+  sort,
+  setSort,
+  status,
+  setStatus,
+  tags,
+  setTags,
+  synthetic,
+  setSynthetic,
+  tagOptions,
+  availableSynthetic,
+}: FilterOptionsProps) {
+  return (
+    <View className="gap-2">
       <FilterPills
         options={SESSION_SORTS}
         active={sort}

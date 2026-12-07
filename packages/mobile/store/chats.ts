@@ -91,7 +91,12 @@ export const useChatsStore = create<ChatsState>((set) => ({
       focusedChatId: id,
       unread: id == null ? s.unread : setUnread(s.unread, id, false),
     })),
-  markUnread: (id) => set((s) => (s.focusedChatId === id ? s : { unread: setUnread(s.unread, id, true) })),
+  markUnread: (id) =>
+    set((s) => {
+      const chat = s.chats.find((item) => item.id === id);
+      if (s.focusedChatId === id || (chat?.temporary && chat.parentChatId != null)) return s;
+      return { unread: setUnread(s.unread, id, true) };
+    }),
   messages: new Map(),
   pendingPermissions: new Map(),
   runStates: new Map(),
@@ -184,6 +189,7 @@ export function emptyChatsState() {
   return {
     chats: [] as Chat[],
     chatsLoaded: false,
+    focusedChatId: null,
     unread: new Set<string>(),
     listedAutomationIds: new Set<string>(),
     messages: new Map<string, DisplayMessage[]>(),

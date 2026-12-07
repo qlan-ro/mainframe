@@ -3,6 +3,7 @@ import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-p
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { useChatsStore } from '../../../store/chats';
+import { useSessionScope, EMPTY_PROJECT_SCOPE } from '../../../store/session-scope';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { getChats, getProjects } from '../../../lib/api';
@@ -42,7 +43,9 @@ export default function SessionsScreen() {
   const loading = useChatsStore((s) => !s.chatsLoaded);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [projectFilter, setProjectFilter] = useState(new Set<string>());
+  const serverId = useServersStore((state) => state.activeId) ?? '';
+  const projectFilter = useSessionScope((state) => state.scopes[serverId]) ?? EMPTY_PROJECT_SCOPE;
+  const setScope = useSessionScope((state) => state.setScope);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [daemonSheetOpen, setDaemonSheetOpen] = useState(false);
   const [addServerOpen, setAddServerOpen] = useState(false);
@@ -62,17 +65,18 @@ export default function SessionsScreen() {
   );
   const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
   const scope = useMemo(
-    () => new Set(projects.filter((project) => projectFilter.has(project.id)).map((project) => project.id)),
+    () => new Set(projects.filter((project) => projectFilter.includes(project.id)).map((project) => project.id)),
     [projects, projectFilter],
   );
-  const changeScope = useCallback((id: string) => {
-    setProjectFilter((previous) => {
-      if (!id) return new Set();
-      const next = new Set(previous);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }, []);
+  const changeScope = useCallback(
+    (id: string) => {
+      const next = new Set(useSessionScope.getState().scopes[serverId] ?? EMPTY_PROJECT_SCOPE);
+      if (!id) next.clear();
+      else if (!next.delete(id)) next.add(id);
+      setScope(serverId, [...next]);
+    },
+    [serverId, setScope],
+  );
 
   const fetchData = useCallback(async () => {
     try {
@@ -89,9 +93,9 @@ export default function SessionsScreen() {
   useEffect(() => {
     if (!activeProjectId) return;
     if (!projects.some((project) => project.id === activeProjectId)) return;
-    setProjectFilter(new Set([activeProjectId]));
+    setScope(serverId, [activeProjectId]);
     setActiveProject(null);
-  }, [activeProjectId, projects, setActiveProject]);
+  }, [activeProjectId, projects, serverId, setActiveProject, setScope]);
 
   // Opening a draft creates NO daemon chat — the session persists only on first
   // send (see createAndSend in chat/[chatId]). Abandoned drafts leave nothing behind.
@@ -153,8 +157,6 @@ export default function SessionsScreen() {
     <>
       <SessionsHome
         groups={groups}
-        projectFilters={[]}
-        activeFilter=""
         listControls={{
           projects: sortedProjects,
           scope,

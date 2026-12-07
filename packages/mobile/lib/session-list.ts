@@ -70,6 +70,7 @@ export function mobileSessionGroups(
         working: status === 'running',
         attention: status === 'needs-you',
         unread: unread.has(id),
+        temporary: custom.temporary,
       };
     }),
   }));

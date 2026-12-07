@@ -1,0 +1,66 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { emptyChatsState, useChatsStore } from '../../store/chats';
+import { routeEvent } from '../event-router';
+import { archiveSessionWithConfirm } from '../archive-session';
+import { createSessionListReload } from '../session-list-reload';
+
+const api = vi.hoisted(() => ({
+  archiveChat: vi.fn(async () => {}),
+  discardChat: vi.fn(async () => {}),
+  getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
+}));
+vi.mock('../api', () => api);
+vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: 'orchard' }) } }));
+
+const parent = { id: 'orchard', status: 'active' } as Chat;
+const temporary = { id: 'draft', temporary: true } as Chat;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useChatsStore.setState(emptyChatsState());
+});
+afterEach(() => vi.useRealTimers());
+
+it('keeps the archived parent loaded during the request and its end event', () => {
+  useChatsStore.getState().setChats([parent]);
+  archiveSessionWithConfirm(parent, vi.fn());
+  routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
+  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, true);
+  expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
+});
+
+it('discards temporary sessions', async () => {
+  useChatsStore.getState().setChats([temporary]);
+  archiveSessionWithConfirm(temporary, vi.fn());
+  await Promise.resolve();
+  expect(api.discardChat).toHaveBeenCalledWith(temporary.id);
+  expect(api.archiveChat).not.toHaveBeenCalled();
+  expect(useChatsStore.getState().chats).toEqual([]);
+});
+
+it('clears unread on focus and skips focused and side chats', () => {
+  useChatsStore.getState().setChats([parent, { ...temporary, parentChatId: parent.id }]);
+  const { focusChat, markUnread } = useChatsStore.getState();
+  markUnread(parent.id);
+  expect(useChatsStore.getState().unread.has(parent.id)).toBe(true);
+  focusChat(parent.id);
+  markUnread(parent.id);
+  markUnread(temporary.id);
+  expect(useChatsStore.getState().unread.size).toBe(0);
+});
+
+it('reloads automation membership and coalesces events during the 200 ms window', async () => {
+  vi.useFakeTimers();
+  const automation = { id: 'automation', automationRunId: 'run' } as Chat;
+  api.getChats.mockResolvedValue([automation]);
+  const reload = createSessionListReload();
+  reload.onEvent({ type: 'chat.created', chat: automation });
+  reload.onEvent({ type: 'background_task.started' } as never);
+  reload.onEvent({ type: 'delegated_task.updated' } as never);
+  expect(api.getChats).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(api.getChats).toHaveBeenCalledTimes(2);
+  expect(useChatsStore.getState().listedAutomationIds.has(automation.id)).toBe(true);
+  reload.dispose();
+});

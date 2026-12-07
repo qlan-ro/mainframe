@@ -13,7 +13,7 @@ const { route, composer, header } = vi.hoisted(() => ({
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-crypto', () => ({}));
 
-vi.mock('expo-router', () => ({ router: {}, useLocalSearchParams: route }));
+vi.mock('expo-router', () => ({ router: {}, useFocusEffect: vi.fn(), useLocalSearchParams: route }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/api', () => ({}));
 vi.mock('../../../lib/daemon-client', () => ({ daemonClient: {} }));

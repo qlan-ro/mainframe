@@ -21,8 +21,8 @@ export interface SessionsHomeProps {
   recentSessions?: SessionRowVM[];
   groups?: MobileSessionGroup[];
   listControls?: SessionListControlProps;
-  projectFilters: string[];
-  activeFilter: string;
+  projectFilters?: string[];
+  activeFilter?: string;
   onFilterChange: (filter: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
@@ -61,8 +61,8 @@ export function SessionsHome({
   recentSessions,
   groups,
   listControls,
-  projectFilters,
-  activeFilter,
+  projectFilters = [],
+  activeFilter = '',
   onFilterChange,
   search,
   onSearchChange,
@@ -82,7 +82,7 @@ export function SessionsHome({
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
-  const [menu, setMenu] = useState<{ id: string; pageY: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
   const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(new Set());
 
   const toggleTasks = useCallback(
@@ -95,7 +95,10 @@ export function SessionsHome({
     [],
   );
 
-  const openMenu = useCallback((id: string, pageY: number) => setMenu({ id, pageY }), []);
+  const openMenu = useCallback(
+    (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
+    [],
+  );
   const searching = search.trim().length > 0;
   const rows = useMemo(
     () =>
@@ -222,7 +225,7 @@ export function SessionsHome({
         anchorPageY={menu?.pageY ?? 0}
         onClose={() => setMenu(null)}
         rows={[
-          ...(onRename
+          ...(onRename && !menu?.temporary
             ? [
                 {
                   label: 'Rename',
@@ -242,7 +245,7 @@ export function SessionsHome({
           },
           { label: '', sep: true },
           {
-            label: 'Archive',
+            label: menu?.temporary ? 'Discard' : 'Archive',
             danger: true,
             icon: <Archive size={18} color={t.red} />,
             onPress: () => {

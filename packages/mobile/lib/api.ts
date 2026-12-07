@@ -137,6 +137,7 @@ export const getChatMessages = (chatId: string) =>
   fetchJson<ChatHistoryPayload>(`/api/chats/${chatId}/messages`).then((p) => p.messages);
 export const getAdapters = () => fetchJson<unknown[]>('/api/adapters');
 export const getProviderSettings = () => fetchJson<Record<string, ProviderConfig>>('/api/settings/providers');
+export const discardChat = (chatId: string) => postJson(`/api/chats/${chatId}/discard`);
 export const archiveChat = (chatId: string, deleteWorktree = true) =>
   postJson(`/api/chats/${chatId}/archive${deleteWorktree ? '' : '?deleteWorktree=false'}`);
 export const renameChat = (chatId: string, title: string) => patchJson<Chat>(`/api/chats/${chatId}/title`, { title });

@@ -5,7 +5,7 @@ import React from 'react';
 vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { Archive: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
+  return { Archive: Icon, Timer: Icon, ChevronRight: Icon, Lock: Icon, Server: Icon };
 });
 vi.mock('react-native-reanimated', () => {
   const AnimatedView = ({ testID, children }: { testID?: string; children?: React.ReactNode }) =>
@@ -53,7 +53,7 @@ function baseSession(overrides: Partial<SessionRowVM> = {}): SessionRowVM {
 }
 
 describe('SessionRow', () => {
-  it('shows the amber "Needs your approval" status when attention is set', () => {
+  it('shows the amber "Needs you" status when attention is set', () => {
     const { getByTestId } = render(
       <SessionRow
         session={baseSession({ attention: true })}
@@ -63,7 +63,7 @@ describe('SessionRow', () => {
       />,
     );
     const row = getByTestId('session-row-s1');
-    expect(row.textContent).toContain('Needs your approval');
+    expect(row.textContent).toContain('Needs you');
   });
 
   it('shows "Working" status when working is set without attention', () => {

@@ -3,7 +3,7 @@ import { View, TouchableOpacity, Pressable } from 'react-native';
 import { Text } from './ui/text';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRef } from 'react';
-import { Archive, ChevronRight } from 'lucide-react-native';
+import { Archive, ChevronRight, Timer } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { MV_ADAPTERS, MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { AdapterChip } from './ui/chips';
@@ -19,6 +19,7 @@ export interface SessionRowVM {
   time: string;
   working?: boolean;
   attention?: boolean;
+  temporary?: boolean;
   unread?: boolean;
   /** Nesting level under a parent chat (forks and delegated tasks); 0 = top level. */
   depth?: 0 | 1 | 2;
@@ -66,7 +67,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
       testID={`${id}-archive`}
       onPress={() => onArchive(() => swipeableRef.current?.close())}
       style={{ width: ARCHIVE_ACTION_WIDTH, backgroundColor: t.red, alignItems: 'center', justifyContent: 'center' }}
-      accessibilityLabel="Archive session"
+      accessibilityLabel={session.temporary ? 'Discard session' : 'Archive session'}
     >
       <Archive color="white" size={22} />
     </Pressable>
@@ -126,6 +127,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
           ) : null}
           <View className="flex-row items-center" style={{ gap: 6 }}>
             <Text style={{ fontSize: 14, color: t.text3 }}>{session.time}</Text>
+            {session.temporary ? <Timer size={15} color={t.text3} accessibilityLabel="Temporary session" /> : null}
             <ChevronRight size={15} color={t.text4} />
           </View>
         </TouchableOpacity>

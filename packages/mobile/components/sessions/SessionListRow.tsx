@@ -13,7 +13,7 @@ interface Props {
   expanded: boolean;
   groupTestID: string;
   onPress: (id: string) => void;
-  onLongPress: (id: string, pageY: number) => void;
+  onLongPress: (id: string, pageY: number, temporary?: boolean) => void;
   onArchive: (id: string, close: () => void) => void;
   onToggle: (id: string) => void;
 }
@@ -50,7 +50,7 @@ export const SessionListRow = memo(
             session={session}
             last={last || hasTasks}
             onPress={() => onPress(session.id)}
-            onLongPress={(pageY) => onLongPress(session.id, pageY)}
+            onLongPress={(pageY) => onLongPress(session.id, pageY, session.temporary)}
             onArchive={(close) => onArchive(session.id, close)}
           />
           {hasTasks ? (

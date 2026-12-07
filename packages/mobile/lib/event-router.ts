@@ -31,7 +31,7 @@ export function routeEvent(event: DaemonEvent): void {
       break;
 
     case 'chat.ended':
-      useChatsStore.getState().removeChat(event.chatId);
+      useChatsStore.getState().updateChat({ id: event.chatId, status: 'archived' });
       break;
 
     case 'provider.quota.updated':
