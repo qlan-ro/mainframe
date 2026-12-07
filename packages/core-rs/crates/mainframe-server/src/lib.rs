@@ -23,7 +23,7 @@ pub mod cors_origin;
 pub mod ctx;
 pub mod db;
 pub mod external_mcp;
-pub mod fs_utils;
+mod fs_utils;
 pub mod http;
 pub(crate) mod input_error;
 pub mod middleware;
@@ -55,43 +55,6 @@ pub use http::{BODY_LIMIT_BYTES, build_app};
 pub use orchestration_deps::build_orchestration;
 pub use websocket::{WsClients, spawn_broadcast_pump};
 
-use std::net::SocketAddr;
-
-use axum::Router;
-use tokio::net::TcpListener;
-
-/// Bind the daemon's HTTP listener and serve the app.
-///
-/// The bind runs first: a bind failure (`EADDRINUSE` from a duplicate/stale
-/// daemon) is returned as an `Err` for the caller to reject on — never a
-/// failure that silently kills the process. Once listening, `axum::serve` runs;
-/// a later serve error is returned for the caller to log.
-pub async fn start(app: Router, addr: SocketAddr) -> std::io::Result<()> {
-    let listener = TcpListener::bind(addr).await?;
-    let service = app.into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service).await
-}
-
-#[cfg(test)]
-mod start_tests {
-    use super::*;
-
-    // A bind onto an already-bound port must reject with EADDRINUSE, not crash
-    // the process.
-    #[tokio::test]
-    async fn start_rejects_when_the_port_is_already_bound() {
-        let blocker = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
-            .await
-            .unwrap();
-        let addr = blocker.local_addr().unwrap();
-
-        let err = start(Router::new(), addr).await.unwrap_err();
-
-        assert_eq!(err.kind(), std::io::ErrorKind::AddrInUse);
-        drop(blocker);
-    }
-}
-
 pub mod wiring;
 
 pub mod bootstrap;
@@ -103,3 +66,5 @@ pub mod test_support;
 
 #[cfg(test)]
 mod worktree_base_tests;
+
+mod worktree_membership;
