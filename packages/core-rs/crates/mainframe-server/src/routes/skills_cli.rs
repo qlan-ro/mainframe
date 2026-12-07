@@ -41,8 +41,12 @@ fn map_error(operation: &str, project_id: &str, err: SkillsCliError) -> Response
         SkillsCliError::Rejected(reason) => fail(StatusCode::BAD_REQUEST, reason.to_string()),
         SkillsCliError::Busy => fail(
             StatusCode::CONFLICT,
-            "A skills operation is already running for this project",
+            "A skills operation is already running for this scope",
         ),
+        SkillsCliError::ManifestDecode(err) => {
+            tracing::warn!(project_id, operation, error = %err, "skills manifest decode failed");
+            fail_with_tail(&err.to_string(), "", Some(0))
+        }
         SkillsCliError::Cli {
             reason,
             tail,

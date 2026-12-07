@@ -56,18 +56,36 @@ impl RegistryFetcher for HttpFetcher {
             let client = mainframe_runtime::http::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .build()?;
-            let response = client.get(&url).send().await?;
+            let mut response = client.get(&url).send().await?;
             if !response.status().is_success() {
                 return Err(RegistryError::Status(response.status()));
             }
-            let body = response.text().await?;
-            if body.len() > MAX_BODY_BYTES {
+            if response
+                .content_length()
+                .is_some_and(|len| len > MAX_BODY_BYTES as u64)
+            {
                 return Err(RegistryError::TooLarge);
             }
-            Ok(body)
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await? {
+                append_chunk(&mut body, &chunk)?;
+            }
+            Ok(String::from_utf8_lossy(&body).into_owned())
         })
     }
 }
+
+fn append_chunk(body: &mut Vec<u8>, chunk: &[u8]) -> Result<(), RegistryError> {
+    if chunk.len() > MAX_BODY_BYTES - body.len() {
+        return Err(RegistryError::TooLarge);
+    }
+    body.extend_from_slice(chunk);
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "catalog_body_tests.rs"]
+mod body_tests;
 
 type Cache = Mutex<Option<(Instant, Vec<CatalogEntry>)>>;
 

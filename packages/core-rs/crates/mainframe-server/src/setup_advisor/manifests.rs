@@ -3,6 +3,8 @@
 //! Detections are recorded as canonical labels (`aws`, `postgres`), never raw
 //! dependency names — the rules dataset predicates on the canonical form.
 
+use tokio::io::AsyncReadExt;
+
 use std::path::Path;
 
 use mainframe_types::setup_advisor::ProjectFingerprint;
@@ -87,7 +89,7 @@ const MAX_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
 /// file; a cloned repo can ship such a link. Canonicalizing before the check is
 /// what makes the containment meaningful.
 async fn contained_root_file(real_root: &Path, name: &str) -> Option<std::path::PathBuf> {
-    let real = tokio::fs::canonicalize(real_root.join(name)).await.ok()?;
+    let real = manifest_io(tokio::fs::canonicalize(real_root.join(name)).await, name)?;
     if !is_within_base(real_root, &real) {
         tracing::warn!(
             file = name,
@@ -108,16 +110,34 @@ async fn contained_root_file_exists(real_root: &Path, name: &str) -> bool {
 /// and refusing to read past `MAX_MANIFEST_BYTES`.
 pub(super) async fn read_contained_root_file(real_root: &Path, name: &str) -> Option<String> {
     let real = contained_root_file(real_root, name).await?;
-    let size = tokio::fs::metadata(&real).await.ok()?.len();
-    if size > MAX_MANIFEST_BYTES {
-        tracing::warn!(
-            file = name,
-            size,
-            "manifest exceeds the size cap; skipping it"
-        );
+    if !manifest_io(tokio::fs::metadata(&real).await, name)?.is_file() {
         return None;
     }
-    tokio::fs::read_to_string(&real).await.ok()
+    let file = manifest_io(tokio::fs::File::open(&real).await, name)?;
+    if !manifest_io(file.metadata().await, name)?.is_file() {
+        return None;
+    }
+    let mut contents = String::new();
+    let read = file
+        .take(MAX_MANIFEST_BYTES + 1)
+        .read_to_string(&mut contents)
+        .await;
+    if manifest_io(read, name)? as u64 > MAX_MANIFEST_BYTES {
+        tracing::warn!(file = name, "manifest exceeds the size cap");
+        return None;
+    }
+    Some(contents)
+}
+
+fn manifest_io<T>(result: std::io::Result<T>, name: &str) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            tracing::warn!(file = name, error = %err, "manifest I/O failed");
+            None
+        }
+    }
 }
 
 fn record(fp: &mut ProjectFingerprint, bucket: Bucket, label: &str) {

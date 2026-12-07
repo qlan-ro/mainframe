@@ -1,32 +1,36 @@
-//! Per-project concurrency guard for skills-CLI operations. Module-level
-//! `DashSet`, mirroring `mainframe_git::project_lock`'s module-level
-//! per-project lock — but refusal, not queueing: the `skills` CLI writes a
-//! project lockfile, so a second concurrent operation for the same project
-//! must be rejected outright rather than waiting its turn.
-
 use std::sync::OnceLock;
 
 use dashmap::DashSet;
 
-fn in_flight() -> &'static DashSet<String> {
-    static IN_FLIGHT: OnceLock<DashSet<String>> = OnceLock::new();
+use super::Scope;
+
+#[derive(Clone, Hash, PartialEq, Eq)]
+enum Key {
+    Global,
+    Project(String),
+}
+
+fn in_flight() -> &'static DashSet<Key> {
+    static IN_FLIGHT: OnceLock<DashSet<Key>> = OnceLock::new();
     IN_FLIGHT.get_or_init(DashSet::new)
 }
 
-/// Holds the slot for `project_id` until dropped.
-pub struct Guard {
-    project_id: String,
-}
+pub struct Guard(Key);
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        in_flight().remove(&self.project_id);
+        in_flight().remove(&self.0);
     }
 }
 
-/// `None` when another operation for `project_id` is already in flight.
 pub fn acquire(project_id: &str) -> Option<Guard> {
-    in_flight().insert(project_id.to_string()).then(|| Guard {
-        project_id: project_id.to_string(),
-    })
+    acquire_scope(project_id, Scope::Project)
+}
+
+pub(super) fn acquire_scope(project_id: &str, scope: Scope) -> Option<Guard> {
+    let key = match scope {
+        Scope::Global => Key::Global,
+        Scope::Project => Key::Project(project_id.to_owned()),
+    };
+    in_flight().insert(key.clone()).then(|| Guard(key))
 }
