@@ -50,11 +50,14 @@ summary::after { content: ' ›'; }
 .gate button { flex: 1 1 auto; padding: 8px; }
 .gate .primary, .gate .full { flex-basis: 100%; }
 .gate .primary { background: var(--accent-fill); color: white; }
+.find-toggle { display: grid; place-items: center; margin-inline-start: auto; width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted-foreground); }
+.task-footer { padding: 12px 24px; font-size: 13px; text-align: center; color: var(--muted-foreground); }
 .gate .count { float: right; color: var(--muted-foreground); }
 </style>
 </helmet>
 <div class="embed-pair">
   <section class="embed" aria-label="Light transcript">
+    <button class="find-toggle" aria-label="Find in chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg></button>
     <p class="start">Beginning of conversation</p>
     <div class="date">Today, 3:05 PM</div>
     <details open>
@@ -129,8 +132,10 @@ summary::after { content: ' ›'; }
         <button class="primary">Approve &amp; run</button>
       </div>
     </section>
+    <footer class="task-footer">Delegated task transcript · read-only. The agent that started it drives this chat.</footer>
   </section>
   <section class="embed dark" aria-label="Dark transcript">
+    <button class="find-toggle" aria-label="Find in chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg></button>
     <p class="start">Beginning of conversation</p>
     <div class="date">Today, 3:05 PM</div>
     <details open>
@@ -205,6 +210,7 @@ summary::after { content: ' ›'; }
         <button class="primary">Approve &amp; run</button>
       </div>
     </section>
+    <footer class="task-footer">Delegated task transcript · read-only. The agent that started it drives this chat.</footer>
   </section>
   <div class="embed-failures">
   <section class="embed-failure" aria-label="Transcript startup timeout">

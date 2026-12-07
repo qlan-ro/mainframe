@@ -23,7 +23,7 @@ import { ReadOnlyFooter } from '../../components/chat/ReadOnlyFooter';
 import { isTaskChat } from '../../lib/delegation';
 
 export default function ChatDetailScreen() {
-  const { chatId } = useLocalSearchParams<{ chatId: string }>();
+  const { chatId, kind } = useLocalSearchParams<{ chatId: string; kind?: string }>();
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   useFocusEffect(
     useCallback(() => {
@@ -33,21 +33,29 @@ export default function ChatDetailScreen() {
     }, [chatId]),
   );
   const sharedTranscript = useSettingsStore((s) => s.sharedTranscript);
+  const openedTask = kind === 'task';
+  const readOnly = openedTask || (chat != null && isTaskChat(chat));
   if (transcriptEmbedEnabled && sharedTranscript && chatId && chatId !== DRAFT_CHAT_ID) {
-    return <EmbeddedChat key={chatId} chatId={chatId} readOnly={chat != null && isTaskChat(chat)} />;
+    return <EmbeddedChat key={chatId} chatId={chatId} readOnly={readOnly} openedTask={openedTask} />;
   }
-  return <NativeChatDetail chatId={chatId} />;
+  return <NativeChatDetail chatId={chatId} readOnly={readOnly} openedTask={openedTask} />;
 }
 
-function NativeChatDetail({ chatId }: { chatId: string }) {
+function NativeChatDetail({
+  chatId,
+  readOnly,
+  openedTask,
+}: {
+  chatId: string;
+  readOnly: boolean;
+  openedTask: boolean;
+}) {
   const isDraft = chatId === DRAFT_CHAT_ID;
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const draftProjectId = useDraftSessionStore((s) => s.projectId);
   const draftAdapterId = useDraftSessionStore((s) => s.config.adapterId);
   const projectId = isDraft ? draftProjectId : chat?.projectId;
   const project = useProjectsStore((s) => s.projects.find((p) => p.id === projectId));
-  // A delegated task's chat is driven by the agent that started it.
-  const readOnly = !isDraft && chat != null && isTaskChat(chat);
   const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
   const [prefillText, setPrefillText] = useState<string | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -148,6 +156,7 @@ function NativeChatDetail({ chatId }: { chatId: string }) {
         adapterId={chat?.adapterId ?? draftAdapterId}
         projectPath={project?.path}
         isDraft={isDraft}
+        openedTask={openedTask}
         readOnly={readOnly}
         isStopping={isStopping}
         onEditQueued={handleEditQueued}

@@ -15,6 +15,7 @@ import { backHref } from '../../lib/delegation';
 interface ChatHeaderProps {
   chat: Chat | undefined;
   isWorking: boolean;
+  openedTask?: boolean;
   /** Overrides the chat title — used for an unsaved draft that has no chat yet. */
   title?: string;
   /** Opens find in chat; the button is hidden when the daemon cannot search the whole transcript. */
@@ -50,7 +51,7 @@ function ChromeBtn({
 const BUTTON_SIZE = 44;
 const SIDE_PADDING = 8;
 
-export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch }: ChatHeaderProps) {
+export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch, openedTask }: ChatHeaderProps) {
   const insets = useSafeAreaInsets();
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -72,7 +73,10 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
         <View style={{ width: actionWidth }}>
           <Pressable
             testID="chat-header-back"
-            onPress={() => router.dismissTo(back)}
+            onPress={() => {
+              if (openedTask && router.canGoBack()) router.back();
+              else router.dismissTo(back);
+            }}
             accessibilityRole="button"
             accessibilityLabel="Back"
             className="h-11 w-11 items-center justify-center"
@@ -81,11 +85,7 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
           </Pressable>
         </View>
 
-        <View
-          testID="chat-header-title"
-          pointerEvents="none"
-          className="min-w-0 flex-1 items-center px-1"
-        >
+        <View testID="chat-header-title" pointerEvents="none" className="min-w-0 flex-1 items-center px-1">
           <View className="flex-row items-center" style={{ gap: 6 }}>
             {waiting ? (
               <View
@@ -93,9 +93,11 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
                 accessibilityLabel="Waiting on you"
                 style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }}
               />
-            ) : isWorking ? <Spin size={14} color={t.live} /> : null}
+            ) : isWorking ? (
+              <Spin size={14} color={t.live} />
+            ) : null}
             <Text numberOfLines={1} style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}>
-              {title ?? chat?.title ?? 'Untitled session'}
+              {title ?? chat?.title ?? (openedTask ? 'Delegated task' : 'Untitled session')}
             </Text>
           </View>
           <ChatWorktreeLine chat={chat} />
@@ -103,7 +105,13 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
 
         <View className="flex-row items-center" style={{ width: actionWidth }}>
           {onSearch ? (
-            <ChromeBtn testID="chat-header-search" label="Find in chat" icon={Search} color={t.accentInk} onPress={onSearch} />
+            <ChromeBtn
+              testID="chat-header-search"
+              label="Find in chat"
+              icon={Search}
+              color={t.accentInk}
+              onPress={onSearch}
+            />
           ) : null}
           <ChromeBtn
             testID="chat-header-sandbox"

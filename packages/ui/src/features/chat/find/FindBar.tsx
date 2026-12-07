@@ -67,7 +67,7 @@ export function FindBar(): React.ReactElement | null {
         placeholder="Find in chat…"
         aria-label="Find in chat"
         className={cn(
-          'flex-1 rounded border border-border bg-background px-2 py-1 text-sm text-foreground',
+          'min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-sm text-foreground',
           'placeholder:text-muted-foreground focus:focus-line-inset',
         )}
       />

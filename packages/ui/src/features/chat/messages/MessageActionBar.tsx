@@ -147,7 +147,14 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   }, false);
   const bookmark = useTurnBookmarkAction();
   if (running || (!user && going)) return null;
-  if (nativeActions) return <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />;
+  if (nativeActions) {
+    return (
+      <>
+        <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />
+        {!user && <AssistantForkAction />}
+      </>
+    );
+  }
   return (
     <ActionBarPrimitive.Root autohide="never" className="flex items-center gap-0.5 text-muted-foreground">
       <CopyButton />

@@ -1,3 +1,4 @@
+import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
 /**
  * useForkChat — forks via the daemon, opens the result in the workspace beside
  * the conversation (W9), and reports failure. `useAui` and the daemon port are
@@ -121,4 +122,18 @@ describe('useForkChat', () => {
 
     expect(toastError).toHaveBeenCalledWith('Fork failed');
   });
+});
+
+it('opens a fork through native navigation without creating a tab', async () => {
+  const open = vi.fn();
+  forkChatMock.mockResolvedValue({ id: 'chat-fork-1' });
+  const { result } = renderHook(useForkChat, {
+    wrapper: ({ children }) => (
+      <NativeSessionNavigation.Provider value={open}>{children}</NativeSessionNavigation.Provider>
+    ),
+  });
+  await act(() => result.current('chat-parent'));
+  expect(open).toHaveBeenCalledWith('chat-fork-1', 'fork');
+  expect(tabs()).toEqual([]);
+  expect(switchToThread).not.toHaveBeenCalled();
 });

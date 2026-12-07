@@ -5,7 +5,8 @@
  * lands here, in place of the message the parent receives (T1f). The row opens
  * itself when the task starts waiting on you.
  */
-import { lazy, Suspense, useEffect } from 'react';
+import { NativeSessionNavigation } from '../thread/native-session-navigation';
+import { lazy, Suspense, useContext, useEffect } from 'react';
 import { PanelRight } from 'lucide-react';
 import { useAui } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
@@ -75,6 +76,7 @@ const NOTES: Partial<Record<RowStatus, string>> = {
  */
 function useTaskChild(parsed: DelegateResult | null) {
   const aui = useAui();
+  const openNative = useContext(NativeSessionNavigation);
   const items = useSessionItems();
   const childChatId = parsed?.childChatId;
   const child = childChatId == null ? undefined : findSession(items, childChatId);
@@ -83,13 +85,15 @@ function useTaskChild(parsed: DelegateResult | null) {
     parsed == null
       ? undefined
       : () => {
-          if (child) {
+          if (openNative) {
+            openNative(parsed.childChatId, 'task');
+          } else if (child) {
             openTaskTab(aui.threads, child.id);
           } else {
             openChatTab({ chatId: parsed.childChatId, role: 'task', title: parsed.title ?? 'Task' });
           }
         };
-  return { child, needsYou, openChild };
+  return { child, needsYou, openChild, native: openNative !== null };
 }
 
 /** The task itself is live: its own stop route, as the panel's and its tab's. Not a finished one whose chat goes on. */
@@ -180,7 +184,7 @@ function TaskBody(props: TaskBodyProps) {
 export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const facts = useToolFacts({ unit, part });
   const parsed = part.isError ? null : parseDelegateResult(resolveResultText(part.result).text);
-  const { child, needsYou, openChild } = useTaskChild(parsed);
+  const { child, needsYou, openChild, native } = useTaskChild(parsed);
   const result = useTaskResult(parsed?.taskId);
   const live = useTranscriptScope().live !== false;
   const task = taskStatusOf({
@@ -222,8 +226,14 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
               />
             )}
             <RowAction
-              label={archived ? `Restore ${title} and open it in the workspace` : `Open ${title} in the workspace`}
-              desktopOnly
+              label={
+                native
+                  ? `Open ${title}`
+                  : archived
+                    ? `Restore ${title} and open it in the workspace`
+                    : `Open ${title} in the workspace`
+              }
+              desktopOnly={!native}
               testId={`chat-tool-delegate-task-open-${parsed.taskId}`}
               onClick={openChild}
             >

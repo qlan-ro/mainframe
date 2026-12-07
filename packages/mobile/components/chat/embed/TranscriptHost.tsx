@@ -43,7 +43,7 @@ export function TranscriptContainer({ enabled, children }: { enabled: boolean; c
   return (
     <TranscriptHost
       enabled={enabled}
-      connectionKey={JSON.stringify([server?.id, server?.host, revision, theme, scale])}
+      connectionKey={JSON.stringify([server?.id, server?.host, revision])}
       theme={theme}
       scale={scale}
     >
@@ -143,6 +143,15 @@ function TranscriptPage({
   const { document, failed } = useTranscriptDocument(attempt, enabled);
   const generation = JSON.stringify([attempt, enabled, connectionKey]);
   const bridge = useTranscriptBridge(document, target?.chatId, theme, scale, generation);
+  useEffect(() => {
+    if (!bridge.state.chatId) return;
+    bridge.web.current?.injectJavaScript(
+      `if (location.href === ${JSON.stringify(document)}) {
+        document.documentElement.classList.toggle('dark', ${theme === 'dark'});
+        document.documentElement.style.fontSize = '${scale * 100}%';
+      } true;`,
+    );
+  }, [bridge.state.chatId, bridge.web, document, generation, theme, scale]);
   const [failedDocument, setFailedDocument] = useState(-1);
   const fail = () => setFailedDocument(attempt);
   const failure = failed ? 'assets' : failedDocument === attempt ? 'document' : bridge.failure;

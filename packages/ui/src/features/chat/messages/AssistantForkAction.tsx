@@ -1,8 +1,10 @@
+import { useContext, useMemo } from 'react';
+import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { useAuiState } from '@assistant-ui/react';
 import { Split } from 'lucide-react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
-import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { activeSessionCustom, chatToThreadCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { ForkBaseInput } from '@/features/sessions/view-model/fork-availability';
 import { useForkChat } from '@/features/sessions/use-fork-chat';
@@ -72,8 +74,13 @@ export function AssistantForkAction() {
   const hasMoreHistory = useChatExtrasSelector((extras) => extras?.state.historyWindow?.hasMore);
   const messages = useThreadMessages();
   const threadRunning = useAuiState((s) => s.thread.isRunning);
-  const chatId = useAuiState((s) => s.threadListItem.remoteId);
-  const custom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));
+  const native = useContext(NativeSessionNavigation);
+  const sessionId = useAuiState((s) => s.threadListItem.remoteId);
+  const sessionCustom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));
+  const embeddedChat = useChatExtrasSelector((extras) => (native ? extras?.state.chatConfig : undefined));
+  const embeddedCustom = useMemo(() => embeddedChat && chatToThreadCustom(embeddedChat).custom, [embeddedChat]);
+  const chatId = embeddedChat?.id ?? sessionId;
+  const custom = embeddedCustom ?? sessionCustom;
   const adapter = useAdaptersStore((s) => (custom == null ? undefined : s.byId[custom.adapterId]));
   const point = assistantForkPoint(messages, messageId);
 

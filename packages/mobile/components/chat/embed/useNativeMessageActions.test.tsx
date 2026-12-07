@@ -4,6 +4,7 @@ import { useNativeMessageActions } from './useNativeMessageActions';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 
 const { show, copy } = vi.hoisted(() => ({ show: vi.fn(), copy: vi.fn() }));
+vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   ActionSheetIOS: { showActionSheetWithOptions: show },

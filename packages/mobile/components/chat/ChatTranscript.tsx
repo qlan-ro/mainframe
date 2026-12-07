@@ -25,6 +25,7 @@ interface ChatTranscriptProps {
   projectPath?: string;
   isDraft: boolean;
   readOnly: boolean;
+  openedTask?: boolean;
   isStopping: boolean;
   onEditQueued: ComponentProps<typeof MessageList>['onEditQueued'];
   onCopyQueued: ComponentProps<typeof MessageList>['onCopyQueued'];
@@ -38,6 +39,7 @@ export function ChatTranscript({
   projectPath,
   isDraft,
   readOnly,
+  openedTask,
   isStopping,
   onEditQueued,
   onCopyQueued,
@@ -52,6 +54,7 @@ export function ChatTranscript({
     <>
       <ChatHeader
         chat={chat}
+        openedTask={openedTask}
         isWorking={session.isWorking}
         title={isDraft ? 'New session' : undefined}
         onSearch={canSearch ? find.open : undefined}

@@ -16,7 +16,8 @@
  * Returns a Promise so callers (and tests) can await settlement; menu
  * `onSelect` handlers ignore it under TypeScript's void-return compatibility.
  */
-import { useCallback } from 'react';
+import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { useCallback, useContext } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { forkChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
@@ -34,6 +35,7 @@ export type ForkChatFn = (chatId: string, from?: ForkFromMessage) => Promise<voi
 export function useForkChat(): ForkChatFn {
   const port = useDaemonPort();
   const aui = useAui();
+  const openNative = useContext(NativeSessionNavigation);
 
   return useCallback(
     async (chatId: string, from?: ForkFromMessage) => {
@@ -41,6 +43,10 @@ export function useForkChat(): ForkChatFn {
         const chat = await (from == null
           ? forkChat(port, chatId)
           : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
+        if (openNative) {
+          openNative(chat.id, 'fork');
+          return;
+        }
         const { mainThreadId, threadItems } = aui.threads.getState();
         const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
         if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' });
@@ -50,6 +56,6 @@ export function useForkChat(): ForkChatFn {
         mfToast.error(err instanceof Error ? err.message : 'Fork failed');
       }
     },
-    [port, aui],
+    [port, aui, openNative],
   );
 }

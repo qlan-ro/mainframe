@@ -1,3 +1,4 @@
+import { NativeSessionNavigation } from '../../thread/native-session-navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -298,4 +299,16 @@ describe('a task that waits on you', () => {
     act(() => rerender(row({ result: RESULT })));
     expect(card).toHaveAttribute('data-state', 'open');
   });
+});
+
+it('opens an archived task natively without restoring it', async () => {
+  withChild({}, 'archived');
+  const open = vi.fn();
+  render(<NativeSessionNavigation.Provider value={open}>{row({ result: RESULT })}</NativeSessionNavigation.Provider>);
+  const button = screen.getByRole('button', { name: 'Open Race review' });
+  expect(button).not.toHaveAttribute('data-transcript-desktop-action');
+  await userEvent.click(button);
+  expect(open).toHaveBeenCalledWith('kid', 'task');
+  expect(unarchive).not.toHaveBeenCalled();
+  expect(workspaceTabs()).toEqual([]);
 });

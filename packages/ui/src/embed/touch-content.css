@@ -64,3 +64,25 @@
   -webkit-touch-callout: none;
   touch-action: manipulation;
 }
+
+[data-transcript-density='touch'] [data-testid='find-bar'] {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+[data-transcript-density='touch'] [data-testid='find-bar'] button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+[data-transcript-density='touch']
+  [data-testid='find-bar']
+  :is([role='alert'], [role='status'], [data-testid='thread-find-limit']) {
+  order: 1;
+  flex-basis: 100%;
+}
+
+[data-transcript-density='touch'] [data-testid='chat-assistant-message-fork'] {
+  min-width: 44px;
+  min-height: 44px;
+}

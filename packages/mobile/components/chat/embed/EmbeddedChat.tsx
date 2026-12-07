@@ -1,6 +1,7 @@
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useRef } from 'react';
 import { useFocusEffect, useNavigation } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChatHeader } from '../ChatHeader';
@@ -19,7 +20,15 @@ const failureMessages = {
   'open-chat': 'The transcript could not switch chats.',
 };
 
-export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {
+export function EmbeddedChat({
+  chatId,
+  readOnly,
+  openedTask,
+}: {
+  chatId: string;
+  readOnly: boolean;
+  openedTask?: boolean;
+}) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const placeholder = useRef<View>(null);
   const { activate, position, state, failure, retry } = useTranscriptHost();
@@ -38,8 +47,8 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
   );
 
   return (
-    <View className="flex-1 bg-mv-content">
-      <ChatHeader chat={chat} isWorking={state.chatId === chatId && state.running} />
+    <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
+      <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
         {failure && (
           <View className="flex-1 items-center justify-center gap-2 px-6">
@@ -54,6 +63,6 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
         )}
       </View>
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
-    </View>
+    </SafeAreaView>
   );
 }

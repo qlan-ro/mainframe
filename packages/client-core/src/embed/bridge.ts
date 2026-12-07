@@ -16,6 +16,14 @@ export function httpUrl(value: string): URL | undefined {
 const requestId = embedRequestId;
 const chatId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
 
+export const embedOpenSession = z.object({
+  version,
+  type: z.literal('open-session'),
+  chatId,
+  targetChatId: chatId,
+  kind: z.enum(['fork', 'task']),
+});
+
 export const embedConfig = z.object({
   version,
   endpoint: z.string().refine((value) => {
@@ -77,6 +85,7 @@ export const embedMessageActions = z.object({
 
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedMessageActions>
+  | z.output<typeof embedOpenSession>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
