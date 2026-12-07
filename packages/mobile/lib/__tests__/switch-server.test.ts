@@ -63,7 +63,7 @@ beforeEach(() => {
     historyLoaded: new Set(['c1']),
     processes: new Map(),
   });
-  useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude', available: true }] });
+  useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude' }] });
   useQuotaStore.setState({ byId: { claude: { status: 'ok', modelWindows: [], observedAt: 1 } } });
   useCliUpdateStore.setState({
     byId: {

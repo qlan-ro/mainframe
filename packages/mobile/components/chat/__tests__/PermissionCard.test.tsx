@@ -30,7 +30,7 @@ describe('PermissionCard lede', () => {
   });
 
   it('names the adapter (from the adapters store) and the mono project dir', () => {
-    useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude', available: true }] });
+    useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude' }] });
     const { getByTestId } = render(
       <PermissionCard request={baseRequest} onRespond={vi.fn()} adapterId="claude" projectDir="mainframe" />,
     );

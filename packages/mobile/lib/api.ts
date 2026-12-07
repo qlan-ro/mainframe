@@ -9,7 +9,13 @@ import type {
   ProviderConfig,
   ToolResultImage,
 } from '@qlan-ro/mainframe-types';
-import type { ChatHistoryPayload, ChatSegment, ProviderCliStatus, ProviderQuota } from '@qlan-ro/mainframe-types';
+import type {
+  AdapterInfo,
+  ChatHistoryPayload,
+  ChatSegment,
+  ProviderCliStatus,
+  ProviderQuota,
+} from '@qlan-ro/mainframe-types';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
 
@@ -135,7 +141,7 @@ export const getProjectBranch = (projectId: string) =>
 export const getChats = () => fetchJson<Chat[]>('/api/chats?includeTemporary=true');
 export const getChatMessages = (chatId: string) =>
   fetchJson<ChatHistoryPayload>(`/api/chats/${chatId}/messages`).then((p) => p.messages);
-export const getAdapters = () => fetchJson<unknown[]>('/api/adapters');
+export const getAdapters = () => fetchJson<AdapterInfo[]>('/api/adapters');
 export const getProviderSettings = () => fetchJson<Record<string, ProviderConfig>>('/api/settings/providers');
 export const discardChat = (chatId: string) => postJson(`/api/chats/${chatId}/discard`);
 export const archiveChat = (chatId: string, deleteWorktree = true) =>

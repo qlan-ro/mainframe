@@ -41,6 +41,7 @@ interface ComposerProps {
     steer?: boolean,
   ) => void | Promise<void>;
   shared?: boolean;
+  canSteer?: boolean;
   contextPercent?: number;
   queuedCount?: number;
   sendDisabled?: boolean;
@@ -64,6 +65,7 @@ interface ComposerProps {
 export const Composer = memo(function Composer({
   onSend,
   shared,
+  canSteer,
   contextPercent,
   queuedCount,
   sendDisabled,
@@ -264,7 +266,7 @@ export const Composer = memo(function Composer({
               }}
               onOpenSheet={openConfigSheet}
               onSend={() => void handleSend()}
-              onSteer={shared ? () => void handleSend(true) : undefined}
+              onSteer={canSteer ? () => void handleSend(true) : undefined}
               sendDisabled={sendDisabled}
               contextPercent={contextPercent}
               isWorking={isWorking}

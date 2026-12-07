@@ -27,7 +27,7 @@ export function loadInitialData(): void {
     });
 
   getAdapters()
-    .then((adapters) => useAdaptersStore.getState().setAdapters(adapters as never[]))
+    .then((adapters) => useAdaptersStore.getState().setAdapters(adapters))
     .catch((err) => console.warn('[loadInitialData] adapters failed:', err));
 
   getProviderSettings()
