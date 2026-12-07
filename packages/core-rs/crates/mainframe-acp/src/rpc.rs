@@ -118,7 +118,7 @@ pub fn error_response(id: Option<RequestId>, error: JsonRpcErrorObject) -> JsonR
 /// A daemon-initiated notification carrying `params`, one of the vendored
 /// param structs. Those always serialize; should one ever fail, the
 /// notification goes out without params and the failure is logged.
-pub(crate) fn notification(method: &str, params: impl Serialize) -> JsonRpcNotification {
+pub fn notification(method: &str, params: impl Serialize) -> JsonRpcNotification {
     let params = serde_json::to_value(params)
         .inspect_err(
             |error| tracing::error!(%error, method, "notification params did not serialize"),
