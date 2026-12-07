@@ -31,6 +31,11 @@ interface SettingsState {
   setTranscript: (transcript: TranscriptMode) => void;
 }
 
+let finishSettingsHydration: () => void;
+export const settingsHydrated = new Promise<void>((resolve) => {
+  finishSettingsHydration = resolve;
+});
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -45,7 +50,7 @@ export const useSettingsStore = create<SettingsState>()(
       liveActivity: true,
       appearance: 'dark',
       transcript: DEFAULT_TRANSCRIPT_MODE,
-      sharedTranscript: false,
+      sharedTranscript: true,
       setSharedTranscript: (sharedTranscript) => set({ sharedTranscript }),
       setNotification: (key, enabled) =>
         set((s) => ({
@@ -58,11 +63,14 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'mainframe-settings',
       storage: createJSONStorage(() => AsyncStorage),
-      // Settings saved before the transcript option carry no value for it; keep everything else as saved.
+      version: 1,
+      onRehydrateStorage: () => () => finishSettingsHydration(),
+      migrate: (persisted, version) =>
+        version < 1 ? { ...(persisted as Partial<SettingsState>), sharedTranscript: true } : persisted,
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<SettingsState> | undefined),
-        sharedTranscript: (persisted as Partial<SettingsState> | undefined)?.sharedTranscript === true,
+        sharedTranscript: (persisted as Partial<SettingsState> | undefined)?.sharedTranscript !== false,
         transcript: parseTranscriptMode((persisted as Partial<SettingsState> | undefined)?.transcript),
       }),
     },

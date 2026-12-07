@@ -15,7 +15,7 @@ import { registerForPushNotifications, setupNotificationHandlers } from '../lib/
 import { useAppInit } from '../hooks/useAppInit';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
 import { ToastHost } from '../components/ui/toast';
-import { useSettingsStore } from '../store/settings';
+import { settingsHydrated, useSettingsStore } from '../store/settings';
 
 export default function RootLayout() {
   return transcriptBenchEnabled ? (
@@ -49,6 +49,7 @@ function ConnectedLayout() {
     (async () => {
       const token = await getAuthToken();
       const url = await getDaemonUrl();
+      await settingsHydrated;
       if (!token || !url) {
         router.replace('/welcome');
       } else {

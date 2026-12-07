@@ -9,9 +9,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: storage }
 
 import { DEFAULT_TRANSCRIPT_MODE, parseTranscriptMode, useSettingsStore } from '../settings';
 
-const saved = (state: Record<string, unknown>) => JSON.stringify({ state, version: 0 });
-const rehydrate = async (state: Record<string, unknown> | null) => {
-  storage.getItem.mockResolvedValue(state ? saved(state) : null);
+const rehydrate = async (state: Record<string, unknown> | null, version = 0) => {
+  storage.getItem.mockResolvedValue(state ? JSON.stringify({ state, version }) : null);
   await useSettingsStore.persist.rehydrate();
 };
 
@@ -71,13 +70,48 @@ describe('transcript preference', () => {
   });
 });
 
-it('persists shared transcript opt-in and defaults older or invalid preferences to off', async () => {
-  await rehydrate({});
-  expect(useSettingsStore.getState().sharedTranscript).toBe(false);
-  useSettingsStore.getState().setSharedTranscript(true);
-  expect(JSON.parse(storage.setItem.mock.calls.at(-1)![1]).state.sharedTranscript).toBe(true);
-  await rehydrate({ sharedTranscript: true });
-  expect(useSettingsStore.getState().sharedTranscript).toBe(true);
-  await rehydrate({ sharedTranscript: 'true' });
-  expect(useSettingsStore.getState().sharedTranscript).toBe(false);
+describe('shared transcript preference', () => {
+  it.each([null, {}, { sharedTranscript: false }, { sharedTranscript: true }, { sharedTranscript: 'false' }])(
+    'enables the shared transcript for new and pre-rollout settings (%j)',
+    async (state) => {
+      await rehydrate(state);
+      expect(useSettingsStore.getState().sharedTranscript).toBe(true);
+    },
+  );
+
+  it('saves the upgrade while keeping unrelated settings', async () => {
+    await rehydrate({ sharedTranscript: false, appearance: 'light', transcript: 'compact' });
+    const written = JSON.parse(storage.setItem.mock.calls.at(-1)![1]);
+    expect(written).toMatchObject({
+      version: 1,
+      state: { sharedTranscript: true, appearance: 'light', transcript: 'compact' },
+    });
+  });
+
+  it('restores a fallback chosen after the rollout', async () => {
+    useSettingsStore.getState().setSharedTranscript(false);
+    const written = JSON.parse(storage.setItem.mock.calls.at(-1)![1]);
+    expect(written).toMatchObject({ version: 1, state: { sharedTranscript: false } });
+    await rehydrate(written.state, written.version);
+    expect(useSettingsStore.getState().sharedTranscript).toBe(false);
+  });
+
+  it('keeps a post-rollout opt-out during a later settings upgrade', async () => {
+    const { persist } = useSettingsStore;
+    const version = persist.getOptions().version;
+    persist.setOptions({ version: 2 });
+    try {
+      await rehydrate({ sharedTranscript: false }, 1);
+      expect(useSettingsStore.getState().sharedTranscript).toBe(false);
+      const written = JSON.parse(storage.setItem.mock.calls.at(-1)![1]);
+      expect(written).toMatchObject({ version: 2, state: { sharedTranscript: false } });
+    } finally {
+      persist.setOptions({ version });
+    }
+  });
+
+  it('defaults malformed current settings to on', async () => {
+    await rehydrate({ sharedTranscript: 'false' }, 1);
+    expect(useSettingsStore.getState().sharedTranscript).toBe(true);
+  });
 });
