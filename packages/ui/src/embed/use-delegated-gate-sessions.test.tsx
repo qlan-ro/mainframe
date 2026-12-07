@@ -70,6 +70,25 @@ describe('useDelegatedGateSessions', () => {
     expect(listChats).toHaveBeenCalledTimes(2);
   });
 
+  it('refreshes a delayed initial snapshot after a grandchild gate update', async () => {
+    const snapshot = [chat('child', 'root'), chat('grandchild', 'child')];
+    let respond!: (chats: Chat[]) => void;
+    listChats.mockReturnValueOnce(
+      new Promise((resolve) => {
+        respond = resolve;
+      }),
+    );
+    listChats.mockResolvedValueOnce([...snapshot, chat('new-child', 'root')]);
+
+    const { result } = renderHook(() => useDelegatedGateSessions(31415, 'root'));
+    emit({ type: 'chat.updated', chat: snapshot[1]! });
+    await act(async () => respond(snapshot));
+    await refresh();
+
+    expect(listChats).toHaveBeenCalledTimes(2);
+    expect(result.current.map(({ id }) => id)).toEqual(['child', 'grandchild', 'new-child']);
+  });
+
   it('reloads on reconnect', async () => {
     renderHook(() => useDelegatedGateSessions(31415, 'root'));
     await act(async () => {});
