@@ -31,6 +31,8 @@ export interface SelectedImage {
   name: string;
 }
 
+const cardShadowOpacity = { light: 0.05, dark: 0.25 };
+
 interface ComposerProps {
   onSend: (
     text: string,
@@ -201,9 +203,9 @@ export const Composer = memo(function Composer({
               borderWidth: shared ? 1 : 0.5,
               borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
               shadowColor: shadow.shadowColor,
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: shadow.shadowOpacity * 0.5,
-              shadowRadius: 22,
+              shadowOffset: { width: 0, height: shared ? 3 : 8 },
+              shadowOpacity: shared ? cardShadowOpacity[t.name] : shadow.shadowOpacity * 0.5,
+              shadowRadius: shared ? 5 : 22,
             }}
           >
             {isEditing ? (
