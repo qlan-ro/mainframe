@@ -154,6 +154,9 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
     await host.load();
     const attachmentIds =
       uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
+    if (pending.sendMeta?.steer && attachmentIds?.length) {
+      host.dispatch({ type: 'local.steer.uploaded', clientId, attachmentIds });
+    }
     markPrompted(unsentId);
     const { queued } = await host.sendPrompt(pending.text, {
       ...(attachmentIds ? { attachmentIds } : {}),
