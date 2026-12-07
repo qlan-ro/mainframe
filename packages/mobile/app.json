@@ -14,7 +14,7 @@
     },
     "ios": {
       "bundleIdentifier": "ro.qlan.mainframe.app",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Mainframe connects to your local development daemon",
