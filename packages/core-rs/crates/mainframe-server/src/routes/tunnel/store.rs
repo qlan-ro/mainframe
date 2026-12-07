@@ -16,34 +16,57 @@ pub(super) struct StoredTunnel {
 }
 
 pub(super) trait TunnelConfigStore: Send + Sync {
-    /// The persisted settings, or `None` when they cannot be read.
-    fn load(&self) -> Option<StoredTunnel>;
-    fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError>;
-    /// Turn the tunnel off and, with `clear_credentials`, forget its token and
-    /// URL, in one atomic write: on failure nothing changed.
-    fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError>;
+    fn load(&self) -> impl Future<Output = Result<StoredTunnel, ConfigError>> + Send;
+    fn save(
+        &self,
+        partial: PartialMainframeConfig,
+    ) -> impl Future<Output = Result<(), ConfigError>> + Send;
+    fn disable(
+        &self,
+        clear_credentials: bool,
+    ) -> impl Future<Output = Result<(), ConfigError>> + Send;
 }
 
-/// `config.json` under the daemon's data dir.
 pub(super) struct RuntimeConfigStore;
 
+async fn persist<T: Send + 'static>(
+    operation: impl FnOnce() -> Result<T, ConfigError> + Send + 'static,
+) -> Result<T, ConfigError> {
+    tokio::task::spawn_blocking(operation)
+        .await
+        .map_err(|err| ConfigError::Io(std::io::Error::other(err)))?
+}
+
 impl TunnelConfigStore for RuntimeConfigStore {
-    fn load(&self) -> Option<StoredTunnel> {
-        get_config()
-            .inspect_err(|error| tracing::warn!(%error, "tunnel config read failed"))
-            .ok()
-            .map(|config| StoredTunnel {
+    async fn load(&self) -> Result<StoredTunnel, ConfigError> {
+        persist(|| {
+            let config = get_config()?;
+            Ok(StoredTunnel {
                 enabled: config.tunnel.unwrap_or(false),
                 token: config.tunnel_token,
                 url: config.tunnel_url,
             })
+        })
+        .await
     }
 
-    fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
-        save_config(partial)
+    async fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
+        persist(move || save_config(partial)).await
     }
 
-    fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError> {
-        disable_tunnel(clear_credentials)
+    async fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError> {
+        persist(move || disable_tunnel(clear_credentials)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn persistence_runs_on_a_blocking_thread() {
+        let worker = std::thread::current().id();
+        let store = persist(|| Ok(std::thread::current().id())).await.unwrap();
+        assert_ne!(worker, store);
     }
 }

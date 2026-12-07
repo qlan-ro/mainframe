@@ -40,11 +40,11 @@ async fn get_status(State(ctx): State<Arc<AppCtx>>) -> Response {
 }
 
 async fn get_config_route() -> Response {
-    get_config_with(&RuntimeConfigStore)
+    get_config_with(&RuntimeConfigStore).await
 }
 
-fn get_config_with(store: &dyn TunnelConfigStore) -> Response {
-    let Some(stored) = store.load() else {
+async fn get_config_with(store: &impl TunnelConfigStore) -> Response {
+    let Some(stored) = load_saved(store).await else {
         return ok(json!({ "hasToken": false, "url": Value::Null }));
     };
     ok(json!({
@@ -61,7 +61,7 @@ async fn stop(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Resp
     stop_with(&ctx, body.map(|Json(v)| v), &RuntimeConfigStore).await
 }
 
-async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigStore) -> Response {
+async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigStore) -> Response {
     let manager = &ctx.infra.tunnel_manager;
     if ctx.core.port == 0 {
         return fail(StatusCode::BAD_REQUEST, "Tunnel not available");
@@ -75,7 +75,7 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigS
 
     // Fall back to the persisted config when the renderer omits a token — this
     // happens when the user clicks "Start" on an already-configured named tunnel.
-    let cfg = store.load();
+    let cfg = load_saved(store).await;
     let token = body_token
         .clone()
         .or_else(|| cfg.as_ref().and_then(|c| c.token.clone()));
@@ -108,14 +108,14 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigS
             };
             let mut data = Map::new();
             data.insert("url".to_string(), json!(url));
-            report_save(&mut data, store.save(partial));
+            report_save(&mut data, store.save(partial).await);
             ok(Value::Object(data))
         }
         Err(error) => fail(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     }
 }
 
-async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigStore) -> Response {
+async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigStore) -> Response {
     let manager = &ctx.infra.tunnel_manager;
     let body = body.unwrap_or_else(|| json!({}));
     let clear_config = match parse_stop_body(&body) {
@@ -129,17 +129,27 @@ async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigSt
     // The disabled flag and the cleared credentials are one write: a failure
     // leaves both as they were, so what Settings shows after an error is what
     // a restart brings back.
-    let saved = store.disable(clear_config);
+    let saved = store.disable(clear_config).await;
     if clear_config && let Err(error) = saved {
         tracing::warn!(%error, "disabling and clearing the tunnel config failed");
         return fail(
             StatusCode::INTERNAL_SERVER_ERROR,
-            clear_failure(store.load().map(|kept| kept.enabled), &error),
+            clear_failure(load_saved(store).await.map(|config| config.enabled), &error),
         );
     }
     let mut data = Map::new();
     report_save(&mut data, saved);
     ok(Value::Object(data))
+}
+
+async fn load_saved(store: &impl TunnelConfigStore) -> Option<store::StoredTunnel> {
+    match store.load().await {
+        Ok(config) => Some(config),
+        Err(err) => {
+            tracing::warn!(error = %err, "Tunnel config read failed");
+            None
+        }
+    }
 }
 
 /// Why a clear failed: the saved config was kept, and what the kept enabled

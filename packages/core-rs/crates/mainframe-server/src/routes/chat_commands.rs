@@ -96,7 +96,6 @@ async fn update_config(
     }
 }
 
-/// Shared command scaffold: 404 when the chat is unknown, else run + okEmpty.
 async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
     match chat_exists(&ctx, &id).await {
         Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
@@ -107,7 +106,22 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
     let codex = cm
         .get_chat(&id)
         .is_some_and(|chat| chat.adapter_id == "codex");
-    match cm.stop_chat(&id).await {
+    let outcome = super::delegated_tasks::run_to_completion({
+        let id = id.clone();
+        async move { ctx.chat.chat_manager.stop_chat(&id).await }
+    })
+    .await;
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            tracing::error!(chat_id = id, error = %err, "Stop task failed");
+            return fail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not stop the chat.",
+            );
+        }
+    };
+    match outcome {
         Ok(outcome) if codex => ok(serde_json::json!({"outcome": outcome})),
         Ok(_) => ok_empty(),
         Err(err) => crate::respond::fail_internal(

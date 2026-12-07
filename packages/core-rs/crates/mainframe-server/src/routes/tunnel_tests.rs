@@ -47,16 +47,16 @@ impl FakeStore {
 }
 
 impl TunnelConfigStore for FakeStore {
-    fn load(&self) -> Option<StoredTunnel> {
-        Some(self.stored())
+    async fn load(&self) -> Result<StoredTunnel, ConfigError> {
+        Ok(self.stored())
     }
 
-    fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
+    async fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
         self.saved.lock().unwrap().push(partial);
         self.save_error.map_or(Ok(()), |error| Err(io_error(error)))
     }
 
-    fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError> {
+    async fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError> {
         if let Some(error) = self.disable_error {
             return Err(io_error(error));
         }
@@ -180,7 +180,7 @@ async fn a_clear_that_fails_answers_with_an_error_and_changes_nothing() {
     // credentials, never a quick tunnel without them.
     assert_eq!(store.stored(), FakeStore::holding_named_tunnel().stored());
     // Reopening Settings shows the config the failure kept on screen.
-    let (status, config) = body_of(get_config_with(&store)).await;
+    let (status, config) = body_of(get_config_with(&store).await).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         config["data"],
@@ -228,7 +228,7 @@ async fn a_clear_that_succeeds_disables_and_forgets_in_one_write() {
         store.saved.lock().unwrap().is_empty(),
         "no separate flag write"
     );
-    let (_, config) = body_of(get_config_with(&store)).await;
+    let (_, config) = body_of(get_config_with(&store).await).await;
     assert_eq!(config["data"], json!({ "hasToken": false, "url": null }));
 }
 
