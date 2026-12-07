@@ -1,6 +1,7 @@
 //! The one delivery each finished task owes its parent: queued in the outbox,
 //! then delivered as a message, read through a tool, or dropped.
 
+use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery};
 
 use crate::calls::CallCtx;
@@ -11,6 +12,19 @@ use crate::tasks::now;
 use crate::turn_flags::Hold;
 
 impl OrchestrationService {
+    pub(crate) async fn save(&self, task: &DelegatedTask) -> Result<(), ToolError> {
+        self.tasks.update(task.clone()).await?;
+        self.announce_task(task);
+        Ok(())
+    }
+
+    pub(crate) fn announce_task(&self, task: &DelegatedTask) {
+        self.port
+            .emit(DaemonEvent::DelegatedTaskUpdated { task: task.clone() });
+        self.port.chat_changed(&task.parent_chat_id);
+        self.port.chat_changed(&task.child_chat_id);
+    }
+
     pub(crate) fn queue_delivery(&self, task: &DelegatedTask) {
         self.queue_delivery_as(task, None);
     }
@@ -71,8 +85,9 @@ impl OrchestrationService {
         }
         task.delivery = TaskDelivery::Acknowledged;
         task.updated_at = now();
-        self.save(&task).await?;
+        self.tasks.update(task.clone()).await?;
         self.outbox.drop_task(&task.id);
+        self.announce_task(&task);
         Ok(task)
     }
 

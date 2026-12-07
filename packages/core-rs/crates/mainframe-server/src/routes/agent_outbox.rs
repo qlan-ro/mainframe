@@ -33,8 +33,30 @@ async fn cancel(
     }
 }
 
+async fn retry(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((chat_id, entry_id)): Path<(String, String)>,
+) -> Response {
+    if check_id("chatId", &chat_id).is_err() || check_id("entryId", &entry_id).is_err() {
+        return fail(StatusCode::BAD_REQUEST, "Invalid id");
+    }
+    if ctx
+        .chat
+        .orchestration
+        .retry_task_delivery(&chat_id, &entry_id)
+        .await
+    {
+        ok_empty()
+    } else {
+        fail(StatusCode::NOT_FOUND, "No such pending task result")
+    }
+}
+
 pub fn router() -> Router<Arc<AppCtx>> {
-    Router::new().route("/api/chats/{id}/agent-outbox/{entry_id}", delete(cancel))
+    Router::new().route(
+        "/api/chats/{id}/agent-outbox/{entry_id}",
+        delete(cancel).post(retry),
+    )
 }
 
 #[cfg(test)]

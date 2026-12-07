@@ -41,6 +41,25 @@ impl OrchestrationService {
         true
     }
 
+    pub async fn retry_task_delivery(&self, chat_id: &str, entry_id: &str) -> bool {
+        {
+            let _guard = self.flush_lock.lock().await;
+            let Some(entry) = self.outbox.list_for(chat_id).into_iter().find(|entry| {
+                entry.entry_id == entry_id
+                    && matches!(entry.kind, crate::outbox::OutboxKind::TaskResult { .. })
+            }) else {
+                return false;
+            };
+            self.release(chat_id);
+            if let Some(attempt) = entry.steer {
+                self.steer_backoff.forget(&attempt.input_id);
+            }
+        }
+        self.try_flush(chat_id).await;
+        self.port.chat_changed(chat_id);
+        true
+    }
+
     /// Reacts to one daemon event. Public so the server can drive it from
     /// its own broadcast pump in tests.
     pub async fn on_event(&self, event: &DaemonEvent) {

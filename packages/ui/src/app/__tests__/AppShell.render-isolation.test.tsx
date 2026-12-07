@@ -81,6 +81,7 @@ vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: 
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
 vi.mock('@/features/palette/SpotlightPalette', () => ({ SpotlightPalette: counted('SpotlightPalette') }));
 vi.mock('@/features/request-toasts/RequestToasts', () => ({ RequestToasts: () => null }));
+vi.mock('@/features/chat/orchestration/TaskResultToasts', () => ({ TaskResultToasts: () => null }));
 vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
   ArchiveWorktreeDialog: counted('ArchiveWorktreeDialog'),
 }));
