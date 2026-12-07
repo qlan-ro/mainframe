@@ -43,7 +43,8 @@ export interface PendingUserMessage {
   error?: unknown;
   stage?: 'upload' | 'send';
   attachmentsRestored?: boolean;
-  /** The send meta (e.g. a `/command` invocation) a retry must re-carry — text-only, attachmentIds are never re-added here. */
+  retainAttachmentsForRetry?: true;
+  /** The send metadata a retry must re-carry. */
   sendMeta?: PromptSendMeta;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;

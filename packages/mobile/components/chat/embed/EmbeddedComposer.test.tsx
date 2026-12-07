@@ -48,7 +48,10 @@ vi.mock('../Composer', () => ({
   ),
 }));
 
-beforeEach(() => request.mockReset().mockResolvedValue(true));
+beforeEach(() => {
+  request.mockReset().mockResolvedValue(true);
+  run.stopping = false;
+});
 
 it('prefills the selected queued message and submits its edit', async () => {
   const { getByRole, getByText, queryByText } = render(<EmbeddedComposer chatId="chat-1" />);

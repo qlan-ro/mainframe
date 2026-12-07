@@ -6,7 +6,16 @@ vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) 
 vi.mock('../../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { ArrowUp: Icon, Check: Icon, Plus: Icon, Shield: Icon, ClipboardList: Icon, ClipboardCheck: () => React.createElement('span', { 'data-testid': 'plan-check' }), Square: Icon, ChevronDown: Icon };
+  return {
+    ArrowUp: Icon,
+    Check: Icon,
+    Plus: Icon,
+    Shield: Icon,
+    ClipboardList: Icon,
+    ClipboardCheck: () => React.createElement('span', { 'data-testid': 'plan-check' }),
+    Square: Icon,
+    ChevronDown: Icon,
+  };
 });
 
 import { ComposerToolbar } from '../ComposerToolbar';
@@ -94,9 +103,16 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
 
 it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
   const onSteer = vi.fn();
-  const { getByRole, onSend } = toolbar({ touch: true, isWorking: true, hasContent: true, onSteer, sendDisabled });
+  const { getByRole, getByTestId, onSend } = toolbar({
+    touch: true,
+    isWorking: true,
+    hasContent: true,
+    onSteer,
+    sendDisabled,
+  });
   const steer = getByRole('button', { name: 'Steer' });
   const queue = getByRole('button', { name: 'Queue message' });
+  expect(getByTestId('composer-steer')).toBe(steer);
 
   expect(steer).toHaveProperty('disabled', sendDisabled);
   expect(queue).toHaveProperty('disabled', sendDisabled);
@@ -147,7 +163,11 @@ it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
 it('keeps the full model label accessible while freeing toolbar space for Steer', () => {
   const config = { ...CONFIG, modelLabel: 'Opus 5.5', effortLabel: 'High', planSupported: true, planMode: true };
   const { getByRole, getByTestId, queryByText } = toolbar({
-    config, touch: true, isWorking: true, hasContent: true, onSteer: vi.fn(),
+    config,
+    touch: true,
+    isWorking: true,
+    hasContent: true,
+    onSteer: vi.fn(),
   });
 
   expect(getByRole('button', { name: 'Opus 5.5 · High' })).toBeTruthy();
@@ -164,4 +184,10 @@ it.each([
   const { container } = toolbar({ touch: true, contextPercent });
 
   expect(container.querySelector('svg circle:last-child')).toHaveAttribute('stroke', stroke);
+});
+
+it('offers only Queue while running when the adapter cannot steer', () => {
+  const { getByRole, queryByTestId } = toolbar({ touch: true, isWorking: true, hasContent: true });
+  expect(getByRole('button', { name: 'Queue message' })).toBeEnabled();
+  expect(queryByTestId('composer-steer')).toBeNull();
 });

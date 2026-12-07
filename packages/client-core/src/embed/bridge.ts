@@ -88,7 +88,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedOpenSession>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {

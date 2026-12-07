@@ -1,10 +1,3 @@
-/**
- * The controller's user-action pipeline — optimistic send/retry and the
- * worktree-offer actions — as free functions over the narrow `ChatActionHost`
- * the controller exposes to them. Split from `acp-chat-controller.ts` so the
- * controller keeps identity/lifecycle/dispatch and this module keeps the
- * imperative flows; the controller's public methods delegate here unchanged.
- */
 import type { AppendMessage } from '@assistant-ui/react';
 import type { PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import { cancelQueuedMessage, unarchiveNativeSession } from '../../../lib/api/chats';
@@ -65,6 +58,7 @@ export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
   commandOverride?: PromptSendMeta['command'],
+  retainAttachmentsForRetry = false,
 ): Promise<void> {
   const unsentId = unsentIdOf(message);
   if (refuseIfDirectoryMissing(host)) {
@@ -80,13 +74,6 @@ export async function sendChatMessage(
   const { text, uploadItems } = input;
   const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
 
-  // A draft that is exactly `/<command>` is an invocation, not prose: the
-  // daemon resolves the command by name and — for a Mainframe one —
-  // substitutes its prompt template for `content`. Without this meta the
-  // same text takes the plain-text path and the model receives the
-  // literal "/launch-config" string. Computed before the pending is built
-  // so a later retry can re-carry it (T34) — attachmentIds are NOT part of
-  // it: a retry is text-only.
   const command = commandOverride ?? matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
   const running = host.getState().runState.type === 'running';
@@ -95,6 +82,7 @@ export async function sendChatMessage(
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
     ...(running && !command && !sendMeta.steer ? { queueing: true } : {}),
     ...(unsentId ? { unsentId } : {}),
+    ...(retainAttachmentsForRetry ? { retainAttachmentsForRetry: true } : {}),
   };
   host.dispatch({ type: 'local.message.queued', pending });
   host.dispatch({ type: 'run.started', optimistic: true });
@@ -115,22 +103,12 @@ export async function sendChatMessage(
       ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
       ...sendMeta,
     });
-    // A queued acceptance renders as a queued turn from the queue snapshot
-    // (D1, project-messages.ts) — reconcile the optimistic pending right
-    // away, or the same send would render twice, side by side. The queue ref
-    // carries attachment ids only, so its previews move to an id-keyed map.
-    // A Claude steer awaiting replay can have a queue position without a queued message ID.
     if (sendMeta.steer && attachmentIds?.length && queuedMessageId) {
       mfToast.info('Message queued', {
         description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
       });
     }
-    if (queued) {
-      if (attachmentIds) {
-        host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
-      }
-      host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
-    }
+    if (queued) reconcileQueuedSend(host, pending.clientId, attachmentIds, uploadItems);
     forgetSentCaptures(sentIds);
     dropUnsent(unsentId);
   } catch (error) {
@@ -145,14 +123,18 @@ export async function sendChatMessage(
   }
 }
 
-/**
- * Re-send a failed optimistic user message (the "Failed to send" indicator).
- * Text-only: attachments are not re-uploaded — the common failure is the live
- * send, and re-deriving the original upload items isn't tracked on the pending.
- * A draft's first message is kept whole (`unsent-store.ts`), so it goes out whole.
- * `remedy` (the failed send's own) runs first: `unarchive_native_session`
- * unarchives the chat's provider session before the resend.
- */
+function reconcileQueuedSend(
+  host: ChatActionHost,
+  clientId: string,
+  attachmentIds: string[] | undefined,
+  uploadItems: Parameters<typeof previewsById>[1],
+) {
+  if (attachmentIds) {
+    host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
+  }
+  host.dispatch({ type: 'local.message.reconciled', clientId });
+}
+
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {
   const pending = host.getState().pendingUserMessages[clientId];
   if (pending?.status !== 'failed') return;
@@ -161,7 +143,7 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   const { unsentId } = pending;
   const entry = getUnsent(unsentId);
   if (entry && !entry.failure) return;
-  const uploadItems = toUploadItems(entry?.sent ?? []);
+  const uploadItems = entry ? toUploadItems(entry.sent) : (pending.attachments ?? []);
   markRetrying(unsentId);
   host.dispatch({ type: 'local.message.retrying', clientId });
   host.dispatch({ type: 'run.started', optimistic: true });
@@ -173,7 +155,11 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
     const attachmentIds =
       uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
     markPrompted(unsentId);
-    await host.sendPrompt(pending.text, { ...(attachmentIds ? { attachmentIds } : {}), ...pending.sendMeta });
+    const { queued } = await host.sendPrompt(pending.text, {
+      ...(attachmentIds ? { attachmentIds } : {}),
+      ...pending.sendMeta,
+    });
+    if (queued) reconcileQueuedSend(host, clientId, attachmentIds, uploadItems);
     dropUnsent(unsentId);
   } catch (error) {
     host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });

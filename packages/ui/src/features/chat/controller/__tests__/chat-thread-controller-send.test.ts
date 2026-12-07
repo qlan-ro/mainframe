@@ -164,6 +164,25 @@ describe('AcpChatController.sendMessage — send failure', () => {
     expect(pending.stage).toBe('send');
   });
 
+  it('re-uploads the original image when retrying a refused prompt', async () => {
+    vi.mocked(uploadAttachments).mockResolvedValueOnce(['first-upload']).mockResolvedValueOnce(['retry-upload']);
+    const { ctrl, acpClient } = makeController();
+    const refusal = new Error('Thread archived');
+    acpClient.prompt = vi.fn().mockRejectedValueOnce(refusal).mockResolvedValueOnce({});
+
+    await expect(
+      ctrl.sendMessage(makeMsg('Check the rain plan', [makeCompleteAttachment('rain.png')]), undefined, true),
+    ).rejects.toBe(refusal);
+    const [clientId] = Object.keys(ctrl.getState().pendingUserMessages);
+    await ctrl.retryMessage(clientId!);
+
+    expect(uploadAttachments).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(uploadAttachments).mock.calls[1]).toEqual(vi.mocked(uploadAttachments).mock.calls[0]);
+    expect(acpClient.prompt).toHaveBeenLastCalledWith(CHAT_ID, 'Check the rain plan', {
+      _meta: { '_mainframe.dev': { attachmentIds: ['retry-upload'] } },
+    });
+  });
+
   it('records stage "send" for a text-only message whose prompt call throws', async () => {
     const { ctrl, acpClient } = makeController();
     acpClient.prompt = vi.fn().mockRejectedValueOnce(new Error('socket closed'));

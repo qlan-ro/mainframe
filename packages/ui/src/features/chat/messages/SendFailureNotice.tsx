@@ -12,8 +12,7 @@ interface SendFailureNoticeProps {
 /**
  * The failed optimistic send's footer: the reason, Retry, and the remedy the
  * daemon offered for the refusal (Unarchive, for a Codex thread archived in
- * Codex). Both actions re-send the text only, so they are hidden once the
- * attachments are back in the composer rather than silently dropping them.
+ * Codex). Both actions are hidden once the attachments are back in the composer.
  */
 export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored }: SendFailureNoticeProps) {
   const chatExtras = useChatExtras();

@@ -13,6 +13,7 @@ afterEach(() => {
 function fixture(chatId: string, ready = false) {
   const state = {
     chatId,
+    pendingUserMessages: {},
     loadState: { type: ready ? 'ready' : 'loading' },
     runState: { type: 'running' },
     interactions: { queued: {}, permissions: { fixture: {} } },
@@ -99,6 +100,7 @@ it('sends image-only steers and guards queued edits against the wrong chat', asy
       runConfig: { custom: { mainframeSteer: true } },
     }),
     undefined,
+    true,
   );
   const edit = { version: 1, requestId: 'edit', type: 'edit-queued', messageId: 'queued', text: 'Updated' };
   await receive({ ...edit, chatId: 'second' });
@@ -122,5 +124,33 @@ it('sends image-only steers and guards queued edits against the wrong chat', asy
   await receive({ ...remove, chatId: 'first' });
   expect(controller.cancelQueued).toHaveBeenCalledWith('queued');
   await receive({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
-  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), undefined);
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), undefined, true);
+});
+
+it('acknowledges a refused send only after the transcript owns the failure', async () => {
+  const { controller, sendMessage } = fixture('first', true);
+  const postMessage = vi.fn();
+  window.ReactNativeWebView = { postMessage };
+  const error = new Error('Thread archived');
+  sendMessage
+    .mockImplementationOnce(async () => {
+      Object.assign(controller.getState(), {
+        pendingUserMessages: { local: { clientId: 'local', status: 'failed', error } },
+      });
+      throw error;
+    })
+    .mockRejectedValueOnce(error);
+  installBridge({ init: () => controller, openChat: () => controller });
+  const receive = window.mainframeTranscriptReceive!;
+  await receive({ version: 1, requestId: 'init', type: 'init', config });
+  const send = { version: 1, requestId: 'send', type: 'send', chatId: 'first', text: 'Check the rain plan' };
+  await receive(send);
+  expect(JSON.parse(postMessage.mock.lastCall![0])).toMatchObject({ ok: false, code: 'send_failed' });
+  await receive({ ...send, requestId: 'other' });
+  expect(JSON.parse(postMessage.mock.lastCall![0])).toEqual({
+    version: 1,
+    type: 'result',
+    requestId: 'other',
+    ok: false,
+  });
 });
