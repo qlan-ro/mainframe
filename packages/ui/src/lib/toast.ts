@@ -37,6 +37,7 @@ export interface MfToastAction {
 }
 
 export interface MfToastOptions {
+  id?: string;
   description?: string;
   chatId?: string;
   /** Generic action button. Takes precedence over the chatId CTA. */
@@ -54,7 +55,7 @@ export interface MfToastInput extends MfToastOptions {
 
 let nextId = 0;
 
-function fire(input: MfToastInput, id: string = `mf-toast-${++nextId}`) {
+function fire(input: MfToastInput, id: string = input.id ?? `mf-toast-${++nextId}`) {
   const { type, title, description, chatId, action, details, duration = AUTO_DISMISS_MS } = input;
   const persistent = type === 'error' || type === 'permission';
   const primary =

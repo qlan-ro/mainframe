@@ -4,16 +4,16 @@ import { desktopPalette } from './desktop-palette.generated';
 export interface MVTheme {
   name: 'light' | 'dark';
   accent: string;
+  onAccent: string;
   accentInk: string;
   live: string;
-  accentRGB: string;
   windowBg: string;
   glass: string;
   content: string;
+  card: string;
   content2: string;
   raised: string;
   popBg: string;
-  popShadow: string;
   border: string;
   borderH: string;
   hairline: string;
@@ -33,10 +33,6 @@ export interface MVTheme {
   amber: string;
   green: string;
   codeBg: string;
-  umInk: string;
-  umCard: string;
-  umEdge: string;
-  umDash: string;
   statusLight: boolean;
   scrim: string;
 }
@@ -44,29 +40,13 @@ export interface MVTheme {
 export const MV_LIGHT: MVTheme = {
   name: 'light',
   ...desktopPalette.light,
-  popShadow: '0 16px 40px rgba(0,0,0,0.20), 0 0 0 0.5px rgba(0,0,0,0.14)',
-  umInk: '#1b1e26',
-  umCard: 'linear-gradient(180deg, #f4f6fb 0%, #eef1f9 100%)',
-  umEdge: 'rgba(40,70,150,0.13)',
-  umDash: 'rgba(40,70,150,0.32)',
   statusLight: false,
 };
 
 export const MV_DARK: MVTheme = {
   name: 'dark',
   ...desktopPalette.dark,
-  popShadow: '0 18px 44px rgba(0,0,0,0.55), 0 0 0 0.5px rgba(255,255,255,0.10)',
-  umInk: '#ebeefb',
-  umCard: 'linear-gradient(180deg, #2b2f40 0%, #252938 100%)',
-  umEdge: 'rgba(160,180,250,0.22)',
-  umDash: 'rgba(160,180,250,0.36)',
   statusLight: true,
-};
-
-/** RN can't render CSS `linear-gradient()` strings; expose stops for expo-linear-gradient consumers. */
-export const MV_GRADIENTS: Record<MVTheme['name'], { umCard: [string, string] }> = {
-  light: { umCard: ['#f4f6fb', '#eef1f9'] },
-  dark: { umCard: ['#2b2f40', '#252938'] },
 };
 
 /** RN Views support one native shadow, not the CSS multi-layer `box-shadow`; the hairline ring is a separate border. */
@@ -128,9 +108,8 @@ export function serverTint(id: string): string {
   return MV_SERVER_TINTS[h % MV_SERVER_TINTS.length];
 }
 
-/** Named-color hex fallbacks for `dimBorderColor()`-style helpers that need to alpha-tint 'white'/'black'. */
-export const HEX_WHITE = '#ffffff';
 export const HEX_BLACK = '#000000';
+export const MV_IMAGE_VIEWER_BACKDROP = hexAlpha(HEX_BLACK, 0.95);
 export const MV_TOGGLE_TRACK = 'rgba(120,120,128,0.32)';
 
 /** NativeWind drops `/opacity` modifiers on function-based Tailwind colors in some slots; tint from a hex token manually. */

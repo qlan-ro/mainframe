@@ -1,4 +1,4 @@
-use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
+use mainframe_types::orchestration::{OutboxDelivery, TaskDelivery, TaskStatus};
 
 use crate::outbox::OutboxKind;
 use crate::test_fixture::{delegate, fixture};
@@ -165,4 +165,43 @@ async fn stopping_a_child_delivers_its_partial_reply() {
         TaskStatus::Interrupted
     );
     assert!(f.port.lock().steered[0].1.contains("partial reply"));
+}
+
+#[tokio::test]
+async fn retry_delivers_a_stalled_result_to_an_idle_parent() {
+    let f = crate::test_fixture::fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    f.port.update("parent", |parent| parent.working = false);
+    f.port.lock().send_fails.insert("parent".into());
+    crate::test_fixture::finish(&f, &task.child_chat_id, "answer").await;
+    let entry = f.svc.agent_outbox("parent").remove(0);
+    assert_eq!(entry.delivery, Some(OutboxDelivery::Stalled));
+
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(false)
+    );
+    f.port.lock().send_fails.clear();
+    f.svc.outbox.push(
+        "parent",
+        "sender",
+        OutboxKind::Send,
+        "queued".into(),
+        "queued",
+    );
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(true)
+    );
+    let remaining = f.svc.agent_outbox("parent");
+    assert_eq!(remaining.len(), 1);
+    assert!(!remaining[0].system_originated);
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Delivered
+    );
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        None
+    );
 }

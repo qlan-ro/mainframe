@@ -9,7 +9,7 @@ import { Btn } from '../btn';
 describe('Btn', () => {
   it('applies primary text color', () => {
     const { getByTestId } = render(<Btn kind="primary">Go</Btn>);
-    expect(getByTestId('btn').querySelector('span')?.className).toContain('text-white');
+    expect(getByTestId('btn').querySelector('span')?.className).toContain('text-mv-on-accent');
   });
 
   it('applies tinted text color', () => {

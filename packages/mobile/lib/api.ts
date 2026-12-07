@@ -132,11 +132,12 @@ export const getProjects = () => fetchJson<Project[]>('/api/projects');
 /** `branch` is null when the project isn't a git repo. */
 export const getProjectBranch = (projectId: string) =>
   fetchJson<{ branch: string | null }>(`/api/projects/${projectId}/git/branch`).then((r) => r.branch);
-export const getChats = (projectId: string) => fetchJson<Chat[]>(`/api/projects/${projectId}/chats`);
+export const getChats = () => fetchJson<Chat[]>('/api/chats?includeTemporary=true');
 export const getChatMessages = (chatId: string) =>
   fetchJson<ChatHistoryPayload>(`/api/chats/${chatId}/messages`).then((p) => p.messages);
 export const getAdapters = () => fetchJson<unknown[]>('/api/adapters');
 export const getProviderSettings = () => fetchJson<Record<string, ProviderConfig>>('/api/settings/providers');
+export const discardChat = (chatId: string) => postJson(`/api/chats/${chatId}/discard`);
 export const archiveChat = (chatId: string, deleteWorktree = true) =>
   postJson(`/api/chats/${chatId}/archive${deleteWorktree ? '' : '?deleteWorktree=false'}`);
 export const renameChat = (chatId: string, title: string) => patchJson<Chat>(`/api/chats/${chatId}/title`, { title });

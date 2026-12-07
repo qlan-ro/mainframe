@@ -10,12 +10,11 @@
     "platforms": ["ios", "android"],
     "splash": {
       "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#25272a"
+      "resizeMode": "contain"
     },
     "ios": {
       "bundleIdentifier": "ro.qlan.mainframe.app",
-      "buildNumber": "13",
+      "buildNumber": "15",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Mainframe connects to your local development daemon",
@@ -31,7 +30,6 @@
     "android": {
       "package": "ro.qlan.mainframe.app",
       "adaptiveIcon": {
-        "backgroundColor": "#25272a",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -50,8 +48,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#25272a"
+          "icon": "./assets/icon.png"
         }
       ],
       [

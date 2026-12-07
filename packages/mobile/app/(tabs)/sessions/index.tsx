@@ -1,7 +1,9 @@
+import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { useChatsStore } from '../../../store/chats';
+import { useSessionScope, EMPTY_PROJECT_SCOPE } from '../../../store/session-scope';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { getChats, getProjects } from '../../../lib/api';
@@ -15,20 +17,10 @@ import { RenameSheet } from '../../../components/daemon/RenameSheet';
 import { RepairSheet } from '../../../components/daemon/RepairSheet';
 import { confirmRemoveServer } from '../../../components/daemon/RemoveConfirm';
 import { useServersStore, type Server } from '../../../store/servers';
-import type { SessionRowVM } from '../../../components/SessionRow';
-import type { Chat } from '@qlan-ro/mainframe-types';
-import { taskStatusLabel } from '../../../lib/delegation';
-import { buildSessionTree, type TreeRow } from '../../../lib/session-tree';
-
-function relativeTime(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
-}
+import { listedMobileSessions, mobileSessionGroups } from '../../../lib/session-list';
+import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
+import type { SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-model/group-sessions';
+import type { SyntheticTag } from '@qlan-ro/mainframe-types';
 
 function openSession(id: string) {
   router.push(`/chat/${id}`);
@@ -40,6 +32,8 @@ export default function SessionsScreen() {
     if (sessionsBenchEnabled) sessionsProbe.commit?.();
   }, [chats]);
   const setChats = useChatsStore((s) => s.setChats);
+  const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
+  const unread = useChatsStore((s) => s.unread);
   const pendingPermissions = useChatsStore((s) => s.pendingPermissions);
   const projects = useProjectsStore((s) => s.projects);
   const setProjects = useProjectsStore((s) => s.setProjects);
@@ -49,7 +43,9 @@ export default function SessionsScreen() {
   const loading = useChatsStore((s) => !s.chatsLoaded);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [projectFilter, setProjectFilter] = useState('All');
+  const serverId = useServersStore((state) => state.activeId) ?? '';
+  const projectFilter = useSessionScope((state) => state.scopes[serverId]) ?? EMPTY_PROJECT_SCOPE;
+  const setScope = useSessionScope((state) => state.setScope);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [daemonSheetOpen, setDaemonSheetOpen] = useState(false);
   const [addServerOpen, setAddServerOpen] = useState(false);
@@ -59,25 +55,34 @@ export default function SessionsScreen() {
   const servers = useServersStore((s) => s.servers);
   const findServer = (id: string) => servers.find((s) => s.id === id) ?? null;
 
-  const projectNameMap = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
-  const projectIdByName = useMemo(() => new Map(projects.map((p) => [p.name, p.id])), [projects]);
-
-  const projectFilters = useMemo(() => {
-    const latest = new Map<string, number>();
-    for (const c of chats) {
-      const ts = new Date(c.updatedAt).getTime();
-      if (ts > (latest.get(c.projectId) ?? 0)) latest.set(c.projectId, ts);
-    }
-    const sorted = [...projects].sort((a, b) => (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0));
-    return ['All', ...sorted.map((p) => p.name)];
-  }, [projects, chats]);
+  const [sort, setSort] = useState<SortMode>('recent');
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [tags, setTags] = useState(new Set<string>());
+  const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
+  const items = useMemo(
+    () => listedMobileSessions(chats, pendingPermissions, listedAutomationIds),
+    [chats, pendingPermissions, listedAutomationIds],
+  );
+  const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
+  const scope = useMemo(
+    () => new Set(projects.filter((project) => projectFilter.includes(project.id)).map((project) => project.id)),
+    [projects, projectFilter],
+  );
+  const changeScope = useCallback(
+    (id: string) => {
+      const next = new Set(useSessionScope.getState().scopes[serverId] ?? EMPTY_PROJECT_SCOPE);
+      if (!id) next.clear();
+      else if (!next.delete(id)) next.add(id);
+      setScope(serverId, [...next]);
+    },
+    [serverId, setScope],
+  );
 
   const fetchData = useCallback(async () => {
     try {
       const fetched = await getProjects();
       setProjects(fetched);
-      const all = await Promise.all(fetched.map((p) => getChats(p.id).catch(() => [])));
-      setChats(all.flat());
+      setChats(await getChats());
     } catch {
       /* ignore — offline; existing chats stay rendered */
     }
@@ -87,11 +92,10 @@ export default function SessionsScreen() {
   // otherwise every later visit would snap the filter back to that project.
   useEffect(() => {
     if (!activeProjectId) return;
-    const name = projects.find((p) => p.id === activeProjectId)?.name;
-    if (!name) return;
-    setProjectFilter(name);
+    if (!projects.some((project) => project.id === activeProjectId)) return;
+    setScope(serverId, [activeProjectId]);
     setActiveProject(null);
-  }, [activeProjectId, projects, setActiveProject]);
+  }, [activeProjectId, projects, serverId, setActiveProject, setScope]);
 
   // Opening a draft creates NO daemon chat — the session persists only on first
   // send (see createAndSend in chat/[chatId]). Abandoned drafts leave nothing behind.
@@ -104,13 +108,13 @@ export default function SessionsScreen() {
   const handleNewSession = useCallback(() => {
     if (projects.length === 0) return;
     // A specific project is already in context — start there directly, no picker.
-    const scoped = projectFilter !== 'All' ? projectIdByName.get(projectFilter) : undefined;
-    if (scoped) {
-      openDraft(scoped);
+    const [scopedProject] = scope;
+    if (scope.size === 1 && scopedProject) {
+      openDraft(scopedProject);
       return;
     }
     setSheetOpen(true);
-  }, [projects, projectFilter, projectIdByName, openDraft]);
+  }, [projects, scope, openDraft]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -124,49 +128,23 @@ export default function SessionsScreen() {
     else close();
   }, []);
 
-  const { active, recent } = useMemo(() => {
-    const visible = chats
-      .filter((c) => c.status !== 'archived')
-      .filter((c) => (projectFilter === 'All' ? true : projectNameMap.get(c.projectId) === projectFilter))
-      .filter((c) => {
-        if (!search) return true;
-        const q = search.toLowerCase();
-        const pName = projectNameMap.get(c.projectId) ?? '';
-        return (
-          (c.title ?? '').toLowerCase().includes(q) ||
-          c.adapterId.toLowerCase().includes(q) ||
-          pName.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-
-    const isHot = (c: Chat) =>
-      pendingPermissions.has(c.id) ||
-      c.displayStatus === 'waiting' ||
-      c.processState === 'working' ||
-      c.displayStatus === 'working';
-    const toVM = (row: TreeRow): SessionRowVM => {
-      const c = row.chat;
-      const delegation = c.delegation;
-      return {
-        id: c.id,
-        title: c.title ?? 'Untitled session',
-        adapter: c.adapterId,
-        model: c.model,
-        time: relativeTime(c.updatedAt),
-        working: c.processState === 'working' || c.displayStatus === 'working',
-        attention: pendingPermissions.has(c.id) || c.displayStatus === 'waiting',
-        depth: row.depth,
-        relation: row.relation,
-        parentId: row.parentId,
-        statusLabel: delegation ? `Task · ${delegation.role} · ${taskStatusLabel(delegation.status)}` : undefined,
-        taskCount: row.taskCount,
-        taskRunning: row.taskRunning,
-      };
-    };
-    const tree = buildSessionTree(visible, isHot);
-    return { active: tree.active.map(toVM), recent: tree.recent.map(toVM) };
-  }, [chats, projectFilter, projectNameMap, search, pendingPermissions]);
+  const groups = useMemo(
+    () =>
+      mobileSessionGroups(
+        items,
+        sortedProjects,
+        {
+          filterProjectIds: scope,
+          statusFilter: status,
+          selectedTags: tags,
+          selectedSynthetic: synthetic,
+        },
+        sort,
+        search,
+        unread,
+      ),
+    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread],
+  );
 
   const renameSessionChat = useMemo(
     () => chats.find((c) => c.id === renameSessionId) ?? null,
@@ -178,11 +156,21 @@ export default function SessionsScreen() {
   return (
     <>
       <SessionsHome
-        activeSessions={active}
-        recentSessions={recent}
-        projectFilters={projectFilters}
-        activeFilter={projectFilter}
-        onFilterChange={setProjectFilter}
+        groups={groups}
+        listControls={{
+          projects: sortedProjects,
+          scope,
+          sort,
+          setSort,
+          status,
+          setStatus,
+          items,
+          tags,
+          setTags,
+          synthetic,
+          setSynthetic,
+        }}
+        onFilterChange={changeScope}
         search={search}
         onSearchChange={setSearch}
         loading={loading}

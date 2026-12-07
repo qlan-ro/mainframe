@@ -77,8 +77,8 @@ function UnreachablePanel({
       <View className="mt-6 w-full max-w-[320px] flex-row gap-2.5">
         <Btn testID="daemon-overlays-retry" kind="primary" flex onPress={onRetry}>
           <View className="flex-row items-center gap-1.5">
-            <RefreshCw size={16} color="#fff" />
-            <Text className="text-mv-17 font-semibold text-white">Retry Now</Text>
+            <RefreshCw size={16} color={MV_LIGHT.onAccent} />
+            <Text className="text-mv-17 font-semibold text-mv-on-accent">Retry Now</Text>
           </View>
         </Btn>
         <Btn testID="daemon-overlays-switch" kind="secondary" flex onPress={onSwitch}>
@@ -141,8 +141,8 @@ function NeedsRepairPanel({
       <View className="mt-6 w-full max-w-[320px] flex-row gap-2.5">
         <Btn testID="daemon-overlays-repair" kind="primary" flex onPress={onRepair}>
           <View className="flex-row items-center gap-1.5">
-            <Lock size={16} color="#fff" />
-            <Text className="text-mv-17 font-semibold text-white">Re-pair</Text>
+            <Lock size={16} color={MV_LIGHT.onAccent} />
+            <Text className="text-mv-17 font-semibold text-mv-on-accent">Re-pair</Text>
           </View>
         </Btn>
         <Btn testID="daemon-overlays-switch" kind="secondary" flex onPress={onSwitch}>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iOS sessions</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root {
+  --accent-fill: #0063cc;
+  --background: #ffffff;
+  --foreground: #1f1f1f;
+  --card: #ffffff;
+  --primary-foreground: oklch(1 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: #5c5c61;
+  --border: #e5e5e5;
+}
+.dark {
+  --accent-fill: #0a6fd6;
+  --background: #171717;
+  --foreground: #ececec;
+  --card: #262626;
+  --primary-foreground: oklch(1 0 0);
+  --muted: oklch(0.35 0 0);
+  --muted-foreground: #aeaeb4;
+  --border: #333336;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px system-ui, sans-serif; background: var(--background); color: var(--foreground); }
+main { padding: 48px 16px 16px; }
+h1 { margin: 0 0 16px; font-size: 34px; }
+nav { display: flex; gap: 6px; margin: 6px 0; overflow: hidden; white-space: nowrap; }
+nav span, .daemon { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 7px 12px; font-size: 13px; }
+nav .selected { color: var(--primary-foreground); background: var(--foreground); border-color: var(--foreground); }
+.daemon { border-radius: 12px; margin-bottom: 12px; }
+h2 { font-size: 13px; color: var(--muted-foreground); font-weight: 500; margin: 16px 16px 7px; }
+section { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--card); }
+article { padding: 11px 14px; display: flex; gap: 12px; align-items: center; }
+article + article { border-top: 1px solid var(--border); }
+.fork { padding-left: 36px; }
+.avatar { border-radius: 10px; background: var(--muted); width: 40px; height: 40px; display: grid; place-items: center; }
+.detail { flex: 1; }
+small { color: var(--muted-foreground); display: block; margin-top: 3px; }
+time { font-size: 13px; color: var(--muted-foreground); }
+.filters { margin-left: auto; }
+.unread { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-fill); }
+</style>
+</helmet>
+<main>
+<h1>Sessions</h1>
+<div class="daemon">Studio Mac</div>
+<nav aria-label="Projects"><span>All projects</span><span class="selected">Orchard</span><span>Nursery</span><span class="filters">Filters</span></nav>
+
+<h2>Pinned</h2>
+<section>
+<article><div class="avatar">C</div><div class="detail"><strong>Orchard plan</strong><small>Needs you</small></div><span class="unread" aria-label="Unread"></span><time>2m</time></article>
+<article class="fork"><div class="avatar">C</div><div class="detail"><strong>Draft planting map</strong><small>Claude</small></div><time>5m</time></article>
+</section>
+<h2>No project</h2>
+<section><article><div class="avatar">C</div><div class="detail"><strong>Scratch notes</strong><small>Working</small></div><time>3m</time></article></section>
+</main>
+</x-dc>
+</body>
+</html>

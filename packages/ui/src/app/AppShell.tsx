@@ -1,6 +1,7 @@
 import { SidebarUsage } from '@/features/quota/SidebarUsage';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
 import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
+import { TaskResultToasts } from '@/features/chat/orchestration/TaskResultToasts';
 import { RequestToasts } from '@/features/request-toasts/RequestToasts';
 import { useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
@@ -187,6 +188,7 @@ function RuntimeBody({ port }: { port: number }) {
     >
       <GraphiteEffect />
       <RequestToasts key={port} port={port} />
+      <TaskResultToasts key={port} port={port} />
       <div className="flex min-h-0 flex-1">
         <WindowSidebar />
         <ContentCard>

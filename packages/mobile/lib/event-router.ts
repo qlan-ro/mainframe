@@ -1,3 +1,4 @@
+import { chatUpdatedNeedsAttention } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
 import { useSandboxStore } from '../store/sandbox';
@@ -22,10 +23,15 @@ export function routeEvent(event: DaemonEvent): void {
 
     case 'chat.updated':
       useChatsStore.getState().applyChatSnapshot(event.chat);
+      if (chatUpdatedNeedsAttention(event)) useChatsStore.getState().markUnread(event.chat.id);
+      break;
+
+    case 'chat.notification':
+      useChatsStore.getState().markUnread(event.chatId);
       break;
 
     case 'chat.ended':
-      useChatsStore.getState().removeChat(event.chatId);
+      useChatsStore.getState().updateChat({ id: event.chatId, status: 'archived' });
       break;
 
     case 'provider.quota.updated':

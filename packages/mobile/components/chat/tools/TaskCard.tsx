@@ -60,7 +60,7 @@ export function TaskCard({ args, result, isError }: ToolCallProps) {
             activeOpacity={1}
             onPress={() => setTooltipOpen(false)}
             className="flex-1 justify-center items-center px-6"
-            style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+            style={{ backgroundColor: t.scrim }}
           >
             <View className="rounded-r13 p-4 max-w-full bg-mv-pop-bg" style={{ maxHeight: '70%' }}>
               <ScrollView>

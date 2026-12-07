@@ -4,24 +4,33 @@ import { useColorScheme } from 'nativewind';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
 interface FilterPillsProps {
-  filters: string[];
-  active: string;
+  filters?: string[];
+  options?: readonly { id: string; label: string }[];
+  active: string | ReadonlySet<string>;
   onSelect: (filter: string) => void;
   scrollable?: boolean;
   testID?: string;
 }
 
-export function FilterPills({ filters, active, onSelect, scrollable, testID = 'filter-pills' }: FilterPillsProps) {
+export function FilterPills({
+  filters = [],
+  options,
+  active,
+  onSelect,
+  scrollable,
+  testID = 'filter-pills',
+}: FilterPillsProps) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
-  const pills = filters.map((filter) => {
-    const on = active === filter;
+  const pills = (options ?? filters.map((id) => ({ id, label: id }))).map(({ id, label }) => {
+    const on = typeof active === 'string' ? active === id : active.has(id);
     return (
       <Pressable
-        key={filter}
-        testID={`${testID}-${filter}`}
-        onPress={() => onSelect(filter)}
+        key={id}
+        testID={`${testID}-${id}`}
+        onPress={() => onSelect(id)}
+        accessibilityState={{ selected: on }}
         style={{
           paddingHorizontal: 13,
           paddingVertical: 7,
@@ -36,10 +45,10 @@ export function FilterPills({ filters, active, onSelect, scrollable, testID = 'f
             fontSize: 13,
             lineHeight: 18,
             fontWeight: '600',
-            color: on ? (t.name === 'dark' ? t.windowBg : 'white') : t.text2,
+            color: on ? t.content : t.text2,
           }}
         >
-          {filter}
+          {label}
         </Text>
       </Pressable>
     );

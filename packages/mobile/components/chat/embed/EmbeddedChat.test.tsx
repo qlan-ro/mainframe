@@ -28,3 +28,11 @@ it('explains the startup timeout and retries from the button', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it('uses the transcript background through the composer dock', () => {
+  const { container } = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  const screenRoot = container.firstElementChild;
+  const transcript = screen.getByText('Transcript unavailable').parentElement?.parentElement;
+  expect(screenRoot).toHaveClass('bg-mv-content');
+  expect(transcript).toHaveClass('bg-mv-content');
+});

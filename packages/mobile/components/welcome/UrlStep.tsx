@@ -54,7 +54,7 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect }: UrlStep
         )}
         <View className="mt-5">
           <Btn testID="welcome-connect-button" kind="primary" onPress={onConnect} disabled={loading}>
-            {loading ? <Spin testID="welcome-connect-spin" color="white" size={18} /> : 'Connect'}
+            {loading ? <Spin testID="welcome-connect-spin" color={MV_LIGHT.onAccent} size={18} /> : 'Connect'}
           </Btn>
         </View>
       </View>

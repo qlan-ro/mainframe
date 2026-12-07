@@ -11,15 +11,15 @@ import { loadProviderInfo, resetProviderInfo } from './provider-info';
 import { prefetchDaemonSupport } from './daemon-support';
 import { useDisclosureStore } from '../store/disclosure';
 
-/** Load projects, their chats, and adapters for the active server. A chat's open gate shows through `displayStatus`. */
+/** Load projects, chats, and adapters for the active server. A chat's open gate shows through `displayStatus`. */
 export function loadInitialData(): void {
   getProjects()
     .then((projects) => {
       useProjectsStore.getState().setProjects(projects);
-      return Promise.all(projects.map((p) => getChats(p.id).catch(() => [])));
+      return getChats();
     })
     .then((allChats) => {
-      useChatsStore.getState().setChats(allChats.flat());
+      useChatsStore.getState().setChats(allChats);
     })
     .catch((err) => {
       useChatsStore.setState({ chatsLoaded: true });

@@ -4,7 +4,9 @@ import '../global.css';
 import { transcriptBenchEnabled } from '../gallery/transcript-bench/probe';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { colorScheme } from 'nativewind';
+import { colorScheme, useColorScheme } from 'nativewind';
+import { StatusBar } from 'react-native';
+import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { getAuthToken, getDaemonUrl, subscribeUnauthorized } from '../lib/auth';
 import { router } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -30,6 +32,8 @@ export default function RootLayout() {
 }
 
 function ConnectedLayout() {
+  const scheme = useColorScheme().colorScheme;
+  const theme = scheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [ready, setReady] = useState(false);
   const appearance = useSettingsStore((s) => s.appearance);
 
@@ -73,8 +77,9 @@ function ConnectedLayout() {
         sheets of its own, so it has to be inside the provider too.
       */}
       <BottomSheetModalProvider>
+        <StatusBar barStyle={theme.statusLight ? 'light-content' : 'dark-content'} />
         <TranscriptContainer enabled={transcriptEmbedEnabled && sharedTranscript}>
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.windowBg } }}>
             <Stack.Screen name="welcome" />
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="chat/[chatId]" options={{ animation: 'slide_from_right' }} />

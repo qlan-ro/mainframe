@@ -4,7 +4,7 @@
 //! A successful task waits for its child and any nested work to settle.
 //! Once terminal, later messages to the child never reopen it.
 
-use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
+use mainframe_types::events::ChatUpdatedReason;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus, TaskWorkState};
 use mainframe_types::sync::LockExt as _;
 
@@ -25,15 +25,6 @@ impl OrchestrationService {
     /// Persists and announces a task change, on its own event and on both
     /// chats whose derived fields read it (the child's `delegation`, the
     /// parent's `delegated_waiting`).
-    pub(crate) async fn save(&self, task: &DelegatedTask) -> Result<(), ToolError> {
-        self.tasks.update(task.clone()).await?;
-        self.port
-            .emit(DaemonEvent::DelegatedTaskUpdated { task: task.clone() });
-        self.port.chat_changed(&task.parent_chat_id);
-        self.port.chat_changed(&task.child_chat_id);
-        Ok(())
-    }
-
     fn track_child(&self, task: &DelegatedTask) {
         self.active_children
             .lock_recover()

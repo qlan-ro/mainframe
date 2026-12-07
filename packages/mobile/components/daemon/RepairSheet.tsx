@@ -110,11 +110,11 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
           <View className="mt-5">
             <Btn testID="repair-sheet-submit" kind="primary" onPress={handleRepair} disabled={loading}>
               {loading ? (
-                <Spin testID="repair-sheet-spin" color="white" size={18} />
+                <Spin testID="repair-sheet-spin" color={MV_LIGHT.onAccent} size={18} />
               ) : (
                 <View className="flex-row items-center gap-1.5">
-                  <Lock size={16} color="#fff" />
-                  <Text className="text-mv-17 font-semibold text-white">Re-pair</Text>
+                  <Lock size={16} color={MV_LIGHT.onAccent} />
+                  <Text className="text-mv-17 font-semibold text-mv-on-accent">Re-pair</Text>
                 </View>
               )}
             </Btn>

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
+import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
 import { pauseAcpClients, resetAcpClients, wakeAcpClients } from '../lib/acp/clients';
 import { loadInitialData } from '../lib/switch-server';
@@ -12,7 +13,11 @@ export function useAppInit() {
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    const unsubEvent = daemonClient.onEvent(routeEvent);
+    const listReload = createSessionListReload();
+    const unsubEvent = daemonClient.onEvent((event) => {
+      routeEvent(event);
+      listReload.onEvent(event);
+    });
 
     // Clear stale permissions on cold start
     useChatsStore.getState().clearPendingPermissions();
@@ -42,6 +47,7 @@ export function useAppInit() {
 
     return () => {
       unsubEvent();
+      listReload.dispose();
       unsubConnection();
       appStateSub.remove();
       daemonClient.disconnect();
