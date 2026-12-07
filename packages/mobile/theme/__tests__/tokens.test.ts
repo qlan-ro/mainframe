@@ -18,6 +18,7 @@ it('rejects raw colours in expressions, later properties and utility classes', (
     import assert from 'node:assert/strict';
     import { hasRawColour } from ${JSON.stringify(script.href)};
     for (const sample of [
+      "rgba(" + "$" + "{0},0,0,.5)",
       "on ? token : 'white'",
       "const color = 'rebeccapurple'",
       "color: 'transparent', borderColor: 'red'",

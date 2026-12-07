@@ -12,7 +12,7 @@ const exceptions = new Set([
   'tailwind.config.ts', // Converts token channels into NativeWind utilities.
 ]);
 
-const literal = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|hwb|lab|lch)\((?!\$\{)/i;
+const literal = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|hwb|lab|lch)\(/i;
 const propertyColor = /\b(?:\w*[Cc]olor|fill|stroke|background)\s*[:=]\s*['"]([a-z]+)['"]/gi;
 const utilityPrefix = 'bg|text|border|ring(?:-offset)?|fill|stroke|shadow|from|via|to|placeholder|divide|outline|caret|decoration';
 const utilityPalette = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
@@ -51,7 +51,8 @@ export function hasRawColour(line, file) {
     const lower = name.toLowerCase();
     return cssNames.has(lower) && !(toneFiles.has(file) && ['red', 'green'].includes(lower));
   });
-  return literal.test(line) || utility.test(line) || hasNamedProperty || hasNamedLiteral;
+  const isHexAlpha = file === 'theme/tokens.ts' && line.trim() === 'return `rgba(${r}, ${g}, ${b}, ${alpha})`;';
+  return (!isHexAlpha && literal.test(line)) || utility.test(line) || hasNamedProperty || hasNamedLiteral;
 }
 
 function* sources(directory) {
@@ -87,7 +88,7 @@ function checkTokens() {
     for (const [index, line] of checked.split('\n').entries()) {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
       if (hasRawColour(line, name)) {
-        console.error(`${name}:${index + 1} Use a theme token for this colour.`);
+        console.error(`${name}:${index + 1} Use a theme token for this colour. Non-colour tone names must be allowlisted.`);
         failures++;
       }
     }

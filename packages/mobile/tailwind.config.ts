@@ -15,6 +15,7 @@ const mvColors = {
   'window-bg': mv('window-bg'),
   glass: mv('glass'),
   content: mv('content'),
+  card: mv('card'),
   'content-2': mv('content-2'),
   raised: mv('raised'),
   'pop-bg': mv('pop-bg'),
