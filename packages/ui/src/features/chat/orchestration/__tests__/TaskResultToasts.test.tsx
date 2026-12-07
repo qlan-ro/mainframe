@@ -135,6 +135,40 @@ it('cleans up stalled actions when the daemon switches', async () => {
   await waitFor(() => expect(screen.queryByText('Check the old daemon')).toBeNull());
 });
 
+it('keeps a dismissed warning quiet on the same daemon until the entry stalls again', async () => {
+  const request = vi.spyOn(mfToast, 'request');
+  const stalled: AgentOutboxEntry = {
+    entryId: 'dismissed',
+    fromChatId: 'child',
+    preview: 'Check the filter labels',
+    systemOriginated: true,
+    delivery: 'stalled',
+  };
+  setItems('completed', [stalled]);
+  const notifications = () => (
+    <>
+      <Toaster />
+      <TaskResultToasts port={43107} />
+    </>
+  );
+  const view = render(notifications());
+  try {
+    expect(await screen.findByText(stalled.preview)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    view.rerender(<Toaster />);
+    view.rerender(notifications());
+    expect(request).toHaveBeenCalledTimes(1);
+
+    setItems('completed');
+    view.rerender(notifications());
+    setItems('completed', [stalled]);
+    view.rerender(notifications());
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    request.mockRestore();
+  }
+});
+
 it('assigns a fresh toast id when an in-flight result becomes stalled again', () => {
   const request = vi.spyOn(mfToast, 'request');
   const stalled: AgentOutboxEntry = {

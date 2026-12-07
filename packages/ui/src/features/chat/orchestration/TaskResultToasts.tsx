@@ -8,13 +8,14 @@ import { useSessionItems } from './use-session-items';
 
 interface SeenTasks {
   finished: Set<string>;
+  dismissed: Set<string>;
   stalled: Map<string, string>;
 }
 
 let generation = 0;
 const seenByPort = new Map<number, SeenTasks>();
 
-function StalledActions({ id, retry }: { id: string; retry: () => Promise<void> }) {
+function StalledActions({ retry, dismiss }: { retry: () => Promise<void>; dismiss: () => void }) {
   const [pending, setPending] = useState(false);
 
   async function send() {
@@ -43,13 +44,7 @@ function StalledActions({ id, retry }: { id: string; retry: () => Promise<void> 
       >
         Retry delivery
       </button>
-      <button
-        type="button"
-        data-button=""
-        data-cancel=""
-        data-testid="task-result-dismiss"
-        onClick={() => mfToast.dismiss(id)}
-      >
+      <button type="button" data-button="" data-cancel="" data-testid="task-result-dismiss" onClick={dismiss}>
         Dismiss
       </button>
     </div>
@@ -64,23 +59,31 @@ function outcome(status: TaskStatus) {
 
 function stalledToasts(port: number, visible: Map<string | undefined, SessionItem>, seen: SeenTasks) {
   const stalled = new Map<string, string>();
+  const stalledEntries = new Set<string>();
   for (const [chatId, parent] of visible) {
     if (!chatId) continue;
     for (const entry of parent.custom.agentOutbox ?? []) {
       if (!entry.systemOriginated || entry.delivery !== 'stalled') continue;
+      stalledEntries.add(entry.entryId);
       const child = visible.get(entry.fromChatId);
       const task = child?.custom.delegation;
       if (!task || !isTerminalTaskStatus(task.status)) continue;
-      const previousId = seen.stalled.get(task.taskId);
-      const id = previousId ?? `task-result-${port}-${task.taskId}#${++generation}`;
-      stalled.set(task.taskId, id);
       seen.finished.add(task.taskId);
+      if (seen.dismissed.has(entry.entryId)) continue;
+      const previousId = seen.stalled.get(entry.entryId);
+      const id = previousId ?? `task-result-${port}-${task.taskId}#${++generation}`;
+      stalled.set(entry.entryId, id);
       if (previousId) continue;
       const retry = () =>
         requestEmpty(
           'POST',
           `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entry.entryId)}`,
         );
+      const dismiss = () => {
+        seen.dismissed.add(entry.entryId);
+        seen.stalled.delete(entry.entryId);
+        mfToast.dismiss(id);
+      };
       mfToast.request({
         id,
         tone: 'warning',
@@ -88,11 +91,14 @@ function stalledToasts(port: number, visible: Map<string | undefined, SessionIte
         body: (
           <>
             <span>{outcome(task.status)} · Delivery stalled</span>
-            <StalledActions id={id} retry={retry} />
+            <StalledActions retry={retry} dismiss={dismiss} />
           </>
         ),
       });
     }
+  }
+  for (const entryId of seen.dismissed) {
+    if (!stalledEntries.has(entryId)) seen.dismissed.delete(entryId);
   }
   return stalled;
 }
@@ -113,14 +119,14 @@ export function TaskResultToasts({ port }: { port: number }) {
   useEffect(() => {
     if (loading) return;
     const previous = seenByPort.get(port);
-    const seen = previous ?? { finished: new Set<string>(), stalled: new Map<string, string>() };
+    const seen: SeenTasks = previous ?? { finished: new Set(), dismissed: new Set(), stalled: new Map() };
     seenByPort.set(port, seen);
     const visible = new Map(
       items.filter((item) => !item.custom.hiddenAutomationChat).map((item) => [item.remoteId, item]),
     );
     const stalled = stalledToasts(port, visible, seen);
-    for (const [taskId, id] of seen.stalled) {
-      if (!stalled.has(taskId)) mfToast.dismiss(id);
+    for (const [entryId, id] of seen.stalled) {
+      if (!stalled.has(entryId)) mfToast.dismiss(id);
     }
     seen.stalled = stalled;
     for (const [chatId, child] of visible) {
