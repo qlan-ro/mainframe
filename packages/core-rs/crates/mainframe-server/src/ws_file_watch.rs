@@ -10,19 +10,21 @@ use mainframe_services::files::FileWatcherService;
 
 use mainframe_runtime::fs::resolve_and_validate_path;
 
-/// Composite map key so the same relative path under different projects/chats
-/// never collides. Mirrors `compositeKey`.
-pub(crate) fn composite_key(
-    requested_path: &str,
-    project_id: Option<&str>,
-    chat_id: Option<&str>,
-) -> String {
-    format!(
-        "{}|{}|{}",
-        project_id.unwrap_or(""),
-        chat_id.unwrap_or(""),
-        requested_path
-    )
+#[derive(Hash, PartialEq, Eq)]
+struct WatchKey {
+    path: String,
+    project_id: Option<String>,
+    chat_id: Option<String>,
+}
+
+impl WatchKey {
+    fn new(path: &str, project_id: Option<&str>, chat_id: Option<&str>) -> Self {
+        Self {
+            path: path.into(),
+            project_id: project_id.map(str::to_owned),
+            chat_id: chat_id.map(str::to_owned),
+        }
+    }
 }
 
 /// Per-client file-watch state. Tracks the resolved absolute paths this client
@@ -30,7 +32,7 @@ pub(crate) fn composite_key(
 #[derive(Default)]
 pub struct WsFileWatch {
     file_subscriptions: HashSet<String>,
-    requested_to_resolved: HashMap<String, String>,
+    requested_to_resolved: HashMap<WatchKey, String>,
 }
 
 impl WsFileWatch {
@@ -48,10 +50,12 @@ impl WsFileWatch {
     ) -> Option<(String, String)> {
         let resolved = match tokio::fs::canonicalize(absolute_path).await {
             Ok(p) => p,
-            Err(_) => {
+            Err(err) => {
                 tracing::warn!(
+                    chat_id,
+                    error = %err,
                     path = absolute_path,
-                    "subscribe:file rejected: realpath failed"
+                    "could not resolve file subscription path"
                 );
                 return None;
             }
@@ -59,26 +63,35 @@ impl WsFileWatch {
         match tokio::fs::metadata(&resolved).await {
             Ok(meta) if meta.is_file() => {}
             Ok(_) => {
-                tracing::warn!(path = %resolved.display(), "subscribe:file rejected: not a regular file");
+                tracing::warn!(
+                    chat_id,
+                    path = %resolved.display(),
+                    "file subscription requires a regular file"
+                );
                 return None;
             }
             Err(err) => {
-                tracing::warn!(error = %err, path = %resolved.display(), "subscribe:file rejected: stat failed");
+                tracing::warn!(
+                    chat_id,
+                    error = %err,
+                    path = %resolved.display(),
+                    "could not read file subscription metadata"
+                );
                 return None;
             }
         }
         let resolved = resolved.to_string_lossy().into_owned();
 
         if !self.file_subscriptions.contains(&resolved) {
+            if !file_watcher.subscribe(&resolved, absolute_path) {
+                return None;
+            }
             self.file_subscriptions.insert(resolved.clone());
-            // Key/emit by the realpath (client contract); watch the original path
-            // so notify's macOS FSEvents backend actually fires (see subscribe).
-            file_watcher.subscribe(&resolved, absolute_path);
         }
-        self.requested_to_resolved.insert(
-            composite_key(requested_path, project_id, chat_id),
-            resolved.clone(),
-        );
+        let key = WatchKey::new(requested_path, project_id, chat_id);
+        if let Some(old) = self.requested_to_resolved.insert(key, resolved.clone()) {
+            self.release_if_unused(&old, file_watcher);
+        }
         Some((requested_path.to_string(), resolved))
     }
 
@@ -90,12 +103,22 @@ impl WsFileWatch {
         project_id: Option<&str>,
         chat_id: Option<&str>,
     ) {
-        let key = composite_key(requested_path, project_id, chat_id);
+        let key = WatchKey::new(requested_path, project_id, chat_id);
         let Some(resolved) = self.requested_to_resolved.remove(&key) else {
             return;
         };
-        self.file_subscriptions.remove(&resolved);
-        file_watcher.unsubscribe(&resolved);
+        self.release_if_unused(&resolved, file_watcher);
+    }
+
+    fn release_if_unused(&mut self, resolved: &str, file_watcher: &FileWatcherService) {
+        if self
+            .requested_to_resolved
+            .values()
+            .all(|path| path != resolved)
+            && self.file_subscriptions.remove(resolved)
+        {
+            file_watcher.unsubscribe(resolved);
+        }
     }
 
     /// Drop every watch this client holds (on socket close).
@@ -115,16 +138,14 @@ pub(crate) async fn resolve_subscribe_base(
 ) -> Option<String> {
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Some(scope.path),
-        Err(error) => {
-            tracing::debug!(%error, "file subscription scope unavailable");
+        Err(err) => {
+            tracing::debug!(chat_id, error = %err, "file subscription scope unavailable");
             None
         }
     }
 }
 
-/// Containment-validate a relative `requested_path` against `base` (async
-/// realpath), matching the `resolveAndValidatePath(base, requested)` tail of
-/// `resolveSubscribePath`.
+/// Resolve a relative path within the subscription base.
 pub(crate) async fn validate_relative(base: &str, requested_path: &str) -> Option<String> {
     resolve_and_validate_path(base, requested_path).await
 }
@@ -152,3 +173,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "ws_file_watch_lifecycle_tests.rs"]
+mod lifecycle_tests;
