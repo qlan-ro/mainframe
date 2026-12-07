@@ -1,9 +1,9 @@
 # Shared transcript spike
 
-The native transcript is the default. To try the shared transcript, set
-`EXPO_PUBLIC_TRANSCRIPT_EMBED=1` for prebuild and the native build or Metro.
-The capable build links a native asset server. In Settings, turn on Shared transcript.
-The preference persists and starts off on a fresh install. Install CMake and make sure
+Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` for prebuild and the native build or Metro.
+The build links a native asset server and uses the shared transcript by default.
+Switch **Settings → Shared transcript** off to use the native transcript.
+Install CMake and make sure
 Xcode can find it on PATH before building for iOS. Use a fresh generated
 native project when changing the flag. For an iOS simulator build:
 

@@ -190,16 +190,16 @@ The app talks to a Mainframe daemon over two channels:
 
 For a local ACP smoke test against an isolated daemon, see `scripts/acp-live-smoke.test.ts`.
 
-## Shared transcript preview
+## Shared transcript
 
-From the repository root, build the opt-in preview with:
+From the repository root, build the transcript embed with:
 
 ```sh
 pnpm --filter @qlan-ro/mainframe-ui build:embed
 python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcript-embed "$(git rev-parse HEAD)"
 ```
 
-Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. The regular app uses the native transcript by default. Opt in under **Settings → Shared transcript**.
+Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to include the shared transcript. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. Builds with the embed use the shared transcript by default, including after an upgrade from the preview. Switch **Settings → Shared transcript** off to use the native transcript.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
 

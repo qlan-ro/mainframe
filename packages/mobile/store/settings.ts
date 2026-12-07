@@ -45,7 +45,7 @@ export const useSettingsStore = create<SettingsState>()(
       liveActivity: true,
       appearance: 'dark',
       transcript: DEFAULT_TRANSCRIPT_MODE,
-      sharedTranscript: false,
+      sharedTranscript: true,
       setSharedTranscript: (sharedTranscript) => set({ sharedTranscript }),
       setNotification: (key, enabled) =>
         set((s) => ({
@@ -58,11 +58,12 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'mainframe-settings',
       storage: createJSONStorage(() => AsyncStorage),
-      // Settings saved before the transcript option carry no value for it; keep everything else as saved.
+      version: 1,
+      migrate: (persisted) => ({ ...(persisted as Partial<SettingsState>), sharedTranscript: true }),
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<SettingsState> | undefined),
-        sharedTranscript: (persisted as Partial<SettingsState> | undefined)?.sharedTranscript === true,
+        sharedTranscript: (persisted as Partial<SettingsState> | undefined)?.sharedTranscript !== false,
         transcript: parseTranscriptMode((persisted as Partial<SettingsState> | undefined)?.transcript),
       }),
     },
