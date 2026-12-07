@@ -13,6 +13,7 @@ const colors = {
   windowBg: 'sidebar',
   glass: 'sidebar',
   content: 'background',
+  card: 'card',
   content2: 'sidebar',
   raised: 'bubble-tinted',
   popBg: 'popover',
@@ -131,4 +132,5 @@ function generateTheme(check = false) {
 if (require.main === module) generateTheme(process.argv.includes('--check'));
 const darkBackground = () =>
   nativeColor(resolveColor({ ...readPalette(':root'), ...readPalette('\\.dark') }, 'background'));
-module.exports = { generateTheme, darkBackground };
+const lightBackground = () => nativeColor(resolveColor(readPalette(':root'), 'background'));
+module.exports = { generateTheme, darkBackground, lightBackground };

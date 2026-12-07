@@ -45,7 +45,7 @@ export function FilterPills({
             fontSize: 13,
             lineHeight: 18,
             fontWeight: '600',
-            color: on ? (t.name === 'dark' ? t.windowBg : 'white') : t.text2,
+            color: on ? t.content : t.text2,
           }}
         >
           {label}

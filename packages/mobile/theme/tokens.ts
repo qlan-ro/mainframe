@@ -10,6 +10,7 @@ export interface MVTheme {
   windowBg: string;
   glass: string;
   content: string;
+  card: string;
   content2: string;
   raised: string;
   popBg: string;
@@ -108,6 +109,7 @@ export function serverTint(id: string): string {
 }
 
 export const HEX_BLACK = '#000000';
+export const MV_IMAGE_VIEWER_BACKDROP = hexAlpha(HEX_BLACK, 0.95);
 export const MV_TOGGLE_TRACK = 'rgba(120,120,128,0.32)';
 
 /** NativeWind drops `/opacity` modifiers on function-based Tailwind colors in some slots; tint from a hex token manually. */

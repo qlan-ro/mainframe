@@ -197,7 +197,7 @@ export const Composer = memo(function Composer({
           <View
             style={{
               borderRadius: shared ? 16 : 18,
-              backgroundColor: t.content,
+              backgroundColor: t.card,
               borderWidth: shared ? 1 : 0.5,
               borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
               shadowColor: shadow.shadowColor,

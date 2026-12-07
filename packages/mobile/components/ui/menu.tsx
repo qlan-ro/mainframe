@@ -113,7 +113,7 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
 
   const content = (
     <Pressable testID={`${testID}-backdrop`} onPress={onClose} className="absolute inset-0">
-      <View className="absolute inset-0 bg-mv-scrim" />
+      <View className="absolute inset-0 bg-mv-scrim/[0.14]" />
       <BlurView intensity={6} tint="dark" className="absolute inset-0" />
       {anchored ? (
         <View style={{ position: 'absolute', top, left: 24, right: 24, alignItems: 'flex-end' }}>{panel}</View>

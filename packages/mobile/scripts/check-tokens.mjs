@@ -7,16 +7,52 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const exceptions = new Set([
   'desktop-palette.generated.css',
   'theme/desktop-palette.generated.ts',
-  'theme/tokens.ts', // Native shadows, platform toggle and brand/server identity.
   'scripts/generate-theme.cjs',
   'scripts/check-tokens.mjs',
   'tailwind.config.ts', // Converts token channels into NativeWind utilities.
 ]);
 
-const literal = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|hwb|lab|lch)\(/i;
-const propertyColor = /\b(?:\w*[Cc]olor|fill|stroke|background)\s*[:=]\s*['"]([a-z]+)['"]/i;
-const utility =
-  /\b(?:bg|text|border|ring|fill|stroke|shadow|from|via|to)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+)\b/;
+const literal = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|hwb|lab|lch)\((?!\$\{)/i;
+const propertyColor = /\b(?:\w*[Cc]olor|fill|stroke|background)\s*[:=]\s*['"]([a-z]+)['"]/gi;
+const utilityPrefix = 'bg|text|border|ring(?:-offset)?|fill|stroke|shadow|from|via|to|placeholder|divide|outline|caret|decoration';
+const utilityPalette = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+const utility = new RegExp(`\\b(?:${utilityPrefix})-(?:black|white|(?:${utilityPalette})-\\d+)\\b`);
+const cssNames = new Set(`
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown
+  burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
+  darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
+  darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet
+  deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro
+  ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki
+  lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow
+  lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+  lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue
+  mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred
+  midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid
+  palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple
+  rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver
+  skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet
+  wheat white whitesmoke yellow yellowgreen
+`.trim().split(/\s+/));
+const toneFiles = new Set([
+  'components/chat/ChatQuotaPill.tsx',
+  'components/chat/composer/config-data.ts',
+  'components/chat/tools/shared.tsx',
+  'components/sandbox/SandboxHeader.tsx',
+  'components/settings/UsageGroup.tsx',
+  'gallery/fixtures.ts',
+  'lib/quota-format.ts',
+]);
+const nativeExports = /^(export const (?:MV_SHADOWS|MV_ADAPTERS|MV_SERVER_TINTS|HEX_BLACK|MV_TOGGLE_TRACK)\b[^;]+;)/gm;
+
+export function hasRawColour(line, file) {
+  const hasNamedProperty = [...line.matchAll(propertyColor)].some(([, name]) => cssNames.has(name.toLowerCase()));
+  const hasNamedLiteral = [...line.matchAll(/(['"`])([a-z]+)\1/gi)].some(([, , name]) => {
+    const lower = name.toLowerCase();
+    return cssNames.has(lower) && !(toneFiles.has(file) && ['red', 'green'].includes(lower));
+  });
+  return literal.test(line) || utility.test(line) || hasNamedProperty || hasNamedLiteral;
+}
 
 function* sources(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -38,23 +74,25 @@ function* sources(directory) {
   }
 }
 
-generateTheme(true);
-let failures = 0;
-for (const file of sources(root)) {
-  const name = relative(root, file);
-  if (exceptions.has(name)) continue;
-  const lines = readFileSync(file, 'utf8').split('\n');
-  for (const [index, line] of lines.entries()) {
-    if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
-    const named = propertyColor.exec(line)?.[1]?.toLowerCase();
-    if (
-      literal.test(line) ||
-      utility.test(line) ||
-      (named && !['transparent', 'currentcolor', 'none', 'auto', 'inherit'].includes(named))
-    ) {
-      console.error(`${name}:${index + 1} Use a theme token for this colour.`);
-      failures++;
+function checkTokens() {
+  generateTheme(true);
+  let failures = 0;
+  for (const file of sources(root)) {
+    const name = relative(root, file);
+    if (exceptions.has(name)) continue;
+    const source = readFileSync(file, 'utf8');
+    const checked = name === 'theme/tokens.ts'
+      ? source.replace(nativeExports, (declaration) => declaration.replace(/[^\n]/g, ' '))
+      : source;
+    for (const [index, line] of checked.split('\n').entries()) {
+      if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
+      if (hasRawColour(line, name)) {
+        console.error(`${name}:${index + 1} Use a theme token for this colour.`);
+        failures++;
+      }
     }
   }
+  process.exitCode = failures ? 1 : 0;
 }
-process.exitCode = failures ? 1 : 0;
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) checkTokens();

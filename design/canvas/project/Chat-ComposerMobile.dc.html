@@ -16,7 +16,9 @@ section { height: 670px; display: flex; flex: none; flex-direction: column; back
 header { padding: 18px 14px; border-bottom: 1px solid #e6e6e8; font-weight: 600; }
 article { flex: 1; padding: 16px; }
 article p { margin: 0 0 16px; }
-.card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: white; }
+.card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: #ffffff; }
+.queued { display: flex; align-items: center; margin: 0 8px; padding: 0 8px; border-radius: 8px; background: #fafafa; }
+.queued span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .focused { border-color: #c0c0c0; }
 .input { padding: 8px 16px 0; font-size: 17px; line-height: 22px; }
 .placeholder { color: #77777c; }
@@ -89,6 +91,7 @@ article p { margin: 0 0 16px; }
 <section style="width: 375px" aria-label="375 point running chat with draft">
 <header>‹ &nbsp; Market schedule</header>
 <article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
+<div class="queued"><span>Add the vendor contact list.</span><span class="chip">Edit</span><span class="chip">Remove</span></div>
 <div class="card">
 <div class="input">Add a note about the rain plan.</div>
 <div class="toolbar">
