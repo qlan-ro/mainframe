@@ -12,11 +12,15 @@ import type { SessionRowVM } from '../SessionRow';
 import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
 import { SessionListRow } from './SessionListRow';
+import { SessionListControls, type SessionListControlProps } from './SessionListControls';
+import type { MobileSessionGroup } from '../../lib/session-list';
 import { visibleRows } from '../../lib/session-tree';
 
 export interface SessionsHomeProps {
-  activeSessions: SessionRowVM[];
-  recentSessions: SessionRowVM[];
+  activeSessions?: SessionRowVM[];
+  recentSessions?: SessionRowVM[];
+  groups?: MobileSessionGroup[];
+  listControls?: SessionListControlProps;
   projectFilters: string[];
   activeFilter: string;
   onFilterChange: (filter: string) => void;
@@ -55,6 +59,8 @@ const rowKey = (row: ListRow) => row.session.id;
 export function SessionsHome({
   activeSessions,
   recentSessions,
+  groups,
+  listControls,
   projectFilters,
   activeFilter,
   onFilterChange,
@@ -92,11 +98,14 @@ export function SessionsHome({
   const openMenu = useCallback((id: string, pageY: number) => setMenu({ id, pageY }), []);
   const searching = search.trim().length > 0;
   const rows = useMemo(
-    () => [
-      ...groupRows('Active', activeSessions, expandedTasks, searching),
-      ...groupRows('Recent', recentSessions, expandedTasks, searching),
-    ],
-    [activeSessions, recentSessions, expandedTasks, searching],
+    () =>
+      (
+        groups ?? [
+          { label: 'Active', rows: activeSessions ?? [] },
+          { label: 'Recent', rows: recentSessions ?? [] },
+        ]
+      ).flatMap(({ label, rows }) => groupRows(label, rows, expandedTasks, searching)),
+    [groups, activeSessions, recentSessions, expandedTasks, searching],
   );
 
   const renderRow = useCallback(
@@ -177,7 +186,9 @@ export function SessionsHome({
         </View>
       ) : null}
 
-      {projectFilters.length > 1 ? (
+      {listControls ? (
+        <SessionListControls {...listControls} onScope={onFilterChange} />
+      ) : projectFilters.length > 1 ? (
         <View className="pt-2.5">
           <FilterPills filters={projectFilters} active={activeFilter} onSelect={onFilterChange} scrollable />
         </View>

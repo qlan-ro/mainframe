@@ -1,3 +1,4 @@
+import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
 import type { Chat as SharedChat, AdapterProcess, DelegatedTask, PermissionMode } from '@qlan-ro/mainframe-types';
 import type { DisplayMessage } from '@qlan-ro/mainframe-types';
@@ -12,6 +13,11 @@ export type ChatRunState = 'running' | 'idle';
 interface ChatsState {
   chats: Chat[];
   chatsLoaded: boolean;
+  unread: Set<string>;
+  listedAutomationIds: Set<string>;
+  focusedChatId: string | null;
+  focusChat: (id: string | null) => void;
+  markUnread: (id: string) => void;
   messages: Map<string, DisplayMessage[]>;
   /** The open permission gate per chat, as delivered on the facade (rpc id + offered options). */
   pendingPermissions: Map<string, PendingGate>;
@@ -77,6 +83,15 @@ function without<K, V>(map: Map<K, V>, key: K): Map<K, V> {
 export const useChatsStore = create<ChatsState>((set) => ({
   chats: [],
   chatsLoaded: false,
+  unread: new Set<string>(),
+  listedAutomationIds: new Set<string>(),
+  focusedChatId: null,
+  focusChat: (id) =>
+    set((s) => ({
+      focusedChatId: id,
+      unread: id == null ? s.unread : setUnread(s.unread, id, false),
+    })),
+  markUnread: (id) => set((s) => (s.focusedChatId === id ? s : { unread: setUnread(s.unread, id, true) })),
   messages: new Map(),
   pendingPermissions: new Map(),
   runStates: new Map(),
@@ -84,7 +99,12 @@ export const useChatsStore = create<ChatsState>((set) => ({
   history: new Map(),
   processes: new Map(),
 
-  setChats: (chats) => set({ chats, chatsLoaded: true }),
+  setChats: (chats) =>
+    set({
+      chats,
+      chatsLoaded: true,
+      listedAutomationIds: new Set(chats.filter((chat) => chat.automationRunId != null).map((chat) => chat.id)),
+    }),
 
   addChat: (chat) =>
     set((s) => {
@@ -164,6 +184,8 @@ export function emptyChatsState() {
   return {
     chats: [] as Chat[],
     chatsLoaded: false,
+    unread: new Set<string>(),
+    listedAutomationIds: new Set<string>(),
     messages: new Map<string, DisplayMessage[]>(),
     pendingPermissions: new Map<string, PendingGate>(),
     runStates: new Map<string, ChatRunState>(),

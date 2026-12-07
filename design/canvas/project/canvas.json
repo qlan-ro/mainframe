@@ -333,6 +333,14 @@
       "x": 0,
       "y": 1900
     },
+    "Shell-SidebarMobile.dc.html": {
+      "h": 760,
+      "page": "sidebar",
+      "title": "iOS sessions",
+      "w": 393,
+      "x": 3864,
+      "y": 0
+    },
     "Shell-SidebarViews.dc.html": {
       "h": 1057,
       "page": "sidebar",
@@ -716,6 +724,7 @@
     "Shell-Window.dc.html",
     "Shell-Flow.dc.html",
     "Shell-SidebarViews.dc.html",
+    "Shell-SidebarMobile.dc.html",
     "Shell-SidebarRows.dc.html",
     "Shell-States.dc.html",
     "Shell-SidebarStates.dc.html",

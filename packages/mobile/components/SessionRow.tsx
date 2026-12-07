@@ -19,6 +19,7 @@ export interface SessionRowVM {
   time: string;
   working?: boolean;
   attention?: boolean;
+  unread?: boolean;
   /** Nesting level under a parent chat (forks and delegated tasks); 0 = top level. */
   depth?: 0 | 1 | 2;
   relation?: 'root' | 'fork' | 'task';
@@ -52,7 +53,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
   const meta = MV_ADAPTERS[session.adapter];
   const adapterKey = meta ? session.adapter : 'claude';
   const baseLabel = session.attention
-    ? 'Needs your approval'
+    ? 'Needs you'
     : session.working
       ? 'Working'
       : (session.statusLabel ?? meta?.label ?? session.adapter);
@@ -100,7 +101,9 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
             <View className="flex-row items-center" style={{ gap: 6, marginTop: 3 }}>
               {session.attention ? (
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
-              ) : session.working ? <Spin size={11} color={t.live} /> : null}
+              ) : session.working ? (
+                <Spin size={11} color={t.live} />
+              ) : null}
               <Text
                 numberOfLines={1}
                 style={{
@@ -115,6 +118,12 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
               </Text>
             </View>
           </View>
+          {session.unread ? (
+            <View
+              accessibilityLabel="Unread"
+              style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.accent }}
+            />
+          ) : null}
           <View className="flex-row items-center" style={{ gap: 6 }}>
             <Text style={{ fontSize: 14, color: t.text3 }}>{session.time}</Text>
             <ChevronRight size={15} color={t.text4} />
