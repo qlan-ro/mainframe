@@ -55,6 +55,7 @@ struct Entry {
 pub struct CliUpdateManager {
     env: Arc<dyn CliUpdateEnv>,
     entries: Mutex<HashMap<String, Entry>>,
+    generations: Mutex<HashMap<String, u64>>,
 }
 
 impl CliUpdateManager {
@@ -62,6 +63,7 @@ impl CliUpdateManager {
         Self {
             env,
             entries: Mutex::new(HashMap::new()),
+            generations: Mutex::new(HashMap::new()),
         }
     }
 
@@ -98,7 +100,7 @@ impl CliUpdateManager {
         if let Some(status) = self.reusable(adapter_id, force) {
             return Ok(status);
         }
-        self.refresh(adapter_id).await
+        self.refresh(adapter_id, false).await
     }
 
     fn reusable(&self, adapter_id: &str, force: bool) -> Option<ProviderCliStatus> {
@@ -111,12 +113,40 @@ impl CliUpdateManager {
         (running || (fresh && !force)).then(|| status.clone())
     }
 
+    fn next_generation(&self, adapter_id: &str) -> u64 {
+        let mut generations = self.generations.lock_recover();
+        let generation = generations.entry(adapter_id.to_owned()).or_default();
+        *generation += 1;
+        *generation
+    }
+
+    fn generation_is_current(&self, adapter_id: &str, generation: u64) -> bool {
+        self.generations.lock_recover().get(adapter_id) == Some(&generation)
+    }
+
     /// Probe and look up the latest version, keeping the last update run.
-    async fn refresh(&self, adapter_id: &str) -> Result<ProviderCliStatus, CliUpdateError> {
+    async fn refresh(
+        &self,
+        adapter_id: &str,
+        finishing: bool,
+    ) -> Result<ProviderCliStatus, CliUpdateError> {
         let dist = distribution(adapter_id).ok_or(CliUpdateError::Unsupported)?;
+        let generation = {
+            let entries = self.entries.lock_recover();
+            if !finishing
+                && let Some(entry) = entries.get(adapter_id)
+                && is_running(&entry.status)
+            {
+                return Ok(entry.status.clone());
+            }
+            self.next_generation(adapter_id)
+        };
         let Some(probe) = self.env.locate(adapter_id.to_string(), dist).await else {
             // A running update keeps its entry so its outcome still lands.
             let mut entries = self.entries.lock_recover();
+            if !self.generation_is_current(adapter_id, generation) {
+                return current_status(&entries, adapter_id);
+            }
             if entries
                 .get(adapter_id)
                 .is_some_and(|entry| !is_running(&entry.status))
@@ -128,6 +158,9 @@ impl CliUpdateManager {
         let latest = self.env.fetch_latest(probe.plan.latest.clone()).await;
         let status = {
             let mut entries = self.entries.lock_recover();
+            if !self.generation_is_current(adapter_id, generation) {
+                return current_status(&entries, adapter_id);
+            }
             let previous = entries.get(adapter_id).map(|entry| &entry.status);
             let status = build_status(adapter_id, &probe, latest, previous, self.env.now_ms());
             entries.insert(
@@ -137,9 +170,9 @@ impl CliUpdateManager {
                     plan: probe.plan,
                 },
             );
+            self.env.emit(status.clone());
             status
         };
-        self.env.emit(status.clone());
         Ok(status)
     }
 
@@ -161,6 +194,7 @@ impl CliUpdateManager {
             if !entry.plan.can_update {
                 return Err(CliUpdateError::NotUpdatable);
             }
+            self.next_generation(adapter_id);
             entry.status.update = Some(CliUpdateRun {
                 state: CliUpdateState::Running,
                 output: String::new(),
@@ -192,12 +226,13 @@ impl CliUpdateManager {
         // Re-probe first so `version_after` is the binary now on disk; a
         // vanished CLI keeps the entry and the run's own outcome.
         /* expected */
-        let _ = self.refresh(&adapter_id).await;
+        let _ = self.refresh(&adapter_id, true).await;
         let status = {
             let mut entries = self.entries.lock_recover();
             let Some(entry) = entries.get_mut(&adapter_id) else {
                 return;
             };
+            self.next_generation(&adapter_id);
             let installed = entry.status.installed_version.clone();
             let now = self.env.now_ms();
             if let Some(run) = entry.status.update.as_mut() {
@@ -253,3 +288,13 @@ mod tests;
 #[cfg(test)]
 #[path = "manager_update_tests.rs"]
 mod update_tests;
+
+fn current_status(
+    entries: &HashMap<String, Entry>,
+    adapter_id: &str,
+) -> Result<ProviderCliStatus, CliUpdateError> {
+    entries
+        .get(adapter_id)
+        .map(|entry| entry.status.clone())
+        .ok_or(CliUpdateError::NotInstalled)
+}

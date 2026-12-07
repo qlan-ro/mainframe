@@ -126,3 +126,30 @@ async fn updating_before_any_check_is_not_installed() {
         Err(CliUpdateError::Unsupported)
     );
 }
+
+#[tokio::test]
+async fn a_refresh_started_before_an_update_cannot_publish_its_old_probe() {
+    let (manager, env) = setup(FakeEnv::new());
+    manager.check("codex", false).await.unwrap();
+    let started = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    *env.slow_fetch.lock_recover() = Some((started.clone(), release.clone()));
+    let refresh = tokio::spawn({
+        let manager = manager.clone();
+        async move { manager.check("codex", true).await.unwrap() }
+    });
+    tokio::time::timeout(Duration::from_secs(2), started.notified())
+        .await
+        .unwrap();
+    manager.start_update("codex").unwrap();
+    wait_for_finish(&env).await;
+    release.notify_one();
+    assert_eq!(
+        refresh.await.unwrap().installed_version.as_deref(),
+        Some("0.163.0")
+    );
+    assert_eq!(
+        env.last_emitted().installed_version.as_deref(),
+        Some("0.163.0")
+    );
+}
