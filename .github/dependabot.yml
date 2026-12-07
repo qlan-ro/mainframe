@@ -21,7 +21,7 @@ updates:
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
       - dependency-name: '@assistant-ui/*'
-      # Revisit SDK 55 holds after the coordinated upgrade in todo #582 Phase 7.
+      # Remove these Expo 55 holds in the coordinated upgrade in todo #582 Phase 7.
       # Root npm ignores apply to both importers. Update desktop React manually.
       - dependency-name: 'react'
         versions: ['>19.2.0']
@@ -31,14 +31,38 @@ updates:
         versions: ['>=19.3.0']
       - dependency-name: 'expo'
         versions: ['>=56']
+      # SDK-aligned Expo modules use the SDK major in their versions.
       - dependency-name: 'expo-*'
         versions: ['>=56']
-      - dependency-name: 'expo-paste-input'
-        versions: ['>=0.3.0']
       - dependency-name: 'babel-preset-expo'
         versions: ['>=56']
-      - dependency-name: '@react-native-*/*'
-      - dependency-name: '@react-native/*'
+      - dependency-name: '@react-native-async-storage/async-storage'
+        versions: ['>2.2.0']
+      # React Native 0.83.10 pins these packages to its own release.
+      - dependency-name: '@react-native/assets-registry'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/babel-plugin-codegen'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/babel-preset'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/codegen'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/community-cli-plugin'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/debugger-frontend'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/debugger-shell'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/dev-middleware'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/gradle-plugin'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/js-polyfills'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/normalize-colors'
+        versions: ['>0.83.10']
+      - dependency-name: '@react-native/virtualized-lists'
+        versions: ['>0.83.10']
       - dependency-name: 'react-native-gesture-handler'
         versions: ['>=2.31.0']
       - dependency-name: 'react-native-pager-view'
@@ -49,6 +73,15 @@ updates:
         versions: ['>15.15.3']
       - dependency-name: 'react-native-webview'
         versions: ['>13.16.0']
+      - dependency-name: 'react-native'
+        versions: ['>0.83.10']
+      - dependency-name: 'react-native-reanimated'
+        versions: ['>4.2.1']
+      - dependency-name: 'react-native-screens'
+        versions: ['>=4.24.0']
+      # Expo 55 pins Worklets to 0.7.4, including the patch version.
+      - dependency-name: 'react-native-worklets'
+        versions: ['>0.7.4']
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: '@babel/core'
@@ -57,14 +90,6 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'react-native'
-        versions: ['>0.83.10']
-      - dependency-name: 'react-native-reanimated'
-        versions: ['>4.2.1']
-      - dependency-name: 'react-native-screens'
-        versions: ['>=4.24.0']
-      - dependency-name: 'react-native-worklets'
-        versions: ['>0.7.4']
       - dependency-name: '@dr.pogodin/react-native-fs'
         versions: ['2.41.0']
       # The Tauri CLI rejects a build whose JS packages and Rust crates differ
