@@ -13,6 +13,7 @@
 pub mod acp_ws;
 pub mod async_err;
 pub mod automations_deps;
+mod bounded_read;
 pub mod chat_deps;
 pub mod chat_seams;
 #[cfg(test)]

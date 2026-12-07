@@ -232,3 +232,38 @@ async fn diff_rejects_a_non_git_source() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["success"], false);
 }
+
+#[tokio::test]
+async fn diff_rejects_invalid_bases() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "diff_rejects_invalid_bases") {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+    for base in ["--unknown-option", "", "missing-commit"] {
+        let path = format!("/api/projects/{id}/git/diff?base={base}");
+        let (status, _) = get_json(&server, &path).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn diff_rejects_working_files_above_the_text_limit() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "diff_rejects_working_files_above_the_text_limit",
+    ) {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    std::fs::File::create(repo.path().join("README.md"))
+        .unwrap()
+        .set_len(2 * 1024 * 1024 + 1)
+        .unwrap();
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+    let path = format!("/api/projects/{id}/git/diff?file=README.md");
+    let (status, _) = get_json(&server, &path).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}

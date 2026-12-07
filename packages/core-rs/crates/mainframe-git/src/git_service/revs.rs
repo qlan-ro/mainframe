@@ -13,6 +13,15 @@ impl<E: GitExec> GitService<E> {
         Ok((!sha.is_empty()).then(|| sha.to_string()))
     }
 
+    pub async fn object_size(&self, object: &str) -> Result<u64, GitServiceError> {
+        let out = self
+            .git(argv!["cat-file", "-s", END_OF_OPTIONS, object])
+            .await?;
+        out.trim().parse().map_err(|_| {
+            super::GitExecError::Spawn("Git returned an invalid object size".into()).into()
+        })
+    }
+
     pub async fn merge_base(
         &self,
         branch1: &str,
