@@ -98,6 +98,29 @@ jobs:
       - name: Test
         run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 --shard=${{ matrix.shard }}/4
 
+  ui-phone:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'ui') || contains(fromJSON(inputs.areas), 'e2e')
+    name: 'UI: phone transcript'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build transcript embed
+        run: |
+          pnpm build:types
+          pnpm --filter @qlan-ro/mainframe-ui build:embed
+
+      - name: Install Chromium
+        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
+
+      - name: Test the embed at phone widths
+        run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --config playwright.phone.config.ts
+
   mobile:
     if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
     name: 'Mobile: unit tests (${{ matrix.shard }}/2)'
