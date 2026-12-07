@@ -15,9 +15,27 @@ async fn unreadable_text_is_a_server_error() {
 }
 
 #[tokio::test]
+async fn folder_without_history_has_an_empty_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_str().unwrap();
+    let git = mainframe_git::GitService::for_project(path);
+    let baseline = read_baseline(&git, "2099-01-01T00:00:00Z", "file.txt", "test-chat").await;
+    assert_eq!(baseline.unwrap(), "");
+
+    let init = std::process::Command::new("git")
+        .args(["init", "-q", path])
+        .status()
+        .unwrap();
+    assert!(init.success());
+    let baseline = read_baseline(&git, "2099-01-01T00:00:00Z", "file.txt", "test-chat").await;
+    assert_eq!(baseline.unwrap(), "");
+}
+
+#[tokio::test]
 async fn git_failure_is_a_server_error() {
     let dir = tempfile::tempdir().unwrap();
-    let git = mainframe_git::GitService::for_project(dir.path().to_str().unwrap());
+    let missing = dir.path().join("gone");
+    let git = mainframe_git::GitService::for_project(missing.to_str().unwrap());
     let result = read_baseline(&git, "2099-01-01T00:00:00Z", "file.txt", "test-chat").await;
     assert_eq!(
         result.unwrap_err().into_response().status(),

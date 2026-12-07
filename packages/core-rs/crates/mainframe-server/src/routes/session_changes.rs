@@ -132,8 +132,11 @@ async fn read_baseline(
         tracing::error!(chat_id, error = %err, "Failed to read session diff baseline");
         ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
     };
-    let Some(commit) = git.last_commit_before(started_at).await.map_err(report)? else {
-        return Ok(String::new());
+    let commit = match git.last_commit_before(started_at).await {
+        Ok(Some(commit)) => commit,
+        Ok(None) => return Ok(String::new()),
+        Err(err) if crate::routes::git::is_not_git_repo_err(&err) => return Ok(String::new()),
+        Err(err) => return Err(report(err)),
     };
     git.show_if_present(&commit, path)
         .await

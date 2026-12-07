@@ -1,16 +1,33 @@
 //! Revision queries: merge bases, the base branch, and commits by date.
 
-use super::{DetectedBaseBranch, END_OF_OPTIONS, GitExec, GitService, GitServiceError};
+use super::{
+    DetectedBaseBranch, END_OF_OPTIONS, GitExec, GitExecError, GitService, GitServiceError,
+};
 
 impl<E: GitExec> GitService<E> {
     /// The newest commit on HEAD made before `when` (any date git parses, e.g.
-    /// ISO 8601); `None` when HEAD has no commit that old.
+    /// ISO 8601); `None` when HEAD has no commit that old or no commit at all.
     pub async fn last_commit_before(&self, when: &str) -> Result<Option<String>, GitServiceError> {
+        if !self.head_has_commit().await? {
+            return Ok(None);
+        }
         let out = self
             .git(argv!["rev-list", "-1", format!("--before={when}"), "HEAD"])
             .await?;
         let sha = out.trim();
         Ok((!sha.is_empty()).then(|| sha.to_string()))
+    }
+
+    /// `false` on an unborn branch (a repository with no commits yet).
+    async fn head_has_commit(&self) -> Result<bool, GitServiceError> {
+        match self
+            .git(argv!["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(GitExecError::Failed { code: Some(1), .. }) => Ok(false),
+            Err(err) => Err(err.into()),
+        }
     }
 
     pub async fn object_size(&self, object: &str) -> Result<u64, GitServiceError> {
