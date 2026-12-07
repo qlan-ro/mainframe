@@ -34,7 +34,7 @@ let actionSequence = 0;
 
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
-  const items = useDelegatedGateSessions(port);
+  const items = useDelegatedGateSessions(port, controller.getState().chatId);
   const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
   useEffect(() => {
     window.mainframeTranscriptBookmark = (id) => {

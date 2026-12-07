@@ -7,6 +7,7 @@
  */
 import { useContext, useEffect } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
@@ -31,7 +32,17 @@ function DelegatedGateProbe({
 }: WaitingTask & { parentChatId: string }) {
   const port = useDaemonPort();
   const controller = useChatController(chatId, port);
-  useEffect(() => controller.holdActive(), [controller]);
+  const embedChatId = useContext(DelegatedGateSessions)?.chatId;
+  useEffect(() => {
+    const release = controller.holdActive();
+    return () => {
+      release();
+      // The open embed transcript owns a separate controller.
+      if (embedChatId && embedChatId !== chatId && chatControllerRegistry.get(chatId) === controller) {
+        chatControllerRegistry.dispose(chatId);
+      }
+    };
+  }, [controller, chatId, embedChatId]);
   const state = useControllerState(controller);
   const permissions = state.interactions.permissions;
   const mode = state.chatConfig?.permissionMode;
