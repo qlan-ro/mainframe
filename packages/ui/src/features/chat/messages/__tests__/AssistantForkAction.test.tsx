@@ -1,6 +1,9 @@
+import { NativeSessionNavigation } from '../../thread/native-session-navigation';
+import { NativeMessageActions } from '../native-message-actions';
+import { MessageActionBar } from '../MessageActionBar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 
 const state = vi.hoisted(() => ({
   messageId: 'reply-1',
@@ -12,6 +15,7 @@ const state = vi.hoisted(() => ({
   nested: false,
   noProvider: false,
   fork: vi.fn(),
+  embedded: undefined as Chat | undefined,
 }));
 
 vi.mock('@assistant-ui/react', () => ({
@@ -78,6 +82,7 @@ beforeEach(() => {
   state.nested = false;
   state.noProvider = false;
   state.fork.mockReset();
+  state.embedded = undefined;
   useAdaptersStore.setState({ byId: { claude: adapter } });
 });
 
@@ -161,4 +166,31 @@ describe('AssistantForkAction', () => {
     render(<AssistantForkAction />);
     expect(screen.queryByTestId('chat-assistant-message-fork')).toBeNull();
   });
+});
+
+vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: { chatConfig: state.embedded } }),
+}));
+vi.mock('../use-reply-text', () => ({ useReplyText: () => () => 'Reply' }));
+vi.mock('../TurnBookmarkAction', () => ({ useTurnBookmarkAction: () => null }));
+
+it('offers a fork in the native message bar using embedded chat metadata', () => {
+  state.remoteId = null;
+  state.custom = {};
+  state.embedded = {
+    id: 'embedded-chat',
+    adapterId: 'claude',
+    claudeSessionId: 'vendor-session',
+  } as Chat;
+  render(
+    <NativeSessionNavigation.Provider value={vi.fn()}>
+      <NativeMessageActions.Provider value={vi.fn()}>
+        <MessageActionBar />
+      </NativeMessageActions.Provider>
+    </NativeSessionNavigation.Provider>,
+  );
+  expect(screen.getByRole('button', { name: 'Message actions' })).toBeVisible();
+  expect(button()).toBeEnabled();
+  fireEvent.click(button());
+  expect(state.fork).toHaveBeenCalledWith('embedded-chat', { fromMessageId: 'msg-2' });
 });

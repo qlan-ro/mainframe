@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
@@ -199,4 +200,35 @@ it.each([
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('pushes only a distinct destination from the acknowledged active chat', async () => {
+  vi.mocked(router.push).mockClear();
+  const { result, rerender } = renderHook(
+    ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+    { initialProps: { chatId: 'first' } },
+  );
+  result.current.web.current = { injectJavaScript: vi.fn() } as unknown as NonNullable<
+    typeof result.current.web.current
+  >;
+  const emit = (event: object) => result.current.receive(JSON.stringify({ version: 1, ...event }));
+  const open = (chatId: string, targetChatId: string, kind = 'task') =>
+    emit({ type: 'open-session', chatId, targetChatId, kind });
+  await act(async () => emit({ type: 'ready' }));
+  open('first', 'child');
+  expect(router.push).not.toHaveBeenCalled();
+  await act(async () => emit({ type: 'result', requestId: '1', ok: true }));
+  open('wrong-source', 'child');
+  open('first', 'first');
+  expect(router.push).not.toHaveBeenCalled();
+  open('first', 'child');
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[chatId]', params: { chatId: 'child', kind: 'task' } });
+  vi.mocked(router.push).mockClear();
+  await act(async () => rerender({ chatId: 'second' }));
+  open('first', 'child');
+  open('second', 'child');
+  expect(router.push).not.toHaveBeenCalled();
+  await act(async () => emit({ type: 'result', requestId: '2', ok: true }));
+  open('second', 'forked', 'fork');
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[chatId]', params: { chatId: 'forked', kind: 'fork' } });
 });

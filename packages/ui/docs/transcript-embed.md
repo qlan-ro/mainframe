@@ -26,7 +26,7 @@ The contract lives in `@qlan-ro/mainframe-client-core/embed/bridge`. The embed s
 
 Serialize commands through the native injection API. End the injected JavaScript with `true;` so the Promise from the receive function is discarded. Keep credentials out of page URLs, generated HTML, disk caches and logs. ACP uses WebSocket query authentication, so redact socket URLs in diagnostics. Use HTTPS for remote connections.
 
-The native composer owns draft text, image attachments and quoted replies. The shared transcript handles find. A versioned `open-session` event carries the source chat and the destination for a fork or delegated task. The host checks that the source is still active before pushing a native chat screen. File references display as text. External HTTP(S) links open in the system browser.
+The native composer owns draft text, image attachments and quoted replies. The shared transcript handles find. A versioned `open-session` event carries the source chat, destination chat and a kind of `fork` or `task`. Task destinations open read-only, including archived tasks and tasks missing from the mobile session list. The host checks that the source is still active before pushing a native chat screen. File references display as text. External HTTP(S) links open in the system browser.
 
 Images bundled with the page, embedded as data, or fetched as bytes from the paired daemon can render in the transcript. Third-party image URLs show the unavailable fallback.
 

@@ -44,7 +44,7 @@ export function useForkChat(): ForkChatFn {
           ? forkChat(port, chatId)
           : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
         if (openNative) {
-          openNative(chat.id);
+          openNative(chat.id, 'fork');
           return;
         }
         const { mainThreadId, threadItems } = aui.threads.getState();

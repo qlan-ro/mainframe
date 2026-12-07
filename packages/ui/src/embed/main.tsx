@@ -67,8 +67,8 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
               }}
             >
               <NativeSessionNavigation.Provider
-                value={(targetChatId) =>
-                  post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId })
+                value={(targetChatId, kind) =>
+                  post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
                 }
               >
                 <ChatThread nativeComposer header={<EmbedFind />} />

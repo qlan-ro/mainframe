@@ -21,6 +21,7 @@ export const embedOpenSession = z.object({
   type: z.literal('open-session'),
   chatId,
   targetChatId: chatId,
+  kind: z.enum(['fork', 'task']),
 });
 
 export const embedConfig = z.object({

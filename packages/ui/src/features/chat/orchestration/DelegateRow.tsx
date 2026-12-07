@@ -86,7 +86,7 @@ function useTaskChild(parsed: DelegateResult | null) {
       ? undefined
       : () => {
           if (openNative) {
-            openNative(parsed.childChatId);
+            openNative(parsed.childChatId, 'task');
           } else if (child) {
             openTaskTab(aui.threads, child.id);
           } else {

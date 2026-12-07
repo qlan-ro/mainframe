@@ -20,7 +20,15 @@ const failureMessages = {
   'open-chat': 'The transcript could not switch chats.',
 };
 
-export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {
+export function EmbeddedChat({
+  chatId,
+  readOnly,
+  openedTask,
+}: {
+  chatId: string;
+  readOnly: boolean;
+  openedTask?: boolean;
+}) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const placeholder = useRef<View>(null);
   const { activate, position, state, failure, retry } = useTranscriptHost();
@@ -40,7 +48,7 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
 
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
-      <ChatHeader chat={chat} isWorking={state.chatId === chatId && state.running} />
+      <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
         {failure && (
           <View className="flex-1 items-center justify-center gap-2 px-6">

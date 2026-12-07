@@ -40,10 +40,7 @@ export function useTranscriptBridge(
   fontScale: number,
   generation: string,
 ) {
-  const [readyGeneration, setReadyGeneration] = useState('');
-  const ready = readyGeneration === generation;
-  const [state, setState] = useState(emptyState);
-  const [failure, setFailure] = useState<BridgeFailure | null>(null);
+  const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
@@ -54,65 +51,116 @@ export function useTranscriptBridge(
     setFailure,
   });
 
+  useStartupTimeout(Boolean(document && !ready && !failure), generation, setFailure);
+
+  const showActions = useNativeMessageActions(document, generation, opened, web, chatId);
+
+  const receiver: Receiver = {
+    document,
+    generation,
+    chatId,
+    ready,
+    opened,
+    endpoint,
+    setReadyGeneration,
+    setFailure,
+    acknowledge,
+    setState,
+    showActions,
+  };
+  return {
+    web,
+    state: ready ? state : emptyState,
+    failure,
+    receive: (data: string) => receiveTranscriptEvent(data, receiver),
+    chatRequest: async (id: string, command: ChatCommand) =>
+      (await request({ ...command, chatId: id }, () => ready && id === opened.current)) === 'accepted',
+  };
+}
+
+function usePageState(generation: string) {
+  const [readyGeneration, setReadyGeneration] = useState('');
+  const ready = readyGeneration === generation;
+  const [state, setState] = useState(emptyState);
+  const [failure, setFailure] = useState<BridgeFailure | null>(null);
   useEffect(() => {
     setReadyGeneration('');
     setState(emptyState);
     setFailure(null);
   }, [generation]);
+  return { ready, state, failure, setReadyGeneration, setState, setFailure };
+}
 
+function useStartupTimeout(waiting: boolean, generation: string, setFailure: (failure: BridgeFailure) => void) {
   useEffect(() => {
-    if (!document || ready || failure) return;
+    if (!waiting) return;
     const timeout = setTimeout(() => setFailure('startup-timeout'), 15000);
     return () => clearTimeout(timeout);
-  }, [document, generation, ready, failure]);
+  }, [generation, waiting, setFailure]);
+}
 
-  const showActions = useNativeMessageActions(document, generation, opened, web, chatId);
+type Receiver = {
+  document: string;
+  generation: string;
+  chatId?: string;
+  ready: boolean;
+  opened: { current: string };
+  endpoint: { current: string };
+  setReadyGeneration: (generation: string) => void;
+  setFailure: React.Dispatch<React.SetStateAction<BridgeFailure | null>>;
+  acknowledge: ReturnType<typeof useBridgeRequests>['acknowledge'];
+  setState: (state: typeof emptyState) => void;
+  showActions: ReturnType<typeof useNativeMessageActions>;
+};
 
-  return {
-    web,
-    state: ready ? state : emptyState,
-    failure,
-    receive,
-    chatRequest: async (id: string, command: ChatCommand) =>
-      (await request({ ...command, chatId: id }, () => ready && id === opened.current)) === 'accepted',
-  };
-
-  function receive(data: string) {
-    const event = decodeEmbedEvent(data);
-    if (!event) return;
-    if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
-      console.info('[shared transcript]', event.load, event.runState);
-    }
-    if (event.type === 'ready') {
-      if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
-      setReadyGeneration(generation);
-      setFailure((current) => (current === 'startup-timeout' ? null : current));
-    }
-    if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
-    if (event.type === 'chat-state' && event.chatId === chatId) {
-      setState({
-        chatId: event.chatId,
-        load: event.load,
-        canSend: event.canSend,
-        running: event.runState === 'running',
-        queuedCount: event.queuedCount,
-        contextPercent: event.contextPercent,
-        stopping: event.runState === 'cancelling',
-        queueRows: event.queueRows ?? [],
-      });
-    }
-    if (event.type === 'message-actions' && ready) showActions(event);
-    if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
-      if (event.targetChatId !== chatId)
-        router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId } });
-    }
-    if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
-      setComposerQuote(event.text);
-    }
-    if (event.type === 'open-link' && ready && chatId && chatId === opened.current && endpoint.current) {
-      const url = embedExternalLink(event.url, document, endpoint.current);
-      if (url) void Linking.openURL(url).catch(() => undefined);
-    }
+function receiveTranscriptEvent(data: string, context: Receiver) {
+  const {
+    document,
+    generation,
+    chatId,
+    ready,
+    opened,
+    endpoint,
+    setReadyGeneration,
+    setFailure,
+    acknowledge,
+    setState,
+    showActions,
+  } = context;
+  const event = decodeEmbedEvent(data);
+  if (!event) return;
+  if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
+    console.info('[shared transcript]', event.load, event.runState);
+  }
+  if (event.type === 'ready') {
+    if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
+    setReadyGeneration(generation);
+    setFailure((current) => (current === 'startup-timeout' ? null : current));
+  }
+  if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
+  if (event.type === 'chat-state' && event.chatId === chatId) {
+    setState({
+      chatId: event.chatId,
+      load: event.load,
+      canSend: event.canSend,
+      running: event.runState === 'running',
+      queuedCount: event.queuedCount,
+      contextPercent: event.contextPercent,
+      stopping: event.runState === 'cancelling',
+      queueRows: event.queueRows ?? [],
+    });
+  }
+  if (event.type === 'message-actions' && ready) showActions(event);
+  if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
+    if (event.targetChatId !== chatId)
+      router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
+  }
+  if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
+    setComposerQuote(event.text);
+  }
+  if (event.type === 'open-link' && ready && chatId && chatId === opened.current && endpoint.current) {
+    const url = embedExternalLink(event.url, document, endpoint.current);
+    if (url) void Linking.openURL(url).catch(() => undefined);
   }
 }
 
