@@ -244,7 +244,7 @@ export async function seedTranscript(page: Page) {
     content: { type: 'text', text: 'How is the garden?' },
   });
   wire.update({
-    sessionUpdate: 'tool_call',
+    sessionUpdate: 'tool_call_update',
     toolCallId: 'garden-edit',
     title: 'Edit',
     kind: 'edit',

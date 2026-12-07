@@ -22,16 +22,17 @@ async function canScrollSideways(locator: Locator, page: Page) {
     .toBeGreaterThan(0);
 }
 
-async function revealWork(row: Locator, page: Page) {
+async function revealWork(content: Locator, page: Page) {
   const closed = page.locator('[data-testid^="chat-work-toggle-"][aria-expanded="false"]');
-  await expect(row.or(closed).first()).toBeVisible();
-  if (await closed.isVisible()) await closed.tap();
-  await expect(row).toBeVisible();
+  await expect(content.or(closed).first()).toBeVisible();
+  if (!(await content.isVisible())) await closed.tap();
+  await expect(content).toBeVisible();
 }
 
 test('message actions and links use the native bridge on touch', async ({ page }) => {
   const { events } = await seedTranscript(page);
   const guide = page.getByRole('link', { name: 'Planting guide' });
+  await revealWork(guide, page);
   await guide.tap();
   await expect
     .poll(() => events)
@@ -63,8 +64,10 @@ test('message actions and links use the native bridge on touch', async ({ page }
 
 test('wide markdown and edit diffs scroll inside the transcript', async ({ page }) => {
   await seedTranscript(page);
-  await canScrollSideways(page.getByRole('region', { name: 'Table' }), page);
-  const frames = page.locator('[data-slot="code-block-content"]');
+  const table = page.getByRole('region', { name: 'Table' });
+  await revealWork(table, page);
+  await canScrollSideways(table, page);
+  const frames = page.getByTestId('chat-code-block').locator('[data-slot="code-block-content"]');
   await expect(frames).toHaveAttribute('data-wrap', 'true');
   const wrap = page.getByTestId('chat-code-wrap');
   await withinPhone(wrap, page, 44, 44);
@@ -73,7 +76,7 @@ test('wide markdown and edit diffs scroll inside the transcript', async ({ page 
 
   const edit = page.getByTestId('chat-row-garden-edit-toggle');
   await revealWork(edit, page);
-  await withinPhone(edit, page);
+  await withinPhone(edit, page, 44, 44);
   await edit.tap();
   const copy = page.getByTestId('chat-edit-diff-copy');
   await withinPhone(copy, page, 44, 44);
@@ -109,21 +112,21 @@ test('the permission card fits and sends the selected option', async ({ page }) 
 test('shared tool rows distinguish denied and stopped calls', async ({ page }) => {
   const wire = await seedTranscript(page);
   wire.update({
-    sessionUpdate: 'tool_call',
+    sessionUpdate: 'tool_call_update',
     toolCallId: 'denied-garden-edit',
     title: 'Edit',
     kind: 'edit',
     status: 'failed',
-    rawInput: { file_path: '/garden/denied.txt' },
+    rawInput: { file_path: '/garden/seedlings.txt' },
     _meta: { '_mainframe.dev': { toolDenied: true } },
   });
   wire.update({
-    sessionUpdate: 'tool_call',
+    sessionUpdate: 'tool_call_update',
     toolCallId: 'stopped-garden-edit',
     title: 'Edit',
     kind: 'edit',
     status: 'cancelled',
-    rawInput: { file_path: '/garden/stopped.txt' },
+    rawInput: { file_path: '/garden/harvest.txt' },
   });
   const denied = page.getByTestId('chat-row-denied-garden-edit');
   const stopped = page.getByTestId('chat-row-stopped-garden-edit');
@@ -144,7 +147,9 @@ test('a running transcript shows and clears retry status', async ({ page }) => {
   await expect(status).toHaveCount(0);
 });
 
-test('the second question keeps the description, Other field and wizard buttons in view', async ({ page }) => {
+test('the second question keeps the description, Other field and wizard buttons within the phone width', async ({
+  page,
+}) => {
   const wire = await openEmbed(page, page.viewportSize()?.width === 320 ? 1.5 : 1);
   const description = 'Use the raised bed beside the greenhouse where the seedlings get afternoon light.';
   wire.permission('AskUserQuestion', {
@@ -161,7 +166,7 @@ test('the second question keeps the description, Other field and wizard buttons 
   await page.getByTestId('chat-question-next').tap();
   const gate = page.getByTestId('chat-question-gate');
   await withinPhone(gate.getByText(description, { exact: true }), page);
-  await withinPhone(gate.locator('[data-slot="questionnaire-input"]'), page, 44);
+  await withinPhone(gate.getByTestId('chat-question-other-input-1'), page, 44);
   await withinPhone(gate.getByTestId('chat-question-back'), page, 44, 44);
   await withinPhone(gate.getByTestId('chat-question-skip'), page, 44, 44);
   await withinPhone(gate.getByTestId('chat-question-skip-one'), page, 44, 44);
