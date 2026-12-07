@@ -167,7 +167,7 @@ describe('PermissionCard offered options', () => {
       <PermissionCard request={baseRequest} onRespond={vi.fn()} options={options} onSelectOption={vi.fn()} />,
     );
 
-    expect(getByTestId('permission-card-allow').querySelector('span')?.className).toContain('text-white');
+    expect(getByTestId('permission-card-allow').querySelector('span')?.className).toContain('text-mv-on-accent');
     expect(getByTestId('permission-card-always').querySelector('span')?.className).toContain('text-mv-accent');
     expect(getByTestId('permission-card-deny').querySelector('span')?.className).toContain('text-mv-text');
   });

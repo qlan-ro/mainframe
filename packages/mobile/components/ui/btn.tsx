@@ -24,7 +24,7 @@ const BG_CLASSES: Record<BtnKind, string> = {
 };
 
 const TEXT_CLASSES: Record<BtnKind, string> = {
-  primary: 'text-white',
+  primary: 'text-mv-on-accent',
   tinted: 'text-mv-accent',
   secondary: 'text-mv-text',
   danger: 'text-mv-red',

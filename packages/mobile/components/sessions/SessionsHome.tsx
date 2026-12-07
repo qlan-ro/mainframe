@@ -159,7 +159,7 @@ export function SessionsHome({
             style={{ width: CHROME_BTN, height: CHROME_BTN, borderRadius: CHROME_BTN / 2, backgroundColor: t.accent }}
             className="items-center justify-center"
           >
-            <Plus size={17} color="white" />
+            <Plus size={17} color={MV_LIGHT.onAccent} />
           </Pressable>
         ) : null}
       </View>

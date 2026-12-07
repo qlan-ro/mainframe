@@ -5,7 +5,7 @@ import { Text } from '../ui/text';
 import { Btn } from '../ui/btn';
 import { Spin } from '../ui/spin';
 import { AdapterChip } from '../ui/chips';
-import { MV_ADAPTERS, MV_MONO } from '../../theme/tokens';
+import { MV_LIGHT, MV_ADAPTERS, MV_MONO } from '../../theme/tokens';
 import { checkProviderCli, updateProviderCli } from '../../lib/api';
 import { copyText } from '../../lib/copy';
 import {
@@ -113,8 +113,8 @@ export function ProviderCliRow({ status }: { status: ProviderCliStatus }) {
           <Btn kind="primary" small testID={`settings-${id}-cli-update`} disabled={running} onPress={handleUpdate}>
             {running ? (
               <View className="flex-row items-center gap-2">
-                <Spin color="white" size={13} testID={`settings-${id}-cli-update-spin`} />
-                <Text className="text-mv-15 font-semibold text-white">Updating…</Text>
+                <Spin color={MV_LIGHT.onAccent} size={13} testID={`settings-${id}-cli-update-spin`} />
+                <Text className="text-mv-15 font-semibold text-mv-on-accent">Updating…</Text>
               </View>
             ) : (
               `Update to ${status.latestVersion}`

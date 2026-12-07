@@ -2,6 +2,8 @@
 :root {
   --mv-accent: 10 132 255;
   --mv-accent-a: 1;
+  --mv-on-accent: 255 255 255;
+  --mv-on-accent-a: 1;
   --mv-accent-ink: 0 99 204;
   --mv-accent-ink-a: 1;
   --mv-live: 11 111 220;
@@ -63,6 +65,8 @@
 .dark:root {
   --mv-accent: 10 132 255;
   --mv-accent-a: 1;
+  --mv-on-accent: 255 255 255;
+  --mv-on-accent-a: 1;
   --mv-accent-ink: 90 174 255;
   --mv-accent-ink-a: 1;
   --mv-live: 10 132 255;

@@ -3,7 +3,7 @@ import { Alert, View, Image, Pressable, TouchableOpacity } from 'react-native';
 import { Text } from '../ui/text';
 import { useColorScheme } from 'nativewind';
 import type { DisplayContent } from '@qlan-ro/mainframe-types';
-import { MV_LIGHT, MV_DARK, MV_GRADIENTS, MV_MONO } from '../../theme/tokens';
+import { MV_LIGHT, MV_DARK, MV_MONO } from '../../theme/tokens';
 import { Spin } from '../ui/spin';
 import { copyQueuedDraft, type QueuedDraft } from './composer/queued-draft';
 import { confirmQueuedMessage, editQueuedMessage } from '../../lib/api';
@@ -79,22 +79,21 @@ export function UserMessage({
           style={{
             maxWidth: MAX_WIDTH,
             // Colour fallback first: the gradient prop is still experimental in RN 0.83.
-            backgroundColor: MV_GRADIENTS[scheme].umCard[0],
-            experimental_backgroundImage: `linear-gradient(180deg, ${MV_GRADIENTS[scheme].umCard[0]} 0%, ${MV_GRADIENTS[scheme].umCard[1]} 100%)`,
+            backgroundColor: t.raised,
             borderWidth: isQueued ? 1 : 0.5,
-            borderColor: isQueued ? t.umDash : t.umEdge,
+            borderColor: isQueued ? t.borderH : t.border,
             borderStyle: isQueued ? 'dashed' : 'solid',
             borderRadius: 13,
             paddingVertical: 10,
             paddingHorizontal: 15,
-            shadowColor: 'rgb(30,50,120)',
+            shadowColor: t.accentInk,
             shadowOffset: { width: 0, height: 1 },
             shadowOpacity: 0.05,
             shadowRadius: 2,
             opacity: isQueued ? 0.6 : 1,
           }}
         >
-          <ReadMoreText text={textContent} ink={t.umInk} accent={t.accent} />
+          <ReadMoreText text={textContent} ink={t.text} accent={t.accent} />
         </View>
       )}
 

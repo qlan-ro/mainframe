@@ -21,7 +21,7 @@ export default function GallerySbFull() {
   if (!__DEV__) return null;
 
   return (
-    <View testID="gallery-sb-full" className="flex-1 bg-white">
+    <View testID="gallery-sb-full" className="flex-1 bg-mv-content">
       <PreviewPage projectId={MV_SANDBOX_PROJECT_ID} configName="web" isFullscreen />
       <SandboxTabBar runFocused={false} consoleFocused={false} onOpenRun={() => {}} onOpenConsole={() => {}} />
     </View>

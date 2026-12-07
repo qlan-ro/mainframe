@@ -85,7 +85,7 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
         <Animated.View
           testID={`${testID}-shadow`}
           style={[shadowStyle, { width: 52, height: 9, borderRadius: 5, marginTop: 12 }]}
-          className="bg-black/55"
+          className="bg-mv-scrim"
         />
       </View>
       <Text style={{ color: MV_LIGHT.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 }}>Mainframe</Text>

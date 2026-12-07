@@ -1,3 +1,4 @@
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useEffect, useState } from 'react';
 import { Modal, View, Image, Pressable, Dimensions, StatusBar } from 'react-native';
 import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react-native';
@@ -21,7 +22,7 @@ function LightboxPicture({ image, width, height }: { image: ImageItem; width: nu
   if (view.status === 'loading') {
     return (
       <View style={{ width, height, justifyContent: 'center', alignItems: 'center' }}>
-        <Spin color="white" size={28} testID="mf-lightbox-loading" />
+        <Spin color={MV_LIGHT.onAccent} size={28} testID="mf-lightbox-loading" />
       </View>
     );
   }
@@ -32,8 +33,8 @@ function LightboxPicture({ image, width, height }: { image: ImageItem; width: nu
       onPress={view.retry}
       style={{ width, height, justifyContent: 'center', alignItems: 'center', gap: 12 }}
     >
-      <ImageOff color="#a1a1aa" size={36} />
-      <Text style={{ color: '#a1a1aa', fontSize: 14 }}>Image unavailable. Tap to retry</Text>
+      <ImageOff color={MV_DARK.text3} size={36} />
+      <Text style={{ color: MV_DARK.text3, fontSize: 14 }}>Image unavailable. Tap to retry</Text>
     </Pressable>
   );
 }
@@ -64,14 +65,14 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <StatusBar barStyle="light-content" />
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: MV_DARK.scrim, justifyContent: 'center', alignItems: 'center' }}>
         {/* Close button */}
         <Pressable
           onPress={onClose}
           style={{ position: 'absolute', top: 60, right: 20, zIndex: 10, padding: 8 }}
           hitSlop={16}
         >
-          <X color="#fff" size={24} />
+          <X color={MV_LIGHT.onAccent} size={24} />
         </Pressable>
 
         {/* Image */}
@@ -86,7 +87,7 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
                 style={{ position: 'absolute', left: 12, padding: 12 }}
                 hitSlop={16}
               >
-                <ChevronLeft color="#fff" size={32} />
+                <ChevronLeft color={MV_LIGHT.onAccent} size={32} />
               </Pressable>
             )}
             {hasNext && (
@@ -95,10 +96,10 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
                 style={{ position: 'absolute', right: 12, padding: 12 }}
                 hitSlop={16}
               >
-                <ChevronRight color="#fff" size={32} />
+                <ChevronRight color={MV_LIGHT.onAccent} size={32} />
               </Pressable>
             )}
-            <Text style={{ color: '#a1a1aa', fontSize: 14, marginTop: 16 }}>
+            <Text style={{ color: MV_DARK.text3, fontSize: 14, marginTop: 16 }}>
               {index + 1} / {images.length}
             </Text>
           </>

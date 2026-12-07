@@ -226,6 +226,7 @@ export const Composer = memo(function Composer({
                 <TextInput
                   ref={inputRef}
                   testID="composer-input"
+                  keyboardAppearance={t.name}
                   style={{
                     fontSize: shared ? 17 : 16,
                     lineHeight: 22,

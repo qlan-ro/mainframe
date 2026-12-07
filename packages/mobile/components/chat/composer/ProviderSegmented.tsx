@@ -53,8 +53,8 @@ export function ProviderSegmented({
                 opacity: lockedOut && !active ? 0.4 : 1,
               }}
             >
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: active ? '#fff' : p.color }} />
-              <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#fff' : t.text2 }}>{p.name}</Text>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: active ? t.onAccent : p.color }} />
+              <Text style={{ fontSize: 14, fontWeight: '600', color: active ? t.onAccent : t.text2 }}>{p.name}</Text>
             </Pressable>
           );
         })}

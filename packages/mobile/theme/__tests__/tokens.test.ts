@@ -4,9 +4,9 @@ import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MV_ADAPTERS, MV_SERVER_TINTS, serverTint } from '../tokens';
 
-it('keeps the native and NativeWind palettes in sync with desktop CSS', () => {
-  const script = fileURLToPath(new URL('../../scripts/generate-theme.cjs', import.meta.url));
-  expect(() => execFileSync(process.execPath, [script, '--check'])).not.toThrow();
+it('keeps mobile colour usage and generated palettes tied to desktop CSS', () => {
+  const script = fileURLToPath(new URL('../../scripts/check-tokens.mjs', import.meta.url));
+  expect(() => execFileSync(process.execPath, [script])).not.toThrow();
 });
 
 describe('MV_ADAPTERS', () => {

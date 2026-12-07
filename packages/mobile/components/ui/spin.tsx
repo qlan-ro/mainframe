@@ -1,15 +1,13 @@
 import { useEffect } from 'react';
 import { useColorScheme } from 'nativewind';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { HEX_BLACK, HEX_WHITE, MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
+import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
 /** Spec draws the dim arc as `${color}40` — hex 0x40, i.e. 25% alpha. */
 const DIM_ALPHA = 0.25;
 
 function dimBorderColor(color: string): string {
   if (color.startsWith('#')) return hexAlpha(color, DIM_ALPHA);
-  if (color === 'white') return hexAlpha(HEX_WHITE, DIM_ALPHA);
-  if (color === 'black') return hexAlpha(HEX_BLACK, DIM_ALPHA);
   return `${color}40`;
 }
 

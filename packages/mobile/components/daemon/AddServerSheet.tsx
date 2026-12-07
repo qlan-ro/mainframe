@@ -166,7 +166,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
           ) : null}
           <View className="mt-5">
             <Btn testID={`${testID}-verify`} kind="primary" onPress={handleVerify} disabled={loading}>
-              {loading ? <Spin testID={`${testID}-verify-spin`} color="white" size={18} /> : 'Verify'}
+              {loading ? <Spin testID={`${testID}-verify-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Verify'}
             </Btn>
           </View>
         </View>
@@ -188,7 +188,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
           ) : null}
           <View className="mt-6 w-full">
             <Btn testID={`${testID}-pair`} kind="primary" onPress={handlePair} disabled={loading}>
-              {loading ? <Spin testID={`${testID}-pair-spin`} color="white" size={18} /> : 'Pair'}
+              {loading ? <Spin testID={`${testID}-pair-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
             </Btn>
           </View>
         </View>

@@ -44,7 +44,7 @@ export function EffortSegmented({
                 opacity: locked && !active ? 0.4 : 1,
               }}
             >
-              <Text style={{ fontSize: 14, fontWeight: '600', color: active ? '#fff' : t.text2 }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: active ? t.onAccent : t.text2 }}>
                 {EFFORT_LABELS[e]}
               </Text>
             </Pressable>
