@@ -5,14 +5,16 @@
  * waits on the user has its session attached (the same hold a split zone
  * takes) for as long as it waits, and its requests join the parent's queue.
  */
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useSessionItems } from '../orchestration/use-session-items';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
+import { DelegatedGateSessions } from './delegated-gate-sessions';
 import { useDelegatedGates } from './delegated-gates-store';
 
 /** The daemon chat a thread item stands for: a canonical item's own id, else the id a local one adopted. */
@@ -30,7 +32,17 @@ function DelegatedGateProbe({
 }: WaitingTask & { parentChatId: string }) {
   const port = useDaemonPort();
   const controller = useChatController(chatId, port);
-  useEffect(() => controller.holdActive(), [controller]);
+  const embedChatId = useContext(DelegatedGateSessions)?.chatId;
+  useEffect(() => {
+    const release = controller.holdActive();
+    return () => {
+      release();
+      // The open embed transcript owns a separate controller.
+      if (embedChatId && embedChatId !== chatId && chatControllerRegistry.get(chatId) === controller) {
+        chatControllerRegistry.dispose(chatId);
+      }
+    };
+  }, [controller, chatId, embedChatId]);
   const state = useControllerState(controller);
   const permissions = state.interactions.permissions;
   const mode = state.chatConfig?.permissionMode;
@@ -68,7 +80,7 @@ interface WaitingTask {
 }
 
 /** The tasks waiting on the user, tasks below them included. */
-function waitingTasks(items: SessionItem[], chatId: string, under?: WaitingTask): WaitingTask[] {
+function waitingTasks(items: readonly SessionItem[], chatId: string, under?: WaitingTask): WaitingTask[] {
   return delegatedTasksOf(items, chatId)
     .filter((row) => row.waiting)
     .flatMap((row) => {
@@ -82,11 +94,19 @@ function waitingTasks(items: SessionItem[], chatId: string, under?: WaitingTask)
     });
 }
 
-export function DelegatedGateProbes() {
+function DesktopDelegatedGateProbes() {
   const chatId = useAuiState((s) => s.threadListItem?.remoteId ?? null);
   const items = useSessionItems();
-  if (chatId == null) return null;
+  return chatId == null ? null : <WaitingGateProbes chatId={chatId} items={items} />;
+}
+
+function WaitingGateProbes({ chatId, items }: { chatId: string; items: readonly SessionItem[] }) {
   return waitingTasks(items, chatId).map((task) => (
     <DelegatedGateProbe key={task.row.taskId} parentChatId={chatId} {...task} />
   ));
+}
+
+export function DelegatedGateProbes() {
+  const embedded = useContext(DelegatedGateSessions);
+  return embedded ? <WaitingGateProbes {...embedded} /> : <DesktopDelegatedGateProbes />;
 }
