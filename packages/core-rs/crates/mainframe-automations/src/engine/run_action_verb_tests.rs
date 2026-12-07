@@ -11,7 +11,7 @@ use crate::credentials::{
 };
 use crate::domain::{OutputAs, RunActionStep};
 use crate::engine::run_action_verb::{RunActionVerb, build_action_input};
-use crate::engine::test_support::{fake_clock, harness, text, token};
+use crate::engine::test_support::{Harness, definition, fake_clock, harness, manual, text, token};
 use crate::engine::{BoxFuture, StepOutcome, VerbContext};
 use crate::testkit::FixedProjects;
 use crate::tokens::NameMap;
@@ -30,6 +30,15 @@ fn step(action_id: &str, params: Vec<(&str, Vec<crate::domain::ChipPart>)>) -> R
         output_as: None,
         output_name: None,
     }
+}
+
+/// Step execution resolves the project through the run, so it needs a stored one.
+async fn seed_run(h: &Harness) -> String {
+    h.store
+        .create_run(&h.automation_id, definition(vec![]), manual(), None)
+        .await
+        .unwrap()
+        .id
 }
 
 fn scope_with(step_id: &str, output: &str, value: TokenValue) -> Scope<'static> {
@@ -97,6 +106,7 @@ fn output_as_is_not_injected_into_other_actions() {
 #[tokio::test]
 async fn missing_credential_fails_with_an_actionable_error() {
     let h = harness().await;
+    let run_id = seed_run(&h).await;
     let dir = tempfile::tempdir().unwrap();
     let mut registry = ActionRegistry::new();
     register_all_actions(&mut registry).unwrap();
@@ -117,7 +127,7 @@ async fn missing_credential_fails_with_an_actionable_error() {
         .execute(
             &pr,
             VerbContext {
-                run_id: "r1",
+                run_id: &run_id,
                 step_ref: "act",
                 scope: &scope,
                 names: &NameMap::new(),
@@ -172,6 +182,7 @@ impl crate::actions::Action for FakeGithubListPrs {
 #[tokio::test]
 async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
     let h = harness().await;
+    let run_id = seed_run(&h).await;
     let dir = tempfile::tempdir().unwrap();
     let mut registry = ActionRegistry::new();
     registry.register(Box::new(FakeGithubListPrs)).unwrap();
@@ -206,7 +217,7 @@ async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
         .execute(
             &list_prs,
             VerbContext {
-                run_id: "r1",
+                run_id: &run_id,
                 step_ref: "act",
                 scope: &scope,
                 names: &NameMap::new(),
@@ -226,6 +237,7 @@ async fn a_pre_migration_github_step_resolves_the_default_credential_label() {
 #[tokio::test]
 async fn a_pre_migration_github_step_with_no_connection_names_the_default_label() {
     let h = harness().await;
+    let run_id = seed_run(&h).await;
     let dir = tempfile::tempdir().unwrap();
     let mut registry = ActionRegistry::new();
     registry.register(Box::new(FakeGithubListPrs)).unwrap();
@@ -245,7 +257,7 @@ async fn a_pre_migration_github_step_with_no_connection_names_the_default_label(
         .execute(
             &list_prs,
             VerbContext {
-                run_id: "r1",
+                run_id: &run_id,
                 step_ref: "act",
                 scope: &scope,
                 names: &NameMap::new(),
