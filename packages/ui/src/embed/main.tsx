@@ -1,15 +1,19 @@
+import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { EmbedFind } from './EmbedFind';
 import { useEffect, useRef } from 'react';
 import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { installBridge, post } from './native-bridge';
@@ -62,7 +66,14 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                 });
               }}
             >
-              <ChatThread nativeComposer />
+              <NativeSessionNavigation.Provider
+                value={(targetChatId) =>
+                  post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId })
+                }
+              >
+                <ChatThread nativeComposer header={<EmbedFind />} />
+                <Toaster position="bottom-center" />
+              </NativeSessionNavigation.Provider>
             </NativeMessageActions.Provider>
           </TranscriptQuoteContext.Provider>
         </TooltipProvider>
@@ -75,7 +86,9 @@ function boot() {
   installTouchTranscript();
   const injected = window.mainframeTranscriptConfig;
   delete window.mainframeTranscriptConfig;
-  const root = createRoot(document.getElementById('root')!);
+  const container = document.getElementById('root')!;
+  container.dataset.chatColumn = '';
+  const root = createRoot(container);
   let current: AcpChatController | undefined;
   let port: number;
   const openChat = (chatId: string) => {
@@ -106,6 +119,7 @@ function boot() {
       });
       daemonWs.setPort(port);
       daemonWs.connect();
+      seedAdaptersFor(port);
       return openChat(config.chatId);
     },
   });

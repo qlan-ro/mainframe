@@ -1,6 +1,7 @@
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useRef } from 'react';
 import { useFocusEffect, useNavigation } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChatHeader } from '../ChatHeader';
@@ -38,7 +39,7 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
   );
 
   return (
-    <View className="flex-1 bg-mv-content">
+    <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
       <ChatHeader chat={chat} isWorking={state.chatId === chatId && state.running} />
       <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
         {failure && (
@@ -54,6 +55,6 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
         )}
       </View>
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
-    </View>
+    </SafeAreaView>
   );
 }

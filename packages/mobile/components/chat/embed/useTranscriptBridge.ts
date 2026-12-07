@@ -2,6 +2,7 @@ import { useNativeMessageActions } from './useNativeMessageActions';
 import { ApiRequestError } from '../../../lib/api';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { Linking } from 'react-native';
 import type { WebView } from 'react-native-webview';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
@@ -101,10 +102,14 @@ export function useTranscriptBridge(
       });
     }
     if (event.type === 'message-actions' && ready) showActions(event);
+    if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
+      if (event.targetChatId !== chatId)
+        router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId } });
+    }
     if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
       setComposerQuote(event.text);
     }
-    if (event.type === 'open-link' && endpoint.current) {
+    if (event.type === 'open-link' && ready && chatId && chatId === opened.current && endpoint.current) {
       const url = embedExternalLink(event.url, document, endpoint.current);
       if (url) void Linking.openURL(url).catch(() => undefined);
     }
@@ -121,6 +126,10 @@ type Selection = {
 };
 
 function useChatSelection({ chatId, theme, fontScale, generation, request, setFailure }: Selection) {
+  const appearance = useRef({ theme, fontScale });
+  useEffect(() => {
+    appearance.current = { theme, fontScale };
+  }, [theme, fontScale]);
   const page = useRef(generation);
   const opened = useRef('');
   const endpoint = useRef('');
@@ -147,7 +156,7 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
       if (config) endpoint.current = config.endpoint;
       const outcome = await request(
         config
-          ? { type: 'init', config: { version: 1, ...config, chatId, theme, fontScale } }
+          ? { type: 'init', config: { version: 1, ...config, chatId, ...appearance.current } }
           : { type: 'open-chat', chatId },
         () => active,
       ).catch(() => 'unavailable' as const);
@@ -160,7 +169,7 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
     return () => {
       active = false;
     };
-  }, [chatId, theme, fontScale, request, generation, setFailure]);
+  }, [chatId, request, generation, setFailure]);
 
   return { endpoint, opened };
 }

@@ -3,6 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
+vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 
 vi.mock('../../../lib/api', () => ({

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { selectionAsync } from 'expo-haptics';
 import type { WebView } from 'react-native-webview';
 import type { EmbedEvent } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { copyText } from '../../../lib/copy';
@@ -47,6 +48,8 @@ export function useNativeMessageActions(
         if (valid()) item.onPress();
       },
     }));
+    if (!guarded.length) return;
+    void selectionAsync().catch(() => undefined);
     showMessageActions(guarded);
   };
 }

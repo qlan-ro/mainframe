@@ -80,3 +80,10 @@ it('validates message actions including the optional bookmark command', () => {
   expect(decode({ ...event, markdown: 42 })).toBeUndefined();
   expect(decode({ ...event, bookmark: { id: '1', label: 'Unknown action' } })).toBeUndefined();
 });
+
+it('accepts navigation only with valid source and destination chat IDs', () => {
+  const event = { type: 'open-session', chatId: 'parent', targetChatId: 'child' };
+  expect(decode(event)).toMatchObject(event);
+  expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
+  expect(decode({ ...event, chatId: undefined })).toBeUndefined();
+});

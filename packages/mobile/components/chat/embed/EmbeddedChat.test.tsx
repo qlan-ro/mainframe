@@ -4,6 +4,12 @@ import { EmbeddedChat } from './EmbeddedChat';
 
 const { retry } = vi.hoisted(() => ({ retry: vi.fn() }));
 
+vi.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: ({ children, className }: { children: React.ReactNode; className: string }) => (
+    <div className={className}>{children}</div>
+  ),
+}));
+
 vi.mock('expo-router', () => ({
   useFocusEffect: vi.fn(),
   useNavigation: vi.fn(),
