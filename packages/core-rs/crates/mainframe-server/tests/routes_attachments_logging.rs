@@ -113,7 +113,7 @@ async fn successful_upload_logs_exactly_one_record_with_count_and_bytes() {
     let record = &matches[0];
     assert!(record.contains("count=2"), "record: {record}");
     assert!(
-        record.contains("total_bytes="),
+        record.contains("total_bytes=10"),
         "record missing total_bytes: {record}"
     );
     assert!(
@@ -133,7 +133,7 @@ async fn rejected_upload_logs_exactly_one_record_with_the_reason() {
     let chat_id = "logging-rejected-c2";
 
     let mut item = small_image("big.png");
-    item["sizeBytes"] = json!(6 * 1024 * 1024);
+    item["data"] = json!("A".repeat(8 * 1024 * 1024));
     let res = post_attachments(&server, chat_id, json!({ "attachments": [item] })).await;
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
 

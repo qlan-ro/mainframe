@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::{Query, State, rejection::QueryRejection};
 use axum::response::Response;
 use axum::routing::get;
 use mainframe_types::lsp::LspLanguageStatus;
@@ -11,24 +11,13 @@ use crate::ctx::AppCtx;
 use crate::respond::{fail, ok};
 
 /// `GET /api/lsp/languages`.
-async fn get_languages(State(ctx): State<Arc<AppCtx>>, Query(raw): Query<RawQuery>) -> Response {
-    // `projectId` is a required non-empty string. Reproduce the Zod-style
-    // first-issue message verbatim: a missing param is `expected string,
-    // received undefined`; a present-but-empty param gets the "Too small" issue.
-    let project_id = match raw.project_id {
-        None => {
-            return fail(
-                axum::http::StatusCode::BAD_REQUEST,
-                "Invalid input: expected string, received undefined",
-            );
-        }
-        Some(s) if s.is_empty() => {
-            return fail(
-                axum::http::StatusCode::BAD_REQUEST,
-                "Too small: expected string to have >=1 characters",
-            );
-        }
-        Some(s) => s,
+async fn get_languages(
+    State(ctx): State<Arc<AppCtx>>,
+    query: Result<Query<LanguagesQuery>, QueryRejection>,
+) -> Response {
+    let project_id = match query {
+        Ok(Query(query)) if !query.project_id.is_empty() => query.project_id,
+        _ => return fail(axum::http::StatusCode::BAD_REQUEST, "projectId is required"),
     };
 
     let manager = &ctx.infra.lsp_manager;
@@ -45,13 +34,10 @@ async fn get_languages(State(ctx): State<Arc<AppCtx>>, Query(raw): Query<RawQuer
     ok(serde_json::json!({ "languages": languages }))
 }
 
-/// Raw query wrapper: axum's camelCase `projectId` maps onto `project_id`.
-/// `Option` distinguishes a missing param (`None`) from a present-but-empty one
-/// (`Some("")`) so each maps to Zod's respective first-issue message.
 #[derive(Debug, Deserialize)]
-struct RawQuery {
-    #[serde(rename = "projectId", default)]
-    project_id: Option<String>,
+struct LanguagesQuery {
+    #[serde(rename = "projectId")]
+    project_id: String,
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
