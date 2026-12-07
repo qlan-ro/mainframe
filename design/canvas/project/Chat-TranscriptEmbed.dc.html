@@ -14,6 +14,9 @@
 .embed { box-sizing: border-box; width: 390px; height: 1940px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
 .embed-failures { display: flex; flex-direction: column; gap: 16px; }
 .embed-failure { box-sizing: border-box; width: 390px; height: 470px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: white; color: #171717; text-align: center; font: 14px/20px system-ui, sans-serif; }
+.refused-prompt { box-sizing: border-box; width: 390px; padding: 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; text-align: right; }
+.refused-prompt button { min-width: 44px; min-height: 44px; border: 0; padding: 0 8px; background: transparent; color: var(--accent-ink); font: inherit; font-weight: 500; }
+.refused-prompt p { margin: 0; }
 .embed-failure p { margin: 0; }
 .embed-failure button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; }
 .start { margin: 0 0 20px; text-align: center; }
@@ -215,6 +218,11 @@ summary::after { content: ' ›'; }
     <footer class="task-footer">Delegated task transcript · read-only. The agent that started it drives this chat.</footer>
   </section>
   <div class="embed-failures">
+  <section class="refused-prompt" aria-label="Refused prompt">
+    <p>Include the indoor stall map.</p>
+    <div><span style="color:var(--fail)">Failed to send</span> <button>Unarchive</button><button>Retry</button></div>
+    <p style="color:var(--muted-foreground)">Codex archived this thread. Unarchive it to continue.</p>
+  </section>
   <section class="embed-failure" aria-label="Transcript startup timeout">
     <p role="alert">Transcript unavailable</p>
     <p>The transcript page took too long to start.</p>

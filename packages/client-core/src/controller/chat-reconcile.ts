@@ -145,13 +145,18 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
     case 'local.message.failed': {
       const current = state.pendingUserMessages[event.clientId] ?? event.pending;
       if (!current) return state;
-      // A retry is text-only, so the failed turn stops previewing attachments it won't resend.
-      const { attachments: _unsent, ...rest } = current;
+      const { attachments, ...rest } = current;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: { ...rest, status: 'failed', error: event.error, stage: event.stage },
+          [event.clientId]: {
+            ...rest,
+            ...(current.retainAttachmentsForRetry && attachments ? { attachments } : {}),
+            status: 'failed',
+            error: event.error,
+            stage: event.stage,
+          },
         },
         // A send that failed ends no run: it reached nobody.
         ...(!state.run?.confirmed && { runState: { type: 'error', error: event.error }, run: null }),

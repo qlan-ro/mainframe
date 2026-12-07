@@ -28,6 +28,8 @@ vi.mock('@/lib/toast', () => ({
 import type { CustomCommand } from '@qlan-ro/mainframe-types';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { unarchiveNativeSession } from '../../../../lib/api/chats';
+import { projectChatThreadMessages } from '../project-messages';
+import { withSteer } from '../steer';
 import { publishCommands } from '../../commands/command-registry';
 import { CHAT_ID, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 
@@ -35,6 +37,7 @@ const COMMANDS: CustomCommand[] = [{ name: 'review', description: 'Review the di
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(uploadAttachments).mockReset();
 });
 
 /** Seed a failed pending via an upload rejection, so it carries stage:'upload'. */
@@ -48,6 +51,46 @@ async function seedFailedPending(ctrl: ReturnType<typeof makeController>['ctrl']
 }
 
 describe('AcpChatController.retryMessage', () => {
+  it('projects one steered image when the retry queue event arrives before acknowledgement', async () => {
+    vi.mocked(uploadAttachments).mockResolvedValueOnce(['first-upload']).mockResolvedValueOnce(['retry-upload']);
+    const { ctrl, acpClient } = makeController();
+    const refusal = new Error('Prompt refused');
+    const text = 'Check the rain plan';
+    await ctrl.sendMessage(makeMsg('Start the review'));
+    const [starter] = projectChatThreadMessages(ctrl.getState());
+    acpClient.prompt = vi
+      .fn()
+      .mockRejectedValueOnce(refusal)
+      .mockImplementationOnce(async () => {
+        acpClient.emitQueueState(CHAT_ID, [
+          {
+            messageId: 'steered-retry',
+            chatId: CHAT_ID,
+            uuid: 'steered-retry',
+            content: text,
+            timestamp: '2026-12-08T10:00:00.000Z',
+            steered: true,
+            attachmentIds: ['retry-upload'],
+          },
+        ]);
+        expect(
+          projectChatThreadMessages(ctrl.getState())
+            .map((message) => message.id)
+            .filter((id) => id !== starter?.id),
+        ).toEqual(['steered-retry']);
+        return {};
+      });
+
+    const message = makeMsg(text, [makeCompleteAttachment('rain.png')]);
+    await expect(ctrl.sendMessage({ ...message, runConfig: withSteer(undefined) }, undefined, true)).rejects.toBe(
+      refusal,
+    );
+    const failed = Object.values(ctrl.getState().pendingUserMessages).find(({ status }) => status === 'failed');
+    expect(failed?.steerAttachmentIds).toEqual(['first-upload']);
+
+    await ctrl.retryMessage(failed!.clientId);
+  });
+
   it('re-prompts with the failed message text', async () => {
     const { ctrl, acpClient } = makeController();
     const clientId = await seedFailedPending(ctrl, 'retry me');

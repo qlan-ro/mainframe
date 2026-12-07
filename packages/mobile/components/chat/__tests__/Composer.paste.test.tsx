@@ -147,6 +147,22 @@ describe('Composer paste handling', () => {
     expect(onSend).toHaveBeenCalledWith('Existing draft\n\nQueued prompt', [image], undefined);
   });
 
+  it('clears submitted text and images when the shared transcript takes ownership', async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(Alert.alert).mockClear();
+    render(<Composer chatId="chat_1" shared onSend={onSend} prefillText="Check the rain plan" />);
+    await act(async () => {
+      await capturedOnPaste?.({ type: 'images', uris: urisFor(1) });
+    });
+
+    await act(async () => fireEvent.click(screen.getByTestId('composer-send')));
+
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(screen.queryByDisplayValue('Check the rain plan')).toBeNull();
+    expect(screen.queryByTestId('composer-thumbs-item-0')).toBeNull();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
   it('keeps a newly pasted image after submitting a queued text edit', async () => {
     const onSend = vi.fn();
     render(<Composer chatId="chat_1" onSend={onSend} isEditing prefillText="updated prompt" />);

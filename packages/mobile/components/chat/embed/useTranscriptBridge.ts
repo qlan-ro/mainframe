@@ -10,7 +10,8 @@ import { decodeEmbedEvent, embedExternalLink } from '../../../lib/transcript-bri
 
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
-type CommandOutcome = 'accepted' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+type CommandOutcome =
+  'accepted' | 'send_failed' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
 
 function commandDiagnostic(command: Command, outcome: CommandOutcome, started: number) {
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
@@ -73,8 +74,10 @@ export function useTranscriptBridge(
     state: ready ? state : emptyState,
     failure,
     receive: (data: string) => receiveTranscriptEvent(data, receiver),
-    chatRequest: async (id: string, command: ChatCommand) =>
-      (await request({ ...command, chatId: id }, () => ready && id === opened.current)) === 'accepted',
+    chatRequest: async (id: string, command: ChatCommand) => {
+      const outcome = await request({ ...command, chatId: id }, () => ready && id === opened.current);
+      return outcome === 'accepted' || (command.type === 'send' && outcome === 'send_failed');
+    },
   };
 }
 

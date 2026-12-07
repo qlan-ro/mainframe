@@ -180,13 +180,7 @@ export class AcpChatController {
       this.listeners.delete(listener);
     };
   }
-
-  /**
-   * Side-band WS subscription. Offer observers can skip transcript warm-up.
-   * Ref-counted + idempotent (StrictMode-safe). No-op for a local thread.
-   * The facade plane is gated separately, by `setActive` — the runtime
-   * hook's `opts.active` effect calls both.
-   */
+  // StrictMode can overlap observers, while the facade plane is gated by setActive.
   public subscribeLive(warmTranscript = true): () => void {
     return this.liveSub.subscribe(warmTranscript);
   }
@@ -228,8 +222,12 @@ export class AcpChatController {
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
-  public sendMessage(message: AppendMessage, command?: Parameters<typeof sendChatMessage>[2]): Promise<void> {
-    return sendChatMessage(this.actionHost, message, command);
+  public sendMessage(
+    message: AppendMessage,
+    command?: Parameters<typeof sendChatMessage>[2],
+    retainAttachmentsForRetry?: boolean,
+  ): Promise<void> {
+    return sendChatMessage(this.actionHost, message, command, retainAttachmentsForRetry);
   }
   private announceUserSend(): void {
     this.plane.history.returnToTail();
@@ -275,7 +273,6 @@ export class AcpChatController {
   public clearWorktreeSwitch(): void {
     this.dispatch({ type: 'worktree.switch.cleared' });
   }
-  // Stable item IDs keep historical messages from acknowledging newer sends.
   private dispatchFromPlane(event: ChatStateEvent): void {
     if (event.type === 'transcript.updated') {
       const raw = this.plane.takeUnreconciledUserMessages();

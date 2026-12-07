@@ -27,7 +27,7 @@ type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
   | { type: 'ready' | 'error' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -60,7 +60,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'result':
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
-          (event.code === undefined || (!event.ok && event.code === 'queued_message_gone'))
+          (event.code === undefined ||
+            (!event.ok && (event.code === 'queued_message_gone' || event.code === 'send_failed')))
           ? event
           : undefined;
       case 'chat-state':

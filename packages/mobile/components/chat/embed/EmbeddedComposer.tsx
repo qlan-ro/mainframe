@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, View } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
+import { useAdaptersStore } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
 import { Text } from '../../ui/text';
 import { Composer } from '../Composer';
@@ -9,6 +11,7 @@ import { useTranscriptHost } from './TranscriptHost';
 
 export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat }) {
   const { request, state, failure } = useTranscriptHost();
+  const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
@@ -65,6 +68,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         sendDisabled={!current || !state.canSend}
         isWorking={current && (state.running || state.stopping)}
         isStopping={current && state.stopping}
+        canSteer={current && state.running && !state.stopping && supportsSteer}
         isEditing={editing !== null}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}

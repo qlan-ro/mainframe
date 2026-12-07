@@ -44,6 +44,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const steer = onSteer && isWorking && hasContent && !isEditing && (
     <Pressable
       accessibilityRole="button"
+      testID="composer-steer"
       onPress={onSteer}
       disabled={sendDisabled}
       className="min-h-11 min-w-11 items-center justify-center"
@@ -193,7 +194,6 @@ function PrimaryAction({
   hasContent,
   isEditing,
   onSend,
-  onSteer,
   sendDisabled,
   isWorking,
   isStopping,
@@ -211,7 +211,7 @@ function PrimaryAction({
     <Pressable
       testID="composer-send"
       accessibilityRole="button"
-      accessibilityLabel={isWorking && onSteer && !isEditing ? 'Queue message' : 'Send message'}
+      accessibilityLabel={isWorking && !isEditing ? 'Queue message' : 'Send message'}
       hitSlop={touch ? 0 : 6}
       onPress={onSend}
       disabled={disabled}

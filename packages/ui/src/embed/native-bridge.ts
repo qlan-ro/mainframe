@@ -81,27 +81,41 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
-  await controller.sendMessage(
-    {
-      role: 'user',
-      content: [{ type: 'text', text: command.text }],
-      attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
-        id: String(index),
-        type: 'image',
-        name,
-        contentType: mediaType,
-        status: { type: 'complete' },
-        content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
-      })),
-      createdAt: new Date(),
-      metadata: { custom: {} },
-      parentId: null,
-      sourceId: null,
-      runConfig: command.steer ? withSteer(undefined) : undefined,
-    },
-    command.command,
-  );
-  return true;
+  return submit(controller, command);
+}
+
+async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
+  const previous = controller.getState().pendingUserMessages;
+  try {
+    await controller.sendMessage(
+      {
+        role: 'user',
+        content: [{ type: 'text', text: command.text }],
+        attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
+          id: String(index),
+          type: 'image',
+          name,
+          contentType: mediaType,
+          status: { type: 'complete' },
+          content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
+        })),
+        createdAt: new Date(),
+        metadata: { custom: {} },
+        parentId: null,
+        sourceId: null,
+        runConfig: command.steer ? withSteer(undefined) : undefined,
+      },
+      command.command,
+      true,
+    );
+    return true;
+  } catch (error) {
+    const failed = Object.values(controller.getState().pendingUserMessages).some(
+      (pending) => pending.status === 'failed' && pending.error === error && pending !== previous[pending.clientId],
+    );
+    if (!failed) throw error;
+    return 'send_failed' as const;
+  }
 }
 
 export function installBridge({
@@ -148,7 +162,9 @@ export function installBridge({
           attach(openChat(command.chatId));
           ok = true;
         } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
-          ok = await act(controller, command);
+          const outcome = await act(controller, command);
+          if (outcome === 'send_failed') return { ok: false, code: outcome };
+          ok = outcome;
         }
       }
     } catch (error) {

@@ -123,6 +123,25 @@ it('initializes the same chat with the replacement token and sends through the n
   expect(await delivery).toBe(true);
 });
 
+it.each([
+  { code: 'send_failed', handled: true },
+  { code: undefined, handled: false },
+])('settles a native send with handled=$handled for $code', async ({ code, handled }) => {
+  const { result } = renderHook(() =>
+    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+  );
+  const injectJavaScript = vi.fn();
+  result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
+  const emit = (event: object) => result.current.receive(JSON.stringify({ version: 1, ...event }));
+  await act(async () => emit({ type: 'ready' }));
+  await act(async () => emit({ type: 'result', requestId: '1', ok: true }));
+
+  const delivery = result.current.chatRequest('first', { type: 'send', text: 'Check the rain plan' });
+  expect(injectJavaScript.mock.lastCall?.[0]).toContain('"type":"send"');
+  await act(async () => emit({ type: 'result', requestId: '2', ok: false, code }));
+  expect(await delivery).toBe(handled);
+});
+
 it('reports when the transcript page does not start and clears the reason on retry', async () => {
   vi.useFakeTimers();
   try {

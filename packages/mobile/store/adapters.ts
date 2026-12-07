@@ -1,10 +1,8 @@
 import { create } from 'zustand';
 
-interface AdapterInfo {
-  id: string;
-  name: string;
-  available: boolean;
-}
+import type { AdapterInfo as DaemonAdapter } from '@qlan-ro/mainframe-types';
+
+type AdapterInfo = Pick<DaemonAdapter, 'id' | 'name'> & Partial<Pick<DaemonAdapter, 'capabilities'>>;
 
 interface AdaptersState {
   adapters: AdapterInfo[];
