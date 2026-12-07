@@ -38,7 +38,7 @@
     "expo-router": "~55.0.18",
     "expo-secure-store": "~55.0.18",
     "fflate": "^0.8.3",
-    "lucide-react-native": "1.87.0",
+    "lucide-react-native": "1.88.0",
     "nativewind": "^4.2.2",
     "punycode": "^2.3.1",
     "react": "19.2.0",
@@ -57,7 +57,7 @@
     "@qlan-ro/mainframe-client-core": "workspace:*"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.7",
+    "@babel/core": "^7.29.17",
     "@babel/preset-react": "^7.29.7",
     "@testing-library/jest-dom": "*",
     "@testing-library/react": "*",
