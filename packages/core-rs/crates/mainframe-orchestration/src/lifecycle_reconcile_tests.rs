@@ -177,12 +177,31 @@ async fn retry_delivers_a_stalled_result_to_an_idle_parent() {
     let entry = f.svc.agent_outbox("parent").remove(0);
     assert_eq!(entry.delivery, Some(OutboxDelivery::Stalled));
 
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(false)
+    );
     f.port.lock().send_fails.clear();
-    assert!(f.svc.retry_task_delivery("parent", &entry.entry_id).await);
-    assert!(f.svc.agent_outbox("parent").is_empty());
+    f.svc.outbox.push(
+        "parent",
+        "sender",
+        OutboxKind::Send,
+        "queued".into(),
+        "queued",
+    );
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        Some(true)
+    );
+    let remaining = f.svc.agent_outbox("parent");
+    assert_eq!(remaining.len(), 1);
+    assert!(!remaining[0].system_originated);
     assert_eq!(
         f.tasks.find(&task.id).unwrap().delivery,
         TaskDelivery::Delivered
     );
-    assert!(!f.svc.retry_task_delivery("parent", &entry.entry_id).await);
+    assert_eq!(
+        f.svc.retry_task_delivery("parent", &entry.entry_id).await,
+        None
+    );
 }

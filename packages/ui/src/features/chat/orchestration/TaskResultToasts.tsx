@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
-import { apiBase, requestEmpty } from '@/lib/api/http';
+import { ApiRequestError, apiBase, requestEmpty } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useSessionItems } from './use-session-items';
 
 interface SeenTasks {
   finished: Set<string>;
-  stalled: Set<string>;
+  stalled: Map<string, string>;
 }
 
+let generation = 0;
 const seenByPort = new Map<number, SeenTasks>();
 
 function StalledActions({ id, retry }: { id: string; retry: () => Promise<void> }) {
@@ -20,8 +21,12 @@ function StalledActions({ id, retry }: { id: string; retry: () => Promise<void> 
     setPending(true);
     try {
       await retry();
-    } catch {
-      mfToast.warning('Could not retry task result delivery');
+    } catch (error) {
+      mfToast.warning(
+        error instanceof ApiRequestError && error.status === 409
+          ? 'Task result is still queued'
+          : 'Could not retry task result delivery',
+      );
     } finally {
       setPending(false);
     }
@@ -58,7 +63,7 @@ function outcome(status: TaskStatus) {
 }
 
 function stalledToasts(port: number, visible: Map<string | undefined, SessionItem>, seen: SeenTasks) {
-  const stalled = new Set<string>();
+  const stalled = new Map<string, string>();
   for (const [chatId, parent] of visible) {
     if (!chatId) continue;
     for (const entry of parent.custom.agentOutbox ?? []) {
@@ -66,10 +71,11 @@ function stalledToasts(port: number, visible: Map<string | undefined, SessionIte
       const child = visible.get(entry.fromChatId);
       const task = child?.custom.delegation;
       if (!task || !isTerminalTaskStatus(task.status)) continue;
-      const id = `task-result-${port}-${task.taskId}`;
-      stalled.add(id);
+      const previousId = seen.stalled.get(task.taskId);
+      const id = previousId ?? `task-result-${port}-${task.taskId}#${++generation}`;
+      stalled.set(task.taskId, id);
       seen.finished.add(task.taskId);
-      if (seen.stalled.has(id)) continue;
+      if (previousId) continue;
       const retry = () =>
         requestEmpty(
           'POST',
@@ -95,17 +101,26 @@ export function TaskResultToasts({ port }: { port: number }) {
   const items = useSessionItems();
   const loading = useAuiState((s) => s.threads.isLoading);
 
+  useEffect(
+    () => () => {
+      const seen = seenByPort.get(port);
+      for (const id of seen?.stalled.values() ?? []) mfToast.dismiss(id);
+      seen?.stalled.clear();
+    },
+    [port],
+  );
+
   useEffect(() => {
-    if (loading || items.length === 0) return;
+    if (loading) return;
     const previous = seenByPort.get(port);
-    const seen = previous ?? { finished: new Set<string>(), stalled: new Set<string>() };
+    const seen = previous ?? { finished: new Set<string>(), stalled: new Map<string, string>() };
     seenByPort.set(port, seen);
     const visible = new Map(
       items.filter((item) => !item.custom.hiddenAutomationChat).map((item) => [item.remoteId, item]),
     );
     const stalled = stalledToasts(port, visible, seen);
-    for (const id of seen.stalled) {
-      if (!stalled.has(id)) mfToast.dismiss(id);
+    for (const [taskId, id] of seen.stalled) {
+      if (!stalled.has(taskId)) mfToast.dismiss(id);
     }
     seen.stalled = stalled;
     for (const [chatId, child] of visible) {

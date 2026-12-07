@@ -188,7 +188,7 @@ function RuntimeBody({ port }: { port: number }) {
     >
       <GraphiteEffect />
       <RequestToasts key={port} port={port} />
-      <TaskResultToasts port={port} />
+      <TaskResultToasts key={port} port={port} />
       <div className="flex min-h-0 flex-1">
         <WindowSidebar />
         <ContentCard>
