@@ -26,7 +26,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
-use crate::middleware::auth::validate_device_token;
+use crate::middleware::auth::{auth_unavailable, validate_device_token};
 use crate::net::trust_proxy_client_ip;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
@@ -37,6 +37,7 @@ const RATE_LIMIT_WINDOW_MS: i64 = 60 * 1000;
 const RATE_LIMIT_MAX_FAILURES: u32 = 10;
 const RECENT_PAIRING_TTL_MS: i64 = 60 * 1000;
 
+#[derive(Clone)]
 struct PendingPairing {
     device_name: String,
     created_at: i64,
@@ -209,64 +210,6 @@ async fn pair(State(ctx): State<Arc<AppCtx>>) -> Response {
     ok(json!({ "pairingCode": code }))
 }
 
-/// Outcome of the synchronous (locked) pre-DB confirm validation.
-enum ConfirmOutcome {
-    Reject(Response),
-    Proceed { device_id: String, name: String },
-}
-
-async fn confirm(
-    State(ctx): State<Arc<AppCtx>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let Some(secret) = ctx.core.auth_secret.clone() else {
-        return fail(StatusCode::BAD_REQUEST, "Auth not configured");
-    };
-    let ip = client_ip_from(&peer, &headers);
-
-    let parsed = match validate_confirm_body(&body, &ip) {
-        Ok(parsed) => parsed,
-        Err(response) => return *response,
-    };
-
-    let outcome = consume_pairing(&parsed, &ip);
-
-    let (device_id, name) = match outcome {
-        ConfirmOutcome::Reject(resp) => return resp,
-        ConfirmOutcome::Proceed { device_id, name } => (device_id, name),
-    };
-
-    let did = device_id.clone();
-    let dname = name.clone();
-    let epoch = match ctx
-        .core
-        .db
-        .call(move |db| {
-            db.devices.add(&did, &dname)?;
-            db.devices.increment_auth_epoch(&did)
-        })
-        .await
-    {
-        Ok(epoch) => epoch,
-        Err(err) => return crate::async_err::internal_error("confirm pairing", &err),
-    };
-
-    let token = generate_token(&secret, &device_id, Some(epoch));
-
-    AUTH_STATE.lock_recover().recent.insert(
-        parsed.pairing_code.clone(),
-        RecentPairing {
-            device_id: device_id.clone(),
-            device_name: name,
-            consumed_at: now_ms(),
-        },
-    );
-
-    ok(json!({ "token": token, "deviceId": device_id }))
-}
-
 async fn status(State(ctx): State<Arc<AppCtx>>, headers: HeaderMap) -> Response {
     let Some(secret) = ctx.core.auth_secret.clone() else {
         return ok(json!({ "valid": true, "authEnabled": false }));
@@ -275,8 +218,9 @@ async fn status(State(ctx): State<Arc<AppCtx>>, headers: HeaderMap) -> Response 
         return ok(json!({ "valid": false }));
     };
     match validate_device_token(&ctx.core.db, secret, token).await {
-        Some(payload) => ok(json!({ "valid": true, "deviceId": payload.device_id })),
-        None => ok(json!({ "valid": false })),
+        Ok(Some(payload)) => ok(json!({ "valid": true, "deviceId": payload.device_id })),
+        Ok(None) => ok(json!({ "valid": false })),
+        Err(err) => auth_unavailable(&err),
     }
 }
 
@@ -353,4 +297,4 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod confirm;
-use confirm::{consume_pairing, validate_confirm_body};
+use confirm::confirm;

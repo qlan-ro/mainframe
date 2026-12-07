@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome {
+fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome {
     let mut state = AUTH_STATE.lock_recover();
     if is_rate_limited(&mut state, ip) {
         return ConfirmOutcome::Reject(fail(
@@ -27,6 +27,7 @@ pub(super) fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome 
             ))
         }
         Some(pairing) => {
+            let original = pairing.clone();
             pairing.failed_attempts += 1;
             if pairing.failed_attempts > MAX_PAIRING_ATTEMPTS {
                 state.pending.remove(&parsed.pairing_code);
@@ -40,15 +41,18 @@ pub(super) fn consume_pairing(parsed: &ConfirmBody, ip: &str) -> ConfirmOutcome 
                 state.pending.remove(&parsed.pairing_code);
                 let device_id = format!("mobile-{}", parsed.client_device_id);
                 let name = parsed.device_name.clone().unwrap_or(default_name);
-                ConfirmOutcome::Proceed { device_id, name }
+                ConfirmOutcome::Proceed {
+                    device_id,
+                    name,
+                    pairing: original,
+                }
             }
         }
     }
 }
 
-pub(super) fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody, Box<Response>> {
+fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody, Box<Response>> {
     let Some(parsed): Option<ConfirmBody> = parse_body(body) else {
-        // Rate limit is checked before body parse in the TS; mirror that order.
         let mut state = AUTH_STATE.lock_recover();
         if is_rate_limited(&mut state, ip) {
             return Err(Box::new(fail(
@@ -61,10 +65,6 @@ pub(super) fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody
             "Invalid request body",
         )));
     };
-    // The confirm body needs a non-empty pairingCode, an optional non-empty
-    // deviceName and a UUID clientDeviceId. serde alone accepts an empty
-    // pairingCode or an empty-but-present deviceName — fold those into the same
-    // rate-limit-then-400 path so an invalid body never pairs.
     if parsed.pairing_code.is_empty()
         || parsed.device_name.as_deref() == Some("")
         || !is_valid_uuid(&parsed.client_device_id)
@@ -83,4 +83,96 @@ pub(super) fn validate_confirm_body(body: &[u8], ip: &str) -> Result<ConfirmBody
     }
 
     Ok(parsed)
+}
+
+/// Outcome of the synchronous (locked) pre-DB confirm validation.
+enum ConfirmOutcome {
+    Reject(Response),
+    Proceed {
+        device_id: String,
+        name: String,
+        pairing: PendingPairing,
+    },
+}
+
+pub(super) async fn confirm(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let Some(secret) = ctx.core.auth_secret.clone() else {
+        return fail(StatusCode::BAD_REQUEST, "Auth not configured");
+    };
+    let ip = client_ip_from(&peer, &headers);
+
+    let parsed = match validate_confirm_body(&body, &ip) {
+        Ok(parsed) => parsed,
+        Err(response) => return *response,
+    };
+
+    let outcome = consume_pairing(&parsed, &ip);
+
+    let (device_id, name, pairing) = match outcome {
+        ConfirmOutcome::Reject(resp) => return resp,
+        ConfirmOutcome::Proceed {
+            device_id,
+            name,
+            pairing,
+        } => (device_id, name, pairing),
+    };
+    match tokio::spawn(finish(
+        ctx,
+        parsed.pairing_code,
+        pairing,
+        secret,
+        device_id,
+        name,
+    ))
+    .await
+    {
+        Ok(response) => response,
+        Err(err) => crate::async_err::internal_error("Confirm pairing task failed", &err),
+    }
+}
+
+async fn finish(
+    ctx: Arc<AppCtx>,
+    code: String,
+    pairing: PendingPairing,
+    secret: String,
+    device_id: String,
+    name: String,
+) -> Response {
+    let did = device_id.clone();
+    let dname = name.clone();
+    let result = ctx
+        .core
+        .db
+        .call(move |db| {
+            let tx = db.connection().unchecked_transaction()?;
+            db.devices.add(&did, &dname)?;
+            let epoch = db.devices.increment_auth_epoch(&did)?;
+            tx.commit()?;
+            Ok(epoch)
+        })
+        .await;
+    let mut state = AUTH_STATE.lock_recover();
+    let epoch = match result {
+        Ok(epoch) => epoch,
+        Err(err) => {
+            state.pending.entry(code).or_insert(pairing);
+            return crate::async_err::internal_error("Confirm pairing failed", &err);
+        }
+    };
+    state.recent.insert(
+        code,
+        RecentPairing {
+            device_id: device_id.clone(),
+            device_name: name,
+            consumed_at: now_ms(),
+        },
+    );
+    let token = generate_token(&secret, &device_id, Some(epoch));
+    ok(json!({ "token": token, "deviceId": device_id }))
 }

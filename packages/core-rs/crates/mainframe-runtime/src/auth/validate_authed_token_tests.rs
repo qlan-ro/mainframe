@@ -36,8 +36,9 @@ impl FakeDevices {
 }
 
 impl DeviceLookup for FakeDevices {
-    fn find_by_device_id(&self, device_id: &str) -> Option<DeviceRow> {
-        self.rows.get(device_id).cloned()
+    type Error = std::convert::Infallible;
+    fn find_by_device_id(&self, device_id: &str) -> Result<Option<DeviceRow>, Self::Error> {
+        Ok(self.rows.get(device_id).cloned())
     }
 }
 
@@ -47,7 +48,7 @@ fn returns_payload_for_valid_signature_present_device_matching_epoch() {
     devices.add("mobile-1", "iPhone");
     let epoch = devices.increment_auth_epoch("mobile-1");
     let token = generate_token(SECRET, "mobile-1", Some(epoch));
-    let payload = validate_authed_token(SECRET, &token, &devices);
+    let payload = validate_authed_token(SECRET, &token, &devices).unwrap();
     assert!(payload.is_some());
     let payload = payload.unwrap();
     assert_eq!(payload.device_id, "mobile-1");
@@ -60,14 +61,22 @@ fn returns_null_for_invalid_signature() {
     devices.add("mobile-1", "iPhone");
     devices.increment_auth_epoch("mobile-1");
     let token = generate_token(SECRET, "mobile-1", Some(1));
-    assert!(validate_authed_token("wrong-secret", &token, &devices).is_none());
+    assert!(
+        validate_authed_token("wrong-secret", &token, &devices)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
 fn returns_null_when_device_row_is_absent() {
     let devices = FakeDevices::default();
     let token = generate_token(SECRET, "mobile-1", Some(1));
-    assert!(validate_authed_token(SECRET, &token, &devices).is_none());
+    assert!(
+        validate_authed_token(SECRET, &token, &devices)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -77,7 +86,11 @@ fn returns_null_for_stale_epoch() {
     let old_epoch = devices.increment_auth_epoch("mobile-1");
     devices.increment_auth_epoch("mobile-1");
     let token = generate_token(SECRET, "mobile-1", Some(old_epoch));
-    assert!(validate_authed_token(SECRET, &token, &devices).is_none());
+    assert!(
+        validate_authed_token(SECRET, &token, &devices)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -86,5 +99,9 @@ fn returns_null_when_payload_has_no_epoch() {
     devices.add("mobile-1", "iPhone");
     devices.increment_auth_epoch("mobile-1");
     let token = generate_token(SECRET, "mobile-1", None);
-    assert!(validate_authed_token(SECRET, &token, &devices).is_none());
+    assert!(
+        validate_authed_token(SECRET, &token, &devices)
+            .unwrap()
+            .is_none()
+    );
 }

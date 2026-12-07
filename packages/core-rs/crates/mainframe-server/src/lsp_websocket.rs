@@ -4,7 +4,7 @@ use axum::{
         ConnectInfo, Path, Query, State,
         ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{IntoResponse, Response},
 };
 use mainframe_lsp::{ClientEvent, LspClient, LspError};
@@ -32,8 +32,8 @@ pub(crate) async fn lsp_ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if !authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
+    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        return response;
     }
 
     let scope = match ctx

@@ -1,7 +1,5 @@
 //! Integration tests for `routes/auth.rs` against a real spawned app (reqwest +
-//! in-memory DB + real PushService). Rate-limit-recording cases use a distinct
-//! `X-Forwarded-For` so the process-global rate-limit bucket never collides
-//! across the parallel tests.
+//! in-memory DB + real PushService).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -538,3 +536,5 @@ async fn confirm_ok(server: &support::TestServer, device_name: &str) -> serde_js
     assert_eq!(resp.status(), StatusCode::OK);
     resp.json().await.unwrap()
 }
+#[path = "routes_auth_failures.rs"]
+mod failures;

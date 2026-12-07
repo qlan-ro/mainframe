@@ -9,7 +9,10 @@ use mainframe_types::device::DeviceRow;
 /// The single method `validate_authed_token` needs from `DevicesRepository`:
 /// look up a device row by id.
 pub trait DeviceLookup {
-    fn find_by_device_id(&self, device_id: &str) -> Option<DeviceRow>;
+    type Error;
+
+    fn find_by_device_id(&self, device_id: &str) -> Result<Option<DeviceRow>, Self::Error>;
+    fn record_activity(&self, _device: &DeviceRow) {}
 }
 
 /// Validates `token` and checks its epoch against the device's current
@@ -18,17 +21,21 @@ pub fn validate_authed_token<D: DeviceLookup + ?Sized>(
     secret: &str,
     token: &str,
     devices_repo: &D,
-) -> Option<TokenPayload> {
-    let payload = validate_token(secret, token)?;
-
-    let device = devices_repo.find_by_device_id(&payload.device_id)?;
+) -> Result<Option<TokenPayload>, D::Error> {
+    let Some(payload) = validate_token(secret, token) else {
+        return Ok(None);
+    };
+    let Some(device) = devices_repo.find_by_device_id(&payload.device_id)? else {
+        return Ok(None);
+    };
 
     let presented_epoch = payload.epoch.unwrap_or(-1);
     if presented_epoch != device.auth_epoch {
-        return None;
+        return Ok(None);
     }
 
-    Some(payload)
+    devices_repo.record_activity(&device);
+    Ok(Some(payload))
 }
 
 #[cfg(test)]

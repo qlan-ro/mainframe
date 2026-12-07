@@ -44,8 +44,8 @@ pub(crate) async fn acp_ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if !authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
+    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        return response;
     }
     // Checked after auth so an unauthenticated caller cannot probe which
     // adapter ids are registered.
