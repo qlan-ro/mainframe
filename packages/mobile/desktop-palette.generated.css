@@ -2,6 +2,8 @@
 :root {
   --mv-accent: 10 132 255;
   --mv-accent-a: 1;
+  --mv-on-accent: 255 255 255;
+  --mv-on-accent-a: 1;
   --mv-accent-ink: 0 99 204;
   --mv-accent-ink-a: 1;
   --mv-live: 11 111 220;
@@ -12,6 +14,8 @@
   --mv-glass-a: 1;
   --mv-content: 255 255 255;
   --mv-content-a: 1;
+  --mv-card: 255 255 255;
+  --mv-card-a: 1;
   --mv-content-2: 250 250 250;
   --mv-content-2-a: 1;
   --mv-raised: 241 241 243;
@@ -63,6 +67,8 @@
 .dark:root {
   --mv-accent: 10 132 255;
   --mv-accent-a: 1;
+  --mv-on-accent: 255 255 255;
+  --mv-on-accent-a: 1;
   --mv-accent-ink: 90 174 255;
   --mv-accent-ink-a: 1;
   --mv-live: 10 132 255;
@@ -73,6 +79,8 @@
   --mv-glass-a: 1;
   --mv-content: 23 23 23;
   --mv-content-a: 1;
+  --mv-card: 38 38 38;
+  --mv-card-a: 1;
   --mv-content-2: 29 29 29;
   --mv-content-2-a: 1;
   --mv-raised: 38 38 38;

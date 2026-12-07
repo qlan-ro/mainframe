@@ -222,9 +222,9 @@ function PrimaryAction({
       }}
     >
       {isEditing ? (
-        <Check size={touch ? 22 : 17} color={touch ? glyphColor : 'white'} />
+        <Check size={touch ? 22 : 17} color={touch ? glyphColor : t.onAccent} />
       ) : (
-        <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? 'white' : t.text3} />
+        <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? t.onAccent : t.text3} />
       )}
     </Pressable>
   );
@@ -250,7 +250,11 @@ function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 't
         backgroundColor: touch ? undefined : hexAlpha(t.red, 0.12),
       }}
     >
-      {isStopping ? <Spin size={touch ? 20 : 15} color={t.red} /> : <Square size={touch ? 19 : 13} color={t.red} fill={t.red} />}
+      {isStopping ? (
+        <Spin size={touch ? 20 : 15} color={t.red} />
+      ) : (
+        <Square size={touch ? 19 : 13} color={t.red} fill={t.red} />
+      )}
     </Pressable>
   );
 }

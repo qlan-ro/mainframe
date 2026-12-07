@@ -35,7 +35,7 @@ export function Toggle({ value, onValueChange, testID = 'toggle' }: ToggleProps)
     >
       <Animated.View className="absolute inset-0 rounded-2xl bg-mv-accent" style={trackStyle} />
       <Animated.View
-        className="absolute top-0.5 h-[27px] w-[27px] rounded-[14px] bg-white"
+        className="absolute top-0.5 h-[27px] w-[27px] rounded-[14px] bg-mv-on-accent"
         style={[
           {
             shadowColor: HEX_BLACK,

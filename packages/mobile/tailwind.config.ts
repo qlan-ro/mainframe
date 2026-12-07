@@ -10,9 +10,12 @@ function mv(name: string) {
 /** Tailwind's Config type predates function-based color values; cast the map, not each call. */
 const mvColors = {
   accent: mv('accent'),
+  'on-accent': mv('on-accent'),
+  scrim: mv('scrim'),
   'window-bg': mv('window-bg'),
   glass: mv('glass'),
   content: mv('content'),
+  card: mv('card'),
   'content-2': mv('content-2'),
   raised: mv('raised'),
   'pop-bg': mv('pop-bg'),
@@ -35,9 +38,6 @@ const mvColors = {
   amber: mv('amber'),
   green: mv('green'),
   'code-bg': mv('code-bg'),
-  ink: mv('ink'),
-  edge: mv('edge'),
-  dash: mv('dash'),
 } as unknown as Record<string, string>;
 
 const config: Config = {

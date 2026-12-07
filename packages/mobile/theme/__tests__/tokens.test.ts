@@ -4,9 +4,32 @@ import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MV_ADAPTERS, MV_SERVER_TINTS, serverTint } from '../tokens';
 
-it('keeps the native and NativeWind palettes in sync with desktop CSS', () => {
-  const script = fileURLToPath(new URL('../../scripts/generate-theme.cjs', import.meta.url));
-  expect(() => execFileSync(process.execPath, [script, '--check'])).not.toThrow();
+it('keeps mobile colour usage and generated palettes tied to desktop CSS', () => {
+  const script = fileURLToPath(new URL('../../scripts/check-tokens.mjs', import.meta.url));
+  expect(() => execFileSync(process.execPath, [script])).not.toThrow();
+});
+
+it('rejects raw colours in expressions, later properties and utility classes', () => {
+  const script = new URL('../../scripts/check-tokens.mjs', import.meta.url);
+  execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `
+    import assert from 'node:assert/strict';
+    import { hasRawColour } from ${JSON.stringify(script.href)};
+    for (const sample of [
+      "rgba(" + "$" + "{0},0,0,.5)",
+      "on ? token : 'white'",
+      "const color = 'rebeccapurple'",
+      "color: 'transparent', borderColor: 'red'",
+      "placeholder-white", "divide-zinc-500", "outline-black",
+      "caret-red-500", "decoration-white", "ring-offset-black",
+    ]) {
+      assert.equal(hasRawColour(sample, 'components/chat/tools/shared.tsx'), true, sample);
+    }
+    assert.equal(hasRawColour("tone === 'red'", 'components/chat/tools/shared.tsx'), false);
+  `,
+  ]);
 });
 
 describe('MV_ADAPTERS', () => {

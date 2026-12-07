@@ -45,7 +45,7 @@ export function CodeStep({ code, onChangeCode, error, loading, onPair, onBack }:
         ) : null}
         <View className="mt-6 w-full">
           <Btn testID="welcome-pair-button" kind="primary" onPress={onPair} disabled={loading}>
-            {loading ? <Spin testID="welcome-pair-spin" color="white" size={18} /> : 'Pair'}
+            {loading ? <Spin testID="welcome-pair-spin" color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
           </Btn>
         </View>
       </View>

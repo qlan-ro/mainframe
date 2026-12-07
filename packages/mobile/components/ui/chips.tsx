@@ -71,9 +71,9 @@ export function ServerChip({ d, size = 40, dim, testID = 'server-chip' }: Server
           borderRadius: size * 0.14,
           backgroundColor: c,
         }}
-        className="items-center justify-center border-[1.5px] border-white/90"
+        className="items-center justify-center border-[1.5px] border-mv-on-accent/90"
       >
-        <Server size={size * 0.24} color="white" />
+        <Server size={size * 0.24} color={MV_LIGHT.onAccent} />
       </View>
     </View>
   );

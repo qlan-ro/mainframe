@@ -3,19 +3,3 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  --mv-ink: 27 30 38;
-  --mv-edge: 40 70 150;
-  --mv-edge-a: 0.13;
-  --mv-dash: 40 70 150;
-  --mv-dash-a: 0.32;
-}
-
-.dark:root {
-  --mv-ink: 235 238 251;
-  --mv-edge: 160 180 250;
-  --mv-edge-a: 0.22;
-  --mv-dash: 160 180 250;
-  --mv-dash-a: 0.36;
-}

@@ -38,9 +38,9 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
   );
 
   return (
-    <View className="flex-1 bg-mv-window-bg">
+    <View className="flex-1 bg-mv-content">
       <ChatHeader chat={chat} isWorking={state.chatId === chatId && state.running} />
-      <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-white dark:bg-[#171717]">
+      <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
         {failure && (
           <View className="flex-1 items-center justify-center gap-2 px-6">
             <Text accessibilityRole="alert" className="text-center text-mv-text">

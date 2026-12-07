@@ -139,7 +139,7 @@ export function AskUserQuestionCard({ request, onRespond }: AskUserQuestionCardP
                       backgroundColor: selected ? t.accent : 'transparent',
                     }}
                   >
-                    {selected ? <View className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
+                    {selected ? <View className="h-1.5 w-1.5 rounded-full bg-mv-on-accent" /> : null}
                   </View>
                   <View className="flex-1">
                     <Text className={`text-mv-15 text-mv-text ${selected ? 'font-semibold' : ''}`}>{opt.label}</Text>

@@ -4,6 +4,7 @@ import { AppState, I18nManager, Platform, View, useWindowDimensions } from 'reac
 import { useColorScheme } from 'nativewind';
 import { useTokenRevisions } from '../../../lib/token-store';
 import { useServersStore } from '../../../store/servers';
+import { desktopPalette } from '../../../theme/desktop-palette.generated';
 import { useTranscriptBridge } from './useTranscriptBridge';
 import { useTranscriptDocument } from './useTranscriptDocument';
 
@@ -200,6 +201,7 @@ function TranscriptPage({
             <TranscriptWebView
               key={generation}
               document={document}
+              style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
               ref={bridge.web}
               onMessage={({ nativeEvent }) => bridge.receive(nativeEvent.data)}
               onError={fail}

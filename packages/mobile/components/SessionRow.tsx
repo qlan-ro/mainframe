@@ -69,7 +69,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
       style={{ width: ARCHIVE_ACTION_WIDTH, backgroundColor: t.red, alignItems: 'center', justifyContent: 'center' }}
       accessibilityLabel={session.temporary ? 'Discard session' : 'Archive session'}
     >
-      <Archive color="white" size={22} />
+      <Archive color={MV_LIGHT.onAccent} size={22} />
     </Pressable>
   );
 

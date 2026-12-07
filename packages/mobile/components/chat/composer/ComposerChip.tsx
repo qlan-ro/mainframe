@@ -1,3 +1,4 @@
+import { hexAlpha } from '../../../theme/tokens';
 import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChevronDown } from 'lucide-react-native';
@@ -34,9 +35,9 @@ function chipStyle(t: ChipTokens, { touch, shrink, active, hideLabel }: Composer
     paddingLeft: iconOnly ? 0 : touch ? 6 : 8,
     paddingRight: iconOnly ? 0 : touch ? 6 : 9,
     borderRadius: iconOnly && !hideLabel ? 15 : 9,
-    backgroundColor: touch ? undefined : active ? `rgba(${t.accentRGB},0.12)` : t.chipBg,
+    backgroundColor: touch ? undefined : active ? hexAlpha(t.accent, 0.12) : t.chipBg,
     borderWidth: touch ? 0 : 0.5,
-    borderColor: active ? `rgba(${t.accentRGB},0.28)` : 'transparent',
+    borderColor: active ? hexAlpha(t.accent, 0.28) : 'transparent',
   };
 }
 
