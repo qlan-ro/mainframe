@@ -12,6 +12,7 @@ const { route, composer, header } = vi.hoisted(() => ({
 
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock('expo-router', () => ({ router: {}, useFocusEffect: vi.fn(), useLocalSearchParams: route }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
