@@ -3,7 +3,7 @@ import { EmbeddedChat } from '../../components/chat/embed/EmbeddedChat';
 import { transcriptEmbedEnabled } from '../../lib/transcript-bridge';
 import { useState, useCallback } from 'react';
 import { Alert, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ChatTranscript } from '../../components/chat/ChatTranscript';
 import { useChatInterrupt } from '../../hooks/useChatSession';
 import { useStopRun } from '../../hooks/useStopRun';
@@ -25,6 +25,13 @@ import { isTaskChat } from '../../lib/delegation';
 export default function ChatDetailScreen() {
   const { chatId } = useLocalSearchParams<{ chatId: string }>();
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
+  useFocusEffect(
+    useCallback(() => {
+      const { focusChat } = useChatsStore.getState();
+      focusChat(chatId);
+      return () => focusChat(null);
+    }, [chatId]),
+  );
   const sharedTranscript = useSettingsStore((s) => s.sharedTranscript);
   if (transcriptEmbedEnabled && sharedTranscript && chatId && chatId !== DRAFT_CHAT_ID) {
     return <EmbeddedChat key={chatId} chatId={chatId} readOnly={chat != null && isTaskChat(chat)} />;

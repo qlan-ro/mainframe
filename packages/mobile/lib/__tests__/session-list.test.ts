@@ -1,0 +1,61 @@
+import { expect, it } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { listedMobileSessions, mobileSessionGroups } from '../session-list';
+
+const now = new Date(2026, 11, 7, 12).getTime();
+
+function chat(id: string, extra: Partial<Chat> = {}): Chat {
+  return {
+    id,
+    title: id,
+    projectId: 'orchard',
+    adapterId: 'claude',
+    status: 'active',
+    temporary: false,
+    noProject: false,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    totalCost: 0,
+    totalTokensInput: 0,
+    totalTokensOutput: 0,
+    lastContextTokensInput: 0,
+    ...extra,
+  };
+}
+
+it('keeps desktop membership, grouping and fork order for a scoped mobile list', () => {
+  const parent = chat('Orchard plan', { pinned: true, delegatedWaiting: true });
+  const archived = chat('Retired plan', { status: 'archived' });
+  const chats = [
+    parent,
+    chat('Draft planting map', { parentChatId: parent.id, worktreePath: '/fictional/planting' }),
+    chat('Nursery ledger', { projectId: 'nursery' }),
+    chat('Scratch notes', { noProject: true, projectId: 'scratch', displayStatus: 'working' }),
+    archived,
+    chat('Review planting map', { parentChatId: parent.id, delegation: {} as Chat['delegation'] }),
+    chat('Review retired plan', { parentChatId: archived.id, delegation: {} as Chat['delegation'] }),
+    chat('Scheduled inventory', { automationRunId: 'run-1' }),
+    chat('Side notes', { temporary: true, parentChatId: parent.id }),
+  ];
+  const listed = listedMobileSessions(chats, new Map());
+  const groups = mobileSessionGroups(
+    listed,
+    [],
+    {
+      filterProjectIds: new Set(['orchard']),
+      statusFilter: 'all',
+      selectedTags: new Set(),
+      selectedSynthetic: new Set(),
+    },
+    'recent',
+    '',
+    new Set([parent.id]),
+    now,
+  );
+  expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
+    ['Pinned', [parent.id, 'Draft planting map']],
+    ['No project', ['Scratch notes']],
+  ]);
+  expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }, { depth: 1 }]);
+  expect(groups[1]?.rows[0]).toMatchObject({ working: true });
+});

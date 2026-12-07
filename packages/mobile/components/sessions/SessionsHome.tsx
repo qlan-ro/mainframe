@@ -12,13 +12,17 @@ import type { SessionRowVM } from '../SessionRow';
 import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
 import { SessionListRow } from './SessionListRow';
+import { SessionListControls, type SessionListControlProps } from './SessionListControls';
+import type { MobileSessionGroup } from '../../lib/session-list';
 import { visibleRows } from '../../lib/session-tree';
 
 export interface SessionsHomeProps {
-  activeSessions: SessionRowVM[];
-  recentSessions: SessionRowVM[];
-  projectFilters: string[];
-  activeFilter: string;
+  activeSessions?: SessionRowVM[];
+  recentSessions?: SessionRowVM[];
+  groups?: MobileSessionGroup[];
+  listControls?: SessionListControlProps;
+  projectFilters?: string[];
+  activeFilter?: string;
   onFilterChange: (filter: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
@@ -55,8 +59,10 @@ const rowKey = (row: ListRow) => row.session.id;
 export function SessionsHome({
   activeSessions,
   recentSessions,
-  projectFilters,
-  activeFilter,
+  groups,
+  listControls,
+  projectFilters = [],
+  activeFilter = '',
   onFilterChange,
   search,
   onSearchChange,
@@ -76,7 +82,7 @@ export function SessionsHome({
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
-  const [menu, setMenu] = useState<{ id: string; pageY: number } | null>(null);
+  const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
   const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(new Set());
 
   const toggleTasks = useCallback(
@@ -89,14 +95,20 @@ export function SessionsHome({
     [],
   );
 
-  const openMenu = useCallback((id: string, pageY: number) => setMenu({ id, pageY }), []);
+  const openMenu = useCallback(
+    (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
+    [],
+  );
   const searching = search.trim().length > 0;
   const rows = useMemo(
-    () => [
-      ...groupRows('Active', activeSessions, expandedTasks, searching),
-      ...groupRows('Recent', recentSessions, expandedTasks, searching),
-    ],
-    [activeSessions, recentSessions, expandedTasks, searching],
+    () =>
+      (
+        groups ?? [
+          { label: 'Active', rows: activeSessions ?? [] },
+          { label: 'Recent', rows: recentSessions ?? [] },
+        ]
+      ).flatMap(({ label, rows }) => groupRows(label, rows, expandedTasks, searching)),
+    [groups, activeSessions, recentSessions, expandedTasks, searching],
   );
 
   const renderRow = useCallback(
@@ -177,7 +189,9 @@ export function SessionsHome({
         </View>
       ) : null}
 
-      {projectFilters.length > 1 ? (
+      {listControls ? (
+        <SessionListControls {...listControls} onScope={onFilterChange} />
+      ) : projectFilters.length > 1 ? (
         <View className="pt-2.5">
           <FilterPills filters={projectFilters} active={activeFilter} onSelect={onFilterChange} scrollable />
         </View>
@@ -211,7 +225,7 @@ export function SessionsHome({
         anchorPageY={menu?.pageY ?? 0}
         onClose={() => setMenu(null)}
         rows={[
-          ...(onRename
+          ...(onRename && !menu?.temporary
             ? [
                 {
                   label: 'Rename',
@@ -231,7 +245,7 @@ export function SessionsHome({
           },
           { label: '', sep: true },
           {
-            label: 'Archive',
+            label: menu?.temporary ? 'Discard' : 'Archive',
             danger: true,
             icon: <Archive size={18} color={t.red} />,
             onPress: () => {
