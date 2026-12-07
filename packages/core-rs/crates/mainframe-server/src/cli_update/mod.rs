@@ -10,6 +10,7 @@
 //! keep the process they already spawned.
 
 pub mod env;
+mod generation;
 pub mod install;
 pub mod latest;
 pub mod run;
@@ -23,6 +24,7 @@ use mainframe_types::cli_update::{CliUpdateRun, CliUpdateState, ProviderCliStatu
 use mainframe_types::sync::LockExt as _;
 
 use env::CliUpdateEnv;
+use generation::Generations;
 use install::{InstallPlan, distribution};
 use run::{OutputSink, RunOutcome};
 use status::{build_status, complete_run, is_running};
@@ -55,7 +57,7 @@ struct Entry {
 pub struct CliUpdateManager {
     env: Arc<dyn CliUpdateEnv>,
     entries: Mutex<HashMap<String, Entry>>,
-    generations: Mutex<HashMap<String, u64>>,
+    generations: Generations,
 }
 
 impl CliUpdateManager {
@@ -63,7 +65,7 @@ impl CliUpdateManager {
         Self {
             env,
             entries: Mutex::new(HashMap::new()),
-            generations: Mutex::new(HashMap::new()),
+            generations: Generations::default(),
         }
     }
 
@@ -113,17 +115,6 @@ impl CliUpdateManager {
         (running || (fresh && !force)).then(|| status.clone())
     }
 
-    fn next_generation(&self, adapter_id: &str) -> u64 {
-        let mut generations = self.generations.lock_recover();
-        let generation = generations.entry(adapter_id.to_owned()).or_default();
-        *generation += 1;
-        *generation
-    }
-
-    fn generation_is_current(&self, adapter_id: &str, generation: u64) -> bool {
-        self.generations.lock_recover().get(adapter_id) == Some(&generation)
-    }
-
     /// Probe and look up the latest version, keeping the last update run.
     async fn refresh(
         &self,
@@ -139,12 +130,12 @@ impl CliUpdateManager {
             {
                 return Ok(entry.status.clone());
             }
-            self.next_generation(adapter_id)
+            self.generations.start(adapter_id)
         };
         let Some(probe) = self.env.locate(adapter_id.to_string(), dist).await else {
             // A running update keeps its entry so its outcome still lands.
             let mut entries = self.entries.lock_recover();
-            if !self.generation_is_current(adapter_id, generation) {
+            if !self.generations.try_commit(adapter_id, generation) {
                 return current_status(&entries, adapter_id);
             }
             if entries
@@ -158,7 +149,7 @@ impl CliUpdateManager {
         let latest = self.env.fetch_latest(probe.plan.latest.clone()).await;
         let status = {
             let mut entries = self.entries.lock_recover();
-            if !self.generation_is_current(adapter_id, generation) {
+            if !self.generations.try_commit(adapter_id, generation) {
                 return current_status(&entries, adapter_id);
             }
             let previous = entries.get(adapter_id).map(|entry| &entry.status);
@@ -194,7 +185,7 @@ impl CliUpdateManager {
             if !entry.plan.can_update {
                 return Err(CliUpdateError::NotUpdatable);
             }
-            self.next_generation(adapter_id);
+            self.generations.invalidate(adapter_id);
             entry.status.update = Some(CliUpdateRun {
                 state: CliUpdateState::Running,
                 output: String::new(),
@@ -232,7 +223,7 @@ impl CliUpdateManager {
             let Some(entry) = entries.get_mut(&adapter_id) else {
                 return;
             };
-            self.next_generation(&adapter_id);
+            self.generations.invalidate(&adapter_id);
             let installed = entry.status.installed_version.clone();
             let now = self.env.now_ms();
             if let Some(run) = entry.status.update.as_mut() {
