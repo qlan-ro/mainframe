@@ -6,6 +6,7 @@
 //! assert what actually reached a boundary.
 mod agent;
 
+use crate::ports::projects::ProjectRootError;
 use std::sync::Mutex;
 
 use chrono::{DateTime, FixedOffset};
@@ -157,9 +158,12 @@ impl Notifier for FakeNotifier {
 pub struct FixedProjects(pub String);
 
 impl ProjectRegistry for FixedProjects {
-    fn resolve_project_root<'a>(&'a self, _project_id: Option<&'a str>) -> BoxFuture<'a, String> {
+    fn resolve_project_root<'a>(
+        &'a self,
+        _project_id: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let root = self.0.clone();
-        Box::pin(async move { root })
+        Box::pin(async move { Ok(root) })
     }
 }
 

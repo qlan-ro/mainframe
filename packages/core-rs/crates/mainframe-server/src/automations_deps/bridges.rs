@@ -113,14 +113,14 @@ pub(crate) fn map_automation_event(event: AutomationEvent) -> DaemonEvent {
 /// rides the CompletionEmitter, not this bridge).
 pub struct DaemonEventSource {
     tx: broadcast::Sender<CuratedEvent>,
+    pump: tokio::task::JoinHandle<()>,
 }
 
 impl DaemonEventSource {
     pub fn spawn(mut daemon_rx: broadcast::Receiver<DaemonEvent>) -> Arc<Self> {
         let (tx, _keep) = broadcast::channel(256);
-        let source = Arc::new(Self { tx });
-        let pump_tx = source.tx.clone();
-        tokio::spawn(async move {
+        let pump_tx = tx.clone();
+        let pump = tokio::spawn(async move {
             loop {
                 match daemon_rx.recv().await {
                     Ok(DaemonEvent::ChatUpdated {
@@ -140,7 +140,13 @@ impl DaemonEventSource {
                 }
             }
         });
-        source
+        Arc::new(Self { tx, pump })
+    }
+}
+
+impl Drop for DaemonEventSource {
+    fn drop(&mut self) {
+        self.pump.abort();
     }
 }
 

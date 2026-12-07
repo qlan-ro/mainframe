@@ -8,6 +8,7 @@ mod agent;
 mod bridges;
 mod chat_port;
 
+use mainframe_automations::ports::projects::ProjectRootError;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -40,27 +41,22 @@ impl DbProjectRegistry {
 }
 
 impl ProjectRegistry for DbProjectRegistry {
-    fn resolve_project_root<'a>(&'a self, project_id: Option<&'a str>) -> BoxFuture<'a, String> {
+    fn resolve_project_root<'a>(
+        &'a self,
+        project_id: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let id = project_id.map(str::to_string);
         Box::pin(async move {
-            let resolved = self
-                .db
+            self.db
                 .call(move |d| {
-                    if let Some(id) = &id
-                        && let Some(project) = d.projects.get(id)?
-                    {
-                        return Ok(Some(project.path));
+                    if let Some(id) = &id {
+                        return Ok(d.projects.get(id)?.map(|project| project.path));
                     }
                     Ok(d.projects.list()?.into_iter().next().map(|p| p.path))
                 })
                 .await
-                .ok()
-                .flatten();
-            resolved.unwrap_or_else(|| {
-                std::env::current_dir()
-                    .map(|cwd| cwd.to_string_lossy().into_owned())
-                    .unwrap_or_else(|_| ".".to_string())
-            })
+                .map_err(|err| ProjectRootError(format!("project lookup failed: {err}")))?
+                .ok_or_else(|| ProjectRootError("automation project not found".to_string()))
         })
     }
 }
@@ -113,3 +109,7 @@ pub async fn build_automations_engine(
 #[cfg(test)]
 #[path = "../automations_deps_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "project_root_tests.rs"]
+mod project_root_tests;
