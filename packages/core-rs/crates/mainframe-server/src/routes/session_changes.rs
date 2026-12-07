@@ -18,7 +18,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
-use mainframe_runtime::fs::resolve_and_validate_path;
+use mainframe_runtime::fs::is_within_base;
 use mainframe_types::chat::ChatMessage;
 use serde::Deserialize;
 use serde_json::json;
@@ -40,29 +40,32 @@ async fn load(ctx: &AppCtx, chat_id: &str) -> Result<Option<(String, Vec<ChatMes
     Ok(Some((base, messages)))
 }
 
-/// Whether `file` (already `base`-relative) exists on disk now. A session may
-/// have deleted it, or its whole directory.
-async fn exists(base: &str, file: &str) -> bool {
+async fn exists(base: &str, file: &str) -> Result<bool, ApiError> {
     tokio::fs::try_exists(std::path::Path::new(base).join(file))
         .await
-        .unwrap_or(false)
+        .map_err(|err| ApiError::internal("Failed to inspect session file", &err))
 }
 
 /// The file on disk now, `None` when it no longer exists. Confined lexically
 /// first, since a missing file cannot be canonicalized, then by its real path
 /// when it exists, so a symlink cannot lead outside the project.
 async fn read_working(base: &str, file: &str) -> Result<Option<String>, ApiError> {
-    let outside = || ApiError::new(StatusCode::FORBIDDEN, "Path outside project");
-    if relative_within(base, file).is_none() {
-        return Err(outside());
-    }
-    if !exists(base, file).await {
-        return Ok(None);
-    }
-    let resolved = resolve_and_validate_path(base, file)
+    let base = tokio::fs::canonicalize(base)
         .await
-        .ok_or_else(outside)?;
-    Ok(tokio::fs::read_to_string(&resolved).await.ok())
+        .map_err(|err| ApiError::internal("Failed to resolve session directory", &err))?;
+    let resolved = match tokio::fs::canonicalize(base.join(file)).await {
+        Ok(path) => path,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(ApiError::internal("Failed to resolve session file", &err)),
+    };
+    if !is_within_base(&base, &resolved) {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
+    }
+    match tokio::fs::read_to_string(&resolved).await {
+        Ok(content) => Ok(Some(content)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(ApiError::internal("Failed to read session file", &err)),
+    }
 }
 
 async fn session_files(
@@ -74,7 +77,7 @@ async fn session_files(
     };
     let mut files = Vec::new();
     for (path, edits) in file_edits(&messages, &base) {
-        let status = if !exists(&base, &path).await {
+        let status = if !exists(&base, &path).await? {
             "deleted"
         } else if edits.first().is_some_and(|edit| edit.creates_file()) {
             "added"
@@ -99,10 +102,12 @@ async fn session_diff(
     let (base, messages) = load(&ctx, &id)
         .await?
         .ok_or_else(ApiError::chat_not_found)?;
-    let working = read_working(&base, &q.file).await?;
+    let path = relative_within(&base, &q.file)
+        .ok_or_else(|| ApiError::new(StatusCode::FORBIDDEN, "Path outside project"))?;
+    let working = read_working(&base, &path).await?;
     let edits = file_edits(&messages, &base)
         .into_iter()
-        .find_map(|(path, edits)| (path == q.file).then_some(edits))
+        .find_map(|(edited_path, edits)| (edited_path == path).then_some(edits))
         .unwrap_or_default();
     if let Some((original, modified)) = reconstruct(&edits, working.as_deref()) {
         return Ok(ok(
@@ -110,22 +115,30 @@ async fn session_diff(
         ));
     }
     let started_at = ctx.require_chat(&id).await?.created_at;
-    let git = ctx.core.git.for_project(base.clone());
-    // No commit that old: the file did not exist when the session started.
-    let original = match git.last_commit_before(&started_at).await {
-        Ok(Some(commit)) => git
-            .show(&format!("{commit}:{}", q.file))
-            .await
-            .unwrap_or_default(),
-        Ok(None) => String::new(),
-        Err(error) => {
-            tracing::warn!(error = %error, chat_id = %id, "Failed to find the session's start commit");
-            String::new()
-        }
-    };
+    let git = ctx.core.git.for_project(base);
+    let original = read_baseline(&git, &started_at, &path, &id).await?;
     Ok(ok(
         json!({ "original": original, "modified": working.unwrap_or_default(), "source": "git" }),
     ))
+}
+
+async fn read_baseline(
+    git: &mainframe_git::GitService,
+    started_at: &str,
+    path: &str,
+    chat_id: &str,
+) -> Result<String, ApiError> {
+    let report = |err: mainframe_git::git_service::GitServiceError| {
+        tracing::error!(chat_id, error = %err, "Failed to read session diff baseline");
+        ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+    };
+    let Some(commit) = git.last_commit_before(started_at).await.map_err(report)? else {
+        return Ok(String::new());
+    };
+    git.show_if_present(&commit, path)
+        .await
+        .map(|text| text.unwrap_or_default())
+        .map_err(report)
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
@@ -133,3 +146,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/session-files", get(session_files))
         .route("/api/chats/{id}/session-diff", get(session_diff))
 }
+
+#[cfg(test)]
+#[path = "session_changes_tests.rs"]
+mod tests;

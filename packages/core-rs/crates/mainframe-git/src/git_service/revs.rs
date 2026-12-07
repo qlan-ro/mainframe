@@ -22,6 +22,27 @@ impl<E: GitExec> GitService<E> {
         })
     }
 
+    pub async fn show_if_present(
+        &self,
+        commit: &str,
+        path: &str,
+    ) -> Result<Option<String>, GitServiceError> {
+        let entry = self
+            .git(argv![
+                "ls-tree",
+                "--full-tree",
+                END_OF_OPTIONS,
+                commit,
+                "--",
+                format!(":(literal){path}")
+            ])
+            .await?;
+        if entry.is_empty() {
+            return Ok(None);
+        }
+        self.show(&format!("{commit}:{path}")).await.map(Some)
+    }
+
     pub async fn merge_base(
         &self,
         branch1: &str,

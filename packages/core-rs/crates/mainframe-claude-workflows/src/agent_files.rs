@@ -13,6 +13,7 @@
 //! gained since the last read (`journal`) and the first line of its
 //! transcript. Nothing else is listed or read.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use mainframe_types::claude_workflow::{ClaudeWorkflowAgentFiles, ClaudeWorkflowAgentFilesState};
@@ -61,12 +62,20 @@ pub fn agent_transcript_path(run_dir: &Path, agent_id: &str) -> Option<PathBuf> 
 
 /// The transcript's first record, when it is the prompt: a user message whose
 /// content is text.
-async fn read_prompt(path: &Path) -> Option<String> {
-    let file = tokio::fs::File::open(path).await.ok()?;
+async fn read_prompt(path: &Path) -> io::Result<Option<String>> {
+    let file = match tokio::fs::File::open(path).await {
+        Ok(file) => file,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
     let mut reader =
         tokio::io::BufReader::new(tokio::io::AsyncReadExt::take(file, MAX_PROMPT_LINE));
     let mut line = String::new();
-    reader.read_line(&mut line).await.ok()?;
+    reader.read_line(&mut line).await?;
+    Ok(parse_prompt(&line))
+}
+
+fn parse_prompt(line: &str) -> Option<String> {
     let first: Value = serde_json::from_str(line.trim_end()).ok()?;
     if first.get("type").and_then(Value::as_str) != Some("user") {
         return None;
@@ -86,10 +95,11 @@ async fn read_prompt(path: &Path) -> Option<String> {
 }
 
 /// Why an agent's files cannot be looked up at all.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum AgentFilesError {
     InvalidRunId,
     InvalidAgentId,
+    Io(io::Error),
 }
 
 /// Everything the Agent tab reads about one agent besides its steps.
@@ -103,9 +113,10 @@ pub async fn read_agent_files(
         run_files_dir(project_dir, session_id, run_id).ok_or(AgentFilesError::InvalidRunId)?;
     let transcript =
         agent_transcript_path(&run_dir, agent_id).ok_or(AgentFilesError::InvalidAgentId)?;
-    if !tokio::fs::metadata(&run_dir)
+    if !metadata(&run_dir)
         .await
-        .is_ok_and(|meta| meta.is_dir())
+        .map_err(AgentFilesError::Io)?
+        .is_some_and(|meta| meta.is_dir())
     {
         return Ok(ClaudeWorkflowAgentFiles {
             files: ClaudeWorkflowAgentFilesState::RunFilesMissing,
@@ -114,10 +125,13 @@ pub async fn read_agent_files(
             result: None,
         });
     }
-    let journal = read_agent_journal(&run_dir, agent_id).await;
-    let saved = tokio::fs::metadata(&transcript)
+    let journal = crate::journal::try_read_agent_journal(&run_dir, agent_id)
         .await
-        .is_ok_and(|meta| meta.is_file());
+        .map_err(AgentFilesError::Io)?;
+    let saved = metadata(&transcript)
+        .await
+        .map_err(AgentFilesError::Io)?
+        .is_some_and(|meta| meta.is_file());
     Ok(ClaudeWorkflowAgentFiles {
         files: if saved {
             ClaudeWorkflowAgentFilesState::Saved
@@ -125,11 +139,21 @@ pub async fn read_agent_files(
             ClaudeWorkflowAgentFilesState::AgentFileMissing
         },
         prompt: if saved {
-            read_prompt(&transcript).await
+            read_prompt(&transcript)
+                .await
+                .map_err(AgentFilesError::Io)?
         } else {
             None
         },
         started: journal.started,
         result: journal.result,
     })
+}
+
+async fn metadata(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
+    match tokio::fs::metadata(path).await {
+        Ok(meta) => Ok(Some(meta)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
 }

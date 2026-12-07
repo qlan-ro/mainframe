@@ -41,11 +41,16 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
     };
     let messages = match load(ctx, &target).await {
         Ok(messages) => messages,
-        Err(_) => {
-            connection.send_json(&rpc::error_response(
-                request.id,
-                rpc::invalid_params("Sub-agent transcript is unavailable"),
-            ));
+        Err(err) => {
+            let error = match err {
+                mainframe_adapter_api::AdapterError::Invariant(reason)
+                    if target.workflow_run_id.is_some() =>
+                {
+                    rpc::internal_error(reason)
+                }
+                _ => rpc::invalid_params("Sub-agent transcript is unavailable"),
+            };
+            connection.send_json(&rpc::error_response(request.id, error));
             return;
         }
     };
@@ -60,20 +65,16 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
         ..super::rows::page_options(connection)
     };
     let result = tokio::task::spawn_blocking(move || render(&messages, op, options)).await;
-    let reply = match result {
-        Ok((value, frames)) => {
-            connection.send_result(request.id, value, frames);
-            return;
-        }
+    match result {
+        Ok((value, frames)) => connection.send_result(request.id, value, frames),
         Err(err) => {
             error!(error = %err, chat_id = target.session_id, "sub-agent history worker failed");
-            rpc::error_response(
+            connection.send_json(&rpc::error_response(
                 request.id,
                 rpc::internal_error("Sub-agent history worker failed"),
-            )
+            ));
         }
-    };
-    connection.send_json(&reply);
+    }
 }
 
 /// A sub-agent's transcript, or a workflow agent's when the request names its run.
