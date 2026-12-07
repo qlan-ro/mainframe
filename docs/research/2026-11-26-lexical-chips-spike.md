@@ -1,8 +1,8 @@
 # Spike: atomic composer chips with `@assistant-ui/react-lexical` (26 November 2026)
 
-Todo #482. Follows section 7.3 of the [composer study](2026-11-26-composer-shadcn-study.md) (PR #978), and runs on the assistant-ui 0.15.38 set from PR #979.
+> **Status (2026-12-07):** historical spike record. The prototype in PR #983 was not merged; the composer later shipped its own Lexical chip field (`packages/ui/src/features/chat/composer/composer-field*`, `useChipFieldBridge`). Paths and flags below refer to the spike branch.
 
-**Status, 27 November:** shipped behind a setting, off by default (todo #493): Settings › Chat › "Mentions and commands as chips (preview)". The dev flag in section 2 is gone, typed tokens chip once finished, edit mode and quote segments use a chip editor, and the harness below has four more checks (32 in each engine). The owner's in-app check (section 5) gates making it the default.
+Todo #482. Follows section 7.3 of the [composer study](2026-11-26-composer-shadcn-study.md) (PR #978), and runs on the assistant-ui 0.15.38 set from PR #979.
 
 ## 1. Verdict
 
@@ -44,7 +44,7 @@ Dependencies added, exact: `@assistant-ui/react-lexical` 0.2.25 and `lexical`, `
 
 ## 3. How it was measured
 
-`packages/ui/benchmarks/lexical-chips/` is a Vite fixture with a Playwright runner, in the same pattern as the transcript list rig (`benchmarks/transcript-list`). It mounts the real trigger engine, formatters, popover, chip field and plugins over a synthetic external-store runtime with an image attachment adapter. There is no daemon and no provider. `?textarea` mounts `ComposerPrimitive.Input` with the same engine, for a before/after comparison.
+`packages/ui/benchmarks/lexical-chips/` is a Vite fixture with a Playwright runner, in the same pattern as `benchmarks/transcript-scroll`. It mounts the real trigger engine, formatters, popover, chip field and plugins over a synthetic external-store runtime with an image attachment adapter. There is no daemon and no provider. `?textarea` mounts `ComposerPrimitive.Input` with the same engine, for a before/after comparison.
 
 ```sh
 node packages/ui/benchmarks/lexical-chips/run.mjs              # WebKit, Lexical field
