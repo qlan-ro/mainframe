@@ -1,3 +1,5 @@
+import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
+import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
 import { EmbedFind } from './EmbedFind';
 import { useEffect, useRef } from 'react';
@@ -32,6 +34,7 @@ let actionSequence = 0;
 
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
+  const items = useDelegatedGateSessions(port);
   const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
   useEffect(() => {
     window.mainframeTranscriptBookmark = (id) => {
@@ -71,7 +74,9 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                   post({ type: 'open-session', chatId: controller.getState().chatId, targetChatId, kind })
                 }
               >
-                <ChatThread nativeComposer header={<EmbedFind />} />
+                <DelegatedGateSessions.Provider value={{ chatId: controller.getState().chatId, items }}>
+                  <ChatThread nativeComposer header={<EmbedFind />} />
+                </DelegatedGateSessions.Provider>
                 <Toaster position="bottom-center" />
               </NativeSessionNavigation.Provider>
             </NativeMessageActions.Provider>

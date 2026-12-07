@@ -30,6 +30,7 @@ vi.mock('../../runtime/use-chat-thread-runtime', () => ({
   }),
 }));
 
+import { DelegatedGateSessions } from '../delegated-gate-sessions';
 import { DelegatedGateProbes } from '../DelegatedGateProbes';
 import { useDelegatedGates } from '../delegated-gates-store';
 
@@ -61,6 +62,19 @@ describe('DelegatedGateProbes', () => {
     expect(gates()).toMatchObject([
       { parentChatId: 'parent', chatId: 'child', taskId: 't1', topTaskId: 't1', title: 'Title t1' },
     ]);
+  });
+
+  it('answers a delegated gate from an embed with no remote thread item', async () => {
+    mockChatId = null;
+    render(
+      <DelegatedGateSessions.Provider value={{ chatId: 'parent', items: [] }}>
+        <DelegatedGateProbes />
+      </DelegatedGateSessions.Provider>,
+    );
+
+    expect(gates()).toMatchObject([{ parentChatId: 'parent', chatId: 'child' }]);
+    await gates()[0]!.reply({ requestId: 'r1' } as never, 'allow-once');
+    expect(replyToPermission).toHaveBeenCalledExactlyOnceWith({ requestId: 'r1' }, 'allow-once');
   });
 
   it('leaves a task alone that waits on nothing', () => {
