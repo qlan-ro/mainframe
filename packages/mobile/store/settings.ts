@@ -31,6 +31,11 @@ interface SettingsState {
   setTranscript: (transcript: TranscriptMode) => void;
 }
 
+let finishSettingsHydration: () => void;
+export const settingsHydrated = new Promise<void>((resolve) => {
+  finishSettingsHydration = resolve;
+});
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -59,7 +64,9 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'mainframe-settings',
       storage: createJSONStorage(() => AsyncStorage),
       version: 1,
-      migrate: (persisted) => ({ ...(persisted as Partial<SettingsState>), sharedTranscript: true }),
+      onRehydrateStorage: () => () => finishSettingsHydration(),
+      migrate: (persisted, version) =>
+        version < 1 ? { ...(persisted as Partial<SettingsState>), sharedTranscript: true } : persisted,
       merge: (persisted, current) => ({
         ...current,
         ...(persisted as Partial<SettingsState> | undefined),

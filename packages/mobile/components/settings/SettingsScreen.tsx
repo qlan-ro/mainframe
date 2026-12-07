@@ -237,7 +237,7 @@ export function SettingsScreen() {
         </Group>
 
         {transcriptEmbedEnabled && (
-          <Group header="Shared transcript" footer="Use the experimental shared transcript for existing chats.">
+          <Group header="Shared transcript" footer="Turn off to use the native transcript.">
             <View className="p-2">
               <SegmentedControl
                 options={['Off', 'On']}

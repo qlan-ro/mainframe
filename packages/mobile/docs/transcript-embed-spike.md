@@ -3,9 +3,9 @@
 Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` for prebuild and the native build or Metro.
 The build links a native asset server and uses the shared transcript by default.
 Switch **Settings → Shared transcript** off to use the native transcript.
-Install CMake and make sure
-Xcode can find it on PATH before building for iOS. Use a fresh generated
-native project when changing the flag. For an iOS simulator build:
+Install CMake and make sure Xcode can find it on PATH before building for
+iOS. Use a fresh generated native project when changing the flag. For an
+iOS simulator build:
 
 ```sh
 export EXPO_PUBLIC_TRANSCRIPT_EMBED=1

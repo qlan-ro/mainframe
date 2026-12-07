@@ -96,6 +96,20 @@ describe('shared transcript preference', () => {
     expect(useSettingsStore.getState().sharedTranscript).toBe(false);
   });
 
+  it('keeps a post-rollout opt-out during a later settings upgrade', async () => {
+    const { persist } = useSettingsStore;
+    const version = persist.getOptions().version;
+    persist.setOptions({ version: 2 });
+    try {
+      await rehydrate({ sharedTranscript: false }, 1);
+      expect(useSettingsStore.getState().sharedTranscript).toBe(false);
+      const written = JSON.parse(storage.setItem.mock.calls.at(-1)![1]);
+      expect(written).toMatchObject({ version: 2, state: { sharedTranscript: false } });
+    } finally {
+      persist.setOptions({ version });
+    }
+  });
+
   it('defaults malformed current settings to on', async () => {
     await rehydrate({ sharedTranscript: 'false' }, 1);
     expect(useSettingsStore.getState().sharedTranscript).toBe(true);
