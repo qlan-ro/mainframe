@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { markdown, openEmbed, seedTranscript } from './embed-fixture.js';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test, markdown, openEmbed, seedTranscript } from './embed-fixture.js';
 
 async function withinPhone(locator: Locator, page: Page, minHeight = 1, minWidth = 1) {
   await expect(locator).toBeVisible();
@@ -55,6 +55,10 @@ test('message actions and links use the native bridge on touch', async ({ page }
   });
   await expect.poll(count).toBe(2);
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  expect(count()).toBe(2);
 });
 
 test('wide markdown and edit diffs scroll inside the transcript', async ({ page }) => {
@@ -69,7 +73,12 @@ test('wide markdown and edit diffs scroll inside the transcript', async ({ page 
 
   const edit = page.getByTestId('chat-row-garden-edit-toggle');
   await revealWork(edit, page);
+  await withinPhone(edit, page);
   await edit.tap();
+  const copy = page.getByTestId('chat-edit-diff-copy');
+  await withinPhone(copy, page, 44, 44);
+  await expect(copy.locator('..')).toHaveCSS('opacity', '1');
+  await expect(page.getByTestId('chat-row-open-file-garden-edit')).toBeHidden();
   const diff = page.getByTestId('chat-row-garden-edit-body').locator('[data-slot="code-block-content"]');
   await expect(diff.locator('[data-diff="add"]')).toBeVisible();
   await expect(diff).toHaveAttribute('data-wrap', 'true');
@@ -136,7 +145,7 @@ test('a running transcript shows and clears retry status', async ({ page }) => {
 });
 
 test('the second question keeps the description, Other field and wizard buttons in view', async ({ page }) => {
-  const wire = await openEmbed(page);
+  const wire = await openEmbed(page, page.viewportSize()?.width === 320 ? 1.5 : 1);
   const description = 'Use the raised bed beside the greenhouse where the seedlings get afternoon light.';
   wire.permission('AskUserQuestion', {
     questions: [
@@ -154,10 +163,28 @@ test('the second question keeps the description, Other field and wizard buttons 
   await withinPhone(gate.getByText(description, { exact: true }), page);
   await withinPhone(gate.locator('[data-slot="questionnaire-input"]'), page, 44);
   await withinPhone(gate.getByTestId('chat-question-back'), page, 44, 44);
+  await withinPhone(gate.getByTestId('chat-question-skip'), page, 44, 44);
+  await withinPhone(gate.getByTestId('chat-question-skip-one'), page, 44, 44);
   const submit = gate.getByTestId('chat-question-submit');
   await withinPhone(submit, page, 44, 44);
   await gate.getByTestId('chat-question-option-1-Raised bed').tap();
   await submit.tap();
-  await expect.poll(() => wire.replies.length).toBe(1);
+  await expect
+    .poll(() => wire.replies)
+    .toMatchObject([
+      {
+        result: {
+          _meta: {
+            '_mainframe.dev': {
+              controlResponse: {
+                updatedInput: {
+                  answers: { 'Which planting season?': 'Spring', 'Where should the seedlings go?': 'Raised bed' },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
   await expect(gate).toHaveCount(0);
 });

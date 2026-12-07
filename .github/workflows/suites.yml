@@ -121,6 +121,14 @@ jobs:
       - name: Test the embed at phone widths
         run: pnpm --filter @qlan-ro/mainframe-e2e exec playwright test --config playwright.phone.config.ts
 
+      - name: Upload phone transcript traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: phone-transcript-test-results
+          path: packages/e2e/test-results/
+          retention-days: 7
+
   mobile:
     if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
     name: 'Mobile: unit tests (${{ matrix.shard }}/2)'
