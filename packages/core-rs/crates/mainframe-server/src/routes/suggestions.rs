@@ -12,7 +12,7 @@ use mainframe_types::suggestion::Suggestion;
 
 use crate::ctx::AppCtx;
 use crate::respond::ok;
-use crate::ripgrep::{RipgrepOptions, search_with_ripgrep};
+use crate::ripgrep::{Pattern, RipgrepOptions, search_with_ripgrep};
 use crate::routes::files::resolve_base;
 use crate::suggestions::{
     ChurnInput, build_churn_suggestions, build_todo_suggestions, merge_suggestions,
@@ -83,7 +83,7 @@ async fn gather_todo_matches(base_path: &str) -> Vec<String> {
         "TODO|FIXME",
         &RipgrepOptions {
             max_results: Some(TODO_MAX_RESULTS),
-            max_file_size: None,
+            pattern: Pattern::Regex,
             include_ignored: false,
         },
     )

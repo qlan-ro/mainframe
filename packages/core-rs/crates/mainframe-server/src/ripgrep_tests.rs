@@ -166,10 +166,20 @@ async fn list_files_builtin_ignore_only_surfaces_gitignored_but_skips_ignored_di
     assert!(!files.iter().any(|f| f.contains("node_modules")));
 }
 
-#[test]
-fn parses_max_file_size_suffixes() {
-    assert_eq!(parse_max_file_size("1M"), Some(1024 * 1024));
-    assert_eq!(parse_max_file_size("512K"), Some(512 * 1024));
-    assert_eq!(parse_max_file_size("100"), Some(100));
-    assert_eq!(parse_max_file_size("bogus"), None);
+#[tokio::test]
+async fn literal_search_skips_compound_suffixes_before_counting_hits() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("app.vendor.min.js"), "a[b").unwrap();
+    std::fs::write(dir.path().join("source.txt"), "a[b").unwrap();
+    let hits = search_with_ripgrep(
+        dir.path().to_str().unwrap(),
+        "a[b",
+        &RipgrepOptions {
+            max_results: Some(1),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].file, "source.txt");
 }

@@ -15,7 +15,7 @@ use axum::routing::get;
 use mainframe_types::search::SearchContentResult;
 
 use crate::ctx::AppCtx;
-use crate::fs_utils::{has_binary_extension, relative};
+use crate::fs_utils::relative;
 use crate::input_error::InputError;
 use crate::respond::fail_with;
 use crate::respond::{fail, ok};
@@ -195,8 +195,8 @@ async fn search_directory(
         query,
         &RipgrepOptions {
             max_results: Some(MAX_RESULTS),
-            max_file_size: Some("1M".to_string()),
             include_ignored,
+            ..Default::default()
         },
     )
     .await;
@@ -204,9 +204,6 @@ async fn search_directory(
     for r in rg_results {
         let abs_file = Path::new(resolved_scope).join(&r.file);
         let rel_file = relative(Path::new(base), &abs_file);
-        if has_binary_extension(&rel_file) {
-            continue;
-        }
         results.push(SearchContentResult {
             file: rel_file,
             ..r

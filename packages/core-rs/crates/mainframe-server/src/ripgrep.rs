@@ -11,7 +11,7 @@ use grep_searcher::{BinaryDetection, SearcherBuilder};
 use ignore::WalkBuilder;
 use mainframe_types::search::SearchContentResult;
 
-use crate::fs_utils::{is_ignored_dir, relative};
+use crate::fs_utils::{has_binary_extension, is_ignored_dir, relative};
 use sink::ContentSink;
 
 mod sink;
@@ -23,8 +23,15 @@ const DEFAULT_MAX_FILE_SIZE: u64 = 1024 * 1024; // "1M", matches the old CLI def
 #[derive(Debug, Clone, Default)]
 pub struct RipgrepOptions {
     pub max_results: Option<usize>,
-    pub max_file_size: Option<String>,
+    pub pattern: Pattern,
     pub include_ignored: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub enum Pattern {
+    #[default]
+    Literal,
+    Regex,
 }
 
 /// Case-insensitive content search under `scope_path`, capped at
@@ -39,9 +46,13 @@ pub(crate) async fn search_with_ripgrep(
     let scope_path = scope_path.to_string();
     let query = query.to_string();
     let opts = opts.clone();
-    tokio::task::spawn_blocking(move || search_blocking(&scope_path, &query, &opts))
-        .await
-        .unwrap_or_default()
+    match tokio::task::spawn_blocking(move || search_blocking(&scope_path, &query, &opts)).await {
+        Ok(results) => results,
+        Err(err) => {
+            tracing::warn!(error = %err, "content search task failed");
+            Vec::new()
+        }
+    }
 }
 
 fn search_blocking(
@@ -51,23 +62,20 @@ fn search_blocking(
 ) -> Vec<SearchContentResult> {
     let matcher = match RegexMatcherBuilder::new()
         .case_insensitive(true)
+        .fixed_strings(matches!(opts.pattern, Pattern::Literal))
         .build(query)
     {
         Ok(m) => m,
-        Err(err) => {
-            tracing::warn!(error = %err, query, "invalid search pattern");
+        Err(_) => {
+            tracing::warn!("invalid search pattern");
             return Vec::new();
         }
     };
     let max_results = opts.max_results.unwrap_or(DEFAULT_MAX_RESULTS);
-    let max_file_size = opts
-        .max_file_size
-        .as_deref()
-        .map(parse_max_file_size)
-        .unwrap_or(Some(DEFAULT_MAX_FILE_SIZE));
-
     let mut builder = WalkBuilder::new(scope_path);
-    builder.require_git(false).max_filesize(max_file_size);
+    builder
+        .require_git(false)
+        .max_filesize(Some(DEFAULT_MAX_FILE_SIZE));
     if opts.include_ignored {
         disable_ignore_rules(&mut builder);
     }
@@ -88,6 +96,9 @@ fn search_blocking(
             continue;
         }
         let rel_file = relative(base, entry.path());
+        if has_binary_extension(&rel_file) {
+            continue;
+        }
         let mut sink = ContentSink {
             matcher: &matcher,
             rel_file: &rel_file,
@@ -112,20 +123,6 @@ fn disable_ignore_rules(builder: &mut WalkBuilder) {
         .git_global(false)
         .git_exclude(false)
         .parents(false);
-}
-
-/// Parses the CLI-style `max_file_size` string (`"1M"`, `"512K"`, or a bare
-/// byte count) the old code passed straight to `rg --max-filesize`. `None` on
-/// empty/unparseable input (the walker then applies no size cap).
-fn parse_max_file_size(raw: &str) -> Option<u64> {
-    let raw = raw.trim();
-    let (digits, multiplier) = match raw.chars().last() {
-        Some(c) if c.eq_ignore_ascii_case(&'k') => (&raw[..raw.len() - 1], 1024),
-        Some(c) if c.eq_ignore_ascii_case(&'m') => (&raw[..raw.len() - 1], 1024 * 1024),
-        Some(c) if c.eq_ignore_ascii_case(&'g') => (&raw[..raw.len() - 1], 1024 * 1024 * 1024),
-        _ => (raw, 1),
-    };
-    digits.trim().parse::<u64>().ok().map(|n| n * multiplier)
 }
 
 /// Options for [`list_files_with_ripgrep`].

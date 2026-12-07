@@ -1,16 +1,11 @@
-//! Shared filesystem helpers for the file/search routes: the ignored-directory
-//! and binary-extension deny lists, the `has_binary_extension` double-extension
-//! check, and `list_project_files` (git `ls-files` primary, symlink-contained
-//! walk fallback). Also hosts two lexical path helpers (`relative`,
-//! `path_resolve`) the route handlers lean on, since the std library has no
-//! direct analogue.
+//! Filesystem filters and path helpers for the server.
 
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 /// Directories skipped by the project walk and excluded from ripgrep `--files`
 /// globs. The order is preserved for the glob build.
-pub const IGNORED_DIRS: &[&str] = &[
+const IGNORED_DIRS: &[&str] = &[
     ".git",
     "node_modules",
     ".next",
@@ -46,7 +41,7 @@ pub const IGNORED_DIRS: &[&str] = &[
 
 /// Extensions treated as binary (never surfaced in the file picker / content
 /// search). Includes the double-extension forms `.min.js`, `.min.css`, `.map`.
-pub const BINARY_EXTENSIONS: &[&str] = &[
+const BINARY_EXTENSIONS: &[&str] = &[
     // Compiled code / native binaries
     ".class", ".jar", ".war", ".o", ".a", ".so", ".dylib", ".dll", ".exe", ".bin", ".pyc", ".pyo",
     ".wasm", ".node", // Build/bundler output
@@ -70,38 +65,22 @@ pub(crate) fn is_ignored_dir(name: &str) -> bool {
     IGNORED_DIRS.contains(&name)
 }
 
-/// Mirrors `hasBinaryExtension`: checks the double-extension (`.min.js`) first
-/// (slice from the first dot), then Node's `path.extname` (from the last dot).
 pub(crate) fn has_binary_extension(file_path: &str) -> bool {
     let base = Path::new(file_path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| file_path.to_string());
 
-    if let Some(dot_index) = base.find('.') {
-        let double_ext = &base[dot_index..];
-        if BINARY_EXTENSIONS.contains(&double_ext) {
-            return true;
-        }
-    }
-    let ext = extname(&base);
-    !ext.is_empty() && BINARY_EXTENSIONS.contains(&ext)
-}
-
-/// The extension: the substring from the last dot in the segment, or `""`
-/// when there is no dot or the only dot is the leading one (e.g. `.env` → `""`).
-fn extname(base: &str) -> &str {
-    match base.rfind('.') {
-        None | Some(0) => "",
-        Some(i) => &base[i..],
-    }
+    BINARY_EXTENSIONS
+        .iter()
+        .any(|suffix| base.ends_with(suffix))
 }
 
 /// The relative path from `from` to `to` over absolute, normalized paths: the
 /// shared prefix is dropped, remaining `from` components become `..`, then the
 /// `to` tail is appended. Used to re-base absolute paths to project-relative
 /// ones.
-pub fn relative(from: &Path, to: &Path) -> String {
+pub(crate) fn relative(from: &Path, to: &Path) -> String {
     let from_comps: Vec<Component<'_>> = from.components().collect();
     let to_comps: Vec<Component<'_>> = to.components().collect();
     let mut i = 0;
@@ -121,7 +100,7 @@ pub fn relative(from: &Path, to: &Path) -> String {
 /// `path` (absolute, or relative to `base`) re-based to a `base`-relative
 /// path, or `None` when it resolves to `base` itself or outside it. Lexical,
 /// like `path_resolve`.
-pub fn relative_within(base: &str, path: &str) -> Option<String> {
+pub(crate) fn relative_within(base: &str, path: &str) -> Option<String> {
     let resolved = path_resolve(base, path);
     let base = Path::new(base);
     let resolved = Path::new(&resolved);
@@ -135,7 +114,7 @@ pub fn relative_within(base: &str, path: &str) -> Option<String> {
 /// access): an absolute `requested` replaces `base`; otherwise they are joined;
 /// then `.`/`..` segments are collapsed. Used only as the best-effort fallback
 /// in `paths/resolve` when `realpath` fails.
-pub fn path_resolve(base: &str, requested: &str) -> String {
+pub(crate) fn path_resolve(base: &str, requested: &str) -> String {
     let joined = if Path::new(requested).is_absolute() {
         PathBuf::from(requested)
     } else {
