@@ -6,14 +6,14 @@ import { createChat } from '../../lib/api';
 import { sendDraftPrompt } from '../../lib/send-draft-prompt';
 import { useChatsStore } from '../../store/chats';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
-import { useServersStore } from '../../store/servers';
+import { getActiveServerEpoch, useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { persistDraftConfig } from './composer/config-api';
 
 export function DraftChat() {
-  const created = useRef<{ serverId: string; chat: Chat }>(undefined);
+  const created = useRef<{ serverEpoch: number; chat: Chat }>(undefined);
   const projectId = useDraftSessionStore((s) => s.projectId);
   const adapterId = useDraftSessionStore((s) => s.config.adapterId);
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === projectId));
@@ -33,19 +33,20 @@ export function DraftChat() {
           if (!draft.projectId) throw new Error('Choose a project before sending');
           const serverId = useServersStore.getState().activeId;
           if (!serverId) throw new Error('Pairing required');
+          const serverEpoch = getActiveServerEpoch();
           const assertActiveServer = () => {
-            if (useServersStore.getState().activeId !== serverId) throw new Error('Active server changed');
+            if (getActiveServerEpoch() !== serverEpoch) throw new Error('Active server changed');
           };
           const adapter = draft.config.adapterId ?? 'claude';
           const previous = created.current;
           const chat =
-            previous?.serverId === serverId &&
+            previous?.serverEpoch === serverEpoch &&
             previous.chat.projectId === draft.projectId &&
             previous.chat.adapterId === adapter
               ? previous.chat
               : await createChat(draft.projectId, adapter, assertActiveServer);
           assertActiveServer();
-          created.current = { serverId, chat };
+          created.current = { serverEpoch, chat };
           useChatsStore.getState().addChat(chat);
           await persistDraftConfig(chat.id, draft.config, assertActiveServer);
           assertActiveServer();

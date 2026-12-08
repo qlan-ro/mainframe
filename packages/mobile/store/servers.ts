@@ -103,6 +103,15 @@ export const useServersStore = create<ServersState>()(
   ),
 );
 
+let activeServerEpoch = 0;
+useServersStore.subscribe((state, previous) => {
+  if (state.activeId !== previous.activeId) activeServerEpoch += 1;
+});
+
+export function getActiveServerEpoch(): number {
+  return activeServerEpoch;
+}
+
 export function activeServer(): Server | null {
   const { servers, activeId } = useServersStore.getState();
   return servers.find((s) => s.id === activeId) ?? null;
