@@ -18,10 +18,8 @@ vi.mock('./api', () => ({
   getProviderSettings: async () => ({}),
 }));
 vi.mock('./daemon-client', () => ({
-  daemonClient: { disconnect: vi.fn(), resetSubscriptions: vi.fn(), connectTo: vi.fn() },
+  daemonClient: { disconnect: vi.fn(), connectTo: vi.fn() },
 }));
-vi.mock('./acp/clients', () => ({ resetAcpClients: vi.fn() }));
-vi.mock('./acp/sessions', () => ({ disposeChatSessions: vi.fn() }));
 vi.mock('./provider-info', () => ({ loadProviderInfo: vi.fn(), resetProviderInfo: vi.fn() }));
 vi.mock('./daemon-support', () => ({ prefetchDaemonSupport: vi.fn() }));
 

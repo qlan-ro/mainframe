@@ -4,7 +4,7 @@ Install from the monorepo root with `pnpm install --frozen-lockfile` and run `pn
 
 Expo-based companion mobile app for Mainframe.
 
-The snapshot includes formatting and workspace integration edits. Mobile uses the shared transcript bridge and URL handling, and loads the optional transcript asset lazily.
+The snapshot includes formatting and workspace integration edits. Mobile uses the shared transcript bridge and URL handling, and loads the bundled transcript asset lazily.
 
 ## Migrate an existing submodule checkout
 
@@ -62,7 +62,7 @@ Then start the dev server: `npx expo start --dev-client`.
 
 ## Run on iOS Simulator
 
-If building with `EXPO_PUBLIC_TRANSCRIPT_EMBED=1`, put CMake on the build
+Put CMake on the build
 shell's `PATH` before running Expo or Xcode. The static-server pod requires
 CMake 3.22.1 or later and excludes 3.30.0 and 3.30.1.
 
@@ -114,7 +114,7 @@ For Todo #582, see [iPhone Release validation](docs/iphone-release-validation.md
 
 ### Every release
 
-The production profiles enable the shared transcript. For local builds, run
+For local builds, run
 `cmake --version` in the shell that will launch EAS. You can install CMake
 in a Python virtual environment and prepend its `bin` directory to `PATH`.
 
@@ -130,7 +130,6 @@ For a simulator smoke test of the store configuration, run these two commands
 from `packages/mobile` before prebuild:
 
 ```bash
-export EXPO_PUBLIC_TRANSCRIPT_EMBED=1
 pnpm run eas-build-post-install
 ```
 
@@ -183,12 +182,8 @@ Testers receive an email invite to install via the TestFlight app.
 
 The app talks to a Mainframe daemon over two channels:
 
-- **REST** (`lib/api.ts`) for projects, the chat list, chat creation, archiving, renaming, attachments, launch configs, and queued-prompt edits.
-- **Two WebSockets** (`lib/daemon-client.ts` and `lib/acp/`). The side-band socket at `/` carries the non-chat event families (chat list updates, processes, launch output). Chat itself rides the daemon's Agent Client Protocol façade at `/acp/{adapter}`: one connection per adapter profile, JSON-RPC 2.0, `session/prompt`, `session/cancel`, `session/resume` with a replay cursor, `session/request_permission` gates, and the `_mainframe.dev/*` extension notifications (queue snapshots, heartbeat, resync, transcript wipes). The wire contract is documented in the daemon repository under `docs/guides/acp-facade.md`.
-
-`lib/acp/session.ts` accumulates the stream into stable-id items and projects them back into the `DisplayMessage` shape the chat renderers consume, so a transcript looks the same whether it arrived live, from a replay, or from history. The chat screen attaches its session on mount and detaches on unmount; a background return converges through a cursor resume instead of a refetch. `initialize` opts in to the daemon's transcript speed-ups, each used only when the daemon advertises it back: revision cursors (resume from `{epoch, revision}`), compressed replay batches (inflated with `fflate`), replay result previews (truncated tool results expand on demand), and windowed history (the newest 40 containers on open, older pages when scrolling up, whole-chat find). An older daemon keeps the item-cursor, full-replay path.
-
-For a local ACP smoke test against an isolated daemon, see `scripts/acp-live-smoke.test.ts`.
+- The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
+- The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt.
 
 ## Shared transcript
 
@@ -199,7 +194,7 @@ pnpm --filter @qlan-ro/mainframe-ui build:embed
 python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcript-embed "$(git rev-parse HEAD)"
 ```
 
-Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to include the shared transcript. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. Builds with the embed use the shared transcript by default, including after an upgrade from the preview. Switch **Settings → Shared transcript** off to use the native transcript.
+EAS regenerates the archive and checksum manifest after dependency installation. Prepare the archive before local Metro or native builds.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
 

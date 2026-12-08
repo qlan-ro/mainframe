@@ -1,4 +1,3 @@
-import { transcriptEmbedEnabled } from '../../lib/transcript-bridge';
 import { useState } from 'react';
 import { View, Pressable, ScrollView, Alert } from 'react-native';
 import { Text } from '../ui/text';
@@ -19,7 +18,7 @@ import { RepairSheet } from '../daemon/RepairSheet';
 import { confirmRemoveServer } from '../daemon/RemoveConfirm';
 import { ProviderCliGroup } from './ProviderCliGroup';
 import { UsageGroup } from './UsageGroup';
-import { useSettingsStore, type TranscriptMode } from '../../store/settings';
+import { useSettingsStore } from '../../store/settings';
 import { useServersStore, type Server } from '../../store/servers';
 import { clearAuth } from '../../lib/auth';
 import { daemonClient } from '../../lib/daemon-client';
@@ -125,37 +124,14 @@ const APPEARANCE_OPTIONS: readonly [string, Appearance][] = [
   ['Dark', 'dark'],
 ];
 
-const TRANSCRIPT_OPTIONS: readonly [string, TranscriptMode][] = [
-  ['Detailed', 'detailed'],
-  ['Compact', 'compact'],
-];
-
-function transcriptLabel(mode: TranscriptMode): string {
-  return TRANSCRIPT_OPTIONS.find(([, value]) => value === mode)?.[0] ?? 'Detailed';
-}
-
 function appearanceLabel(appearance: Appearance): string {
   return APPEARANCE_OPTIONS.find(([, value]) => value === appearance)?.[0] ?? 'System';
 }
 
 export function SettingsScreen() {
   const router = useRouter();
-  const {
-    notifications,
-    liveActivity,
-    appearance,
-    transcript,
-    sharedTranscript,
-    setSharedTranscript,
-    setNotification,
-    setLiveActivity,
-    setAppearance,
-    setTranscript,
-  } = useSettingsStore();
-  const handleTranscriptChange = (label: string) => {
-    const option = TRANSCRIPT_OPTIONS.find(([optionLabel]) => optionLabel === label);
-    if (option) setTranscript(option[1]);
-  };
+  const { notifications, liveActivity, appearance, setNotification, setLiveActivity, setAppearance } =
+    useSettingsStore();
   const handleAppearanceChange = (label: string) => {
     const option = APPEARANCE_OPTIONS.find(([optionLabel]) => optionLabel === label);
     if (option) setAppearance(option[1]);
@@ -220,33 +196,6 @@ export function SettingsScreen() {
             />
           </View>
         </Group>
-
-        <Group
-          testID="settings-transcript-group"
-          header="Transcript"
-          footer="Detailed shows every tool card. Compact shows each step as one line, groups routine activity, and folds finished work behind “Worked for…”."
-        >
-          <View className="p-2">
-            <SegmentedControl
-              testID="settings-transcript-segmented"
-              options={TRANSCRIPT_OPTIONS.map(([label]) => label)}
-              value={transcriptLabel(transcript)}
-              onChange={handleTranscriptChange}
-            />
-          </View>
-        </Group>
-
-        {transcriptEmbedEnabled && (
-          <Group header="Shared transcript" footer="Turn off to use the native transcript.">
-            <View className="p-2">
-              <SegmentedControl
-                options={['Off', 'On']}
-                value={sharedTranscript ? 'On' : 'Off'}
-                onChange={(value) => setSharedTranscript(value === 'On')}
-              />
-            </View>
-          </Group>
-        )}
 
         <ServersGroup />
 

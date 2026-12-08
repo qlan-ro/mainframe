@@ -89,7 +89,6 @@ describe('SettingsScreen', () => {
       },
       liveActivity: true,
       appearance: 'dark',
-      transcript: 'detailed',
     });
     useServersStore.setState({
       servers: [{ id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 }],
@@ -113,17 +112,6 @@ describe('SettingsScreen', () => {
     const { getByTestId } = render(<SettingsScreen />);
     fireEvent.click(getByTestId('settings-appearance-segmented-System'));
     expect(useSettingsStore.getState().appearance).toBe('system');
-  });
-
-  it('offers the transcript choice, on Detailed by default, and writes the selection to the store', () => {
-    const { getByTestId } = render(<SettingsScreen />);
-    expect(getByTestId('settings-transcript-segmented').textContent).toBe('DetailedCompact');
-
-    fireEvent.click(getByTestId('settings-transcript-segmented-Compact'));
-    expect(useSettingsStore.getState().transcript).toBe('compact');
-
-    fireEvent.click(getByTestId('settings-transcript-segmented-Detailed'));
-    expect(useSettingsStore.getState().transcript).toBe('detailed');
   });
 
   it('toggles a notification setting in the store', () => {

@@ -1,0 +1,44 @@
+import { useRef } from 'react';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { router } from 'expo-router';
+import { View } from 'react-native';
+import { createChat } from '../../lib/api';
+import { sendDraftPrompt } from '../../lib/send-draft-prompt';
+import { useChatsStore } from '../../store/chats';
+import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
+import { useProjectsStore } from '../../store/projects';
+import { ChatHeader } from './ChatHeader';
+import { Composer } from './Composer';
+import { persistDraftConfig } from './composer/config-api';
+
+export function DraftChat() {
+  const created = useRef<Chat>(undefined);
+  const projectId = useDraftSessionStore((s) => s.projectId);
+  const adapterId = useDraftSessionStore((s) => s.config.adapterId);
+  const project = useProjectsStore((s) => s.projects.find((item) => item.id === projectId));
+
+  return (
+    <View className="flex-1 bg-mv-content">
+      <ChatHeader chat={undefined} isWorking={false} title="New session" />
+      <View className="flex-1" />
+      <Composer
+        shared
+        chatId={DRAFT_CHAT_ID}
+        projectId={projectId ?? undefined}
+        projectPath={project?.path}
+        adapterId={adapterId}
+        onSend={async (text, images, metadata) => {
+          const draft = useDraftSessionStore.getState();
+          if (!draft.projectId) throw new Error('Choose a project before sending');
+          const chat = created.current ?? (await createChat(draft.projectId, draft.config.adapterId ?? 'claude'));
+          created.current = chat;
+          useChatsStore.getState().addChat(chat);
+          await persistDraftConfig(chat.id, draft.config);
+          await sendDraftPrompt(chat, text, images, metadata);
+          draft.clear();
+          router.setParams({ chatId: chat.id });
+        }}
+      />
+    </View>
+  );
+}

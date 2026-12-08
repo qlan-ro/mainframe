@@ -33,7 +33,7 @@ export function useTranscriptHost() {
   return host;
 }
 
-export function TranscriptContainer({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function TranscriptContainer({ children }: { children: ReactNode }) {
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
   const revision = useTokenRevisions((s) => (server ? (s[server.id] ?? 0) : 0));
   const { colorScheme } = useColorScheme();
@@ -41,12 +41,7 @@ export function TranscriptContainer({ enabled, children }: { enabled: boolean; c
   const theme = colorScheme === 'dark' ? 'dark' : 'light';
   const scale = Math.min(2, Math.max(0.75, fontScale));
   return (
-    <TranscriptHost
-      enabled={enabled}
-      connectionKey={JSON.stringify([server?.id, server?.host, revision])}
-      theme={theme}
-      scale={scale}
-    >
+    <TranscriptHost connectionKey={JSON.stringify([server?.id, server?.host, revision])} theme={theme} scale={scale}>
       {children}
     </TranscriptHost>
   );
@@ -56,13 +51,11 @@ function TranscriptHost({
   children,
   theme,
   scale,
-  enabled,
   connectionKey,
 }: {
   children: ReactNode;
   theme: string;
   scale: number;
-  enabled: boolean;
   connectionKey: string;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -105,9 +98,7 @@ function TranscriptHost({
 
   return (
     <View ref={root} collapsable={false} style={{ flex: 1 }} onLayout={position}>
-      <TranscriptPage
-        {...{ attempt, target, bounds, theme, scale, activate, position, retry, reload, enabled, connectionKey }}
-      >
+      <TranscriptPage {...{ attempt, target, bounds, theme, scale, activate, position, retry, reload, connectionKey }}>
         {children}
       </TranscriptPage>
     </View>
@@ -118,7 +109,6 @@ type PageProps = Pick<Host, 'activate' | 'position' | 'retry'> & {
   children: ReactNode;
   attempt: number;
   reload: () => void;
-  enabled: boolean;
   connectionKey: string;
   target: Target | null;
   bounds: Bounds | null;
@@ -137,11 +127,10 @@ function TranscriptPage({
   position,
   retry,
   reload,
-  enabled,
   connectionKey,
 }: PageProps) {
-  const { document, failed } = useTranscriptDocument(attempt, enabled);
-  const generation = JSON.stringify([attempt, enabled, connectionKey]);
+  const { document, failed } = useTranscriptDocument(attempt);
+  const generation = JSON.stringify([attempt, connectionKey]);
   const bridge = useTranscriptBridge(document, target?.chatId, theme, scale, generation);
   useEffect(() => {
     if (!bridge.state.chatId) return;

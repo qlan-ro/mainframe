@@ -76,7 +76,7 @@ export interface ComposerConfig {
 
 export function useComposerConfig(
   chatId: string,
-  activity?: { queuedCount: number; running: boolean },
+  activity: { queuedCount: number; running: boolean; hasMessages?: boolean } = { queuedCount: 0, running: false },
 ): ComposerConfig {
   // A draft session holds its pre-send config locally; writes stay off the daemon
   // until the first send creates the chat and seeds it (see persistDraftConfig).
@@ -85,13 +85,11 @@ export function useComposerConfig(
   const draftChat = useDraftSessionStore((s) => s.config);
   const chat = isDraft ? draftChat : realChat;
   const adapters = useAdaptersStore((s) => s.adapters);
-  const hasMessages = useChatsStore((s) => (s.messages.get(chatId)?.length ?? 0) > 0);
   const allSettings = useProviderSettingsStore((s) => s.settings);
 
   const providers = useMemo(() => buildProviders(adapters), [adapters]);
-  const queuedCount = useChatsStore((s) => s.messages.get(chatId)?.filter((m) => m.metadata?.queued).length ?? 0);
-  const running = useChatsStore((s) => s.runStates.get(chatId) === 'running');
-  const hasHistory = !isDraft && (hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
+  const hasHistory =
+    !isDraft && (activity.hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
   const switchSupported = useProviderSwitchSupport(chatId, hasHistory && providers.length > 1);
 
   const adapterId = chat?.adapterId;
@@ -233,11 +231,7 @@ export function useComposerConfig(
   }, [isDraft, chat, chatId, update]);
 
   const switchBlocked = switchSupported
-    ? providerSwitchBlockedReason(
-        realChat,
-        activity ?? { queuedCount, running },
-        provider?.name ?? chat?.adapterId ?? 'The current provider',
-      )
+    ? providerSwitchBlockedReason(realChat, activity, provider?.name ?? chat?.adapterId ?? 'The current provider')
     : null;
 
   const reported = isDraft ? undefined : realChat?.effectivePermissionMode;

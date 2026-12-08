@@ -40,7 +40,7 @@ function task(id: string, status: string, extra: Record<string, unknown> = {}): 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useChatsStore.setState({ chats: [], pendingPermissions: new Map() });
+  useChatsStore.setState({ chats: [] });
 });
 
 describe('DelegatedTasksBar', () => {

@@ -6,6 +6,8 @@ import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-s
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
 import { Text } from '../../ui/text';
+import { QueueResume } from '../composer/QueueResume';
+import { copyQueuedDraft, type QueuedDraft } from '../composer/queued-draft';
 import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
 
@@ -15,6 +17,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
+  const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
   const current = state.chatId === chatId && !failure;
 
   async function issue(command: EmbedComposerCommand) {
@@ -35,11 +38,27 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
                 accessibilityLabel={`Edit queued message ${index + 1}`}
                 className="min-h-11 min-w-11 items-center justify-center px-2"
                 onPress={() => {
+                  setCopiedDraft(null);
                   setEditing(row);
                   setPrefill(row.content);
                 }}
               >
                 <Text className="text-mv-text">Edit</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Copy queued message ${index + 1} to composer`}
+                className="min-h-11 min-w-11 items-center justify-center px-2"
+                onPress={() => {
+                  void copyQueuedDraft(chatId, row.content, row.attachmentIds ?? []).then((draft) => {
+                    setEditing(null);
+                    setPrefill(null);
+                    setCopiedDraft(draft);
+                    if (draft.failed.length) Alert.alert('Some attachments could not be copied');
+                  });
+                }}
+              >
+                <Text className="text-mv-text">Copy</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -57,9 +76,11 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           ))}
         </ScrollView>
       )}
+      {current && <QueueResume chatId={chatId} rows={state.queueRows} />}
       <Composer
         shared
         contextPercent={current ? state.contextPercent : undefined}
+        hasMessages={current && state.hasMessages}
         queuedCount={current ? state.queuedCount : 0}
         chatId={chatId}
         projectId={chat?.projectId}
@@ -70,6 +91,8 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
         isStopping={current && state.stopping}
         canSteer={current && state.running && !state.stopping && supportsSteer}
         isEditing={editing !== null}
+        copiedDraft={copiedDraft}
+        onCopiedDraftConsumed={() => setCopiedDraft(null)}
         prefillText={prefill}
         onPrefillConsumed={() => setPrefill(null)}
         onCancelEdit={() => setEditing(null)}

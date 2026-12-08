@@ -34,7 +34,6 @@ export default function SessionsScreen() {
   const setChats = useChatsStore((s) => s.setChats);
   const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
   const unread = useChatsStore((s) => s.unread);
-  const pendingPermissions = useChatsStore((s) => s.pendingPermissions);
   const projects = useProjectsStore((s) => s.projects);
   const setProjects = useProjectsStore((s) => s.setProjects);
   const activeProjectId = useProjectsStore((s) => s.activeProjectId);
@@ -59,10 +58,7 @@ export default function SessionsScreen() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [tags, setTags] = useState(new Set<string>());
   const [synthetic, setSynthetic] = useState(new Set<SyntheticTag>());
-  const items = useMemo(
-    () => listedMobileSessions(chats, pendingPermissions, listedAutomationIds),
-    [chats, pendingPermissions, listedAutomationIds],
-  );
+  const items = useMemo(() => listedMobileSessions(chats, listedAutomationIds), [chats, listedAutomationIds]);
   const sortedProjects = useMemo(() => sortProjectsByRecentActivity(projects, items), [projects, items]);
   const scope = useMemo(
     () => new Set(projects.filter((project) => projectFilter.includes(project.id)).map((project) => project.id)),

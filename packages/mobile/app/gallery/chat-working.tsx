@@ -1,10 +1,9 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { ChatHeader } from '../../components/chat/ChatHeader';
-import { MessageList } from '../../components/chat/MessageList';
 import { Composer } from '../../components/chat/Composer';
 import { useChatsStore } from '../../store/chats';
-import { MV_CHAT, MV_CHAT_WORKING_MESSAGES } from '../../gallery/fixtures';
+import { MV_CHAT } from '../../gallery/fixtures';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 /** Seeds the fixture chat into `useChatsStore` so real chat-screen components
@@ -25,7 +24,7 @@ export default function GalleryChatWorking() {
   return (
     <View testID="gallery-chat-working" className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={MV_CHAT} isWorking />
-      <MessageList messages={MV_CHAT_WORKING_MESSAGES} chatAdapterId={MV_CHAT.adapterId} isWorking />
+      <View className="flex-1" />
       <Composer
         isWorking
         onSend={() => {}}

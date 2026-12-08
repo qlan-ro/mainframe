@@ -1,5 +1,4 @@
 import { useComposerImages } from './composer/useComposerImages';
-import { transcriptBenchEnabled, transcriptProbe } from '../../gallery/transcript-bench/probe';
 import { ApiRequestError } from '../../lib/api';
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
@@ -43,6 +42,7 @@ interface ComposerProps {
   shared?: boolean;
   canSteer?: boolean;
   contextPercent?: number;
+  hasMessages?: boolean;
   queuedCount?: number;
   sendDisabled?: boolean;
   chatId: string;
@@ -67,6 +67,7 @@ export const Composer = memo(function Composer({
   shared,
   canSteer,
   contextPercent,
+  hasMessages,
   queuedCount,
   sendDisabled,
   chatId,
@@ -83,7 +84,6 @@ export const Composer = memo(function Composer({
   isStopping,
   onStop,
 }: ComposerProps) {
-  if (transcriptBenchEnabled) transcriptProbe.current?.composer();
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
@@ -110,10 +110,7 @@ export const Composer = memo(function Composer({
     };
   }, []);
 
-  const config = useComposerConfig(
-    chatId,
-    shared ? { queuedCount: queuedCount ?? 0, running: Boolean(isWorking) } : undefined,
-  );
+  const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 
   useEffect(() => {
     if (prefillText != null) {

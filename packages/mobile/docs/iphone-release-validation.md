@@ -1,5 +1,7 @@
 # iPhone Release validation for Todo #582
 
+The native transcript benchmark instructions below apply to pre-cut-over checkouts. For current builds, use the [shared transcript device validation](shared-transcript-device-validation.md).
+
 ## Identify the daily build
 
 Record the phone model, iOS version, installed version and build number, and
@@ -111,7 +113,7 @@ xcodebuild -workspace ios/MainframeTranscriptBench.xcworkspace \
   -jobs 4 -allowProvisioningUpdates
 xcrun devicectl device install app --device "$IPHONE_ID" \
   ios/build/sessions-device/Build/Products/Release-iphoneos/MainframeTranscriptBench.app
-bash scripts/transcript-baseline.sh --sessions --device "$IPHONE_ID"
+bash scripts/sessions-baseline.sh --device "$IPHONE_ID"
 xcrun devicectl device copy from --device "$IPHONE_ID" \
   --domain-type appDataContainer --domain-identifier ro.qlan.mainframe.transcriptbench \
   --source Documents/sessions-baseline.json --destination ./sessions-iphone.json

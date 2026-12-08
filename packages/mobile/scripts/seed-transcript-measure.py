@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
 
-FIXTURE = Path(__file__).resolve().parents[1] / "gallery/transcript-bench/inventory-history.json"
+FIXTURE = Path(__file__).resolve().parent / "fixtures/inventory-history.json"
 
 
 def inventory_rows():

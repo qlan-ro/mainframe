@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { ChatHeader } from '../../components/chat/ChatHeader';
-import { MessageList } from '../../components/chat/MessageList';
 import { Composer } from '../../components/chat/Composer';
 import { ComposerSheets } from '../../components/chat/composer/ComposerSheets';
 import { permDef, type CatalogProvider } from '../../components/chat/composer/config-data';
 import type { ComposerConfig } from '../../components/chat/composer/useComposerConfig';
 import { useChatsStore } from '../../store/chats';
-import { MV_CHAT, MV_CHAT_SHEET_MESSAGES } from '../../gallery/fixtures';
+import { MV_CHAT } from '../../gallery/fixtures';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 import { MV_ADAPTERS } from '../../theme/tokens';
 
@@ -86,7 +85,7 @@ export default function GalleryChatModel() {
   return (
     <View testID="gallery-chat-model" className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={MV_CHAT} isWorking={false} />
-      <MessageList messages={MV_CHAT_SHEET_MESSAGES} chatAdapterId={MV_CHAT.adapterId} />
+      <View className="flex-1" />
       <Composer onSend={() => {}} chatId={MV_CHAT.id} projectId={MV_CHAT.projectId} adapterId={MV_CHAT.adapterId} />
       <ComposerSheets config={MV_COMPOSER_CONFIG} active="model" onClose={() => {}} testID="gallery-chat-model-sheet" />
     </View>

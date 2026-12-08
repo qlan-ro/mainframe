@@ -1,14 +1,9 @@
 import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
 import type { Chat as SharedChat, AdapterProcess, DelegatedTask, PermissionMode } from '@qlan-ro/mainframe-types';
-import type { DisplayMessage } from '@qlan-ro/mainframe-types';
-import type { PendingGate } from '../lib/acp/gate';
-import type { HistoryView } from '../lib/acp/history';
 
 // Mainframe #1058 added this after v2.16.0. Drop the extension when mobile pins the next types release.
 type Chat = SharedChat & { effectivePermissionMode?: PermissionMode };
-
-export type ChatRunState = 'running' | 'idle';
 
 interface ChatsState {
   chats: Chat[];
@@ -18,15 +13,6 @@ interface ChatsState {
   focusedChatId: string | null;
   focusChat: (id: string | null) => void;
   markUnread: (id: string) => void;
-  messages: Map<string, DisplayMessage[]>;
-  /** The open permission gate per chat, as delivered on the facade (rpc id + offered options). */
-  pendingPermissions: Map<string, PendingGate>;
-  /** Turn state from the facade's `state_update`; absent until the chat's first replay lands. */
-  runStates: Map<string, ChatRunState>;
-  /** Chats whose first replay has fully landed — drives the history spinner. */
-  historyLoaded: Set<string>;
-  /** What the daemon still holds above each chat's oldest loaded message, plus the older-page loader's progress. */
-  history: Map<string, HistoryView>;
   processes: Map<string, AdapterProcess>;
   setChats: (chats: Chat[]) => void;
   addChat: (chat: Chat) => void;
@@ -36,12 +22,6 @@ interface ChatsState {
   removeChat: (id: string) => void;
   /** Folds a `delegated_task.updated` into the child chat's `delegation`. */
   applyDelegatedTask: (task: DelegatedTask) => void;
-  setMessages: (chatId: string, messages: DisplayMessage[]) => void;
-  setPendingGate: (chatId: string, gate: PendingGate | null) => void;
-  clearPendingPermissions: () => void;
-  setRunState: (chatId: string, state: ChatRunState) => void;
-  markHistoryLoaded: (chatId: string) => void;
-  setHistory: (chatId: string, history: HistoryView) => void;
   setProcess: (chatId: string, process: AdapterProcess) => void;
   updateProcessStatus: (processId: string, status: string) => void;
   removeProcess: (chatId: string) => void;
@@ -97,11 +77,6 @@ export const useChatsStore = create<ChatsState>((set) => ({
       if (s.focusedChatId === id || (chat?.temporary && chat.parentChatId != null)) return s;
       return { unread: setUnread(s.unread, id, true) };
     }),
-  messages: new Map(),
-  pendingPermissions: new Map(),
-  runStates: new Map(),
-  historyLoaded: new Set(),
-  history: new Map(),
   processes: new Map(),
 
   setChats: (chats) =>
@@ -123,19 +98,10 @@ export const useChatsStore = create<ChatsState>((set) => ({
     set((s) => ({ chats: mergeAndRaise(s.chats, snapshot.id, (c) => mergeSnapshot(c, snapshot)) })),
 
   removeChat: (id) =>
-    set((s) => {
-      const historyLoaded = new Set(s.historyLoaded);
-      historyLoaded.delete(id);
-      return {
-        chats: s.chats.filter((c) => c.id !== id),
-        messages: without(s.messages, id),
-        pendingPermissions: without(s.pendingPermissions, id),
-        runStates: without(s.runStates, id),
-        historyLoaded,
-        history: without(s.history, id),
-        processes: without(s.processes, id),
-      };
-    }),
+    set((s) => ({
+      chats: s.chats.filter((c) => c.id !== id),
+      processes: without(s.processes, id),
+    })),
 
   applyDelegatedTask: (task) =>
     set((s) => {
@@ -148,24 +114,6 @@ export const useChatsStore = create<ChatsState>((set) => ({
         ),
       };
     }),
-
-  setMessages: (chatId, messages) => set((s) => ({ messages: new Map(s.messages).set(chatId, messages) })),
-
-  setPendingGate: (chatId, gate) =>
-    set((s) => ({
-      pendingPermissions: gate
-        ? new Map(s.pendingPermissions).set(chatId, gate)
-        : without(s.pendingPermissions, chatId),
-    })),
-
-  clearPendingPermissions: () => set({ pendingPermissions: new Map() }),
-
-  setRunState: (chatId, state) => set((s) => ({ runStates: new Map(s.runStates).set(chatId, state) })),
-
-  markHistoryLoaded: (chatId) =>
-    set((s) => (s.historyLoaded.has(chatId) ? s : { historyLoaded: new Set(s.historyLoaded).add(chatId) })),
-
-  setHistory: (chatId, history) => set((s) => ({ history: new Map(s.history).set(chatId, history) })),
 
   setProcess: (chatId, process) => set((s) => ({ processes: new Map(s.processes).set(chatId, process) })),
 
@@ -192,11 +140,6 @@ export function emptyChatsState() {
     focusedChatId: null,
     unread: new Set<string>(),
     listedAutomationIds: new Set<string>(),
-    messages: new Map<string, DisplayMessage[]>(),
-    pendingPermissions: new Map<string, PendingGate>(),
-    runStates: new Map<string, ChatRunState>(),
-    historyLoaded: new Set<string>(),
-    history: new Map<string, HistoryView>(),
     processes: new Map<string, AdapterProcess>(),
   };
 }

@@ -6,8 +6,6 @@ import {
   httpUrl,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
-export const transcriptEmbedEnabled = process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1';
-
 export function embedNavigationAllowed(document: string, url: string) {
   return url === document;
 }
@@ -37,8 +35,9 @@ type BridgeEvent =
       load: string;
       runState: string;
       queuedCount: number;
+      hasMessages: boolean;
       contextPercent?: number;
-      queueRows?: { messageId: string; content: string }[];
+      queueRows?: ReturnType<typeof embedQueueRows.parse>;
     };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
@@ -67,6 +66,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'chat-state':
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&
+          typeof event.hasMessages === 'boolean' &&
           ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
           ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
           Number.isSafeInteger(event.queuedCount) &&

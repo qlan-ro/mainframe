@@ -1,5 +1,7 @@
 # Mobile transcript baseline
 
+The native transcript benchmark instructions below apply to pre-cut-over checkouts. For current builds, use the [shared transcript device validation](shared-transcript-device-validation.md).
+
 In a fresh monorepo worktree, run `pnpm install --frozen-lockfile` and
 `pnpm build:types` from the root, then switch to `packages/mobile`.
 The benchmark build flag selects its own app ID and opens the transcript
@@ -67,8 +69,8 @@ Each rate starts a new ACP connection with 240 synthetic history rows, then send
 For a separate Sessions build, also set `EXPO_PUBLIC_SESSIONS_BENCH=1` and keep both flags set through the Release build above. Use fresh derived data for the Sessions build. Both flags together launch Sessions, so run the transcript reporter before installing the Sessions build. The same isolated app now opens the production Sessions route with 300 fictional chats and sends 20 `chat.updated` events through the production event router.
 
 ```sh
-bash scripts/transcript-baseline.sh --sessions SIMULATOR_UDID
-bash scripts/transcript-baseline.sh --sessions --device IPHONE_ID
+bash scripts/sessions-baseline.sh SIMULATOR_UDID
+bash scripts/sessions-baseline.sh --device IPHONE_ID
 ```
 
 The reporter prints `sessions-baseline.json`. `firstRowFrameMs` is a paint proxy taken two animation callbacks after the first native row layout. `handlerMs` measures synchronous event dispatch and store notification. `commitMs` includes React scheduling and ends at the Sessions layout effect. `actualDurationMs` is available when the React renderer supports profiling. In a stock Release build it is null.

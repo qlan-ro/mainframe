@@ -14,6 +14,7 @@ function fixture(chatId: string, ready = false) {
   const state = {
     chatId,
     pendingUserMessages: {},
+    messages: ready ? [{}] : [],
     loadState: { type: ready ? 'ready' : 'loading' },
     runState: { type: 'running' },
     interactions: { queued: {}, permissions: { fixture: {} } },

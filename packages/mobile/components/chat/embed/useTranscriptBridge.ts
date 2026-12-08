@@ -29,9 +29,10 @@ const emptyState = {
   canSend: false,
   running: false,
   queuedCount: 0,
+  hasMessages: false,
   stopping: false,
   contextPercent: undefined as number | undefined,
-  queueRows: [] as { messageId: string; content: string }[],
+  queueRows: [] as NonNullable<Extract<ReturnType<typeof decodeEmbedEvent>, { type: 'chat-state' }>['queueRows']>,
 };
 
 export function useTranscriptBridge(
@@ -148,6 +149,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
       canSend: event.canSend,
       running: event.runState === 'running',
       queuedCount: event.queuedCount,
+      hasMessages: event.hasMessages,
       contextPercent: event.contextPercent,
       stopping: event.runState === 'cancelling',
       queueRows: event.queueRows ?? [],

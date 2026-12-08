@@ -48,7 +48,15 @@ it('replays the same send after an ACK timeout and accepts a late result', async
     await act(async () => emit({ type: 'ready' }));
     expect(injectJavaScript.mock.calls[0][0]).toContain('"type":"init"');
     await act(async () => {
-      emit({ type: 'chat-state', chatId: 'first', load: 'ready', runState: 'idle', canSend: true, queuedCount: 0 });
+      emit({
+        type: 'chat-state',
+        chatId: 'first',
+        load: 'ready',
+        runState: 'idle',
+        canSend: true,
+        hasMessages: false,
+        queuedCount: 0,
+      });
       emit({ type: 'result', requestId: '1', ok: true });
     });
 
@@ -68,6 +76,7 @@ it('replays the same send after an ACK timeout and accepts a late result', async
         load: 'ready',
         runState: 'idle',
         canSend: false,
+        hasMessages: false,
         queuedCount: 0,
       }),
     );
@@ -103,7 +112,15 @@ it('initializes the same chat with the replacement token and sends through the n
   await act(async () => emit({ type: 'ready' }));
   expect(injectJavaScript.mock.calls[0][0]).toContain('"token":"old-fixture-token"');
   await act(async () => {
-    emit({ type: 'chat-state', chatId: 'first', load: 'ready', runState: 'idle', canSend: true, queuedCount: 0 });
+    emit({
+      type: 'chat-state',
+      chatId: 'first',
+      load: 'ready',
+      runState: 'idle',
+      canSend: true,
+      hasMessages: false,
+      queuedCount: 0,
+    });
     emit({ type: 'result', requestId: '1', ok: true });
   });
 

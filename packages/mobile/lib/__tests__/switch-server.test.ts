@@ -4,7 +4,6 @@ import type { Chat, Project } from '@qlan-ro/mainframe-types';
 vi.mock('../daemon-client', () => ({
   daemonClient: {
     disconnect: vi.fn(),
-    resetSubscriptions: vi.fn(),
     connectTo: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -16,8 +15,6 @@ vi.mock('../api', () => ({
   getProviderCliStatuses: vi.fn().mockResolvedValue([]),
   getProviderQuota: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('../acp/clients', () => ({ resetAcpClients: vi.fn() }));
-vi.mock('../acp/sessions', () => ({ disposeChatSessions: vi.fn() }));
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn().mockResolvedValue(null),
   setItemAsync: vi.fn(),
@@ -30,22 +27,12 @@ vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 
 import { switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
-import { resetAcpClients } from '../acp/clients';
-import { disposeChatSessions } from '../acp/sessions';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { useChatsStore } from '../../store/chats';
 import { useAdaptersStore } from '../../store/adapters';
 import { useQuotaStore } from '../../store/quota';
 import { useCliUpdateStore } from '../../store/cli-update';
-import type { PendingGate } from '../acp/gate';
-
-const gate: PendingGate = {
-  rpcId: 'gate-req_001',
-  request: { requestId: 'req_001', toolUseId: 'toolu_01A', toolName: 'Bash', input: {}, suggestions: [] },
-  options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
-  synthesized: false,
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -57,10 +44,6 @@ beforeEach(() => {
   useProjectsStore.setState({ projects: [{ id: 'p1' } as Project], activeProjectId: 'p1' });
   useChatsStore.setState({
     chats: [{ id: 'c1' } as Chat],
-    messages: new Map([['c1', []]]),
-    pendingPermissions: new Map([['c1', gate]]),
-    runStates: new Map([['c1', 'running']]),
-    historyLoaded: new Set(['c1']),
     processes: new Map(),
   });
   useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude' }] });
@@ -88,29 +71,14 @@ describe('switchServer', () => {
     expect(servers.status.s2).toBe('connecting');
 
     expect(daemonClient.disconnect).toHaveBeenCalledTimes(1);
-    expect(daemonClient.resetSubscriptions).toHaveBeenCalledTimes(1);
-    expect(disposeChatSessions).toHaveBeenCalledTimes(1);
-    expect(resetAcpClients).toHaveBeenCalledTimes(1);
     expect(daemonClient.connectTo).toHaveBeenCalledWith({ id: 's2', host: 'https://t.dev' });
 
     expect(useProjectsStore.getState().projects).toHaveLength(0);
     expect(useProjectsStore.getState().activeProjectId).toBeNull();
     expect(useChatsStore.getState().chats).toHaveLength(0);
-    expect(useChatsStore.getState().messages.size).toBe(0);
-    expect(useChatsStore.getState().pendingPermissions.size).toBe(0);
-    expect(useChatsStore.getState().runStates.size).toBe(0);
-    expect(useChatsStore.getState().historyLoaded.size).toBe(0);
     expect(useAdaptersStore.getState().adapters).toHaveLength(0);
     expect(useQuotaStore.getState().byId).toEqual({});
     expect(useCliUpdateStore.getState().byId).toEqual({});
-  });
-
-  it('leaves the acp layer and the stores alone for an unknown server id', async () => {
-    await switchServer('missing');
-
-    expect(disposeChatSessions).not.toHaveBeenCalled();
-    expect(resetAcpClients).not.toHaveBeenCalled();
-    expect(useChatsStore.getState().pendingPermissions.get('c1')).toEqual(gate);
   });
 
   it('is a no-op for an unknown server id', async () => {

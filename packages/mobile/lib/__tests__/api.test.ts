@@ -6,15 +6,7 @@ vi.mock('../auth', () => ({
 }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import {
-  cancelQueuedMessage,
-  getProjects,
-  getAuthStatus,
-  renameChat,
-  getChatMessages,
-  getToolResultContent,
-  getToolImage,
-} from '../api';
+import { getProjects, getAuthStatus, renameChat, getToolImage } from '../api';
 import { getActiveToken } from '../auth';
 import { daemonClient } from '../daemon-client';
 
@@ -77,31 +69,6 @@ describe('renameChat', () => {
   });
 });
 
-describe('getChatMessages', () => {
-  it('unwraps the ChatHistoryPayload envelope from the daemon', async () => {
-    const messages = [{ id: 'm1', chatId: 'c1', type: 'user' }];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ messages, transcriptMissing: false })));
-
-    await expect(getChatMessages('c1')).resolves.toEqual(messages);
-  });
-});
-
-describe('getToolResultContent', () => {
-  it('fetches the untruncated output for one tool call', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okJson({ content: 'the whole output' }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(getToolResultContent('chat 1', 'toolu_01')).resolves.toBe('the whole output');
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://s.example.com/api/chats/chat%201/tool-result/toolu_01');
-  });
-
-  it('rejects when the daemon no longer has the result', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response));
-
-    await expect(getToolResultContent('chat_1', 'toolu_01')).rejects.toThrow('HTTP 404');
-  });
-});
-
 describe('getToolImage', () => {
   const uri = '/api/chats/chat_1/tool-result/toolu_01/images/0?v=0123456789abcdef';
 
@@ -146,26 +113,5 @@ describe('getToolImage', () => {
   it('rejects when the daemon no longer has the image', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response));
     await expect(getToolImage(uri)).rejects.toThrow('HTTP 404');
-  });
-});
-
-describe('cancelQueuedMessage', () => {
-  it('is cancelled when the daemon took the message back', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okJson({ cancelled: true }));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(cancelQueuedMessage('c1', 'm1')).resolves.toBe('cancelled');
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('https://s.example.com/api/chats/c1/queue/m1');
-    expect(init.method).toBe('DELETE');
-  });
-
-  it.each(['sent', 'unknown', 'not_found'] as const)('passes on the daemon\u2019s reason %s', async (reason) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ cancelled: false, reason })));
-    await expect(cancelQueuedMessage('c1', 'm1')).resolves.toBe(reason);
-  });
-
-  it('reads a refusal without a reason as unknown, never as sent', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ cancelled: false })));
-    await expect(cancelQueuedMessage('c1', 'm1')).resolves.toBe('unknown');
   });
 });

@@ -178,9 +178,8 @@ describe('DaemonClient foreground wake', () => {
     client.disconnect();
   });
 
-  it.each(['silent', 'closed'])('reconnects a %s socket once and restores subscriptions', async (state) => {
+  it.each(['silent', 'closed'])('reconnects a %s socket once', async (state) => {
     const { client, socket } = await openSocket();
-    client.subscribe('chat');
     client.wake();
     if (state === 'closed') socket.serverClose();
     client.wake();
@@ -188,7 +187,6 @@ describe('DaemonClient foreground wake', () => {
     expect(FakeWS.instances).toHaveLength(2);
     const replacement = FakeWS.instances[1]!;
     replacement.open();
-    expect(replacement.sent.map((frame) => JSON.parse(frame))).toEqual([{ type: 'subscribe', chatId: 'chat' }]);
     client.disconnect();
   });
 

@@ -1,7 +1,6 @@
+import { sessionsBenchEnabled } from '../gallery/sessions-probe';
 import { TranscriptContainer } from '../components/chat/embed/TranscriptHost';
-import { transcriptEmbedEnabled } from '../lib/transcript-bridge';
 import '../global.css';
-import { transcriptBenchEnabled } from '../gallery/transcript-bench/probe';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { colorScheme, useColorScheme } from 'nativewind';
@@ -18,17 +17,16 @@ import { ToastHost } from '../components/ui/toast';
 import { settingsHydrated, useSettingsStore } from '../store/settings';
 
 export default function RootLayout() {
-  return transcriptBenchEnabled ? (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <BottomSheetModalProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="chat/[chatId]" options={{ animation: 'slide_from_right' }} />
-        </Stack>
-      </BottomSheetModalProvider>
-    </GestureHandlerRootView>
-  ) : (
-    <ConnectedLayout />
-  );
+  if (sessionsBenchEnabled) {
+    return (
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <BottomSheetModalProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+        </BottomSheetModalProvider>
+      </GestureHandlerRootView>
+    );
+  }
+  return <ConnectedLayout />;
 }
 
 function ConnectedLayout() {
@@ -36,8 +34,6 @@ function ConnectedLayout() {
   const theme = scheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [ready, setReady] = useState(false);
   const appearance = useSettingsStore((s) => s.appearance);
-
-  const sharedTranscript = useSettingsStore((s) => s.sharedTranscript);
 
   useAppInit();
 
@@ -79,7 +75,7 @@ function ConnectedLayout() {
       */}
       <BottomSheetModalProvider>
         <StatusBar barStyle={theme.statusLight ? 'light-content' : 'dark-content'} />
-        <TranscriptContainer enabled={transcriptEmbedEnabled && sharedTranscript}>
+        <TranscriptContainer>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.windowBg } }}>
             <Stack.Screen name="welcome" />
             <Stack.Screen name="(tabs)" />

@@ -10,11 +10,7 @@ import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-mode
 import { listedThreadItemsToSessionItems } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import type { SessionRowVM } from '../components/SessionRow';
 
-export function listedMobileSessions(
-  chats: Chat[],
-  pending: ReadonlyMap<string, unknown>,
-  listedAutomationIds: ReadonlySet<string> = new Set(),
-) {
+export function listedMobileSessions(chats: Chat[], listedAutomationIds: ReadonlySet<string> = new Set()) {
   return listedThreadItemsToSessionItems(
     chats
       .filter((chat) => !(chat.temporary && chat.parentChatId != null))
@@ -25,7 +21,6 @@ export function listedMobileSessions(
           id: chat.id,
           custom: {
             ...item.custom,
-            hasPending: item.custom.hasPending || pending.has(chat.id),
             hiddenAutomationChat: chat.automationRunId != null && !listedAutomationIds.has(chat.id),
           },
         };

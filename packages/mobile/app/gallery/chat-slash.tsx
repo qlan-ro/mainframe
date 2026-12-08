@@ -1,11 +1,10 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { ChatHeader } from '../../components/chat/ChatHeader';
-import { MessageList } from '../../components/chat/MessageList';
 import { Composer } from '../../components/chat/Composer';
 import { ContextPickerList } from '../../components/chat/ContextPickerList';
 import { useChatsStore } from '../../store/chats';
-import { MV_CHAT, MV_CHAT_SLASH_MESSAGES, MV_SLASH_ITEMS } from '../../gallery/fixtures';
+import { MV_CHAT, MV_SLASH_ITEMS } from '../../gallery/fixtures';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 /**
@@ -26,7 +25,7 @@ export default function GalleryChatSlash() {
   return (
     <View testID="gallery-chat-slash" className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={MV_CHAT} isWorking={false} />
-      <MessageList messages={MV_CHAT_SLASH_MESSAGES} chatAdapterId={MV_CHAT.adapterId} />
+      <View className="flex-1" />
       <ContextPickerList items={MV_SLASH_ITEMS} onSelect={() => {}} />
       <Composer onSend={() => {}} chatId={MV_CHAT.id} projectId={MV_CHAT.projectId} adapterId={MV_CHAT.adapterId} />
     </View>

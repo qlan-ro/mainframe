@@ -56,6 +56,7 @@ it('validates queue rows and context usage on chat state events', () => {
     load: 'ready',
     runState: 'running',
     queuedCount: 1,
+    hasMessages: true,
     queueRows: [{ messageId: 'message-1', content: 'Queued text' }],
     contextPercent: 12.5,
   };

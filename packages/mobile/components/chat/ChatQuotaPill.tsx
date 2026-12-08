@@ -7,7 +7,7 @@ import { deriveWarningWindow, formatRelativeReset, formatUsedPercent } from '../
 import { useQuotaStore } from '../../store/quota';
 
 /**
- * A small pill floating at the top of the transcript when the chat's provider is nearing a plan
+ * A small pill above the transcript when the chat's provider is nearing a plan
  * limit (75%+ amber, 90%+ red). Below that it renders nothing; the full picture lives in
  * Settings → Usage. Never intercepts touches.
  */
@@ -26,7 +26,7 @@ export function ChatQuotaPill({ adapterId }: { adapterId: string | undefined }) 
   const caption = reset ? `${warning.tag} ${percent}% · resets ${reset}` : `${warning.tag} ${percent}%`;
 
   return (
-    <View pointerEvents="none" className="absolute inset-x-0 top-2 items-center">
+    <View pointerEvents="none" className="items-center py-2">
       <View
         testID="chat-quota-pill"
         accessible

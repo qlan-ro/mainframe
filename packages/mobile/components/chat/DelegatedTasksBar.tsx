@@ -17,9 +17,8 @@ export function DelegatedTasksBar({ chatId }: { chatId: string }) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const chats = useChatsStore((s) => s.chats);
-  const gates = useChatsStore((s) => s.pendingPermissions);
   const [open, setOpen] = useState(false);
-  const rows = useMemo(() => delegatedTasksOf(chats, chatId, (id) => gates.has(id)), [chats, gates, chatId]);
+  const rows = useMemo(() => delegatedTasksOf(chats, chatId), [chats, chatId]);
 
   if (rows.length === 0) return null;
 

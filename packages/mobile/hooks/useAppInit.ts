@@ -3,9 +3,7 @@ import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
-import { pauseAcpClients, resetAcpClients, wakeAcpClients } from '../lib/acp/clients';
 import { loadInitialData } from '../lib/switch-server';
-import { useChatsStore } from '../store/chats';
 
 export function useAppInit() {
   const initialized = useRef(false);
@@ -19,9 +17,6 @@ export function useAppInit() {
       listReload.onEvent(event);
     });
 
-    // Clear stale permissions on cold start
-    useChatsStore.getState().clearPendingPermissions();
-
     daemonClient.connect().catch((err) => {
       console.warn('[useAppInit] connect failed:', err);
     });
@@ -30,7 +25,6 @@ export function useAppInit() {
 
     const unsubConnection = daemonClient.onConnectionChange((connected) => {
       if (connected) {
-        useChatsStore.getState().clearPendingPermissions();
         loadInitialData();
       }
     });
@@ -38,11 +32,9 @@ export function useAppInit() {
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') {
         daemonClient.pause();
-        pauseAcpClients();
         return;
       }
       daemonClient.wake();
-      wakeAcpClients();
     });
 
     return () => {
@@ -51,7 +43,6 @@ export function useAppInit() {
       unsubConnection();
       appStateSub.remove();
       daemonClient.disconnect();
-      resetAcpClients();
     };
   }, []);
 }

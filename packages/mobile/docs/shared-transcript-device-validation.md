@@ -3,9 +3,7 @@
 Run this section on a physical iPhone and Android phone. Save the mobile SHA,
 `assets/transcript-embed.json`, OS, device model, WebView version, daemon build,
 endpoint class and Release build provenance with each trial. Keep raw counters
-and videos outside the repository. Run the [Phase 0 gallery](iphone-release-validation.md#run-both-benchmarks-on-the-iphone) first as the
-native control. The gallery injects its replay socket into the native client.
-The shared transcript uses its own socket and needs a paired daemon.
+and videos outside the repository. Compare with the recorded native baseline from a pre-cut-over build. The shared transcript needs a paired daemon.
 
 ### Prepare the lab
 
@@ -110,8 +108,8 @@ Pair the lab app only to the fixture daemon.
 
 ```bash
 set -eu
-export TRANSCRIPT_LAB=1 EXPO_PUBLIC_TRANSCRIPT_EMBED=1 EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS=1
-unset EXPO_PUBLIC_TRANSCRIPT_BENCH EXPO_PUBLIC_SESSIONS_BENCH TRANSCRIPT_ANDROID_LAB_HTTP
+export TRANSCRIPT_LAB=1 EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS=1
+unset EXPO_PUBLIC_SESSIONS_BENCH TRANSCRIPT_ANDROID_LAB_HTTP
 ```
 
 On iOS, install CMake and make it available to Xcode. Use an owner-managed
@@ -194,7 +192,7 @@ attached for each measurement.
 | Criterion | Procedure and threshold |
 | --- | --- |
 | Warm first rows | Wait for `page ready`. Alternate between the short control and **Phase 0 inventory** ten times, keeping the host mounted. Film the tap and first visible inventory row in one shot. Save each tap-to-row duration and require median ≤600 ms paired to the Mac's LAN HTTP address, then ≤1,500 ms paired to the HTTPS tunnel. Verify the same inventory on both endpoints. Record the short control and `chat ready` log separately. |
-| Cold WebView | Force-quit with the preference saved on. Start a device trace at launch and correlate the first WebView creation timestamp with the `page ready` event on the same clock. Repeat five times. Require ≤500 ms and use the trace to confirm ready precedes the first chat tap. Report launch-to-ready separately if WebView creation cannot be resolved. |
+| Cold WebView | Force-quit the app. Start a device trace at launch and correlate the first WebView creation timestamp with the `page ready` event on the same clock. Repeat five times. Require ≤500 ms and use the trace to confirm ready precedes the first chat tap. Report launch-to-ready separately if WebView creation cannot be resolved. |
 | Stream and settled scrolling | With the complete Phase 0 history rendered, start a stream at the bottom. Record line-item ACP delivery timestamps, presented frame timestamps and the bottom gap from the scroll element (`scrollHeight - clientHeight - scrollTop`, rounded to CSS pixels). Require a 0 px gap and maximum frame interval ≤100 ms while streaming. Then flick a settled long transcript for five seconds and require at least 55 presented fps during active motion. Use Instruments Animation Hitches on iOS or a Perfetto FrameTimeline on Android. Record the viewport and refresh rate. |
 | Keyboard | At the bottom of the inventory, film opening the native composer keyboard, typing and closing the keyboard. Repeat with the complete Phase 0 history rendered while replaying the stream. Check that the last row remains visible and bottom-anchored through both transitions. |
 | Paging during a flick | Open **Paging stress** and have the owner flick toward older messages while a page is in flight. Confirm the page response arrives during motion using the ACP trace. Repeat until five such overlaps occur. The owner checks that the visible content continues moving without a jump. |
