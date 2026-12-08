@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Expo loads config plugins through CommonJS. */
 const { withAndroidManifest, withDangerousMod } = require('expo/config-plugins');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -16,7 +17,7 @@ module.exports = function withTranscriptLoopback(config) {
     await fs.writeFile(path.join(directory, 'transcript_network_security.xml'), `<network-security-config>
   <base-config cleartextTrafficPermitted="${lan}" />
   <domain-config cleartextTrafficPermitted="true">
-    <domain>127.0.0.1</domain>
+    <domain includeSubdomains="false">127.0.0.1</domain>
   </domain-config>
 </network-security-config>
 `);
