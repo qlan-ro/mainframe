@@ -27,7 +27,7 @@ pub(super) struct IdleTestSession {
     pub fail: bool,
     pub hold_compact_boundary: bool,
     pub can_steer: bool,
-    pub force_stop: bool,
+    pub stop_outcome: InterruptOutcome,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
@@ -65,7 +65,7 @@ impl IdleTestSession {
             fail: false,
             hold_compact_boundary: false,
             can_steer: false,
-            force_stop: false,
+            stop_outcome: InterruptOutcome::Stopped,
             legacy: false,
             send_failure: Mutex::new(None),
             acknowledge_by_echo: false,
@@ -228,14 +228,17 @@ impl AdapterSession for IdleTestSession {
     }
     fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
         Box::pin(async {
-            if !self.force_stop {
-                return self.interrupt().await.map(|()| InterruptOutcome::Stopped);
+            match self.stop_outcome {
+                InterruptOutcome::Stopped => self.interrupt().await?,
+                InterruptOutcome::ForceStopped => {
+                    if let Some(sink) = self.sink.lock_recover().as_ref() {
+                        sink.on_force_stopping();
+                        sink.on_exit(None);
+                    }
+                }
+                InterruptOutcome::NothingToStop => {}
             }
-            if let Some(sink) = self.sink.lock_recover().as_ref() {
-                sink.on_force_stopping();
-                sink.on_exit(None);
-            }
-            Ok(InterruptOutcome::ForceStopped)
+            Ok(self.stop_outcome)
         })
     }
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {

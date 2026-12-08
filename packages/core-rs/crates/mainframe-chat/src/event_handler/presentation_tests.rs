@@ -41,6 +41,7 @@ fn text(value: &str) -> Vec<MessageContent> {
 }
 fn metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
+        out_of_turn: false,
         hidden_prompt_event: None,
         ended_tasks: Vec::new(),
         turn_group: None,

@@ -16,7 +16,9 @@ impl SessionSinkImpl {
             "assistant message received"
         );
 
-        if !content.iter().any(crate::handoff::items::is_subagent_block)
+        let out_of_turn = metadata.as_ref().is_some_and(|meta| meta.out_of_turn);
+        if !out_of_turn
+            && !content.iter().any(crate::handoff::items::is_subagent_block)
             && presentation
                 .as_ref()
                 .and_then(|p| p.parent_tool_use_id.as_ref())
@@ -25,7 +27,9 @@ impl SessionSinkImpl {
             self.take_partial_overlay();
         }
 
-        self.promote_working();
+        if !out_of_turn {
+            self.promote_working();
+        }
         self.track_tools(&content);
         self.enter_plan_mode(&content);
         let cleaned = self.clean_content(content);

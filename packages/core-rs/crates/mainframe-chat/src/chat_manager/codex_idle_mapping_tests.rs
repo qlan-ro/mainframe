@@ -84,3 +84,30 @@ fn idle_request(
         .insert("c".into(), request.clone());
     request
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn codex_late_terminal_completion_keeps_chat_idle() {
+    use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
+    use serde_json::json;
+
+    let mut fake = IdleTestSession::new();
+    fake.inner.adapter = Some("codex".into());
+    let (manager, _, session) = fixture(fake).await;
+    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
+    let mut state = CodexSessionState::default();
+    let turn = json!({"turn":{"id":"t1","status":"completed","items":[]}});
+    let mut command = json!({"turnId":"t1","item":{
+        "type":"commandExecution","id":"exec-1","command":"sleep 20",
+        "status":"inProgress","processId":"42","aggregatedOutput":null
+    }});
+    handle_notification("turn/started", &turn, &sink, &mut state);
+    handle_notification("item/started", &command, &sink, &mut state);
+    handle_notification("turn/completed", &turn, &sink, &mut state);
+    let chat_state = || manager.get_chat("c").unwrap().process_state;
+    assert_eq!(chat_state(), Some(Some(ProcessState::Idle)));
+
+    command["item"]["status"] = json!("completed");
+    command["item"]["exitCode"] = json!(0);
+    handle_notification("item/completed", &command, &sink, &mut state);
+    assert_eq!(chat_state(), Some(Some(ProcessState::Idle)));
+}

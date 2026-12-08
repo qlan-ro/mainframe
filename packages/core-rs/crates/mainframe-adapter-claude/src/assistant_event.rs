@@ -172,6 +172,7 @@ fn message_metadata(
             .map(str::to_string),
     };
     MessageMetadata {
+        out_of_turn: false,
         hidden_prompt_event: None,
         ended_tasks: Vec::new(),
         turn_group: None,

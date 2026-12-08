@@ -7,26 +7,81 @@ impl ChatLifecycleManager {
         let Some(cell) = self.get_active(chat_id) else {
             return Ok(InterruptOutcome::NothingToStop);
         };
-        let Some(session) = cell.lock_recover().session.clone() else {
-            return Ok(InterruptOutcome::NothingToStop);
+        let (adapter, session) = {
+            let active = cell.lock_recover();
+            (active.chat.adapter_id.clone(), active.session.clone())
         };
-        if session.adapter_id() == "codex" {
-            let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
-                return Err(AdapterError::Message("Stop is already in progress".into()));
-            };
-            if !session.is_spawned() {
-                return Ok(InterruptOutcome::NothingToStop);
-            }
-            self.pause_interrupted_queue(chat_id, Some(session.as_ref()));
-            let outcome = session.interrupt_with_outcome().await?;
-            if outcome == InterruptOutcome::ForceStopped {
-                let mut chat = cell.lock_recover().chat.clone();
-                self.mark_context_lost_if_needed(chat_id, &mut chat);
-            }
-            return Ok(outcome);
+        if adapter == "codex" {
+            return self.interrupt_codex(chat_id, &cell, session).await;
+        }
+        if session.is_none() {
+            return Ok(InterruptOutcome::NothingToStop);
         }
         self.interrupt_legacy(chat_id).await;
         Ok(InterruptOutcome::Stopped)
+    }
+
+    async fn interrupt_codex(
+        &self,
+        chat_id: &str,
+        cell: &Arc<Mutex<ActiveChat>>,
+        session: Option<Arc<dyn mainframe_adapter_api::AdapterSession>>,
+    ) -> Result<InterruptOutcome, AdapterError> {
+        let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
+            return Err(AdapterError::Message("Stop is already in progress".into()));
+        };
+        let outcome = if let Some(session) = session.as_ref().filter(|s| s.is_spawned()) {
+            self.pause_interrupted_queue(chat_id, Some(session.as_ref()));
+            session.interrupt_with_outcome().await?
+        } else {
+            InterruptOutcome::NothingToStop
+        };
+        match outcome {
+            InterruptOutcome::NothingToStop => self.repair_idle_codex(chat_id, cell),
+            InterruptOutcome::ForceStopped => {
+                let mut chat = cell.lock_recover().chat.clone();
+                self.mark_context_lost_if_needed(chat_id, &mut chat);
+            }
+            InterruptOutcome::Stopped => {}
+        }
+        Ok(outcome)
+    }
+
+    fn repair_idle_codex(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
+        use mainframe_adapter_api::adapter::InputQuiescence;
+
+        let (chat, update) = {
+            let guards = self.guards.lock_recover();
+            if guards.sending.contains_key(chat_id) || guards.starting.contains_key(chat_id) {
+                return;
+            }
+            let session = cell.lock_recover().session.clone();
+            if session
+                .as_ref()
+                .is_some_and(|s| s.is_spawned() && s.turn_quiescence() != InputQuiescence::Quiet)
+            {
+                return;
+            }
+            let mut active = cell.lock_recover();
+            if active.chat.process_state != Some(Some(ProcessState::Working)) {
+                return;
+            }
+            let patch = ChatPatch {
+                process_state: Some(Some(ProcessState::Idle)),
+                ..Default::default()
+            };
+            let update = self.shared.prepare_live_update(chat_id, &patch);
+            active.chat.process_state = patch.process_state;
+            (active.chat.clone(), update)
+        };
+        self.shared.permissions.lock_recover().clear(chat_id);
+        update.emit(chat, None);
+        self.shared.clear_turn_running(chat_id);
+        self.event_handler
+            .notify_chat_surface(ChatSurfaceEvent::TurnFinished {
+                chat_id: chat_id.to_owned(),
+                stop_reason: crate::chat_surface::TurnStopReason::Completed,
+            });
     }
 
     async fn interrupt_legacy(&self, chat_id: &str) {
