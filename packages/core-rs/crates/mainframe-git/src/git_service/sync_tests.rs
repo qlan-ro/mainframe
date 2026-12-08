@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use mainframe_types::git::{PullResult, PushResult};
 
 use crate::git_exec::GitTimeout;
+use crate::git_service::GitServiceError;
 use crate::git_service::test_support::{
     clone_repo, failed, git, init_repo, ran, real_service, service,
 };
@@ -35,7 +36,7 @@ async fn push_uses_the_upstream_branch_name_in_the_refspec() {
 async fn push_falls_back_to_local_name_without_upstream() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "branch" => "* new-branch\n".to_string(),
+            "symbolic-ref" => "new-branch\n".to_string(),
             _ => String::new(),
         })
     });
@@ -102,12 +103,31 @@ async fn push_to_another_remote_keeps_the_local_name() {
 }
 
 #[tokio::test]
+async fn push_refuses_a_detached_head_without_pushing() {
+    let (svc, calls) = service(|_i, args| match args[0].as_str() {
+        "symbolic-ref" => Err(failed("")),
+        _ => Ok(String::new()),
+    });
+    let err = svc.push(None, None).await.unwrap_err();
+    assert!(matches!(err, GitServiceError::NotOnBranch));
+    let err = svc.push(Some(""), None).await.unwrap_err();
+    assert!(matches!(err, GitServiceError::NotOnBranch));
+    assert!(
+        !calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(args, _)| args[0] == "push")
+    );
+}
+
+#[tokio::test]
 async fn push_reports_a_rejected_push() {
     let (svc, _calls) = service(|_i, args| match args[0].as_str() {
         "push" => Err(failed(
             " ! [rejected]        main -> main (non-fast-forward)",
         )),
-        "branch" => Ok("* main\n".to_string()),
+        "symbolic-ref" => Ok("main\n".to_string()),
         _ => Ok(String::new()),
     });
     let result = svc.push(None, None).await.unwrap();

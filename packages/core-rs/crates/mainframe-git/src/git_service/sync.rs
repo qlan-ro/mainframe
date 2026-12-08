@@ -81,6 +81,21 @@ impl<E: GitExec> GitService<E> {
         Ok(self.rev_parse(local).await? != before)
     }
 
+    /// The branch HEAD points at. Unlike [`Self::current_branch`], which names
+    /// a detached HEAD by its ref, this fails with
+    /// [`GitServiceError::NotOnBranch`]: an empty or guessed name would turn
+    /// the push refspec into `:` (every matching branch) or an old branch tip.
+    async fn checked_out_branch(&self) -> Result<String, GitServiceError> {
+        match self
+            .git(argv!["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .await
+        {
+            Ok(out) => Ok(out.trim().to_string()),
+            Err(GitExecError::Failed { code: Some(1), .. }) => Err(GitServiceError::NotOnBranch),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     pub async fn rev_parse(&self, rev: &str) -> Result<String, GitExecError> {
         let out = self
             .git(argv!["rev-parse", "--verify", END_OF_OPTIONS, rev])
@@ -88,7 +103,7 @@ impl<E: GitExec> GitService<E> {
         Ok(out.trim().to_string())
     }
 
-    /// Pushes `branch` (default: the current branch) to `remote`, which
+    /// Pushes `branch` (default: the checked-out branch) to `remote`, which
     /// defaults to the branch's upstream remote and then to `origin`. The
     /// remote branch keeps the upstream's name when pushing to the upstream's
     /// remote, and the local name otherwise.
@@ -99,8 +114,9 @@ impl<E: GitExec> GitService<E> {
     ) -> Result<PushResult, GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
         let branch = match branch {
-            Some(b) => b.to_string(),
-            None => self.branch_info(false).await?.current,
+            Some(b) if !b.is_empty() => b.to_string(),
+            Some(_) => return Err(GitServiceError::NotOnBranch),
+            None => self.checked_out_branch().await?,
         };
         let upstream = match self.tracking_branches().await {
             Ok(tracking) => tracking

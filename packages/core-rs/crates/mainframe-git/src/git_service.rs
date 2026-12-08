@@ -60,6 +60,10 @@ pub enum GitServiceError {
     NothingToCommit,
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
+    /// A push named no branch while HEAD is detached (including during a
+    /// rebase or bisect), so there is no branch to push.
+    #[error("HEAD is not on a branch")]
+    NotOnBranch,
     /// git succeeded but printed something the caller could not read.
     #[error("Unexpected git output: {0}")]
     UnexpectedOutput(String),
