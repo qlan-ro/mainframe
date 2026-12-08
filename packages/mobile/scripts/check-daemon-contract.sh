@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 check() {
   local message=$1 pattern=$2 status=0
   local matches
-  matches=$(git grep -nE "$pattern" -- 'packages/mobile/**/*.ts' 'packages/mobile/**/*.tsx' \
+  matches=$(git grep -nP "$pattern" -- 'packages/mobile/**/*.ts' 'packages/mobile/**/*.tsx' \
     'packages/mobile/*.ts' 'packages/mobile/*.tsx' \
     ':(exclude,glob)**/__tests__/**' ':(exclude,glob)**/*.test.*' \
     ':(exclude,glob)**/*.spec.*' ':(exclude,glob)**/gallery/fixtures.ts') || status=$?
@@ -34,6 +34,11 @@ check 'Import daemon wire types from mainframe-types.' \
 check 'Use the shared daemon clients for endpoint paths.' \
   "(['\"\`]|\})/(api|acp)([/\"'\`]|$)|['\"\`](api|acp)/|(['\"\`]|\})/(health|events)[^[:alnum:]_]" || result=1
 check 'Use client-core and mainframe-types for session rules.' \
-  "${declarations}DelegatedTaskRow([[:space:]]|[<={])|(function|const|let)[[:space:]]+(buildSessionTree|arrangeSessions|applySessionFilters|sessionStatus|isSideChat|isTerminalTaskStatus|sessionAttentionId|sessionListNeedsReload|delegatedTasksOf|nestingParentId|isTaskChat|taskStatusLabel)[[:space:]<(=:]|\.temporary[[:space:]]*&&[^;]*\.parentChatId|\.parentChatId[^;]*&&[^;]*\.temporary" || result=1
+  "${declarations}DelegatedTaskRow([[:space:]]|[<={])|(function|const|let)[[:space:]]+(buildSessionTree|arrangeSessions|applySessionFilters|sessionStatus|isSideChat|isTerminalTaskStatus|sessionAttentionId|sessionListNeedsReload|delegatedTasksOf|nestingParentId|isTaskChat|taskStatusLabel)[[:space:]<(=:]" || result=1
+
+receiver='[[:alpha:]_$][[:alnum:]_$.]*'
+parent_check='[[:space:]]*(!={1,2}[[:space:]]*(null|undefined))?'
+check 'Use isSideChat from client-core for side-chat checks.' \
+  "(?<![[:alnum:]_$.])(?<forward>${receiver})\.temporary[[:space:]]*&&[[:space:]]*\k<forward>\.parentChatId([^[:alnum:]_$]|$)|(?<![[:alnum:]_$.])(?<reverse>${receiver})\.parentChatId${parent_check}[[:space:]]*&&[[:space:]]*\k<reverse>\.temporary([^[:alnum:]_$]|$)" || result=1
 
 exit "$result"
