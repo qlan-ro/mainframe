@@ -76,17 +76,20 @@ main() {
   case "$mode" in
     go)
       require_macos
+      pnpm prepare:embed
       warn_expo_go
       banner "Expo Go · Simulator" "JS from Metro, no native build"
       exec npx expo start --go --ios "$@"
       ;;
     sim)
       require_macos; require_native_project
+      pnpm prepare:embed
       banner "Development build · Simulator" "JS from Metro, Fast Refresh on"
       exec npx expo run:ios "$@"
       ;;
     device)
       require_macos; require_native_project
+      pnpm prepare:embed
       banner "Development build · USB device" \
         "JS from Metro over your LAN — keep the phone on the same Wi-Fi"
       if [[ -n "$device" ]]; then
@@ -96,6 +99,7 @@ main() {
       ;;
     release)
       require_macos; require_native_project
+      pnpm prepare:embed
       banner "Release build · USB device" \
         "JS embedded in the binary — no Metro, no Fast Refresh, no dev menu"
       printf '%s\n\n' "${DIM}Needs a signing team on the Xcode target; automatic signing is fine.${RESET}"

@@ -61,6 +61,7 @@ it('validates queue rows and context usage on chat state events', () => {
     contextPercent: 12.5,
   };
   expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, hasMessages: undefined })).toMatchObject({ type: 'archive-outdated' });
   expect(decode({ ...state, queueRows: {} })).toBeUndefined();
   expect(decode({ ...state, queueRows: [{ messageId: 'message-1' }] })).toBeUndefined();
   expect(decode({ ...state, contextPercent: '12.5' })).toBeUndefined();

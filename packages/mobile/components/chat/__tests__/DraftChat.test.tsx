@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
 import { DraftChat } from '../DraftChat';
 
@@ -10,7 +10,11 @@ const draft = vi.hoisted(() => ({
   clear: vi.fn(),
 }));
 const mocks = vi.hoisted(() => ({
-  createChat: vi.fn().mockResolvedValue({ id: 'seedlings', adapterId: 'codex' }),
+  createChat: vi.fn(async (projectId: string, adapterId: string) => ({
+    id: 'seedlings',
+    projectId,
+    adapterId,
+  })),
   persistConfig: vi.fn(),
   send: vi.fn(),
   setParams: vi.fn(),
@@ -37,6 +41,12 @@ vi.mock('../Composer', () => ({
   },
 }));
 
+afterEach(() => {
+  draft.projectId = 'garden';
+  draft.config.adapterId = 'codex';
+  vi.clearAllMocks();
+});
+
 it('retries a failed first prompt on the created chat and adopts it after acceptance', async () => {
   mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
   render(<DraftChat />);
@@ -52,11 +62,31 @@ it('retries a failed first prompt on the created chat and adopts it after accept
   });
   expect(mocks.createChat).toHaveBeenCalledExactlyOnceWith('garden', 'codex');
   expect(mocks.send).toHaveBeenLastCalledWith(
-    { id: 'seedlings', adapterId: 'codex' },
+    { id: 'seedlings', projectId: 'garden', adapterId: 'codex' },
     'Label the seedlings',
     [],
     undefined,
   );
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { projectId: 'orchard', adapterId: 'codex' },
+  { projectId: 'garden', adapterId: 'claude' },
+])('creates a new chat when the retry targets $projectId / $adapterId', async ({ projectId, adapterId }) => {
+  mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
+  render(<DraftChat />);
+
+  await expect(mocks.onSend?.('Label the seedlings', [])).rejects.toThrow('Offline');
+  draft.projectId = projectId;
+  draft.config.adapterId = adapterId;
+  mocks.createChat.mockResolvedValueOnce({ id: 'retry', projectId, adapterId });
+
+  await act(async () => {
+    await mocks.onSend?.('Label the seedlings', []);
+  });
+  expect(mocks.createChat).toHaveBeenNthCalledWith(2, projectId, adapterId);
+  expect(mocks.persistConfig).toHaveBeenLastCalledWith('retry', { adapterId });
+  expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });
 });

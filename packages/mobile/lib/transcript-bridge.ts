@@ -24,7 +24,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
-  | { type: 'ready' | 'error' }
+  | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
@@ -64,6 +64,9 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           ? event
           : undefined;
       case 'chat-state':
+        if (typeof event.chatId === 'string' && event.hasMessages === undefined) {
+          return { type: 'archive-outdated' };
+        }
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&
           typeof event.hasMessages === 'boolean' &&
@@ -80,3 +83,34 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
     return;
   }
 }
+
+export type BridgeFailure =
+  | 'archive-outdated'
+  | 'startup-timeout'
+  | 'connection-settings'
+  | 'init-rejected'
+  | 'init-timeout'
+  | 'init-unavailable'
+  | 'open-chat';
+
+export type CommandOutcome =
+  'accepted' | 'send_failed' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+
+export function commandDiagnostic(type: string, outcome: CommandOutcome, started: number) {
+  if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
+    console.info('[shared transcript]', type, outcome, Date.now() - started);
+  }
+  return outcome;
+}
+
+export const emptyTranscriptState = {
+  chatId: '',
+  load: 'idle',
+  canSend: false,
+  running: false,
+  queuedCount: 0,
+  hasMessages: false,
+  stopping: false,
+  contextPercent: undefined as number | undefined,
+  queueRows: [] as ReturnType<typeof embedQueueRows.parse>,
+};

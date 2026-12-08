@@ -58,7 +58,7 @@ For a debug build with hot reload:
 pnpm ios:device                 # or: pnpm ios:device "My iPhone"
 ```
 
-Then start the dev server: `npx expo start --dev-client`.
+Then start the dev server: `pnpm start --dev-client`.
 
 ## Run on iOS Simulator
 
@@ -187,14 +187,16 @@ The app talks to a Mainframe daemon over two channels:
 
 ## Shared transcript
 
-From the repository root, build the transcript embed with:
+From `packages/mobile`, `pnpm start`, `pnpm android` and the `pnpm ios` launch
+scripts rebuild and pin the transcript archive before invoking Expo. Run
+`pnpm prepare:embed` before invoking Expo or Xcode directly. EAS runs the same
+preparation after dependency installation.
 
-```sh
-pnpm --filter @qlan-ro/mainframe-ui build:embed
-python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcript-embed "$(git rev-parse HEAD)"
-```
-
-EAS regenerates the archive and checksum manifest after dependency installation. Prepare the archive before local Metro or native builds.
+Android debug builds permit HTTP for Metro and LAN development. Regenerate
+an existing Android project with Expo prebuild to pick up the debug resource.
+Standard Android release builds permit cleartext to `127.0.0.1` for the
+embedded transcript and require HTTPS for a LAN daemon. The isolated transcript
+lab app supports an explicit LAN HTTP opt-in for device measurements.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
 

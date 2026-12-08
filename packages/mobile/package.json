@@ -4,8 +4,9 @@
   "main": "index.ts",
   "scripts": {
     "generate:theme": "node scripts/generate-theme.cjs",
-    "start": "expo start",
-    "android": "expo run:android",
+    "prepare:embed": "bash scripts/prepare-transcript-embed.sh",
+    "start": "pnpm prepare:embed && expo start",
+    "android": "pnpm prepare:embed && expo run:android",
     "ios": "./scripts/run-ios.sh sim",
     "ios:go": "./scripts/run-ios.sh go",
     "ios:device": "./scripts/run-ios.sh device",

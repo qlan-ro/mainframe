@@ -30,7 +30,12 @@ export function DraftChat() {
         onSend={async (text, images, metadata) => {
           const draft = useDraftSessionStore.getState();
           if (!draft.projectId) throw new Error('Choose a project before sending');
-          const chat = created.current ?? (await createChat(draft.projectId, draft.config.adapterId ?? 'claude'));
+          const adapter = draft.config.adapterId ?? 'claude';
+          const previous = created.current;
+          const chat =
+            previous?.projectId === draft.projectId && previous.adapterId === adapter
+              ? previous
+              : await createChat(draft.projectId, adapter);
           created.current = chat;
           useChatsStore.getState().addChat(chat);
           await persistDraftConfig(chat.id, draft.config);

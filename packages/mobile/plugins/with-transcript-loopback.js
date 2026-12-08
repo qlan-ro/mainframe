@@ -10,17 +10,34 @@ module.exports = function withTranscriptLoopback(config) {
     return result;
   });
 
-  return withDangerousMod(config, ['android', async (result) => {
-    const directory = path.join(result.modRequest.platformProjectRoot, 'app/src/main/res/xml');
-    await fs.mkdir(directory, { recursive: true });
-    const lan = process.env.TRANSCRIPT_ANDROID_LAB_HTTP === '1';
-    await fs.writeFile(path.join(directory, 'transcript_network_security.xml'), `<network-security-config>
+  return withDangerousMod(config, [
+    'android',
+    async (result) => {
+      const directory = path.join(result.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+      await fs.mkdir(directory, { recursive: true });
+      const lan = process.env.TRANSCRIPT_ANDROID_LAB_HTTP === '1';
+      await fs.writeFile(
+        path.join(directory, 'transcript_network_security.xml'),
+        `<network-security-config>
   <base-config cleartextTrafficPermitted="${lan}" />
   <domain-config cleartextTrafficPermitted="true">
     <domain includeSubdomains="false">127.0.0.1</domain>
   </domain-config>
 </network-security-config>
-`);
-    return result;
-  }]);
+`,
+      );
+      for (const variant of ['debug', 'debugOptimized']) {
+        const debugDirectory = path.join(result.modRequest.platformProjectRoot, 'app/src', variant, 'res/xml');
+        await fs.mkdir(debugDirectory, { recursive: true });
+        await fs.writeFile(
+          path.join(debugDirectory, 'transcript_network_security.xml'),
+          `<network-security-config>
+  <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
+`,
+        );
+      }
+      return result;
+    },
+  ]);
 };

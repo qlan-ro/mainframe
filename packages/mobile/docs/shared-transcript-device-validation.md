@@ -110,6 +110,7 @@ Pair the lab app only to the fixture daemon.
 set -eu
 export TRANSCRIPT_LAB=1 EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS=1
 unset EXPO_PUBLIC_SESSIONS_BENCH TRANSCRIPT_ANDROID_LAB_HTTP
+pnpm prepare:embed
 ```
 
 On iOS, install CMake and make it available to Xcode. Use an owner-managed
@@ -151,7 +152,6 @@ adb -s "$ANDROID_SERIAL" install -r "$apk"
 adb -s "$ANDROID_SERIAL" logcat -s ReactNativeJS
 ```
 
-Turn on **Settings → Shared transcript** in the lab app and relaunch.
 For iPhone, select the connected device in Console on the Mac and collect
 shared transcript events. Record only timing, connection outcomes and counts.
 
