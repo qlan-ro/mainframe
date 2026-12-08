@@ -45,14 +45,18 @@ async function fetchJson<T>(path: string): Promise<T> {
   return 'data' in body ? body.data : body;
 }
 
-async function postJson<T>(path: string, data?: unknown): Promise<T> {
+async function postJson<T>(path: string, data?: unknown, assertActiveServer?: () => void): Promise<T> {
   const h = await headers();
+  assertActiveServer?.();
   const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, {
+  const url = await baseUrl();
+  assertActiveServer?.();
+  const res = await fetch(`${url}${path}`, {
     method: 'POST',
     headers: h,
     body: data ? JSON.stringify(data) : undefined,
   });
+  assertActiveServer?.();
   if (res.status === 401) {
     handleUnauthorized(path, hadBearer);
     throw new Error(`HTTP 401`);
@@ -180,10 +184,15 @@ export interface UploadedAttachment {
 export async function uploadAttachments(
   chatId: string,
   attachments: { name: string; mediaType: string; data: string }[],
+  assertActiveServer?: () => void,
 ): Promise<UploadedAttachment[]> {
-  const result = await postJson<{ attachments: UploadedAttachment[] }>(`/api/chats/${chatId}/attachments`, {
-    attachments,
-  });
+  const result = await postJson<{ attachments: UploadedAttachment[] }>(
+    `/api/chats/${chatId}/attachments`,
+    {
+      attachments,
+    },
+    assertActiveServer,
+  );
   return result.attachments;
 }
 
@@ -199,8 +208,8 @@ export const getAgents = (adapterId: string, projectPath: string) =>
     `/api/adapters/${encodeURIComponent(adapterId)}/agents?projectPath=${encodeURIComponent(projectPath)}`,
   );
 
-export const createChat = (projectId: string, adapterId: string): Promise<Chat> =>
-  postJson<Chat>('/api/chats', { projectId, adapterId });
+export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void): Promise<Chat> =>
+  postJson<Chat>('/api/chats', { projectId, adapterId }, assertActiveServer);
 
 export const resumeQueuedMessages = (chatId: string): Promise<void> =>
   postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/resume`);
@@ -265,8 +274,13 @@ export const resolveSessionTranscripts = (chatIds: string[]): Promise<Transcript
     (r) => r.resolutions,
   );
 
-export const addMention = (chatId: string, kind: 'file' | 'agent', name: string, path?: string) =>
-  postJson(`/api/chats/${chatId}/mentions`, { kind, name, path });
+export const addMention = (
+  chatId: string,
+  kind: 'file' | 'agent',
+  name: string,
+  path?: string,
+  assertActiveServer?: () => void,
+) => postJson(`/api/chats/${chatId}/mentions`, { kind, name, path }, assertActiveServer);
 
 export async function getLaunchConfigs(
   projectId: string,

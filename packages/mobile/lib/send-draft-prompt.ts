@@ -2,24 +2,20 @@ import { AcpFacadeClient, type ClientSocket } from '@qlan-ro/mainframe-client-co
 import { MAINFRAME_META_NAMESPACE, type Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
-import { ensureAuthReady, getActiveBaseUrl, getToken } from './auth';
-import { useServersStore } from '../store/servers';
+import { getActiveBaseUrl, getToken } from './auth';
 import { extractMentions } from './mention-token';
 
 export async function sendDraftPrompt(
+  serverId: string,
+  assertActiveServer: () => void,
   chat: Chat,
   text: string,
   images: SelectedImage[],
   metadata?: { command?: { name: string; source: string; args?: string } },
 ) {
-  await ensureAuthReady();
-  const serverId = useServersStore.getState().activeId;
-  const assertActiveServer = () => {
-    if (useServersStore.getState().activeId !== serverId) throw new Error('Active server changed');
-  };
   const base = await getActiveBaseUrl();
   assertActiveServer();
-  if (!base || !serverId) throw new Error('Pairing required');
+  if (!base) throw new Error('Pairing required');
   const url = new URL(`/acp/${encodeURIComponent(chat.adapterId)}`, base.replace(/^http/, 'ws'));
   const token = await getToken(serverId);
   assertActiveServer();
@@ -48,6 +44,7 @@ export async function sendDraftPrompt(
       ? await uploadAttachments(
           chat.id,
           images.map(({ name, mediaType, base64 }) => ({ name, mediaType, data: base64 })),
+          assertActiveServer,
         )
       : [];
     assertActiveServer();
@@ -59,10 +56,14 @@ export async function sendDraftPrompt(
   } finally {
     client.disconnect();
   }
-  if (useServersStore.getState().activeId !== serverId) return;
+  assertActiveServer();
   for (const mention of extractMentions(text)) {
-    void addMention(chat.id, mention.kind, mention.name, mention.kind === 'file' ? mention.path : undefined).catch(
-      () => {},
-    );
+    void addMention(
+      chat.id,
+      mention.kind,
+      mention.name,
+      mention.kind === 'file' ? mention.path : undefined,
+      assertActiveServer,
+    ).catch(() => {});
   }
 }

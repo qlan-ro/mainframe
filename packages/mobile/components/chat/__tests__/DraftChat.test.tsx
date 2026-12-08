@@ -9,7 +9,9 @@ const draft = vi.hoisted(() => ({
   config: { adapterId: 'codex' },
   clear: vi.fn(),
 }));
+const server = vi.hoisted(() => ({ activeId: 'original' }));
 const mocks = vi.hoisted(() => ({
+  addChat: vi.fn(),
   createChat: vi.fn(async (projectId: string, adapterId: string) => ({
     id: 'seedlings',
     projectId,
@@ -24,7 +26,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
 vi.mock('../../../lib/api', () => ({ createChat: mocks.createChat }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));
-vi.mock('../../../store/chats', () => ({ useChatsStore: { getState: () => ({ addChat: vi.fn() }) } }));
+vi.mock('../../../store/chats', () => ({ useChatsStore: { getState: () => ({ addChat: mocks.addChat }) } }));
+vi.mock('../../../store/servers', () => ({ useServersStore: { getState: () => server } }));
 vi.mock('../../../store/projects', () => ({ useProjectsStore: () => undefined }));
 vi.mock('../../../store/draft-session', () => ({
   DRAFT_CHAT_ID: 'new',
@@ -42,6 +45,7 @@ vi.mock('../Composer', () => ({
 }));
 
 afterEach(() => {
+  server.activeId = 'original';
   draft.projectId = 'garden';
   draft.config.adapterId = 'codex';
   vi.clearAllMocks();
@@ -60,8 +64,10 @@ it('retries a failed first prompt on the created chat and adopts it after accept
   await act(async () => {
     await mocks.onSend?.('Label the seedlings', []);
   });
-  expect(mocks.createChat).toHaveBeenCalledExactlyOnceWith('garden', 'codex');
+  expect(mocks.createChat).toHaveBeenCalledExactlyOnceWith('garden', 'codex', expect.any(Function));
   expect(mocks.send).toHaveBeenLastCalledWith(
+    'original',
+    expect.any(Function),
     { id: 'seedlings', projectId: 'garden', adapterId: 'codex' },
     'Label the seedlings',
     [],
@@ -86,7 +92,38 @@ it.each([
   await act(async () => {
     await mocks.onSend?.('Label the seedlings', []);
   });
-  expect(mocks.createChat).toHaveBeenNthCalledWith(2, projectId, adapterId);
-  expect(mocks.persistConfig).toHaveBeenLastCalledWith('retry', { adapterId });
+  expect(mocks.createChat).toHaveBeenNthCalledWith(2, projectId, adapterId, expect.any(Function));
+  expect(mocks.persistConfig).toHaveBeenLastCalledWith('retry', { adapterId }, expect.any(Function));
   expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });
+});
+
+it.each(['create', 'config', 'prompt'])('preserves the draft when the server changes during %s', async (phase) => {
+  const changeServer = () => {
+    server.activeId = 'replacement';
+  };
+  if (phase === 'create') {
+    mocks.createChat.mockImplementationOnce(async (projectId, adapterId) => {
+      changeServer();
+      return { id: 'seedlings', projectId, adapterId };
+    });
+  }
+  if (phase === 'config') mocks.persistConfig.mockImplementationOnce(async () => changeServer());
+  if (phase === 'prompt') mocks.send.mockImplementationOnce(async () => changeServer());
+  render(<DraftChat />);
+
+  const error = await Promise.resolve(mocks.onSend?.('Label the seedlings', [])).catch((failure: unknown) => failure);
+
+  expect(draft.clear).not.toHaveBeenCalled();
+  expect(mocks.setParams).not.toHaveBeenCalled();
+  if (phase === 'create') {
+    expect(mocks.addChat).not.toHaveBeenCalled();
+    expect(mocks.persistConfig).not.toHaveBeenCalled();
+  }
+  if (phase !== 'prompt') expect(mocks.send).not.toHaveBeenCalled();
+  expect(error).toEqual(new Error('Active server changed'));
+
+  mocks.createChat.mockResolvedValueOnce({ id: 'replacement-chat', projectId: 'garden', adapterId: 'codex' });
+  await mocks.onSend?.('Label the seedlings', []);
+  expect(mocks.createChat).toHaveBeenCalledTimes(2);
+  expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'replacement-chat' });
 });
