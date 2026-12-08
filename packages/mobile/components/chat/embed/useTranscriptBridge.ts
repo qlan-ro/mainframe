@@ -283,7 +283,7 @@ function useBridgeRequests(document: string, generation: string) {
         acknowledge(id, 'unavailable');
       }
       const outcome = await done;
-      if (outcome === 'queued_message_gone') throw new ApiRequestError(409, 'Conflict', outcome);
+      if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
       if (outcome === 'page-reset' && command.type === 'send') {
         throw new Error('Delivery could not be confirmed. Check the conversation before sending again.');
       }

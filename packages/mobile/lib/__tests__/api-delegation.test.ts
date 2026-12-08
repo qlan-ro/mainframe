@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../auth', () => ({
-  getActiveToken: vi.fn().mockResolvedValue('tok'),
-  getActiveBaseUrl: vi.fn().mockResolvedValue('https://s.example.com'),
+  getActiveDaemonTarget: vi.fn().mockResolvedValue({ serverId: null, baseUrl: 'https://s.example.com', token: 'tok' }),
 }));
+vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: null }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
 import { cancelAgentOutboxEntry, cancelDelegatedTask } from '../api';

@@ -70,7 +70,7 @@ describe('RepairSheet', () => {
   });
 
   it('re-pairs against the target host, stores the new token, and reconnects the active server', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: { token: 'tok-123' } }) });
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: { token: 'tok-123' } }) });
     const onClose = vi.fn();
     const { getByTestId } = render(<RepairSheet visible server={SERVER} onClose={onClose} />);
 

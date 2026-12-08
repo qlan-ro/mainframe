@@ -1,3 +1,4 @@
+import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 /**
  * pair-daemon — client-side logic for verifying a remote daemon and exchanging
  * a pairing code for a session token.
@@ -110,7 +111,7 @@ async function fetchHealth(base: string): Promise<VerifyResult> {
   const start = Date.now();
 
   try {
-    const res = await fetch(`${base}/health`, { signal: controller.signal });
+    const res = await fetchDaemonHealth(base, (url) => fetch(url, { signal: controller.signal }));
     const ms = Date.now() - start;
 
     if (!res.ok) return { ok: false, reason: 'unreachable' };
@@ -153,11 +154,6 @@ export interface PairResult {
   deviceId: string;
 }
 
-interface ConfirmEnvelope {
-  success: boolean;
-  data?: { token?: string; deviceId?: string };
-}
-
 /**
  * Exchanges a pairing code for a session token.
  *
@@ -177,27 +173,22 @@ export async function confirmPairing(url: string, code: string, deviceName: stri
   const base = policy.parts.baseUrl;
   const clientDeviceId = getOrCreateClientDeviceId();
 
-  let res: Response;
   try {
-    res = await fetch(`${base}/api/auth/confirm`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pairingCode: code, clientDeviceId, deviceName }),
-    });
-  } catch {
-    // Network failure or AbortError — intentionally mapped to PairingError('network').
-    throw new PairingError('network');
-  }
-
-  if (!res.ok) {
+    const paired = await confirmDevicePairing(
+      base,
+      { pairingCode: code, clientDeviceId, deviceName },
+      async (url, init) => {
+        try {
+          return await fetch(url, init);
+        } catch {
+          throw new PairingError('network');
+        }
+      },
+    );
+    if (!paired?.token || !paired.deviceId) throw new PairingError('invalid');
+    return paired;
+  } catch (error) {
+    if (error instanceof PairingError) throw error;
     throw new PairingError('invalid');
   }
-
-  const envelope = (await res.json().catch(() => ({ success: false }))) as ConfirmEnvelope;
-
-  if (!envelope.success || !envelope.data?.token || !envelope.data?.deviceId) {
-    throw new PairingError('invalid');
-  }
-
-  return { token: envelope.data.token, deviceId: envelope.data.deviceId };
 }

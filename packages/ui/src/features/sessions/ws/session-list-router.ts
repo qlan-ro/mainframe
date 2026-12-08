@@ -30,7 +30,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
-import { chatUpdatedNeedsAttention } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
+import { sessionAttentionId, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
@@ -81,15 +81,6 @@ export class SessionListRouter {
         this.deps.onReload();
         return;
 
-      case 'delegated_task.updated':
-      case 'chat.created':
-        this.deps.onReload();
-        return;
-
-      case 'chat.prDetected':
-        this.deps.onReload();
-        return;
-
       case 'chat.updated':
         if (event.chat.status === 'archived') {
           disclosureStore.clearAutomaticChat(event.chat.id);
@@ -103,7 +94,7 @@ export class SessionListRouter {
         // A side chat is never a session — it has no unread badge to raise
         // (todo #344). It still reloads above, so the parent's own
         // `sideChatId`/`sideChatWaiting` projection stays current.
-        if (!isSideChat(event.chat) && chatUpdatedNeedsAttention(event)) this.deps.onMarkUnread(event.chat.id);
+        if (!isSideChat(event.chat) && sessionAttentionId(event)) this.deps.onMarkUnread(event.chat.id);
         return;
 
       case 'chat.notification':
@@ -113,14 +104,8 @@ export class SessionListRouter {
         if (!isRegisteredSideChatId(event.chatId)) this.deps.onMarkUnread(event.chatId);
         return;
 
-      case 'background_task.started':
-      case 'background_task.updated':
-      case 'background_task.ended':
-        this.deps.onReload();
-        return;
-
       default:
-        return;
+        if (sessionListNeedsReload(event)) this.deps.onReload();
     }
   }
 

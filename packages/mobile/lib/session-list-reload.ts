@@ -1,18 +1,8 @@
+import { sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
 import { useServersStore } from '../store/servers';
 import { getChats } from './api';
-
-const listEvents = new Set<DaemonEvent['type']>([
-  'chat.created',
-  'chat.updated',
-  'chat.ended',
-  'chat.prDetected',
-  'delegated_task.updated',
-  'background_task.started',
-  'background_task.updated',
-  'background_task.ended',
-]);
 
 export function createSessionListReload() {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,7 +31,7 @@ export function createSessionListReload() {
 
   return {
     onEvent(event: DaemonEvent) {
-      if (!listEvents.has(event.type)) return;
+      if (!sessionListNeedsReload(event)) return;
       if (timer === undefined) void reload();
       else queued = true;
     },

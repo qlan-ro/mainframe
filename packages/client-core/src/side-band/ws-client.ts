@@ -68,6 +68,7 @@ export class DaemonWsClient {
 
   private attachSocketHandlers(socket: ClientSocket): void {
     socket.onopen = () => {
+      if (socket !== this.ws) return;
       this.reconnectAttempts = 0;
       this.flushPending();
       this.resubscribeFiles();
@@ -116,8 +117,9 @@ export class DaemonWsClient {
       this.reconnectTimer();
       this.reconnectTimer = null;
     }
-    this.ws?.close();
+    const socket = this.ws;
     this.ws = null;
+    socket?.close();
     this.notifyConnectionListeners();
   }
 

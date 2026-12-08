@@ -1,3 +1,4 @@
+import type { DaemonWsClient } from '@qlan-ro/mainframe-client-core/side-band/ws-client';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 
 const PROBE_PREFIX = '__mobile_socket_probe__:';
@@ -7,7 +8,7 @@ export class DaemonSocketProbe {
   private sequence = 0;
   private pending: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
-  start(socket: WebSocket, onTimeout: () => void): void {
+  start(client: DaemonWsClient, onTimeout: () => void): void {
     if (this.pending) return;
     const chatId = PROBE_PREFIX + ++this.sequence;
     const timer = setTimeout(() => {
@@ -16,20 +17,20 @@ export class DaemonSocketProbe {
     }, PROBE_TIMEOUT_MS);
     this.pending = { id: chatId, timer };
     try {
-      socket.send(JSON.stringify({ type: 'subscribe', chatId, offerSnapshotOnly: true }));
+      client.subscribe(chatId, true);
     } catch {
       this.cancel();
       onTimeout();
     }
   }
 
-  consume(socket: WebSocket, event: DaemonEvent): boolean {
+  consume(client: DaemonWsClient, event: DaemonEvent): boolean {
     if (event.type !== 'subscribe:ack' && event.type !== 'worktree.offer.snapshot') return false;
     if (!event.chatId.startsWith(PROBE_PREFIX)) return false;
     if (event.type === 'subscribe:ack') {
       if (this.pending?.id === event.chatId) this.cancel();
       // Older daemons may ignore offerSnapshotOnly.
-      socket.send(JSON.stringify({ type: 'unsubscribe', chatId: event.chatId }));
+      client.unsubscribe(event.chatId);
     }
     return true;
   }

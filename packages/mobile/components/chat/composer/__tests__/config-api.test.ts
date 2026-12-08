@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../../lib/auth', () => ({
-  getDaemonUrl: vi.fn().mockResolvedValue('http://localhost:31415'),
-  getAuthToken: vi.fn().mockResolvedValue('token-123'),
+  getActiveDaemonTarget: vi.fn().mockResolvedValue({
+    serverId: null,
+    baseUrl: 'http://localhost:31415',
+    token: 'token-123',
+  }),
 }));
+vi.mock('../../../../lib/daemon-client', () => ({ daemonClient: {} }));
+vi.mock('../../../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: null }) } }));
 
 import { persistDraftConfig } from '../config-api';
 
@@ -11,7 +16,7 @@ const mockFetch = vi.fn();
 
 beforeEach(() => {
   mockFetch.mockReset();
-  mockFetch.mockResolvedValue({ ok: true });
+  mockFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: {} }) });
   vi.stubGlobal('fetch', mockFetch);
 });
 
@@ -50,19 +55,19 @@ describe('persistDraftConfig', () => {
   it('patches effort when set to a concrete level', async () => {
     await persistDraftConfig('chat-1', { effort: 'high' });
 
-    expect(calls()).toEqual([{ url: 'http://localhost:31415/api/chats/chat-1/effort', body: { effort: 'high' } }]);
+    expect(calls()).toEqual([{ url: 'http://localhost:31415/api/chats/chat-1/tuning', body: { effort: 'high' } }]);
   });
 
   it('patches effort with null when explicitly cleared', async () => {
     await persistDraftConfig('chat-1', { effort: null });
 
-    expect(calls()).toEqual([{ url: 'http://localhost:31415/api/chats/chat-1/effort', body: { effort: null } }]);
+    expect(calls()).toEqual([{ url: 'http://localhost:31415/api/chats/chat-1/tuning', body: { effort: null } }]);
   });
 
   it('does not patch effort when it was never touched', async () => {
     await persistDraftConfig('chat-1', { model: 'gpt-5.5' });
 
-    const effortCall = calls().find((c) => c.url.endsWith('/effort'));
+    const effortCall = calls().find((c) => c.url.endsWith('/tuning'));
     expect(effortCall).toBeUndefined();
   });
 
@@ -91,7 +96,7 @@ describe('persistDraftConfig', () => {
 
     expect(calls()).toEqual([
       { url: 'http://localhost:31415/api/chats/chat-1/config', body: { model: 'gpt-5.5', permissionMode: 'yolo' } },
-      { url: 'http://localhost:31415/api/chats/chat-1/effort', body: { effort: 'high' } },
+      { url: 'http://localhost:31415/api/chats/chat-1/tuning', body: { effort: 'high' } },
       { url: 'http://localhost:31415/api/chats/chat-1/tuning', body: { fast: true } },
     ]);
   });

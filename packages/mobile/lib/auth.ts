@@ -86,6 +86,14 @@ export async function getActiveToken(): Promise<string | null> {
   return activeId ? getToken(activeId) : null;
 }
 
+export async function getActiveDaemonTarget() {
+  await ensureAuthReady();
+  const { activeId: serverId, servers } = useServersStore.getState();
+  const server = servers.find(({ id }) => id === serverId);
+  if (!server) throw new Error('No active server configured');
+  return { serverId, baseUrl: normalizeUrl(server.host), token: await getToken(server.id) };
+}
+
 // ── Compat shims: welcome.tsx / _layout.tsx / settings still call these ────────
 export const getAuthToken = getActiveToken;
 export const getDaemonUrl = getActiveBaseUrl;

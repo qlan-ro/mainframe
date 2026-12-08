@@ -1,4 +1,6 @@
-import { chatUpdatedNeedsAttention } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
+import { sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-band/adapter-models';
+import { useAdaptersStore } from '../store/adapters';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
 import { useSandboxStore } from '../store/sandbox';
@@ -8,7 +10,25 @@ import { isProviderCliStatus } from './cli-update-format';
 import { isProviderQuota } from './quota-format';
 
 export function routeEvent(event: DaemonEvent): void {
+  if (!applySessionEvent(event)) applySandboxEvent(event);
+  const attentionId = sessionAttentionId(event);
+  if (attentionId) useChatsStore.getState().markUnread(attentionId);
+}
+
+function applySessionEvent(event: DaemonEvent): boolean {
   switch (event.type) {
+    case 'adapter.models.updated':
+      useAdaptersStore.setState(({ adapters }) => ({
+        adapters: adapters.map((adapter) =>
+          adapter.id === event.adapterId ? applyAdapterModelsEvent(adapter, event) : adapter,
+        ),
+      }));
+      return true;
+
+    case 'chat.offloaded':
+      useChatsStore.getState().removeProcess(event.chatId);
+      return true;
+
     case 'delegated_task.updated':
       useChatsStore.getState().applyDelegatedTask(event.task);
       break;
@@ -23,11 +43,6 @@ export function routeEvent(event: DaemonEvent): void {
 
     case 'chat.updated':
       useChatsStore.getState().applyChatSnapshot(event.chat);
-      if (chatUpdatedNeedsAttention(event)) useChatsStore.getState().markUnread(event.chat.id);
-      break;
-
-    case 'chat.notification':
-      useChatsStore.getState().markUnread(event.chatId);
       break;
 
     case 'chat.ended':
@@ -50,6 +65,14 @@ export function routeEvent(event: DaemonEvent): void {
       useChatsStore.getState().updateProcessStatus(event.processId, 'stopped');
       break;
 
+    default:
+      return false;
+  }
+  return true;
+}
+
+function applySandboxEvent(event: DaemonEvent): void {
+  switch (event.type) {
     case 'launch.output':
       useSandboxStore.getState().appendLog(event.projectId, event.name, {
         timestamp: Date.now(),
@@ -67,7 +90,6 @@ export function routeEvent(event: DaemonEvent): void {
       break;
 
     case 'launch.tunnel':
-      console.log('[event-router] launch.tunnel received:', event.projectId, event.name, event.url);
       useSandboxStore.getState().setTunnelUrl(event.projectId, event.name, event.url);
       break;
 

@@ -1,21 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../auth', () => ({
-  getActiveToken: vi.fn().mockResolvedValue('tok'),
-  getActiveBaseUrl: vi.fn().mockResolvedValue('https://s.example.com'),
+  getActiveDaemonTarget: vi.fn().mockResolvedValue({ serverId: null, baseUrl: 'https://s.example.com', token: 'tok' }),
 }));
+vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: null }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import { getProjects, getAuthStatus, renameChat, getToolImage } from '../api';
-import { getActiveToken } from '../auth';
+import { getProjects, getAuthStatus, registerPushToken, renameChat, getToolImage } from '../api';
+import { getActiveDaemonTarget } from '../auth';
 import { daemonClient } from '../daemon-client';
 
-const okJson = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) }) as Response;
+const okJson = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ success: true, data }) }) as Response;
 const unauthorized = () => ({ ok: false, status: 401, json: async () => ({}) }) as Response;
 
 beforeEach(() => {
   vi.mocked(daemonClient.markAuthRejected).mockClear();
-  vi.mocked(getActiveToken).mockResolvedValue('tok');
+  vi.mocked(getActiveDaemonTarget).mockResolvedValue({
+    serverId: null,
+    baseUrl: 'https://s.example.com',
+    token: 'tok',
+  });
 });
 
 describe('api base + auth resolution', () => {
@@ -46,7 +50,11 @@ describe('api base + auth resolution', () => {
   });
 
   it('does not mark needs-repair on a 401 when there was no bearer token', async () => {
-    vi.mocked(getActiveToken).mockResolvedValue(null);
+    vi.mocked(getActiveDaemonTarget).mockResolvedValue({
+      serverId: null,
+      baseUrl: 'https://s.example.com',
+      token: null,
+    });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unauthorized()));
 
     await expect(getProjects()).rejects.toThrow('HTTP 401');
@@ -114,4 +122,19 @@ describe('getToolImage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) } as Response));
     await expect(getToolImage(uri)).rejects.toThrow('HTTP 404');
   });
+});
+
+it('registers the native push token with the paired daemon', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(okJson(undefined));
+  vi.stubGlobal('fetch', fetchMock);
+
+  await expect(registerPushToken('device-1', 'push-token')).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledWith(
+    'https://s.example.com/api/auth/register-push',
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer tok' }),
+      body: JSON.stringify({ deviceId: 'device-1', pushToken: 'push-token' }),
+    }),
+  );
 });
