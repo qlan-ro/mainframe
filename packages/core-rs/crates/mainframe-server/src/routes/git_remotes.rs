@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use mainframe_git::git_parse::github_repo_from_url;
+use mainframe_git::github_repo_from_url;
 use serde::Serialize;
 use serde_json::json;
 

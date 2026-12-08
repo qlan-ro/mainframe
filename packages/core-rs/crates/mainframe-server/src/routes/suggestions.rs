@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::{Path as AxPath, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use mainframe_git::{GitService, parse_diff_name_status, parse_status_lines};
+use mainframe_git::{GitService, parse_status_lines};
 use mainframe_types::suggestion::Suggestion;
 
 use crate::ctx::AppCtx;
@@ -53,13 +53,10 @@ async fn gather_churn_inner(base_path: &str) -> Result<ChurnInput, mainframe_git
     if let Some(info) = base_info
         && branch != info.base_branch
     {
-        let name_status = svc
-            .diff(&[
-                "--name-status".to_string(),
-                format!("{}..HEAD", info.merge_base),
-            ])
+        let changed = svc
+            .diff_name_status(&format!("{}..HEAD", info.merge_base), &[])
             .await?;
-        branch_diff_count = parse_diff_name_status(&name_status).len() as i64;
+        branch_diff_count = changed.len() as i64;
         base_branch = Some(info.base_branch);
     }
 

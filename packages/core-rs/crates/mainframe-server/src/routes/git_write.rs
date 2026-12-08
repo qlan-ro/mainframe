@@ -115,7 +115,7 @@ fn body_of<T: DeserializeOwned>(body: Value) -> Result<T, InputError> {
 /// Map a git op `Result` to the write envelope: `Ok` → 200, `Err` → 500 with the
 /// leaked git error message.
 fn git_result<T: serde::Serialize>(
-    result: Result<T, mainframe_git::git_service::GitServiceError>,
+    result: Result<T, mainframe_git::GitServiceError>,
     label: &str,
 ) -> Response {
     match result {
@@ -127,10 +127,7 @@ fn git_result<T: serde::Serialize>(
 }
 
 /// Like [`git_result`] but for `Result<(), _>` ops → `ok_empty` on success.
-fn git_empty(
-    result: Result<(), mainframe_git::git_service::GitServiceError>,
-    label: &str,
-) -> Response {
+fn git_empty(result: Result<(), mainframe_git::GitServiceError>, label: &str) -> Response {
     match result {
         Ok(()) => ok_empty(),
         Err(e) => {

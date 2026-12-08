@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::git_exec::{GitExecError, GitTimeout, exec_git};
-use crate::git_parse::{BranchList, RemoteUrl, parse_branch_list, parse_remote_urls};
+use crate::git_parse::{
+    BranchList, DiffEntry, RemoteUrl, parse_branch_list, parse_diff_name_status_z,
+    parse_remote_urls,
+};
 
 /// Builds a `Vec<String>` git argv from string-like values.
 macro_rules! argv {
@@ -29,6 +32,10 @@ mod test_support;
 
 /// Separates git options from the user-supplied refs that follow.
 const END_OF_OPTIONS: &str = "--end-of-options";
+
+/// Makes git match every pathspec literally, so a file named `a*.txt` never
+/// also selects `ab.txt`. A global option: it goes before the subcommand.
+const LITERAL_PATHSPECS: &str = "--literal-pathspecs";
 
 /// `detect_base_branch()`'s result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +60,13 @@ pub enum GitServiceError {
     NothingToCommit,
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
+    /// A push named no branch while HEAD is detached (including during a
+    /// rebase or bisect), so there is no branch to push.
+    #[error("HEAD is not on a branch")]
+    NotOnBranch,
+    /// git succeeded but printed something the caller could not read.
+    #[error("Unexpected git output: {0}")]
+    UnexpectedOutput(String),
 }
 
 /// The single subprocess seam. Production uses [`RealGitExec`] (→ [`exec_git`]);
@@ -149,6 +163,27 @@ impl<E: GitExec> GitService<E> {
         let mut a = argv!["diff"];
         a.extend_from_slice(args);
         Ok(self.git(a).await?)
+    }
+
+    /// The files that differ between `rev` (a commit or `a..b` range) and,
+    /// for a single commit, the working tree. `paths` narrows the comparison
+    /// and is matched literally.
+    pub async fn diff_name_status(
+        &self,
+        rev: &str,
+        paths: &[String],
+    ) -> Result<Vec<DiffEntry>, GitServiceError> {
+        let mut args = argv![
+            LITERAL_PATHSPECS,
+            "diff",
+            "--name-status",
+            "-z",
+            END_OF_OPTIONS,
+            rev,
+            "--"
+        ];
+        args.extend_from_slice(paths);
+        Ok(parse_diff_name_status_z(&self.git(args).await?))
     }
 
     pub async fn show(&self, git_ref: &str) -> Result<String, GitServiceError> {

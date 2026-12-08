@@ -54,16 +54,10 @@ impl<E: GitExec> GitService<E> {
         args.extend(branch.map(String::from));
         match self.git_unbounded(args).await {
             Ok(out) => Ok(pull_result(&out)),
-            Err(err) => {
-                let conflicts = self.unmerged_paths().await?;
-                if conflicts.is_empty() {
-                    return Err(err.into());
-                }
-                Ok(PullResult::Conflict {
-                    conflicts,
-                    message: err.to_string(),
-                })
-            }
+            Err(err) => match self.conflicts_after(err).await {
+                Ok((conflicts, message)) => Ok(PullResult::Conflict { conflicts, message }),
+                Err(err) => Err(err.into()),
+            },
         }
     }
 
@@ -87,6 +81,25 @@ impl<E: GitExec> GitService<E> {
         Ok(self.rev_parse(local).await? != before)
     }
 
+    /// The branch HEAD points at. Unlike [`Self::current_branch`], which names
+    /// a detached HEAD by its ref, this fails with
+    /// [`GitServiceError::NotOnBranch`]: an empty or guessed name would turn
+    /// the push refspec into `:` (every matching branch) or an old branch tip.
+    async fn checked_out_branch(&self) -> Result<String, GitServiceError> {
+        match self.git(argv!["symbolic-ref", "--quiet", "HEAD"]).await {
+            // The full ref, because `--short` prints `heads/<name>` when a tag
+            // shares the branch's name.
+            Ok(out) => out
+                .trim()
+                .strip_prefix("refs/heads/")
+                .filter(|name| !name.is_empty())
+                .map(String::from)
+                .ok_or(GitServiceError::NotOnBranch),
+            Err(GitExecError::Failed { code: Some(1), .. }) => Err(GitServiceError::NotOnBranch),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     pub async fn rev_parse(&self, rev: &str) -> Result<String, GitExecError> {
         let out = self
             .git(argv!["rev-parse", "--verify", END_OF_OPTIONS, rev])
@@ -94,9 +107,10 @@ impl<E: GitExec> GitService<E> {
         Ok(out.trim().to_string())
     }
 
-    /// Pushes `branch` (default: the current branch) to its upstream's branch
-    /// name on `remote` (default: `origin`), or to the same name when it has
-    /// no upstream.
+    /// Pushes `branch` (default: the checked-out branch) to `remote`, which
+    /// defaults to the branch's upstream remote and then to `origin`. The
+    /// remote branch keeps the upstream's name when pushing to the upstream's
+    /// remote, and the local name otherwise.
     pub async fn push(
         &self,
         branch: Option<&str>,
@@ -104,21 +118,29 @@ impl<E: GitExec> GitService<E> {
     ) -> Result<PushResult, GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
         let branch = match branch {
-            Some(b) => b.to_string(),
-            None => self.branch_info(false).await?.current,
+            Some(b) if !b.is_empty() => b.to_string(),
+            Some(_) => return Err(GitServiceError::NotOnBranch),
+            None => self.checked_out_branch().await?,
         };
-        let remote = remote.unwrap_or("origin").to_string();
-        let remote_branch = match self.tracking_branches().await {
+        let upstream = match self.tracking_branches().await {
             Ok(tracking) => tracking
                 .into_iter()
-                .find(|t| t.branch == branch && !t.tracks_local_branch())
-                .map(|t| t.remote_branch),
+                .find(|t| t.branch == branch && !t.tracks_local_branch()),
             Err(err) => {
                 tracing::debug!(error = %err, "upstream lookup failed before push");
                 None
             }
         };
-        let refspec = format!("{branch}:{}", remote_branch.as_deref().unwrap_or(&branch));
+        let remote = remote
+            .or(upstream.as_ref().map(|t| t.remote.as_str()))
+            .unwrap_or("origin")
+            .to_string();
+        let remote_branch = upstream
+            .as_ref()
+            .filter(|t| t.remote == remote)
+            .map_or(branch.as_str(), |t| t.remote_branch.as_str());
+        // Fully qualified, so a tag with the same name cannot make it ambiguous.
+        let refspec = format!("refs/heads/{branch}:refs/heads/{remote_branch}");
 
         match self
             .git_unbounded(argv!["push", END_OF_OPTIONS, &remote, refspec])

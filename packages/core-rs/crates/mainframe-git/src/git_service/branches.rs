@@ -34,8 +34,8 @@ impl<E: GitExec> GitService<E> {
         let mut remote = Vec::new();
         for name in info.all {
             if let Some(remote_name) = name.strip_prefix("remotes/") {
-                // Skip pseudo-refs like "remotes/origin/HEAD -> origin/main".
-                if !name.contains(" -> ") && !name.ends_with("/HEAD") {
+                // Skip the `remotes/<remote>/HEAD` pointer.
+                if !name.ends_with("/HEAD") {
                     remote.push(remote_name.to_string());
                 }
                 continue;

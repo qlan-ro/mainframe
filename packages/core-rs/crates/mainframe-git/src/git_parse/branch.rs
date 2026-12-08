@@ -11,7 +11,8 @@ pub struct BranchList {
 /// Parses `git branch --no-color [-a]` output into the current branch and the
 /// full list of branch names. Remote branches keep their `remotes/<remote>/...`
 /// prefix; the `remotes/origin/HEAD -> origin/main` pointer keeps its name so
-/// callers can filter it. Detached HEAD lines resolve to the ref they point at.
+/// callers can filter it. A detached HEAD resolves to the ref it points at, and
+/// a rebase in progress to the branch being rebased.
 pub fn parse_branch_list(output: &str) -> BranchList {
     let mut all: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -20,17 +21,26 @@ pub fn parse_branch_list(output: &str) -> BranchList {
             continue;
         }
         let rest = strip_branch_marker(line);
-        let name = match parse_detached(rest) {
-            Some(sha) => sha.to_string(),
-            None => rest.split_whitespace().next().unwrap_or("").to_string(),
-        };
+        let is_current = line.starts_with("* ");
+        // Branch names cannot contain whitespace, so a parenthesized line
+        // with a space is git's description of a HEAD that is on no branch.
+        if rest.starts_with('(') && rest.contains(' ') {
+            if let (true, Some(head)) = (is_current, describe_head(rest)) {
+                current = head.name.to_string();
+                if !head.listed_separately {
+                    all.push(current.clone());
+                }
+            }
+            continue;
+        }
+        let name = rest.split_whitespace().next().unwrap_or("");
         if name.is_empty() {
             continue;
         }
-        if line.starts_with("* ") {
-            current.clone_from(&name);
+        if is_current {
+            current = name.to_string();
         }
-        all.push(name);
+        all.push(name.to_string());
     }
     BranchList { current, all }
 }
@@ -48,15 +58,41 @@ fn strip_branch_marker(line: &str) -> &str {
     }
 }
 
-/// Resolves `(HEAD detached at <ref>)` or `(detached from <ref>)` to `<ref>`.
-fn parse_detached(rest: &str) -> Option<&str> {
-    let inner = rest.strip_prefix('(')?;
-    let inner = inner.strip_prefix("HEAD ").unwrap_or(inner);
-    let after = inner
-        .strip_prefix("detached from ")
-        .or_else(|| inner.strip_prefix("detached at "))?;
-    let word = after.split(char::is_whitespace).next()?;
-    word.strip_suffix(')').filter(|sha| !sha.is_empty())
+/// What `git branch` prints in place of a branch name when HEAD is on none.
+struct HeadDescription<'a> {
+    name: &'a str,
+    /// Whether `name` is a local branch with its own line in the listing.
+    listed_separately: bool,
+}
+
+/// Reads `(HEAD detached at <ref>)`, `(HEAD detached from <ref>)`,
+/// `(detached from <ref>)`, `(no branch, rebasing <branch>)` and
+/// `(no branch, rebasing detached HEAD <sha>)`. Any other description, such
+/// as `(no branch, bisect started on <branch>)`, names no current ref.
+fn describe_head(rest: &str) -> Option<HeadDescription<'_>> {
+    let inner = rest.trim_end().strip_prefix('(')?.strip_suffix(')')?;
+    let head = if let Some(rebasing) = inner.strip_prefix("no branch, rebasing ") {
+        match rebasing.strip_prefix("detached HEAD ") {
+            Some(sha) => HeadDescription {
+                name: sha,
+                listed_separately: false,
+            },
+            None => HeadDescription {
+                name: rebasing,
+                listed_separately: true,
+            },
+        }
+    } else {
+        let inner = inner.strip_prefix("HEAD ").unwrap_or(inner);
+        let target = inner
+            .strip_prefix("detached from ")
+            .or_else(|| inner.strip_prefix("detached at "))?;
+        HeadDescription {
+            name: target,
+            listed_separately: false,
+        }
+    };
+    (!head.name.is_empty() && !head.name.contains(' ')).then_some(head)
 }
 
 /// The `git for-each-ref` format [`parse_branch_tracking`] reads: one line per

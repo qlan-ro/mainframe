@@ -37,54 +37,40 @@ fn is_not_git_repo_false_for_other_errors() {
 }
 
 #[test]
-fn parse_diff_name_status_simple_modified() {
+fn parse_diff_name_status_z_reads_each_status() {
     assert_eq!(
-        parse_diff_name_status("M\tsrc/foo.ts"),
-        vec![diff("M", "src/foo.ts")]
+        parse_diff_name_status_z("M\0src/foo.ts\0A\0src/new.ts\0D\0src/gone.ts\0"),
+        vec![
+            diff("M", "src/foo.ts"),
+            diff("A", "src/new.ts"),
+            diff("D", "src/gone.ts")
+        ]
     );
 }
 
 #[test]
-fn parse_diff_name_status_added_and_deleted() {
+fn parse_diff_name_status_z_renames_and_copies_carry_old_path() {
     assert_eq!(
-        parse_diff_name_status("A\tsrc/new.ts\nD\tsrc/gone.ts"),
-        vec![diff("A", "src/new.ts"), diff("D", "src/gone.ts")]
+        parse_diff_name_status_z("R100\0src/old.ts\0src/new.ts\0C075\0a.ts\0b.ts\0M\0c.ts\0"),
+        vec![
+            diff_renamed("R", "src/new.ts", "src/old.ts"),
+            diff_renamed("C", "b.ts", "a.ts"),
+            diff("M", "c.ts")
+        ]
     );
 }
 
 #[test]
-fn parse_diff_name_status_renamed_with_old_path() {
+fn parse_diff_name_status_z_keeps_paths_verbatim() {
+    // The newline format would print `"caf\303\251 \"x\".txt"`.
     assert_eq!(
-        parse_diff_name_status("R100\tsrc/old.ts\tsrc/new.ts"),
-        vec![diff_renamed("R", "src/new.ts", "src/old.ts")]
+        parse_diff_name_status_z("A\0café \"x\"\ttab.txt\0"),
+        vec![diff("A", "café \"x\"\ttab.txt")]
     );
 }
 
 #[test]
-fn parse_diff_name_status_copied_with_old_path() {
-    assert_eq!(
-        parse_diff_name_status("C100\tsrc/original.ts\tsrc/copy.ts"),
-        vec![diff_renamed("C", "src/copy.ts", "src/original.ts")]
-    );
-}
-
-#[test]
-fn parse_diff_name_status_filters_empty_paths() {
-    let result = parse_diff_name_status("M\tsrc/foo.ts\nM\t");
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].path, "src/foo.ts");
-}
-
-#[test]
-fn parse_diff_name_status_empty() {
-    assert_eq!(parse_diff_name_status(""), Vec::<DiffEntry>::new());
-}
-
-#[test]
-fn parse_diff_name_status_multiple() {
-    let result = parse_diff_name_status("M\tsrc/foo.ts\nA\tsrc/bar.ts\nD\tsrc/baz.ts");
-    assert_eq!(result.len(), 3);
-    assert_eq!(result[0], diff("M", "src/foo.ts"));
-    assert_eq!(result[1], diff("A", "src/bar.ts"));
-    assert_eq!(result[2], diff("D", "src/baz.ts"));
+fn parse_diff_name_status_z_empty_and_truncated() {
+    assert_eq!(parse_diff_name_status_z(""), Vec::<DiffEntry>::new());
+    assert_eq!(parse_diff_name_status_z("M\0"), Vec::<DiffEntry>::new());
 }

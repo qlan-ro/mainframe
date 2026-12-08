@@ -34,9 +34,9 @@ impl<E: GitExec> GitService<E> {
         let out = self
             .git(argv!["cat-file", "-s", END_OF_OPTIONS, object])
             .await?;
-        out.trim().parse().map_err(|_| {
-            super::GitExecError::Spawn("Git returned an invalid object size".into()).into()
-        })
+        let size = out.trim();
+        size.parse()
+            .map_err(|_| GitServiceError::UnexpectedOutput(format!("object size {size:?}")))
     }
 
     pub async fn show_if_present(

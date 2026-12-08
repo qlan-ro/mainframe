@@ -24,7 +24,7 @@ impl<E: GitExec> GitService<E> {
 
     /// Paths left unmerged by a failed merge, pull, or rebase; empty when the
     /// failure was not a conflict.
-    pub(super) async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
+    async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
         Ok(self
             .git(argv!["diff", "--name-only", "--diff-filter=U"])
             .await?
@@ -32,6 +32,23 @@ impl<E: GitExec> GitService<E> {
             .filter(|l| !l.is_empty())
             .map(String::from)
             .collect())
+    }
+
+    /// Classifies a failed merge or pull: the unmerged paths and git's message
+    /// when it stopped on a conflict, or the original error otherwise
+    /// (including when the conflict check itself fails).
+    pub(super) async fn conflicts_after(
+        &self,
+        err: GitExecError,
+    ) -> Result<(Vec<String>, String), GitExecError> {
+        match self.unmerged_paths().await {
+            Ok(conflicts) if !conflicts.is_empty() => Ok((conflicts, err.to_string())),
+            Ok(_) => Err(err),
+            Err(lookup) => {
+                tracing::debug!(error = %lookup, "unmerged path lookup failed");
+                Err(err)
+            }
+        }
     }
 
     pub async fn merge(&self, branch: &str) -> Result<MergeResult, GitServiceError> {
@@ -51,16 +68,10 @@ impl<E: GitExec> GitService<E> {
                     },
                 })
             }
-            Err(err) => {
-                let conflicts = self.unmerged_paths().await?;
-                if conflicts.is_empty() {
-                    return Err(err.into());
-                }
-                Ok(MergeResult::Conflict {
-                    conflicts,
-                    message: err.to_string(),
-                })
-            }
+            Err(err) => match self.conflicts_after(err).await {
+                Ok((conflicts, message)) => Ok(MergeResult::Conflict { conflicts, message }),
+                Err(err) => Err(err.into()),
+            },
         }
     }
 

@@ -16,12 +16,10 @@ pub(super) async fn compute_diff_since_main(
         return Ok(json!({ "diffs": {}, "baseBranch": null, "mergeBase": null }));
     };
 
-    let mut name_status_args = vec!["--name-status".to_string(), bi.merge_base.clone()];
-    if let Some(files) = files {
-        name_status_args.push("--".to_string());
-        name_status_args.extend(files.iter().cloned());
-    }
-    let changed = parse_diff_name_status(&svc.diff(&name_status_args).await.map_err(git_error)?);
+    let changed = svc
+        .diff_name_status(&bi.merge_base, files.unwrap_or_default())
+        .await
+        .map_err(git_error)?;
 
     let mut remaining = 16 * MIB;
     let mut diffs = Map::new();

@@ -21,27 +21,25 @@ impl<E: GitExec> GitService<E> {
         };
         Ok(UpdateAllResult {
             fetched,
-            pull: self.pull_current_for_update().await?,
+            pull: self.pull_current_for_update().await,
             branches: self.fast_forward_tracking_branches().await,
         })
     }
 
-    async fn pull_current_for_update(&self) -> Result<PullResult, GitServiceError> {
+    async fn pull_current_for_update(&self) -> PullResult {
         let err = match self.git_unbounded(argv!["pull", "--ff-only"]).await {
-            Ok(out) => return Ok(pull_result(&out)),
+            Ok(out) => return pull_result(&out),
             Err(err) => err,
         };
-        let conflicts = self.unmerged_paths().await?;
-        if conflicts.is_empty() {
-            // `UpdateAllResult` has no pull-failure variant; the warning is the
-            // only record of it.
-            tracing::warn!(error = %err, "git pull failed during update-all");
-            return Ok(PullResult::UpToDate);
+        match self.conflicts_after(err).await {
+            Ok((conflicts, message)) => PullResult::Conflict { conflicts, message },
+            Err(err) => {
+                // `UpdateAllResult` has no pull-failure variant; the warning is
+                // the only record of it.
+                tracing::warn!(error = %err, "git pull failed during update-all");
+                PullResult::UpToDate
+            }
         }
-        Ok(PullResult::Conflict {
-            conflicts,
-            message: err.to_string(),
-        })
     }
 
     /// Fast-forwards every non-current local branch that tracks a remote branch.

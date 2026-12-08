@@ -1,41 +1,6 @@
 use super::*;
 
 #[test]
-fn parse_commit_hash_full_sha() {
-    assert_eq!(
-        parse_commit_hash("[main 4eb25962344372bd1543bcb51fb6f8eb28503c03] second"),
-        "4eb25962344372bd1543bcb51fb6f8eb28503c03"
-    );
-}
-
-#[test]
-fn parse_commit_hash_root_commit() {
-    assert_eq!(
-        parse_commit_hash("[main (root-commit) 56a25fa0b22e6620abbc9cd6ba8aab04f94039fc] initial"),
-        "56a25fa0b22e6620abbc9cd6ba8aab04f94039fc"
-    );
-}
-
-#[test]
-fn parse_commit_hash_reads_first_line() {
-    assert_eq!(
-        parse_commit_hash(
-            "[main 4eb25962344372bd1543bcb51fb6f8eb28503c03] second\n 1 file changed, 1 insertion(+)"
-        ),
-        "4eb25962344372bd1543bcb51fb6f8eb28503c03"
-    );
-}
-
-#[test]
-fn parse_commit_hash_empty_when_no_commit_line() {
-    assert_eq!(
-        parse_commit_hash("nothing to commit, working tree clean"),
-        ""
-    );
-    assert_eq!(parse_commit_hash(""), "");
-}
-
-#[test]
 fn parse_diff_stat_summary_insertions_only() {
     assert_eq!(
         parse_diff_stat_summary("1 file changed, 1 insertion(+)"),
