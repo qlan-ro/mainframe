@@ -26,7 +26,7 @@ async fn push_uses_the_upstream_branch_name_in_the_refspec() {
             "push",
             "--end-of-options",
             "origin",
-            "session/x-2:session/x"
+            "refs/heads/session/x-2:refs/heads/session/x"
         ],
         GitTimeout::Unbounded
     ));
@@ -36,7 +36,7 @@ async fn push_uses_the_upstream_branch_name_in_the_refspec() {
 async fn push_falls_back_to_local_name_without_upstream() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "symbolic-ref" => "new-branch\n".to_string(),
+            "symbolic-ref" => "refs/heads/new-branch\n".to_string(),
             _ => String::new(),
         })
     });
@@ -48,7 +48,7 @@ async fn push_falls_back_to_local_name_without_upstream() {
             "push",
             "--end-of-options",
             "origin",
-            "new-branch:new-branch"
+            "refs/heads/new-branch:refs/heads/new-branch"
         ],
         GitTimeout::Unbounded
     ));
@@ -65,7 +65,12 @@ async fn push_ignores_an_upstream_that_is_a_local_branch() {
     svc.push(Some("feat"), None).await.unwrap();
     assert!(ran(
         &calls,
-        &["push", "--end-of-options", "origin", "feat:feat"],
+        &[
+            "push",
+            "--end-of-options",
+            "origin",
+            "refs/heads/feat:refs/heads/feat"
+        ],
         GitTimeout::Unbounded
     ));
 }
@@ -81,7 +86,12 @@ async fn push_defaults_to_the_upstream_remote() {
     svc.push(Some("feat"), None).await.unwrap();
     assert!(ran(
         &calls,
-        &["push", "--end-of-options", "fork", "feat:feature"],
+        &[
+            "push",
+            "--end-of-options",
+            "fork",
+            "refs/heads/feat:refs/heads/feature"
+        ],
         GitTimeout::Unbounded
     ));
 }
@@ -97,7 +107,12 @@ async fn push_to_another_remote_keeps_the_local_name() {
     svc.push(Some("feat"), Some("backup")).await.unwrap();
     assert!(ran(
         &calls,
-        &["push", "--end-of-options", "backup", "feat:feat"],
+        &[
+            "push",
+            "--end-of-options",
+            "backup",
+            "refs/heads/feat:refs/heads/feat"
+        ],
         GitTimeout::Unbounded
     ));
 }
@@ -127,7 +142,7 @@ async fn push_reports_a_rejected_push() {
         "push" => Err(failed(
             " ! [rejected]        main -> main (non-fast-forward)",
         )),
-        "symbolic-ref" => Ok("main\n".to_string()),
+        "symbolic-ref" => Ok("refs/heads/main\n".to_string()),
         _ => Ok(String::new()),
     });
     let result = svc.push(None, None).await.unwrap();

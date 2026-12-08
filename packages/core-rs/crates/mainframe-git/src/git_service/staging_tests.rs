@@ -91,3 +91,22 @@ async fn diff_name_status_reports_non_ascii_paths_verbatim() {
         vec![added("a*.txt")]
     );
 }
+
+#[tokio::test]
+async fn push_names_the_branch_when_a_tag_shares_its_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let origin = tmp.path().join("origin");
+    tokio::fs::create_dir(&origin).await.unwrap();
+    init_repo(&origin).await;
+    let clone = crate::git_service::test_support::clone_repo(&origin).await;
+    git(&clone, &["checkout", "-q", "-b", "release"]).await;
+    git(&clone, &["tag", "release"]).await;
+    let svc = real_service(&clone);
+
+    svc.push(None, None).await.unwrap();
+    assert!(
+        !git(&origin, &["rev-parse", "--verify", "refs/heads/release"])
+            .await
+            .is_empty()
+    );
+}

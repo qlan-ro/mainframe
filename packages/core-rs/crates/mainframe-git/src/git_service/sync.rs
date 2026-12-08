@@ -86,11 +86,15 @@ impl<E: GitExec> GitService<E> {
     /// [`GitServiceError::NotOnBranch`]: an empty or guessed name would turn
     /// the push refspec into `:` (every matching branch) or an old branch tip.
     async fn checked_out_branch(&self) -> Result<String, GitServiceError> {
-        match self
-            .git(argv!["symbolic-ref", "--quiet", "--short", "HEAD"])
-            .await
-        {
-            Ok(out) => Ok(out.trim().to_string()),
+        match self.git(argv!["symbolic-ref", "--quiet", "HEAD"]).await {
+            // The full ref, because `--short` prints `heads/<name>` when a tag
+            // shares the branch's name.
+            Ok(out) => out
+                .trim()
+                .strip_prefix("refs/heads/")
+                .filter(|name| !name.is_empty())
+                .map(String::from)
+                .ok_or(GitServiceError::NotOnBranch),
             Err(GitExecError::Failed { code: Some(1), .. }) => Err(GitServiceError::NotOnBranch),
             Err(err) => Err(err.into()),
         }
@@ -135,7 +139,8 @@ impl<E: GitExec> GitService<E> {
             .as_ref()
             .filter(|t| t.remote == remote)
             .map_or(branch.as_str(), |t| t.remote_branch.as_str());
-        let refspec = format!("{branch}:{remote_branch}");
+        // Fully qualified, so a tag with the same name cannot make it ambiguous.
+        let refspec = format!("refs/heads/{branch}:refs/heads/{remote_branch}");
 
         match self
             .git_unbounded(argv!["push", END_OF_OPTIONS, &remote, refspec])
