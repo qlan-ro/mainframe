@@ -3,7 +3,7 @@ import {
   applySessionFilters,
   type SessionFilters,
 } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
-import { chatToThreadCustom } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { arrangeSessions, type SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-model/group-sessions';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
 import { sessionStatus } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-status';
@@ -16,10 +16,9 @@ export function listedMobileSessions(chats: Chat[], listedAutomationIds: Readonl
     chats
       .filter((chat) => !isSideChat(chat))
       .map((chat) => {
-        const item = chatToThreadCustom(chat);
+        const item = chatToSessionItem(chat);
         return {
           ...item,
-          id: chat.id,
           custom: {
             ...item.custom,
             hiddenAutomationChat: chat.automationRunId != null && !listedAutomationIds.has(chat.id),

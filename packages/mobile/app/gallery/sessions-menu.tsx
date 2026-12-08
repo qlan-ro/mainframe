@@ -34,8 +34,6 @@ export default function GallerySessionsMenu() {
                 session={s}
                 header={i === 0 ? 'Active' : undefined}
                 groupTestID="gallery-sessions-menu-group-active"
-                expanded={false}
-                onToggle={() => {}}
                 last={i === active.length - 1}
                 onPress={() => {}}
                 onLongPress={() => {}}

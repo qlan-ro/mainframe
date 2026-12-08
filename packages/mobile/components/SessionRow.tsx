@@ -21,16 +21,8 @@ export interface SessionRowVM {
   attention?: boolean;
   temporary?: boolean;
   unread?: boolean;
-  /** Nesting level under a parent chat (forks and delegated tasks); 0 = top level. */
+  /** Nesting level under a parent chat (forks); 0 = top level. */
   depth?: 0 | 1 | 2;
-  relation?: 'root' | 'fork' | 'task';
-  /** The row this one nests under. */
-  parentId?: string;
-  /** Replaces the adapter label on the status line (e.g. a task's role and status). */
-  statusLabel?: string;
-  /** Direct delegated task children, for the disclosure beneath this row. */
-  taskCount?: number;
-  taskRunning?: number;
 }
 
 interface SessionRowProps {
@@ -53,11 +45,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
 
   const meta = MV_ADAPTERS[session.adapter];
   const adapterKey = meta ? session.adapter : 'claude';
-  const baseLabel = session.attention
-    ? 'Needs you'
-    : session.working
-      ? 'Working'
-      : (session.statusLabel ?? meta?.label ?? session.adapter);
+  const baseLabel = session.attention ? 'Needs you' : session.working ? 'Working' : (meta?.label ?? session.adapter);
   const statusText = `${baseLabel}${session.model ? ` · ${session.model}` : ''}`;
   const depth = session.depth ?? 0;
   const chipSize = depth > 0 ? 32 : 40;

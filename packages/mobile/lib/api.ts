@@ -88,7 +88,13 @@ export const startLaunch = (projectId: string, name: string) =>
 export const stopLaunch = (projectId: string, name: string) =>
   withDaemon((http) => createLaunchApi(http).stopLaunchConfig(0, projectId, name));
 
-export const getLaunchConfigs = (projectId: string) =>
+export interface LaunchConfigRow {
+  name: string;
+  command: string;
+  preview: boolean;
+}
+
+export const getLaunchConfigs = (projectId: string): Promise<LaunchConfigRow[]> =>
   withDaemon((http) => createLaunchApi(http).fetchLaunchConfigs(0, projectId)).then((configs) =>
     (configs ?? []).map((config) => ({
       name: config.name,

@@ -56,6 +56,32 @@ describe('DelegatedTasksBar', () => {
     expect(getByTestId('chat-tasks-bar').textContent).toBe('1 task running · 1 waiting');
   });
 
+  it('shows a live gate in the bar and sheet and leaves orphans out', () => {
+    useChatsStore.setState({
+      chats: [
+        task('review', 'running', { displayStatus: 'waiting' }),
+        task('orphan', 'running', { parentChatId: undefined }),
+      ],
+    });
+    const { getByTestId, getByText, queryByText } = render(<DelegatedTasksBar chatId="parent" />);
+    expect(getByTestId('chat-tasks-bar').textContent).toBe('1 task waiting');
+    fireEvent.click(getByTestId('chat-tasks-bar'));
+    expect(getByText('waiting for you')).toBeTruthy();
+    expect(queryByText('Task orphan')).toBeNull();
+  });
+
+  it.each([
+    [{ isRunning: true }, '1 task running', 'running'],
+    [{ displayStatus: 'waiting' }, '1 task waiting', 'waiting for you'],
+  ])('shows activity after task completion without a cancel action', (extra, summary, note) => {
+    useChatsStore.setState({ chats: [task('review', 'completed', extra)] });
+    const { getByTestId, getByText, queryByText } = render(<DelegatedTasksBar chatId="parent" />);
+    expect(getByTestId('chat-tasks-bar').textContent).toBe(summary);
+    fireEvent.click(getByTestId('chat-tasks-bar'));
+    expect(getByText(note)).toBeTruthy();
+    expect(queryByText('Cancel')).toBeNull();
+  });
+
   it('cancels a running task from the sheet, and offers no cancel for a finished one', async () => {
     useChatsStore.setState({ chats: [task('a', 'running'), task('b', 'completed')] });
     const { getByTestId, queryByTestId } = render(<DelegatedTasksBar chatId="parent" />);

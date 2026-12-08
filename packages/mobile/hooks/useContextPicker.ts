@@ -4,7 +4,8 @@ import type { CustomCommand, Skill, AgentConfig } from '@qlan-ro/mainframe-types
 import { useChatsStore } from '../store/chats';
 import { useProjectsStore } from '../store/projects';
 import { MV_ADAPTERS } from '../theme/tokens';
-import { isTaskChat } from '../lib/delegation';
+import { withoutTaskChats } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { formatFileMention, matchAtTrigger, replaceAtTrigger } from '../lib/mention-token';
 import {
   expandSessionMentions,
@@ -123,13 +124,14 @@ export function useContextPicker({
     };
   }, [filterMode, triggerQuery, projectId]);
 
-  // Other chats whose title matches the `@` query, current project first. Task chats
-  // are the parent's business, and a chat that never ran has no transcript to read.
+  // Other chats whose title matches the `@` query, current project first. Chats
+  // need a vendor session before their transcript can be attached.
   const chatMatches = useMemo(() => {
     if (filterMode !== 'agents-files') return [];
     const q = triggerQuery.toLowerCase();
+    const listedIds = new Set(withoutTaskChats(chats.map(chatToSessionItem)).map(({ id }) => id));
     return chats
-      .filter((c) => c.id !== chatId && c.status !== 'archived' && !isTaskChat(c) && c.claudeSessionId)
+      .filter((c) => c.id !== chatId && c.status !== 'archived' && listedIds.has(c.id) && c.claudeSessionId)
       .filter((c) => (c.title ?? '').toLowerCase().includes(q))
       .sort(
         (a, b) =>

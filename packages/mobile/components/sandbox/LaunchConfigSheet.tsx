@@ -1,3 +1,4 @@
+import type { LaunchConfigRow } from '../../lib/api';
 import { useCallback, useMemo } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
@@ -8,11 +9,6 @@ import { useSandboxStore, filterByProject } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Divider } from '../ui/group';
-
-interface LaunchConfigRow {
-  name: string;
-  command: string;
-}
 
 interface LaunchConfigSheetProps {
   projectId: string;

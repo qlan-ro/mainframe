@@ -12,14 +12,8 @@ import { ConsoleSheet } from '../components/sandbox/ConsoleSheet';
 import { LaunchConfigSheet } from '../components/sandbox/LaunchConfigSheet';
 import { useConfigStatuses } from '../components/sandbox/useConfigStatuses';
 import { useSandboxStore } from '../store/sandbox';
-import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch } from '../lib/api';
+import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch, type LaunchConfigRow } from '../lib/api';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
-
-interface LaunchConfigRow {
-  name: string;
-  command: string;
-  preview: boolean;
-}
 
 export default function SandboxScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
