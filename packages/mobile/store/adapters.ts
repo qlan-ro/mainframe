@@ -2,11 +2,17 @@ import { create } from 'zustand';
 
 import type { AdapterInfo as DaemonAdapter } from '@qlan-ro/mainframe-types';
 
-type AdapterInfo = Pick<DaemonAdapter, 'id' | 'name'> & Partial<Pick<DaemonAdapter, 'capabilities'>>;
+export type ComposerAdapter = Pick<DaemonAdapter, 'id' | 'name'> &
+  Partial<
+    Pick<
+      DaemonAdapter,
+      'capabilities' | 'installed' | 'models' | 'modelsRevision' | 'catalogSource' | 'forkUnavailableReason'
+    >
+  >;
 
 interface AdaptersState {
-  adapters: AdapterInfo[];
-  setAdapters: (adapters: AdapterInfo[]) => void;
+  adapters: ComposerAdapter[];
+  setAdapters: (adapters: ComposerAdapter[]) => void;
 }
 
 export const useAdaptersStore = create<AdaptersState>((set) => ({

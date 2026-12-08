@@ -13,13 +13,15 @@ export function createToolImagesApi(
 
 const IMAGE_REFERENCE = /^\/api\/chats\/[\w-]+\/tool-result\/[\w-]+\/images\/\d+\?v=[a-f0-9]{16}(&agent=[\w-]+)?$/;
 
+export const isToolImageReference = (uri: string): boolean => IMAGE_REFERENCE.test(uri);
+
 type ImageCache = Map<string, { pending: Promise<ToolResultImage>; chars: number }>;
 
 const MAX_CACHE_CHARS = 16 * 1024 * 1024;
 
 function imageRequests(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>, cache: ImageCache) {
   async function getToolImage(uri: string): Promise<ToolResultImage> {
-    if (!IMAGE_REFERENCE.test(uri)) throw new Error('Invalid tool image reference');
+    if (!isToolImageReference(uri)) throw new Error('Invalid tool image reference');
     const found = cache.get(uri);
     if (found) {
       cache.delete(uri);

@@ -1,3 +1,4 @@
+import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-band/adapter-models';
 /**
  * store/adapters.ts — the shared adapter catalog. Seeded from GET /api/adapters and kept
  * fresh by `adapter.models.updated`, applied only-if-newer by `modelsRevision`. Reset on
@@ -67,16 +68,16 @@ export function applyAdapterModels(
   useAdaptersStore.setState((s) => {
     const cur = s.byId[adapterId];
     if (cur) {
-      let next = cur;
-      if (installed !== undefined && installed !== next.installed) next = { ...next, installed };
-      if (capabilities !== undefined) next = { ...next, capabilities };
-      if (forkUnavailableReason !== undefined) next = { ...next, forkUnavailableReason };
-      if (!isNewer(cur.modelsRevision, modelsRevision)) {
-        return next === cur ? s : { byId: { ...s.byId, [adapterId]: next } };
-      }
-      return {
-        byId: { ...s.byId, [adapterId]: { ...next, models, modelsRevision, catalogSource: 'probed' } },
-      };
+      const next = applyAdapterModelsEvent(cur, {
+        type: 'adapter.models.updated',
+        adapterId,
+        models,
+        modelsRevision,
+        installed,
+        capabilities,
+        forkUnavailableReason,
+      });
+      return next === cur ? s : { byId: { ...s.byId, [adapterId]: next } };
     }
     // Placeholder identity that under-reports on purpose (every capability false,
     // id-as-name), so a capability-gated control hides rather than offers a mode the

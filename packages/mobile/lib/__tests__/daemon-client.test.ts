@@ -18,6 +18,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 class FakeWS {
   static CONNECTING = 0;
   static OPEN = 1;
+  static CLOSED = 3;
   static instances: FakeWS[] = [];
   readyState = 0;
   url: string;
@@ -41,6 +42,7 @@ class FakeWS {
     this.onopen?.();
   }
   serverClose() {
+    this.readyState = FakeWS.CLOSED;
     this.onclose?.();
   }
 }

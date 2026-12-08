@@ -6,8 +6,11 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 vi.mock('../token-store', () => ({ getToken: vi.fn(), setToken: vi.fn(), clearToken: vi.fn() }));
 vi.mock('../auth', () => ({
-  getActiveToken: vi.fn().mockResolvedValue('tok'),
-  getActiveBaseUrl: vi.fn().mockResolvedValue('https://s.example.com'),
+  getActiveDaemonTarget: async () => ({
+    serverId: useServersStore.getState().activeId,
+    baseUrl: 'https://s.example.com',
+    token: 'tok',
+  }),
 }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
@@ -17,10 +20,15 @@ import { clearToolImages, loadToolImage, peekToolImage } from '../tool-images';
 const uri = (index: number, version = '0123456789abcdef') =>
   `/api/chats/chat_1/tool-result/toolu_01/images/${index}?v=${version}`;
 const reply = (data: string) =>
-  ({ ok: true, status: 200, json: async () => ({ data: { mediaType: 'image/png', data } }) }) as Response;
+  ({
+    ok: true,
+    status: 200,
+    json: async () => ({ success: true, data: { mediaType: 'image/png', data } }),
+  }) as Response;
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  useServersStore.setState({ activeId: null });
   clearToolImages();
   fetchMock = vi.fn().mockResolvedValue(reply('AAAA'));
   vi.stubGlobal('fetch', fetchMock);
@@ -94,7 +102,7 @@ describe('tool image cache', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     useServersStore.setState({ activeId: 'two' });
     answer(reply('OLDSERVER'));
-    await pending;
+    await expect(pending).rejects.toThrow('Active server changed');
     expect(peekToolImage(uri(0))).toBeUndefined();
   });
 

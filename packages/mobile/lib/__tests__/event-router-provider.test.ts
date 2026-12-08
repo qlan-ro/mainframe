@@ -3,6 +3,8 @@ import type { DaemonEvent, ProviderCliStatus } from '@qlan-ro/mainframe-types';
 
 vi.mock('../daemon-client', () => ({ daemonClient: {} }));
 
+import { useAdaptersStore } from '../../store/adapters';
+
 import { routeEvent } from '../event-router';
 import { resetQuota, useQuotaStore } from '../../store/quota';
 import { resetProviderCliStatuses, useCliUpdateStore } from '../../store/cli-update';
@@ -47,4 +49,18 @@ describe('routeEvent provider events', () => {
     } as DaemonEvent);
     expect(useQuotaStore.getState().byId.claude?.weekly?.usedPercent).toBe(81);
   });
+});
+
+it('applies live model catalogs without allowing older revisions to replace newer ones', () => {
+  useAdaptersStore.getState().setAdapters([{ id: 'claude', name: 'Claude', models: [], modelsRevision: 1 }]);
+  routeEvent({
+    type: 'adapter.models.updated',
+    adapterId: 'claude',
+    models: [{ id: 'new', label: 'New' }],
+    modelsRevision: 3,
+  });
+  routeEvent({ type: 'adapter.models.updated', adapterId: 'claude', models: [], modelsRevision: 2, installed: true });
+  const [adapter] = useAdaptersStore.getState().adapters;
+  expect(adapter?.models?.map(({ id }) => id)).toEqual(['new']);
+  expect(adapter?.installed).toBe(true);
 });

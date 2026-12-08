@@ -1,11 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('../auth', () => ({
-  getActiveToken: vi.fn().mockResolvedValue('tok'),
-  getActiveBaseUrl: vi.fn().mockResolvedValue('https://s.example.com'),
+  getActiveDaemonTarget: async () => ({
+    serverId: useServersStore.getState().activeId,
+    baseUrl: 'https://s.example.com',
+    token: 'tok',
+  }),
 }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
+vi.mock('../../store/servers', () => ({
+  useServersStore: { getState: () => ({ activeId: 'server-1' }) },
+}));
+
+import { useServersStore } from '../../store/servers';
 import { loadProviderInfo } from '../provider-info';
 import { resetQuota, useQuotaStore } from '../../store/quota';
 import { resetProviderCliStatuses, useCliUpdateStore } from '../../store/cli-update';

@@ -1,3 +1,4 @@
+import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
@@ -39,7 +40,7 @@ export default function WelcomeScreen() {
     setError('');
 
     try {
-      const healthRes = await fetch(`${trimmedUrl}/health`);
+      const healthRes = await fetchDaemonHealth(trimmedUrl, fetch);
       if (!healthRes.ok) throw new Error('Daemon not reachable — check the tunnel is running');
 
       await setDaemonUrl(trimmedUrl);
@@ -68,24 +69,15 @@ export default function WelcomeScreen() {
     try {
       const daemonUrl = url.trim().replace(/\/+$/, '');
       const clientDeviceId = await getDeviceUuid();
-      const confirmRes = await fetch(`${daemonUrl}/api/auth/confirm`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { token, deviceId: deviceIdVal } = await confirmDevicePairing(
+        daemonUrl,
+        {
           pairingCode: trimmedCode,
           deviceName: `${Platform.OS} device`,
           clientDeviceId,
-        }),
-      });
-
-      if (!confirmRes.ok) {
-        const body = await confirmRes.json().catch(() => ({}));
-        throw new Error(body.error ?? `HTTP ${confirmRes.status}`);
-      }
-
-      const confirmData = await confirmRes.json();
-      const token = confirmData.data?.token;
-      const deviceIdVal = confirmData.data?.deviceId;
+        },
+        fetch,
+      );
 
       if (!token) throw new Error('No token received');
 

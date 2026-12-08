@@ -1,3 +1,4 @@
+import type { ComposerAdapter } from '../../../store/adapters';
 import type { EffortLevel, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { MV_ADAPTERS, MV_DARK } from '../../../theme/tokens';
 
@@ -24,26 +25,8 @@ export interface CatalogProvider {
   models: CatalogModel[];
 }
 
-/** Loose shape of a `/api/adapters` entry (AdapterInfo) as stored on the client. */
-interface RawAdapter {
-  id: string;
-  name?: string;
-  models?: {
-    id: string;
-    label?: string;
-    description?: string;
-    isDefault?: boolean;
-    supportedEfforts?: EffortLevel[];
-    defaultEffort?: EffortLevel;
-    supportsFast?: boolean;
-    supportsUltracode?: boolean;
-    supportsAdaptiveThinking?: boolean;
-  }[];
-  capabilities?: { planMode?: boolean; autoMode?: boolean };
-}
-
-export function buildProviders(adapters: unknown[]): CatalogProvider[] {
-  return (adapters as RawAdapter[])
+export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogProvider[] {
+  return adapters
     .filter((a) => a && a.id && (a.models?.length ?? 0) > 0)
     .map((a) => ({
       id: a.id,

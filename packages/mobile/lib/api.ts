@@ -1,278 +1,130 @@
-import { getActiveToken, getActiveBaseUrl } from './auth';
-import { daemonClient } from './daemon-client';
-import type {
-  Chat,
-  Project,
-  CustomCommand,
-  Skill,
-  AgentConfig,
-  ProviderConfig,
-  ToolResultImage,
-} from '@qlan-ro/mainframe-types';
-import type { AdapterInfo, ChatSegment, ProviderCliStatus, ProviderQuota } from '@qlan-ro/mainframe-types';
+import type { SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
+import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
+import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
+import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
+import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
+import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
+import { createCommandsApi } from '@qlan-ro/mainframe-client-core/api/commands';
+import { createSkillsApi } from '@qlan-ro/mainframe-client-core/api/skills';
+import { createAgentsApi } from '@qlan-ro/mainframe-client-core/api/agents';
+import { createDeviceAuthApi } from '@qlan-ro/mainframe-client-core/api/device-auth';
+import { createLaunchApi } from '@qlan-ro/mainframe-client-core/api/launch';
+import { createAttachmentsApi } from '@qlan-ro/mainframe-client-core/api/attachments';
+import { createChatQueueApi } from '@qlan-ro/mainframe-client-core/api/chat-queue';
+import { createToolImagesApi } from '@qlan-ro/mainframe-client-core/api/tool-images';
+import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
+import { createBackgroundTasksApi } from '@qlan-ro/mainframe-client-core/api/background-tasks';
+import { createSessionTranscriptsApi } from '@qlan-ro/mainframe-client-core/api/session-transcripts';
+import { createMentionsApi } from '@qlan-ro/mainframe-client-core/api/mentions';
+import { createQuotaApi } from '@qlan-ro/mainframe-client-core/api/quota';
+import { createCliUpdateApi } from '@qlan-ro/mainframe-client-core/api/cli-update';
+import { withDaemon } from './daemon-http';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
 
-async function headers(): Promise<Record<string, string>> {
-  const token = await getActiveToken();
-  const h: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) h['Authorization'] = `Bearer ${token}`;
-  return h;
-}
+export { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
+export { isToolImageReference } from '@qlan-ro/mainframe-client-core/api/tool-images';
+export type { TranscriptResolution } from '@qlan-ro/mainframe-types';
 
-async function baseUrl(): Promise<string> {
-  const url = await getActiveBaseUrl();
-  if (!url) throw new Error('No active server configured');
-  return url;
-}
+const createQuery = (init?: Record<string, string>) => new URLSearchParams(init);
 
-function handleUnauthorized(path: string, hadBearer: boolean): void {
-  if (!hadBearer) return;
-  if (path.startsWith('/api/auth/')) return;
-  daemonClient.markAuthRejected();
-}
+export const getProjects = () =>
+  withDaemon((http, fetchChecked) => createProjectsApi(http, fetchChecked).getProjects(0));
 
-async function fetchJson<T>(path: string): Promise<T> {
-  const h = await headers();
-  const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, { headers: h });
-  if (res.status === 401) {
-    handleUnauthorized(path, hadBearer);
-    throw new Error(`HTTP 401`);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  return 'data' in body ? body.data : body;
-}
-
-async function postJson<T>(path: string, data?: unknown, assertActiveServer?: () => void): Promise<T> {
-  const h = await headers();
-  assertActiveServer?.();
-  const hadBearer = 'Authorization' in h;
-  const url = await baseUrl();
-  assertActiveServer?.();
-  const res = await fetch(`${url}${path}`, {
-    method: 'POST',
-    headers: h,
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  assertActiveServer?.();
-  if (res.status === 401) {
-    handleUnauthorized(path, hadBearer);
-    throw new Error(`HTTP 401`);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  return 'data' in body ? body.data : body;
-}
-
-async function patchJson<T>(path: string, data?: unknown): Promise<T> {
-  const h = await headers();
-  const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, {
-    method: 'PATCH',
-    headers: h,
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  if (res.status === 401) {
-    handleUnauthorized(path, hadBearer);
-    throw new Error(`HTTP 401`);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  return 'data' in body ? body.data : body;
-}
-
-async function delJson<T>(path: string): Promise<T> {
-  const h = await headers();
-  const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, {
-    method: 'DELETE',
-    headers: h,
-  });
-  if (res.status === 401) {
-    handleUnauthorized(path, hadBearer);
-    throw new Error(`HTTP 401`);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  return 'data' in body ? body.data : body;
-}
-
-/** A non-2xx reply, carrying the daemon's own `{ error }` message for callers that show it. */
-export class ApiRequestError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = 'ApiRequestError';
-  }
-}
-
-async function requestJson<T>(method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown): Promise<T> {
-  const h = await headers();
-  const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, {
-    method,
-    headers: h,
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
-  if (res.status === 401) {
-    handleUnauthorized(path, hadBearer);
-    throw new ApiRequestError(401, 'HTTP 401');
-  }
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`;
-    const code = typeof body?.code === 'string' ? body.code : undefined;
-    throw new ApiRequestError(res.status, message, code);
-  }
-  return body && 'data' in body ? body.data : body;
-}
-
-export const getProjects = () => fetchJson<Project[]>('/api/projects');
-/** `branch` is null when the project isn't a git repo. */
 export const getProjectBranch = (projectId: string) =>
-  fetchJson<{ branch: string | null }>(`/api/projects/${projectId}/git/branch`).then((r) => r.branch);
-export const getChats = () => fetchJson<Chat[]>('/api/chats?includeTemporary=true');
-export const getAdapters = () => fetchJson<AdapterInfo[]>('/api/adapters');
-export const getProviderSettings = () => fetchJson<Record<string, ProviderConfig>>('/api/settings/providers');
-export const discardChat = (chatId: string) => postJson(`/api/chats/${chatId}/discard`);
+  withDaemon((http) => createGitApi(http, createQuery).getGitBranch(0, projectId)).then((result) => result.branch);
+
+export const getChats = () =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).listChats(0, { includeTemporary: true }));
+
+export const discardChat = (chatId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).discardChat(0, chatId));
+
 export const archiveChat = (chatId: string, deleteWorktree = true) =>
-  postJson(`/api/chats/${chatId}/archive${deleteWorktree ? '' : '?deleteWorktree=false'}`);
-export const renameChat = (chatId: string, title: string) => patchJson<Chat>(`/api/chats/${chatId}/title`, { title });
-export const getAuthStatus = () => fetchJson<{ valid: boolean }>('/api/auth/status');
-export const pairDevice = (deviceName: string) => postJson<{ pairingCode: string }>('/api/auth/pair', { deviceName });
-export const confirmPairing = async (
-  pairingCode: string,
-  deviceName: string,
-  clientDeviceId: string,
-): Promise<{ token: string; deviceId: string }> => {
-  const url = await baseUrl();
-  const res = await fetch(`${url}/api/auth/confirm`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pairingCode, deviceName, clientDeviceId }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    throw new Error(body?.error ?? `HTTP ${res.status}`);
-  }
-  return body.data;
-};
-export const registerPushToken = (deviceId: string, pushToken: string) =>
-  postJson('/api/auth/register-push', { deviceId, pushToken });
-export const getLaunchStatus = (projectId: string) =>
-  fetchJson<{ statuses: Record<string, string>; tunnelUrls: Record<string, string> }>(
-    `/api/projects/${projectId}/launch/status`,
-  );
-export const startLaunch = (projectId: string, name: string) =>
-  postJson(`/api/projects/${projectId}/launch/${name}/start`);
-export const stopLaunch = (projectId: string, name: string) =>
-  postJson(`/api/projects/${projectId}/launch/${name}/stop`);
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 
-export interface UploadedAttachment {
-  id: string;
-  name: string;
-  mediaType: string;
-  kind: 'image' | 'file';
-  sizeBytes: number;
-}
+export const renameChat = (chatId: string, title: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).renameChat(0, chatId, title));
 
-export async function uploadAttachments(
-  chatId: string,
-  attachments: { name: string; mediaType: string; data: string }[],
-  assertActiveServer?: () => void,
-): Promise<UploadedAttachment[]> {
-  const result = await postJson<{ attachments: UploadedAttachment[] }>(
-    `/api/chats/${chatId}/attachments`,
-    {
-      attachments,
-    },
+export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void) =>
+  withDaemon(
+    (http) => createChatsApi(http, createQuery, (url) => url).createChat(0, { projectId, adapterId }),
     assertActiveServer,
   );
-  return result.attachments;
-}
 
-export const getCommands = () => fetchJson<CustomCommand[]>('/api/commands');
+export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
+
+export const getChatSegments = (chatId: string) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChatSegments(0, chatId));
+
+export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).switchChatProvider(0, chatId, body));
+
+export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
+
+export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
+
+export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));
 
 export const getSkills = (adapterId: string, projectPath: string) =>
-  fetchJson<Skill[]>(
-    `/api/adapters/${encodeURIComponent(adapterId)}/skills?projectPath=${encodeURIComponent(projectPath)}`,
-  );
+  withDaemon((http) => createSkillsApi(http, createQuery).getSkills(0, adapterId, projectPath));
 
 export const getAgents = (adapterId: string, projectPath: string) =>
-  fetchJson<AgentConfig[]>(
-    `/api/adapters/${encodeURIComponent(adapterId)}/agents?projectPath=${encodeURIComponent(projectPath)}`,
+  withDaemon((http) => createAgentsApi(http, createQuery).getAgents(0, adapterId, projectPath));
+
+export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http).getAuthStatus());
+
+export const registerPushToken = (deviceId: string, pushToken: string) =>
+  withDaemon((http) => createDeviceAuthApi(http).registerPushToken(deviceId, pushToken));
+
+export const getLaunchStatus = (projectId: string) =>
+  withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId));
+
+export const startLaunch = (projectId: string, name: string) =>
+  withDaemon((http) => createLaunchApi(http).startLaunchConfig(0, projectId, name));
+
+export const stopLaunch = (projectId: string, name: string) =>
+  withDaemon((http) => createLaunchApi(http).stopLaunchConfig(0, projectId, name));
+
+export const getLaunchConfigs = (projectId: string) =>
+  withDaemon((http) => createLaunchApi(http).fetchLaunchConfigs(0, projectId)).then((configs) =>
+    (configs ?? []).map((config) => ({
+      name: config.name,
+      command: `${config.runtimeExecutable} ${config.runtimeArgs.join(' ')}`,
+      preview: config.preview === true,
+    })),
   );
 
-export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void): Promise<Chat> =>
-  postJson<Chat>('/api/chats', { projectId, adapterId }, assertActiveServer);
-
-export const resumeQueuedMessages = (chatId: string): Promise<void> =>
-  postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/resume`);
-
-/**
- * Send now on a queue held by background work: sends the clicked row even though that work may still be running.
- * The daemon answers 409 when the row is no longer the head the hold is about.
- */
-export const sendHeldQueueNow = (chatId: string, messageId: string): Promise<void> =>
-  postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/send-now`, { messageId });
+export const uploadAttachments = (
+  chatId: string,
+  attachments: UploadAttachmentItem[],
+  assertActiveServer?: () => void,
+) => withDaemon((http) => createAttachmentsApi(http).saveAttachments(0, chatId, attachments), assertActiveServer);
 
 export const getQueuedAttachment = (chatId: string, attachmentId: string) =>
-  fetchJson<{ name: string; mediaType: string; data: string }>(
-    `/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
-  );
+  withDaemon((http) => createAttachmentsApi(http).getAttachment(0, chatId, attachmentId));
 
-/**
- * The only shape of tool-image reference the daemon issues. Anything else (an absolute URL, a
- * protocol-relative one, a path outside this route) is never requested: the bearer token goes to
- * the active daemon's own image route and nowhere else.
- */
-const TOOL_IMAGE_REFERENCE = /^\/api\/chats\/[\w-]+\/tool-result\/[\w-]+\/images\/\d+\?v=[a-f0-9]{16}$/;
+export const resumeQueuedMessages = (chatId: string) =>
+  withDaemon((http) => createChatQueueApi(http).resumeQueuedMessages(0, chatId));
 
-export const isToolImageReference = (uri: string): boolean => TOOL_IMAGE_REFERENCE.test(uri);
+export const sendHeldQueueNow = (chatId: string, messageId: string) =>
+  withDaemon((http) => createChatQueueApi(http).sendHeldQueueNow(0, chatId, messageId));
 
-/** The original pixels behind a deferred tool-result image (`uri` is the daemon-relative reference). */
-export async function getToolImage(uri: string): Promise<ToolResultImage> {
-  if (!isToolImageReference(uri)) throw new Error('Invalid tool image reference');
-  const image = await fetchJson<Partial<ToolResultImage> | null>(uri);
-  if (
-    typeof image?.data !== 'string' ||
-    !image.data ||
-    typeof image.mediaType !== 'string' ||
-    !image.mediaType.startsWith('image/')
-  ) {
-    throw new Error('Tool image not available');
-  }
-  return { mediaType: image.mediaType, data: image.data };
-}
+export const getToolImage = (uri: string) =>
+  withDaemon((http) => createToolImagesApi(http, () => () => {}).getToolImage(uri));
 
 export const searchFiles = (projectId: string, query: string, limit = 20) =>
-  fetchJson<{ name: string; path: string; type: string }[]>(
-    `/api/projects/${projectId}/search/files?q=${encodeURIComponent(query)}&limit=${limit}`,
+  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, undefined, limit)).then(
+    (files) => files.map(({ name, path, type }) => ({ name, path, type })),
   );
 
-/** Cancels a delegated task the chat's agent started. 404 when the task is unknown or already gone. */
-export const cancelDelegatedTask = (chatId: string, taskId: string): Promise<void> =>
-  postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/delegated-tasks/${encodeURIComponent(taskId)}/cancel`);
+export const cancelDelegatedTask = (chatId: string, taskId: string) =>
+  withDaemon((http, fetchChecked) => createBackgroundTasksApi(http, fetchChecked).cancelDelegatedTask(chatId, taskId));
 
-/** Drops a message the daemon holds for a busy chat. 404 once it has been delivered. */
-export const cancelAgentOutboxEntry = (chatId: string, entryId: string): Promise<void> =>
-  delJson<void>(`/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`);
-
-/** Per-chat transcript lookup behind the `@` picker's chat results (daemon route added after v2.5). */
-export type TranscriptResolution =
-  | { chatId: string; state: 'resolved'; path: string }
-  | { chatId: string; state: 'unavailable'; reason: string }
-  | { chatId: string; state: 'unknown' };
-
-export const resolveSessionTranscripts = (chatIds: string[]): Promise<TranscriptResolution[]> =>
-  postJson<{ resolutions: TranscriptResolution[] }>('/api/session-transcripts/resolve', { chatIds }).then(
-    (r) => r.resolutions,
-  );
+export const resolveSessionTranscripts = (chatIds: string[]) =>
+  withDaemon((http) => createSessionTranscriptsApi(http).resolveSessionTranscripts(0, chatIds));
 
 export const addMention = (
   chatId: string,
@@ -280,49 +132,21 @@ export const addMention = (
   name: string,
   path?: string,
   assertActiveServer?: () => void,
-) => postJson(`/api/chats/${chatId}/mentions`, { kind, name, path }, assertActiveServer);
+) => withDaemon((http) => createMentionsApi(http).addMention(chatId, kind, name, path), assertActiveServer);
 
-export async function getLaunchConfigs(
-  projectId: string,
-): Promise<{ name: string; command: string; preview: boolean }[]> {
-  const data = await fetchJson<{ name: string; runtimeExecutable: string; runtimeArgs: string[]; preview?: boolean }[]>(
-    `/api/projects/${projectId}/launch/configs`,
-  );
-  return (data ?? []).map((c) => ({
-    name: c.name,
-    command: `${c.runtimeExecutable} ${c.runtimeArgs.join(' ')}`,
-    preview: c.preview === true,
-  }));
-}
+export const getProviderQuota = (id: string) =>
+  withDaemon((http) => createQuotaApi(http).getQuota(id)).then((quota) => (isProviderQuota(quota) ? quota : null));
 
-/** Provider segments of a chat; a daemon without provider switching answers 404. */
-export const getChatSegments = (chatId: string) =>
-  requestJson<ChatSegment[]>('GET', `/api/chats/${encodeURIComponent(chatId)}/segments`);
+export const refreshProviderQuota = (id: string) =>
+  withDaemon((http) => createQuotaApi(http).refreshQuota(id)).then((quota) => (isProviderQuota(quota) ? quota : null));
 
-/** Continue a chat on another provider; the daemon refuses (409/422) with a readable message. */
-export const switchChatProvider = (chatId: string, body: { adapterId: string; model?: string }) =>
-  requestJson<Chat>('POST', `/api/chats/${encodeURIComponent(chatId)}/switch-provider`, body);
-
-/** Plan quota for a provider; `null` when the daemon has no observation yet (an empty envelope). */
-export const getProviderQuota = (providerId: string): Promise<ProviderQuota | null> =>
-  fetchJson<unknown>(`/api/providers/${encodeURIComponent(providerId)}/quota`).then((q) =>
-    isProviderQuota(q) ? q : null,
-  );
-
-/** Forces a fresh pull; `null` when the provider still has nothing to report. */
-export const refreshProviderQuota = (providerId: string): Promise<ProviderQuota | null> =>
-  postJson<unknown>(`/api/providers/${encodeURIComponent(providerId)}/quota/refresh`).then((q) =>
-    isProviderQuota(q) ? q : null,
-  );
-
-/** Only the providers the daemon knows how to update. Throws on daemons without the route. */
-export const getProviderCliStatuses = (): Promise<ProviderCliStatus[]> =>
-  fetchJson<unknown>('/api/providers/cli-status').then((list) =>
+export const getProviderCliStatuses = () =>
+  withDaemon((http) => createCliUpdateApi(http).getProviderCliStatuses(0)).then((list) =>
     Array.isArray(list) ? list.filter(isProviderCliStatus) : [],
   );
 
-export const checkProviderCli = (providerId: string): Promise<ProviderCliStatus> =>
-  postJson<ProviderCliStatus>(`/api/providers/${encodeURIComponent(providerId)}/cli/check`);
+export const checkProviderCli = (id: string) =>
+  withDaemon((http) => createCliUpdateApi(http).checkProviderCliUpdate(id, 0));
 
-export const updateProviderCli = (providerId: string): Promise<ProviderCliStatus> =>
-  postJson<ProviderCliStatus>(`/api/providers/${encodeURIComponent(providerId)}/cli/update`);
+export const updateProviderCli = (id: string) =>
+  withDaemon((http) => createCliUpdateApi(http).updateProviderCli(id, 0));

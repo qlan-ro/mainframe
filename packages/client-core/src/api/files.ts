@@ -87,8 +87,14 @@ interface BrowseResponseData {
 }
 
 function fileDiscovery(http: Http, createQuery: CreateQuery) {
-  const searchFiles = (port: number, projectId: string, query: string, chatId?: string): Promise<FileResult[]> => {
-    const qs = createQuery({ q: query, limit: '30' });
+  const searchFiles = (
+    port: number,
+    projectId: string,
+    query: string,
+    chatId?: string,
+    limit = 30,
+  ): Promise<FileResult[]> => {
+    const qs = createQuery({ q: query, limit: String(limit) });
     if (chatId) qs.set('chatId', chatId);
     return http.request<FileResult[]>(
       'GET',

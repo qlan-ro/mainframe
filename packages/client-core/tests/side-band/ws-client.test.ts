@@ -169,3 +169,23 @@ describe('DaemonWsClient — H6: stale-socket guard after reconnect', () => {
     expect(handler).toHaveBeenCalledWith({ type: 'chat.updated', chat: { id: 'fresh' } });
   });
 });
+
+it('ignores a synchronous close callback and a late open from the disconnected socket', () => {
+  const client = createClient();
+  client.setPort(31415);
+  client.connect();
+  const oldSocket = lastSocket();
+  oldSocket.close.mockImplementation(() => oldSocket.onclose?.());
+  const listener = vi.fn();
+  client.subscribeConnection(listener);
+
+  client.disconnect();
+  expect(listener).toHaveBeenCalledOnce();
+
+  client.connect();
+  listener.mockClear();
+  openSocket(oldSocket);
+  expect(listener).not.toHaveBeenCalled();
+  openSocket(lastSocket());
+  expect(listener).toHaveBeenCalledOnce();
+});

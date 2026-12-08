@@ -1,3 +1,4 @@
+import { confirmDevicePairing } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Text } from '../ui/text';
@@ -23,18 +24,15 @@ interface RepairSheetProps {
 /** Re-pairs a specific server's token directly against its host — never the active-server baseUrl. */
 async function repair(server: Server, code: string): Promise<void> {
   const clientDeviceId = await getDeviceUuid();
-  const res = await fetch(`${server.host}/api/auth/confirm`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const { token } = await confirmDevicePairing(
+    server.host,
+    {
       pairingCode: code,
       deviceName: `${Platform.OS} device`,
       clientDeviceId,
-    }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
-  const token = body?.data?.token;
+    },
+    fetch,
+  );
   if (!token) throw new Error('No token received');
 
   await setToken(server.id, token);

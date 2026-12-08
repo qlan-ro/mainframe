@@ -8,18 +8,6 @@ vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undef
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 
-vi.mock('../../../lib/api', () => ({
-  ApiRequestError: class extends Error {
-    constructor(
-      readonly status: number,
-      message: string,
-      readonly code: string,
-    ) {
-      super(message);
-    }
-  },
-}));
-
 vi.mock('expo-secure-store', () => {
   const values = new Map<string, string>();
   return {

@@ -1,3 +1,4 @@
+import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
@@ -62,7 +63,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${trimmedUrl}/health`);
+      const res = await fetchDaemonHealth(trimmedUrl, fetch);
       if (!res.ok) throw new Error('Server not reachable — check the tunnel is running');
       setUrl(trimmedUrl);
       setStep('code');
@@ -86,19 +87,15 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setError('');
     try {
       const clientDeviceId = await getDeviceUuid();
-      const res = await fetch(`${url}/api/auth/confirm`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pairingCode: trimmedCode, deviceName: `${Platform.OS} device`, clientDeviceId }),
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      const token = data.data?.token;
+      const { token } = await confirmDevicePairing(
+        url,
+        {
+          pairingCode: trimmedCode,
+          deviceName: `${Platform.OS} device`,
+          clientDeviceId,
+        },
+        fetch,
+      );
       if (!token) throw new Error('No token received');
 
       const id = useServersStore.getState().addServer({ label: hostLabel(url), host: url });

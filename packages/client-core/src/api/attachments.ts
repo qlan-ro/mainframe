@@ -8,6 +8,14 @@ export interface UploadAttachmentItem {
   kind?: 'image' | 'file';
   originalPath?: string;
 }
+export interface UploadedAttachment {
+  id: string;
+  name: string;
+  mediaType: string;
+  kind: 'image' | 'file';
+  sizeBytes: number;
+}
+
 export interface LoadedAttachment {
   name: string;
   mediaType: string;
@@ -24,24 +32,17 @@ export function createAttachmentsApi(http: Pick<ReturnType<typeof createHttpClie
    * then references those ids (`PromptSendMeta.attachmentIds`), not the bytes.
    */
 
-  interface SavedAttachment {
-    id: string;
-    name: string;
-    mediaType: string;
-  }
-
-  /** Upload pending attachments, returning their daemon-assigned ids (upload order). */
-  async function uploadAttachments(
-    port: number,
-    chatId: string,
-    attachments: UploadAttachmentItem[],
-  ): Promise<string[]> {
-    const { attachments: saved } = await http.request<{ attachments: SavedAttachment[] }>(
+  async function saveAttachments(port: number, chatId: string, attachments: UploadAttachmentItem[]) {
+    const result = await http.request<{ attachments: UploadedAttachment[] }>(
       'POST',
       `${http.apiBase(port)}/api/chats/${chatId}/attachments`,
       { attachments },
     );
-    return saved.map((a) => a.id);
+    return result.attachments;
+  }
+
+  async function uploadAttachments(port: number, chatId: string, attachments: UploadAttachmentItem[]) {
+    return (await saveAttachments(port, chatId, attachments)).map((attachment) => attachment.id);
   }
 
   /** Fetch a single stored attachment's bytes — GET /api/chats/:id/attachments/:attachmentId. */
@@ -51,5 +52,5 @@ export function createAttachmentsApi(http: Pick<ReturnType<typeof createHttpClie
       `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
     );
 
-  return { uploadAttachments, getAttachment };
+  return { saveAttachments, uploadAttachments, getAttachment };
 }

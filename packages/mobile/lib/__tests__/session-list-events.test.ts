@@ -64,3 +64,9 @@ it('reloads automation membership and coalesces events during the 200 ms window'
   expect(useChatsStore.getState().listedAutomationIds.has(automation.id)).toBe(true);
   reload.dispose();
 });
+
+it('skips notifications for a side chat identified by its parent snapshot', () => {
+  useChatsStore.getState().setChats([{ ...parent, sideChatId: temporary.id }]);
+  routeEvent({ type: 'chat.notification', chatId: temporary.id, title: 'Done', body: 'Done', level: 'success' });
+  expect(useChatsStore.getState().unread.size).toBe(0);
+});
