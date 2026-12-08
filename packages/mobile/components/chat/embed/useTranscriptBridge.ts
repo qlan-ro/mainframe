@@ -1,5 +1,5 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
-import { ApiRequestError } from '../../../lib/api';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';

@@ -88,7 +88,7 @@ describe('AddServerSheet', () => {
   it('registers the server and switches to it once pairing succeeds', async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ data: { token: 'tok-123' } }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ success: true, data: { token: 'tok-123' } }) });
     const onClose = vi.fn();
     const { getByTestId } = render(<AddServerSheet visible onClose={onClose} />);
 
