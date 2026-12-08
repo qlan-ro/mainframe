@@ -192,6 +192,7 @@ async fn a_late_codex_terminal_exit_releases_a_waiting_parent() {
         chats.get_chat(child).unwrap().process_state,
         Some(Some(ProcessState::Idle))
     );
+    // The stub needs an explicit quiescence signal to advance delivery.
     h.announce(child).await;
     h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
         .await;

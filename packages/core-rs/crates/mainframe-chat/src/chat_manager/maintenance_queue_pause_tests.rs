@@ -256,12 +256,12 @@ async fn force_stopping_codex_immediately_records_temporary_context_loss() {
 }
 
 #[tokio::test]
-async fn codex_stop_repairs_stale_working_with_or_without_a_session() {
+async fn stop_repairs_stale_working_and_pauses_queue() {
     use mainframe_types::adapter::InterruptOutcome;
 
-    for has_session in [true, false] {
+    for (adapter, has_session) in [("codex", true), ("codex", false), ("claude", false)] {
         let mut fake = IdleTestSession::new();
-        fake.inner.adapter = Some("codex".into());
+        fake.inner.adapter = Some(adapter.into());
         fake.stop_outcome = InterruptOutcome::NothingToStop;
         let (manager, _, _) = fixture(fake).await;
         {
@@ -272,13 +272,21 @@ async fn codex_stop_repairs_stale_working_with_or_without_a_session() {
             }
             active.chat.process_state = Some(Some(ProcessState::Working));
         }
+        manager
+            .enqueue_maintenance_input("c", "held", None, None)
+            .await
+            .unwrap();
         assert_eq!(
-            manager.stop_chat("c").await.unwrap(),
+            manager.lifecycle.interrupt_chat("c").await.unwrap(),
             InterruptOutcome::NothingToStop
         );
         assert_eq!(
             manager.get_chat("c").unwrap().process_state,
             Some(Some(ProcessState::Idle))
+        );
+        assert_eq!(
+            manager.get_queued_for_chat("c")[0].pause_reason.as_deref(),
+            Some("Interrupted")
         );
     }
 }
