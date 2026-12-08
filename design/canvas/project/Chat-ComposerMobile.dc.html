@@ -14,6 +14,8 @@ body { margin: 0; font: 15px system-ui, sans-serif; color: #1f1f1f; background: 
 main { display: flex; align-items: flex-start; gap: 20px; padding: 20px; }
 section { height: 670px; display: flex; flex: none; flex-direction: column; background: #ffffff; }
 header { padding: 18px 14px; border-bottom: 1px solid #e6e6e8; font-weight: 600; }
+.tasks-bar { display:flex; align-items:center; gap:7px; padding:8px 16px; background:#fafafa; border-bottom:0.5px solid #e6e6e8; color:#525259; font-size:13px; font-weight:600; }
+.tasks-bar .chevron { margin-left:auto; }
 article { flex: 1; padding: 16px; }
 article p { margin: 0 0 16px; }
 .card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,.05); }
@@ -78,6 +80,10 @@ article p { margin: 0 0 16px; }
 </section>
 <section style="width: 375px" aria-label="375 point running chat">
 <header>‹ &nbsp; Market schedule</header>
+<div class="tasks-bar" role="button" aria-label="Delegated tasks">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 2 2 4-4M3 7l2 2 4-4m4 1h8m-8 12h8"/></svg>
+<span>1 task waiting</span><span class="chevron">›</span>
+</div>
 <article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
 <div class="card">
 <div class="input placeholder">Reply to Mainframe…</div>

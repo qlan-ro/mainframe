@@ -14,7 +14,6 @@ import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
 import { SessionListRow } from './SessionListRow';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
 import type { MobileSessionGroup } from '../../lib/session-list';
-import { visibleRows } from '../../lib/session-tree';
 
 export interface SessionsHomeProps {
   activeSessions?: SessionRowVM[];
@@ -41,15 +40,12 @@ export interface SessionsHomeProps {
 
 const CHROME_BTN = 30;
 
-function groupRows(group: string, sessions: SessionRowVM[], expanded: ReadonlySet<string>, searching: boolean) {
-  const open = searching ? new Set(sessions.map((session) => session.id)) : expanded;
-  const rows = visibleRows(sessions, open);
-  return rows.map((session, index) => ({
+function groupRows(group: string, sessions: SessionRowVM[]) {
+  return sessions.map((session, index) => ({
     session,
     group,
     header: index === 0 ? group : undefined,
-    last: index === rows.length - 1,
-    expanded: open.has(session.id),
+    last: index === sessions.length - 1,
   }));
 }
 
@@ -83,23 +79,10 @@ export function SessionsHome({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
-  const [expandedTasks, setExpandedTasks] = useState<ReadonlySet<string>>(new Set());
-
-  const toggleTasks = useCallback(
-    (id: string) =>
-      setExpandedTasks((prev) => {
-        const next = new Set(prev);
-        if (!next.delete(id)) next.add(id);
-        return next;
-      }),
-    [],
-  );
-
   const openMenu = useCallback(
     (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
     [],
   );
-  const searching = search.trim().length > 0;
   const rows = useMemo(
     () =>
       (
@@ -107,8 +90,8 @@ export function SessionsHome({
           { label: 'Active', rows: activeSessions ?? [] },
           { label: 'Recent', rows: recentSessions ?? [] },
         ]
-      ).flatMap(({ label, rows }) => groupRows(label, rows, expandedTasks, searching)),
-    [groups, activeSessions, recentSessions, expandedTasks, searching],
+      ).flatMap(({ label, rows }) => groupRows(label, rows)),
+    [groups, activeSessions, recentSessions],
   );
 
   const renderRow = useCallback(
@@ -117,15 +100,13 @@ export function SessionsHome({
         session={item.session}
         header={item.header}
         last={item.last}
-        expanded={item.expanded}
         groupTestID={`${testID}-group-${item.group.toLowerCase()}`}
         onPress={onSessionPress}
         onLongPress={openMenu}
         onArchive={onArchive}
-        onToggle={toggleTasks}
       />
     ),
-    [testID, onSessionPress, openMenu, onArchive, toggleTasks],
+    [testID, onSessionPress, openMenu, onArchive],
   );
 
   return (

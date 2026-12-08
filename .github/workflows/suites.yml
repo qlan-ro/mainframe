@@ -46,6 +46,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check mobile daemon contract
+        run: bash packages/mobile/scripts/check-daemon-contract.sh
+
       - uses: ./.github/actions/setup-workspace
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

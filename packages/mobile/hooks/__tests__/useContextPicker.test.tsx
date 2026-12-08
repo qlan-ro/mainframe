@@ -42,7 +42,10 @@ beforeEach(() => {
     chats: [
       chat('current', 'This chat'),
       chat('a', 'Fix login bug'),
-      chat('task', 'Fix login task', { delegation: { taskId: 't', role: 'review', status: 'running' } }),
+      chat('task', 'Fix login task', {
+        parentChatId: 'current',
+        delegation: { taskId: 't', role: 'review', status: 'running' },
+      }),
       chat('never', 'Fix login never ran', { claudeSessionId: undefined }),
       chat('arch', 'Fix login archived', { status: 'archived' }),
     ],
@@ -74,7 +77,7 @@ describe('quoted file mentions', () => {
 });
 
 describe('chat mentions', () => {
-  it('offers only other, non-task, started chats whose transcript resolved', async () => {
+  it('offers only other, listed, started chats whose transcript resolved', async () => {
     vi.mocked(resolveSessionTranscripts).mockResolvedValue([{ chatId: 'a', state: 'resolved', path: '/t/a.jsonl' }]);
     const { result } = setup('@fix');
     await waitFor(() => expect(result.current.items.some((i) => i.type === 'chat')).toBe(true));
@@ -84,6 +87,19 @@ describe('chat mentions', () => {
     expect(chats).toEqual([
       { type: 'chat', name: 'Fix login bug', chatId: 'a', path: '/t/a.jsonl', description: 'Chat · Claude' },
     ]);
+  });
+
+  it('offers an orphaned task when its transcript resolves', async () => {
+    const orphan = chat('orphan', 'Fix login review', {
+      parentChatId: 'missing',
+      delegation: { taskId: 'review', role: 'review', status: 'completed' },
+    });
+    useChatsStore.setState({ chats: [...useChatsStore.getState().chats, orphan] });
+    vi.mocked(resolveSessionTranscripts).mockResolvedValue([
+      { chatId: 'orphan', state: 'resolved', path: '/t/review.jsonl' },
+    ]);
+    const { result } = setup('@fix');
+    await waitFor(() => expect(result.current.items).toContainEqual(expect.objectContaining({ chatId: 'orphan' })));
   });
 
   it('hides a chat whose transcript is unavailable', async () => {

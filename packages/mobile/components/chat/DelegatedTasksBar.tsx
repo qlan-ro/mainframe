@@ -5,7 +5,9 @@ import { useColorScheme } from 'nativewind';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useChatsStore } from '../../store/chats';
-import { countTasks, delegatedTasksOf, taskChipLabel } from '../../lib/delegation';
+import { countTasks, taskChipLabel } from '../../lib/delegation';
+import { delegatedTasksOf } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
+import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import { DelegatedTasksSheet } from './DelegatedTasksSheet';
 
 /**
@@ -18,7 +20,7 @@ export function DelegatedTasksBar({ chatId }: { chatId: string }) {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const chats = useChatsStore((s) => s.chats);
   const [open, setOpen] = useState(false);
-  const rows = useMemo(() => delegatedTasksOf(chats, chatId), [chats, chatId]);
+  const rows = useMemo(() => delegatedTasksOf(chats.map(chatToSessionItem), chatId), [chats, chatId]);
 
   if (rows.length === 0) return null;
 

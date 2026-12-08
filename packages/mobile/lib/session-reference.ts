@@ -33,7 +33,7 @@ export function nextFreeLabel(base: string, taken: ReadonlySet<string>): string 
 /** A label may not be followed by an alphanumeric — `@Foobar` is not the label `Foo`. */
 const LABEL_TAIL_RE = /[\p{L}\p{N}]/u;
 
-interface SessionMention {
+interface SessionMentionMatch {
   /** Index of the `@`. */
   start: number;
   /** Index one past the label's last character. */
@@ -48,9 +48,9 @@ function matchesLabelAt(text: string, at: number, label: string): boolean {
 }
 
 /** Every plain `@<label>` occurrence of a recorded label, longest label first, non-overlapping. */
-function findSessionMentions(text: string, labels: readonly string[]): SessionMention[] {
+function findSessionMentions(text: string, labels: readonly string[]): SessionMentionMatch[] {
   const ordered = [...labels].sort((a, b) => b.length - a.length);
-  const found: SessionMention[] = [];
+  const found: SessionMentionMatch[] = [];
   let i = 0;
   while (i < text.length) {
     const atTokenStart = text[i] === '@' && (i === 0 || /\s/.test(text[i - 1]!));

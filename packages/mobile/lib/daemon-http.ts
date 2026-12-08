@@ -1,3 +1,4 @@
+import { isDeviceAuthRequest } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { getActiveDaemonTarget, getToken } from './auth';
@@ -17,7 +18,7 @@ export async function withDaemon<T>(
     assertTarget();
     const response = await fetch(url, { ...init, signal: init.signal as AbortSignal | undefined });
     assertTarget();
-    if (response.status === 401 && token && !url.startsWith(`${baseUrl}/api/auth/`)) {
+    if (response.status === 401 && token && !isDeviceAuthRequest(url, baseUrl)) {
       const currentToken = serverId ? await getToken(serverId) : null;
       assertTarget();
       if (token === currentToken) daemonClient.markAuthRejected();

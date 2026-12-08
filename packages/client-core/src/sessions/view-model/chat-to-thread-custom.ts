@@ -53,6 +53,10 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
   };
 }
 
+export function chatToSessionItem(chat: Chat): SessionItem {
+  return { id: chat.id, ...chatToThreadCustom(chat) };
+}
+
 /**
  * Canonical assistant-ui thread-entry → SessionItem seam.
  *

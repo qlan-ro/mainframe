@@ -1,10 +1,7 @@
 import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
-import type { Chat as SharedChat, AdapterProcess, DelegatedTask, PermissionMode } from '@qlan-ro/mainframe-types';
-
-// Mainframe #1058 added this after v2.16.0. Drop the extension when mobile pins the next types release.
-type Chat = SharedChat & { effectivePermissionMode?: PermissionMode };
+import type { Chat, AdapterProcess, DelegatedTask } from '@qlan-ro/mainframe-types';
 
 interface ChatsState {
   chats: Chat[];

@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import type { ProviderCliStatus } from '@qlan-ro/mainframe-types';
 
-interface CliUpdateState {
+interface CliUpdateStoreState {
   /** Latest CLI status keyed by adapter id; only providers the daemon can update appear. */
   byId: Record<string, ProviderCliStatus>;
 }
 
-export const useCliUpdateStore = create<CliUpdateState>(() => ({ byId: {} }));
+export const useCliUpdateStore = create<CliUpdateStoreState>(() => ({ byId: {} }));
 
 /** Replace one provider's status wholesale — REST replies and `provider.cli.updated` both carry it whole. */
 export function applyProviderCliStatus(status: ProviderCliStatus): void {

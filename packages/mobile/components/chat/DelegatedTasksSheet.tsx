@@ -5,7 +5,11 @@ import { SheetRow } from '../ui/sheet-row';
 import { Btn } from '../ui/btn';
 import { cancelDelegatedTask } from '../../lib/api';
 import { showToast } from '../../store/toast';
-import { canCancelTask, taskStatusLabel, type DelegatedTaskRow } from '../../lib/delegation';
+import {
+  taskStatusLabel,
+  type DelegatedTaskRow,
+} from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
+import { isTerminalTaskStatus } from '@qlan-ro/mainframe-types';
 
 interface DelegatedTasksSheetProps {
   visible: boolean;
@@ -50,13 +54,15 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
           first={i === 0}
           testID={`delegated-task-row-${row.taskId}`}
           title={row.title}
-          note={row.waiting && row.status === 'running' ? 'waiting for you' : taskStatusLabel(row.status)}
+          note={
+            row.resumedState === 'running' ? 'running' : row.waiting ? 'waiting for you' : taskStatusLabel(row.status)
+          }
           onPress={() => {
             onClose();
-            router.push(`/chat/${row.chatId}`);
+            router.push(`/chat/${row.itemId}`);
           }}
           right={
-            canCancelTask(row.status) ? (
+            !isTerminalTaskStatus(row.status) ? (
               <Btn
                 small
                 kind="danger"

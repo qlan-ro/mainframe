@@ -37,8 +37,8 @@ import { LaunchConfigSheet } from '../LaunchConfigSheet';
 import { useSandboxStore } from '../../../store/sandbox';
 
 const CONFIGS = [
-  { name: 'web', command: 'pnpm start' },
-  { name: 'api', command: 'pnpm dev:api' },
+  { name: 'web', command: 'pnpm start', preview: false },
+  { name: 'api', command: 'pnpm dev:api', preview: false },
 ];
 
 function resetStore() {

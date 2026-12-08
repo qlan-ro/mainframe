@@ -17,3 +17,9 @@ export interface ClientEndpoint {
   getToken(): string | null;
   createSocket: ClientSocketFactory;
 }
+
+export function acpSocketUrl(baseUrl: string, profile: string, token: string | null): string {
+  const url = new URL(`/acp/${encodeURIComponent(profile)}`, baseUrl.replace(/^http/, 'ws'));
+  if (token) url.searchParams.set('token', token);
+  return url.href;
+}

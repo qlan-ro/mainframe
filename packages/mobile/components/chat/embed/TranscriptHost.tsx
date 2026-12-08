@@ -15,7 +15,7 @@ const TranscriptWebView = lazy(() =>
 );
 
 type Target = { chatId: string; activatedAt: number; placeholder: RefObject<View | null> };
-type Bounds = { target: Target; left: number; top: number; width: number; height: number };
+type TranscriptBounds = { target: Target; left: number; top: number; width: number; height: number };
 type Host = {
   activate: (chatId: string, placeholder: Target['placeholder']) => () => void;
   position: () => void;
@@ -60,7 +60,7 @@ function TranscriptHost({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [target, setTarget] = useState<Target | null>(null);
-  const [bounds, setBounds] = useState<Bounds | null>(null);
+  const [bounds, setBounds] = useState<TranscriptBounds | null>(null);
   const root = useRef<View>(null);
   const active = useRef<Target | null>(null);
 
@@ -111,7 +111,7 @@ type PageProps = Pick<Host, 'activate' | 'position' | 'retry'> & {
   reload: () => void;
   connectionKey: string;
   target: Target | null;
-  bounds: Bounds | null;
+  bounds: TranscriptBounds | null;
   theme: string;
   scale: number;
 };

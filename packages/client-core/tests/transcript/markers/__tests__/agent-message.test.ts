@@ -11,10 +11,29 @@ describe('parseAgentMessage', () => {
     expect(parseAgentMessage(AGENT)).toEqual({ fromChatId: 'chat_1', kind: 'send', body: 'Review the diff' });
   });
 
+  it('reads launch and task kinds', () => {
+    expect(parseAgentMessage(AGENT.replace('kind="send"', 'kind="launch"'))?.kind).toBe('launch');
+    expect(parseAgentMessage(AGENT.replace('kind="send"', 'kind="task"'))?.kind).toBe('task');
+  });
+
+  it('keeps a multi-line markdown body and trims the surrounding whitespace', () => {
+    const text =
+      '  <mainframe-agent-message from="c1" kind="task">\n# Plan\n\n- one\n- two\n</mainframe-agent-message>\n';
+    expect(parseAgentMessage(text)?.body).toBe('# Plan\n\n- one\n- two');
+  });
+
   it('ignores plain text, an unknown kind, and trailing prose', () => {
     expect(parseAgentMessage('hello')).toBeNull();
     expect(parseAgentMessage(AGENT.replace('kind="send"', 'kind="other"'))).toBeNull();
     expect(parseAgentMessage(`${AGENT}\nand more`)).toBeNull();
+  });
+
+  it('falls back to plain text for malformed markup', () => {
+    expect(parseAgentMessage('<mainframe-agent-message from="chat_1" kind="send">no close')).toBeNull();
+    expect(parseAgentMessage('<mainframe-agent-message kind="send">x</mainframe-agent-message>')).toBeNull();
+    expect(
+      parseAgentMessage('<mainframe-agent-message from="bad id" kind="send">x</mainframe-agent-message>'),
+    ).toBeNull();
   });
 
   it('reads a dropped-send delivery notice', () => {
@@ -36,6 +55,10 @@ describe('parseTaskResults', () => {
       { taskId: 'task_a', chatId: 'child_a', status: 'completed', body: 'All good' },
       { taskId: 'task_b', chatId: 'child_b', status: 'failed', body: 'Boom' },
     ]);
+  });
+
+  it('rejects an unterminated result', () => {
+    expect(parseTaskResults('<mainframe-task-result task="t" chat="c" status="completed">\nbody')).toBeNull();
   });
 
   it('rejects a message that is not made only of results', () => {

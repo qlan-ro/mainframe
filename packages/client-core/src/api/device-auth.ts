@@ -1,10 +1,16 @@
 import type { ClientRequestInit, ClientResponse } from './http-port';
 import { createHttpClient } from './http';
 
+const AUTH_PATH = '/api/auth';
+
+export function isDeviceAuthRequest(url: string, baseUrl: string): boolean {
+  return url.startsWith(`${baseUrl}${AUTH_PATH}/`);
+}
+
 export function createDeviceAuthApi(
   http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
 ) {
-  const base = () => `${http.apiBase()}/api/auth`;
+  const base = () => `${http.apiBase()}${AUTH_PATH}`;
   return {
     getAuthStatus: () => http.request<{ valid: boolean }>('GET', `${base()}/status`),
     registerPushToken: (deviceId: string, pushToken: string) =>
@@ -22,7 +28,7 @@ export function confirmDevicePairing(
   );
   return http.request<{ token: string; deviceId: string }>(
     'POST',
-    `${baseUrl.replace(/\/+$/, '')}/api/auth/confirm`,
+    `${baseUrl.replace(/\/+$/, '')}${AUTH_PATH}/confirm`,
     body,
   );
 }
