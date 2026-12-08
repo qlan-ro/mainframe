@@ -1,3 +1,4 @@
+export { acpSocketUrl } from './endpoint';
 export type { ClientEndpoint, ClientSocket, ClientSocketFactory } from './endpoint';
 export { AcpFacadeClient, type AcpFacadeClientDeps } from './acp-client';
 export { NotSentError } from './not-sent-error';

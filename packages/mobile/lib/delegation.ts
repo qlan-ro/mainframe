@@ -1,11 +1,5 @@
-import type { Chat, TaskStatus } from '@qlan-ro/mainframe-types';
+import { isTerminalTaskStatus, type Chat, type TaskStatus } from '@qlan-ro/mainframe-types';
 import type { Href } from 'expo-router';
-
-const TERMINAL: ReadonlySet<TaskStatus> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
-
-export function isTerminalTaskStatus(status: TaskStatus): boolean {
-  return TERMINAL.has(status);
-}
 
 /** `waiting_for_children` → `waiting for children`. */
 export function taskStatusLabel(status: string): string {

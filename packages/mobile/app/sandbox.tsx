@@ -15,7 +15,7 @@ import { useSandboxStore } from '../store/sandbox';
 import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch } from '../lib/api';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
-interface LaunchConfig {
+interface LaunchConfigRow {
   name: string;
   command: string;
   preview: boolean;
@@ -27,7 +27,7 @@ export default function SandboxScreen() {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const pagerRef = useRef<PagerView>(null);
   const previewRefreshRef = useRef<(() => void) | null>(null);
-  const [launchConfigs, setLaunchConfigs] = useState<LaunchConfig[]>([]);
+  const [launchConfigs, setLaunchConfigs] = useState<LaunchConfigRow[]>([]);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [launchSheetVisible, setLaunchSheetVisible] = useState(false);

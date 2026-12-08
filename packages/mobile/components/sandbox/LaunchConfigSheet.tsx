@@ -9,14 +9,14 @@ import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Divider } from '../ui/group';
 
-interface LaunchConfig {
+interface LaunchConfigRow {
   name: string;
   command: string;
 }
 
 interface LaunchConfigSheetProps {
   projectId: string;
-  configs: LaunchConfig[];
+  configs: LaunchConfigRow[];
   visible: boolean;
   onClose: () => void;
   onRun: (name: string) => void;
@@ -75,7 +75,7 @@ export function LaunchConfigSheet({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const renderItem = useCallback(
-    ({ item }: { item: LaunchConfig }) => {
+    ({ item }: { item: LaunchConfigRow }) => {
       const status = processStatuses.get(item.name) ?? 'stopped';
       const isRunning = status === 'running' || status === 'starting';
       const isFailed = status === 'failed';
@@ -132,7 +132,7 @@ export function LaunchConfigSheet({
       <SheetTitle title="Launch configs" onClose={onClose} testID="launch-config-sheet-title" />
 
       <View className="mx-5 flex-1 overflow-hidden rounded-r11 border-hairline border-mv-border bg-mv-content">
-        <BottomSheetFlatList<LaunchConfig>
+        <BottomSheetFlatList<LaunchConfigRow>
           testID="launch-config-sheet-list"
           data={configs}
           keyExtractor={(item) => item.name}

@@ -1,4 +1,4 @@
-import { AcpFacadeClient, type ClientSocket } from '@qlan-ro/mainframe-client-core';
+import { AcpFacadeClient, acpSocketUrl, type ClientSocket } from '@qlan-ro/mainframe-client-core';
 import { MAINFRAME_META_NAMESPACE, type Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
@@ -16,13 +16,12 @@ export async function sendDraftPrompt(
   const base = await getActiveBaseUrl();
   assertActiveServer();
   if (!base) throw new Error('Pairing required');
-  const url = new URL(`/acp/${encodeURIComponent(chat.adapterId)}`, base.replace(/^http/, 'ws'));
   const token = await getToken(serverId);
   assertActiveServer();
-  if (token) url.searchParams.set('token', token);
+  const url = acpSocketUrl(base, chat.adapterId, token);
   const client = new AcpFacadeClient(
     {
-      url: () => url.href,
+      url: () => url,
       createSocket: (address) => new WebSocket(address) as unknown as ClientSocket,
       clientInfo: { name: 'mainframe-mobile', version: '1' },
     },

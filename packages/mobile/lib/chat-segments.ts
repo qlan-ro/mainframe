@@ -1,3 +1,4 @@
+import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import type { Chat, ChatSegment, HandoffSummary, ProviderSwitchMarker } from '@qlan-ro/mainframe-types';
 
 type HandoffDetails = Pick<HandoffSummary, 'itemCount' | 'omittedCount' | 'fellBackToFresh'>;
@@ -98,7 +99,7 @@ export function providerSwitchBlockedReason(
   fromName: string,
 ): string | null {
   if (!chat) return null;
-  if (chat.temporary && chat.parentChatId) return "Side chats keep their parent's provider";
+  if (isSideChat(chat) && chat.parentChatId) return "Side chats keep their parent's provider";
   if (chat.temporary) return "Temporary chats can't switch providers";
   if (live.running || chat.processState === 'working' || chat.displayStatus === 'waiting') {
     return 'Wait for the current turn to finish or interrupt it';
