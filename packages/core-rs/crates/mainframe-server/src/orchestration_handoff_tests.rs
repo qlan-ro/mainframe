@@ -153,3 +153,77 @@ async fn a_child_with_provider_work_left_stays_running_until_it_ends() {
         .await;
     until(|| h.result_steers().len() == 1).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_codex_terminal_exit_releases_a_waiting_parent() {
+    use crate::chat_test_support::StubAdapter;
+    use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
+    use mainframe_types::chat::ProcessState;
+    use serde_json::json;
+
+    let (h, parent_task) = Handoff::start(false).await;
+    let parent = &parent_task.child_chat_id;
+    let adapter = StubAdapter::live("codex");
+    let registry = &h.ctx.core.adapter_registry;
+    registry.register(adapter.clone());
+    registry.seed_static_snapshots();
+    registry.refresh_all().await;
+    let task = h.delegate(parent, "codex").await;
+    let child = &task.child_chat_id;
+    let live = adapter.live.as_ref().unwrap();
+    until(|| live.has_sink(child)).await;
+    let sink = live.sink(child);
+    let mut state = CodexSessionState::default();
+    live.work_busy.store(true, Ordering::SeqCst);
+    let mut command = finish_codex_turn_with_terminal(&sink, &mut state);
+    h.end_turn(parent);
+    h.announce(parent).await;
+    let chats = &h.ctx.chat.chat_manager;
+    let status = h
+        .call(&h.parent, "task_status", json!({"taskId":parent_task.id}))
+        .await;
+    assert_eq!(status["workState"], "waiting_for_children");
+
+    command["item"]["status"] = json!("completed");
+    command["item"]["exitCode"] = json!(0);
+    handle_notification("item/completed", &command, &sink, &mut state);
+    live.work_busy.store(false, Ordering::SeqCst);
+    assert_eq!(
+        chats.get_chat(child).unwrap().process_state,
+        Some(Some(ProcessState::Idle))
+    );
+    // The stub needs an explicit quiescence signal to advance delivery.
+    h.announce(child).await;
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    h.end_turn(parent);
+    h.task_until(&parent_task.id, |t| t.status == TaskStatus::Completed)
+        .await;
+    until(|| h.result_steers().len() == 1).await;
+}
+
+fn finish_codex_turn_with_terminal(
+    sink: &std::sync::Arc<dyn mainframe_adapter_api::SessionSink>,
+    state: &mut mainframe_adapter_codex::event_mapper::CodexSessionState,
+) -> serde_json::Value {
+    use mainframe_adapter_codex::event_mapper::handle_notification;
+    use serde_json::json;
+
+    let turn = json!({"turn":{"id":"t1","status":"completed","items":[]}});
+    let command = json!({"turnId":"t1","item":{
+        "type":"commandExecution","id":"exec-1","command":"sleep 20",
+        "status":"inProgress","processId":"42","aggregatedOutput":null
+    }});
+    handle_notification("turn/started", &turn, sink, state);
+    handle_notification("item/started", &command, sink, state);
+    handle_notification(
+        "item/completed",
+        &json!({"turnId":"t1","item":{
+            "type":"agentMessage","id":"answer","text":"Done"
+        }}),
+        sink,
+        state,
+    );
+    handle_notification("turn/completed", &turn, sink, state);
+    command
+}

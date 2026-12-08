@@ -19,6 +19,8 @@ pub struct MessageUsage {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MessageMetadata {
     #[serde(skip)]
+    pub out_of_turn: bool,
+    #[serde(skip)]
     pub hidden_prompt_event: Option<String>,
     /// Work that outlived its turn and that a notification said ended, by the
     /// call that started it (`endedTasks` metadata). Apart from the wake

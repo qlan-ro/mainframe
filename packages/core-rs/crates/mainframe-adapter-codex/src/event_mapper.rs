@@ -202,19 +202,13 @@ fn render_completed(
     state: &mut CodexSessionState,
 ) {
     match serde_json::from_value::<ThreadItem>(params.item.clone()) {
-        Ok(mut item) => {
-            if let ThreadItem::CommandExecution(command) = &mut item {
-                let thread = params
-                    .thread_id
-                    .as_deref()
-                    .or(state.thread_id.as_deref())
-                    .unwrap_or_default();
-                state
-                    .command_state
-                    .complete(thread, params.turn_id.as_deref(), command);
-            }
-            render_completed_item(item, params.thread_id.as_deref(), sink, state);
-        }
+        Ok(item) => render_completed_item(
+            item,
+            params.thread_id.as_deref(),
+            params.turn_id.as_deref(),
+            sink,
+            state,
+        ),
         Err(_) => {
             tracing::debug!(
                 r#type = params

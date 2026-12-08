@@ -29,13 +29,19 @@ use crate::web_search_render::render_web_search;
 pub(crate) fn render_completed_item(
     item: ThreadItem,
     thread_id: Option<&str>,
+    turn_id: Option<&str>,
     sink: &Arc<dyn SessionSink>,
     state: &mut CodexSessionState,
 ) {
     match item {
         ThreadItem::AgentMessage(m) => render_agent_message(&m.id, &m.text, thread_id, sink, state),
         ThreadItem::Reasoning(r) => render_reasoning(&r, sink),
-        ThreadItem::CommandExecution(c) => render_command_execution(&c, sink),
+        ThreadItem::CommandExecution(mut c) => {
+            let thread = thread_id.or(state.thread_id.as_deref()).unwrap_or_default();
+            let out_of_turn = !state.command_state.accepts(thread, turn_id);
+            state.command_state.complete(thread, turn_id, &mut c);
+            render_command_execution(&c, sink, out_of_turn);
+        }
         ThreadItem::FileChange(f) => render_file_change(&f, sink),
         ThreadItem::ImageGeneration(img) => handle_image_generation(img, sink),
         ThreadItem::CollabAgentToolCall(item) => {
@@ -127,11 +133,17 @@ fn render_reasoning(r: &ReasoningItem, sink: &Arc<dyn SessionSink>) {
     );
 }
 
-fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink>) {
-    sink.on_message(
-        vec![crate::command_metadata::tool_block(c)],
-        vendor_metadata(&c.id),
-    );
+fn render_command_execution(
+    c: &CommandExecutionItem,
+    sink: &Arc<dyn SessionSink>,
+    out_of_turn: bool,
+) {
+    let metadata = mainframe_types::adapter::MessageMetadata {
+        vendor_id: Some(c.id.clone()),
+        out_of_turn,
+        ..Default::default()
+    };
+    sink.on_message(vec![crate::command_metadata::tool_block(c)], Some(metadata));
     if let Some(result) = crate::command_metadata::result_block(c) {
         sink.on_tool_result(vec![result], Some(format!("{}:result", c.id)));
     }

@@ -15,7 +15,7 @@ use mainframe_orchestration::protocol::RpcReply;
 use mainframe_types::adapter::SessionResult;
 use mainframe_types::chat::NewChat;
 use mainframe_types::orchestration::DelegatedTask;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::DbTaskStore;
 use crate::chat_test_support::{LiveStub, StubAdapter};
@@ -118,7 +118,8 @@ impl Handoff {
             parent,
             pump,
         };
-        let task = handoff.delegate().await;
+        let task = handoff.delegate(&handoff.parent, "claude").await;
+        until(|| handoff.live().has_sink(&task.child_chat_id)).await;
         (handoff, task)
     }
 
@@ -135,33 +136,42 @@ impl Handoff {
         self.adapter.live.as_deref().unwrap()
     }
 
-    async fn delegate(&self) -> DelegatedTask {
+    pub(super) async fn delegate(&self, parent: &str, adapter: &str) -> DelegatedTask {
+        self.call(
+            parent,
+            "delegate_task",
+            json!({"task": "Review the change", "adapterId": adapter}),
+        )
+        .await;
+        let tasks = self.store.by_parent(parent, 10).await.unwrap();
+        assert_eq!(tasks.len(), 1);
+        tasks.into_iter().next().unwrap()
+    }
+
+    pub(super) async fn call(&self, chat_id: &str, name: &str, arguments: Value) -> Value {
         let svc = &self.ctx.chat.orchestration;
         let session = self
             .ctx
             .chat
             .chat_manager
-            .get_session_for_chat(&self.parent)
+            .get_session_for_chat(chat_id)
             .unwrap();
-        let launch = svc.issue_launch(&self.parent, session.id());
+        let launch = svc.issue_launch(chat_id, session.id());
         let caller = svc.credentials().resolve(launch.token.expose()).unwrap();
         let body = json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "delegate_task", "arguments": {"task": "Review the change"}},
+            "params": {"name": name, "arguments": arguments},
         });
-        let reply = svc.handle(&caller, body.to_string().as_bytes()).await;
-        let RpcReply::Response(reply) = reply else {
-            panic!("delegate_task was not answered");
+        let RpcReply::Response(reply) = svc.handle(&caller, body.to_string().as_bytes()).await
+        else {
+            panic!("{name} was not answered");
         };
-        assert!(
-            reply.pointer("/result/isError") != Some(&json!(true)),
+        assert_ne!(
+            reply.pointer("/result/isError"),
+            Some(&json!(true)),
             "{reply}"
         );
-        let tasks = self.store.by_parent(&self.parent, 10).await.unwrap();
-        assert_eq!(tasks.len(), 1);
-        let child = tasks[0].child_chat_id.clone();
-        until(|| self.live().has_sink(&child)).await;
-        tasks.into_iter().next().unwrap()
+        reply["result"]["structuredContent"].clone()
     }
 
     pub(super) async fn task(&self, id: &str) -> DelegatedTask {

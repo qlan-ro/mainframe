@@ -7,26 +7,79 @@ impl ChatLifecycleManager {
         let Some(cell) = self.get_active(chat_id) else {
             return Ok(InterruptOutcome::NothingToStop);
         };
-        let Some(session) = cell.lock_recover().session.clone() else {
+        let (adapter, session) = {
+            let active = cell.lock_recover();
+            (active.chat.adapter_id.clone(), active.session.clone())
+        };
+        let Some(session) = session.filter(|s| s.is_spawned()) else {
+            self.repair_stale_working(chat_id, &cell);
             return Ok(InterruptOutcome::NothingToStop);
         };
-        if session.adapter_id() == "codex" {
-            let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
-                return Err(AdapterError::Message("Stop is already in progress".into()));
-            };
-            if !session.is_spawned() {
-                return Ok(InterruptOutcome::NothingToStop);
-            }
-            self.pause_interrupted_queue(chat_id, Some(session.as_ref()));
-            let outcome = session.interrupt_with_outcome().await?;
-            if outcome == InterruptOutcome::ForceStopped {
-                let mut chat = cell.lock_recover().chat.clone();
-                self.mark_context_lost_if_needed(chat_id, &mut chat);
-            }
-            return Ok(outcome);
+        if adapter == "codex" {
+            return self.interrupt_codex(chat_id, &cell, session).await;
         }
         self.interrupt_legacy(chat_id).await;
         Ok(InterruptOutcome::Stopped)
+    }
+
+    async fn interrupt_codex(
+        &self,
+        chat_id: &str,
+        cell: &Arc<Mutex<ActiveChat>>,
+        session: Arc<dyn mainframe_adapter_api::AdapterSession>,
+    ) -> Result<InterruptOutcome, AdapterError> {
+        let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
+            return Err(AdapterError::Message("Stop is already in progress".into()));
+        };
+        self.pause_interrupted_queue(chat_id, session.adapter_id());
+        let outcome = session.interrupt_with_outcome().await?;
+        match outcome {
+            InterruptOutcome::NothingToStop => self.repair_stale_working(chat_id, cell),
+            InterruptOutcome::ForceStopped => {
+                let mut chat = cell.lock_recover().chat.clone();
+                self.mark_context_lost_if_needed(chat_id, &mut chat);
+            }
+            InterruptOutcome::Stopped => {}
+        }
+        Ok(outcome)
+    }
+
+    fn repair_stale_working(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
+        use mainframe_adapter_api::adapter::InputQuiescence;
+
+        let (chat, update) = {
+            let guards = self.guards.lock_recover();
+            if guards.sending.contains_key(chat_id) || guards.starting.contains_key(chat_id) {
+                return;
+            }
+            let session = cell.lock_recover().session.clone();
+            if session
+                .as_ref()
+                .is_some_and(|s| s.is_spawned() && s.turn_quiescence() != InputQuiescence::Quiet)
+            {
+                return;
+            }
+            let mut active = cell.lock_recover();
+            if active.chat.process_state != Some(Some(ProcessState::Working)) {
+                return;
+            }
+            let patch = ChatPatch {
+                process_state: Some(Some(ProcessState::Idle)),
+                ..Default::default()
+            };
+            let update = self.shared.prepare_live_update(chat_id, &patch);
+            active.chat.process_state = patch.process_state;
+            (active.chat.clone(), update)
+        };
+        self.pause_interrupted_queue(chat_id, &chat.adapter_id);
+        self.shared.permissions.lock_recover().clear(chat_id);
+        update.emit(chat, None);
+        self.shared.clear_turn_running(chat_id);
+        self.event_handler
+            .notify_chat_surface(ChatSurfaceEvent::TurnFinished {
+                chat_id: chat_id.to_owned(),
+                stop_reason: crate::chat_surface::TurnStopReason::Completed,
+            });
     }
 
     async fn interrupt_legacy(&self, chat_id: &str) {
@@ -35,16 +88,16 @@ impl ChatLifecycleManager {
         };
         let session = {
             let guard = cell.lock_recover();
-            if !guard.session.as_ref().is_some_and(|s| s.is_spawned()) {
+            let Some(session) = guard.session.as_ref().filter(|s| s.is_spawned()) else {
                 return;
-            }
-            guard.session.clone()
+            };
+            session.clone()
         };
 
-        self.pause_interrupted_queue(chat_id, session.as_deref());
+        self.pause_interrupted_queue(chat_id, session.adapter_id());
 
         let maintenance = self.shared.maintenance.active(chat_id)
-            || session.as_ref().is_some_and(|s| !s.ready_for_input())
+            || !session.ready_for_input()
                 && cell.lock_recover().chat.process_state != Some(Some(ProcessState::Working));
         {
             let mut perms = self.shared.permissions.lock_recover();
@@ -74,18 +127,12 @@ impl ChatLifecycleManager {
             });
         }
 
-        if let Some(session) = session
-            && let Err(err) = session.interrupt().await
-        {
+        if let Err(err) = session.interrupt().await {
             warn!(error = ?err, chat_id, "interrupt failed");
         }
     }
-    fn pause_interrupted_queue(
-        &self,
-        chat_id: &str,
-        session: Option<&dyn mainframe_adapter_api::AdapterSession>,
-    ) {
-        if session.is_some_and(|s| crate::chat_manager::shared::holds_turn_queue(s.adapter_id()))
+    fn pause_interrupted_queue(&self, chat_id: &str, adapter_id: &str) {
+        if crate::chat_manager::shared::holds_turn_queue(adapter_id)
             && self.shared.pause_maintenance_queue(chat_id, "Interrupted")
         {
             self.event_handler

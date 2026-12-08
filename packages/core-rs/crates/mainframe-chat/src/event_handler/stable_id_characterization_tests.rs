@@ -65,6 +65,7 @@ fn bash_tool_result() -> MessageContent {
 
 fn assistant_metadata() -> mainframe_types::adapter::MessageMetadata {
     mainframe_types::adapter::MessageMetadata {
+        out_of_turn: false,
         hidden_prompt_event: None,
         ended_tasks: Vec::new(),
         turn_group: None,

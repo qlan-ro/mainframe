@@ -42,7 +42,7 @@ impl CommandState {
         }
     }
 
-    fn accepts(&self, thread: &str, turn: Option<&str>) -> bool {
+    pub(crate) fn accepts(&self, thread: &str, turn: Option<&str>) -> bool {
         match self.turns.get(thread) {
             Some(None) => false,
             Some(Some(current)) => current.is_empty() || turn.is_none_or(|id| id == current),

@@ -257,6 +257,7 @@ fn nonempty_legacy_message_metadata_survives_presentation_transport() {
         serde_json::from_value(json!([{"type":"text","text":"legacy"}])).unwrap(),
         Some(mainframe_types::adapter::MessageMetadata {
             vendor_id: Some("legacy".into()),
+            out_of_turn: false,
             hidden_prompt_event: None,
             ended_tasks: Vec::new(),
             turn_group: None,
