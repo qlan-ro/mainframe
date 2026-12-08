@@ -1,4 +1,4 @@
-import type { DaemonEvent, ClientEvent } from '@qlan-ro/mainframe-types';
+import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { DaemonSocketProbe } from './daemon-socket-probe';
 import { getToken, ensureAuthReady } from './auth';
 import { useServersStore, type ServerStatus } from '../store/servers';
@@ -18,21 +18,18 @@ export class DaemonClient {
   private ws: WebSocket | null = null;
   private eventHandlers = new Set<EventHandler>();
   private connectionHandlers = new Set<ConnectionHandler>();
-  private pendingMessages: string[] = [];
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private intentionalClose = false;
   private authRejected = false;
   private _connected = false;
   private currentServerId: string | null = null;
-  private activeSubscriptions = new Set<string>();
-  private subscribeAckWaiters = new Map<string, Array<() => void>>();
 
   get connected(): boolean {
     return this._connected;
   }
 
-  /** Connect to a specific server: teardown, dial its host with its token, resubscribe. */
+  /** Connect to a specific server: teardown, dial its host with its token. */
   async connectTo(target: Target): Promise<void> {
     this.teardown(false);
     const generation = this.generation;
@@ -56,9 +53,7 @@ export class DaemonClient {
       this._connected = true;
       this.reconnectAttempt = 0;
       this.publishStatus('connected');
-      this.resubscribe();
       this.connectionHandlers.forEach((h) => h(true));
-      this.flushPending();
     };
 
     socket.onmessage = (event) => {
@@ -66,9 +61,6 @@ export class DaemonClient {
       try {
         const data = JSON.parse(event.data as string) as DaemonEvent;
         if (this.probe.consume(socket, data)) return;
-        if (data.type === 'subscribe:ack') {
-          this.resolveSubscribeAck(data.chatId);
-        }
         this.eventHandlers.forEach((h) => h(data));
       } catch {
         /* expected: ignore non-JSON frames */
@@ -136,11 +128,6 @@ export class DaemonClient {
     this.teardown(true);
   }
 
-  /** Drop queued subscriptions (used when switching servers so stale chat ids don't replay). */
-  resetSubscriptions(): void {
-    this.activeSubscriptions.clear();
-  }
-
   onEvent(handler: EventHandler): () => void {
     this.eventHandlers.add(handler);
     return () => this.eventHandlers.delete(handler);
@@ -149,83 +136,6 @@ export class DaemonClient {
   onConnectionChange(handler: ConnectionHandler): () => void {
     this.connectionHandlers.add(handler);
     return () => this.connectionHandlers.delete(handler);
-  }
-
-  send(event: ClientEvent): void {
-    const msg = JSON.stringify(event);
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(msg);
-    } else {
-      this.pendingMessages.push(msg);
-    }
-  }
-
-  subscribe(chatId: string): void {
-    this.activeSubscriptions.add(chatId);
-    this.send({ type: 'subscribe', chatId });
-  }
-
-  unsubscribe(chatId: string): void {
-    this.activeSubscriptions.delete(chatId);
-    this.send({ type: 'unsubscribe', chatId });
-  }
-
-  resumeChat(chatId: string): void {
-    void (async () => {
-      try {
-        this.subscribe(chatId);
-        await this.waitForSubscribeAck(chatId);
-        // Lazy import: api.ts imports daemonClient, so a static import back would be a require cycle.
-        const { resumeChatRest } = await import('./api');
-        await resumeChatRest(chatId);
-      } catch (err) {
-        console.warn('[daemon-client] resumeChat failed', err);
-      }
-    })();
-  }
-
-  /**
-   * Opening a chat on a daemon that honors transcript readiness: subscribe, then resolve once the daemon
-   * has restored history and pending permissions (the remaining CLI warm-up continues there). Like the
-   * desktop, the REST call does not wait for the subscribe ack; it does not depend on the socket.
-   * Rejects when the request fails, so the caller can decide to attach anyway.
-   */
-  async resumeChatForViewing(chatId: string): Promise<void> {
-    this.subscribe(chatId);
-    const { resumeChatRest } = await import('./api');
-    await resumeChatRest(chatId, { waitFor: 'transcript', initialWindow: true });
-  }
-
-  private resolveSubscribeAck(chatId: string): void {
-    const waiters = this.subscribeAckWaiters.get(chatId);
-    if (waiters) {
-      this.subscribeAckWaiters.delete(chatId);
-      waiters.forEach((resolve) => resolve());
-    }
-  }
-
-  private waitForSubscribeAck(chatId: string, timeoutMs = 5000): Promise<void> {
-    return new Promise((resolve) => {
-      const arr = this.subscribeAckWaiters.get(chatId) ?? [];
-      let settled = false;
-      const settle = (): void => {
-        if (settled) return;
-        settled = true;
-        // Remove this waiter so a timed-out resolver never leaks in the map.
-        const cur = this.subscribeAckWaiters.get(chatId);
-        if (cur) {
-          const i = cur.indexOf(settle);
-          if (i >= 0) cur.splice(i, 1);
-          if (cur.length === 0) this.subscribeAckWaiters.delete(chatId);
-        }
-        resolve();
-      };
-      arr.push(settle);
-      this.subscribeAckWaiters.set(chatId, arr);
-      // Fail-open: never hang resume. A missed ack only happens on a broken
-      // socket, where reconnect re-subscribes and the chat re-fetches via REST.
-      setTimeout(settle, timeoutMs);
-    });
   }
 
   private teardown(intentional: boolean): void {
@@ -254,19 +164,6 @@ export class DaemonClient {
   private publishStatus(status: ServerStatus): void {
     const id = this.currentServerId ?? useServersStore.getState().activeId;
     if (id) useServersStore.getState().setStatus(id, status);
-  }
-
-  private resubscribe(): void {
-    for (const chatId of this.activeSubscriptions) {
-      this.ws?.send(JSON.stringify({ type: 'subscribe', chatId }));
-    }
-  }
-
-  private flushPending(): void {
-    for (const msg of this.pendingMessages) {
-      this.ws?.send(msg);
-    }
-    this.pendingMessages = [];
   }
 
   private scheduleReconnect(): void {

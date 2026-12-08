@@ -57,8 +57,7 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const back = useChatsStore((s) => backHref(chat, s.chats));
   const actionWidth = BUTTON_SIZE * (onSearch ? 2 : 1);
-  const pending = useChatsStore((s) => chat !== undefined && s.pendingPermissions.has(chat.id));
-  const waiting = pending || chat?.displayStatus === 'waiting';
+  const waiting = chat?.displayStatus === 'waiting';
 
   return (
     <View

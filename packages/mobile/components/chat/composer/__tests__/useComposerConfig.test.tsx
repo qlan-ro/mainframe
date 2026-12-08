@@ -46,7 +46,7 @@ beforeEach(() => {
   mockedPatchChatConfig.mockClear();
   mockedPatchChatEffort.mockClear();
   mockedPatchChatTuning.mockClear();
-  useChatsStore.setState({ chats: [chat], messages: new Map(), pendingPermissions: new Map(), processes: new Map() });
+  useChatsStore.setState({ chats: [chat], processes: new Map() });
   useAdaptersStore.setState({ adapters: [] });
 });
 
@@ -138,8 +138,6 @@ describe('useComposerConfig', () => {
   it('resolves the inherited-default adapter and model ids so the sheet can highlight the right row when chat.adapterId is unset', () => {
     useChatsStore.setState({
       chats: [{ ...chat, adapterId: undefined as unknown as string, model: undefined }],
-      messages: new Map(),
-      pendingPermissions: new Map(),
       processes: new Map(),
     });
     useAdaptersStore.setState({
@@ -169,16 +167,11 @@ describe('useComposerConfig providerLocked', () => {
   });
 
   it('becomes true once the chat has a message', () => {
-    const { result, rerender } = renderHook(() => useComposerConfig('chat-1'));
-
-    act(() => {
-      useChatsStore
-        .getState()
-        .setMessages('chat-1', [
-          { id: 'm1', chatId: 'chat-1', type: 'user', content: [], timestamp: '2026-01-01T00:00:00.000Z' },
-        ]);
-    });
-    rerender();
+    const { result, rerender } = renderHook(
+      ({ hasMessages }) => useComposerConfig('chat-1', { queuedCount: 0, running: false, hasMessages }),
+      { initialProps: { hasMessages: false } },
+    );
+    rerender({ hasMessages: true });
 
     expect(result.current.providerLocked).toBe(true);
   });
@@ -186,8 +179,6 @@ describe('useComposerConfig providerLocked', () => {
   it('is true when the chat has spent tokens even with no messages loaded', () => {
     useChatsStore.setState({
       chats: [{ ...chat, totalTokensInput: 5 }],
-      messages: new Map(),
-      pendingPermissions: new Map(),
       processes: new Map(),
     });
 
@@ -280,25 +271,20 @@ describe('useComposerConfig switching provider in place', () => {
       models: [{ id: 'gpt-5.5', label: 'GPT-5.5', supportedEfforts: [] }],
     },
   ] as unknown as { id: string; name: string; available: boolean }[];
-  const message = {
-    id: 'm1',
-    chatId: 'chat-1',
-    type: 'user' as const,
-    content: [],
-    timestamp: '2026-01-01T00:00:00.000Z',
-  };
 
   beforeEach(() => {
     vi.mocked(getChatSegments).mockReset();
     vi.mocked(switchProviderWithConfirm).mockClear();
     useAdaptersStore.setState({ adapters });
-    useChatsStore.setState({ chats: [chat], messages: new Map([['chat-1', [message]]]), runStates: new Map() });
+    useChatsStore.setState({ chats: [chat] });
   });
 
   it('keeps the provider locked while the daemon has not shown it supports switching', async () => {
     vi.mocked(getChatSegments).mockRejectedValue(new Error('HTTP 404'));
 
-    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    const { result } = renderHook(() =>
+      useComposerConfig('chat-1', { queuedCount: 0, running: false, hasMessages: true }),
+    );
     await act(async () => {});
 
     expect(result.current.providerLocked).toBe(true);
@@ -308,7 +294,9 @@ describe('useComposerConfig switching provider in place', () => {
   it('opens the provider tabs once the segments route answers', async () => {
     vi.mocked(getChatSegments).mockResolvedValue([]);
 
-    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    const { result } = renderHook(() =>
+      useComposerConfig('chat-1', { queuedCount: 0, running: false, hasMessages: true }),
+    );
     await act(async () => {});
 
     expect(result.current.providerLocked).toBe(false);
@@ -317,7 +305,6 @@ describe('useComposerConfig switching provider in place', () => {
   });
 
   it('does not probe a fresh chat or a draft', async () => {
-    useChatsStore.setState({ messages: new Map() });
     renderHook(() => useComposerConfig('chat-1'));
     renderHook(() => useComposerConfig(DRAFT_CHAT_ID));
     await act(async () => {});
@@ -327,9 +314,10 @@ describe('useComposerConfig switching provider in place', () => {
 
   it('locks the tabs with the reason while a turn is running', async () => {
     vi.mocked(getChatSegments).mockResolvedValue([]);
-    useChatsStore.setState({ runStates: new Map([['chat-1', 'running']]) });
 
-    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    const { result } = renderHook(() =>
+      useComposerConfig('chat-1', { queuedCount: 0, running: true, hasMessages: true }),
+    );
     await act(async () => {});
 
     expect(result.current.providerLocked).toBe(true);
@@ -339,7 +327,9 @@ describe('useComposerConfig switching provider in place', () => {
 
   it('hands a switch to the confirm flow with provider display names', async () => {
     vi.mocked(getChatSegments).mockResolvedValue([]);
-    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    const { result } = renderHook(() =>
+      useComposerConfig('chat-1', { queuedCount: 0, running: false, hasMessages: true }),
+    );
     await act(async () => {});
 
     act(() => result.current.switchProvider('codex', 'gpt-5.5'));

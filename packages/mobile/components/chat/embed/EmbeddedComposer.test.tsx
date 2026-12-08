@@ -37,6 +37,9 @@ vi.mock('./TranscriptHost', () => ({
   }),
 }));
 
+vi.mock('../../../lib/api', () => ({}));
+vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+
 vi.mock('../Composer', () => ({
   Composer: ({ isEditing, onSend, prefillText, canSteer }: ComponentProps<typeof Composer>) => (
     <div>

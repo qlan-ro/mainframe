@@ -17,6 +17,9 @@ vi.mock('expo-router', () => ({
 vi.mock('../../../store/chats', () => ({
   useChatsStore: () => undefined,
 }));
+vi.mock('../DelegatedTasksBar', () => ({ DelegatedTasksBar: () => null }));
+vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
+vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
 vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
 vi.mock('./EmbeddedComposer', () => ({ EmbeddedComposer: () => null }));

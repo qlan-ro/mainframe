@@ -27,16 +27,11 @@ module.exports = ({ config }) => {
   ) {
     throw new Error('Transcript diagnostics and LAN HTTP require TRANSCRIPT_LAB=1');
   }
-  if (process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1') {
-    config = {
-      ...config,
-      plugins: [
-        ...(config.plugins ?? []),
-        './plugins/with-transcript-loopback',
-        './plugins/with-transcript-ios-modules',
-      ],
-    };
-  }
+  config.plugins = [
+    ...(config.plugins ?? []),
+    './plugins/with-transcript-loopback',
+    './plugins/with-transcript-ios-modules',
+  ];
   if (lab) {
     const identifier = 'ro.qlan.mainframe.transcriptlab';
     return {
@@ -48,10 +43,10 @@ module.exports = ({ config }) => {
       plugins: config.plugins.filter((plugin) => plugin[0] !== 'expo-notifications'),
     };
   }
-  if (process.env.EXPO_PUBLIC_TRANSCRIPT_BENCH !== '1') return config;
+  if (process.env.EXPO_PUBLIC_SESSIONS_BENCH !== '1') return config;
   return {
     ...config,
-    name: 'Mainframe Transcript Bench',
+    name: 'Mainframe Sessions Benchmark',
     scheme: 'mainframe-transcript-bench',
     ios: {
       ...config.ios,

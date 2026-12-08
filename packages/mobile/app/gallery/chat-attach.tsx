@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { ChatHeader } from '../../components/chat/ChatHeader';
-import { MessageList } from '../../components/chat/MessageList';
 import { Composer } from '../../components/chat/Composer';
 import { AttachmentSheet } from '../../components/chat/AttachmentSheet';
 import { AttachmentThumbs } from '../../components/chat/composer/AttachmentThumbs';
 import { useChatsStore } from '../../store/chats';
-import { MV_CHAT, MV_CHAT_ATTACH_MESSAGES, MV_ATTACH_IMAGES } from '../../gallery/fixtures';
+import { MV_CHAT, MV_ATTACH_IMAGES } from '../../gallery/fixtures';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 /**
@@ -27,7 +26,7 @@ export default function GalleryChatAttach() {
   return (
     <View testID="gallery-chat-attach" className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={MV_CHAT} isWorking={false} />
-      <MessageList messages={MV_CHAT_ATTACH_MESSAGES} chatAdapterId={MV_CHAT.adapterId} />
+      <View className="flex-1" />
       <View style={{ marginBottom: -12 }}>
         <AttachmentThumbs images={MV_ATTACH_IMAGES} onPreview={() => {}} onRemove={() => {}} />
       </View>

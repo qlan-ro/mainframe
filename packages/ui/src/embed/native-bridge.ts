@@ -50,10 +50,17 @@ function observe(controller: Controller): () => void {
       load: state.loadState.type,
       runState: state.runState.type,
       contextPercent: state.contextUsage?.percentage,
+      hasMessages: state.messages.length > 0,
       queuedCount: Object.keys(state.interactions.queued).length,
       queueRows: Object.values(state.interactions.queued)
         .filter((row) => !row.steered)
-        .map(({ messageId, content }) => ({ messageId, content })),
+        .map(({ messageId, content, attachmentIds, pauseReason, heldByWork, delivery }) => ({
+          messageId,
+          content,
+          attachmentIds,
+          pauseReason: delivery ? undefined : pauseReason,
+          heldByWork,
+        })),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };

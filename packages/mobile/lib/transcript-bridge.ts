@@ -6,8 +6,6 @@ import {
   httpUrl,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
-export const transcriptEmbedEnabled = process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1';
-
 export function embedNavigationAllowed(document: string, url: string) {
   return url === document;
 }
@@ -26,7 +24,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
-  | { type: 'ready' | 'error' }
+  | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
@@ -37,8 +35,9 @@ type BridgeEvent =
       load: string;
       runState: string;
       queuedCount: number;
+      hasMessages: boolean;
       contextPercent?: number;
-      queueRows?: { messageId: string; content: string }[];
+      queueRows?: ReturnType<typeof embedQueueRows.parse>;
     };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
@@ -65,8 +64,12 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           ? event
           : undefined;
       case 'chat-state':
+        if (typeof event.chatId === 'string' && event.hasMessages === undefined) {
+          return { type: 'archive-outdated' };
+        }
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&
+          typeof event.hasMessages === 'boolean' &&
           ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
           ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
           Number.isSafeInteger(event.queuedCount) &&
@@ -80,3 +83,34 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
     return;
   }
 }
+
+export type BridgeFailure =
+  | 'archive-outdated'
+  | 'startup-timeout'
+  | 'connection-settings'
+  | 'init-rejected'
+  | 'init-timeout'
+  | 'init-unavailable'
+  | 'open-chat';
+
+export type CommandOutcome =
+  'accepted' | 'send_failed' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+
+export function commandDiagnostic(type: string, outcome: CommandOutcome, started: number) {
+  if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
+    console.info('[shared transcript]', type, outcome, Date.now() - started);
+  }
+  return outcome;
+}
+
+export const emptyTranscriptState = {
+  chatId: '',
+  load: 'idle',
+  canSend: false,
+  running: false,
+  queuedCount: 0,
+  hasMessages: false,
+  stopping: false,
+  contextPercent: undefined as number | undefined,
+  queueRows: [] as ReturnType<typeof embedQueueRows.parse>,
+};

@@ -8,8 +8,7 @@ let assetServer: StaticServer | undefined;
 let documentPromise: Promise<string> | undefined;
 
 async function startAssetServer() {
-  if (process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED !== '1') throw new Error('Shared transcript is disabled');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the optional generated manifest.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro resolves the generated manifest.
   const pin = require('../assets/transcript-embed.json') as { sha256: string };
   const { default: StaticServer } = await import('@dr.pogodin/react-native-static-server');
 
@@ -49,7 +48,6 @@ async function startAssetServer() {
 
 async function readArchive() {
   const { readFile } = await import('@dr.pogodin/react-native-fs');
-  if (process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED !== '1') throw new Error('Shared transcript is disabled');
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro requires a static asset reference.
   const archive = Asset.fromModule(require('../assets/transcript-embed.zip'));
   await archive.downloadAsync();

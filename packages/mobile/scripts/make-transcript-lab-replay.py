@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-FIXTURE = Path(__file__).resolve().parents[1] / "gallery/transcript-bench/inventory-live.json"
+FIXTURE = Path(__file__).resolve().parent / "fixtures/inventory-live.json"
 
 
 def event(direction, method, args, delay=0):

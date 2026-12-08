@@ -41,13 +41,13 @@ vi.mock('./TranscriptWebView', async () => {
 });
 
 it('applies theme and text size to the existing WebView', async () => {
-  const view = render(<TranscriptContainer enabled>{null}</TranscriptContainer>);
+  const view = render(<TranscriptContainer>{null}</TranscriptContainer>);
   const webview = await view.findByTestId('transcript-webview');
   await waitFor(() => expect(state.mount).toHaveBeenCalledOnce());
   state.injectJavaScript.mockClear();
   state.fontScale = 1.5;
   state.colorScheme = 'dark';
-  view.rerender(<TranscriptContainer enabled>{null}</TranscriptContainer>);
+  view.rerender(<TranscriptContainer>{null}</TranscriptContainer>);
   expect(view.getByTestId('transcript-webview')).toBe(webview);
   expect(state.mount).toHaveBeenCalledOnce();
   expect(state.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining("fontSize = '150%'"));

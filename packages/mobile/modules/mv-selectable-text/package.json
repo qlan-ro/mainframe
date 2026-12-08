@@ -1,9 +1,0 @@
-{
-  "name": "mv-selectable-text",
-  "version": "0.1.0",
-  "description": "Native selectable transcript text with an in-place Quote action for iOS.",
-  "main": "index.ts",
-  "author": "qlan-ro",
-  "license": "MIT",
-  "homepage": "https://github.com/qlan-ro/mainframe/tree/main/packages/mobile/modules/mv-selectable-text"
-}

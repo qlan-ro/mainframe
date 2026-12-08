@@ -37,7 +37,7 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
     chat('Scheduled inventory', { automationRunId: 'run-1' }),
     chat('Side notes', { temporary: true, parentChatId: parent.id }),
   ];
-  const listed = listedMobileSessions(chats, new Map());
+  const listed = listedMobileSessions(chats);
   const groups = mobileSessionGroups(
     listed,
     [],

@@ -4,6 +4,9 @@ import { useFocusEffect, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
+import { DelegatedTasksBar } from '../DelegatedTasksBar';
+import { AgentOutboxChip } from '../AgentOutboxChip';
+import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
@@ -14,6 +17,7 @@ const failureMessages = {
   document: 'The transcript page could not load.',
   'startup-timeout': 'The transcript page took too long to start.',
   'connection-settings': 'Check your paired server in Settings.',
+  'archive-outdated': 'Rebuild the transcript archive with pnpm prepare:embed, then rebuild the app.',
   'init-rejected': 'The transcript page rejected the startup request.',
   'init-timeout': 'The transcript page took too long to answer the startup request.',
   'init-unavailable': 'The app could not send the startup request.',
@@ -49,6 +53,8 @@ export function EmbeddedChat({
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
       <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
+      <ChatQuotaPill adapterId={chat?.adapterId} />
+      <DelegatedTasksBar chatId={chatId} />
       <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
         {failure && (
           <View className="flex-1 items-center justify-center gap-2 px-6">
@@ -62,6 +68,7 @@ export function EmbeddedChat({
           </View>
         )}
       </View>
+      {!readOnly && <AgentOutboxChip chatId={chatId} />}
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
     </SafeAreaView>
   );

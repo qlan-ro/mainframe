@@ -9,13 +9,7 @@ import type {
   ProviderConfig,
   ToolResultImage,
 } from '@qlan-ro/mainframe-types';
-import type {
-  AdapterInfo,
-  ChatHistoryPayload,
-  ChatSegment,
-  ProviderCliStatus,
-  ProviderQuota,
-} from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, ChatSegment, ProviderCliStatus, ProviderQuota } from '@qlan-ro/mainframe-types';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
 
@@ -51,14 +45,18 @@ async function fetchJson<T>(path: string): Promise<T> {
   return 'data' in body ? body.data : body;
 }
 
-async function postJson<T>(path: string, data?: unknown): Promise<T> {
+async function postJson<T>(path: string, data?: unknown, assertActiveServer?: () => void): Promise<T> {
   const h = await headers();
+  assertActiveServer?.();
   const hadBearer = 'Authorization' in h;
-  const res = await fetch(`${await baseUrl()}${path}`, {
+  const url = await baseUrl();
+  assertActiveServer?.();
+  const res = await fetch(`${url}${path}`, {
     method: 'POST',
     headers: h,
     body: data ? JSON.stringify(data) : undefined,
   });
+  assertActiveServer?.();
   if (res.status === 401) {
     handleUnauthorized(path, hadBearer);
     throw new Error(`HTTP 401`);
@@ -139,8 +137,6 @@ export const getProjects = () => fetchJson<Project[]>('/api/projects');
 export const getProjectBranch = (projectId: string) =>
   fetchJson<{ branch: string | null }>(`/api/projects/${projectId}/git/branch`).then((r) => r.branch);
 export const getChats = () => fetchJson<Chat[]>('/api/chats?includeTemporary=true');
-export const getChatMessages = (chatId: string) =>
-  fetchJson<ChatHistoryPayload>(`/api/chats/${chatId}/messages`).then((p) => p.messages);
 export const getAdapters = () => fetchJson<AdapterInfo[]>('/api/adapters');
 export const getProviderSettings = () => fetchJson<Record<string, ProviderConfig>>('/api/settings/providers');
 export const discardChat = (chatId: string) => postJson(`/api/chats/${chatId}/discard`);
@@ -188,10 +184,15 @@ export interface UploadedAttachment {
 export async function uploadAttachments(
   chatId: string,
   attachments: { name: string; mediaType: string; data: string }[],
+  assertActiveServer?: () => void,
 ): Promise<UploadedAttachment[]> {
-  const result = await postJson<{ attachments: UploadedAttachment[] }>(`/api/chats/${chatId}/attachments`, {
-    attachments,
-  });
+  const result = await postJson<{ attachments: UploadedAttachment[] }>(
+    `/api/chats/${chatId}/attachments`,
+    {
+      attachments,
+    },
+    assertActiveServer,
+  );
   return result.attachments;
 }
 
@@ -207,30 +208,8 @@ export const getAgents = (adapterId: string, projectPath: string) =>
     `/api/adapters/${encodeURIComponent(adapterId)}/agents?projectPath=${encodeURIComponent(projectPath)}`,
   );
 
-export const createChat = (projectId: string, adapterId: string): Promise<Chat> =>
-  postJson<Chat>('/api/chats', { projectId, adapterId });
-
-export const interruptChat = (chatId: string): Promise<void> =>
-  postJson(`/api/chats/${encodeURIComponent(chatId)}/interrupt`);
-
-/**
- * `waitFor: 'transcript'` returns once history and pending permissions are restored while the daemon
- * keeps warming the CLI session; `initialWindow` also lets it answer from a validated persisted tail.
- * Omitted, the response is held for the full lifecycle restart. A daemon that predates the query ignores
- * it (and still holds the full restart), so callers opt in only for a daemon known to honor it.
- */
-export interface ResumeChatOptions {
-  waitFor: 'transcript';
-  initialWindow?: boolean;
-}
-
-export const resumeChatRest = (chatId: string, options?: ResumeChatOptions): Promise<void> => {
-  const query = options ? `?waitFor=${options.waitFor}${options.initialWindow ? '&initialWindow=true' : ''}` : '';
-  return postJson(`/api/chats/${encodeURIComponent(chatId)}/resume${query}`);
-};
-
-export const editQueuedMessage = (chatId: string, messageId: string, content: string): Promise<void> =>
-  requestJson('PATCH', `/api/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(messageId)}`, { content });
+export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void): Promise<Chat> =>
+  postJson<Chat>('/api/chats', { projectId, adapterId }, assertActiveServer);
 
 export const resumeQueuedMessages = (chatId: string): Promise<void> =>
   postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/resume`);
@@ -242,37 +221,10 @@ export const resumeQueuedMessages = (chatId: string): Promise<void> =>
 export const sendHeldQueueNow = (chatId: string, messageId: string): Promise<void> =>
   postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/send-now`, { messageId });
 
-export const confirmQueuedMessage = (chatId: string, messageId: string): Promise<void> =>
-  postJson<void>(`/api/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(messageId)}/confirm`);
-
 export const getQueuedAttachment = (chatId: string, attachmentId: string) =>
   fetchJson<{ name: string; mediaType: string; data: string }>(
     `/api/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
   );
-
-/**
- * Why the daemon could not take a queued message back. Only `sent` means it reached the agent; `unknown` means the
- * daemon cannot tell; `not_found` means no queued message has that id.
- */
-export type QueueCancelReason = 'sent' | 'unknown' | 'not_found';
-
-/** What became of a Remove: taken back, or why not. */
-export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
-
-/** A refusal without a reason (a daemon from before reasons existed) is `unknown`, never `sent`. */
-export async function cancelQueuedMessage(chatId: string, messageId: string): Promise<QueueCancelOutcome> {
-  const result = await delJson<{ cancelled: boolean; reason?: QueueCancelReason }>(
-    `/api/chats/${encodeURIComponent(chatId)}/queue/${encodeURIComponent(messageId)}`,
-  );
-  if (result.cancelled) return 'cancelled';
-  return result.reason ?? 'unknown';
-}
-
-/** Full (untruncated) output of a tool call whose result carries the `truncated` marker. */
-export const getToolResultContent = (chatId: string, toolUseId: string): Promise<string> =>
-  fetchJson<{ content: string }>(
-    `/api/chats/${encodeURIComponent(chatId)}/tool-result/${encodeURIComponent(toolUseId)}`,
-  ).then((r) => r.content);
 
 /**
  * The only shape of tool-image reference the daemon issues. Anything else (an absolute URL, a
@@ -322,8 +274,13 @@ export const resolveSessionTranscripts = (chatIds: string[]): Promise<Transcript
     (r) => r.resolutions,
   );
 
-export const addMention = (chatId: string, kind: 'file' | 'agent', name: string, path?: string) =>
-  postJson(`/api/chats/${chatId}/mentions`, { kind, name, path });
+export const addMention = (
+  chatId: string,
+  kind: 'file' | 'agent',
+  name: string,
+  path?: string,
+  assertActiveServer?: () => void,
+) => postJson(`/api/chats/${chatId}/mentions`, { kind, name, path }, assertActiveServer);
 
 export async function getLaunchConfigs(
   projectId: string,
@@ -345,10 +302,6 @@ export const getChatSegments = (chatId: string) =>
 /** Continue a chat on another provider; the daemon refuses (409/422) with a readable message. */
 export const switchChatProvider = (chatId: string, body: { adapterId: string; model?: string }) =>
   requestJson<Chat>('POST', `/api/chats/${encodeURIComponent(chatId)}/switch-provider`, body);
-
-/** Fork a chat; `fromMessageId` cuts the fork immediately before that sent user message. */
-export const forkChat = (chatId: string, body?: { fromMessageId: string }) =>
-  requestJson<Chat>('POST', `/api/chats/${encodeURIComponent(chatId)}/fork`, body ?? {});
 
 /** Plan quota for a provider; `null` when the daemon has no observation yet (an empty envelope). */
 export const getProviderQuota = (providerId: string): Promise<ProviderQuota | null> =>

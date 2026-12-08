@@ -55,7 +55,15 @@ const send = z.object({
   command: z.object({ name: z.string().min(1), source: z.string().min(1), args: z.string().optional() }).optional(),
 });
 
-export const embedQueueRows = z.array(z.object({ messageId: z.string(), content: z.string() }));
+export const embedQueueRows = z.array(
+  z.object({
+    messageId: z.string(),
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    pauseReason: z.string().optional(),
+    heldByWork: z.boolean().optional(),
+  }),
+);
 
 export const embedCommand = z
   .discriminatedUnion('type', [
@@ -97,6 +105,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       load: 'idle' | 'loading' | 'ready' | 'error';
       runState: 'idle' | 'running' | 'cancelling' | 'error';
       queuedCount: number;
+      hasMessages: boolean;
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
       gatePending: boolean;

@@ -1,6 +1,0 @@
-{"dir": "in", "method": "sendMessage", "args": ["QA permission and queue window"], "delayMs": 0}
-{"dir": "out", "method": "onInit", "args": ["qa380-permissions"], "delayMs": 10}
-{"dir": "out", "method": "onMessage", "args": [[{"type": "tool_use", "id": "qa-tool", "name": "Bash", "input": {"command": "fixture-only-no-execution"}}], {}], "delayMs": 40}
-{"dir": "out", "method": "onPermission", "args": [{"requestId": "qa-gate", "toolName": "Bash", "toolUseId": "qa-tool", "input": {"command": "fixture-only-no-execution"}, "suggestions": []}], "delayMs": 80}
-{"dir": "out", "method": "onToolResult", "args": [[{"type": "tool_result", "toolUseId": "qa-tool", "content": "QA fixture output", "isError": false}]], "delayMs": 10000}
-{"dir": "out", "method": "onResult", "args": [{"total_cost_usd": 0, "usage": {"input_tokens": 1, "output_tokens": 1}, "subtype": "success", "is_error": false}], "delayMs": 10100}
