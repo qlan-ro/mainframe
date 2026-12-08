@@ -1,22 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+let activeId = 'server-a';
+
 vi.mock('../auth', () => ({
-  getActiveDaemonTarget: vi.fn().mockResolvedValue({ serverId: null, baseUrl: 'https://s.example.com', token: 'tok' }),
+  getToken: vi.fn(),
+  getActiveDaemonTarget: vi
+    .fn()
+    .mockResolvedValue({ serverId: 'server-a', baseUrl: 'https://s.example.com', token: 'tok' }),
 }));
-vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId: null }) } }));
+vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
 import { getProjects, getAuthStatus, registerPushToken, renameChat, getToolImage } from '../api';
-import { getActiveDaemonTarget } from '../auth';
+import { getActiveDaemonTarget, getToken } from '../auth';
 import { daemonClient } from '../daemon-client';
 
 const okJson = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ success: true, data }) }) as Response;
 const unauthorized = () => ({ ok: false, status: 401, json: async () => ({}) }) as Response;
 
 beforeEach(() => {
+  activeId = 'server-a';
+  vi.mocked(getToken).mockResolvedValue('tok');
   vi.mocked(daemonClient.markAuthRejected).mockClear();
   vi.mocked(getActiveDaemonTarget).mockResolvedValue({
-    serverId: null,
+    serverId: 'server-a',
     baseUrl: 'https://s.example.com',
     token: 'tok',
   });
@@ -42,6 +49,32 @@ describe('api base + auth resolution', () => {
     expect(daemonClient.markAuthRejected).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a late 401 after the active server changes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        activeId = 'server-b';
+        return unauthorized();
+      }),
+    );
+
+    await expect(getProjects()).rejects.toThrow('Active server changed');
+    expect(daemonClient.markAuthRejected).not.toHaveBeenCalled();
+  });
+
+  it('leaves a freshly repaired server connected after a 401 for its previous token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        vi.mocked(getToken).mockResolvedValue('replacement');
+        return unauthorized();
+      }),
+    );
+
+    await expect(getProjects()).rejects.toThrow('HTTP 401');
+    expect(daemonClient.markAuthRejected).not.toHaveBeenCalled();
+  });
+
   it('does not mark needs-repair on a 401 from an auth endpoint', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(unauthorized()));
 
@@ -51,7 +84,7 @@ describe('api base + auth resolution', () => {
 
   it('does not mark needs-repair on a 401 when there was no bearer token', async () => {
     vi.mocked(getActiveDaemonTarget).mockResolvedValue({
-      serverId: null,
+      serverId: 'server-a',
       baseUrl: 'https://s.example.com',
       token: null,
     });

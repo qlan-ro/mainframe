@@ -17,7 +17,13 @@ export function sessionListNeedsReload(event: DaemonEvent): boolean {
   }
 }
 
-export function sessionAttentionId(event: DaemonEvent): string | undefined {
-  if (event.type === 'chat.notification') return event.chatId;
-  if (event.type === 'chat.updated' && chatUpdatedNeedsAttention(event)) return event.chat.id;
+export function isSideChat(chat: { temporary: boolean; parentChatId?: string | null }): boolean {
+  return chat.temporary && chat.parentChatId != null;
+}
+
+export function sessionAttentionId(event: DaemonEvent, isKnownSideChat: (id: string) => boolean): string | undefined {
+  if (event.type === 'chat.notification' && !isKnownSideChat(event.chatId)) return event.chatId;
+  if (event.type === 'chat.updated' && !isSideChat(event.chat) && chatUpdatedNeedsAttention(event)) {
+    return event.chat.id;
+  }
 }

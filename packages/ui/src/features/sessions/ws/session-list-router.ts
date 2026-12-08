@@ -36,7 +36,7 @@ import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
-import { isRegisteredSideChatId, isSideChat } from '../../side-chat/side-chat-ids';
+import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 
 export interface SessionListRouterDeps {
   onReload: () => void;
@@ -91,22 +91,22 @@ export class SessionListRouter {
         } else {
           this.deps.onReload();
         }
-        // A side chat is never a session — it has no unread badge to raise
-        // (todo #344). It still reloads above, so the parent's own
-        // `sideChatId`/`sideChatWaiting` projection stays current.
-        if (!isSideChat(event.chat) && sessionAttentionId(event)) this.deps.onMarkUnread(event.chat.id);
+        this.markAttention(event);
         return;
 
       case 'chat.notification':
         if (event.kind === 'attention_request') this.deps.onOsNotify?.(event.title, event.body);
-        // Same exclusion as chat.updated above; this event carries only the
-        // id, so the registry (not the Chat's own fields) is what's checked.
-        if (!isRegisteredSideChatId(event.chatId)) this.deps.onMarkUnread(event.chatId);
+        this.markAttention(event);
         return;
 
       default:
         if (sessionListNeedsReload(event)) this.deps.onReload();
     }
+  }
+
+  private markAttention(event: DaemonEvent): void {
+    const id = sessionAttentionId(event, isRegisteredSideChatId);
+    if (id) this.deps.onMarkUnread(id);
   }
 
   dispose(): void {

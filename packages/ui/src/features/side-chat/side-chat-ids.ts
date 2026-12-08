@@ -18,15 +18,7 @@
  */
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-interface SideChatIdentity {
-  temporary: boolean;
-  parentChatId?: string | null;
-}
-
-/** A side chat is exactly "temporary and has a parent" — no third concept. */
-export function isSideChat(chat: SideChatIdentity): boolean {
-  return chat.temporary && chat.parentChatId != null;
-}
+export { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 
 const parentBySideChatId = new Map<string, string>();
 

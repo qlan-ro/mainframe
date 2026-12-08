@@ -1,3 +1,4 @@
+import { isSideChat } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { create } from 'zustand';
 import type { Chat as SharedChat, AdapterProcess, DelegatedTask, PermissionMode } from '@qlan-ro/mainframe-types';
@@ -74,7 +75,7 @@ export const useChatsStore = create<ChatsState>((set) => ({
   markUnread: (id) =>
     set((s) => {
       const chat = s.chats.find((item) => item.id === id);
-      if (s.focusedChatId === id || (chat?.temporary && chat.parentChatId != null)) return s;
+      if (s.focusedChatId === id || (chat && isSideChat(chat))) return s;
       return { unread: setUnread(s.unread, id, true) };
     }),
   processes: new Map(),
