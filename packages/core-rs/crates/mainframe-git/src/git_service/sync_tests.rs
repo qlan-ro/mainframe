@@ -70,6 +70,38 @@ async fn push_ignores_an_upstream_that_is_a_local_branch() {
 }
 
 #[tokio::test]
+async fn push_defaults_to_the_upstream_remote() {
+    let (svc, calls) = service(|_i, args| {
+        Ok(match args[0].as_str() {
+            "for-each-ref" => "feat\0fork/feature\0fork\0refs/heads/feature\0\n".to_string(),
+            _ => String::new(),
+        })
+    });
+    svc.push(Some("feat"), None).await.unwrap();
+    assert!(ran(
+        &calls,
+        &["push", "--end-of-options", "fork", "feat:feature"],
+        GitTimeout::Unbounded
+    ));
+}
+
+#[tokio::test]
+async fn push_to_another_remote_keeps_the_local_name() {
+    let (svc, calls) = service(|_i, args| {
+        Ok(match args[0].as_str() {
+            "for-each-ref" => "feat\0origin/feature\0origin\0refs/heads/feature\0\n".to_string(),
+            _ => String::new(),
+        })
+    });
+    svc.push(Some("feat"), Some("backup")).await.unwrap();
+    assert!(ran(
+        &calls,
+        &["push", "--end-of-options", "backup", "feat:feat"],
+        GitTimeout::Unbounded
+    ));
+}
+
+#[tokio::test]
 async fn push_reports_a_rejected_push() {
     let (svc, _calls) = service(|_i, args| match args[0].as_str() {
         "push" => Err(failed(

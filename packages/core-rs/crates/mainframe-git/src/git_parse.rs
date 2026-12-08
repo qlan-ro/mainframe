@@ -20,7 +20,7 @@ pub use remote::{
 pub(crate) use status::porcelain_z_entries;
 pub use status::{StatusBuckets, parse_status_buckets, parse_status_lines};
 pub(crate) use summary::parse_numstat_z;
-pub use summary::{DiffStatSummary, count_auto_merges, parse_commit_hash, parse_diff_stat_summary};
+pub(crate) use summary::{count_auto_merges, parse_diff_stat_summary};
 pub use worktree::{WorktreeEntry, parse_worktree_list};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,32 +38,32 @@ pub fn is_not_git_repo(err: &GitExecError) -> bool {
     err.stderr().contains("not a git repository")
 }
 
-/// Parses `git diff --name-status` output (tab-separated) into structured
-/// entries. Renamed (R) and copied (C) entries carry an `old_path`.
-pub fn parse_diff_name_status(output: &str) -> Vec<DiffEntry> {
-    output
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            let mut parts = line.split('\t');
-            let status = parts.next().unwrap_or("");
-            if status.starts_with(['R', 'C']) {
-                let old_path = parts.next().map(String::from);
-                DiffEntry {
-                    status: status[..1].to_string(),
-                    path: parts.next().unwrap_or("").to_string(),
-                    old_path,
-                }
-            } else {
-                DiffEntry {
-                    status: status.to_string(),
-                    path: parts.next().unwrap_or("").to_string(),
-                    old_path: None,
-                }
-            }
-        })
-        .filter(|f| !f.path.is_empty())
-        .collect()
+/// Parses `git diff --name-status -z` output: `status\0path\0` per entry, or
+/// `status\0old\0new\0` for a rename (R) or copy (C), which carries an
+/// `old_path`. Paths are verbatim; the newline format C-quotes any path with
+/// a non-ASCII byte, a quote, or a control character.
+pub(crate) fn parse_diff_name_status_z(output: &str) -> Vec<DiffEntry> {
+    let mut entries = Vec::new();
+    let mut tokens = output.split('\0');
+    while let Some(status) = tokens.next() {
+        if status.is_empty() {
+            continue;
+        }
+        let (status, old_path) = if status.starts_with(['R', 'C']) {
+            (&status[..1], tokens.next().map(String::from))
+        } else {
+            (status, None)
+        };
+        let Some(path) = tokens.next().filter(|path| !path.is_empty()) else {
+            continue;
+        };
+        entries.push(DiffEntry {
+            status: status.to_string(),
+            path: path.to_string(),
+            old_path,
+        });
+    }
+    entries
 }
 
 #[cfg(test)]

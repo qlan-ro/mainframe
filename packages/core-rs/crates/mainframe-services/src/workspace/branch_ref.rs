@@ -1,4 +1,4 @@
-use mainframe_git::git_exec::{GitTimeout, exec_git};
+use mainframe_git::{GitTimeout, exec_git};
 
 pub async fn is_branch_start_point(project: &str, start: &str) -> bool {
     if start == "HEAD" {

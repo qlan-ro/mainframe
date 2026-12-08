@@ -128,7 +128,7 @@ async fn read_baseline(
     path: &str,
     chat_id: &str,
 ) -> Result<String, ApiError> {
-    let report = |err: mainframe_git::git_service::GitServiceError| {
+    let report = |err: mainframe_git::GitServiceError| {
         tracing::error!(chat_id, error = %err, "Failed to read session diff baseline");
         ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
     };

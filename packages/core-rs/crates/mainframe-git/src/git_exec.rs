@@ -61,6 +61,18 @@ impl GitExecError {
     }
 }
 
+/// Keeps git's messages in English, because callers classify failures by
+/// stderr text ("not fully merged", "not a git repository") and a translated
+/// git would print them in the user's language. `LANGUAGE` outranks `LC_ALL`
+/// in gettext, so it is removed. Credential prompts are disabled: the daemon
+/// has no one to answer them, and an unbounded network run would wait forever.
+fn pin_environment(cmd: &mut Command) {
+    cmd.env("LC_ALL", "en_US.UTF-8")
+        .env("LANG", "en_US.UTF-8")
+        .env_remove("LANGUAGE")
+        .env("GIT_TERMINAL_PROMPT", "0");
+}
+
 /// Runs `git <args>` in `cwd` and returns its stdout.
 pub async fn exec_git<S: AsRef<str>>(
     args: &[S],
@@ -76,6 +88,7 @@ pub async fn exec_git<S: AsRef<str>>(
     let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
     let mut cmd = Command::new("git");
     cmd.args(&args).current_dir(cwd);
+    pin_environment(&mut cmd);
     let output = run_captured(cmd, timeout.duration())
         .await
         .map_err(|error| match error {
@@ -94,3 +107,7 @@ pub async fn exec_git<S: AsRef<str>>(
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
 }
+
+#[cfg(test)]
+#[path = "git_exec_tests.rs"]
+mod tests;

@@ -3,47 +3,60 @@
 use std::path::Path;
 
 use mainframe_types::git::{WorkingStat, WorkingStatFile};
+use tokio::io::AsyncReadExt;
 
-use super::{GitExec, GitService, GitServiceError};
-use crate::git_parse::{parse_commit_hash, parse_numstat_z, porcelain_z_entries};
+use super::{GitExec, GitService, GitServiceError, LITERAL_PATHSPECS};
+use crate::git_parse::{parse_numstat_z, porcelain_z_entries};
+use crate::project_lock::acquire_project_lock;
 
 impl<E: GitExec> GitService<E> {
+    /// Stages `files`, each matched literally (a `*` in a name is not a glob).
     pub async fn stage(&self, files: &[String]) -> Result<(), GitServiceError> {
-        let mut args = argv!["add", "--"];
+        if files.is_empty() {
+            return Ok(());
+        }
+        let _guard = acquire_project_lock(&self.project_path).await;
+        let mut args = argv![LITERAL_PATHSPECS, "add", "--"];
         args.extend_from_slice(files);
         self.git(args).await?;
         Ok(())
     }
 
+    /// Unstages `files`, each matched literally.
     pub async fn unstage(&self, files: &[String]) -> Result<(), GitServiceError> {
         if files.is_empty() {
             return Ok(());
         }
-        let mut args = argv!["reset", "HEAD", "--"];
+        let _guard = acquire_project_lock(&self.project_path).await;
+        let mut args = argv![LITERAL_PATHSPECS, "reset", "-q", "HEAD", "--"];
         args.extend_from_slice(files);
         self.git(args).await?;
         Ok(())
     }
 
-    /// Commits the index and returns the full commit sha, or an empty string
-    /// when git printed no commit line.
+    /// Commits the index and returns the new commit's full sha.
     pub async fn commit(&self, message: &str) -> Result<String, GitServiceError> {
-        // `core.abbrev=40` makes git print the full sha in its summary line.
-        let out = self
-            .git(argv!["-c", "core.abbrev=40", "commit", "-m", message])
-            .await?;
-        Ok(parse_commit_hash(&out))
+        let _guard = acquire_project_lock(&self.project_path).await;
+        self.commit_locked(message).await
     }
 
     /// Stages every change (tracked edits, new files, and deletions) and
     /// commits. Fails with [`GitServiceError::NothingToCommit`] on a clean
     /// tree, where `git commit` itself would fail with an empty stderr.
     pub async fn commit_all(&self, message: &str) -> Result<String, GitServiceError> {
+        let _guard = acquire_project_lock(&self.project_path).await;
         self.git(argv!["add", "-A"]).await?;
         if self.git(argv!["status", "--porcelain"]).await?.is_empty() {
             return Err(GitServiceError::NothingToCommit);
         }
-        self.commit(message).await
+        self.commit_locked(message).await
+    }
+
+    /// Reads the sha back from HEAD rather than from git's summary line, which
+    /// reads `[detached HEAD <sha>]` on a detached HEAD.
+    async fn commit_locked(&self, message: &str) -> Result<String, GitServiceError> {
+        self.git(argv!["commit", "-m", message]).await?;
+        Ok(self.rev_parse("HEAD").await?)
     }
 
     /// Per-file addition/deletion counts for the working tree (vs HEAD), plus
@@ -62,7 +75,8 @@ impl<E: GitExec> GitService<E> {
             }
             files.push(WorkingStatFile {
                 path: entry.path.to_string(),
-                additions: self.count_untracked_lines(entry.path).await,
+                additions: count_untracked_lines(&Path::new(&self.project_path).join(entry.path))
+                    .await,
                 deletions: 0,
             });
         }
@@ -75,25 +89,41 @@ impl<E: GitExec> GitService<E> {
             total_deletions,
         })
     }
-
-    /// Lines in an untracked file; 0 for binary (null-byte) or empty files.
-    async fn count_untracked_lines(&self, rel_path: &str) -> i64 {
-        match tokio::fs::read(Path::new(&self.project_path).join(rel_path)).await {
-            Ok(buf) if !buf.contains(&0) => count_lines(&buf),
-            Ok(_) => 0,
-            // expected — the file may have vanished between status and read
-            Err(_) => 0,
-        }
-    }
 }
 
-/// Newline-terminated lines, plus a final unterminated one.
-fn count_lines(buf: &[u8]) -> i64 {
-    let newlines = buf.iter().filter(|&&b| b == b'\n').count();
-    let unterminated = usize::from(buf.last().is_some_and(|&b| b != b'\n'));
+/// Lines in an untracked file, read in chunks so a large file never sits in
+/// memory whole; 0 for a binary (null-byte) or empty file. Lines are
+/// newline-terminated, plus a final unterminated one.
+async fn count_untracked_lines(path: &Path) -> i64 {
+    // expected — the file may have vanished between status and read
+    let Ok(mut file) = tokio::fs::File::open(path).await else {
+        return 0;
+    };
+    let mut buf = vec![0_u8; 64 * 1024];
+    let mut newlines: usize = 0;
+    let mut last = None;
+    loop {
+        let n = match file.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => n,
+            // expected — the file may be truncated or removed mid-read
+            Err(_) => return 0,
+        };
+        let chunk = &buf[..n];
+        if chunk.contains(&0) {
+            return 0;
+        }
+        newlines += chunk.iter().filter(|&&b| b == b'\n').count();
+        last = chunk.last().copied();
+    }
+    let unterminated = usize::from(last.is_some_and(|b| b != b'\n'));
     i64::try_from(newlines + unterminated).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]
 #[path = "commit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "staging_tests.rs"]
+mod staging_tests;

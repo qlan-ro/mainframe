@@ -1,6 +1,6 @@
 use super::*;
-use mainframe_git::git_exec::{GitTimeout, exec_git};
 use mainframe_git::parse_worktree_list;
+use mainframe_git::{GitTimeout, exec_git};
 use mainframe_types::git::DeleteBranchResult;
 use std::path::PathBuf;
 

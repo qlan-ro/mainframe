@@ -13,8 +13,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use mainframe_db::DbError;
-use mainframe_git::git_parse::{is_not_git_repo, parse_diff_name_status, parse_status_lines};
-use mainframe_git::git_service::GitServiceError;
+use mainframe_git::{GitServiceError, is_not_git_repo, parse_status_lines};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -222,14 +221,14 @@ async fn compute_branch_diffs(
     let base_info = svc.detect_base_branch().await?;
     match base_info {
         Some(bi) if branch != bi.base_branch => {
-            let out = svc
-                .diff(&["--name-status".into(), format!("{}..HEAD", bi.merge_base)])
+            let files = svc
+                .diff_name_status(&format!("{}..HEAD", bi.merge_base), &[])
                 .await?;
             Ok(json!({
                 "branch": branch,
                 "baseBranch": bi.base_branch,
                 "mergeBase": bi.merge_base,
-                "files": parse_diff_name_status(&out),
+                "files": files,
             }))
         }
         _ => Ok(json!({

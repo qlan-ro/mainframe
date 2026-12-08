@@ -1,4 +1,4 @@
-//! Parsers for the summaries git prints after commit, merge, pull, and
+//! Parsers for the summaries git prints after merge and pull, and for
 //! `diff --numstat`.
 
 use mainframe_types::git::WorkingStatFile;
@@ -9,45 +9,6 @@ pub struct DiffStatSummary {
     pub changes: i64,
     pub insertions: i64,
     pub deletions: i64,
-}
-
-/// Extracts the commit hash from `git commit` output, whose first line is
-/// `[<branch> (root-commit)? <hash>] <subject>`. Returns an empty string when
-/// no such line exists. Run commit with `-c core.abbrev=40` to get the full sha.
-pub fn parse_commit_hash(output: &str) -> String {
-    output
-        .lines()
-        .find_map(match_commit_line)
-        .unwrap_or_default()
-}
-
-/// Matches `[<branch>[ (<note>)] <hash>]` at the start of a line.
-fn match_commit_line(line: &str) -> Option<String> {
-    let s = line.strip_prefix('[')?;
-    let branch_end = s.find(char::is_whitespace)?;
-    if branch_end == 0 {
-        return None;
-    }
-    let mut rest = &s[branch_end..];
-    if let Some(after_note) = strip_parenthesized_note(rest) {
-        rest = after_note;
-    }
-    let rest = rest.strip_prefix(' ')?;
-    let close = rest.find(']')?;
-    if close == 0 {
-        return None;
-    }
-    Some(rest[..close].trim().to_string())
-}
-
-/// Strips a leading ` (<note>)`, such as ` (root-commit)`.
-fn strip_parenthesized_note(rest: &str) -> Option<&str> {
-    let r = rest.strip_prefix(" (")?;
-    let close = r.find(')')?;
-    if close == 0 {
-        return None;
-    }
-    Some(&r[close + 1..])
 }
 
 /// Parses the diffstat summary line git prints for pull/merge, e.g.

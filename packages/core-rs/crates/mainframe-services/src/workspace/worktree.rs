@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use mainframe_git::git_exec::{GitExecError, GitTimeout, exec_git};
-use mainframe_git::git_parse::{WorktreeEntry, parse_worktree_list};
+use mainframe_git::{GitExecError, GitTimeout, exec_git};
+use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
 #[derive(Debug, thiserror::Error)]
