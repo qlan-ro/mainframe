@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
+import { MV_LIGHT } from '../../../theme/tokens';
 
 const { activate, focus, focused, release, retry } = vi.hoisted(() => ({
   activate: vi.fn(),
@@ -11,10 +12,12 @@ const { activate, focus, focused, release, retry } = vi.hoisted(() => ({
 }));
 
 vi.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: ({ children, className }: { children: React.ReactNode; className: string }) => (
-    <div className={className}>{children}</div>
+  SafeAreaView: ({ children, style }: { children: React.ReactNode; style: React.CSSProperties }) => (
+    <div style={style}>{children}</div>
   ),
 }));
+
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 vi.mock('expo-router', () => ({
   useFocusEffect: focus,
@@ -52,7 +55,7 @@ it('uses the transcript background through the composer dock', () => {
   const { container } = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
   const screenRoot = container.firstElementChild;
   const transcript = screen.getByText('Transcript unavailable').parentElement?.parentElement;
-  expect(screenRoot).toHaveClass('bg-mv-content');
+  expect(screenRoot).toHaveStyle({ flex: '1', backgroundColor: MV_LIGHT.content });
   expect(transcript).toHaveClass('bg-mv-content');
 });
 

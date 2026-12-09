@@ -189,7 +189,7 @@ overrides:
 
 patchedDependencies:
   expo-dev-launcher@58.1.0: c186d2076e6a9c3ee8a672e3ff953c57dfcde9854df889cb892a16eb8d4a3416
-  expo-modules-autolinking@58.1.0: 5579f2993d5502680c3281f94721f48ceffcadfc13da555c30470ccfefcd95b4
+  expo-modules-autolinking@58.1.0: 60e91896e1b4bc63c694c821e322d27b2109b80d6f8c38d4a87dae03e41596c7
 
 importers:
 
@@ -9033,7 +9033,7 @@ snapshots:
       '@expo/json-file': 11.2.1
       '@react-native/normalize-colors': 0.88.1
       debug: 4.4.3(supports-color@8.1.1)
-      expo-modules-autolinking: 58.1.0(patch_hash=5579f2993d5502680c3281f94721f48ceffcadfc13da555c30470ccfefcd95b4)(supports-color@8.1.1)(typescript@6.0.3)
+      expo-modules-autolinking: 58.1.0(patch_hash=60e91896e1b4bc63c694c821e322d27b2109b80d6f8c38d4a87dae03e41596c7)(supports-color@8.1.1)(typescript@6.0.3)
       resolve-from: 5.0.0
       semver: 7.8.5
     transitivePeerDependencies:
@@ -12329,7 +12329,7 @@ snapshots:
       expo: 58.1.2(af8a6f7a8a57bfd3d14cc78bece1f579)
       expo-json-utils: 58.0.1
 
-  expo-modules-autolinking@58.1.0(patch_hash=5579f2993d5502680c3281f94721f48ceffcadfc13da555c30470ccfefcd95b4)(supports-color@8.1.1)(typescript@6.0.3):
+  expo-modules-autolinking@58.1.0(patch_hash=60e91896e1b4bc63c694c821e322d27b2109b80d6f8c38d4a87dae03e41596c7)(supports-color@8.1.1)(typescript@6.0.3):
     dependencies:
       '@expo/platforms': 58.0.1
       '@expo/require-utils': 58.0.6(supports-color@8.1.1)(typescript@6.0.3)
@@ -12477,7 +12477,7 @@ snapshots:
       expo-file-system: 58.0.17(expo@58.1.2)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))
       expo-font: 58.0.12(expo@58.1.2)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-keep-awake: 58.0.4(expo@58.1.2)(react@19.3.0)
-      expo-modules-autolinking: 58.1.0(patch_hash=5579f2993d5502680c3281f94721f48ceffcadfc13da555c30470ccfefcd95b4)(supports-color@8.1.1)(typescript@6.0.3)
+      expo-modules-autolinking: 58.1.0(patch_hash=60e91896e1b4bc63c694c821e322d27b2109b80d6f8c38d4a87dae03e41596c7)(supports-color@8.1.1)(typescript@6.0.3)
       expo-modules-cli: 0.5.0
       expo-modules-core: 58.2.1(react-native-worklets@0.13.0(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       pretty-format: 29.7.0

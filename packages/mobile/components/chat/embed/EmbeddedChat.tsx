@@ -4,6 +4,7 @@ import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
+import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
 import { DelegatedTasksBar } from '../DelegatedTasksBar';
 import { AgentOutboxChip } from '../AgentOutboxChip';
@@ -11,6 +12,7 @@ import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
+import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 
 const failureMessages = {
@@ -35,6 +37,8 @@ export function EmbeddedChat({
   openedTask?: boolean;
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
+  const { theme } = useUniwind();
+  const content = theme === 'dark' ? MV_DARK.content : MV_LIGHT.content;
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
@@ -48,7 +52,7 @@ export function EmbeddedChat({
   useEffect(() => () => deactivate.current?.(), []);
 
   return (
-    <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
+    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
       <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <DelegatedTasksBar chatId={chatId} />

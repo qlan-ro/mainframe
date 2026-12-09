@@ -1,3 +1,16 @@
+diff --git a/build/platforms/apple/moduleScanner.js b/build/platforms/apple/moduleScanner.js
+index 093a8f5a3bf5c7b0578b64ea112e9606d201779b..870e4b99ce388cfc2d78a37d98ddd9a6acd042cf 100644
+--- a/build/platforms/apple/moduleScanner.js
++++ b/build/platforms/apple/moduleScanner.js
+@@ -137,7 +137,7 @@ async function scanExpoModulesAsync(scanner, packageRoots) {
+     let output;
+     try {
+         output = await scanner.scanModules(roots, {
+-            timeout: 5000
++            timeout: 30000
+         });
+     } catch (error) {
+         console.warn(`warning: Scanning for Expo modules failed, only modules declared in expo-module.config.json will be linked: ${error.message ?? error}`);
 diff --git a/src/platforms/apple/moduleScanner.ts b/src/platforms/apple/moduleScanner.ts
 index ede2607f0bff9a96a98ccaecacb6047467d947d0..4af374c3fb2be6cccc067c678866559aae827ca3 100644
 --- a/src/platforms/apple/moduleScanner.ts
