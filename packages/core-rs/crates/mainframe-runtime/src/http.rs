@@ -19,13 +19,12 @@ pub fn client() -> Result<reqwest::Client, reqwest::Error> {
 
 #[cfg(test)]
 mod tests {
-
     #[cfg(target_os = "linux")]
     #[test]
     fn client_builds_without_system_roots() {
         const CHILD: &str = "MAINFRAME_TEST_EMPTY_CA_CHILD";
         if std::env::var_os(CHILD).is_some() {
-            client().unwrap();
+            super::client().unwrap();
             return;
         }
 
