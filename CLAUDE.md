@@ -14,6 +14,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 - Preserve other sessions' changes. Stage only your own files by name; never restore, discard, or stash changes you did not create.
 - Every PR needs an appropriate changeset, including an empty one for changes without a changelog entry.
 - Fill [the PR template](.github/pull_request_template.md) for every PR, including CLI-created ones; keep its headings, order, and checklist, and put pipeline context in comments.
+- Agents follow the [agent rules](docs/guides/agent-rules.md) on every task. Two of them cost the most when missed: never touch the installed app or its daemon (port `31415`, `~/.mainframe`), and never run the Playwright e2e suite locally.
 
 ## Task-specific references
 
