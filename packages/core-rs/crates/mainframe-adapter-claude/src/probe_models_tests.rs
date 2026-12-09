@@ -125,3 +125,28 @@ fn keeps_entries_with_distinct_or_unresolved_concrete_models() {
         vec!["default", "opus[1m]", "sonnet"]
     );
 }
+
+#[test]
+fn map_model_info_maps_efforts_fast_adaptive_derives_ultracode() {
+    let m = map_model_info(&json!({
+        "value": "default",
+        "displayName": "Default",
+        "description": "Opus 4.8 with 1M context · Most capable",
+        "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"],
+        "supportsAdaptiveThinking": true,
+        "supportsFastMode": true
+    }));
+    assert_eq!(
+        m.supported_efforts,
+        Some(vec![
+            EffortLevel::Low,
+            EffortLevel::Medium,
+            EffortLevel::High,
+            EffortLevel::Xhigh,
+            EffortLevel::Max,
+        ])
+    );
+    assert_eq!(m.supports_fast, Some(true));
+    assert_eq!(m.supports_adaptive_thinking, Some(true));
+    assert_eq!(m.supports_ultracode, Some(true)); // derived from xhigh
+}

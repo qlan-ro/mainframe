@@ -82,3 +82,17 @@ fn sets_mode_default_when_default() {
     );
     assert_eq!(cfg.collaboration_mode.mode, "default");
 }
+
+#[test]
+fn serializes_the_model_key_for_every_turn() {
+    let cfg = build_turn_config(
+        &tuning(None, false),
+        &CodexProviderTuning::default(),
+        "gpt-5.5",
+        "default",
+    );
+    let settings = serde_json::to_value(&cfg.collaboration_mode).unwrap()["settings"].clone();
+    assert_eq!(settings["model"], "gpt-5.5");
+    assert_eq!(settings["reasoning_effort"], serde_json::Value::Null);
+    assert_eq!(settings["developer_instructions"], serde_json::Value::Null);
+}

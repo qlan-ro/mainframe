@@ -74,3 +74,15 @@ fn resolved_usage_is_none_when_neither_shape_is_present() {
     .expect("parses");
     assert_eq!(params.resolved_usage(), None);
 }
+
+#[test]
+fn resolved_usage_falls_back_to_legacy_top_level_usage() {
+    let params: TokenUsageUpdatedParams = serde_json::from_value(json!({
+        "threadId": "thr_1",
+        "usage": { "input_tokens": 7, "output_tokens": 3 }
+    }))
+    .expect("parses");
+    let usage = params.resolved_usage().expect("some usage");
+    assert_eq!(usage.input_tokens, 7);
+    assert_eq!(usage.output_tokens, 3);
+}

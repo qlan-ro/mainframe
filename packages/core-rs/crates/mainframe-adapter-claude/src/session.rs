@@ -192,6 +192,14 @@ impl ClaudeSession {
     pub(crate) fn set_stdin_for_test(&self, tx: Option<StdinTx>) {
         *self.stdin_tx.lock().unwrap() = tx;
     }
+    #[cfg(test)]
+    pub(crate) fn chat_id(&self) -> String {
+        self.state().chat_id.clone()
+    }
+    #[cfg(test)]
+    pub(crate) fn mainframe_chat_id(&self) -> String {
+        self.state().mainframe_chat_id.clone()
+    }
 }
 
 #[cfg(test)]

@@ -70,4 +70,12 @@ mod tests {
     fn is_uuid_jsonl_rejects_non_jsonl() {
         assert!(!is_uuid_jsonl("3f2504e0-4f89-41d3-9a0c-0305e82c3301.json"));
     }
+
+    #[test]
+    fn encode_path_replaces_every_non_alphanumeric() {
+        assert_eq!(
+            mainframe_types::paths::encode_claude_project_path("/Users/x/my_proj.v2"),
+            "-Users-x-my-proj-v2"
+        );
+    }
 }

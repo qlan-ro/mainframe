@@ -8,7 +8,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-use mainframe_adapter_codex::item_types::ThreadItem;
+use mainframe_adapter_codex::item_types::{ThreadItem, WebSearchAction};
 use serde_json::json;
 
 fn parse(v: serde_json::Value) -> ThreadItem {
@@ -34,6 +34,38 @@ fn web_search_missing_query_deserializes_instead_of_being_dropped() {
     }));
     match item {
         ThreadItem::WebSearch(w) => assert_eq!(w.query, ""),
+        other => panic!("expected WebSearch, got {other:?}"),
+    }
+}
+
+#[test]
+fn sub_agent_activity_tolerates_an_unknown_extra_field() {
+    let item = parse(json!({
+        "id": "sa1",
+        "type": "subAgentActivity",
+        "kind": "interacted",
+        "agentThreadId": "child_1",
+        "agentPath": "agents/reviewer",
+        "somethingNew": 42,
+    }));
+    assert!(matches!(item, ThreadItem::SubAgentActivity(_)));
+}
+
+#[test]
+fn web_search_open_page_action_round_trips() {
+    let item = parse(json!({
+        "id": "ws1",
+        "type": "webSearch",
+        "query": "",
+        "action": { "type": "openPage", "url": "https://v2.tauri.app/develop/calling-rust/" },
+    }));
+    match item {
+        ThreadItem::WebSearch(w) => match w.action {
+            Some(WebSearchAction::OpenPage { url }) => {
+                assert_eq!(url, "https://v2.tauri.app/develop/calling-rust/");
+            }
+            other => panic!("expected OpenPage, got {other:?}"),
+        },
         other => panic!("expected WebSearch, got {other:?}"),
     }
 }

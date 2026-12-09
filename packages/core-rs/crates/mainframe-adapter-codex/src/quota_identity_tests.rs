@@ -88,3 +88,17 @@ async fn returns_the_transient_sentinel_when_auth_json_is_present_but_unreadable
     .await;
     assert_eq!(identity, CODEX_IDENTITY_TRANSIENT);
 }
+
+#[tokio::test]
+async fn returns_the_account_read_email_for_a_chatgpt_account() {
+    let read_account = account_ok(Some(Account::Chatgpt {
+        email: Some("a@b.com".into()),
+        plan_type: Some("plus".into()),
+    }));
+    let identity = read_codex_account_identity(ReadCodexAccountIdentityDeps {
+        read_account: &read_account,
+        read_auth_file: None,
+    })
+    .await;
+    assert_eq!(identity, "a@b.com");
+}
