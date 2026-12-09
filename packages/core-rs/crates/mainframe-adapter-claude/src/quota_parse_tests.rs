@@ -142,3 +142,23 @@ fn returns_unknown_when_no_windows_are_present_at_all() {
     );
     assert_eq!(quota.status, ProviderQuotaStatus::Unknown);
 }
+
+#[test]
+fn skips_an_unrecognised_line_after_a_window_has_parsed() {
+    let text = "Current session: 19% used \u{b7} resets Jul 18 at 10:10am (Europe/Bucharest)\n\
+                Monthly spend limit: $12.40 of $50.00 used\n\
+                Current week (all models): 25% used \u{b7} resets Jul 23 at 4pm (Europe/Bucharest)";
+    let quota = parse_claude_usage(text, now());
+    assert_eq!(quota.status, ProviderQuotaStatus::Ok);
+    assert_eq!(quota.session.unwrap().used_percent, 19.0);
+    assert_eq!(quota.weekly.unwrap().used_percent, 25.0);
+}
+
+#[test]
+fn fails_to_unknown_on_an_unrecognised_line_before_any_window() {
+    let text = "Monthly spend limit: $12.40 of $50.00 used\n\
+                Current session: 19% used \u{b7} resets Jul 18 at 10:10am (Europe/Bucharest)";
+    let quota = parse_claude_usage(text, now());
+    assert_eq!(quota.status, ProviderQuotaStatus::Unknown);
+    assert_eq!(quota.session, None);
+}
