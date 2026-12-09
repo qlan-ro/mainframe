@@ -79,3 +79,15 @@ async fn drain_all_as_failed_resolves_every_pending_caller_with_undefined() {
     });
     assert_eq!(result, None);
 }
+
+#[test]
+fn set_model_waits_longer_than_other_control_requests() {
+    assert_eq!(
+        default_timeout(&json!({ "subtype": "set_model", "model": "x" })),
+        Duration::from_secs(20)
+    );
+    assert_eq!(
+        default_timeout(&json!({ "subtype": "apply_flag_settings" })),
+        Duration::from_secs(5)
+    );
+}
