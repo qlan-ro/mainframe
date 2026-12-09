@@ -1,6 +1,15 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TranscriptContainer } from './TranscriptHost';
+import { TranscriptContainer, useTranscriptHost } from './TranscriptHost';
+
+vi.mock('react-native-teleport', () => ({
+  PortalProvider: ({ children }: React.PropsWithChildren) => children,
+  Portal: ({ children, hostName }: React.PropsWithChildren<{ hostName: string }>) => (
+    <div data-testid="portal" data-host={hostName}>
+      {children}
+    </div>
+  ),
+}));
 
 const state = vi.hoisted(() => ({
   fontScale: 1,
@@ -13,7 +22,7 @@ vi.mock('react-native', async (original) => ({
   ...(await original<object>()),
   I18nManager: { isRTL: false },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
-  useWindowDimensions: () => ({ fontScale: state.fontScale }),
+  useWindowDimensions: () => ({ fontScale: state.fontScale, width: 402, height: 874 }),
 }));
 vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: state.colorScheme }) }));
 vi.mock('../../../store/servers', () => ({
@@ -52,4 +61,42 @@ it('applies theme and text size to the existing WebView', async () => {
   expect(state.mount).toHaveBeenCalledOnce();
   expect(state.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining("fontSize = '150%'"));
   expect(state.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining("toggle('dark', true)"));
+});
+
+it('moves the warmed WebView into the route slot without remounting', async () => {
+  let host: ReturnType<typeof useTranscriptHost>;
+  function Probe() {
+    host = useTranscriptHost();
+    return null;
+  }
+
+  const view = render(
+    <TranscriptContainer>
+      <Probe />
+    </TranscriptContainer>,
+  );
+  const webview = await view.findByTestId('transcript-webview');
+  let release: () => void;
+  act(() => {
+    release = host.activate('active', 'fictional-route');
+  });
+  expect(view.queryByTestId('portal')).toHaveAttribute('data-host', 'fictional-route');
+  expect(view.getByTestId('transcript-webview')).toBe(webview);
+
+  act(() => release());
+  expect(view.getByTestId('portal')).not.toHaveAttribute('data-host', 'fictional-route');
+  expect(view.getByTestId('transcript-webview')).toBe(webview);
+});
+
+it('parks the WebView at window size below the navigation stack', async () => {
+  const view = render(
+    <TranscriptContainer>
+      <div data-testid="stack" />
+    </TranscriptContainer>,
+  );
+  await view.findByTestId('transcript-webview');
+  const park = view.getByTestId('portal').parentElement;
+  expect(park).toHaveStyle({ width: '402px', height: '874px', pointerEvents: 'none' });
+  expect(park).toHaveAttribute('data-important-for-accessibility', 'no-hide-descendants');
+  expect(park?.nextElementSibling).toBe(view.getByTestId('stack'));
 });
