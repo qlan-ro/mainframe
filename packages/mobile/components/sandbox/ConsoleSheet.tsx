@@ -3,7 +3,7 @@ import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
 import { BottomSheetFlatList, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import type { BottomSheetFlatListMethods } from '@gorhom/bottom-sheet';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useSandboxStore, filterByProject } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
@@ -27,7 +27,7 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
   const toggleConsole = useSandboxStore((s) => s.toggleConsole);
   const allLogs = useSandboxStore((s) => s.logs);
   const allStatuses = useSandboxStore((s) => s.processStatuses);
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const listRef = useRef<BottomSheetFlatListMethods>(null);
   const [selectedConfig, setSelectedConfig] = useState<string | null>(null);

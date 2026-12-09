@@ -10,7 +10,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { MV_LIGHT, MV_SHADOWS } from '../../theme/tokens';
+import { HEX_BLACK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 
 const CYCLE_MS = 2300;
 const shadow = MV_SHADOWS.light;
@@ -84,8 +84,10 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
         </Animated.View>
         <Animated.View
           testID={`${testID}-shadow`}
-          style={[shadowStyle, { width: 52, height: 9, borderRadius: 5, marginTop: 12 }]}
-          className="bg-mv-scrim/[0.55]"
+          style={[
+            shadowStyle,
+            { width: 52, height: 9, borderRadius: 5, marginTop: 12, backgroundColor: hexAlpha(HEX_BLACK, 0.55) },
+          ]}
         />
       </View>
       <Text style={{ color: MV_LIGHT.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 }}>Mainframe</Text>

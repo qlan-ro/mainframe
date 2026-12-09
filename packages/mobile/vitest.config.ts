@@ -32,7 +32,7 @@ export default defineConfig({
       '@gorhom/bottom-sheet': path.resolve(__dirname, 'vitest.gorhom-mock.tsx'),
       'lucide-react-native': path.resolve(__dirname, 'vitest.lucide-mock.tsx'),
       'react-native-svg': path.resolve(__dirname, 'vitest.svg-mock.tsx'),
-      nativewind: path.resolve(__dirname, 'vitest.nativewind-mock.ts'),
+      uniwind: path.resolve(__dirname, 'vitest.uniwind-mock.ts'),
       react: path.resolve(__dirname, 'node_modules/react'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
     },

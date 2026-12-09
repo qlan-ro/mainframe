@@ -1,10 +1,10 @@
 import { TouchableOpacity } from 'react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 
 export function QueueAction({ label, testID, onPress }: { label: string; testID?: string; onPress: () => void }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <TouchableOpacity

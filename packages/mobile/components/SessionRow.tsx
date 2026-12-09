@@ -4,7 +4,7 @@ import { Text } from './ui/text';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useRef } from 'react';
 import { Archive, ChevronRight, Timer } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_ADAPTERS, MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { AdapterChip } from './ui/chips';
 import { Divider } from './ui/group';
@@ -38,7 +38,7 @@ const ARCHIVE_ACTION_WIDTH = 76;
 const INDENT = 22;
 
 export function SessionRow({ session, last, onPress, onLongPress, onArchive, testID }: SessionRowProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const swipeableRef = useRef<SwipeableMethods>(null);
   const id = testID ?? `session-row-${session.id}`;

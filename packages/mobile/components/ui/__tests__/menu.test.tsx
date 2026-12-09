@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('expo-blur', () => ({ BlurView: () => null }));
 
 const { pathMock } = vi.hoisted(() => ({ pathMock: { value: '/' } }));
@@ -39,6 +39,13 @@ describe('Menu', () => {
     fireEvent.click(getByTestId('menu-row-Rename'));
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the backdrop at 14% black', () => {
+    const { getByTestId } = render(<Menu visible onClose={() => {}} rows={[]} />);
+    expect(getByTestId('menu-backdrop').firstElementChild).toHaveStyle({
+      backgroundColor: 'rgba(0, 0, 0, 0.14)',
+    });
   });
 
   it('closes the menu when the backdrop is pressed', () => {

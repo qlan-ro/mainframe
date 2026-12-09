@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, lazy, Susp
 import type { ReactNode } from 'react';
 import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Portal, PortalProvider } from 'react-native-teleport';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useTokenRevisions } from '../../../lib/token-store';
 import { useServersStore } from '../../../store/servers';
 import { desktopPalette } from '../../../theme/desktop-palette.generated';
@@ -35,7 +35,7 @@ export function useTranscriptHost() {
 export function TranscriptContainer({ children }: { children: ReactNode }) {
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
   const revision = useTokenRevisions((s) => (server ? (s[server.id] ?? 0) : 0));
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const { fontScale } = useWindowDimensions();
   const theme = colorScheme === 'dark' ? 'dark' : 'light';
   const scale = Math.min(2, Math.max(0.75, fontScale));

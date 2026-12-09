@@ -3,7 +3,7 @@ import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('../../ui/sheet', () => ({
   Sheet: ({ visible, children, testID }: { visible: boolean; children?: React.ReactNode; testID?: string }) =>
     visible ? React.createElement('div', { 'data-testid': testID }, children) : null,
