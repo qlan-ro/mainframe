@@ -97,5 +97,6 @@ it('parks the WebView at window size below the navigation stack', async () => {
   await view.findByTestId('transcript-webview');
   const park = view.getByTestId('portal').parentElement;
   expect(park).toHaveStyle({ width: '402px', height: '874px', pointerEvents: 'none' });
+  expect(park).toHaveAttribute('data-important-for-accessibility', 'no-hide-descendants');
   expect(park?.nextElementSibling).toBe(view.getByTestId('stack'));
 });

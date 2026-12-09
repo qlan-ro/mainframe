@@ -176,7 +176,10 @@ type SlotProps = {
 function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload }: SlotProps) {
   const { width, height } = useWindowDimensions();
   return (
-    <View style={{ position: 'absolute', width, height, pointerEvents: 'none' }}>
+    <View
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: 'absolute', width, height, pointerEvents: 'none' }}
+    >
       <Portal hostName={target?.hostName} style={StyleSheet.absoluteFill}>
         <View
           pointerEvents={visible ? 'auto' : 'none'}
