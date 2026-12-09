@@ -2,7 +2,7 @@ import { View, Pressable, FlatList } from 'react-native';
 import { Text } from '../ui/text';
 import { Zap, Wrench, FileText, Bot, MessageSquare } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, MV_ADAPTERS, MV_MONO } from '../../theme/tokens';
 import type { MVTheme } from '../../theme/tokens';
 import type { PickerItem } from '../../hooks/useContextPicker';
@@ -61,7 +61,7 @@ function descFor(item: PickerItem): string | undefined {
 }
 
 function PickerRow({ item, first, onSelect }: { item: PickerItem; first: boolean; onSelect: () => void }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const { Icon, color } = iconFor(item, t);
   const badge = badgeFor(item);
@@ -104,7 +104,7 @@ function PickerRow({ item, first, onSelect }: { item: PickerItem; first: boolean
 }
 
 export function ContextPickerList({ items, onSelect }: ContextPickerListProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
 

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Text } from './text';
 import { useToastStore } from '../../store/toast';
 import { MV_SHADOWS } from '../../theme/tokens';
@@ -14,7 +14,7 @@ export function ToastHost() {
   const nonce = useToastStore((s) => s.nonce);
   const hide = useToastStore((s) => s.hide);
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const shadow = MV_SHADOWS[colorScheme === 'dark' ? 'dark' : 'light'];
 
   useEffect(() => {

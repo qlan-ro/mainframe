@@ -1,7 +1,7 @@
 import { View, Pressable, Platform } from 'react-native';
 import { Text } from './text';
 import { BlurView } from 'expo-blur';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import type { LucideIcon } from 'lucide-react-native';
 import { MV_LIGHT, MV_DARK, MV_SHADOWS } from '../../theme/tokens';
 
@@ -19,7 +19,7 @@ interface TabBarProps {
 }
 
 export function TabBar({ items, testID = 'tab-bar' }: TabBarProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const dark = colorScheme === 'dark';
   const t = dark ? MV_DARK : MV_LIGHT;
 
@@ -62,7 +62,7 @@ export function TabBar({ items, testID = 'tab-bar' }: TabBarProps) {
         }}
       >
         {Platform.OS === 'ios' ? (
-          <BlurView intensity={40} tint={dark ? 'dark' : 'light'} className="overflow-hidden rounded-[26px]">
+          <BlurView intensity={40} tint={dark ? 'dark' : 'light'} style={{ overflow: 'hidden', borderRadius: 26 }}>
             {content}
           </BlurView>
         ) : (

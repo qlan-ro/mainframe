@@ -1,25 +1,10 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Metro loads this config as CommonJS. */
 const { getDefaultConfig } = require('expo/metro-config');
-const { withNativeWind } = require('nativewind/metro');
-const { existsSync } = require('fs');
-const path = require('path');
+const { withUniwindConfig } = require('uniwind/metro');
 
 require('./scripts/generate-theme.cjs').generateTheme();
 
-const projectRoot = __dirname;
-const workspaceRoot = path.resolve(projectRoot, '../..');
-const monorepoRoot = existsSync(path.join(workspaceRoot, 'pnpm-workspace.yaml'))
-  ? workspaceRoot
-  : projectRoot;
-
-const config = getDefaultConfig(projectRoot);
+const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push('zip');
-config.watchFolders = [monorepoRoot];
 
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, 'node_modules'),
-  path.resolve(monorepoRoot, 'node_modules'),
-];
-
-config.resolver.disableHierarchicalLookup = false;
-
-module.exports = withNativeWind(config, { input: './global.css' });
+module.exports = withUniwindConfig(config, { cssEntryFile: './global.css' });

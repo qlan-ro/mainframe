@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { ChevronRight } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { NavBar } from '../ui/nav-bar';
 import { Group, GroupRow, Divider } from '../ui/group';
 import { SegmentedControl } from '../ui/segmented';
@@ -25,7 +25,7 @@ import { daemonClient } from '../../lib/daemon-client';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 
 function ServersGroup() {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('expo-blur', () => ({ BlurView: () => null }));
 
 const { pathMock } = vi.hoisted(() => ({ pathMock: { value: '/' } }));

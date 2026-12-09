@@ -2,7 +2,7 @@ import { useCallback, useRef, useEffect } from 'react';
 import { View, FlatList } from 'react-native';
 import { Text } from '../ui/text';
 import { Play } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useSandboxStore } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha } from '../../theme/tokens';
 import type { MVTheme } from '../../theme/tokens';
@@ -35,7 +35,7 @@ export function logLineColor(t: MVTheme, entry: LogEntry): string {
 
 export function ConsolePage({ projectId, configName }: ConsolePageProps) {
   const listRef = useRef<FlatList>(null);
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const processStatus = useSandboxStore((s) => s.processStatuses.get(`${projectId}:${configName}`) ?? 'stopped');

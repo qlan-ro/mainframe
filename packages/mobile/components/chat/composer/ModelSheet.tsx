@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChevronRight } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { SheetRow } from '../../ui/sheet-row';
 import { ModelRow } from './ModelRow';
@@ -23,7 +23,7 @@ function featuresSummary(features: ComposerFeature[]): string {
 }
 
 function DrillValue({ value }: { value: string }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View className="flex-row items-center" style={{ gap: 4 }}>

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import React from 'react';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { applyProviderQuota, resetQuota } from '../../../store/quota';

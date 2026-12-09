@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, View, useWindowDimensions } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { Text } from './text';
 import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { usePathname } from 'expo-router';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_SHADOWS } from '../../theme/tokens';
 
 export interface MenuRow {
@@ -34,7 +35,7 @@ interface MenuProps {
 const MENU_EDGE_MARGIN = 60;
 
 export function Menu({ visible, onClose, rows, width = 250, style, testID = 'menu', anchorPageY, overlay }: MenuProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const shadow = MV_SHADOWS[colorScheme === 'dark' ? 'dark' : 'light'];
   const { height: windowHeight } = useWindowDimensions();
 
@@ -51,7 +52,7 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
 
   // The overlay variant is nested (e.g. inside a sheet), so its own origin has to be
   // subtracted before a window-space anchor means anything.
-  const rootRef = useRef<View>(null);
+  const rootRef = useRef<ViewInstance>(null);
   const [rootY, setRootY] = useState(0);
   const [panelHeight, setPanelHeight] = useState(0);
   const measureRoot = useCallback(() => {
@@ -114,7 +115,7 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
   const content = (
     <Pressable testID={`${testID}-backdrop`} onPress={onClose} className="absolute inset-0">
       <View className="absolute inset-0 bg-mv-scrim/[0.14]" />
-      <BlurView intensity={6} tint="dark" className="absolute inset-0" />
+      <BlurView intensity={6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
       {anchored ? (
         <View style={{ position: 'absolute', top, left: 24, right: 24, alignItems: 'flex-end' }}>{panel}</View>
       ) : (

@@ -1,6 +1,6 @@
 import { View, Switch } from 'react-native';
 import { Text } from '../../ui/text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { SheetRow } from '../../ui/sheet-row';
 import type { ComposerConfig } from './useComposerConfig';
@@ -11,7 +11,7 @@ interface FeaturesSheetBodyProps {
 }
 
 export function FeaturesSheetBody({ config, testID = 'features-sheet' }: FeaturesSheetBodyProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View className="mx-4 mb-[22px]">

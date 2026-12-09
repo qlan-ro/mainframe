@@ -8,10 +8,6 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain"
-    },
     "ios": {
       "bundleIdentifier": "ro.qlan.mainframe.app",
       "buildNumber": "18",
@@ -37,6 +33,8 @@
     },
     "plugins": [
       "expo-router",
+      "expo-asset",
+      "expo-secure-store",
       [
         "expo-image-picker",
         {
@@ -54,21 +52,15 @@
       [
         "expo-build-properties",
         {
-          "ios": {
-            "deploymentTarget": "16.0"
+          "android": {
+            "enableMinifyInReleaseBuilds": true
           }
-        }
-      ],
-      "./plugins/with-scene-lifecycle",
-      [
-        "./plugins/with-pod-min-ios",
-        {
-          "minimum": "16.0"
         }
       ]
     ],
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "reactCompiler": true
     },
     "extra": {
       "router": {},
