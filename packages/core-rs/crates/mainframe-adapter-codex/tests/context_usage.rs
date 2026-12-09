@@ -158,7 +158,7 @@ fn no_wire_window_falls_back_to_the_resolved_models_table_entry() {
 
     let usages = rec.context_usages();
     assert_eq!(usages.len(), 1);
-    assert_eq!(usages[0].max_tokens, 272_000);
+    assert_eq!(usages[0].max_tokens, 258_400);
 }
 
 #[test]
