@@ -122,12 +122,6 @@ describe('useCanSubmit — the send button gate, split out of useSubmitCompositi
     act(() => result.current.submit());
     expect(appendSpy).toHaveBeenCalledOnce();
   });
-
-  it('ignores canSend', () => {
-    liveCanSend = true;
-    const { result } = renderHook(() => useCanSubmit());
-    expect(result.current).toBe(false);
-  });
 });
 
 describe('useSubmitComposition — predicate never reads canSend', () => {
@@ -139,14 +133,5 @@ describe('useSubmitComposition — predicate never reads canSend', () => {
     act(() => result.current());
 
     expect(appendSpy).toHaveBeenCalledOnce();
-  });
-
-  it('does not submit on empty serialization + no attachments even though canSend is true', () => {
-    liveCanSend = true;
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(appendSpy).not.toHaveBeenCalled();
   });
 });

@@ -64,21 +64,11 @@ beforeEach(() => {
 });
 
 describe('PdfViewer', () => {
-  it('renders with data-testid="viewer-pdf"', () => {
-    renderPdf({ base64: FAKE_PDF_B64, mimeType: 'application/pdf', path: '/docs/spec.pdf' });
-    expect(screen.getByTestId('viewer-pdf')).toBeInTheDocument();
-  });
-
   it('shows a loading placeholder when base64 is null', () => {
     renderPdf({ base64: null, mimeType: 'application/pdf', path: '/docs/spec.pdf' });
     const root = screen.getByTestId('viewer-pdf');
     expect(root.querySelector('embed')).toBeNull();
     expect(root.textContent).toBeTruthy();
-  });
-
-  it('renders the "open externally" fallback link', () => {
-    renderPdf({ base64: FAKE_PDF_B64, mimeType: 'application/pdf', path: '/docs/spec.pdf' });
-    expect(screen.getByTestId('viewer-pdf-fallback')).toBeInTheDocument();
   });
 
   it('shows the PDF embed when base64 is provided', () => {
@@ -87,11 +77,6 @@ describe('PdfViewer', () => {
     // The embed element is rendered for inline display
     const embed = root.querySelector('embed');
     expect(embed).not.toBeNull();
-  });
-
-  it('renders inside ViewerShell (viewer-shell present)', () => {
-    renderPdf({ base64: FAKE_PDF_B64, mimeType: 'application/pdf', path: '/docs/spec.pdf' });
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
   });
 
   it('shows PDF status in the viewer-shell-status footer', () => {

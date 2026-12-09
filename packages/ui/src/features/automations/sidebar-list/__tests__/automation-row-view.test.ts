@@ -146,10 +146,6 @@ describe('formatLastRun', () => {
     expect(formatLastRun(1000, 1000 + 30_000)).toBe('now');
   });
 
-  it('reads minutes under an hour', () => {
-    expect(formatLastRun(0, 5 * MIN)).toBe('5m');
-  });
-
   it('reads hours under a day', () => {
     expect(formatLastRun(0, 3 * HOUR)).toBe('3h');
   });

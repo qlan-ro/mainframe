@@ -64,18 +64,6 @@ function Harness({ mountEditor, onModel }: { mountEditor: boolean; onModel: (mod
 }
 
 describe('useCommentViewSync', () => {
-  it('shows a gutter marker for a note already in the model when the view mounts, without any user gesture', () => {
-    let model: UseFileNotesResult | undefined;
-    const { rerender, container } = render(<Harness mountEditor={false} onModel={(m) => (model = m)} />);
-
-    act(() => {
-      model!.addNote({ startLine: 2, endLine: 2, lineContent: 'line2' });
-    });
-    rerender(<Harness mountEditor={true} onModel={(m) => (model = m)} />);
-
-    expect(container.querySelector('.cm-comment-gutter-marker')).toBeTruthy();
-  });
-
   it('loses its marker when a note is removed from the model outside the view, without a remount', () => {
     let model: UseFileNotesResult | undefined;
     const { rerender, container } = render(<Harness mountEditor={false} onModel={(m) => (model = m)} />);

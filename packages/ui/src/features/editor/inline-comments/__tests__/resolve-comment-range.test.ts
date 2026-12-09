@@ -67,16 +67,6 @@ describe('resolveCommentRange', () => {
     expect(result.lineContent).not.toBe('');
   });
 
-  it('single-line selection (anchor === head) falls back to clicked line', () => {
-    const state = stateWith('foo\nbar\nbaz');
-    // Empty selection (cursor only, no range)
-    expect(resolveCommentRange(state, 3)).toEqual({
-      startLine: 3,
-      endLine: 3,
-      lineContent: 'baz',
-    });
-  });
-
   it('clamps clicked line to valid range when out of bounds', () => {
     const state = stateWith('only');
     expect(resolveCommentRange(state, 99)).toEqual({

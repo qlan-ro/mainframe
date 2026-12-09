@@ -25,14 +25,6 @@ describe('session-filters — initial filterProjectIds reads the new key on modu
 
     expect(freshStore.getState().filterProjectIds).toEqual(new Set(['proj-seed-a', 'proj-seed-b']));
   });
-
-  it('initialises to an empty set when neither key is present', async () => {
-    vi.resetModules();
-
-    const { useSessionFilters: freshStore } = await import('../session-filters');
-
-    expect(freshStore.getState().filterProjectIds).toEqual(new Set());
-  });
 });
 
 describe('session-filters — one-shot migration from the old singular key', () => {

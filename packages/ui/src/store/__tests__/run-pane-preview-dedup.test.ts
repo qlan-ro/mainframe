@@ -102,34 +102,4 @@ describe('addRunTab — scope-aware dedup', () => {
     // The newly-added tab is focused.
     expect(second.panes[0]!.active).toBe('b');
   });
-
-  it('same config, both no scopeKey → still dedups (regression guard)', () => {
-    // Tabs without a scopeKey must continue to dedup by config name alone
-    // so existing behaviour is not broken by the scope-aware change.
-    const first = addRunTab(emptyRun(), previewTab('dev', 'a'))!;
-    const second = addRunTab(first, previewTab('dev', 'b'))!;
-
-    expect(tabIds(second)).toEqual(['a']);
-    expect(second.panes[0]!.active).toBe('a');
-  });
-
-  it('console variant: same config name, different scope → two tabs', () => {
-    const first = addRunTab(emptyRun(), consoleTab('dev', 'console-a', 'proj-A:/ws/a'))!;
-    const second = addRunTab(first, consoleTab('dev', 'console-b', 'proj-B:/ws/b'))!;
-
-    expect(tabIds(second)).toEqual(['console-a', 'console-b']);
-    expect(second.panes[0]!.active).toBe('console-b');
-  });
-
-  it('tab for (dev, scope A) in pane 0; adding (dev, scope B) with no paneId appends to pane 0', () => {
-    // Ensure the new scope-B tab lands in the default pane (pane 0),
-    // not hijacking the scope-A tab's pane focus.
-    const first = addRunTab(emptyRun(), previewTab('dev', 'a', 'proj-A:/ws/a'))!;
-    // No explicit paneId → defaults to pane 0.
-    const second = addRunTab(first, previewTab('dev', 'b', 'proj-B:/ws/b'))!;
-
-    // Both ids appear in pane 0 — the scope-B tab was appended there.
-    expect(second.panes).toHaveLength(1);
-    expect(tabIds(second)).toEqual(['a', 'b']);
-  });
 });

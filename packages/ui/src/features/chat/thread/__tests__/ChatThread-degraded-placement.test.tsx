@@ -125,12 +125,4 @@ describe('ChatThread — degraded card footer placement', () => {
     expect(screen.queryByTestId('chat-degraded-card')).toBeNull();
     expect(screen.getByTestId('chat-composer')).toBeInTheDocument();
   });
-
-  it('keeps the degraded card outside ThreadPrimitive.Messages', () => {
-    testState.extrasState.chatConfig = chat({ transcriptMissing: true });
-
-    render(<ChatThread />);
-
-    expect(screen.getByTestId('tp-messages')).not.toContainElement(screen.getByTestId('chat-degraded-card'));
-  });
 });

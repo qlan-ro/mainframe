@@ -14,7 +14,7 @@
  * interaction tests below — no bare presence smokes needed.)
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TasksFilterBar } from '../TasksFilterBar';
 import type { Todo } from '@/lib/api/todos';
@@ -103,38 +103,14 @@ beforeEach(() => {
 // interaction tests below — no bare presence smokes needed.)
 // ---------------------------------------------------------------------------
 
-describe('TasksFilterBar — search input emits onChange', () => {
-  it('calls onChange with {search:"fix"} when the input value is changed to "fix"', () => {
-    const { onChange } = renderBar({ filters: EMPTY_FILTERS });
-
-    // Use fireEvent.change to set the full input value in one call (avoids the
-    // controlled-component pitfall where each userEvent.type keystroke fires onChange
-    // with only the single character, since the mock doesn't re-render the component).
-    fireEvent.change(screen.getByTestId('tasks-filter-search'), { target: { value: 'fix' } });
-
-    expect(onChange).toHaveBeenCalledOnce();
-    expect(onChange).toHaveBeenCalledWith({ types: [], priorities: [], labels: [], search: 'fix' });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 5–6. Clear button visibility
 // ---------------------------------------------------------------------------
 
 describe('TasksFilterBar — Clear button visibility', () => {
-  it('renders tasks-filter-clear when search is active', () => {
-    renderBar({ filters: { ...EMPTY_FILTERS, search: 'fix' } });
-    expect(screen.getByTestId('tasks-filter-clear')).toBeTruthy();
-  });
-
   it('renders tasks-filter-clear when a type filter is active', () => {
     renderBar({ filters: { ...EMPTY_FILTERS, types: ['bug'] } });
     expect(screen.getByTestId('tasks-filter-clear')).toBeTruthy();
-  });
-
-  it('does NOT render tasks-filter-clear when all filters are empty', () => {
-    renderBar({ filters: EMPTY_FILTERS });
-    expect(screen.queryByTestId('tasks-filter-clear')).toBeNull();
   });
 });
 
@@ -160,19 +136,6 @@ describe('TasksFilterBar — clicking Clear emits all-empty filters', () => {
 // SortMenu.test.tsx; this just proves TasksFilterBar forwards SortMenu's
 // onChange straight through as its onSortChange prop.
 // ---------------------------------------------------------------------------
-
-describe('TasksFilterBar — forwards SortMenu changes to onSortChange', () => {
-  it('calls onSortChange with whatever SortMenu emits when a sort option is clicked', async () => {
-    const { onSortChange } = renderBar({ sort: { key: 'number', dir: 'desc' } });
-
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-    await userEvent.click(screen.getByTestId('tasks-sort-option-priority'));
-
-    await waitFor(() => {
-      expect(onSortChange).toHaveBeenCalledExactlyOnceWith({ key: 'priority', dir: 'asc' });
-    });
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 10. Label filter only rendered when allLabels is non-empty

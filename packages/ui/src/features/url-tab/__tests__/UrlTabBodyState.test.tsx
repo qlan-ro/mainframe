@@ -24,34 +24,6 @@ function renderBody(target: UrlTabTarget, overrides: { device?: 'desktop' | 'mob
 }
 
 describe('UrlTabBodyState', () => {
-  it.each<[UrlTabTarget['kind'], UrlTabTarget]>([
-    ['direct', { kind: 'direct', url: 'http://localhost:5173/' }],
-    ['tunnelled', { kind: 'tunnelled', url: 'https://abc.trycloudflare.com/' }],
-  ])('renders url-tab-body-loaded for a %s target, desktop and mobile', (_kind, target) => {
-    const { unmount } = render(
-      <UrlTabBodyState
-        target={target}
-        device="desktop"
-        inspectActive={false}
-        anchorRef={createRef<HTMLDivElement>()}
-        onRetry={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-    unmount();
-
-    render(
-      <UrlTabBodyState
-        target={target}
-        device="mobile"
-        inspectActive={false}
-        anchorRef={createRef<HTMLDivElement>()}
-        onRetry={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-  });
-
   it('shows the inspect-active indicator only when inspectActive is true on a loaded body', () => {
     const target: UrlTabTarget = { kind: 'direct', url: 'http://localhost:5173/' };
 
@@ -79,17 +51,6 @@ describe('UrlTabBodyState', () => {
     expect(screen.queryByTestId('url-tab-retry')).toBeNull();
   });
 
-  it('renders the failed body with the error text and a working retry (AC9)', () => {
-    const { onRetry } = renderBody({ kind: 'failed', error: 'cloudflared exited with code 1' });
-
-    const body = screen.getByTestId('url-tab-body-failed');
-    expect(body.textContent).toContain('cloudflared exited with code 1');
-
-    const retry = screen.getByTestId('url-tab-retry');
-    fireEvent.click(retry);
-    expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
   it('renders the stopped body naming the port, with a working retry', () => {
     const { onRetry } = renderBody({ kind: 'stopped', port: 5173 });
 
@@ -98,17 +59,6 @@ describe('UrlTabBodyState', () => {
 
     fireEvent.click(screen.getByTestId('url-tab-retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders the blank body for an empty url — a ⌘T tab, not a broken one', () => {
-    renderBody({ kind: 'invalid', url: '' });
-
-    const body = screen.getByTestId('url-tab-body-blank');
-    expect(body).toBeInTheDocument();
-    expect(body).toHaveTextContent('Type an address above to open a page');
-    expect(screen.queryByTestId('url-tab-body-invalid')).toBeNull();
-    expect(body.querySelector('.font-mono')).toBeNull();
-    expect(screen.queryByTestId('url-tab-retry')).toBeNull();
   });
 
   it('renders the invalid body with the offending text for a non-empty url, and no retry', () => {

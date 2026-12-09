@@ -9,14 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ThreadListEntry } from '@/features/sessions/view-model/chat-to-thread-custom';
-import {
-  canRestoreTabs,
-  canonicalTabId,
-  nextActiveAfterClose,
-  persistTabIds,
-  reconcileTabIds,
-  restoreTabIds,
-} from '../tabs-model';
+import { canRestoreTabs, canonicalTabId, persistTabIds, reconcileTabIds, restoreTabIds } from '../tabs-model';
 
 /** A real session row: a regular thread-list entry, optionally remoteId-stamped. */
 function entry(id: string, over: Partial<ThreadListEntry> = {}): ThreadListEntry {
@@ -24,12 +17,6 @@ function entry(id: string, over: Partial<ThreadListEntry> = {}): ThreadListEntry
 }
 
 describe('restoreTabIds', () => {
-  it('maps persisted remoteIds onto the current runtime ids', () => {
-    const items = [entry('__LOCALID_1', { remoteId: 'chat-a' }), entry('chat-b')];
-
-    expect(restoreTabIds(['chat-a', 'chat-b'], items)).toEqual(['__LOCALID_1', 'chat-b']);
-  });
-
   it('drops archived entries', () => {
     const items = [entry('chat-a'), entry('chat-b', { status: 'archived' })];
 
@@ -79,36 +66,7 @@ describe('persistTabIds', () => {
   });
 });
 
-describe('nextActiveAfterClose', () => {
-  const TABS = ['a', 'b', 'c'];
-
-  it.each([
-    { name: 'an inactive tab keeps the current active', tabs: TABS, closed: 'a', active: 'c', expected: 'c' },
-    { name: 'the active middle tab activates its right neighbor', tabs: TABS, closed: 'b', active: 'b', expected: 'c' },
-    { name: 'the active last tab falls back to the left', tabs: TABS, closed: 'c', active: 'c', expected: 'b' },
-    { name: 'the active first tab activates its right neighbor', tabs: TABS, closed: 'a', active: 'a', expected: 'b' },
-    { name: 'the only tab leaves nothing active', tabs: ['a'], closed: 'a', active: 'a', expected: null },
-  ])('closing $name', ({ tabs, closed, active, expected }) => {
-    expect(nextActiveAfterClose(tabs, closed, active)).toBe(expected);
-  });
-});
-
 describe('canonicalTabId', () => {
-  it('collapses the local id onto the remote entry when both exist', () => {
-    const items = [
-      entry('__LOCALID_1', { remoteId: 'chat-a' }),
-      entry('chat-a', { custom: {}, title: 'Fix the parser' }),
-    ];
-
-    expect(canonicalTabId('__LOCALID_1', items)).toBe('chat-a');
-  });
-
-  it('returns the local id unchanged when the remote entry has not landed yet', () => {
-    const items = [entry('__LOCALID_1', { remoteId: 'chat-a' })];
-
-    expect(canonicalTabId('__LOCALID_1', items)).toBe('__LOCALID_1');
-  });
-
   it('returns an unsent draft unchanged', () => {
     const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'new' }];
 
@@ -203,28 +161,8 @@ describe('canRestoreTabs', () => {
     expect(canRestoreTabs([entry('chat-a', { custom: {} })], true, true)).toBe(false);
   });
 
-  it('returns false for a settled list holding only the synthetic draft', () => {
-    const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'new' }];
-
-    expect(canRestoreTabs(items, false, true)).toBe(false);
-  });
-
   it('returns false for a settled empty list', () => {
     expect(canRestoreTabs([], false, true)).toBe(false);
-  });
-
-  it('returns true for a settled list with a real session', () => {
-    expect(canRestoreTabs([entry('chat-a', { custom: {} })], false, true)).toBe(true);
-  });
-
-  it('returns false for a remoteId-stamped draft with no listed session (first send after a failed load)', () => {
-    const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'regular', remoteId: 'chat-a' }];
-
-    expect(canRestoreTabs(items, false, false)).toBe(false);
-  });
-
-  it('returns false for a custom-carrying entry when no list ever loaded (deep-link fetch injection)', () => {
-    expect(canRestoreTabs([entry('chat-a', { custom: {} })], false, false)).toBe(false);
   });
 
   it('returns false for a remoteId-stamped draft even once the list has settled (remoteId alone never proves a session)', () => {

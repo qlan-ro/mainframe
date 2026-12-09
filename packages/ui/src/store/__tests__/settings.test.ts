@@ -27,11 +27,4 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().general.worktreeDir).toBe(before);
     expect(useSettingsStore.getState().general.notifications).toBe(next);
   });
-  it('setActiveTab and setSelectedProvider update independently', () => {
-    useSettingsStore.getState().setActiveTab('remote-access');
-    useSettingsStore.getState().setSelectedProvider('codex');
-    const s = useSettingsStore.getState();
-    expect(s.activeTab).toBe('remote-access');
-    expect(s.selectedProvider).toBe('codex');
-  });
 });

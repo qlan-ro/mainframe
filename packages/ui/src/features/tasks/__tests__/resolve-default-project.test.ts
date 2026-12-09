@@ -10,10 +10,6 @@ describe('resolveDefaultTaskProject', () => {
     expect(resolveDefaultTaskProject(['proj-1', 'proj-2'], 'proj-9')).toBe('proj-1');
   });
 
-  it('falls back to the first id when there is no active project', () => {
-    expect(resolveDefaultTaskProject(['proj-1', 'proj-2'], null)).toBe('proj-1');
-  });
-
   it('returns null when there are no projects at all', () => {
     expect(resolveDefaultTaskProject([], 'proj-1')).toBeNull();
     expect(resolveDefaultTaskProject([], null)).toBeNull();

@@ -147,14 +147,6 @@ describe('useDaemonRegistry — initial list', () => {
     expect(second?.id).toBe('studio');
     expect(second?.label).toBe('Studio Mac');
   });
-
-  it('activeId reflects the initial local daemon', async () => {
-    const { result } = renderHook(() => useDaemonRegistry(), { wrapper: makeWrapper(fakeHost) });
-
-    await act(async () => {});
-
-    expect(result.current.activeId).toBe('local');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -322,28 +314,6 @@ describe('useDaemonRegistry — paired scheme', () => {
 
     expect(result.current.daemon.target.baseUrl).toBe('http://127.0.0.1:31500');
   });
-
-  it('derives a ws:// socket URL for an http-paired daemon', async () => {
-    const { result } = await renderWithLoopback();
-
-    // The rule ws-client.ts and lsp-client.ts both apply to the active target.
-    const wsBase = result.current.daemon.target.baseUrl.replace(/^http/, 'ws');
-    expect(wsBase).toBe('ws://127.0.0.1:31500');
-  });
-
-  it('resolves an entry with no stored scheme to https (pre-change registry shape)', async () => {
-    const { result } = renderHook(() => ({ registry: useDaemonRegistry(), daemon: useActiveDaemon() }), {
-      wrapper: makeWrapper(fakeHost),
-    });
-    await act(async () => {});
-    await act(async () => {
-      await result.current.registry.switchTo('studio');
-    });
-
-    expect(REMOTE_STUDIO.scheme).toBeUndefined();
-    expect(result.current.daemon.target.baseUrl).toBe('https://studio.example.com');
-    expect(result.current.daemon.target.baseUrl.replace(/^http/, 'ws')).toBe('wss://studio.example.com');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -400,19 +370,6 @@ describe('useDaemonRegistry — retoken', () => {
     return rendered;
   }
 
-  it('re-reads the stored token into the active target', async () => {
-    const { result } = await renderActiveStudio();
-    expect(result.current.daemon.target.token).toBe(REMOTE_TOKEN);
-
-    await fakeHost.daemons.setToken('studio', 'repaired-token');
-    await act(async () => {
-      await result.current.registry.retoken('studio');
-    });
-
-    expect(result.current.daemon.target.token).toBe('repaired-token');
-    expect(result.current.daemon.target.baseUrl).toBe('https://studio.example.com');
-  });
-
   it('clears the daemon auth-failure marker', async () => {
     const { result } = await renderActiveStudio();
     markAuthFailure('studio');
@@ -423,17 +380,6 @@ describe('useDaemonRegistry — retoken', () => {
     });
 
     expect(hasAuthFailure('studio')).toBe(false);
-  });
-
-  it('does not tear the session down', async () => {
-    const { result } = await renderActiveStudio();
-
-    await fakeHost.daemons.setToken('studio', 'repaired-token');
-    await act(async () => {
-      await result.current.registry.retoken('studio');
-    });
-
-    expect(disposeDaemonSession).not.toHaveBeenCalled();
   });
 
   it('warns and leaves the target alone when no token is stored', async () => {

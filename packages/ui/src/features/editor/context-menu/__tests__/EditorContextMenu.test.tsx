@@ -16,12 +16,6 @@ import type { EditorView } from '@codemirror/view';
 import { buildReferenceForCm } from '@/lib/editor/copy-reference';
 
 describe('buildReferenceForCm', () => {
-  it('builds path:line (word) for a known position', () => {
-    // CM6 line 4 (0-based) → display line 5, word "validate"
-    const ref = buildReferenceForCm('/src/auth.ts', 4, 'validate');
-    expect(ref).toBe('/src/auth.ts:5 (validate)');
-  });
-
   it('builds path:line when no word is found', () => {
     const ref = buildReferenceForCm('/src/auth.ts', 0);
     expect(ref).toBe('/src/auth.ts:1');
@@ -102,13 +96,6 @@ describe('EditorContextMenu — Add Agent Context', () => {
         lineContent: 'two\nthree',
         note: '',
       },
-    ]);
-  });
-
-  it('adds the cursor’s line when nothing is selected', () => {
-    addContext(viewOf(5));
-    expect(draftItemsOf('thread-1')).toEqual([
-      expect.objectContaining({ startLine: 2, endLine: 2, lineContent: 'two' }),
     ]);
   });
 

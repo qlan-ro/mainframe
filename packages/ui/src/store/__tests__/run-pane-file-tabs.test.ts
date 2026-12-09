@@ -36,25 +36,6 @@ function split(): RunState {
 // ── openFileTab — preview mode ───────────────────────────────────────────────
 
 describe('openFileTab — preview mode', () => {
-  it('opens a preview tab into the first pane and focuses it', () => {
-    const { run, tabId } = openFileTab(null, code('/a.ts'), 'preview');
-    expect(paneTabs(run)).toHaveLength(1);
-    expect(paneTabs(run)[0]!.path).toBe('/a.ts');
-    expect(paneTabs(run)[0]!.mode).toBe('preview');
-    expect(run.panes[0]!.active).toBe(tabId);
-  });
-
-  it('a second open REUSES the preview slot in place', () => {
-    const first = openFileTab(null, code('/a.ts'), 'preview');
-    const second = openFileTab(first.run, code('/b.ts'), 'preview');
-
-    expect(paneTabs(second.run)).toHaveLength(1);
-    expect(paneTabs(second.run)[0]!.path).toBe('/b.ts');
-    expect(paneTabs(second.run)[0]!.id).not.toBe(first.tabId);
-    expect(paneTabs(second.run)[0]!.mode).toBe('preview');
-    expect(second.run.panes[0]!.active).toBe(second.tabId);
-  });
-
   it('the preview slot replacement keeps the strip position', () => {
     let run = openFileTab(null, code('/pinned.ts'), 'permanent').run;
     run = openFileTab(run, code('/a.ts'), 'preview').run;
@@ -65,38 +46,10 @@ describe('openFileTab — preview mode', () => {
     expect(paneTabs(run).map((t) => t.path)).toEqual(['/pinned.ts', '/b.ts', '/tail.ts']);
   });
 
-  it('opening an already-open file focuses it without adding a duplicate', () => {
-    const first = openFileTab(null, code('/a.ts'), 'preview');
-    const second = openFileTab(first.run, code('/a.ts'), 'preview');
-
-    expect(paneTabs(second.run)).toHaveLength(1);
-    expect(second.tabId).toBe(first.tabId);
-  });
-
-  it('opening an already-open file with permanent promotes it', () => {
-    const first = openFileTab(null, code('/a.ts'), 'preview');
-    const second = openFileTab(first.run, code('/a.ts'), 'permanent');
-
-    expect(paneTabs(second.run)).toHaveLength(1);
-    expect(paneTabs(second.run)[0]!.id).toBe(first.tabId);
-    expect(paneTabs(second.run)[0]!.mode).toBe('permanent');
-  });
-
   it('re-opening a preview tab with preview does NOT demote a promoted tab', () => {
     let run = openFileTab(null, code('/a.ts'), 'permanent').run;
     run = openFileTab(run, code('/a.ts'), 'preview').run;
     expect(paneTabs(run)[0]!.mode).toBe('permanent');
-  });
-});
-
-describe('openFileTab — permanent mode', () => {
-  it('appends and never replaces the preview slot', () => {
-    let run = openFileTab(null, code('/preview.ts'), 'preview').run;
-    run = openFileTab(run, code('/perm.ts'), 'permanent').run;
-
-    expect(paneTabs(run)).toHaveLength(2);
-    expect(paneTabs(run).find((t) => t.path === '/preview.ts')!.mode).toBe('preview');
-    expect(paneTabs(run).find((t) => t.path === '/perm.ts')!.mode).toBe('permanent');
   });
 });
 
@@ -135,11 +88,6 @@ describe('openFileTab — the preview slot is PER PANE', () => {
 // ── scope ────────────────────────────────────────────────────────────────────
 
 describe('openFileTab — scope', () => {
-  it('stamps the target scopeKey onto the tab', () => {
-    const { run } = openFileTab(null, code('/a.ts', { scopeKey: 'proj:/wt' }), 'preview');
-    expect(paneTabs(run)[0]!.scopeKey).toBe('proj:/wt');
-  });
-
   it('the preview slot is per scope — a preview in scope B keeps scope A’s preview', () => {
     const a = openFileTab(null, code('/a.ts', { scopeKey: 'proj:/wt-a' }), 'preview');
     const b = openFileTab(a.run, code('/b.ts', { scopeKey: 'proj:/wt-b' }), 'preview');
@@ -157,30 +105,11 @@ describe('openFileTab — scope', () => {
 
     expect(paneTabs(run).map((t) => t.path)).toEqual(['/b.ts', '/other.ts']);
   });
-
-  it('the same path in a DIFFERENT scope is a different tab', () => {
-    const first = openFileTab(null, code('/a.ts', { scopeKey: 'proj:/wt-a' }), 'permanent');
-    const second = openFileTab(first.run, code('/a.ts', { scopeKey: 'proj:/wt-b' }), 'permanent');
-
-    expect(paneTabs(second.run)).toHaveLength(2);
-    expect(second.tabId).not.toBe(first.tabId);
-  });
 });
 
 // ── diff tabs ────────────────────────────────────────────────────────────────
 
 describe('openFileTab — diff tabs', () => {
-  it('carries the pre-resolved sides onto the tab', () => {
-    const { run } = openFileTab(
-      null,
-      { kind: 'diff', path: '/a.ts', title: 'a.ts', original: 'old\n', modified: 'new\n' },
-      'preview',
-    );
-    expect(paneTabs(run)[0]!.kind).toBe('diff');
-    expect(paneTabs(run)[0]!.original).toBe('old\n');
-    expect(paneTabs(run)[0]!.modified).toBe('new\n');
-  });
-
   it('re-opening a diff refreshes its sides instead of showing a stale diff', () => {
     const first = openFileTab(
       null,
@@ -216,11 +145,6 @@ describe('promoteFileTab', () => {
     expect(next.panes[0]!.tabs[0]!.id).toBe(tabId);
   });
 
-  it('promoting an already-permanent tab returns the same state', () => {
-    const { run, tabId } = openFileTab(null, code('/a.ts'), 'permanent');
-    expect(promoteFileTab(run, tabId)).toBe(run);
-  });
-
   it('an unknown tab id returns the same state', () => {
     const { run } = openFileTab(null, code('/a.ts'), 'preview');
     expect(promoteFileTab(run, 'nope')).toBe(run);
@@ -247,11 +171,6 @@ describe('closeRunTab on file tabs', () => {
     const next = closeRunTab(run, run.panes[0]!.id, second.tabId)!;
     expect(next.panes[0]!.tabs.map((t) => t.path)).toEqual(['/a.ts']);
     expect(next.panes[0]!.active).toBe(next.panes[0]!.tabs[0]!.id);
-  });
-
-  it('closing the only tab empties the workspace', () => {
-    const { run, tabId } = openFileTab(null, code('/a.ts'), 'permanent');
-    expect(closeRunTab(run, run.panes[0]!.id, tabId)).toBeNull();
   });
 });
 

@@ -20,18 +20,6 @@ beforeEach(() => {
 // ── setBuffer / getBuffer / clearBuffer ──────────────────────────────────────
 
 describe('setBuffer', () => {
-  it('stores a clean buffer by default', () => {
-    store().setBuffer('/a.ts', 'hello');
-    const buf = store().getBuffer('/a.ts');
-    expect(buf).toEqual({ value: 'hello', dirty: false });
-  });
-
-  it('stores a dirty buffer when dirty=true', () => {
-    store().setBuffer('/a.ts', 'edited', true);
-    const buf = store().getBuffer('/a.ts');
-    expect(buf).toEqual({ value: 'edited', dirty: true });
-  });
-
   it('overwrites an existing entry', () => {
     store().setBuffer('/a.ts', 'v1', false);
     store().setBuffer('/a.ts', 'v2', true);
@@ -46,21 +34,11 @@ describe('setBuffer', () => {
   });
 });
 
-describe('getBuffer', () => {
-  it('returns undefined for an unknown path', () => {
-    expect(store().getBuffer('/nope.ts')).toBeUndefined();
-  });
-});
-
 describe('clearBuffer', () => {
   it('removes the buffer for the path', () => {
     store().setBuffer('/a.ts', 'x');
     store().clearBuffer('/a.ts');
     expect(store().getBuffer('/a.ts')).toBeUndefined();
-  });
-
-  it('is a no-op when the path was never set', () => {
-    expect(() => store().clearBuffer('/nope.ts')).not.toThrow();
   });
 });
 

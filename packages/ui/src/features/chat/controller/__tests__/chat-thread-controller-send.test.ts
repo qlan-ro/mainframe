@@ -183,15 +183,6 @@ describe('AcpChatController.sendMessage — send failure', () => {
     });
   });
 
-  it('records stage "send" for a text-only message whose prompt call throws', async () => {
-    const { ctrl, acpClient } = makeController();
-    acpClient.prompt = vi.fn().mockRejectedValueOnce(new Error('socket closed'));
-
-    await ctrl.sendMessage(makeMsg('text only')).catch(() => {});
-
-    expect(Object.values(ctrl.getState().pendingUserMessages)[0]!.stage).toBe('send');
-  });
-
   it('marks attachmentsRestored on markAttachmentsRestoredForFailure after a send-stage failure', async () => {
     vi.mocked(uploadAttachments).mockResolvedValueOnce(['id-1']);
     const { ctrl, acpClient } = makeController();

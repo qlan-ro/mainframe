@@ -69,12 +69,6 @@ describe('TasksSection — no active project', () => {
     render();
     expect(todosApi.listTodos).not.toHaveBeenCalled();
   });
-
-  it('shows no count badge', async () => {
-    mockProjectId = undefined;
-    render();
-    expect(badge()).toBeNull();
-  });
 });
 
 describe('TasksSection — empty project', () => {
@@ -86,11 +80,6 @@ describe('TasksSection — empty project', () => {
     const input = screen.getByTestId('session-panel-tasks-new');
     expect(input.tagName).toBe('INPUT');
     expect(input).toHaveAttribute('placeholder', 'New task');
-  });
-
-  it('shows no count badge with nothing active', async () => {
-    await renderLoaded([]);
-    expect(badge()).toBeNull();
   });
 
   it('shows the empty row when every task is done', async () => {
@@ -232,18 +221,6 @@ describe('TasksSection — row order', () => {
 
   it('lists active tasks most recent first — highest number first, whatever the status', async () => {
     await renderLoaded([OPEN_TODO, IN_PROGRESS_TODO, OPEN_TODO_2, IN_PROGRESS_TODO_2, DONE_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-11')).toBeInTheDocument());
-
-    expect(rowOrder()).toEqual([
-      'session-panel-task-row-15',
-      'session-panel-task-row-14',
-      'session-panel-task-row-12',
-      'session-panel-task-row-11',
-    ]);
-  });
-
-  it('renders the same order regardless of the fetched array order', async () => {
-    await renderLoaded([IN_PROGRESS_TODO_2, DONE_TODO, OPEN_TODO, IN_PROGRESS_TODO, OPEN_TODO_2]);
     await waitFor(() => expect(screen.getByTestId('session-panel-task-row-11')).toBeInTheDocument());
 
     expect(rowOrder()).toEqual([

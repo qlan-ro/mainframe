@@ -57,11 +57,6 @@ vi.mock('@/store/surface-intents', () => ({
 }));
 
 describe('ImageViewer', () => {
-  it('renders with data-testid="viewer-image"', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" alt="test image" path="/a/b/test.png" />);
-    expect(screen.getByTestId('viewer-image')).toBeInTheDocument();
-  });
-
   it('renders the image inside the viewer', () => {
     render(<ImageViewer src="data:image/png;base64,abc" alt="test" path="/a/b/test.png" />);
     const root = screen.getByTestId('viewer-image');
@@ -70,40 +65,12 @@ describe('ImageViewer', () => {
     expect(img).toHaveAttribute('src', 'data:image/png;base64,abc');
   });
 
-  it('renders the zoom trigger button', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" path="/a/b/test.png" />);
-    // ZoomableImage provides this testid
-    expect(screen.getByTestId('chat-image-zoom-trigger')).toBeInTheDocument();
-  });
-
   it('shows a loading placeholder when src is null', () => {
     render(<ImageViewer src={null} path="/a/b/test.png" />);
     const root = screen.getByTestId('viewer-image');
     expect(root.querySelector('img')).toBeNull();
     // Should show some loading/empty indicator
     expect(root.textContent).toBeTruthy();
-  });
-
-  it('renders inside ViewerShell (viewer-shell present)', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" path="/a/b/test.png" />);
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
-  });
-
-  it('shows image format in the footer status after load', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" path="/a/b/test.png" />);
-    const status = screen.getByTestId('viewer-shell-status');
-    expect(status).toBeInTheDocument();
-
-    // Simulate the img onLoad event to populate dimensions
-    const img = document.querySelector('img') as HTMLImageElement;
-    if (img) {
-      Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
-      Object.defineProperty(img, 'naturalHeight', { value: 50, configurable: true });
-      fireEvent.load(img);
-    }
-
-    // After load, status should contain the extension
-    expect(screen.getByTestId('viewer-shell-status').textContent).toMatch(/PNG/i);
   });
 
   it('onLoad fires from the img element (not the wrapper div) and updates status', () => {
@@ -124,18 +91,6 @@ describe('ImageViewer', () => {
     expect(statusAfter).toMatch(/PNG/i);
     // And it must no longer say "Loading"
     expect(statusAfter).not.toMatch(/Loading/i);
-  });
-
-  it('renders Fit/100% toggle buttons in the header actions slot', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" path="/a/b/test.png" />);
-    expect(screen.getByTestId('viewer-image-fit-toggle')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-image-actual-toggle')).toBeInTheDocument();
-  });
-
-  it('renders zoom-in and zoom-out buttons in the header', () => {
-    render(<ImageViewer src="data:image/png;base64,abc" path="/a/b/test.png" />);
-    expect(screen.getByTestId('viewer-image-zoom-in')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-image-zoom-out')).toBeInTheDocument();
   });
 
   it('zoom buttons are disabled when fit mode is active', () => {

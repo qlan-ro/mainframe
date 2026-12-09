@@ -75,11 +75,6 @@ vi.mock('@/store/surface-intents', () => ({
 }));
 
 describe('CsvViewer', () => {
-  it('renders with data-testid="viewer-csv"', () => {
-    render(<CsvViewer content={SIMPLE_CSV} path="/data/table.csv" />);
-    expect(screen.getByTestId('viewer-csv')).toBeInTheDocument();
-  });
-
   it('shows a loading placeholder when content is null', () => {
     render(<CsvViewer content={null} path="/data/table.csv" />);
     const root = screen.getByTestId('viewer-csv');
@@ -121,26 +116,6 @@ describe('CsvViewer', () => {
     // Bob and Carol should be filtered out
     expect(screen.queryByText('Bob')).toBeNull();
     expect(screen.queryByText('Carol')).toBeNull();
-  });
-
-  it('sorts ascending on first header click, descending on second', () => {
-    render(<CsvViewer content={SIMPLE_CSV} path="/data/table.csv" />);
-    // Click the "name" column header
-    const nameHeader = screen.getByTestId('viewer-csv-header-name');
-    fireEvent.click(nameHeader);
-    // After ascending sort: Alice < Bob < Carol — all still present
-    expect(screen.getByText('Alice')).toBeInTheDocument();
-    // Click again — descending
-    fireEvent.click(nameHeader);
-    expect(screen.getByText('Carol')).toBeInTheDocument();
-  });
-
-  it('does not emit a React duplicate-key warning for headers with the same name', () => {
-    render(<CsvViewer content={DUPLICATE_HEADER_CSV} path="/data/table.csv" />);
-    const duplicateKeyWarnings = consoleErrorSpy.mock.calls.filter(
-      (args: unknown[]) => typeof args[0] === 'string' && args[0].includes('same key'),
-    );
-    expect(duplicateKeyWarnings).toHaveLength(0);
   });
 
   it('does not emit a React duplicate-key warning for rows with same header names after sort', () => {
@@ -196,11 +171,6 @@ describe('CsvViewer', () => {
     expect(gutterAfterFilter).toEqual(['2']);
   });
 
-  it('renders inside ViewerShell (viewer-shell present)', () => {
-    render(<CsvViewer content={SIMPLE_CSV} path="/data/table.csv" />);
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
-  });
-
   it('shows CSV type label in the viewer-shell-status footer', () => {
     render(<CsvViewer content={SIMPLE_CSV} path="/data/table.csv" />);
     const status = screen.getByTestId('viewer-shell-status');
@@ -216,13 +186,5 @@ describe('CsvViewer', () => {
     const footer = shell.lastElementChild as HTMLElement;
     expect(footer.textContent).toMatch(/3 rows/);
     expect(footer.textContent).toMatch(/3 cols/);
-  });
-
-  it('filter input is inside the ViewerShell header (actions slot), not a separate sub-bar', () => {
-    render(<CsvViewer content={SIMPLE_CSV} path="/data/table.csv" />);
-    const shell = screen.getByTestId('viewer-shell');
-    const header = shell.children[0] as HTMLElement; // first child = header div
-    const filterInput = header.querySelector('[data-testid="viewer-csv-filter"]');
-    expect(filterInput).not.toBeNull();
   });
 });

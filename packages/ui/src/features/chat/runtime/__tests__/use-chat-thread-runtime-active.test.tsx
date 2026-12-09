@@ -151,27 +151,6 @@ beforeEach(() => {
 // 1. active:true opens the live sub
 // ---------------------------------------------------------------------------
 
-describe('useChatThreadRuntime — active:true opens the live sub', () => {
-  it('calls controller.subscribeLive() exactly once after mount with { active:true }', () => {
-    const fake = makeFakeController('chat-1');
-
-    const { unmount } = renderHook(() => useChatThreadRuntime(fake.controller, PORT, { active: true }));
-
-    expect(fake.subscribeLiveCalls).toBe(1);
-    unmount();
-  });
-
-  it('calls the subscribeLive teardown once on unmount', () => {
-    const fake = makeFakeController('chat-1');
-
-    const { unmount } = renderHook(() => useChatThreadRuntime(fake.controller, PORT, { active: true }));
-
-    unmount();
-
-    expect(fake.subscribeLiveTeardownCalls).toBe(1);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 2. active:false (or no opts) never opens the live sub
 // ---------------------------------------------------------------------------

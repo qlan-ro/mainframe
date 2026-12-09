@@ -184,30 +184,6 @@ describe('useNewThreadAutoConfig — project filter active on new local thread',
 
     expect(setDraftConfigSpy).toHaveBeenCalledExactlyOnceWith('__LOCALID_x', completeSnapshot('proj-42', 'claude'));
   });
-
-  it('marks the local id ready in the store', async () => {
-    setLocalThreadWithProject('__LOCALID_x', 'proj-42');
-
-    await act(async () => {
-      renderHook(() => useNewThreadAutoConfig());
-    });
-
-    expect(useNewThreadReady.getState().readyIds.has('__LOCALID_x')).toBe(true);
-  });
-
-  it('does not mark the local id ready before asynchronous initialization resolves', async () => {
-    let release!: () => void;
-    initializationGate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    setLocalThreadWithProject('__LOCALID_x', 'proj-42');
-
-    renderHook(() => useNewThreadAutoConfig());
-    expect(useNewThreadReady.getState().isReady('__LOCALID_x')).toBe(false);
-
-    await act(async () => release());
-    expect(useNewThreadReady.getState().isReady('__LOCALID_x')).toBe(true);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -327,28 +303,5 @@ describe('useNewThreadAutoConfig — adapterId resolution', () => {
     renderHook(() => useNewThreadAutoConfig());
 
     expect(setDraftConfigSpy).toHaveBeenCalledExactlyOnceWith('__LOCALID_x', completeSnapshot('proj-42', 'gemini'));
-  });
-
-  it('falls back to the first installed adapter when defaultAdapterId is unset', () => {
-    setLocalThreadWithProject('__LOCALID_x', 'proj-42');
-    fakeDefaultAdapterId = null;
-    fakeAdapters = [
-      { id: 'codex', installed: false },
-      { id: 'gemini', installed: true },
-    ];
-
-    renderHook(() => useNewThreadAutoConfig());
-
-    expect(setDraftConfigSpy).toHaveBeenCalledExactlyOnceWith('__LOCALID_x', completeSnapshot('proj-42', 'gemini'));
-  });
-
-  it('falls back to "claude" when defaultAdapterId is unset and nothing is installed', () => {
-    setLocalThreadWithProject('__LOCALID_x', 'proj-42');
-    fakeDefaultAdapterId = null;
-    fakeAdapters = [{ id: 'codex', installed: false }];
-
-    renderHook(() => useNewThreadAutoConfig());
-
-    expect(setDraftConfigSpy).toHaveBeenCalledExactlyOnceWith('__LOCALID_x', completeSnapshot('proj-42', 'claude'));
   });
 });

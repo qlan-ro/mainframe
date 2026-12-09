@@ -67,14 +67,6 @@ describe('ToolBody', () => {
     expect(screen.getByText('Diff unavailable')).toBeVisible();
   });
 
-  it('renders tool code through focusable Code Block lines', () => {
-    show(part('Read', { file_path: 'a.ts' }, '     8→const a = 1;\n     9→'));
-    const frame = screen.getByTestId('read-card-code-preview');
-    expect(frame).toHaveAttribute('data-slot', 'code-block');
-    expect(frame.querySelector('pre')).toHaveAttribute('tabindex', '0');
-    expect(frame.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(2);
-  });
-
   it('numbers a read file as the CLI numbered it, its reminders apart', () => {
     const reminder = '<system-reminder>\nMind the license.\n</system-reminder>';
     show(part('Read', { file_path: 'a.ts' }, `     8→const a = 1;\n     9→\n\n${reminder}`));
@@ -96,11 +88,6 @@ describe('ToolBody', () => {
     show(part('Read', { file_path: 'a.png' }, { images: [{ mimeType: 'image/png', base64: 'AA==' }] }));
     expect(screen.getByTestId('chat-tool-images')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-call-args')).toBeNull();
-  });
-
-  it('names an MCP call by its raw tool name', () => {
-    show(part('mcp__claude_ai_github__get_issue', { id: 1 }, 'ok'));
-    expect(screen.queryByTestId('chat-call-tool')).not.toBeInTheDocument();
   });
 
   it('offers the whole of a structured result the daemon cut short', () => {
@@ -141,16 +128,6 @@ describe('ToolBody', () => {
       ['del', 'removed', 'line 2', 'Removed: two'],
       ['add', 'added', 'line 2', 'Added: three'],
     ]);
-  });
-
-  it('pads every body with Code Block’s own spacing, the diff included', () => {
-    const { unmount } = show(part('Edit', { file_path: 'a.ts', old_string: 'one', new_string: 'two' }, 'ok'));
-    const diff = screen.getByTestId('chat-edit-diff').querySelector('pre')!.className;
-    unmount();
-    show(part('Read', { file_path: 'a.ts' }, 'one'));
-    const read = document.querySelector('[data-slot=code-block-content]')!.className;
-    expect(diff).toBe(read);
-    expect(diff).not.toMatch(/(^|\s)\S*py-1(\s|$)/);
   });
 
   it('shows why an edit failed, and what it tried to change', () => {

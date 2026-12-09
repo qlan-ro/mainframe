@@ -55,17 +55,4 @@ describe('deriveSessionItems', () => {
       { path: 'src/m.ts', reason: 'edited' },
     ]);
   });
-
-  it('excludes skill files — they are the Skills sub-group, not Session rows', () => {
-    const result = deriveSessionItems(
-      ctx({
-        modifiedFiles: ['src/a.ts'],
-        skillFiles: [
-          { path: 'src/a.ts', displayName: 'Already' },
-          { path: 'skills/run.sh', displayName: 'Run Tests' },
-        ],
-      }),
-    );
-    expect(result).toEqual([{ path: 'src/a.ts', reason: 'edited' }]);
-  });
 });

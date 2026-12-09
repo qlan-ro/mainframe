@@ -28,13 +28,6 @@ beforeEach(() => {
   useSessionFilters.setState({ filterProjectIds: new Set() });
 });
 
-describe('useTasksProjects — empty scope', () => {
-  it('resolves to every known project, in list order', () => {
-    const { result } = renderHook(() => useTasksProjects());
-    expect(result.current).toEqual(['proj-1', 'proj-2', 'proj-3']);
-  });
-});
-
 describe('useTasksProjects — a scoped set', () => {
   it('resolves to the scoped projects, in list order (not scope/insertion order)', () => {
     useSessionFilters.setState({ filterProjectIds: new Set(['proj-3', 'proj-1']) });

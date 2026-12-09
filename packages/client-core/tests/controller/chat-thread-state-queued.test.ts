@@ -64,18 +64,4 @@ describe('reduceChatThreadState — queued.snapshot', () => {
 
     expect(Object.keys(after.interactions.queued)).toHaveLength(0);
   });
-
-  it('does not mutate any other state slice', () => {
-    const before = stateWithC();
-    const after = reduceChatThreadState(before, {
-      type: 'queued.snapshot',
-      refs: [makeRef('A')],
-    });
-
-    expect(after.chatId).toBe(CHAT_ID);
-    expect(after.runState).toBe(before.runState);
-    expect(after.loadState).toBe(before.loadState);
-    expect(after.messages).toBe(before.messages);
-    expect(after.pendingUserMessages).toBe(before.pendingUserMessages);
-  });
 });

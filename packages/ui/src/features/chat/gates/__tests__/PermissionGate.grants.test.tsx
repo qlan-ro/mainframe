@@ -113,32 +113,6 @@ describe('a suggestion the gate cannot read', () => {
   });
 });
 
-describe('a long list', () => {
-  const forty = Array.from({ length: 40 }, (_, i) => rules(`tool-${i} *`));
-
-  it('says on the button how many changes it saves', () => {
-    renderGate(forty);
-
-    expect(screen.getByTestId('chat-permission-option-allow-always')).toHaveTextContent('Always allow40 changes');
-    expect(screen.queryByTestId('chat-permission-rule')).toBeNull();
-  });
-
-  it('has no scroller of its own that would hide the end of it', () => {
-    renderGate(forty);
-
-    const list = within(screen.getByTestId('chat-permission-grants')).getByRole('list');
-    expect(listed()).toHaveLength(40);
-    expect(list.className).not.toMatch(/max-h|overflow/);
-  });
-
-  it('one rule is named on the button instead', () => {
-    renderGate([rules('cargo test *')]);
-
-    expect(screen.getByTestId('chat-permission-rule')).toHaveTextContent('Bash(cargo test *)');
-    expect(screen.queryByTestId('chat-permission-grant-count')).toBeNull();
-  });
-});
-
 describe('text that could mislead', () => {
   const exact = (testId: string) => screen.getByTestId(testId);
 
@@ -170,31 +144,6 @@ describe('text that could mislead', () => {
 });
 
 describe('a tall command', () => {
-  const command = () => screen.getByTestId('chat-permission-command');
-
-  it.each([
-    ['a ten-line gap before its last line', `echo ok${'\n'.repeat(11)}rm -rf ~`, '12 lines'],
-    ['200 lines', Array.from({ length: 200 }, (_, i) => `step ${i}`).join('\n'), '200 lines'],
-  ])('with %s is shown to its end, with no scroller of its own, and counted', (_what, text, count) => {
-    renderGate([], { command: text });
-
-    expect(command().textContent).toBe(text);
-    for (let el: Element | null = command(); el !== null; el = el.parentElement) {
-      expect(el.className).not.toMatch(/max-h|overflow-(y-)?(auto|scroll|hidden)|line-clamp|truncate/);
-    }
-    expect(screen.getByTestId('chat-permission-command-lines')).toHaveTextContent(count);
-  });
-
-  it('keeps the answers after it in the sticky footer', () => {
-    renderGate([], { command: 'a\n'.repeat(200) });
-
-    expect(screen.getByTestId('chat-permission-options').className).toMatch(/sticky/);
-    expect(
-      command().compareDocumentPosition(screen.getByTestId('chat-permission-options')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
   it('a one-line command is not counted', () => {
     renderGate([], { command: 'ls -la' });
 

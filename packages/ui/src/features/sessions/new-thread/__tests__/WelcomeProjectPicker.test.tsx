@@ -95,13 +95,6 @@ describe('WelcomeProjectPicker — menu', () => {
     expect(screen.getByTestId('welcome-project-proj-a')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByTestId('welcome-project-proj-b')).toHaveAttribute('aria-checked', 'true');
   });
-
-  it('tags nothing when no project was ever auto-resolved', () => {
-    renderPicker(undefined);
-    openPicker();
-
-    expect(screen.queryByText('Resolved default')).toBeNull();
-  });
 });
 
 describe('WelcomeProjectPicker — ordering', () => {

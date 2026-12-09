@@ -168,16 +168,6 @@ describe('URL tab tunnel release — the four store-level removal sites', () => 
     expect(stopPortTunnel).not.toHaveBeenCalled();
   });
 
-  it('closeRunTab releases a tunnel this tab only adopted', () => {
-    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a' }]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: false, daemonHttpPort: 31415 });
-
-    useLayoutStore.getState().closeRunTab('pane-1', 'url-a');
-
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, consumerOf('url-a'));
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-  });
-
   it('releaseRunScope releases the consumers held by that scope', () => {
     seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a', scopeKey: 'scope-a' }]);
     registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });

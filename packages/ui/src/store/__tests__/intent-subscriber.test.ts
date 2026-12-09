@@ -98,17 +98,6 @@ describe('open-file intent subscriber', () => {
     unsub();
   });
 
-  it('workspace surface stays active after multiple open-file intents', () => {
-    const unsub = subscribeToFileIntents();
-
-    emitSurfaceIntent({ type: 'open-file', path: '/a.ts' });
-    emitSurfaceIntent({ type: 'open-file', path: '/b.ts' });
-
-    expect(isWorkspaceActive()).toBe(true);
-
-    unsub();
-  });
-
   // --- review #8: reveal target ---
 
   it('open-file WITHOUT position does NOT stash a reveal target', () => {
@@ -133,17 +122,6 @@ describe('open-file intent subscriber', () => {
     unsub();
   });
 
-  it('open-file with position still opens the tab + lights the workspace', () => {
-    const unsub = subscribeToFileIntents();
-
-    emitSurfaceIntent({ type: 'open-file', path: '/src/lib.ts', line: 10, character: 0 });
-    expect(tabs()).toHaveLength(1);
-    expect(tabs()[0]!.path).toBe('/src/lib.ts');
-    expect(isWorkspaceActive()).toBe(true);
-
-    unsub();
-  });
-
   it('open-file with only line (no character) does not stash (character required)', () => {
     const unsub = subscribeToFileIntents();
 
@@ -160,15 +138,6 @@ describe('open-file intent subscriber', () => {
 });
 
 describe('open-file / open-diff mode plumbing (todo #358)', () => {
-  it('open-file without mode still defaults to preview (unchanged shape)', () => {
-    const unsub = subscribeToFileIntents();
-
-    emitSurfaceIntent({ type: 'open-file', path: '/src/a.ts' });
-    expect(tabs()[0]!.mode).toBe('preview');
-
-    unsub();
-  });
-
   it('open-file with mode: permanent opens a permanent tab that does not take the preview slot', () => {
     const unsub = subscribeToFileIntents();
 
@@ -195,15 +164,6 @@ describe('open-file / open-diff mode plumbing (todo #358)', () => {
     expect(tabs()).toHaveLength(1);
     expect(tabs()[0]!.id).toBe(firstId);
     expect(tabs()[0]!.mode).toBe('permanent');
-
-    unsub();
-  });
-
-  it('open-diff without mode still defaults to preview (unchanged shape)', () => {
-    const unsub = subscribeToFileIntents();
-
-    emitSurfaceIntent({ type: 'open-diff', path: '/src/x.ts' });
-    expect(tabs()[0]!.mode).toBe('preview');
 
     unsub();
   });

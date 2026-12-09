@@ -107,27 +107,10 @@ beforeEach(() => {
   mockLoading = false;
 });
 
-describe('TasksBoard — root testid', () => {
-  it('renders tasks-board', () => {
-    renderBoard();
-    expect(screen.getByTestId('tasks-board')).toBeTruthy();
-  });
-});
-
 describe('TasksBoard — close button is optional (body mode passes none)', () => {
   it('renders no close button when onClose is omitted', () => {
     renderBoard();
     expect(screen.queryByTestId('tasks-board-close')).toBeNull();
-  });
-
-  it('renders tasks-board-close, after the "Tasks" title, when onClose is given', () => {
-    const onClose = vi.fn();
-    renderBoard(onClose);
-    const header = screen.getByTestId('tasks-board').firstElementChild as HTMLElement;
-    const closeBtn = screen.getByTestId('tasks-board-close');
-    const title = screen.getByText('Tasks');
-    const children = Array.from(header.querySelectorAll('*'));
-    expect(children.indexOf(closeBtn)).toBeGreaterThan(children.indexOf(title));
   });
 
   it('calls onClose when clicked', async () => {

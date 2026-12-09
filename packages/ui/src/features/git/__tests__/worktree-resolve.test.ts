@@ -44,12 +44,6 @@ describe('resolveWorktree — branchName fallback', () => {
     expect(result).toEqual(worktrees[1]);
   });
 
-  it('resolves a branch name containing "/" via branchName fallback', () => {
-    // "feat/login" can't be a dirname basename, so branchName is the only route
-    const result = resolveWorktree(worktrees, { branchName: 'feat/login' });
-    expect(result).toEqual(worktrees[1]);
-  });
-
   it('returns undefined when neither dirName nor branchName matches', () => {
     const result = resolveWorktree(worktrees, { dirName: 'absent', branchName: 'gone/away' });
     expect(result).toBeUndefined();

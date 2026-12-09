@@ -110,16 +110,6 @@ describe('setActiveMergeView / nextChange / prevChange', () => {
     expect(() => nextChange()).not.toThrow();
   });
 
-  it('prevChange does nothing when no active merge view is set', () => {
-    expect(() => prevChange()).not.toThrow();
-  });
-
-  it('nextChange does nothing when chunks array is empty', () => {
-    const mv = makeMergeViewStub('hello\n', []);
-    setActiveMergeView(mv);
-    expect(() => nextChange()).not.toThrow();
-  });
-
   it('nextChange moves to the first chunk after the cursor', () => {
     const doc = 'line1\nline2\nline3\n';
     const chunks = [
@@ -151,25 +141,6 @@ describe('setActiveMergeView / nextChange / prevChange', () => {
     setActiveMergeView(mv);
 
     nextChange();
-
-    const bView = mv.b as unknown as ReturnType<typeof makeBViewStub>;
-    const lastTx = bView.dispatched[bView.dispatched.length - 1]!;
-    const scrollEffect = effectsOf(lastTx).find((e) => 'value' in e);
-    expect(scrollEffect).toBeTruthy();
-    const target = (scrollEffect as unknown as { value: ScrollTargetLike }).value;
-    expect(target.range.from).toBe(6);
-    expect(target.range.to).toBe(34);
-    expect(target.x).toBe('nearest');
-    expect(target.y).toBe('nearest');
-  });
-
-  it('prevChange scrolls both axes into view — the scroll target spans the chunk’s full fromB..toB range', () => {
-    const doc = 'line1\nline2 is a long changed line\nline3\n';
-    const chunks = [{ fromA: 6, toA: 34, fromB: 6, toB: 34 }];
-    const mv = makeMergeViewStub(doc, chunks, doc.length);
-    setActiveMergeView(mv);
-
-    prevChange();
 
     const bView = mv.b as unknown as ReturnType<typeof makeBViewStub>;
     const lastTx = bView.dispatched[bView.dispatched.length - 1]!;

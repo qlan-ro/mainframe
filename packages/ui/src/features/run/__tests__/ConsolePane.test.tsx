@@ -86,12 +86,6 @@ describe('ConsolePane drawer variant', () => {
     } as never);
   });
 
-  it('renders drawer root with data-testid="run-console-drawer"', async () => {
-    const { ConsolePane } = await import('../ConsolePane');
-    render(<ConsolePane scopeKey="proj-1:/repo" processName="dev" variant="drawer" />);
-    expect(screen.getByTestId('run-console-drawer')).toBeInTheDocument();
-  });
-
   it('is collapsed by default (log area not visible)', async () => {
     const { ConsolePane } = await import('../ConsolePane');
     render(<ConsolePane scopeKey="proj-1:/repo" processName="dev" variant="drawer" />);
@@ -103,14 +97,6 @@ describe('ConsolePane drawer variant', () => {
     render(<ConsolePane scopeKey="proj-1:/repo" processName="dev" variant="drawer" />);
     fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
     expect(screen.getByText('Starting server…')).toBeInTheDocument();
-  });
-
-  it('opts the expanded drawer log output into text selection', async () => {
-    const { ConsolePane } = await import('../ConsolePane');
-    render(<ConsolePane scopeKey="proj-1:/repo" processName="dev" variant="drawer" />);
-    fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
-    const lines = screen.getByTestId('run-console-log-lines');
-    expect(lines.classList.contains('mf-editor-selectable')).toBe(true);
   });
 
   it('shows the last log line as tail when collapsed', async () => {

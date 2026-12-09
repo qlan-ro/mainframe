@@ -80,17 +80,6 @@ describe('SurfDivider — drag', () => {
 
   // --- Behavior 1: happy path ---
 
-  it('calls onFrac(0.5) when pointermove clientX=500 fires after pointerdown', () => {
-    const containerRef = makeContainerRef();
-    const { getByTestId } = render(<SurfDivider {...ROW} containerRef={containerRef} onFrac={onFrac} />);
-
-    fireEvent.pointerDown(getByTestId('surf-divider-x'));
-    dispatchWindowMove(500);
-
-    expect(onFrac).toHaveBeenCalledTimes(1);
-    expect(onFrac).toHaveBeenCalledWith(0.5);
-  });
-
   // --- Behavior 2: lower clamp ---
 
   it('keeps the left panel at its minimum', () => {

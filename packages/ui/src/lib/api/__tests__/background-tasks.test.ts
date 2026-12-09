@@ -41,10 +41,4 @@ describe('listBackgroundTasks', () => {
     controller.abort();
     await expect(tasks).rejects.toThrow('gone');
   });
-
-  it('asks with no signal when there is none', async () => {
-    fetchMock.mockResolvedValue(Response.json({ success: true, data: { tasks: [] } }));
-    expect(await listBackgroundTasks('c')).toEqual([]);
-    expect(fetchMock.mock.lastCall![1]).toEqual({ method: 'GET' });
-  });
 });

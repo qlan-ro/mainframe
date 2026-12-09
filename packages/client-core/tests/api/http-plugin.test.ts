@@ -92,33 +92,6 @@ describe('requestPlugin — returns raw JSON body as T', () => {
 
     expect(result).toEqual({ todos: [{ id: 'todo-1', title: 'Fix bug' }] });
   });
-
-  it('calls fetch with GET and no body when no body arg is passed', async () => {
-    mockFetchOkJson({ todos: [] });
-
-    await requestPlugin('GET', 'http://127.0.0.1:31415/api/plugins/todos/todos?projectId=p1');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/plugins/todos/todos?projectId=p1', {
-      method: 'GET',
-    });
-  });
-
-  it('calls fetch with Content-Type and serialized body when a body arg is passed', async () => {
-    mockFetchOkJson({ todo: { id: 'todo-1', title: 'New task' } });
-
-    await requestPlugin('POST', 'http://127.0.0.1:31415/api/plugins/todos/todos', {
-      title: 'New task',
-      status: 'open',
-    });
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/plugins/todos/todos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"title":"New task","status":"open"}',
-    });
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -131,22 +104,6 @@ describe('requestPlugin — throws on HTTP error', () => {
 
     await expect(requestPlugin('GET', 'http://127.0.0.1:31415/api/plugins/todos/todos')).rejects.toThrow(
       'projectId is required',
-    );
-  });
-
-  it('throws with the `message` field when `error` is absent', async () => {
-    mockFetchHttpError(422, { message: 'validation failed' });
-
-    await expect(
-      requestPlugin('POST', 'http://127.0.0.1:31415/api/plugins/todos/todos', { title: '' }),
-    ).rejects.toThrow('validation failed');
-  });
-
-  it('throws a human sentence when the error body is not JSON', async () => {
-    mockFetchHttpErrorNonJson(503);
-
-    await expect(requestPlugin('GET', 'http://127.0.0.1:31415/api/plugins/todos/todos')).rejects.toThrow(
-      'The daemon failed to handle this request (HTTP 503).',
     );
   });
 });

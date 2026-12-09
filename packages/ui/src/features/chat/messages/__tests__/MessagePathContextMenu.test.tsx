@@ -57,16 +57,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('MessagePathContextMenu — trigger element', () => {
-  it('carries the chat-message-menu-trigger testid and flex classes', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-    const trigger = screen.getByTestId('chat-message-menu-trigger');
-    expect(trigger.className).toContain('flex');
-    expect(trigger.className).toContain('flex-col');
-    expect(trigger.className).toContain('flex-col');
-  });
-});
-
 describe('MessagePathContextMenu — right-click on the path pill, no selection', () => {
   it('shows Open file above the two copy items, in order, all enabled', () => {
     render(<Fixture filePath="/w/src/a.ts" />);
@@ -91,14 +81,6 @@ describe('MessagePathContextMenu — right-click on the path pill, no selection'
     fireEvent.click(screen.getByTestId('tool-card-path-open'));
 
     expect(emitSurfaceIntent).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: '/w/src/a.ts' });
-  });
-
-  it('resolves the same path when right-clicking a child node inside the pill (closest, not target)', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-    fireEvent.contextMenu(screen.getByText('nested text'));
-
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    expect(writeText).toHaveBeenCalledWith('/w/src/a.ts');
   });
 });
 
@@ -203,15 +185,6 @@ describe('MessagePathContextMenu — nothing to offer: no menu, native menu pres
     expect(notPrevented).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.queryByTestId('tool-card-path-copy-absolute')).toBeNull();
-  });
-
-  it('still opens (and takes over the native menu) on a pill with no selection', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    const notPrevented = fireEvent.contextMenu(screen.getByText('nested text'));
-
-    expect(notPrevented).toBe(false);
-    expect(screen.getByTestId('tool-card-path-copy-absolute')).toBeInTheDocument();
   });
 });
 

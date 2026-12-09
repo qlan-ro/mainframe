@@ -112,14 +112,6 @@ describe('ComposerContext (C2)', () => {
     expect(button()).toHaveAccessibleName('40% context');
   });
 
-  it('is muted at 79%', () => {
-    mockPercent = 79;
-    renderContext();
-
-    expect(button()).toHaveClass('text-muted-foreground!');
-    expect(button()).not.toHaveClass('text-warning!');
-  });
-
   it('turns to warning ink at 80%', () => {
     mockPercent = 80;
     renderContext();

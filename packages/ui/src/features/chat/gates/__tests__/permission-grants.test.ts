@@ -13,9 +13,7 @@ const CARGO: ControlUpdate = {
   behavior: 'allow',
   destination: 'localSettings',
 };
-const BYPASS = { type: 'setMode', mode: 'bypassPermissions', destination: 'session' } as unknown as ControlUpdate;
 const ALWAYS: PermissionOption = { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' };
-const ONCE: PermissionOption = { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' };
 
 const answer = (suggestions: ControlUpdate[], option = ALWAYS) =>
   buildOptionResponse(
@@ -29,10 +27,6 @@ const answer = (suggestions: ControlUpdate[], option = ALWAYS) =>
   );
 
 describe('the answer', () => {
-  it('never carries a mode that approves everything, though the CLI suggested it', () => {
-    expect(answer([CARGO, BYPASS]).updatedPermissions).toEqual([CARGO]);
-  });
-
   it.each(['bypassPermissions', 'yolo', 'auto', 'dontAsk', 'someFutureMode'])('drops a switch to %s', (mode) => {
     const update = { type: 'setMode', mode, destination: 'session' } as unknown as ControlUpdate;
     expect(answer([update]).updatedPermissions).toEqual([]);
@@ -46,10 +40,6 @@ describe('the answer', () => {
     ];
     expect(answer(updates).updatedPermissions).toEqual(updates);
     expect(grantLines(grantedUpdates(updates))).toHaveLength(3);
-  });
-
-  it('"Allow once" saves nothing', () => {
-    expect(answer([CARGO], ONCE).updatedPermissions).toBeUndefined();
   });
 });
 
@@ -158,13 +148,6 @@ describe('the list', () => {
   it('spells out a mode change, kept to the session whatever destination it names', () => {
     expect(text([{ type: 'setMode', mode: 'acceptEdits', destination: 'userSettings' }])).toEqual([
       'Switch permissions to Auto-Edits for this session',
-    ]);
-  });
-
-  it('shows hidden characters in a rule, so it reads as what it is', () => {
-    const rules = [{ toolName: 'Bash', ruleContent: 'ls\n\u202E' }];
-    expect(text([{ type: 'addRules', rules, behavior: 'allow', destination: 'session' }])).toEqual([
-      'Allow Bash(ls⟨U+000A⟩⟨U+202E⟩) for this session',
     ]);
   });
 

@@ -59,33 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('useGitHubSyncStore.openDialog / closeDialog', () => {
-  it('opens a dialog by kind and clears it on close', () => {
-    const { result } = renderHook(() => useGitHubSyncStore());
-
-    act(() => {
-      result.current.openDialog({ kind: 'import' });
-    });
-    expect(result.current.dialog).toEqual({ kind: 'import' });
-
-    act(() => {
-      result.current.closeDialog();
-    });
-    expect(result.current.dialog).toBeNull();
-  });
-});
-
 describe('useGitHubSyncStore.openDialog — token dialog', () => {
-  it('keeps the return target so a saved token can flow back into the import dialog', () => {
-    const { result } = renderHook(() => useGitHubSyncStore());
-
-    act(() => {
-      result.current.openDialog({ kind: 'token', returnTo: 'import' });
-    });
-
-    expect(result.current.dialog).toEqual({ kind: 'token', returnTo: 'import' });
-  });
-
   it('fetches nothing — the token dialog reads no remote state', () => {
     const { result } = renderHook(() => useGitHubSyncStore());
 
@@ -96,17 +70,5 @@ describe('useGitHubSyncStore.openDialog — token dialog', () => {
 
     expect(githubApi.listIssues).not.toHaveBeenCalled();
     expect(githubApi.getReport).not.toHaveBeenCalled();
-  });
-});
-
-describe('useGitHubSyncStore.dismissBanner', () => {
-  it('sets bannerDismissed to true', () => {
-    const { result } = renderHook(() => useGitHubSyncStore());
-
-    act(() => {
-      result.current.dismissBanner();
-    });
-
-    expect(result.current.bannerDismissed).toBe(true);
   });
 });

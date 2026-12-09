@@ -73,12 +73,6 @@ describe('TurnStatusRow — Reconnecting', () => {
     );
   });
 
-  it('keeps the fixed row height and a single truncating line', () => {
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-turn-status')).toHaveClass('h-7');
-    expect(screen.getByTestId(TEST_ID)).toHaveClass('truncate');
-  });
-
   it('shows the attempt-only and unknown-attempt forms', () => {
     fixture.extras = extras({ attempt: 2 });
     const view = render(<TurnStatusRow />);

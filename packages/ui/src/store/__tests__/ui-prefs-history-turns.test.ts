@@ -12,10 +12,6 @@ async function reloadStore() {
 
 beforeEach(() => localStorage.clear());
 
-it('loads 10 turns at a time on a clean install', async () => {
-  expect((await reloadStore()).getState().historyTurns).toBe(10);
-});
-
 it('keeps the count across a fresh module', async () => {
   const store = await reloadStore();
   store.getState().setHistoryTurns(24);

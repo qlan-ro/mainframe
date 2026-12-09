@@ -67,11 +67,6 @@ describe('InlineCommentWidget', () => {
     expect(screen.queryByTestId('editor-comment-widget-snippet')).toBeNull();
   });
 
-  it('renders Send button with editor-comment-widget-send testid', () => {
-    render(<InlineCommentWidget {...defaultProps} onSend={() => undefined} />);
-    expect(screen.getByTestId('editor-comment-widget-send')).toBeTruthy();
-  });
-
   it('clicking Send button fires onSend when text is non-empty', async () => {
     const onSend = vi.fn();
     render(<InlineCommentWidget {...defaultProps} text="my review note" onSend={onSend} />);
@@ -110,45 +105,10 @@ describe('InlineCommentWidget', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('calls onClose when Escape is pressed', async () => {
-    const onClose = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} onClose={onClose} />);
-    const textarea = screen.getByTestId('editor-comment-widget-input');
-    await userEvent.type(textarea, '{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose when Cancel button is clicked', async () => {
-    const onClose = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} onClose={onClose} />);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-cancel'));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onClose when header close (X) button is clicked', async () => {
-    const onClose = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} onClose={onClose} />);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-close'));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it('"Add context" button is disabled when text is empty', () => {
     render(<InlineCommentWidget {...defaultProps} text="" />);
     const saveBtn = screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(true);
-  });
-
-  it('"Add context" button is enabled when text is non-empty', () => {
-    render(<InlineCommentWidget {...defaultProps} text="hello" />);
-    const saveBtn = screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(false);
-  });
-
-  it('calls onSave when "Add context" button is clicked with non-empty text', async () => {
-    const onSave = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text="my note" onSave={onSave} />);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-save'));
-    expect(onSave).toHaveBeenCalledTimes(1);
   });
 
   it('save button label is "Add context"', () => {

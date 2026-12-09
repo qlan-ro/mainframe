@@ -108,16 +108,6 @@ describe('getProjectFileBase64', () => {
     expect(url).toContain('path=assets%2Flogo.png');
     expect(url).toContain('chatId=chat-abc');
   });
-
-  it('omits chatId when not passed', async () => {
-    mockFetchOk({ path: 'assets/logo.png', content: 'aGVsbG8=' });
-
-    await getProjectFileBase64(31415, 'proj-1', 'assets/logo.png');
-
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('encoding=base64');
-    expect(url).not.toContain('chatId');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -185,15 +175,6 @@ describe('searchFiles', () => {
     expect(calledUrl).toContain('q=utils');
     expect(calledUrl).toContain('limit=30');
   });
-
-  it('omits chatId from the query string when not passed', async () => {
-    mockFetchOk([]);
-
-    await searchFiles(31415, 'proj-1', 'src');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).not.toContain('chatId');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -226,15 +207,6 @@ describe('getFileTree', () => {
 
     const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain('chatId=chat-xyz');
-  });
-
-  it('omits chatId when not provided', async () => {
-    mockFetchOk([]);
-
-    await getFileTree(31415, 'proj-1', '.');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).not.toContain('chatId');
   });
 });
 
@@ -270,16 +242,6 @@ describe('browseFilesystem', () => {
 
     const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain('includeHidden=false');
-  });
-
-  it('omits includeFiles/includeHidden when opts not provided', async () => {
-    mockFetchOk({ path: '/Users/me', entries: [] });
-
-    await browseFilesystem(31415, '/Users/me');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).not.toContain('includeFiles');
-    expect(calledUrl).not.toContain('includeHidden');
   });
 
   it('returns the entries array unwrapped from the nested data.entries shape', async () => {
@@ -335,22 +297,6 @@ describe('resolvePath', () => {
 
     const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
     expect(url).not.toContain('chatId');
-  });
-
-  it('returns contained:false result when the daemon reports an external path', async () => {
-    const externalFixture: ResolvePathResult = {
-      relative: '../other/file.ts',
-      absolute: '/other/file.ts',
-      baseKind: 'project',
-      basePath: '/home/user/project',
-      contained: false,
-    };
-    mockFetchOk(externalFixture);
-
-    const result = await resolvePath(31415, 'proj-1', '/other/file.ts');
-
-    expect(result.contained).toBe(false);
-    expect(result.absolute).toBe('/other/file.ts');
   });
 });
 

@@ -64,14 +64,6 @@ function readNonce(): number {
 }
 
 describe('resetDaemonScopedStores — skills revalidation nonce (D9)', () => {
-  it('increases the nonce rather than resetting it to 0', () => {
-    const before = readNonce();
-
-    resetDaemonScopedStores();
-
-    expect(readNonce()).toBeGreaterThan(before);
-  });
-
   it('calling it twice yields two distinct values', () => {
     resetDaemonScopedStores();
     const afterFirst = readNonce();

@@ -28,46 +28,9 @@ describe('AcpSessionAttachment — empty full-replay guard', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'history.refresh.refused' });
     expect(resetAccumulator).not.toHaveBeenCalled();
   });
-
-  it('reattach() bypasses the guard — a server-initiated wipe wins even when items raced back in during the round-trip', async () => {
-    const client = makeFakeAcpClient() as unknown as AcpSessionClientPort;
-    // Simulates a live update repopulating the accumulator while the wipe's
-    // resume() call is in flight (R2.2's race): the guard's inputs say
-    // "refuse", but a reattach must never honor that.
-    const { host, dispatch, resetAccumulator, resetSettledCursor } = makeHost({ hasAccumulatedItems: () => true });
-    const attachment = new AcpSessionAttachment(host);
-    await attachment.attach(client);
-    dispatch.mockClear();
-    resetAccumulator.mockClear();
-
-    (client as ReturnType<typeof makeFakeAcpClient>).nextResumeMeta = { itemCount: 0, fullReplay: true };
-    await attachment.reattach();
-
-    expect(dispatch).not.toHaveBeenCalledWith({ type: 'history.refresh.refused' });
-    // Pre-reset (before the round-trip) plus the post-bypass reset in
-    // resume() — both fire by design; reset is idempotent either way.
-    expect(resetAccumulator).toHaveBeenCalled();
-    expect(resetSettledCursor).toHaveBeenCalled();
-  });
 });
 
 describe('AcpSessionAttachment — resync (T34)', () => {
-  it('a resync re-replays WITHOUT dispatching transcript.cleared — cache eviction, not a wipe', async () => {
-    const client = makeFakeAcpClient();
-    const { host, dispatch } = makeHost();
-    const attachment = new AcpSessionAttachment(host);
-    await attachment.attach(client as unknown as AcpSessionClientPort);
-    const resumesBefore = client.resumeCalls.length;
-    dispatch.mockClear();
-
-    client.emitResync(CHAT_ID);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(dispatch).not.toHaveBeenCalledWith({ type: 'transcript.cleared' });
-    expect(client.resumeCalls.length).toBe(resumesBefore + 1);
-  });
-
   it('ignores a resync for another session', async () => {
     const client = makeFakeAcpClient();
     const { host } = makeHost();

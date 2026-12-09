@@ -23,17 +23,6 @@ describe('layout store', () => {
     useLayoutStore.setState({ layout: { ...FRESH }, run: null });
   });
 
-  it('default state has only chat active', () => {
-    expect(isActive('chat')).toBe(true);
-    expect(isActive('workspace')).toBe(false);
-  });
-
-  it('toggleSurface turns an inactive surface on (placed in top row)', () => {
-    store().toggleSurface('workspace');
-    expect(isActive('workspace')).toBe(true);
-    expect(store().layout.top).toContain('workspace');
-  });
-
   it('dynamic floor: the only lit surface (chat) cannot be hidden', () => {
     expect(isSurfaceFloor(store().layout, 'chat')).toBe(true);
     store().toggleSurface('chat'); // no-op — it is the floor
@@ -54,13 +43,6 @@ describe('layout store', () => {
     expect(isSurfaceFloor(store().layout, 'workspace')).toBe(true);
     store().toggleSurface('workspace'); // no-op — the workspace is now the floor
     expect(isActive('workspace')).toBe(true);
-  });
-
-  it('the workspace can be toggled off when active', () => {
-    store().toggleSurface('workspace');
-    store().toggleSurface('workspace');
-    expect(isActive('workspace')).toBe(false);
-    expect(isActive('chat')).toBe(true);
   });
 
   // Hiding is not closing: the panes survive so re-showing returns the tabs.

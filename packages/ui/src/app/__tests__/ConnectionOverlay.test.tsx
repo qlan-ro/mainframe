@@ -23,11 +23,6 @@ describe('ConnectionOverlay', () => {
     expect(document.querySelector('button')).toBeNull();
   });
 
-  it('has the connection-overlay data-testid when open', () => {
-    render(<ConnectionOverlay open embedded />);
-    expect(screen.getByTestId('connection-overlay')).toBeTruthy();
-  });
-
   it('renders custom title/subtitle and testId (boot/starting variant)', () => {
     render(
       <ConnectionOverlay

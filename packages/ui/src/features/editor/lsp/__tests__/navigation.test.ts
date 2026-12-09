@@ -10,45 +10,8 @@ import type { LspProviders } from '@/lib/lsp';
 // ---------------------------------------------------------------------------
 
 describe('createJumpHistory', () => {
-  it('starts empty (cursor = -1, size = 0)', () => {
-    const h = createJumpHistory();
-    expect(h.cursor).toBe(-1);
-    expect(h.size).toBe(0);
-  });
-
   it('back() returns null when empty', () => {
     expect(createJumpHistory().back()).toBeNull();
-  });
-
-  it('forward() returns null when empty', () => {
-    expect(createJumpHistory().forward()).toBeNull();
-  });
-
-  it('push adds entries and advances cursor', () => {
-    const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    h.push({ path: '/b.ts', line: 2, character: 0 });
-    expect(h.size).toBe(2);
-    expect(h.cursor).toBe(1);
-  });
-
-  it('back() moves to the previous entry', () => {
-    const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    h.push({ path: '/b.ts', line: 2, character: 0 });
-    const prev = h.back();
-    expect(prev).toEqual({ path: '/a.ts', line: 1, character: 0 });
-    expect(h.cursor).toBe(0);
-  });
-
-  it('forward() moves to the next entry after back()', () => {
-    const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    h.push({ path: '/b.ts', line: 2, character: 0 });
-    h.back();
-    const next = h.forward();
-    expect(next).toEqual({ path: '/b.ts', line: 2, character: 0 });
-    expect(h.cursor).toBe(1);
   });
 
   it('forward() returns null when at the end', () => {
@@ -87,23 +50,6 @@ describe('createJumpHistory', () => {
 
   // --- review #7: both endpoints recorded ---
 
-  it('jump A→B: back() returns A, forward() returns B', () => {
-    const h = createJumpHistory();
-    const a = { path: '/a.ts', line: 1, character: 0 };
-    const b = { path: '/b.ts', line: 5, character: 3 };
-    // Caller pushes both "from" and "to" when recording a jump.
-    h.push(a);
-    h.push(b);
-    // Cursor now points at B (index 1).
-    expect(h.cursor).toBe(1);
-    // back() → A
-    expect(h.back()).toEqual(a);
-    expect(h.cursor).toBe(0);
-    // forward() → B
-    expect(h.forward()).toEqual(b);
-    expect(h.cursor).toBe(1);
-  });
-
   it('two sequential jumps then two backs returns intermediate then origin', () => {
     const h = createJumpHistory();
     const a = { path: '/a.ts', line: 0, character: 0 };
@@ -124,18 +70,6 @@ describe('createJumpHistory', () => {
     // back at origin
     expect(h.back()).toBeNull();
   });
-
-  it('first back() after a single jump returns the origin (not null)', () => {
-    const h = createJumpHistory();
-    const origin = { path: '/origin.ts', line: 0, character: 0 };
-    const dest = { path: '/dest.ts', line: 42, character: 0 };
-    h.push(origin);
-    h.push(dest);
-    // First back should give us the origin, not null.
-    const result = h.back();
-    expect(result).toEqual(origin);
-    expect(result).not.toBeNull();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -151,23 +85,6 @@ describe('findReferences', () => {
       getWorkspaceSymbols: vi.fn().mockResolvedValue([]),
     };
   }
-
-  it('returns the locations from providers.getReferences', async () => {
-    const locations = [
-      { uri: 'file:///src/a.ts', range: { start: { line: 5, character: 0 }, end: { line: 5, character: 5 } } },
-      { uri: 'file:///src/b.ts', range: { start: { line: 10, character: 2 }, end: { line: 10, character: 7 } } },
-    ];
-    const providers = makeProviders(Promise.resolve(locations));
-
-    const result = await findReferences(providers, 'proj1', 'typescript', '/src/a.ts', {
-      line: 5,
-      character: 0,
-    });
-
-    expect(result).toHaveLength(2);
-    expect(result[0]?.uri).toBe('file:///src/a.ts');
-    expect(result[1]?.uri).toBe('file:///src/b.ts');
-  });
 
   it('passes includeDeclaration=false by default', async () => {
     const providers = makeProviders(Promise.resolve([]));

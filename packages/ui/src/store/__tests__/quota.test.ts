@@ -11,13 +11,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
   },
 }));
 
-import {
-  useQuotaStore,
-  applyProviderQuota,
-  resetQuota,
-  useProviderQuota,
-  installProviderQuotaSubscriber,
-} from '../quota.js';
+import { useQuotaStore, applyProviderQuota, resetQuota, installProviderQuotaSubscriber } from '../quota.js';
 
 const OBSERVED = 1_752_750_000_000;
 
@@ -64,15 +58,5 @@ describe('ui quota store', () => {
     handlers.forEach((h) => h({ type: 'provider.quota.updated', adapterId: 'codex', quota: quota(OBSERVED, 61) }));
     expect(useQuotaStore.getState().byId.codex!.session!.usedPercent).toBe(61);
     unsub();
-  });
-
-  it('reset clears the store', () => {
-    applyProviderQuota('claude', quota(OBSERVED, 30));
-    resetQuota();
-    expect(Object.keys(useQuotaStore.getState().byId)).toHaveLength(0);
-  });
-
-  it('useProviderQuota selector reads a provider blob', () => {
-    expect(useProviderQuota).toBeTypeOf('function');
   });
 });

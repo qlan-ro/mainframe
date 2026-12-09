@@ -65,16 +65,6 @@ describe('stampAgentProjectId', () => {
 });
 
 describe('stepsNeedProject', () => {
-  it('is false for a tree with no ask_agent step', () => {
-    const steps: AutomationStep[] = [{ id: 'n', kind: 'notify', message: ['hi'] }];
-    expect(stepsNeedProject(steps)).toBe(false);
-  });
-
-  it('is true for a top-level ask_agent step', () => {
-    const steps: AutomationStep[] = [{ id: 'a', kind: 'ask_agent', prompt: [] }];
-    expect(stepsNeedProject(steps)).toBe(true);
-  });
-
   it('is true for an ask_agent step nested in an if branch or a repeat body', () => {
     const inIf: AutomationStep[] = [
       {

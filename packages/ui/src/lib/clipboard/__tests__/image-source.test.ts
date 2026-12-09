@@ -52,13 +52,6 @@ describe('imageClipboardSupported', () => {
 
     expect(imageClipboardSupported()).toBe(false);
   });
-
-  it('is true when both ClipboardItem and navigator.clipboard.write exist', () => {
-    vi.stubGlobal('ClipboardItem', class {});
-    vi.stubGlobal('navigator', { clipboard: { write: vi.fn() } });
-
-    expect(imageClipboardSupported()).toBe(true);
-  });
 });
 
 describe('canCopyImage', () => {

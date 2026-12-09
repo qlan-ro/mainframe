@@ -15,16 +15,8 @@ describe('toTabEntry — status', () => {
     expect(statusOf({ [field]: true })).toBe('waiting');
   });
 
-  it('runs while the chat or its sub-agents work', () => {
-    expect(statusOf({ displayStatus: 'working', isRunning: false })).toBe('working');
-  });
-
   it('puts needing you ahead of running', () => {
     expect(statusOf({ displayStatus: 'working', delegatedWaiting: true })).toBe('waiting');
-  });
-
-  it('is idle when nothing runs and no gate is open', () => {
-    expect(statusOf({ displayStatus: 'idle', delegatedWaiting: false })).toBe('idle');
   });
 
   it('is idle for a draft with no thread-list entry yet', () => {

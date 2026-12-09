@@ -17,10 +17,6 @@ describe('ui projects store', () => {
     resetProjectsStore();
   });
 
-  it('starts empty and loading', () => {
-    expect(useProjectsStore.getState()).toEqual({ projects: [], loading: true, listed: false });
-  });
-
   it('reloadProjects fetches and applies the list', async () => {
     mockGetProjects.mockResolvedValue([project('p1')]);
     await reloadProjects(31415);

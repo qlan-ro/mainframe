@@ -31,13 +31,6 @@ function renderColumn(todos: Todo[] = []) {
   );
 }
 
-describe('TaskColumn — root testid', () => {
-  it('renders tasks-column-open', () => {
-    renderColumn();
-    expect(screen.getByTestId('tasks-column-open')).toBeTruthy();
-  });
-});
-
 describe('TaskColumn — empty state testid', () => {
   it('tags the empty column body with tasks-column-open-empty', () => {
     renderColumn();

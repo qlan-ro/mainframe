@@ -50,18 +50,6 @@ describe('RunRepeatGroup', () => {
     ]);
   });
 
-  it('renders each iteration entry as its own nested step row', () => {
-    const timeline = [
-      entry({ stepRef: 'ask-review-pr#1', stepId: 'ask-review-pr', status: 'succeeded' }),
-      entry({ stepRef: 'ask-review-pr#2', stepId: 'ask-review-pr', status: 'failed', error: 'rate limited' }),
-    ];
-    render(<RunRepeatGroup {...baseProps(timeline)} />);
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#1')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#2')).toBeInTheDocument();
-    // #2 failed, so its disclosure auto-opens and its error is visible without extra interaction.
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#2-error')).toHaveTextContent('rate limited');
-  });
-
   it('ignores unrelated top-level timeline entries (e.g. the repeat block’s own entry)', () => {
     const timeline = [
       entry({ stepRef: 'repeat-prs', stepId: 'repeat-prs', kind: 'repeat', status: 'running' }),

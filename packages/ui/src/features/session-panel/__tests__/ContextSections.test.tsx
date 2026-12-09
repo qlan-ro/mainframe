@@ -146,11 +146,6 @@ describe('context sections — session items (D14)', () => {
     render(section());
     expect(screen.queryByTestId('session-panel-mentions-all')).toBeNull();
   });
-
-  it('renders no session sub-group when nothing was touched', () => {
-    render(section());
-    expect(screen.queryByTestId('session-panel-session-item-src/app.ts')).toBeNull();
-  });
 });
 
 describe('context sections — skills', () => {
@@ -178,40 +173,11 @@ describe('context sections — skills', () => {
     expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: '/skills/review/SKILL.md' });
   });
 
-  it('lists no available-skills catalog — only what the session invoked', () => {
-    mockContext = withSkills;
-    render(section());
-    expect(screen.getAllByTestId(/^session-panel-skill-/)).toHaveLength(2);
-    expect(screen.queryByTestId('session-panel-skills-empty')).toBeNull();
-  });
-
   it('keeps Manage with no skills — the only route to the advisor skills sheet', () => {
     render(section());
     expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
     fireEvent.click(screen.getByTestId('session-panel-skills-manage'));
     expect(openSheet).toHaveBeenCalledWith('skills');
-  });
-
-  it('renders no agent rows — agents left the product surface (D15)', () => {
-    mockContext = withSkills;
-    render(section());
-    expect(screen.queryByTestId('sidebar-agent-item-a-1')).toBeNull();
-    expect(screen.queryByText('Agents')).toBeNull();
-  });
-});
-
-describe('context sections — attachments', () => {
-  it('mounts the grid only when the session has attachments', () => {
-    render(section());
-    expect(screen.queryByTestId('session-panel-attachment-grid')).toBeNull();
-
-    mockContext = {
-      ...emptyContext,
-      attachments: [{ id: 'att-1', name: 'shot.png', mediaType: 'image/png', sizeBytes: 10, kind: 'image' }],
-    };
-    render(section());
-    expect(screen.getByTestId('session-panel-attachment-grid')).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-attachment-att-1')).toBeInTheDocument();
   });
 });
 

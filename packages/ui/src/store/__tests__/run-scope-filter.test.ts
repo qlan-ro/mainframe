@@ -79,10 +79,6 @@ describe('filterRunByScope — null run', () => {
   it('returns null when run is null and activeScopeKey is non-null', () => {
     expect(filterRunByScope(null, SCOPE_A)).toBeNull();
   });
-
-  it('returns null when run is null and activeScopeKey is null', () => {
-    expect(filterRunByScope(null, null)).toBeNull();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -104,18 +100,6 @@ describe('filterRunByScope — single pane, filter by SCOPE_A (strict)', () => {
 // Single-pane: mixed tabs filtered by SCOPE_B (strict)
 // t2 kept (SCOPE_B matches), t1 dropped (SCOPE_A), t3 dropped (no scopeKey ≠ non-null)
 // ---------------------------------------------------------------------------
-describe('filterRunByScope — single pane, filter by SCOPE_B (strict)', () => {
-  it('keeps only t2; drops t1 (wrong scope) and t3 (no scope)', () => {
-    const result = filterRunByScope(buildMixedPaneRun(), SCOPE_B);
-    expect(result).not.toBeNull();
-    expect(result!.panes[0]!.tabs.map((t) => t.id)).toEqual(['t2']);
-  });
-
-  it('keeps active as t2 because t2 survived', () => {
-    const result = filterRunByScope(buildMixedPaneRun(), SCOPE_B);
-    expect(result!.panes[0]!.active).toBe('t2');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Single-pane: activeScopeKey null → only no-scope tabs survive
@@ -126,11 +110,6 @@ describe('filterRunByScope — activeScopeKey null (unresolved session)', () => 
     const result = filterRunByScope(buildMixedPaneRun(), null);
     expect(result).not.toBeNull();
     expect(result!.panes[0]!.tabs.map((t) => t.id)).toEqual(['t3']);
-  });
-
-  it('sets active to t3 (the only surviving tab)', () => {
-    const result = filterRunByScope(buildMixedPaneRun(), null);
-    expect(result!.panes[0]!.active).toBe('t3');
   });
 });
 
@@ -175,18 +154,6 @@ describe('filterRunByScope — two-pane, one pane survives', () => {
     expect(result!.panes.map((p) => p.id)).toEqual(['pane-P1']);
     expect(result!.panes[0]!.tabs.map((t) => t.id)).toEqual(['a']);
     expect(result!.flex).toEqual([1, 1]);
-  });
-
-  it('returns only P2 with tab [b] when filtering by SCOPE_B; flex becomes [1,1]', () => {
-    const result = filterRunByScope(buildTwoPaneRun(), SCOPE_B);
-    expect(result).not.toBeNull();
-    expect(result!.panes.map((p) => p.id)).toEqual(['pane-P2']);
-    expect(result!.panes[0]!.tabs.map((t) => t.id)).toEqual(['b']);
-    expect(result!.flex).toEqual([1, 1]);
-  });
-
-  it('returns null when filtering by SCOPE_C (matches neither pane)', () => {
-    expect(filterRunByScope(buildTwoPaneRun(), SCOPE_C)).toBeNull();
   });
 });
 

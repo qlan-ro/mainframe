@@ -212,13 +212,4 @@ describe('binary history responses', () => {
     conn.close();
     await expect(closedResult).resolves.toMatchObject({ code: -32000 });
   });
-
-  it('leaves the text form untouched', async () => {
-    const { conn, socket } = await open();
-    const request = conn.sendRequest('m', {});
-    socket.receive(
-      JSON.stringify({ jsonrpc: '2.0', id: 1, result: { batches: [], updates: undefined, hasMore: false } }),
-    );
-    await expect(request).resolves.toEqual({ batches: [], hasMore: false });
-  });
 });

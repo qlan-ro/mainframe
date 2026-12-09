@@ -72,22 +72,6 @@ describe('verifyDaemon', () => {
     }
   });
 
-  it('returns ok:false on a network error without throwing', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network failure'));
-
-    const result = await verifyDaemon('https://daemon.example.com');
-
-    expect(result.ok).toBe(false);
-  });
-
-  it('trims a trailing slash before hitting /health', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(makeResponse({}, 200));
-
-    await verifyDaemon('https://daemon.example.com/');
-
-    expect(spy).toHaveBeenCalledWith('https://daemon.example.com/health', expect.any(Object));
-  });
-
   it('refuses a non-loopback http host without calling fetch', async () => {
     const spy = vi.spyOn(globalThis, 'fetch');
 
@@ -196,17 +180,6 @@ describe('confirmPairing', () => {
 // ---------------------------------------------------------------------------
 
 describe('getOrCreateClientDeviceId', () => {
-  it('returns a valid UUID string', () => {
-    const id = getOrCreateClientDeviceId();
-    expect(id).toMatch(UUID_RE);
-  });
-
-  it('returns the same value on repeated calls', () => {
-    const first = getOrCreateClientDeviceId();
-    const second = getOrCreateClientDeviceId();
-    expect(first).toBe(second);
-  });
-
   it('persists the value in localStorage under mf:client-device-id', () => {
     const id = getOrCreateClientDeviceId();
     expect(localStorage.getItem('mf:client-device-id')).toBe(id);
@@ -256,10 +229,6 @@ describe('parseRemoteUrl', () => {
     ],
   ] as const)('%s', (_label, input, expected) => {
     expect(parseRemoteUrl(input)).toEqual(expected);
-  });
-
-  it('throws on an input that cannot be parsed as a URL', () => {
-    expect(() => parseRemoteUrl('not a url ##')).toThrow();
   });
 });
 

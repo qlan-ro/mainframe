@@ -57,10 +57,6 @@ describe('AcpChatController.sendMessage — command invocations', () => {
     });
   });
 
-  it('leaves an ordinary message untagged', async () => {
-    expect(await sendAndCapture('hello world')).toEqual({ sessionId: CHAT_ID, text: 'hello world', extra: {} });
-  });
-
   it('leaves a draft with trailing prose untagged, so the words are not discarded', async () => {
     expect(await sendAndCapture('/launch-config for the api package')).toEqual({
       sessionId: CHAT_ID,

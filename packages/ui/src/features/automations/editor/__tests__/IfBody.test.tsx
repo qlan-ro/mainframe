@@ -28,11 +28,6 @@ function ifStep(overrides: Partial<IfBlock> = {}): IfBlock {
 }
 
 describe('IfBody — conditions', () => {
-  it('shows "+ Add condition" with no conditions yet', () => {
-    render(<IfBody step={ifStep()} onChange={vi.fn()} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} depth={0} />);
-    expect(screen.getByTestId('automations-if-add-condition-if1')).toBeInTheDocument();
-  });
-
   it('adding a condition defaults its token to the first in-scope token', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

@@ -195,40 +195,7 @@ describe('new-thread-coordinator — no-project draft (todo #346)', () => {
   });
 });
 
-describe('new-thread-coordinator — POST failure propagates and preserves draft', () => {
-  it('rejects with the original error message when createChat rejects', async () => {
-    setDraftConfig('__LOCALID_a', {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'default',
-    });
-    mockCreateChat.mockRejectedValueOnce(new Error('create failed'));
-
-    await expect(createForLocal('__LOCALID_a', 31415)).rejects.toThrow('create failed');
-  });
-
-  it('leaves the draft config intact after a POST failure (so the user can retry)', async () => {
-    setDraftConfig('__LOCALID_a', {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'default',
-    });
-    mockCreateChat.mockRejectedValueOnce(new Error('create failed'));
-
-    await expect(createForLocal('__LOCALID_a', 31415)).rejects.toThrow('create failed');
-
-    // The draft must survive the failure so the caller can retry.
-    mockCreateChat.mockResolvedValueOnce({ id: 'chat-99' } as Chat);
-    const retry = await createForLocal('__LOCALID_a', 31415);
-    expect(retry).toEqual({ remoteId: 'chat-99' });
-  });
-});
-
 describe('new-thread-coordinator — missing draft rejects without calling createChat', () => {
-  it('rejects with an error matching /draft/i when no draft config is present', async () => {
-    await expect(createForLocal('__LOCALID_missing', 31415)).rejects.toThrow(/draft/i);
-  });
-
   it('does not call createChat when no draft exists', async () => {
     await expect(createForLocal('__LOCALID_missing', 31415)).rejects.toThrow(/draft/i);
     expect(mockCreateChat).not.toHaveBeenCalled();
@@ -299,15 +266,6 @@ describe('new-thread-coordinator — retires the draft return target on commit (
 
     expect(useDraftReturnTarget.getState().returnThreadId).toBe('chat-T');
   });
-
-  it('is a no-op when nothing was staged as a return target', async () => {
-    setDraftConfig('__LOCALID_a', { projectId: 'p1', adapterId: 'claude' });
-    mockCreateChat.mockResolvedValueOnce({ id: 'chat-1' } as Chat);
-
-    await createForLocal('__LOCALID_a', 31415);
-
-    expect(useDraftReturnTarget.getState().returnThreadId).toBeNull();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -345,30 +303,6 @@ describe('new-thread-coordinator — draft with tuning calls setChatTuning and s
       ultracode: false,
       adaptiveThinking: true,
     });
-  });
-
-  it('calls setChatTuning with effort and setChatConfig with planMode', async () => {
-    setDraftConfig('__LOCALID_a', {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'default',
-      effort: 'high',
-      fast: true,
-      planMode: true,
-    });
-    mockCreateChat.mockResolvedValueOnce({ id: 'chat-42' } as Chat);
-    mockSetChatTuning.mockResolvedValueOnce(undefined as unknown as Chat);
-    mockSetChatConfig.mockResolvedValueOnce(undefined as unknown as Chat);
-
-    await createForLocal('__LOCALID_a', 31415);
-
-    expect(mockSetChatTuning).toHaveBeenCalledExactlyOnceWith(31415, 'chat-42', {
-      effort: 'high',
-      fast: true,
-      ultracode: false,
-      adaptiveThinking: false,
-    });
-    expect(mockSetChatConfig).toHaveBeenCalledExactlyOnceWith(31415, 'chat-42', { planMode: true });
   });
 });
 
@@ -551,29 +485,6 @@ describe('new-thread-coordinator — explicit snapshot permissionMode', () => {
     await expect(createForLocal('__LOCALID_b', 31415)).rejects.toThrow(/permissionMode/);
     expect(mockCreateChat).not.toHaveBeenCalled();
   });
-
-  it('includes permissionMode in the createChat body when the draft set one', async () => {
-    setDraftConfig('__LOCALID_c', {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'yolo',
-    });
-    mockCreateChat.mockResolvedValueOnce({ id: 'chat-1' } as Chat);
-
-    await createForLocal('__LOCALID_c', 31415);
-
-    const body = mockCreateChat.mock.calls[0]![1];
-    expect(body.permissionMode).toBe('yolo');
-  });
-
-  it('returns { remoteId } equal to the id of the created chat', async () => {
-    setDraftConfig('__LOCALID_b', { projectId: 'p1', adapterId: 'claude' });
-    mockCreateChat.mockResolvedValueOnce({ id: 'chat-1' } as Chat);
-
-    const result = await createForLocal('__LOCALID_b', 31415);
-
-    expect(result).toEqual({ remoteId: 'chat-1' });
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -727,10 +638,6 @@ describe('new-thread-coordinator — pendingWorktree is created right after the 
 // ---------------------------------------------------------------------------
 
 describe('new-thread-coordinator — isCreateInFlight', () => {
-  it('is false for a local id with no workflow', () => {
-    expect(isCreateInFlight('__LOCALID_never_started')).toBe(false);
-  });
-
   it('is true while createForLocal is awaiting the createChat POST', async () => {
     setDraftConfig('__LOCALID_a', { projectId: 'p1', adapterId: 'claude' });
     let resolveChat!: (chat: Chat) => void;

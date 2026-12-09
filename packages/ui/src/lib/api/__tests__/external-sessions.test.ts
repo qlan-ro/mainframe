@@ -96,17 +96,6 @@ describe('getExternalSessions', () => {
       { method: 'GET' },
     );
   });
-
-  it('uses the correct projectId in the URL (different project)', async () => {
-    mockFetchOk(PAGE_FIXTURE);
-
-    await getExternalSessions(port, 'proj-xyz', { offset: 0, limit: 10 });
-
-    expect(fetch).toHaveBeenCalledWith(
-      'http://127.0.0.1:31415/api/projects/proj-xyz/external-sessions?offset=0&limit=10',
-      { method: 'GET' },
-    );
-  });
 });
 
 // ---------------------------------------------------------------------------

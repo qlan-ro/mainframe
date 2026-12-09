@@ -51,27 +51,6 @@ beforeEach(() => {
   resetProjectsStore();
 });
 
-it('invokes getProjects(31415) exactly once on mount', async () => {
-  mockGetProjects.mockResolvedValue([]);
-
-  renderHook(() => useProjects(), { wrapper });
-
-  await waitFor(() => {
-    expect(mockGetProjects).toHaveBeenCalledTimes(1);
-    expect(mockGetProjects).toHaveBeenCalledWith(31415);
-  });
-});
-
-it('projects is [] and loading is true synchronously after mount', () => {
-  // Never resolves — keeps loading:true for the duration of this test
-  mockGetProjects.mockReturnValue(new Promise(() => undefined));
-
-  const { result } = renderHook(() => useProjects(), { wrapper });
-
-  expect(result.current.projects).toEqual([]);
-  expect(result.current.loading).toBe(true);
-});
-
 it('projects has length 1 with id "p1" and loading is false after getProjects resolves', async () => {
   mockGetProjects.mockResolvedValue([{ id: 'p1', name: 'mainframe', path: '/r/mf', createdAt: '', lastOpenedAt: '' }]);
 
@@ -150,26 +129,4 @@ it('mounting several consumers together issues exactly one getProjects call', as
   });
 
   expect(mockGetProjects).toHaveBeenCalledTimes(1);
-});
-
-it('a reload from one mounted instance is visible to a second, independently-mounted instance', async () => {
-  mockGetProjects.mockResolvedValue([]);
-
-  const a = renderHook(() => useProjects(), { wrapper });
-  const b = renderHook(() => useProjects(), { wrapper });
-
-  await waitFor(() => {
-    expect(a.result.current.loading).toBe(false);
-    expect(b.result.current.loading).toBe(false);
-  });
-
-  mockGetProjects.mockResolvedValueOnce([
-    { id: 'p1', name: 'mainframe', path: '/r/mf', createdAt: '', lastOpenedAt: '' },
-  ]);
-  await act(async () => {
-    await a.result.current.reloadProjects();
-  });
-
-  expect(a.result.current.projects.map((p) => p.id)).toEqual(['p1']);
-  expect(b.result.current.projects.map((p) => p.id)).toEqual(['p1']);
 });

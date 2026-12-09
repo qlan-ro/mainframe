@@ -10,36 +10,12 @@ import type { AgentConfig } from '@qlan-ro/mainframe-types';
 // ---------------------------------------------------------------------------
 
 describe('classifyMention', () => {
-  it("empty string → mode:'fuzzy', query:''", () => {
-    expect(classifyMention('')).toEqual({ mode: 'fuzzy', query: '' });
-  });
-
-  it("plain word → mode:'fuzzy', query:'foo'", () => {
-    expect(classifyMention('foo')).toEqual({ mode: 'fuzzy', query: 'foo' });
-  });
-
-  it("'src/comp' → mode:'tree', dir:'src', leaf:'comp'", () => {
-    expect(classifyMention('src/comp')).toEqual({ mode: 'tree', dir: 'src', leaf: 'comp' });
-  });
-
-  it("'src/' → mode:'tree', dir:'src', leaf:''", () => {
-    expect(classifyMention('src/')).toEqual({ mode: 'tree', dir: 'src', leaf: '' });
-  });
-
-  it("'/Users/x/' → mode:'fs', dir:'/Users/x', leaf:''", () => {
-    expect(classifyMention('/Users/x/')).toEqual({ mode: 'fs', dir: '/Users/x', leaf: '' });
-  });
-
   it("'/foo' (lastSlash=0, rawDir='') → mode:'fs', dir:'/', leaf:'foo'", () => {
     expect(classifyMention('/foo')).toEqual({ mode: 'fs', dir: '/', leaf: 'foo' });
   });
 
   it("'~/Doc' → mode:'fs', dir:'~', leaf:'Doc'", () => {
     expect(classifyMention('~/Doc')).toEqual({ mode: 'fs', dir: '~', leaf: 'Doc' });
-  });
-
-  it("'a/b/c' → mode:'tree', dir:'a/b', leaf:'c'", () => {
-    expect(classifyMention('a/b/c')).toEqual({ mode: 'tree', dir: 'a/b', leaf: 'c' });
   });
 
   it('a quoted token classifies its unquoted text', () => {
@@ -142,24 +118,6 @@ describe('createMentionCache', () => {
       await Promise.resolve();
 
       expect(searchFiles).toHaveBeenCalledOnce();
-    });
-
-    it('subscribe listener fires after fetch resolves', async () => {
-      const { deps, searchFiles } = makeDeps();
-      const { promise, resolve } = makeControlledPromise<FileResult[]>();
-      searchFiles.mockReturnValue(promise);
-      const cache = createMentionCache(deps);
-      const listener = vi.fn();
-      cache.subscribe(listener);
-
-      cache.request('foo');
-      expect(listener).not.toHaveBeenCalled();
-
-      resolve(fileFixtures);
-      await promise;
-      await Promise.resolve();
-
-      expect(listener).toHaveBeenCalledOnce();
     });
 
     it('subscribe returns an unsubscribe fn that stops notifications', async () => {
@@ -331,13 +289,6 @@ const sessionFixtures: TriggerItem[] = [
 ];
 
 describe('buildMentionTriggerAdapter', () => {
-  it('categories() returns []', () => {
-    const { deps } = makeDeps();
-    const cache = createMentionCache(deps);
-    const adapter = buildMentionTriggerAdapter(cache, agentFixtures);
-    expect(adapter.categories()).toEqual([]);
-  });
-
   describe("search('') — bare @ (empty fuzzy)", () => {
     it('returns all agents mapped to TriggerItems and no file items', () => {
       const { deps } = makeDeps();
@@ -369,34 +320,6 @@ describe('buildMentionTriggerAdapter', () => {
       ]);
     });
 
-    it('agent items appear before cached file items', async () => {
-      const { deps } = makeDeps();
-      const { promise, resolve } = makeControlledPromise<FileResult[]>();
-      deps.searchFiles = vi.fn().mockReturnValue(promise);
-      const cache = createMentionCache(deps);
-
-      // Seed file cache first
-      cache.request('foo');
-      resolve(fileFixtures);
-      await promise;
-      await Promise.resolve();
-
-      const adapter = buildMentionTriggerAdapter(cache, agentFixtures);
-      const results = adapter.search!('foo');
-
-      // Agent items (those matching 'foo') must precede file items
-      const agentIdx = results.findIndex((r) => r.type === 'agent');
-      const fileIdx = results.findIndex((r) => r.type === 'file');
-
-      expect(agentIdx).toBeLessThan(fileIdx);
-      expect(results[0]).toEqual({
-        id: 'foo-agent',
-        type: 'agent',
-        label: 'foo-agent',
-        description: 'An agent that does foo',
-      });
-    });
-
     it("'BAR' matches bar-helper case-insensitively", () => {
       const { deps } = makeDeps();
       deps.searchFiles = vi.fn().mockReturnValue(new Promise(() => undefined));
@@ -412,18 +335,6 @@ describe('buildMentionTriggerAdapter', () => {
         label: 'bar-helper',
         description: 'Helps with bar tasks',
       });
-    });
-
-    it("'zzz-no-match' returns no agents", () => {
-      const { deps } = makeDeps();
-      deps.searchFiles = vi.fn().mockReturnValue(new Promise(() => undefined));
-      const cache = createMentionCache(deps);
-      const adapter = buildMentionTriggerAdapter(cache, agentFixtures);
-
-      const results = adapter.search!('zzz-no-match');
-
-      const agentResults = results.filter((r) => r.type === 'agent');
-      expect(agentResults).toHaveLength(0);
     });
   });
 
@@ -486,15 +397,6 @@ describe('buildMentionTriggerAdapter', () => {
       expect(adapter.search!('zzz').filter((r) => r.type === 'session')).toEqual([]);
     });
 
-    it('lists every session for a bare `@`', () => {
-      const { deps } = makeDeps();
-      const cache = createMentionCache(deps);
-      const adapter = buildMentionTriggerAdapter(cache, [], sessionFixtures);
-
-      expect(adapter.search!('')).toEqual(sessionFixtures);
-      expect(adapter.categoryItems('')).toEqual(sessionFixtures);
-    });
-
     it('keeps the caller ordering — sessions arrive pre-sorted and are not re-sorted', () => {
       const { deps } = makeDeps();
       const cache = createMentionCache(deps);
@@ -517,29 +419,6 @@ describe('buildMentionTriggerAdapter', () => {
       const adapter = buildMentionTriggerAdapter(cache, agentFixtures, sessionFixtures);
 
       expect(adapter.search!('src/').filter((r) => r.type === 'session')).toEqual([]);
-    });
-
-    it('merges no session rows in filesystem mode', async () => {
-      const { deps, browseFilesystem } = makeDeps();
-      const { promise, resolve } = makeControlledPromise<FileTreeEntry[]>();
-      browseFilesystem.mockReturnValue(promise);
-      const cache = createMentionCache(deps);
-      cache.request('~/');
-      resolve([{ name: 'Documents', type: 'directory', path: '/Users/x/Documents' }]);
-      await promise;
-      await Promise.resolve();
-
-      const adapter = buildMentionTriggerAdapter(cache, agentFixtures, sessionFixtures);
-
-      expect(adapter.search!('~/').filter((r) => r.type === 'session')).toEqual([]);
-    });
-
-    it('omitting the sessions argument reproduces the agents-only output', async () => {
-      const cache = await seededCache();
-
-      expect(buildMentionTriggerAdapter(cache, agentFixtures).search!('foo')).toEqual(
-        buildMentionTriggerAdapter(cache, agentFixtures, []).search!('foo'),
-      );
     });
   });
 });

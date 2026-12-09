@@ -98,17 +98,6 @@ describe('ArchiveWorktreeDialog — dialog root and heading when pending is set'
 // button (which required a hasWorktree=false branch) no longer exists.
 // ---------------------------------------------------------------------------
 
-describe('ArchiveWorktreeDialog — always shows the worktree keep/delete choice', () => {
-  it('renders keep and delete worktree buttons and never the old confirm button', () => {
-    setPending({ remoteId: 'chat-1' });
-    render(<ArchiveWorktreeDialog />);
-
-    expect(screen.queryByTestId('sessions-archive-keep-worktree')).not.toBeNull();
-    expect(screen.queryByTestId('sessions-archive-delete-worktree')).not.toBeNull();
-    expect(screen.queryByTestId('sessions-archive-confirm')).toBeNull();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 4. Clicking cancel calls resolve('cancel')
 // ---------------------------------------------------------------------------

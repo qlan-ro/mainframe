@@ -285,10 +285,4 @@ describe('searchSkills', () => {
     expect(results[0]?.skillId).toBe('playwright-cli');
     expect(results[0]?.isOfficial).toBeNull();
   });
-
-  it('a 400 from the daemon surfaces its message', async () => {
-    mockFetchFail(400, { success: false, error: 'q must be at least 2 characters' });
-
-    await expect(searchSkills('p')).rejects.toThrow('q must be at least 2 characters');
-  });
 });

@@ -54,18 +54,6 @@ describe('UpdateTokenDialog — visibility', () => {
     render(<UpdateTokenDialog />);
     expect(screen.queryByTestId('tasks-github-token-dialog')).toBeNull();
   });
-
-  it('renders nothing when no dialog is open', () => {
-    dialog = null;
-    render(<UpdateTokenDialog />);
-    expect(screen.queryByTestId('tasks-github-token-dialog')).toBeNull();
-  });
-
-  it('renders the token dialog with the paste-a-PAT field', () => {
-    render(<UpdateTokenDialog />);
-    expect(screen.getByTestId('tasks-github-token-dialog')).toBeTruthy();
-    expect(screen.getByTestId('tasks-github-token-input')).toBeTruthy();
-  });
 });
 
 describe('UpdateTokenDialog — saving', () => {

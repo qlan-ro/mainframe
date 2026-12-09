@@ -171,17 +171,6 @@ describe('the tab context menu', () => {
 
     expect(useSessionTabsStore.getState().previewId).toBeNull();
   });
-
-  it('offers Keep Open on the preview tab only', () => {
-    seed('chat-a');
-    render();
-
-    rightClick('session-tab-chat-p');
-    fireEvent.click(screen.getByTestId('session-tab-ctx-keep-open'));
-
-    expect(useSessionTabsStore.getState().tabIds).toContain('chat-p');
-    expect(useSessionTabsStore.getState().previewId).toBeNull();
-  });
 });
 
 describe('closing a session tab', () => {

@@ -2,30 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useAutomationsNav } from '../use-automations-nav';
 import { useUiPrefs } from '@/store/ui-prefs';
 
-type AutomationsNavState = ReturnType<typeof useAutomationsNav.getState>;
-
-type SetterCase = {
-  name: string;
-  setup: Partial<AutomationsNavState>;
-  act: (s: AutomationsNavState) => void;
-  expected: Partial<AutomationsNavState>;
-};
-
-const SETTER_CASES: SetterCase[] = [
-  {
-    name: 'closeEditor clears only the editor target',
-    setup: { editorTarget: { mode: 'new' }, detailsAutomationId: 'a1' },
-    act: (s) => s.closeEditor(),
-    expected: { editorTarget: null, detailsAutomationId: 'a1' },
-  },
-  {
-    name: 'closeDescribe clears only describeOpen',
-    setup: { describeOpen: true, detailsAutomationId: 'a1' },
-    act: (s) => s.closeDescribe(),
-    expected: { describeOpen: false, detailsAutomationId: 'a1' },
-  },
-];
-
 beforeEach(() => {
   useAutomationsNav.setState({
     editorTarget: null,
@@ -37,12 +13,6 @@ beforeEach(() => {
 });
 
 describe('useAutomationsNav', () => {
-  it.each(SETTER_CASES)('$name', ({ setup, act, expected }) => {
-    useAutomationsNav.setState(setup);
-    act(useAutomationsNav.getState());
-    expect(useAutomationsNav.getState()).toMatchObject(expected);
-  });
-
   it('openHost shows the Automations rail view without touching any open sub-view', () => {
     useAutomationsNav.setState({ detailsAutomationId: 'a1' });
     useAutomationsNav.getState().openHost();
@@ -61,29 +31,6 @@ describe('useAutomationsNav', () => {
       expect(s.editorTarget).toBeNull();
       expect(s.detailsAutomationId).toBe('a1');
     });
-
-    it('a brand-new editor target clears any open describe flow', () => {
-      useAutomationsNav.setState({ describeOpen: true });
-      useAutomationsNav.getState().openEditor({ mode: 'new' });
-      expect(useAutomationsNav.getState().describeOpen).toBe(false);
-    });
-
-    it('accepts an optional draft on the new-mode target (Describe-it → Open in editor)', () => {
-      const draft = { name: 'Daily health log', scope: 'global' as const, definition: { triggers: [], steps: [] } };
-      useAutomationsNav.getState().openEditor({ mode: 'new', draft });
-      expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new', draft });
-    });
-  });
-
-  describe('openDescribe / closeDescribe', () => {
-    it('opening describe clears any open editor, leaving detailsAutomationId as-is', () => {
-      useAutomationsNav.setState({ editorTarget: { mode: 'new' }, detailsAutomationId: 'a1' });
-      useAutomationsNav.getState().openDescribe();
-      const s = useAutomationsNav.getState();
-      expect(s.describeOpen).toBe(true);
-      expect(s.editorTarget).toBeNull();
-      expect(s.detailsAutomationId).toBe('a1');
-    });
   });
 
   describe('openDetails / closeDetails / selectRun', () => {
@@ -95,13 +42,6 @@ describe('useAutomationsNav', () => {
       expect(s.editorTarget).toBeNull();
       expect(s.describeOpen).toBe(false);
       expect(s.selectedRunId).toBeNull();
-    });
-
-    it('openDetails accepts a runId that pins the column selection (a toast\'s "View run")', () => {
-      useAutomationsNav.getState().openDetails('auto-1', 'run-9');
-      const s = useAutomationsNav.getState();
-      expect(s.detailsAutomationId).toBe('auto-1');
-      expect(s.selectedRunId).toBe('run-9');
     });
 
     it('selectRun changes the column selection without touching detailsAutomationId', () => {

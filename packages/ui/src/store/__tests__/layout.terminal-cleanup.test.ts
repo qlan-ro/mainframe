@@ -47,18 +47,6 @@ describe('layout terminal cleanup', () => {
     expect(useLayoutStore.getState().run?.panes).toHaveLength(2);
   });
 
-  it('closeRunTab on a non-terminal tab does NOT call cleanup at all', () => {
-    useLayoutStore.setState({
-      run: {
-        dir: 'v',
-        flex: [1, 1],
-        panes: [{ id: 'p1', tabs: [{ id: 'c1', kind: 'code', title: 'a.ts' }], active: 'c1' }],
-      },
-    });
-    useLayoutStore.getState().closeRunTab('p1', 'c1');
-    expect(killDisposeSpy).not.toHaveBeenCalled();
-  });
-
   // C1 guard: a session switch must NOT reap terminals (output preservation).
   it('setActiveSession does not kill any terminals', () => {
     // Park the current run as session A, switch to a fresh session B.

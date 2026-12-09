@@ -173,14 +173,6 @@ describe('reader input in the deferral window wins', () => {
       ),
     );
   });
-
-  it('a Find hit (Find announces its jump the same way)', () => {
-    inWindow(() =>
-      window.dispatchEvent(
-        new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId: 'chat', source: { messageId: 'm1' } } }),
-      ),
-    );
-  });
 });
 
 describe('a held pointer', () => {

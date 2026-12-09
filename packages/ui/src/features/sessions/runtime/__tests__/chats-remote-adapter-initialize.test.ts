@@ -1,11 +1,6 @@
 import { fakeControllers, makeFakeController, type FakeController } from './chats-remote-adapter-controllers';
 import { describe, it, expect, vi } from 'vitest';
-import {
-  mockRenameChat,
-  mockArchiveChat,
-  mockCreateForLocal,
-  makeChatsRemoteAdapter,
-} from './chats-remote-adapter-fixtures';
+import { mockCreateForLocal, makeChatsRemoteAdapter } from './chats-remote-adapter-fixtures';
 
 vi.mock('../../../../lib/api/chats', () => ({
   listChats: vi.fn(),
@@ -51,13 +46,6 @@ describe('chats-remote-adapter — generateTitle returns an empty ReadableStream
     const result = await adapter.generateTitle('chat-1', []);
     await expect(result.getReader().read()).resolves.toEqual({ done: true, value: undefined });
   });
-
-  it('does not call renameChat or archiveChat', async () => {
-    const adapter = makeChatsRemoteAdapter(31415);
-    await adapter.generateTitle('chat-1', []);
-    expect(mockRenameChat).not.toHaveBeenCalled();
-    expect(mockArchiveChat).not.toHaveBeenCalled();
-  });
 });
 
 describe('chats-remote-adapter — initialize returns the coordinator remoteId', () => {
@@ -87,17 +75,6 @@ describe('chats-remote-adapter — initialize is idempotent with onNew', () => {
 
     expect(result).toEqual({ remoteId: 'chat-77', externalId: undefined });
     expect(mockCreateForLocal).not.toHaveBeenCalled();
-  });
-
-  it('stamps the controller when IT performs the create (so a later onNew skips creating)', async () => {
-    // No remote id yet — initialize is the seam that creates.
-    mockCreateForLocal.mockResolvedValueOnce({ remoteId: 'chat-77' });
-
-    const adapter = makeChatsRemoteAdapter(31415);
-    await adapter.initialize('__LOCALID_z');
-
-    const ctrl = fakeControllers.get('__LOCALID_z');
-    expect(ctrl?.setRemoteIdCalls).toEqual(['chat-77']);
   });
 
   // #275: adopting (not just stamping) is what keeps the first user message

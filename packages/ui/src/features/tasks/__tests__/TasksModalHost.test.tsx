@@ -148,16 +148,3 @@ describe('TasksModalHost — a project added after boot', () => {
     await waitFor(() => expect(RELOAD_PROJECTS).toHaveBeenCalled());
   });
 });
-
-describe('TasksModalHost — seeding', () => {
-  it('opens on the sidebar filter, not on the active session, when the two differ', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-    act(() => useSessionFilters.setState({ filterProjectIds: new Set(['proj-2']) }));
-
-    render(<TasksModalHost port={PORT} />);
-    act(() => useTasksModal.getState().openQuick());
-
-    await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, 'proj-2'));
-    expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Sidecar');
-  });
-});

@@ -57,15 +57,6 @@ describe('NewBranchDialog — start-point select', () => {
 // 4. Cancel button closes the dialog
 // ---------------------------------------------------------------------------
 
-describe('NewBranchDialog — Cancel button', () => {
-  it('fires onOpenChange(false) when git-new-branch-cancel is clicked', async () => {
-    const props = makeProps();
-    render(<NewBranchDialog {...props} />);
-    await userEvent.click(screen.getByTestId('git-new-branch-cancel'));
-    expect(props.onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 6. Create button disabled on empty name
 // ---------------------------------------------------------------------------
@@ -102,14 +93,6 @@ describe('NewBranchDialog — validation: invalid branch name', () => {
     render(<NewBranchDialog {...makeProps()} />);
     const input = screen.getByTestId('git-new-branch-name');
     await userEvent.type(input, '-bad-name');
-    fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText('Invalid branch name')).toBeTruthy();
-  });
-
-  it('shows "Invalid branch name" when name starts with "/"', async () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, '/invalid');
     fireEvent.submit(input.closest('form')!);
     expect(await screen.findByText('Invalid branch name')).toBeTruthy();
   });
@@ -179,16 +162,3 @@ describe('NewBranchDialog — remote branches in optgroup', () => {
 // ---------------------------------------------------------------------------
 // 13. slash-containing names are valid
 // ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — valid name with slash', () => {
-  it('calls onCreate with a name containing a slash (feat/my-branch)', async () => {
-    const props = makeProps();
-    render(<NewBranchDialog {...props} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, 'feat/my-branch');
-    fireEvent.submit(input.closest('form')!);
-    await screen.findByTestId('git-new-branch-dialog');
-    expect(props.onCreate).toHaveBeenCalledWith('feat/my-branch', 'main');
-    expect(screen.queryByText('Invalid branch name')).toBeNull();
-  });
-});

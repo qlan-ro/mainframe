@@ -123,12 +123,6 @@ describe('LinkRepoDialog — token row', () => {
 });
 
 describe('LinkRepoDialog — confirm enablement', () => {
-  it('is disabled with neither a remote selected nor a token stored', async () => {
-    render(<LinkRepoDialog />);
-    await screen.findByTestId('tasks-github-remote-origin');
-    expect(screen.getByTestId('tasks-github-link-confirm')).toBeDisabled();
-  });
-
   it('stays disabled with a remote selected but no token stored', async () => {
     render(<LinkRepoDialog />);
     await userEvent.click(await screen.findByTestId('tasks-github-remote-origin'));

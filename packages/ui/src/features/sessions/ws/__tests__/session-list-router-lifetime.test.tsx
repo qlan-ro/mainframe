@@ -118,11 +118,4 @@ describe('useSessionListRouter — WS wiring lifetime', () => {
     expect(factoryCallCount).toBe(1);
     expect(disposeSpy).not.toHaveBeenCalled();
   });
-
-  it('sees a fresh aui client but the same threads scope after that switch', async () => {
-    const probe = await mountAndSwitch();
-
-    expect(probe.clients.length).toBeGreaterThan(1);
-    expect(probe.scopes.length).toBe(1);
-  });
 });

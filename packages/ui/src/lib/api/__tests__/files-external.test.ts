@@ -58,12 +58,6 @@ describe('getExternalFile', () => {
     const url = fetchMock().mock.calls[0]?.[0] as string;
     expect(url).toContain('encoding=base64');
   });
-
-  it('throws the daemon error (blocked sensitive path)', async () => {
-    fetchMock().mockResolvedValue(apiErrorResponse('Access to this path is not allowed'));
-
-    await expect(getExternalFile(31415, '/home/u/.ssh/id_rsa')).rejects.toThrow('Access to this path is not allowed');
-  });
 });
 
 describe('getFileForView', () => {

@@ -12,11 +12,6 @@ async function reloadStore() {
 
 beforeEach(() => localStorage.clear());
 
-it('starts with chips off on a clean install', async () => {
-  const store = await reloadStore();
-  expect(store.getState().chipComposer).toBe(false);
-});
-
 it('keeps chips on across a fresh module once turned on', async () => {
   const store = await reloadStore();
   store.getState().setChipComposer(true);

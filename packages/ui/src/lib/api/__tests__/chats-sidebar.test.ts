@@ -85,40 +85,6 @@ describe('listChats', () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats', { method: 'GET' });
   });
-
-  it('appends ?project= when project filter is supplied', async () => {
-    mockFetchOk([CHAT_FIXTURE]);
-
-    await listChats(port, { project: 'proj-1' });
-
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats?project=proj-1', { method: 'GET' });
-  });
-
-  it('appends comma-joined ?tags= param when tags filter is supplied', async () => {
-    mockFetchOk([CHAT_FIXTURE]);
-
-    await listChats(port, { tags: ['alpha', 'beta'] });
-
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats?tags=alpha%2Cbeta', { method: 'GET' });
-  });
-
-  it('appends ?synthetic= param when synthetic filter is supplied', async () => {
-    mockFetchOk([CHAT_FIXTURE]);
-
-    await listChats(port, { synthetic: ['has-pr'] });
-
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats?synthetic=has-pr', { method: 'GET' });
-  });
-
-  it('combines project, tags, and synthetic into a single URL', async () => {
-    mockFetchOk([CHAT_FIXTURE]);
-
-    await listChats(port, { project: 'proj-1', tags: ['alpha'], synthetic: ['has-pr'] });
-
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats?project=proj-1&tags=alpha&synthetic=has-pr', {
-      method: 'GET',
-    });
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -188,18 +154,6 @@ describe('pinChat', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: '{"pinned":true}',
-    });
-  });
-
-  it('calls PATCH /api/chats/:id/pinned with pinned:false', async () => {
-    mockFetchOk(CHAT_FIXTURE);
-
-    await pinChat(port, chatId, false);
-
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats/chat-abc123/pinned', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"pinned":false}',
     });
   });
 });

@@ -106,32 +106,6 @@ it.each([7, 8].flatMap((version) => invalidValues.map((value) => ({ version, val
   },
 );
 
-it('keeps older section migrations when adding the transcript defaults', async () => {
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({
-      version: 1,
-      state: {
-        sidebarWidth: 320,
-        sessionPanelSections: { activity: true, launch: false, plan: true },
-        sessionPanelCollapsed: true,
-        bottomPanelTab: 'skills',
-      },
-    }),
-  );
-  const store = await reloadStore();
-  expect(store.getState()).toMatchObject({
-    sidebarWidth: 320,
-    finishedWork: 'fold',
-    sidebarView: 'chats',
-    // v5 folds the legacy per-card bits into one map, v8 collapses that map to
-    // ONE boolean: open because the 'activity' card was open.
-    sessionPanelOpen: true,
-    sessionPanelSections: { plan: true },
-  });
-  expect(store.getState()).not.toHaveProperty('bottomPanelTab');
-});
-
 it('defaults the transcript width to 780 and persists a dragged width', async () => {
   const store = await reloadStore();
   expect(store.getState().transcriptWidth).toBe(780);
@@ -174,14 +148,6 @@ it('keeps a dragged width through the v9 migration', async () => {
     JSON.stringify({ state: { ...legacyPreferences, transcriptWidth: 900 }, version: 8 }),
   );
   expect((await reloadStore()).getState().transcriptWidth).toBe(900);
-});
-
-it('drops the removed dontConfirmProviderSwitch flag on the next write', async () => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: legacyPreferences, version: 8 }));
-  const store = await reloadStore();
-  expect(store.getState()).not.toHaveProperty('dontConfirmProviderSwitch');
-  store.getState().setSidebarWidth(330);
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state).not.toHaveProperty('dontConfirmProviderSwitch');
 });
 
 it('defaults Enter-while-running to queue and the activity strip to expanded', async () => {

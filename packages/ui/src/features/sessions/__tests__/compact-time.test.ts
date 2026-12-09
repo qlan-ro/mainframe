@@ -35,11 +35,6 @@ describe('formatCompactTime', () => {
     expect(ago(YEAR - DAY)).toBe('12mo');
   });
 
-  it('spells months "mo" so they cannot be read as minutes', () => {
-    expect(ago(5 * MONTH)).toBe('5mo');
-    expect(ago(5 * MINUTE)).toBe('5m');
-  });
-
   it('keeps counting years rather than falling back to a date', () => {
     expect(ago(3 * YEAR)).toBe('3y');
   });

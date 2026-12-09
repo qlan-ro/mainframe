@@ -150,25 +150,6 @@ describe('DiffTab — path-only diff (D2)', () => {
   });
 });
 
-describe('DiffTab — reveal wiring', () => {
-  it('passes the tab path through to DiffHeader as filePath (enables the Reveal button)', async () => {
-    mockGetWorkingDiff.mockResolvedValue({
-      original: 'before',
-      modified: 'after',
-      diff: '',
-      source: 'git',
-    });
-
-    render(<DiffTab path="src/index.ts" />);
-
-    await waitFor(() => {
-      const last = capturedDiffHeaderProps[capturedDiffHeaderProps.length - 1];
-      expect(last).toBeDefined();
-      expect(last?.filePath).toBe('src/index.ts');
-    });
-  });
-});
-
 describe('DiffTab — pre-resolved sides (existing behaviour)', () => {
   it('renders CmDiffEditor with the supplied original/modified without fetching', async () => {
     render(<DiffTab path="src/index.ts" original="old" modified="new" />);

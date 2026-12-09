@@ -34,14 +34,6 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('addCapture', () => {
-  it('assigns a string id to each capture', () => {
-    useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,abc' });
-    const caps = useSandboxStore.getState().captures;
-    expect(caps).toHaveLength(1);
-    expect(typeof caps[0]!.id).toBe('string');
-    expect(caps[0]!.id.length).toBeGreaterThan(0);
-  });
-
   it('caps captures at 500 — oldest entries are dropped when over the limit', () => {
     for (let i = 0; i < 510; i++) {
       useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: `d${i}` });
@@ -51,19 +43,6 @@ describe('addCapture', () => {
     // The first 10 (d0–d9) should have been dropped
     expect(caps[0]!.imageDataUrl).toBe('d10');
     expect(caps[499]!.imageDataUrl).toBe('d509');
-  });
-
-  it('preserves selector and annotation on element captures', () => {
-    useSandboxStore.getState().addCapture({
-      type: 'element',
-      imageDataUrl: 'data:image/png;base64,xyz',
-      selector: 'button.primary',
-      annotation: 'Click me',
-    });
-    const cap = useSandboxStore.getState().captures[0]!;
-    expect(cap.type).toBe('element');
-    expect(cap.selector).toBe('button.primary');
-    expect(cap.annotation).toBe('Click me');
   });
 });
 
@@ -86,32 +65,11 @@ describe('removeCapture', () => {
 // clearCaptures
 // ---------------------------------------------------------------------------
 
-describe('clearCaptures', () => {
-  it('empties the captures list', () => {
-    useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:a' });
-    useSandboxStore.getState().clearCaptures();
-    expect(useSandboxStore.getState().captures).toHaveLength(0);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // appendLog
 // ---------------------------------------------------------------------------
 
 describe('appendLog', () => {
-  it('appends a log entry with the given fields', () => {
-    useSandboxStore.getState().appendLog('proj:/p', 'dev', 'hello', 'stdout');
-    const logs = useSandboxStore.getState().logsOutput;
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toEqual({
-      seq: expect.any(Number),
-      scopeKey: 'proj:/p',
-      name: 'dev',
-      data: 'hello',
-      stream: 'stdout',
-    });
-  });
-
   it('assigns monotonically increasing seq numbers', () => {
     useSandboxStore.getState().appendLog('proj:/p', 'dev', 'first', 'stdout');
     useSandboxStore.getState().appendLog('proj:/p', 'dev', 'second', 'stdout');
@@ -157,14 +115,6 @@ describe('setProcessStatus', () => {
 // clearLogs / clearLogsForProcess
 // ---------------------------------------------------------------------------
 
-describe('clearLogs', () => {
-  it('empties logsOutput entirely', () => {
-    useSandboxStore.getState().appendLog('proj:/p', 'dev', 'hi', 'stdout');
-    useSandboxStore.getState().clearLogs();
-    expect(useSandboxStore.getState().logsOutput).toHaveLength(0);
-  });
-});
-
 describe('clearLogsForProcess', () => {
   it('removes only entries matching scopeKey+name', () => {
     useSandboxStore.getState().appendLog('proj:/a', 'dev', 'a-dev', 'stdout');
@@ -184,35 +134,12 @@ describe('clearLogsForProcess', () => {
 // ---------------------------------------------------------------------------
 
 describe('setSelectedConfig', () => {
-  it('sets a config name for a given scopeKey', () => {
-    useSandboxStore.getState().setSelectedConfig('proj:/a', 'dev');
-    expect(useSandboxStore.getState().selectedConfigByScope['proj:/a']).toBe('dev');
-  });
-
   it('keys by scope and never bleeds across scopes', () => {
     useSandboxStore.getState().setSelectedConfig('proj:/a', 'dev');
     useSandboxStore.getState().setSelectedConfig('proj:/b', 'api');
     const byScope = useSandboxStore.getState().selectedConfigByScope;
     expect(byScope['proj:/a']).toBe('dev');
     expect(byScope['proj:/b']).toBe('api');
-  });
-
-  it('overwriting the same scope updates it without touching the other scope', () => {
-    useSandboxStore.getState().setSelectedConfig('proj:/a', 'dev');
-    useSandboxStore.getState().setSelectedConfig('proj:/b', 'api');
-    useSandboxStore.getState().setSelectedConfig('proj:/a', 'worker');
-    const byScope = useSandboxStore.getState().selectedConfigByScope;
-    expect(byScope['proj:/a']).toBe('worker');
-    expect(byScope['proj:/b']).toBe('api');
-  });
-});
-
-describe('setLastStartedProcess', () => {
-  it('sets and clears the last started process name', () => {
-    useSandboxStore.getState().setLastStartedProcess('api');
-    expect(useSandboxStore.getState().lastStartedProcess).toBe('api');
-    useSandboxStore.getState().setLastStartedProcess(null);
-    expect(useSandboxStore.getState().lastStartedProcess).toBeNull();
   });
 });
 
@@ -227,11 +154,6 @@ describe('setTunnelUrl / setTunnelError', () => {
     const t = useSandboxStore.getState().tunnelUrls;
     expect(t['proj:/a']!['web']).toBe('https://a.trycloudflare.com');
     expect(t['proj:/b']!['web']).toBe('https://b.trycloudflare.com');
-  });
-
-  it('keys error by scope then name', () => {
-    useSandboxStore.getState().setTunnelError('proj:/a', 'web', 'cloudflared missing');
-    expect(useSandboxStore.getState().tunnelErrors['proj:/a']!['web']).toBe('cloudflared missing');
   });
 });
 

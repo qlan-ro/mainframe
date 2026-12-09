@@ -101,14 +101,6 @@ describe('listChats — includeTemporary (todo #346)', () => {
       'https://daemon.example/api/chats?project=&tags=a+b%2Cc&synthetic=x%2Cy&includeTemporary=true',
     );
   });
-
-  it('sets includeTemporary=true when requested', async () => {
-    const spy = vi.spyOn(http, 'request').mockResolvedValue([]);
-    vi.spyOn(http, 'apiBase').mockReturnValue('http://d');
-    await listChats(0, { includeTemporary: true });
-    const url = new URL(spy.mock.calls[0]![1] as string);
-    expect(url.searchParams.get('includeTemporary')).toBe('true');
-  });
 });
 
 describe('cancelQueuedMessage', () => {

@@ -17,7 +17,6 @@ import {
   applyProviderCliUpdateStarted,
   seedProviderCliStatuses,
   resetProviderCliStatuses,
-  useProviderCliStatus,
   installProviderCliStatusSubscriber,
 } from '../cli-update.js';
 
@@ -75,10 +74,6 @@ describe('ui cli-update store', () => {
     applyProviderCliStatus(status('claude'));
     resetProviderCliStatuses();
     expect(Object.keys(useCliUpdateStore.getState().byId)).toHaveLength(0);
-  });
-
-  it('useProviderCliStatus is a selector hook', () => {
-    expect(useProviderCliStatus).toBeTypeOf('function');
   });
 
   it('the update-start reply never rolls back a push for the same run', () => {

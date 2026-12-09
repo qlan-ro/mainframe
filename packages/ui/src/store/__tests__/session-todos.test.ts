@@ -49,10 +49,6 @@ describe('session-todos store', () => {
     expect(useSessionTodosStore.getState().byChat['c1']).toEqual([todo('B', 'completed')]);
   });
 
-  it('returns the ws-client unsubscribe', () => {
-    expect(installSessionTodosSubscriber()).toBe(unsub);
-  });
-
   it('useSessionTodos returns [] before any event and reflects the chat once todos arrive', () => {
     const { result } = renderHook(() => useSessionTodos('c1'));
     const before = result.current;

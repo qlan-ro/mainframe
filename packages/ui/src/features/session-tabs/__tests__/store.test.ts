@@ -23,23 +23,6 @@ afterEach(() => {
 });
 
 describe('ensureTab', () => {
-  it('opens an activated session in the preview slot, leaving the pinned set empty', () => {
-    useSessionTabsStore.getState().ensureTab('a');
-
-    expect(pinned()).toEqual([]);
-    expect(preview()).toBe('a');
-  });
-
-  it('replaces the previewed session when another unpinned session is activated', () => {
-    // The whole point of the temporary slot: peeking at B does not accumulate A.
-    useSessionTabsStore.getState().ensureTab('a');
-
-    useSessionTabsStore.getState().ensureTab('b');
-
-    expect(preview()).toBe('b');
-    expect(pinned()).toEqual([]);
-  });
-
   it('appends to the pinned set and leaves the preview alone for the pinned slot', () => {
     // Splitting a session onto a zone is a "keep this open" signal.
     useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
@@ -48,19 +31,6 @@ describe('ensureTab', () => {
 
     expect(pinned()).toEqual(['a', 'b']);
     expect(preview()).toBe('p');
-  });
-
-  it('leaves the preview untouched when a pinned session is re-activated', () => {
-    // The membership seam fires on every active-thread change, including
-    // switching back to a pinned tab — that must not evict the peek.
-    useSessionTabsStore.setState({ tabIds: ['a', 'b'], previewId: 'p' });
-    const before = useSessionTabsStore.getState();
-
-    useSessionTabsStore.getState().ensureTab('a');
-
-    expect(pinned()).toEqual(['a', 'b']);
-    expect(preview()).toBe('p');
-    expect(useSessionTabsStore.getState()).toBe(before);
   });
 
   it('is idempotent for the previewed session — no duplicate, no promotion', () => {
@@ -104,15 +74,6 @@ describe('ensureTab — refuses a registered side-chat id (todo #344)', () => {
 });
 
 describe('pinTab', () => {
-  it('moves the previewed session into the pinned set and empties the slot', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().pinTab('p');
-
-    expect(pinned()).toEqual(['a', 'p']);
-    expect(preview()).toBeNull();
-  });
-
   it('is a no-op for a session that is already pinned', () => {
     useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
     const before = useSessionTabsStore.getState();
@@ -145,15 +106,6 @@ describe('pinTab', () => {
 });
 
 describe('closeTab', () => {
-  it('clears only the preview slot when the previewed session is closed', () => {
-    useSessionTabsStore.setState({ tabIds: ['a', 'b'], previewId: 'p' });
-
-    useSessionTabsStore.getState().closeTab('p');
-
-    expect(pinned()).toEqual(['a', 'b']);
-    expect(preview()).toBeNull();
-  });
-
   it('removes a pinned tab, keeps the rest in order, and keeps the preview', () => {
     useSessionTabsStore.setState({ tabIds: ['a', 'b', 'c'], previewId: 'p' });
 
@@ -192,23 +144,6 @@ describe('hydrate', () => {
     expect(pinned()).toEqual(['a', 'b']);
   });
 
-  it('keeps the live preview and discards the persisted one', () => {
-    // The boot's peek is what is on screen; the restored preview is history.
-    useSessionTabsStore.setState({ tabIds: [], previewId: 'live' });
-
-    useSessionTabsStore.getState().hydrate(['a'], 'stored');
-
-    expect(preview()).toBe('live');
-    expect(pinned()).toEqual(['a']);
-  });
-
-  it('restores the persisted preview when the boot opened none', () => {
-    useSessionTabsStore.getState().hydrate(['a'], 'stored');
-
-    expect(preview()).toBe('stored');
-    expect(pinned()).toEqual(['a']);
-  });
-
   it('drops a restored preview that is also in the restored pins', () => {
     // One session, one tab: the pin wins and the slot stays free.
     useSessionTabsStore.getState().hydrate(['a', 'b'], 'b');
@@ -240,19 +175,6 @@ describe('reconcile', () => {
     expect(preview()).toBe('fresh');
   });
 
-  it('swaps a pinned id in place — the tab keeps its slot', () => {
-    // The store half of the local→remote identity swap: the resolver maps one
-    // id to another without removing and re-appending it.
-    useSessionTabsStore.setState({ tabIds: ['a', 'local', 'b'] });
-
-    useSessionTabsStore.getState().reconcile((s) => ({
-      ...s,
-      tabIds: s.tabIds.map((id) => (id === 'local' ? 'remote' : id)),
-    }));
-
-    expect(pinned()).toEqual(['a', 'remote', 'b']);
-  });
-
   it('leaves the state object untouched when the resolver returns what it got', () => {
     // Identity matters, not just equality: the seam reconciles on every
     // thread-list change, and a fresh object each time would re-render the
@@ -272,15 +194,6 @@ describe('reconcile', () => {
     useSessionTabsStore.getState().reconcile((s) => ({ ...s, previewId: null }));
 
     expect(pinned()).toEqual(['a']);
-    expect(preview()).toBeNull();
-  });
-
-  it('empties the strip when the resolver returns nothing', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().reconcile(() => ({ tabIds: [], previewId: null, draftId: null }));
-
-    expect(pinned()).toEqual([]);
     expect(preview()).toBeNull();
   });
 

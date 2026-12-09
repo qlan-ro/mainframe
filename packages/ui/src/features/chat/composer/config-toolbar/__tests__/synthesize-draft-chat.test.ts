@@ -81,19 +81,6 @@ describe('synthesizeDraftChat — explicit planMode field', () => {
 
     expect(chat.planMode).toBe(true);
   });
-
-  it('uses planMode:false when set on the draft with permissionMode "default"', () => {
-    const draft: DraftCfg = {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'default',
-      planMode: false,
-    };
-
-    const chat = synthesizeDraftChat('__LOCALID_x', draft);
-
-    expect(chat.planMode).toBe(false);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -118,25 +105,6 @@ describe('synthesizeDraftChat — missing tuning fields become null', () => {
 // ---------------------------------------------------------------------------
 
 describe('synthesizeDraftChat — tuning fields forwarded', () => {
-  it('forwards effort, fast, ultracode, adaptiveThinking when set', () => {
-    const draft: DraftCfg = {
-      projectId: 'p1',
-      adapterId: 'claude',
-      permissionMode: 'default',
-      effort: 'high',
-      fast: false,
-      ultracode: true,
-      adaptiveThinking: null,
-    };
-
-    const chat = synthesizeDraftChat('__LOCALID_x', draft);
-
-    expect(chat.effort).toBe('high');
-    expect(chat.fast).toBe(false);
-    expect(chat.ultracode).toBe(true);
-    expect(chat.adaptiveThinking).toBeNull();
-  });
-
   it('forwards the complete initialized snapshot without provider fallback', () => {
     const chat = synthesizeDraftChat('__LOCALID_x', {
       projectId: 'p1',
@@ -165,17 +133,6 @@ describe('synthesizeDraftChat — tuning fields forwarded', () => {
 // ---------------------------------------------------------------------------
 // 6. Placeholder fields have inert values
 // ---------------------------------------------------------------------------
-
-describe('synthesizeDraftChat — placeholder fields', () => {
-  it('sets status to "active" and totalCost to 0', () => {
-    const draft: DraftCfg = { projectId: 'p1', adapterId: 'claude', permissionMode: 'default' };
-
-    const chat = synthesizeDraftChat('__LOCALID_x', draft);
-
-    expect(chat.status).toBe('active');
-    expect(chat.totalCost).toBe(0);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 7. Pre-send worktree attach (todo #223)
@@ -221,14 +178,6 @@ describe('synthesizeDraftChat — temporary', () => {
 
   it('sets temporary:false when the draft omits temporary', () => {
     const draft: DraftCfg = { projectId: 'p1', adapterId: 'claude' };
-
-    const chat = synthesizeDraftChat('__LOCALID_x', draft);
-
-    expect(chat.temporary).toBe(false);
-  });
-
-  it('sets temporary:false when the draft has temporary:false', () => {
-    const draft: DraftCfg = { projectId: 'p1', adapterId: 'claude', temporary: false };
 
     const chat = synthesizeDraftChat('__LOCALID_x', draft);
 

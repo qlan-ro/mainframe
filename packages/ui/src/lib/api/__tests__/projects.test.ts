@@ -52,15 +52,6 @@ describe('getProjects', () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/projects', { method: 'GET' });
   });
-
-  it('ignores the port arg — the active daemon owns the base URL', async () => {
-    mockFetchOk([]);
-
-    await getProjects(9000);
-
-    // apiBase ignores the passed port and uses the active daemon's baseUrl (local: 31415).
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/projects', { method: 'GET' });
-  });
 });
 
 describe('removeProject', () => {

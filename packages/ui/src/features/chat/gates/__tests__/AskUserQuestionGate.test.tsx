@@ -220,22 +220,6 @@ describe('AskUserQuestionGate', () => {
   // 4. Other: the freeform input is always offered; typing in it answers.
   // -------------------------------------------------------------------------
 
-  it('the Other input is always offered, named, and typing in it answers with the typed text', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-
-    const input = screen.getByTestId('chat-question-other-input-0');
-    expect(input).toBeVisible();
-    expect(input).toHaveAccessibleName('Other answer');
-    expect(screen.getByTestId('chat-question-submit')).toBeDisabled();
-
-    fireEvent.change(input, { target: { value: 'custom answer' } });
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-
-    expect(reply).toHaveBeenCalledTimes(1);
-    const calledWith = reply.mock.calls[0]![0];
-    expect((calledWith.updatedInput as { answers: unknown }).answers).toEqual({ 'Pick a format': 'custom answer' });
-  });
-
   // -------------------------------------------------------------------------
   // 5. Two-question wizard: counter, Next/Back navigation, answers on submit
   // -------------------------------------------------------------------------

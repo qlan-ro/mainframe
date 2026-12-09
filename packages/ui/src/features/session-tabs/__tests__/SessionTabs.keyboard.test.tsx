@@ -133,15 +133,6 @@ describe('⌘1…⌘9 — activate the Nth displayed tab (AC 10)', () => {
     expect(switchToThread).toHaveBeenCalledWith('chat-a');
   });
 
-  it('⌘3 activates the third tab', () => {
-    seedThreeTabs('chat-a');
-    render();
-
-    pressTabIndex(3);
-
-    expect(switchToThread).toHaveBeenCalledWith('chat-c');
-  });
-
   it('⌃5 leaves the active tab unchanged — only three tabs are open', () => {
     seedThreeTabs('chat-a');
     render();

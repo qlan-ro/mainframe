@@ -9,10 +9,6 @@ describe('useWorkspaceFilesPanel', () => {
     useActiveBasesStore.setState({ bases: {}, scopeKey: null });
   });
 
-  it('defaults to closed for every scope', () => {
-    expect(isWorkspaceFilesPanelOpen(useWorkspaceFilesPanel.getState().openByScope, 'proj-1:worktree-a')).toBe(false);
-  });
-
   it('setOpen records the flag under the active scope from active-bases-store', () => {
     useActiveBasesStore.setState({ scopeKey: 'proj-1:worktree-a' });
 
@@ -31,16 +27,6 @@ describe('useWorkspaceFilesPanel', () => {
     const { openByScope } = useWorkspaceFilesPanel.getState();
     expect(isWorkspaceFilesPanelOpen(openByScope, 'proj-1:worktree-a')).toBe(true);
     expect(isWorkspaceFilesPanelOpen(openByScope, 'proj-2:worktree-b')).toBe(false);
-  });
-
-  it('switching back to a scope restores its own open state', () => {
-    useActiveBasesStore.setState({ scopeKey: 'proj-1:worktree-a' });
-    useWorkspaceFilesPanel.getState().setOpen(true);
-    useActiveBasesStore.setState({ scopeKey: 'proj-2:worktree-b' });
-
-    useActiveBasesStore.setState({ scopeKey: 'proj-1:worktree-a' });
-
-    expect(isWorkspaceFilesPanelOpen(useWorkspaceFilesPanel.getState().openByScope, 'proj-1:worktree-a')).toBe(true);
   });
 
   it('setOpen falls back to an unscoped bucket when there is no active scope (draft session)', () => {

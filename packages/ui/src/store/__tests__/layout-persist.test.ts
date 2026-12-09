@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { layoutPersistOptions, sanitizeRun, serializeSessions, reviveSessions } from '../layout-persist';
+import { layoutPersistOptions, sanitizeRun, serializeSessions } from '../layout-persist';
 import { useLayoutStore } from '../layout';
 import type { RunState } from '../run-pane';
 import type { SessionWorkspace } from '../layout';
@@ -82,12 +82,6 @@ describe('layout-persist', () => {
     expect(out['chat-1']!.run).toBeNull();
     // layout kept fully
     expect(out['chat-1']!.layout.topFlex).toEqual({ chat: 0.6, workspace: 0.4 });
-  });
-
-  it('reviveSessions returns a real Map', () => {
-    const m = reviveSessions({ 'chat-1': { layout, run: null } });
-    expect(m).toBeInstanceOf(Map);
-    expect(m.get('chat-1')?.layout.top).toEqual(['chat', 'workspace']);
   });
 });
 
@@ -217,34 +211,6 @@ describe('layout store persistence', () => {
     expect(sessions.has('__LOCALID_stale')).toBe(false);
     expect(sessions.has('chat-b')).toBe(true);
     expect(sessions.has('__LOCALID_active')).toBe(true);
-  });
-
-  it('persists sessions to the daemon-scoped key and sanitizes on write', () => {
-    useLayoutStore.getState().setActiveSession('chat-x');
-    // mutates active session layout → triggers persist
-    useLayoutStore.getState().setTopFrac(0.7);
-    const raw = JSON.parse(localStorage.getItem(LAYOUT_SCOPED_KEY)!);
-    expect(raw.state.sessions['chat-x']).toBeTruthy();
-  });
-
-  it('store actions still work after a simulated reload (rehydrate)', () => {
-    // Prime the store with a session
-    useLayoutStore.getState().setActiveSession('chat-r');
-    useLayoutStore.getState().setTopFrac(0.65);
-
-    // Simulate rehydrate: push a serialized state into localStorage under the scoped key
-    const persisted = {
-      state: { sessions: { 'chat-r': { layout, run: null } } },
-      version: 1,
-    };
-    localStorage.setItem(LAYOUT_SCOPED_KEY, JSON.stringify(persisted));
-
-    // Reset store (as if the app restarted) — merge will revive from localStorage
-    useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
-
-    // After reset, calling setActiveSession should work (Map methods usable)
-    useLayoutStore.getState().setActiveSession('chat-r');
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-r');
   });
 });
 

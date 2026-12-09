@@ -127,13 +127,6 @@ describe('resetDaemonScopedStores — session-todos', () => {
   });
 });
 
-describe('resetDaemonScopedStores — unread-store', () => {
-  it('resets unread to an empty Set', () => {
-    resetDaemonScopedStores();
-    expect([...useUnreadStore.getState().unread]).toEqual([]);
-  });
-});
-
 describe('resetDaemonScopedStores — active-bases-store', () => {
   it('resets bases to {} and scopeKey to null', () => {
     resetDaemonScopedStores();

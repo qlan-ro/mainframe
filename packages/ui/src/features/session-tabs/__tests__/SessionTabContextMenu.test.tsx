@@ -78,36 +78,6 @@ describe('SessionTabContextMenu — Fork placement', () => {
   });
 });
 
-describe('SessionTabContextMenu — Fork enabled', () => {
-  it('is not disabled and activating it calls onFork', () => {
-    const onFork = vi.fn();
-    renderMenu({}, { enabled: true }, onFork);
-
-    const fork = screen.getByTestId('session-tab-ctx-fork');
-    expect(fork).not.toHaveAttribute('data-disabled');
-
-    fireEvent.click(fork);
-    expect(onFork).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('SessionTabContextMenu — Fork disabled', () => {
-  it.each([
-    "Forking isn't available for Codex chats yet",
-    'Nothing to fork yet',
-    'Wait for the current turn to finish or interrupt it',
-  ])('renders disabled with the exact Hint reason: %s', (reason) => {
-    const onFork = vi.fn();
-    renderMenu({}, { enabled: false, reason }, onFork);
-
-    const fork = screen.getByTestId('session-tab-ctx-fork');
-    expect(fork).toHaveAttribute('data-disabled');
-
-    fireEvent.click(fork);
-    expect(onFork).not.toHaveBeenCalled();
-  });
-});
-
 describe('SessionTabContextMenu — Open Side Chat (todo #344)', () => {
   it('renders for a regular tab and calls onOpenSideChat when selected', () => {
     const onOpenSideChat = vi.fn();

@@ -78,14 +78,6 @@ describe('chats-remote-adapter — archive consumes the staged choice via takeAr
     expect(mockArchiveChat).toHaveBeenCalledWith(31415, 'chat-1', false);
   });
 
-  it('calls takeArchiveChoice(chat-1) exactly once', async () => {
-    mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: false });
-    const adapter = makeChatsRemoteAdapter(31415);
-    await adapter.archive('chat-1');
-    expect(mockTakeArchiveChoice).toHaveBeenCalledTimes(1);
-    expect(mockTakeArchiveChoice).toHaveBeenCalledWith('chat-1');
-  });
-
   it('does not call getChat', async () => {
     mockTakeArchiveChoice.mockReturnValueOnce(undefined);
     const adapter = makeChatsRemoteAdapter(31415);
@@ -155,14 +147,5 @@ describe('chats-remote-adapter — local-only removal never calls the daemon', (
     await adapter.delete('chat-ghost');
     expect(mockTakeDiscard).not.toHaveBeenCalled();
     expect(mockTakeArchiveChoice).not.toHaveBeenCalled();
-  });
-
-  it('falls through to the normal archive/discard routing when nothing is staged', async () => {
-    mockTakeLocalOnlyRemoval.mockReturnValueOnce(false);
-    mockTakeArchiveChoice.mockReturnValueOnce({ deleteWorktree: true });
-    mockArchiveChat.mockResolvedValueOnce(undefined);
-    const adapter = makeChatsRemoteAdapter(31415);
-    await adapter.delete('chat-1');
-    expect(mockArchiveChat).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', true);
   });
 });

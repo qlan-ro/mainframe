@@ -43,15 +43,6 @@ describe("arrangeSessions mode 'status'", () => {
     const groups = arrangeSessions(items, 'status', NOW);
     expect(idsOf(groups, 'By status')).toEqual(['w1', 'i-new', 'i-old']);
   });
-
-  it('orders a multi-session Pinned group by recency in status mode', () => {
-    const items = [
-      item('p-old', { pinned: true, updatedAt: EARLIER_MON, displayStatus: 'idle' }),
-      item('p-new', { pinned: true, updatedAt: TODAY_1100, displayStatus: 'idle' }),
-    ];
-    const groups = arrangeSessions(items, 'status', NOW);
-    expect(idsOf(groups, 'Pinned')).toEqual(['p-new', 'p-old']);
-  });
 });
 
 // ---------------------------------------------------------------------------

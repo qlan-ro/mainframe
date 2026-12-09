@@ -123,18 +123,6 @@ describe('useGitHubSyncStore.loadIssues — other failures', () => {
     expect(result.current.error).toBe('internal server error');
     expect(result.current.errorAuth).toBe(false);
   });
-
-  it('keeps the raw message and leaves errorAuth false for a transport error', async () => {
-    vi.mocked(githubApi.listIssues).mockRejectedValue(new Error('daemon unreachable'));
-
-    const result = initializedStore();
-    await act(async () => {
-      await result.current.loadIssues();
-    });
-
-    expect(result.current.error).toBe('daemon unreachable');
-    expect(result.current.errorAuth).toBe(false);
-  });
 });
 
 describe('useGitHubSyncStore — clearing a stale issue-fetch failure', () => {

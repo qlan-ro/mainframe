@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { beginBootRestore, decideBootRestore, resetBootRestore } from '@/features/sessions/runtime/boot-restore';
@@ -53,14 +51,6 @@ describe('ContentCard — boot restore hold', () => {
     expect(document.activeElement).toBe(screen.getByTestId('composer'));
   });
 
-  it('focuses the conversation composer when the cover lifts and nothing has focus', () => {
-    beginBootRestore();
-    renderCard();
-    expect(document.activeElement).toBe(document.body);
-    act(() => decideBootRestore(null));
-    expect(document.activeElement).toBe(screen.getByTestId('composer'));
-  });
-
   it('leaves focus where it is when something else already has it', () => {
     beginBootRestore();
     const view = render(
@@ -94,14 +84,6 @@ describe('ContentCard — boot restore hold', () => {
     expect(screen.getByTestId('content-card-boot-spinner').style.getPropertyValue('--mf-boot-spinner-delay')).toBe(
       '0ms',
     );
-  });
-
-  it('keeps the spinner transparent until its delay in CSS, so no timer on a busy main thread decides it', () => {
-    const css = readFileSync(resolve(__dirname, '../../styles/app.css'), 'utf8');
-    const rule = /\[data-boot-spinner\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).toMatch(/opacity:\s*0;/);
-    expect(rule).toMatch(/animation:\s*mf-boot-spinner-in 0s linear var\(--mf-boot-spinner-delay, 400ms\) forwards;/);
-    expect(css).toMatch(/@keyframes mf-boot-spinner-in\s*\{\s*to\s*\{\s*opacity:\s*1;/);
   });
 
   it('is a plain card, and takes no focus, when nothing is being restored', () => {

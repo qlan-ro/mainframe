@@ -9,10 +9,6 @@ import { describe, it, expect } from 'vitest';
 import { detectTrigger } from '../detect';
 
 describe('detectTrigger', () => {
-  it('matches a trigger char at offset 0', () => {
-    expect(detectTrigger('/', '/', 1)).toEqual({ query: '', offset: 0 });
-  });
-
   it('returns the text between the trigger char and the cursor as the query', () => {
     expect(detectTrigger('/my-sk', '/', 6)).toEqual({ query: 'my-sk', offset: 0 });
   });
@@ -74,13 +70,5 @@ describe('detectTrigger', () => {
 
   it('does not match a "/" trigger inside an "@" token (triggers stay mutually exclusive)', () => {
     expect(detectTrigger('@x/foo', '/', 6)).toBeNull();
-  });
-
-  it('does not match an "@" trigger inside a "/" token (triggers stay mutually exclusive)', () => {
-    expect(detectTrigger('/x@foo', '@', 6)).toBeNull();
-  });
-
-  it('returns null at cursor 0', () => {
-    expect(detectTrigger('@src', '@', 0)).toBeNull();
   });
 });

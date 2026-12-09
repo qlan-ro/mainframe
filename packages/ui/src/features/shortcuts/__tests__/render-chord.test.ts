@@ -73,12 +73,6 @@ describe('renderChord — platform-variant chords', () => {
 });
 
 describe('renderEntryChord', () => {
-  it('renders a single-chord entry the same as renderChord', () => {
-    const single = entry({ code: 'KeyN', mod: true });
-    expect(renderEntryChord(single, true)).toBe('⌘N');
-    expect(renderEntryChord(single, false)).toBe('Ctrl+N');
-  });
-
   it('renders a nine-chord entry as a first…last range on macOS (D3)', () => {
     const chords = Array.from({ length: 9 }, (_, i) => ({
       mac: { code: `Digit${i + 1}`, ctrl: true },

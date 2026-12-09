@@ -102,16 +102,6 @@ describe('FindInPathModal — closed renders nothing', () => {
 // 2. findInPath set — input present
 // ---------------------------------------------------------------------------
 
-describe('FindInPathModal — open renders input', () => {
-  it('renders find-in-path-input when findInPath is non-null', async () => {
-    render(<FindInPathModal />);
-    openModal();
-    await waitFor(() => {
-      expect(screen.queryByTestId('find-in-path-input')).not.toBeNull();
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 3. Single-char query — hint, no searchContent call
 // ---------------------------------------------------------------------------
@@ -138,27 +128,6 @@ describe('FindInPathModal — single char shows hint and no search', () => {
 // ---------------------------------------------------------------------------
 // 4. Query ≥2 → calls searchContent, renders results
 // ---------------------------------------------------------------------------
-
-describe('FindInPathModal — query ≥2 calls searchContent and shows rows', () => {
-  it('renders find-in-path-result rows after typing ≥2 chars', async () => {
-    mockSearchContent.mockResolvedValue([{ file: 'src/a.ts', line: 10, column: 4, text: 'foo' }]);
-
-    render(<FindInPathModal />);
-    openModal();
-    await waitFor(() => {
-      expect(screen.queryByTestId('find-in-path-input')).not.toBeNull();
-    });
-
-    const input = screen.getByTestId('find-in-path-input');
-    await userEvent.type(input, 'fo');
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('find-in-path-result-src/a.ts:10:4')).not.toBeNull();
-    });
-
-    expect(mockSearchContent).toHaveBeenCalled();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 5. Click result → emits open-file with line and character

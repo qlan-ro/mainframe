@@ -106,14 +106,6 @@ describe('the draft tab', () => {
 });
 
 describe('rendering', () => {
-  it('renders the pinned tabs in order with the preview last', () => {
-    seed('chat-a');
-
-    render();
-
-    expect(tabOrder()).toEqual(['session-tab-chat-a', 'session-tab-chat-b', 'session-tab-chat-p']);
-  });
-
   it('renders the preview tab even when nothing is pinned', () => {
     itemsValue = SESSIONS;
     mainThreadIdValue = 'chat-p';
@@ -144,18 +136,6 @@ describe('rendering', () => {
     expect(screen.getByTestId('session-tab-chat-a').getAttribute('data-preview')).toBe('false');
     expect(screen.getByText('Peek at history').className).toContain('italic');
     expect(screen.getByText('Fix the parser').className).not.toContain('italic');
-  });
-
-  it('shows only the ✕ on a pill — pin and open-beside live in the right-click menu', () => {
-    seed('chat-a');
-
-    render();
-
-    for (const id of ['chat-a', 'chat-b', 'chat-p']) {
-      expect(screen.getByTestId(`session-tab-close-${id}`)).toBeDefined();
-      expect(screen.queryByTestId(`session-tab-pin-${id}`)).toBeNull();
-      expect(screen.queryByTestId(`session-tab-open-beside-${id}`)).toBeNull();
-    }
   });
 
   it('marks the active tab selected and every other tab not', () => {
@@ -215,15 +195,6 @@ describe('pinning', () => {
 });
 
 describe('activation', () => {
-  it('clicking a tab switches to that session', () => {
-    seed('chat-a');
-    render();
-
-    fireEvent.click(screen.getByTestId('session-tab-chat-p'));
-
-    expect(switchToThread).toHaveBeenCalledWith('chat-p');
-  });
-
   it('clicking the active tab switches nothing', () => {
     seed('chat-a');
     render();
@@ -312,14 +283,6 @@ describe('waiting (todo #344)', () => {
     render();
 
     expect(screen.getByTestId('session-tab-waiting-chat-a')).toBeDefined();
-  });
-
-  it('renders no waiting indicator when nothing is pending', () => {
-    seed('chat-a');
-
-    render();
-
-    expect(screen.queryByTestId('session-tab-waiting-chat-a')).toBeNull();
   });
 });
 

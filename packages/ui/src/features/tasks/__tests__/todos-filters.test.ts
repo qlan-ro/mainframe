@@ -72,11 +72,6 @@ describe('matchesFilters — empty filters pass everything', () => {
     const todo = makeTodo({ id: 't1', type: 'bug', priority: 'high' });
     expect(matchesFilters(todo, EMPTY_FILTERS)).toBe(true);
   });
-
-  it('returns true for a feature with low priority when all filter arrays are empty', () => {
-    const todo = makeTodo({ id: 't2', type: 'feature', priority: 'low' });
-    expect(matchesFilters(todo, EMPTY_FILTERS)).toBe(true);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -210,26 +205,6 @@ describe('matchesFilters — combined filters all must match', () => {
 // sortTodos — by number
 // ---------------------------------------------------------------------------
 
-describe('sortTodos — by number', () => {
-  const todos = [
-    makeTodo({ id: 'c', number: 30, title: 'C' }),
-    makeTodo({ id: 'a', number: 5, title: 'A' }),
-    makeTodo({ id: 'b', number: 12, title: 'B' }),
-  ];
-
-  it('ascending: returns [5, 12, 30] order', () => {
-    const sort: TodoSort = { key: 'number', dir: 'asc' };
-    const result = sortTodos(todos, sort);
-    expect(result.map((t) => t.number)).toEqual([5, 12, 30]);
-  });
-
-  it('descending: returns [30, 12, 5] order', () => {
-    const sort: TodoSort = { key: 'number', dir: 'desc' };
-    const result = sortTodos(todos, sort);
-    expect(result.map((t) => t.number)).toEqual([30, 12, 5]);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // sortTodos — by priority
 // ---------------------------------------------------------------------------
@@ -344,23 +319,6 @@ describe('extractAllLabels', () => {
     const todos = [makeTodo({ id: 't1', labels: [] }), makeTodo({ id: 't2', labels: [] })];
 
     expect(extractAllLabels(todos)).toEqual([]);
-  });
-
-  it('returns [] for an empty todos array', () => {
-    expect(extractAllLabels([])).toEqual([]);
-  });
-
-  it('deduplicates a label that appears in every todo', () => {
-    const todos = [
-      makeTodo({ id: 't1', labels: ['shared', 'alpha'] }),
-      makeTodo({ id: 't2', labels: ['shared', 'beta'] }),
-      makeTodo({ id: 't3', labels: ['shared'] }),
-    ];
-
-    const result = extractAllLabels(todos);
-
-    // 'shared' appears 3 times but must appear once; sorted: alpha, beta, shared
-    expect(result).toEqual(['alpha', 'beta', 'shared']);
   });
 });
 

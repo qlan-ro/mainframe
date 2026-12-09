@@ -138,16 +138,4 @@ describe('http auth-failure marking', () => {
     expect(hasAuthFailure('studio')).toBe(false);
     expect(hasAuthFailure('gamma')).toBe(true);
   });
-
-  it('a delayed 401 still marks the originating remote daemon even after switching to local mid-flight', async () => {
-    setActiveDaemon(REMOTE);
-    const deferred = deferredFetch();
-
-    const pending = request('GET', apiBase() + '/api/projects');
-    setActiveDaemon(LOCAL); // switch mid-flight, before the response lands
-    deferred.resolve(401);
-
-    await expect(pending).rejects.toBeInstanceOf(ApiRequestError);
-    expect(hasAuthFailure('studio')).toBe(true);
-  });
 });

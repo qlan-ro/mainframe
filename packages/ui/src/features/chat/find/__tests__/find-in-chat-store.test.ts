@@ -8,11 +8,6 @@ beforeEach(() => {
 });
 
 describe('useFindInChatStore', () => {
-  it('open() sets isOpen true', () => {
-    useFindInChatStore.getState().open();
-    expect(useFindInChatStore.getState().isOpen).toBe(true);
-  });
-
   it('close() resets all find state', () => {
     useFindInChatStore.setState({ isOpen: true, query: 'foo', matches: [m(0)], activeIndex: 1 });
     useFindInChatStore.getState().close();

@@ -107,18 +107,6 @@ describe('openNewThreadDraft — project filter clearing', () => {
     await openNewThreadDraft({ projectId: 'proj-new' }, deps);
     expect(deps.clearProjectFilter).not.toHaveBeenCalled();
   });
-
-  it('does not clear the filter when the target project is among several scoped projects', async () => {
-    const deps = makeDeps({ filterProjectIds: new Set(['proj-other', 'proj-new']) });
-    await openNewThreadDraft({ projectId: 'proj-new' }, deps);
-    expect(deps.clearProjectFilter).not.toHaveBeenCalled();
-  });
-
-  it('clears the filter when the scope names several projects, none of them the target', async () => {
-    const deps = makeDeps({ filterProjectIds: new Set(['proj-other', 'proj-another']) });
-    await openNewThreadDraft({ projectId: 'proj-new' }, deps);
-    expect(deps.clearProjectFilter).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('openNewThreadDraft — rememberReturn timing', () => {

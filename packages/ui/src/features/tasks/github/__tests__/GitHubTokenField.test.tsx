@@ -28,17 +28,11 @@ vi.mock('@/lib/toast', () => ({
 
 import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import { createFakeGateway as fakeGateway } from '@/features/automations/data/__tests__/fake-gateway';
-import { GITHUB_CREDENTIAL_LABEL, GitHubTokenField, useSaveGitHubToken } from '../GitHubTokenField';
+import { GitHubTokenField, useSaveGitHubToken } from '../GitHubTokenField';
 
 beforeEach(() => {
   vi.clearAllMocks();
   useAutomationsStore.setState({ credentials: [], gateway: fakeGateway() });
-});
-
-describe('GITHUB_CREDENTIAL_LABEL', () => {
-  it('is the fixed "github" label the link rows reference', () => {
-    expect(GITHUB_CREDENTIAL_LABEL).toBe('github');
-  });
 });
 
 describe('GitHubTokenField — save enablement', () => {
@@ -51,12 +45,6 @@ describe('GitHubTokenField — save enablement', () => {
     render(<GitHubTokenField busy={false} onSave={vi.fn()} testId="tasks-github-token" />);
     await userEvent.type(screen.getByTestId('tasks-github-token-input'), '   ');
     expect(screen.getByTestId('tasks-github-token-save')).toBeDisabled();
-  });
-
-  it('enables Save once a token is typed', async () => {
-    render(<GitHubTokenField busy={false} onSave={vi.fn()} testId="tasks-github-token" />);
-    await userEvent.type(screen.getByTestId('tasks-github-token-input'), 'ghp_abc123');
-    expect(screen.getByTestId('tasks-github-token-save')).toBeEnabled();
   });
 
   it('disables Save while a save is in flight', async () => {

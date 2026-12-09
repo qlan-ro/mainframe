@@ -174,18 +174,6 @@ describe('TasksSidebarList — a sole scoped project', () => {
     expect(screen.getByTestId('tasks-sidebar-row-3')).toBeInTheDocument();
   });
 
-  it('cycles a row’s status through useTodosStore.move, scoped to the row’s own project', async () => {
-    const base = makeTodo({ id: 't-1', number: 1, status: 'open', project_id: 'proj-1' });
-    vi.mocked(todosApi.listTodos).mockResolvedValue([base]);
-    vi.mocked(todosApi.moveTodo).mockResolvedValue({ ...base, status: 'in_progress' });
-    render_();
-
-    await screen.findByTestId('tasks-sidebar-row-1');
-    fireEvent.click(screen.getByTestId('tasks-sidebar-cycle-1'));
-
-    await waitFor(() => expect(todosApi.moveTodo).toHaveBeenCalledWith(31415, 't-1', 'in_progress'));
-  });
-
   it('opens the shared edit modal on a row click, scoped to the project and todo', async () => {
     vi.mocked(todosApi.listTodos).mockResolvedValue([makeTodo({ id: 't-1', number: 1 })]);
     render_();
@@ -204,11 +192,5 @@ describe('TasksSidebarList — a sole scoped project', () => {
     fireEvent.click(screen.getByTestId('tasks-sidebar-start-1'));
 
     expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1', 'open');
-  });
-
-  it('"New task" opens the create form, scoped to the sole project', () => {
-    render_();
-    fireEvent.click(screen.getByTestId('tasks-sidebar-new'));
-    expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: null });
   });
 });

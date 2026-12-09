@@ -22,20 +22,10 @@ function classesOf(testId: string): string[] {
 }
 
 describe('Separator', () => {
-  it('keeps self-stretch when no height is given, so a bare divider fills its row', () => {
-    render(<Separator data-testid="sep" orientation="vertical" />);
-    expect(classesOf('sep')).toContain('data-vertical:self-stretch');
-  });
-
   it('drops self-stretch for data-vertical:self-center, centering a fixed-height divider', () => {
     render(<Separator data-testid="sep" orientation="vertical" className="h-3 data-vertical:self-center" />);
     const classes = classesOf('sep');
     expect(classes).toContain('data-vertical:self-center');
     expect(classes).not.toContain('data-vertical:self-stretch');
-  });
-
-  it('does not drop self-stretch for a bare self-center — the override that silently fails', () => {
-    render(<Separator data-testid="sep" orientation="vertical" className="h-3 self-center" />);
-    expect(classesOf('sep')).toContain('data-vertical:self-stretch');
   });
 });

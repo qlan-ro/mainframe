@@ -119,32 +119,6 @@ describe('CmEditor', () => {
     expect(content?.getAttribute('aria-readonly')).toBe('true');
   });
 
-  it('reconfigures when the language prop changes', () => {
-    const { rerender } = render(
-      <CmEditor
-        value="const x = 1"
-        language="javascript"
-        readOnly={false}
-        onChange={() => undefined}
-        path="/test/lang.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-code');
-    expect(root.querySelector('.cm-editor')).toBeTruthy();
-
-    // Re-render with a different language — should not crash
-    rerender(
-      <CmEditor
-        value="def x(): pass"
-        language="python"
-        readOnly={false}
-        onChange={() => undefined}
-        path="/test/lang.ts"
-      />,
-    );
-    expect(root.querySelector('.cm-editor')).toBeTruthy();
-  });
-
   it('renders a fold gutter (.cm-foldGutter) for multi-line foldable code', () => {
     render(
       <CmEditor

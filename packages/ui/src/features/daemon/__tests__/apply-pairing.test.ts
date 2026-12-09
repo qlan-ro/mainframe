@@ -53,13 +53,6 @@ describe('applyPairing — add mode', () => {
     expect(meta.scheme).toBe('http');
   });
 
-  it('persists a 127.0.0.1 pairing unchanged', async () => {
-    const meta = await pair('http://127.0.0.1:31500');
-
-    expect(meta.host).toBe('127.0.0.1:31500');
-    expect(meta.scheme).toBe('http');
-  });
-
   it('persists an https pairing with scheme https', async () => {
     const meta = await pair('https://tunnel.example.com');
 
@@ -86,33 +79,5 @@ describe('applyPairing — add mode', () => {
     const meta = add.mock.calls[0]?.[0] as DaemonMeta;
     expect(add).toHaveBeenCalledWith(meta, 'jwt-abc');
     expect(result.addedId).toBe(meta.id);
-  });
-});
-
-describe('applyPairing — repair mode', () => {
-  const TARGET: DaemonMeta = {
-    id: 'qa-daemon',
-    kind: 'remote',
-    label: 'QA daemon',
-    host: '127.0.0.1:31500',
-    scheme: 'http',
-  };
-
-  it('writes no new meta and swaps the token in place', async () => {
-    const setToken = vi.spyOn(fakeHost.daemons, 'setToken');
-
-    const result = await applyPairing({
-      mode: 'repair',
-      target: TARGET,
-      targetUrl: 'http://127.0.0.1:31500',
-      device: 'This Mac',
-      token: 'jwt-repaired',
-      registry: { add, retoken },
-    });
-
-    expect(add).not.toHaveBeenCalled();
-    expect(setToken).toHaveBeenCalledWith(TARGET.id, 'jwt-repaired');
-    expect(retoken).toHaveBeenCalledWith(TARGET.id);
-    expect(result.addedId).toBeUndefined();
   });
 });

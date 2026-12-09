@@ -44,15 +44,6 @@ describe('WorkspaceEmptyState — one card for files, terminals and previews', (
     launchConfigs.mockReturnValue([]);
   });
 
-  it('renders the merged card with both the file rows and the run rows', () => {
-    render(<WorkspaceEmptyState />);
-    expect(screen.getByTestId('workspace-empty-state')).toBeInTheDocument();
-    expect(screen.getByTestId('workspace-picker-open-file')).toBeInTheDocument();
-    expect(screen.getByTestId('workspace-picker-view-changes')).toBeInTheDocument();
-    expect(screen.getByTestId('workspace-picker-open-url')).toBeInTheDocument();
-    expect(screen.getByTestId('workspace-picker-new-terminal')).toBeInTheDocument();
-  });
-
   it('open-file emits the open-file-picker intent', async () => {
     const user = userEvent.setup();
     render(<WorkspaceEmptyState />);

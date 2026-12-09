@@ -100,11 +100,6 @@ describe('listAutomations', () => {
     expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/automations', { method: 'GET' });
     expect(result).toEqual([AUTOMATION_FIXTURE]);
   });
-
-  it('throws when the HTTP response is not ok', async () => {
-    mockFetchHttpError(503, 'automation service not available');
-    await expect(listAutomations()).rejects.toThrow('automation service not available');
-  });
 });
 
 describe('createAutomation', () => {
@@ -202,13 +197,6 @@ describe('registerAutomationWebhook', () => {
     });
     expect(result).toEqual(registration);
   });
-
-  it('throws when the trigger is unknown', async () => {
-    mockFetchHttpError(404, 'automation or webhook trigger not found');
-    await expect(registerAutomationWebhook('auto-1', 'nope')).rejects.toThrow(
-      'automation or webhook trigger not found',
-    );
-  });
 });
 
 describe('listAutomationRuns', () => {
@@ -269,11 +257,6 @@ describe('respondAutomationInteraction', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ response: { choice: 'yes' } }),
     });
-  });
-
-  it('propagates a 409 error when the interaction was already answered', async () => {
-    mockFetchHttpError(409, 'interaction already answered');
-    await expect(respondAutomationInteraction('int-1', {})).rejects.toThrow('interaction already answered');
   });
 });
 

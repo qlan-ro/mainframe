@@ -31,9 +31,6 @@ describe('tabIdsForScope', () => {
   it('returns only terminal tab ids of the target scope', () => {
     expect(tabIdsForScope(run(), SCOPE, 'terminal')).toEqual(['t2', 't4']);
   });
-  it('returns [] for null run', () => {
-    expect(tabIdsForScope(null, SCOPE, 'terminal')).toEqual([]);
-  });
 });
 
 describe('releaseRunScope', () => {
@@ -49,13 +46,5 @@ describe('releaseRunScope', () => {
   it('resets flex to [1,1] when collapsing to one pane', () => {
     const r = releaseRunScope(run(), SCOPE)!;
     expect(r.flex).toEqual([1, 1]);
-  });
-  it('returns null when every tab belonged to the released scope', () => {
-    const onlyScope: RunState = {
-      dir: 'v',
-      flex: [1, 1],
-      panes: [{ id: 'p1', active: 't1', tabs: [{ id: 't1', kind: 'terminal', title: 'x', scopeKey: SCOPE }] }],
-    };
-    expect(releaseRunScope(onlyScope, SCOPE)).toBeNull();
   });
 });

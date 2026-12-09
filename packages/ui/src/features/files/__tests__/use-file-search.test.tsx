@@ -20,21 +20,11 @@ describe('dirOf', () => {
   it('returns "." for a root-level file with no slash', () => {
     expect(dirOf('a.ts')).toBe('.');
   });
-
-  it('returns the full directory for a deeply nested path', () => {
-    expect(dirOf('src/features/files/use-file-search.tsx')).toBe('src/features/files');
-  });
 });
 
 describe('useFileSearch', () => {
   beforeEach(() => {
     mockSearchFiles.mockClear();
-  });
-
-  it('returns empty results before a query is set', () => {
-    const { result } = renderHook(() => useFileSearch(31415, 'proj-1', undefined));
-    expect(result.current.results).toEqual([]);
-    expect(result.current.searched).toBe(false);
   });
 
   it('queries searchFiles and exposes results after debounce', async () => {

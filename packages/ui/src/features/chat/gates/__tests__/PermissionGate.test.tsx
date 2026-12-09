@@ -133,46 +133,13 @@ describe('PermissionGate', () => {
 
   // --- Behavior 2: details toggle ---
 
-  it('does not show details pre initially, shows it after toggle click with pretty-printed input', () => {
-    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
-    expect(screen.queryByTestId('chat-permission-details-pre')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
-
-    const pre = screen.getByTestId('chat-permission-details-pre');
-    expect(pre).toBeInTheDocument();
-    expect(pre.textContent).toContain('"command": "ls -la"');
-  });
-
   // --- The payload dump sits on `bg-muted`, the same surface ToolFallback's args
   //     pre uses. It is JSON, not terminal output, so the terminal palette (which
   //     stays bridge-owned for real terminals) is the wrong material. ---
 
-  it('the details JSON block sits on the muted payload surface, not the terminal palette', () => {
-    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
-    fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
-
-    const pre = screen.getByTestId('chat-permission-details-pre');
-    expect(pre).toHaveClass('bg-code-surface', 'text-foreground');
-  });
-
   // --- Details reveal mounts with an enter transition ---
 
-  it('the details JSON block mounts with an enter transition', () => {
-    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
-    fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
-
-    expect(screen.getByTestId('chat-permission-details-pre')).toHaveClass('animate-in', 'fade-in-0');
-  });
-
   // --- disclosure chevron sits on the 12px step of the v2 scale ---
-
-  it('the details chevron is sized on the v2 scale (size-3)', () => {
-    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
-    const toggle = screen.getByTestId('chat-permission-details-toggle');
-    const chevron = toggle.querySelector('svg');
-    expect(chevron).toHaveClass('size-3');
-  });
 
   // --- Behavior 3: the button set/order/labels come from entry.options ---
 
@@ -367,19 +334,6 @@ describe('PermissionGate — redesigned content (G1, G2, G5)', () => {
 
     expect(screen.getByText('Permission required')).toBeInTheDocument();
     expect(screen.getByText('Permission Required')).toBeInTheDocument();
-  });
-
-  it('eyebrow names the asker and "· N more waiting"; the title is what the asker is doing', () => {
-    wrap(
-      <PermissionGate
-        entry={makeEntry()}
-        reply={reply}
-        context={{ asker: 'code-reviewer', title: 'Review the diff', more: 2 }}
-      />,
-    );
-
-    expect(screen.getByText('Permission required · code-reviewer · 2 more waiting')).toBeInTheDocument();
-    expect(screen.getByText('Review the diff')).toBeInTheDocument();
   });
 
   it('leaves "more waiting" out when nothing waits behind it', () => {

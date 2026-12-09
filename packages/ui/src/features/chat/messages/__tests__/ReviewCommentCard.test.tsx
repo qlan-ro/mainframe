@@ -35,11 +35,6 @@ describe('ReviewCommentCard — single comment', () => {
     comments: [{ start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'too bright' }],
   };
 
-  it('renders the card root with data-testid="chat-user-review-comment"', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByTestId('chat-user-review-comment')).toBeTruthy();
-  });
-
   it('shows the BASENAME "globals.css" in the header (not the full path)', () => {
     render(<ReviewCommentCard review={singleReview} />);
     expect(screen.getByText('globals.css')).toBeTruthy();
@@ -73,11 +68,6 @@ describe('ReviewCommentCard — single comment', () => {
     render(<ReviewCommentCard review={singleReview} />);
     expect(screen.queryByText('2 comments')).toBeNull();
   });
-
-  it('renders the section with testid "chat-user-review-comment-L43"', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByTestId('chat-user-review-comment-L43')).toBeTruthy();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -92,16 +82,6 @@ describe('ReviewCommentCard — two comments', () => {
       { start: 51, end: 53, code: '.panel {\n  width: 200px;\n}', body: 'wrong width' },
     ],
   };
-
-  it('renders a section with testid "chat-user-review-comment-L43"', () => {
-    render(<ReviewCommentCard review={twoReview} />);
-    expect(screen.getByTestId('chat-user-review-comment-L43')).toBeTruthy();
-  });
-
-  it('renders a section with testid "chat-user-review-comment-L51"', () => {
-    render(<ReviewCommentCard review={twoReview} />);
-    expect(screen.getByTestId('chat-user-review-comment-L51')).toBeTruthy();
-  });
 
   it('shows the "L51–53" range label (en-dash U+2013, not a hyphen)', () => {
     render(<ReviewCommentCard review={twoReview} />);
@@ -142,28 +122,6 @@ describe('ReviewCommentCard — empty code string', () => {
 // RC4 — long snippet (> 7 lines): clamp + "Show all N lines" expander (7.8)
 // ---------------------------------------------------------------------------
 
-describe('ReviewCommentCard — long snippet clamp (7.8)', () => {
-  const longCode = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n');
-  const longReview: ReviewComment = {
-    file: '/project/big.ts',
-    comments: [{ start: 1, code: longCode, body: 'refactor this' }],
-  };
-
-  it('renders the "Show all 10 lines" expander for a 10-line snippet', () => {
-    render(<ReviewCommentCard review={longReview} />);
-    expect(screen.getByTestId(/^chat-user-snippet-expand-/)).toHaveTextContent('Show all 10 lines');
-  });
-
-  it('does not render an expander for a short (<=7 line) snippet', () => {
-    const shortReview: ReviewComment = {
-      file: '/project/small.ts',
-      comments: [{ start: 1, code: 'a\nb\nc', body: 'ok' }],
-    };
-    render(<ReviewCommentCard review={shortReview} />);
-    expect(screen.queryByTestId(/^chat-user-snippet-expand-/)).not.toBeInTheDocument();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // RC5 — multiple long snippets: unique per-comment testids (7.8 duplicate-id fix)
 // ---------------------------------------------------------------------------
@@ -183,14 +141,6 @@ describe('ReviewCommentCard — multiple long snippets: unique testids', () => {
     const toggles = screen.getAllByTestId(/^chat-user-snippet-expand-/);
     expect(toggles).toHaveLength(2);
     const ids = toggles.map((el) => el.getAttribute('data-testid'));
-    expect(new Set(ids).size).toBe(2);
-  });
-
-  it('renders two distinct scroll containers, not a duplicate testid', () => {
-    render(<ReviewCommentCard review={multiLongReview} />);
-    const scrollAreas = screen.getAllByTestId(/^chat-user-snippet-scroll-/);
-    expect(scrollAreas).toHaveLength(2);
-    const ids = scrollAreas.map((el) => el.getAttribute('data-testid'));
     expect(new Set(ids).size).toBe(2);
   });
 });

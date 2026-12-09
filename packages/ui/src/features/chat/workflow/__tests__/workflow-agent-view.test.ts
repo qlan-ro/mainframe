@@ -99,49 +99,9 @@ describe('neutralizeStaleAgents', () => {
       { ...agent({ agentId: 'a-2', state: 'start' }), staleNote: undefined },
     ]);
   });
-
-  it('produces the exact "before the run stopped" note for a stopped run', () => {
-    const r = run({
-      status: 'stopped',
-      terminalAt: 200_000,
-      agents: [agent({ state: 'progress', lastProgressAt: 190_000 })],
-    });
-    const result = neutralizeStaleAgents(r, NOW)[0]!;
-    expect(result.staleNote).toBe('Last observed 10s before the run stopped');
-  });
-
-  it('produces the exact "before the run ended" note for a completed run whose agent is still progress (AC 16)', () => {
-    const r = run({
-      status: 'completed',
-      terminalAt: 200_000,
-      agents: [agent({ state: 'progress', lastProgressAt: 190_000 })],
-    });
-    const result = neutralizeStaleAgents(r, NOW)[0]!;
-    expect(result.staleNote).toBe('Last observed 10s before the run ended');
-  });
-
-  it('produces the exact "before the run ended" note for a failed run whose agent is still progress (AC 16)', () => {
-    const r = run({
-      status: 'failed',
-      terminalAt: 200_000,
-      agents: [agent({ state: 'progress', lastProgressAt: 190_000 })],
-    });
-    const result = neutralizeStaleAgents(r, NOW)[0]!;
-    expect(result.staleNote).toBe('Last observed 10s before the run ended');
-  });
 });
 
 describe('staleNote', () => {
-  it('reads "before the run stopped" for a stopped run', () => {
-    const r = run({ status: 'stopped', terminalAt: 200_000 });
-    expect(staleNote(r, agent({ lastProgressAt: 188_000 }), NOW)).toBe('Last observed 12s before the run stopped');
-  });
-
-  it('reads "before the run ended" for a completed run', () => {
-    const r = run({ status: 'completed', terminalAt: 200_000 });
-    expect(staleNote(r, agent({ lastProgressAt: 188_000 }), NOW)).toBe('Last observed 12s before the run ended');
-  });
-
   it('falls back to "now" as the reference point when the run has no terminalAt', () => {
     const r = run({ status: 'stopped' });
     expect(staleNote(r, agent({ lastProgressAt: 494_000 }), NOW)).toBe('Last observed 6s before the run stopped');

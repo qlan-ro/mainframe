@@ -40,13 +40,6 @@ function renderCard(overrides: Partial<Todo> & { id: string; number: number }) {
   );
 }
 
-describe('TaskCard — root testid', () => {
-  it('renders tasks-card-1', () => {
-    renderCard({ id: 't1', number: 1 });
-    expect(screen.getByTestId('tasks-card-1')).toBeTruthy();
-  });
-});
-
 describe('TaskCard — native HTML5 drag payload', () => {
   it('writes todo.number to dataTransfer on dragstart', () => {
     renderCard({ id: 't1', number: 7 });
@@ -58,15 +51,6 @@ describe('TaskCard — native HTML5 drag payload', () => {
 });
 
 describe('TaskCard — dragging visual feedback', () => {
-  it('applies a reduced-opacity state on dragstart', () => {
-    renderCard({ id: 't1', number: 1 });
-    const card = screen.getByTestId('tasks-card-1');
-    expect(card.className).not.toContain('opacity-50');
-
-    fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn() } });
-    expect(card.className).toContain('opacity-50');
-  });
-
   it('clears the reduced-opacity state on dragend', () => {
     renderCard({ id: 't1', number: 1 });
     const card = screen.getByTestId('tasks-card-1');

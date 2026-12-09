@@ -127,12 +127,3 @@ describe('v8 payload passthrough', () => {
     expect(fresh.getState().sessionPanelOpen).toBe(false);
   });
 });
-
-describe('older chain still lands on v8 shape', () => {
-  it('a v5 payload (per-card map, no sidebarView) ends up boolean + "chats"', async () => {
-    seed({ sidebarWidth: 300, sessionPanelOpen: { tasks: true, session: false }, sessionPanelSections: {} }, 5);
-    const fresh = await reloadStore();
-    expect(fresh.getState().sessionPanelOpen).toBe(true);
-    expect(fresh.getState().sidebarView).toBe('chats');
-  });
-});

@@ -318,13 +318,6 @@ describe('the steps under the call, which the window never holds', () => {
     expect(screen.getByTestId('steps')).toHaveAttribute('data-live-preview', 'true');
     expect(screen.getByTestId('steps')).toHaveAttribute('data-live-resume', 'false');
   });
-
-  it('keeps a finished agent with facts on its own pages', async () => {
-    controller.subagentHistory.around.mockResolvedValue(around({ done: true, facts: true }));
-    render(tab());
-    await settle();
-    expect(steps()).toBe('history');
-  });
 });
 
 describe('a call that is a context item in the live window', () => {
@@ -437,14 +430,6 @@ describe('a call that left the window, or sits outside it', () => {
     expect(screen.queryByText('Loading the sub-agent…')).toBeNull();
     await act(async () => resolve(around({ done: true })));
     expect(screen.getByTestId('workspace-agent-brief-call-1')).toHaveTextContent('Look for races.');
-  });
-
-  it('is not running because an unrelated later turn is', async () => {
-    world.live = [{ id: 'u-late', role: 'user', content: [], metadata: { custom: {} } }];
-    world.state = state({ runState: { type: 'running' }, run: { after: 'u-late' } });
-    render(tab());
-    await settle();
-    expect(status()).not.toBe('running');
   });
 });
 

@@ -67,17 +67,6 @@ describe('usePreviewCapture', () => {
     );
   });
 
-  it('full capture: opens annotation popover after capture', async () => {
-    const fakeHandle = makeFakeHandle();
-    const { result } = renderHook(() => usePreviewCapture(fakeHandle, mockSetOverlayMounted));
-    expect(result.current.annotationPopoverOpen).toBe(false);
-    await act(async () => {
-      result.current.onCaptureClick();
-    });
-    await act(async () => {});
-    expect(result.current.annotationPopoverOpen).toBe(true);
-  });
-
   it('region select: onRegionClick starts the in-webview picker and sets active', () => {
     const fakeHandle = makeFakeHandle();
     const { result } = renderHook(() => usePreviewCapture(fakeHandle, mockSetOverlayMounted));

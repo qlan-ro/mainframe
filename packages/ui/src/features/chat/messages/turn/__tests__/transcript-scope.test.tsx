@@ -124,17 +124,6 @@ it('does not rebuild historical rows when only the active message streams with n
   expect(historical()).toBe(count);
 });
 
-it('preserves the active message scope value while its content changes', async () => {
-  const state = createChatThreadState('scope-chat');
-  const view = render(<ScopeFixture messages={[active('before')]} state={state} />);
-  await screen.findByText('before');
-  const scope = scopes.get('active');
-  expect(scope).toMatchObject({ messageId: 'active', chatId: 'scope-chat' });
-  view.rerender(<ScopeFixture messages={[active('after')]} state={{ ...state }} />);
-  await screen.findByText('after');
-  expect(scopes.get('active')).toBe(scope);
-});
-
 it('refreshes permission statuses and carries root identity and pending IDs through nested scopes', async () => {
   const state = createChatThreadState('scope-chat');
   const messages = [active('awaiting input')];

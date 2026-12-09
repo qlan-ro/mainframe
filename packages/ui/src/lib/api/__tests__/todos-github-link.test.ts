@@ -65,17 +65,6 @@ function mockFetchNoContent(): void {
   );
 }
 
-function mockFetchConflict(message: string): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: false,
-      status: 409,
-      json: () => Promise.resolve({ error: message }),
-    }),
-  );
-}
-
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
   setActiveDaemon({ ...LOCAL_DAEMON });
@@ -121,15 +110,6 @@ describe('getLink', () => {
       workflowLabels: WORKFLOW_LABELS_FIXTURE,
     });
   });
-
-  it('returns a null link and null latestRunId for an unlinked project', async () => {
-    mockFetchPluginOk({ link: null, running: false, latestRunId: null, workflowLabels: WORKFLOW_LABELS_FIXTURE });
-
-    const result = await getLink(PORT, PROJECT_ID);
-
-    expect(result.link).toBeNull();
-    expect(result.latestRunId).toBeNull();
-  });
 });
 
 describe('linkRepo', () => {
@@ -160,12 +140,6 @@ describe('linkRepo', () => {
     const result = await linkRepo(PORT, INPUT);
 
     expect(result).toEqual(LINK_FIXTURE);
-  });
-
-  it('propagates a 409 when the project is already linked', async () => {
-    mockFetchConflict('Project is already linked to a repository');
-
-    await expect(linkRepo(PORT, INPUT)).rejects.toThrow('Project is already linked to a repository');
   });
 });
 

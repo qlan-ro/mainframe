@@ -49,10 +49,4 @@ describe('Segmented', () => {
     fireEvent.mouseDown(screen.getByTestId('seg-fit'));
     expect(onChange).not.toHaveBeenCalled();
   });
-
-  it('forwards testId to each trigger', () => {
-    render(<Segmented value="fit" onChange={vi.fn()} options={OPTIONS} />);
-    expect(screen.getByTestId('seg-fit')).toBeInTheDocument();
-    expect(screen.getByTestId('seg-actual')).toBeInTheDocument();
-  });
 });

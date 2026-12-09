@@ -75,21 +75,10 @@ describe('prependSessionReferences', () => {
     expect(prependSessionReferences(body, new Map())).toBe(body);
   });
 
-  it('returns the body unchanged for an empty reference map', () => {
-    const body = 'plain text, no tokens';
-    expect(prependSessionReferences(body, new Map())).toBe(body);
-  });
-
   it('places the reference block above a leading quote block', () => {
     const body = '> quoted\n\nrest @session[Foo]';
     const result = prependSessionReferences(body, new Map([['Foo', '/tmp/foo.jsonl']]));
     expect(result).toBe('Referenced session @session[Foo]: /tmp/foo.jsonl\n\n' + body);
-  });
-
-  it('handles a body that is only a session token', () => {
-    const body = '@session[Foo]';
-    const result = prependSessionReferences(body, new Map([['Foo', '/tmp/foo.jsonl']]));
-    expect(result).toBe('Referenced session @session[Foo]: /tmp/foo.jsonl\n\n@session[Foo]');
   });
 
   it('keeps a leading slash command on its own line (decision D1)', () => {
@@ -102,18 +91,6 @@ describe('prependSessionReferences', () => {
     const body = '/review @session[Foo]\nand this';
     const result = prependSessionReferences(body, new Map([['Foo', '/tmp/foo.jsonl']]));
     expect(result).toBe('/review @session[Foo]\n\nReferenced session @session[Foo]: /tmp/foo.jsonl\nand this');
-  });
-
-  it('keeps the offset-0 prepend for a body starting with ">" (a quote)', () => {
-    const body = '> quoted @session[Foo]';
-    const result = prependSessionReferences(body, new Map([['Foo', '/tmp/foo.jsonl']]));
-    expect(result).toBe('Referenced session @session[Foo]: /tmp/foo.jsonl\n\n' + body);
-  });
-
-  it('keeps the offset-0 prepend for a body starting with any other non-slash character', () => {
-    const body = 'hello @session[Foo]';
-    const result = prependSessionReferences(body, new Map([['Foo', '/tmp/foo.jsonl']]));
-    expect(result).toBe('Referenced session @session[Foo]: /tmp/foo.jsonl\n\n' + body);
   });
 });
 

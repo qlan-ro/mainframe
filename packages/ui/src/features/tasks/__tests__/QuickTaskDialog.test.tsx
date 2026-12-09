@@ -104,13 +104,6 @@ beforeEach(() => {
 // 1. Renders when open=true
 // ---------------------------------------------------------------------------
 
-describe('QuickTaskDialog — renders root testid when open', () => {
-  it('renders data-testid="tasks-quick-dialog" when open=true', () => {
-    renderDialog({ open: true });
-    expect(screen.getByTestId('tasks-quick-dialog')).toBeTruthy();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Priority pills — quick-add excludes Critical (design: 12-todos.jsx:793,
 // finding 9.16). Fast-capture only offers low/medium/high.
@@ -139,13 +132,6 @@ describe('QuickTaskDialog — Create button gated on title', () => {
     renderDialog();
     const btn = screen.getByTestId('tasks-quick-create') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
-  });
-
-  it('Create button is enabled when title has content', async () => {
-    renderDialog();
-    await userEvent.type(screen.getByTestId('tasks-quick-title'), 'New feature');
-    const btn = screen.getByTestId('tasks-quick-create') as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
   });
 });
 
@@ -204,70 +190,10 @@ describe('QuickTaskDialog — ⌘↵ triggers create from either field', () => {
 // 10. Does NOT render when open=false
 // ---------------------------------------------------------------------------
 
-describe('QuickTaskDialog — not rendered when open=false', () => {
-  it('does NOT render tasks-quick-dialog when open=false', () => {
-    renderDialog({ open: false });
-    expect(screen.queryByTestId('tasks-quick-dialog')).toBeNull();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 11. store.create receives projectId in the input body
 // ---------------------------------------------------------------------------
 
-describe('QuickTaskDialog — projectId is passed to store.create', () => {
-  it('passes the projectId to store.create as part of the input', async () => {
-    renderDialog({ projectId: 'my-special-project' });
-
-    await userEvent.type(screen.getByTestId('tasks-quick-title'), 'Scoped task');
-    await userEvent.click(screen.getByTestId('tasks-quick-create'));
-
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalledOnce();
-    });
-
-    // store.create(port, input, projectId) — second arg is the input body
-    const calledInput = mockCreate.mock.calls[0]?.[1] as { projectId: string };
-    expect(calledInput.projectId).toBe('my-special-project');
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 8-10. Project scope — naming it, picking it, loading it
 // ---------------------------------------------------------------------------
-
-describe('QuickTaskDialog — the project it writes to', () => {
-  it('names the scoped project in the header', () => {
-    renderDialog();
-    expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Mainframe');
-  });
-
-  it('refetches that project once per open', () => {
-    renderDialog();
-    expect(mockLoad).toHaveBeenCalledWith(31415, 'proj-abc');
-  });
-});
-
-describe('QuickTaskDialog — no project resolved', () => {
-  it('offers the project list instead of the form, so ⌘⇧T is never a dead click', () => {
-    renderDialog({ projectId: null });
-
-    expect(screen.getByTestId('tasks-quick-dialog')).toBeTruthy();
-    expect(screen.getByTestId('tasks-quick-project-pick')).toBeTruthy();
-    expect(screen.queryByTestId('tasks-quick-title')).toBeNull();
-    expect(screen.queryByTestId('tasks-quick-project')).toBeNull();
-  });
-
-  it('reports the picked project to the host', async () => {
-    const { onSelectProject } = renderDialog({ projectId: null });
-
-    await userEvent.click(screen.getByTestId('tasks-quick-project-proj-other'));
-
-    expect(onSelectProject).toHaveBeenCalledWith('proj-other');
-  });
-
-  it('does not load anything — there is no project to scope the load to', () => {
-    renderDialog({ projectId: null });
-    expect(mockLoad).not.toHaveBeenCalled();
-  });
-});

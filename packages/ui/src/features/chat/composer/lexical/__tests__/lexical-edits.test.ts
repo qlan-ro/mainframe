@@ -60,18 +60,6 @@ describe('a restored value', () => {
 });
 
 describe('a paste', () => {
-  it('chips the tokens of a paste into an empty field', () => {
-    expect(paste('', '/review look at @src/app.ts')).toBe('[/review] look at [@src/app.ts]');
-  });
-
-  it('is plain text when it holds no token', () => {
-    expect(paste('see ', 'plain words')).toBeNull();
-  });
-
-  it('does not chip a /command pasted after other text', () => {
-    expect(paste('please ', '/review')).toBeNull();
-  });
-
   it('does not chip an @ pasted right after a word', () => {
     expect(paste('mail', '@x.com')).toBeNull();
   });

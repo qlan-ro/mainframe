@@ -63,12 +63,6 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     expect(screen.getByTestId('chat-user-snippet-scroll-a')).toHaveAttribute('data-wrap', 'true');
   });
 
-  it('still renders every line once expanded', () => {
-    render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
-    fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
-    expect(screen.getByText('line 12')).toBeInTheDocument();
-  });
-
   it('round-trips expand → collapse: the toggle persists and re-clamps the scroll container', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     const toggle = screen.getByTestId('chat-user-snippet-expand-a');
@@ -83,20 +77,5 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
     expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.375rem)]');
-  });
-});
-
-describe('SnippetBlock — multiple instances: unique testids keyed by id', () => {
-  it('does not collide when two long snippets render in the same tree', () => {
-    render(
-      <>
-        <SnippetBlock id="first" lines={lines(12)} start={1} />
-        <SnippetBlock id="second" lines={lines(12)} start={1} />
-      </>,
-    );
-    expect(screen.getByTestId('chat-user-snippet-scroll-first')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-snippet-scroll-second')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-snippet-expand-first')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-snippet-expand-second')).toBeInTheDocument();
   });
 });

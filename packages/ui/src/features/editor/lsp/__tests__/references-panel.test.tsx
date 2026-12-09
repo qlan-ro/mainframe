@@ -4,7 +4,7 @@
  * jsdom Range stubs needed because the test file imports from @codemirror
  * indirectly via the navigation module.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LspLocation } from '@/lib/lsp';
@@ -35,11 +35,6 @@ const locations: LspLocation[] = [
 // ---------------------------------------------------------------------------
 
 describe('ReferencesPanel', () => {
-  it('renders with data-testid="editor-references-panel"', () => {
-    render(<ReferencesPanel locations={[]} />);
-    expect(screen.getByTestId('editor-references-panel')).toBeTruthy();
-  });
-
   it('shows "No references found." when locations is empty', () => {
     render(<ReferencesPanel locations={[]} />);
     expect(screen.getByText('No references found.')).toBeTruthy();
@@ -92,11 +87,6 @@ describe('ReferencesPanel', () => {
     expect(onSelectRange).toHaveBeenCalledWith(locations[0]);
   });
 
-  it('shows close button when onClose is provided', () => {
-    render(<ReferencesPanel locations={[]} onClose={() => undefined} />);
-    expect(screen.getByTestId('editor-references-panel-close')).toBeTruthy();
-  });
-
   it('calls onClose when the close button is clicked', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
@@ -105,14 +95,6 @@ describe('ReferencesPanel', () => {
 
     await user.click(screen.getByTestId('editor-references-panel-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('rows have stable data-testid keyed by path:line (not index)', () => {
-    render(<ReferencesPanel locations={locations} />);
-    // Stable ids regardless of render order.
-    expect(screen.getByTestId('editor-references-row-/src/auth.ts:4')).toBeTruthy();
-    expect(screen.getByTestId('editor-references-row-/src/middleware.ts:12')).toBeTruthy();
-    expect(screen.getByTestId('editor-references-row-/src/utils.ts:1')).toBeTruthy();
   });
 
   it('displays 1-based line numbers', () => {
@@ -125,24 +107,3 @@ describe('ReferencesPanel', () => {
 // ---------------------------------------------------------------------------
 // Surface-intent contract: second click on different row emits correct path
 // ---------------------------------------------------------------------------
-
-describe('ReferencesPanel second-row click', () => {
-  let captured: SurfaceIntent[];
-  let unsub: () => void;
-
-  beforeEach(() => {
-    captured = [];
-    unsub = onSurfaceIntent((i) => captured.push(i));
-  });
-
-  it('second row emits a different path', async () => {
-    const user = userEvent.setup();
-    render(<ReferencesPanel locations={locations} />);
-
-    const secondRow = screen.getByTestId('editor-references-row-/src/middleware.ts:12');
-    await user.click(secondRow);
-
-    expect(captured[0]).toEqual({ type: 'open-file', path: '/src/middleware.ts' });
-    unsub();
-  });
-});

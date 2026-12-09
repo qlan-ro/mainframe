@@ -62,12 +62,6 @@ describe('useStartTodoSession', () => {
     expect(moveTodo).toHaveBeenCalledWith(PORT, 'todo-1', 'in_progress');
   });
 
-  it("starts a todo in another project using THAT todo's project id", async () => {
-    const { result } = renderHook(() => useStartTodoSession(PORT));
-    await result.current('todo-2', 'proj-2');
-    expect(startTodoSession).toHaveBeenCalledWith(PORT, 'todo-2', 'proj-2');
-  });
-
   it('prefills the composer only AFTER the thread switch resolves (no race)', async () => {
     let resolveSwitch!: () => void;
     switchToThread.mockImplementation(

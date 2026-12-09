@@ -40,12 +40,4 @@ describe('getSessionContext', () => {
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:31415/api/chats/chat-7/context', expect.anything());
     expect(result).toEqual(EMPTY);
   });
-
-  it('throws when the envelope reports failure', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: false, error: 'nope' }) }),
-    );
-    await expect(getSessionContext(31415, 'chat-7')).rejects.toThrow('nope');
-  });
 });

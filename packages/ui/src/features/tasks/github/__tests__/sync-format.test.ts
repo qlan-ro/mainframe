@@ -21,7 +21,7 @@
  *    task #N" for body.
  */
 import { describe, it, expect } from 'vitest';
-import { statusLabel, syncedAgo, ruleLine, fieldLabel, winnerLabel, nowLine } from '../sync-format';
+import { statusLabel, ruleLine, fieldLabel, winnerLabel, nowLine } from '../sync-format';
 import type { ReportRow } from '@/lib/api/todos-github';
 
 const baseRow = (overrides: Partial<ReportRow>): ReportRow => ({
@@ -52,24 +52,7 @@ describe('statusLabel', () => {
   });
 });
 
-describe('syncedAgo', () => {
-  it('renders "never synced" for null', () => {
-    expect(syncedAgo(null)).toBe('never synced');
-  });
-
-  it('renders a "synced ... ago" phrase for a recent timestamp', () => {
-    const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-    const result = syncedAgo(threeMinutesAgo);
-    expect(result).toMatch(/^synced .+ ago$/);
-  });
-});
-
 describe('ruleLine — the three fixed rule strings', () => {
-  it('recency shows both stamps and the fixed phrase', () => {
-    const line = ruleLine(baseRow({ rule: 'recency', winner: 'mainframe' }));
-    expect(line).toContain('more recent change won');
-  });
-
   it('tie with equal stamps shows the fixed phrase', () => {
     const line = ruleLine(
       baseRow({
@@ -94,11 +77,6 @@ describe('ruleLine — coarse remote timestamp suffix', () => {
   it('appends "(issue timestamp, to the minute)" when remoteCoarse is true', () => {
     const line = ruleLine(baseRow({ rule: 'recency', field: 'body', remoteCoarse: true }));
     expect(line).toContain('(issue timestamp, to the minute)');
-  });
-
-  it('omits the suffix when remoteCoarse is false', () => {
-    const line = ruleLine(baseRow({ rule: 'recency', field: 'body', remoteCoarse: false }));
-    expect(line).not.toContain('(issue timestamp, to the minute)');
   });
 });
 
@@ -135,11 +113,6 @@ describe('nowLine', () => {
   it('renders the literal winning value for a title row', () => {
     const row = baseRow({ field: 'title', winningValue: 'Fix the login bug' });
     expect(nowLine(row, 286)).toBe('Fix the login bug');
-  });
-
-  it('renders the literal winning value for a state row', () => {
-    const row = baseRow({ field: 'state', winningValue: 'done' });
-    expect(nowLine(row, 286)).toBe('done');
   });
 
   it('renders "the body shown on task #N" for a body row', () => {

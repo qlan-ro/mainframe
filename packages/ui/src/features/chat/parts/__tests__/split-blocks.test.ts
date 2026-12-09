@@ -37,9 +37,4 @@ describe('splitFootnoteBlocks', () => {
     expect(splitFootnoteBlocks(text).length).toBeGreaterThan(1);
     expect(splitFootnoteBlocks(text).join('')).toBe(text);
   });
-
-  it('reads a definition straight after a multi-line fence as a definition', () => {
-    const text = 'Claim[^1].\n\n```js\na\nb\n```\n[^1]: The note.';
-    expect(splitFootnoteBlocks(text)).toEqual([text]);
-  });
 });

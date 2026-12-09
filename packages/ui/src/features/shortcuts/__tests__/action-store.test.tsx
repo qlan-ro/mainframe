@@ -9,16 +9,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { shortcutAction, useShortcutAction } from '../action-store';
 
 describe('useShortcutAction', () => {
-  it('registers a handler the dispatcher can look up by id', () => {
-    const fn = vi.fn();
-    const { unmount } = renderHook(() => useShortcutAction('chat.find', fn));
-
-    shortcutAction('chat.find')?.(0);
-
-    expect(fn).toHaveBeenCalledWith(0);
-    unmount();
-  });
-
   it('leaves the id unregistered once its only owner unmounts', () => {
     const { unmount } = renderHook(() => useShortcutAction('chat.find', vi.fn()));
     unmount();
@@ -67,9 +57,5 @@ describe('useShortcutAction', () => {
     expect(left).not.toHaveBeenCalled();
     rightHook.unmount();
     leftHook.unmount();
-  });
-
-  it('reports an id nobody registered as unbound, so its chord stays inert', () => {
-    expect(shortcutAction('app.automations')).toBeNull();
   });
 });

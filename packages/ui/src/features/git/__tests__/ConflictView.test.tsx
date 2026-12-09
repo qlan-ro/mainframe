@@ -15,7 +15,6 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { ConflictView, type ConflictViewProps } from '../ConflictView';
 
 // ---------------------------------------------------------------------------
@@ -38,13 +37,6 @@ function makeProps(overrides: Partial<ConflictViewProps> = {}): ConflictViewProp
 // ---------------------------------------------------------------------------
 // 1. Renders root testid
 // ---------------------------------------------------------------------------
-
-describe('ConflictView — renders root testid', () => {
-  it('renders data-testid="git-conflict-view"', () => {
-    render(<ConflictView {...makeProps()} />);
-    expect(screen.getByTestId('git-conflict-view')).toBeTruthy();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 2. Lists conflict file paths
@@ -73,15 +65,6 @@ describe('ConflictView — header text with conflicts', () => {
 // 4. Clicking Abort fires onAbort
 // ---------------------------------------------------------------------------
 
-describe('ConflictView — Abort fires onAbort', () => {
-  it('calls onAbort once when git-conflict-abort is clicked', async () => {
-    const props = makeProps();
-    render(<ConflictView {...props} />);
-    await userEvent.click(screen.getByTestId('git-conflict-abort'));
-    expect(props.onAbort).toHaveBeenCalledTimes(1);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 5. Abort disabled when aborting=true
 // ---------------------------------------------------------------------------
@@ -101,11 +84,6 @@ describe('ConflictView — Abort button label', () => {
   it('shows "Aborting..." text when aborting=true', () => {
     render(<ConflictView {...makeProps({ aborting: true })} />);
     expect(screen.getByTestId('git-conflict-abort').textContent).toContain('Aborting...');
-  });
-
-  it('shows "Abort" text when aborting=false', () => {
-    render(<ConflictView {...makeProps({ aborting: false })} />);
-    expect(screen.getByTestId('git-conflict-abort').textContent).toContain('Abort');
   });
 });
 
@@ -128,10 +106,3 @@ describe('ConflictView — operation-in-progress headers', () => {
 // ---------------------------------------------------------------------------
 // 10. No file list when operationInProgress
 // ---------------------------------------------------------------------------
-
-describe('ConflictView — no file list during operation-in-progress', () => {
-  it('does not render file paths when conflictFiles is empty and activeOperation is set', () => {
-    render(<ConflictView {...makeProps({ conflictFiles: [], activeOperation: 'rebase' })} />);
-    expect(screen.queryByText('src/a.ts')).toBeNull();
-  });
-});

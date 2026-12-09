@@ -95,16 +95,6 @@ beforeEach(() => {
   mockTodos = [];
 });
 
-describe('TasksBoard — multi-project merge', () => {
-  it('shows every project’s todos in one board', () => {
-    mockTodos = [TODO_A, TODO_B];
-    renderBoard(['proj-1', 'proj-2']);
-
-    expect(screen.getByTestId('tasks-card-1')).toBeInTheDocument();
-    expect(screen.getByTestId('tasks-card-2')).toBeInTheDocument();
-  });
-});
-
 describe('TasksBoard — per-card project avatars', () => {
   it('shows a project avatar on every card when more than one project is in scope', () => {
     mockTodos = [TODO_A, TODO_B];
@@ -128,14 +118,6 @@ describe('TasksBoard — GitHub control visibility', () => {
     renderBoard(['proj-1']);
 
     expect(screen.getByTestId('tasks-github-link')).toBeInTheDocument();
-  });
-
-  it('hides the GitHub control for a multi-project scope', () => {
-    mockTodos = [TODO_A, TODO_B];
-    renderBoard(['proj-1', 'proj-2']);
-
-    expect(screen.queryByTestId('tasks-github-link')).toBeNull();
-    expect(screen.queryByTestId('tasks-github-pill')).toBeNull();
   });
 });
 

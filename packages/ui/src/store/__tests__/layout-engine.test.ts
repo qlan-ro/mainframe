@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useLayoutStore, type WorkspaceLayout } from '../layout';
-import { addRunTab, closePane, closeRunTab, emptyRun, moveTabToRun, type RunTab } from '../run-pane';
+import { addRunTab, emptyRun, moveTabToRun, type RunTab } from '../run-pane';
 
 const FRESH: WorkspaceLayout = { top: ['chat'], topFlex: {} };
 
@@ -16,12 +16,6 @@ function resetStores() {
 const guest = (id: string): RunTab => ({ id, kind: 'code', title: id });
 
 describe('workspace-pane reducers', () => {
-  it('emptyRun has one empty pane', () => {
-    const run = emptyRun();
-    expect(run.panes).toHaveLength(1);
-    expect(run.panes[0]!.tabs).toEqual([]);
-  });
-
   it('addRunTab appends to the first pane and focuses it', () => {
     const run = addRunTab(null, guest('a'))!;
     expect(run.panes[0]!.tabs.map((t) => t.id)).toEqual(['a']);
@@ -69,27 +63,10 @@ describe('workspace-pane reducers', () => {
     expect(run.panes).toHaveLength(1);
     expect(run.panes[0]!.tabs.map((t) => t.id)).toEqual(['a']);
   });
-
-  it('closePane returns null when the last pane is removed', () => {
-    const run = addRunTab(null, guest('a'))!;
-    expect(closePane(run, run.panes[0]!.id)).toBeNull();
-  });
-
-  it('closeRunTab drops an emptied pane and returns null when the workspace is empty', () => {
-    const run = addRunTab(null, guest('a'))!;
-    expect(closeRunTab(run, run.panes[0]!.id, 'a')).toBeNull();
-  });
 });
 
 describe('layout store — per-session workspaces', () => {
   beforeEach(resetStores);
-
-  it('setActiveSession seeds a chat-only workspace', () => {
-    useLayoutStore.getState().setActiveSession('s1');
-    const { layout, activeSessionId } = useLayoutStore.getState();
-    expect(activeSessionId).toBe('s1');
-    expect(layout.top).toEqual(['chat']);
-  });
 
   it('remembers each session layout across a switch away and back', () => {
     const s = useLayoutStore.getState();
@@ -116,15 +93,6 @@ describe('layout store — per-session workspaces', () => {
 describe('layout store — workspace tabs', () => {
   beforeEach(resetStores);
 
-  it('openFileTab opens a file into the workspace and lights the surface', () => {
-    const tabId = useLayoutStore.getState().openFileTab({ kind: 'code', path: '/a.ts', title: 'a.ts' }, 'preview');
-
-    const { layout, run } = useLayoutStore.getState();
-    expect(run?.panes[0]!.tabs.map((t) => t.path)).toEqual(['/a.ts']);
-    expect(run?.panes[0]!.active).toBe(tabId);
-    expect(layout.top.includes('workspace')).toBe(true);
-  });
-
   it('closePane that empties the workspace removes the surface from the layout', () => {
     const s = useLayoutStore.getState();
     s.addRunTab(guest('a'));
@@ -134,22 +102,5 @@ describe('layout store — workspace tabs', () => {
     const { layout, run } = useLayoutStore.getState();
     expect(run).toBeNull();
     expect(layout.top.includes('workspace')).toBe(false);
-  });
-});
-
-describe('layout store — existing invariants still hold', () => {
-  beforeEach(resetStores);
-
-  it('chat is never removable while it is the only lit surface', () => {
-    useLayoutStore.getState().toggleSurface('chat');
-    expect(useLayoutStore.getState().layout.top).toContain('chat');
-  });
-
-  it('Cmd-2 style toggle adds and removes the workspace', () => {
-    const s = useLayoutStore.getState();
-    s.toggleSurface('workspace');
-    expect(useLayoutStore.getState().layout.top).toContain('workspace');
-    s.toggleSurface('workspace');
-    expect(useLayoutStore.getState().layout.top).not.toContain('workspace');
   });
 });

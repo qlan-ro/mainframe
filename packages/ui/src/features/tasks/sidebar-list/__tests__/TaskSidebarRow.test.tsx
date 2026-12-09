@@ -10,7 +10,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Todo } from '@/lib/api/todos';
-import { TaskSidebarRow, nextTodoStatus } from '../TaskSidebarRow';
+import { TaskSidebarRow } from '../TaskSidebarRow';
 
 function todo(over: Partial<Todo> = {}): Todo {
   return {
@@ -51,14 +51,6 @@ beforeEach(() => {
   onStart.mockReset();
 });
 
-describe('nextTodoStatus', () => {
-  it('cycles open → in_progress → done → open', () => {
-    expect(nextTodoStatus('open')).toBe('in_progress');
-    expect(nextTodoStatus('in_progress')).toBe('done');
-    expect(nextTodoStatus('done')).toBe('open');
-  });
-});
-
 describe('TaskSidebarRow — content', () => {
   it('shows the task number and title', () => {
     renderRow(todo({ number: 11, title: 'Ship the panel' }));
@@ -75,13 +67,6 @@ describe('TaskSidebarRow — content', () => {
 });
 
 describe('TaskSidebarRow — clicking the row', () => {
-  it('opens the edit modal via onEdit', () => {
-    const t = todo();
-    renderRow(t);
-    fireEvent.click(screen.getByTestId('tasks-sidebar-row-7'));
-    expect(onEdit).toHaveBeenCalledWith(t);
-  });
-
   it('opens the edit modal on Enter and Space, via keyboard', () => {
     const t = todo();
     renderRow(t);

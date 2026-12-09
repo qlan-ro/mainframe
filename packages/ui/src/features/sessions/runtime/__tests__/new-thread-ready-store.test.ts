@@ -26,24 +26,6 @@ beforeEach(() => {
 });
 
 describe('new-thread-ready-store', () => {
-  it('isReady is false before markReady', () => {
-    expect(useNewThreadReady.getState().isReady('__LOCALID_a')).toBe(false);
-  });
-
-  it('markReady flips isReady to true for that id only', () => {
-    useNewThreadReady.getState().markReady('__LOCALID_a');
-
-    expect(useNewThreadReady.getState().isReady('__LOCALID_a')).toBe(true);
-    expect(useNewThreadReady.getState().isReady('__LOCALID_b')).toBe(false);
-  });
-
-  it('clearReady flips isReady back to false', () => {
-    useNewThreadReady.getState().markReady('__LOCALID_a');
-    useNewThreadReady.getState().clearReady('__LOCALID_a');
-
-    expect(useNewThreadReady.getState().isReady('__LOCALID_a')).toBe(false);
-  });
-
   it('markReady on an already-ready id keeps the readyIds reference stable', () => {
     useNewThreadReady.getState().markReady('__LOCALID_a');
     const first = useNewThreadReady.getState().readyIds;
@@ -56,12 +38,5 @@ describe('new-thread-ready-store', () => {
 
   it('getInitialization on an unknown id returns the shared IDLE_INITIALIZATION reference', () => {
     expect(useNewThreadReady.getState().getInitialization('unknown-id')).toBe(IDLE_INITIALIZATION);
-  });
-
-  it('getInitialization on an unknown id returns the same reference across repeated calls', () => {
-    const first = useNewThreadReady.getState().getInitialization('unknown-id');
-    const second = useNewThreadReady.getState().getInitialization('unknown-id');
-
-    expect(second).toBe(first);
   });
 });

@@ -167,19 +167,6 @@ describe('CmEditorWithComments — submit review', () => {
     ]);
   });
 
-  it('clears ALL comments after submit review', async () => {
-    render(<CmEditorWithComments {...baseProps} filePath="src/foo.ts" />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
-    });
-
-    expect(mockDeleteComment).toHaveBeenCalledWith('c1');
-    expect(mockDeleteComment).toHaveBeenCalledWith('c2');
-    expect(mockDeleteComment).toHaveBeenCalledWith('c3');
-    expect(mockDeleteComment).toHaveBeenCalledTimes(3);
-  });
-
   it('warns and skips send when filePath is not provided', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 

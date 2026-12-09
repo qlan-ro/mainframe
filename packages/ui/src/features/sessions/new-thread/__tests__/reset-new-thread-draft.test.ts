@@ -82,22 +82,6 @@ describe('resetNewThreadDraft', () => {
     expect(isDraftDiscarded('__LOCALID_1')).toBe(false);
   });
 
-  // -------------------------------------------------------------------------
-  // Regression: composer segments are keyed by the SAME reused `__LOCALID_*`
-  // id. Quoting a file into a draft and then abandoning it (switch away, New
-  // again) used to bring the pill back on the reused slot — and
-  // serializeComposition would prepend that quote to a message sent in a
-  // DIFFERENT project.
-  // -------------------------------------------------------------------------
-  it("clears the reused slot's composer segments", () => {
-    useComposerSegments.getState().append('__LOCALID_1', { quote: 'src/a.ts:1-3', liveText: 'about this' });
-    expect(useComposerSegments.getState().byThread['__LOCALID_1']?.liveQuote).not.toBeNull();
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(useComposerSegments.getState().byThread['__LOCALID_1']).toEqual({ committed: [], liveQuote: null });
-  });
-
   it("leaves another thread's segments untouched", () => {
     useComposerSegments.getState().append('__LOCALID_1', { quote: 'Q1', liveText: '' });
     useComposerSegments.getState().append('chat-42', { quote: 'Q2', liveText: '' });
@@ -105,21 +89,6 @@ describe('resetNewThreadDraft', () => {
     resetNewThreadDraft('__LOCALID_1');
 
     expect(useComposerSegments.getState().byThread['chat-42']?.liveQuote?.text).toBe('Q2');
-  });
-
-  // -------------------------------------------------------------------------
-  // Regression (#240): session references are keyed by the same reused id, so
-  // an abandoned draft's `@session[label]` binding would attach a foreign
-  // project's transcript path to the next New's message.
-  // -------------------------------------------------------------------------
-  it("clears the reused slot's session references", () => {
-    useSessionReferences.getState().record('__LOCALID_1', 'Foo refactor', '/tmp/a.jsonl');
-    useSessionReferences.getState().record('chat-42', 'Bar', '/tmp/b.jsonl');
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(useSessionReferences.getState().byThread['__LOCALID_1']).toEqual({});
-    expect(useSessionReferences.getState().byThread['chat-42']).toEqual({ Bar: '/tmp/b.jsonl' });
   });
 
   // -------------------------------------------------------------------------

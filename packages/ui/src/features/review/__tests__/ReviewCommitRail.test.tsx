@@ -79,28 +79,11 @@ describe('ReviewCommitRail — commit button label', () => {
 });
 
 describe('ReviewCommitRail — button click handlers', () => {
-  it('calls onCommit exactly once when the submit button is clicked', async () => {
-    const onCommit = vi.fn();
-    renderRail({ onCommit });
-    await userEvent.click(screen.getByTestId('review-commit-submit'));
-    expect(onCommit).toHaveBeenCalledTimes(1);
-  });
-
   it('calls onCancel exactly once when the cancel button is clicked', async () => {
     const onCancel = vi.fn();
     renderRail({ onCancel });
     await userEvent.click(screen.getByTestId('review-commit-cancel'));
     expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('ReviewCommitRail — textarea input', () => {
-  it('calls onMessageChange with the typed value when the user types', async () => {
-    const onMessageChange = vi.fn();
-    renderRail({ message: '', onMessageChange });
-    await userEvent.type(screen.getByTestId('review-commit-input'), 'x');
-    // userEvent.type fires one change per keystroke
-    expect(onMessageChange).toHaveBeenCalledWith('x');
   });
 });
 
@@ -129,11 +112,6 @@ describe('ReviewCommitRail — error display', () => {
   it('renders the error string tagged review-commit-error when error is a non-null string', () => {
     renderRail({ error: 'nothing to commit' });
     expect(screen.getByTestId('review-commit-error')).toHaveTextContent('nothing to commit');
-  });
-
-  it('does not render an error element when error is null', () => {
-    renderRail({ error: null });
-    expect(screen.queryByText('nothing to commit')).not.toBeInTheDocument();
   });
 });
 

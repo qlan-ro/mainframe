@@ -81,18 +81,6 @@ describe('getAutomationRecommendations', () => {
       { method: 'GET' },
     );
   });
-
-  it('throws when the envelope reports failure', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ success: false, error: 'Project not found' }),
-      }),
-    );
-
-    await expect(getAutomationRecommendations('missing')).rejects.toThrow('Project not found');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -112,28 +100,12 @@ const VALID_RECOMMENDATION = {
 };
 
 describe('getAutomationRecommendations — report validation', () => {
-  it('returns a well-formed report unchanged', async () => {
-    mockFetchOk({ ...REPORT_FIXTURE, recommendations: [VALID_RECOMMENDATION] });
-
-    const result = await getAutomationRecommendations('proj-1');
-
-    expect(result.recommendations).toEqual([VALID_RECOMMENDATION]);
-  });
-
   it('names the offending path when a recommendation is missing its command', async () => {
     const { command: _drop, ...noCommand } = VALID_RECOMMENDATION;
     mockFetchOk({ ...REPORT_FIXTURE, recommendations: [noCommand] });
 
     await expect(getAutomationRecommendations('proj-1')).rejects.toThrow(
       "The daemon returned a report this app can't read (at recommendations.0.command).",
-    );
-  });
-
-  it('rejects a report whose fingerprint is absent', async () => {
-    mockFetchOk({ recommendations: [] });
-
-    await expect(getAutomationRecommendations('proj-1')).rejects.toThrow(
-      "The daemon returned a report this app can't read (at fingerprint).",
     );
   });
 

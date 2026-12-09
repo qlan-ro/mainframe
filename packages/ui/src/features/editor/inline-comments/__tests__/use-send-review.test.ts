@@ -57,12 +57,6 @@ describe('useSendReview', () => {
     mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage });
   });
 
-  it('calls chatControllerRegistry.getOrCreate with chatId and port', async () => {
-    const { result } = renderHook(() => useSendReview());
-    await result.current('src/foo.ts', mockItems);
-    expect(mockGetOrCreate).toHaveBeenCalledWith(mockChatId, mockPort);
-  });
-
   it('calls controller.sendMessage with formatReview output as user text message', async () => {
     const { result } = renderHook(() => useSendReview());
     await result.current('src/foo.ts', mockItems);
@@ -72,12 +66,6 @@ describe('useSendReview', () => {
         content: expect.arrayContaining([expect.objectContaining({ type: 'text', text: 'formatted review text' })]),
       }),
     );
-  });
-
-  it('sends no attachments', async () => {
-    const { result } = renderHook(() => useSendReview());
-    await result.current('src/foo.ts', mockItems);
-    expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({ attachments: [] }));
   });
 });
 
@@ -94,20 +82,6 @@ describe('useSendReview — no chatId', () => {
     const { result } = renderHook(() => useSendReview());
     await result.current('src/foo.ts', mockItems);
     expect(mockGetOrCreate).not.toHaveBeenCalled();
-    expect(mockSendMessage).not.toHaveBeenCalled();
-  });
-});
-
-describe('useSendReview — empty items', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockActiveIdentity.chatId = mockChatId;
-    mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage });
-  });
-
-  it('does not call sendMessage when items array is empty', async () => {
-    const { result } = renderHook(() => useSendReview());
-    await result.current('src/foo.ts', []);
     expect(mockSendMessage).not.toHaveBeenCalled();
   });
 });

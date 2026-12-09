@@ -47,12 +47,6 @@ describe('ContextFileItem', () => {
     expect(screen.getByTestId('session-panel-session-item-skills/run.sh')).toHaveTextContent('Run Tests');
   });
 
-  it('uses the testId prop when the caller scopes the row', () => {
-    renderItem(<ContextFileItem path="src/a.ts" testId="session-panel-session-item-custom" />);
-    expect(screen.getByTestId('session-panel-session-item-custom')).toBeInTheDocument();
-    expect(screen.queryByTestId('session-panel-session-item-src/a.ts')).toBeNull();
-  });
-
   it('carries the full path as the accessible name so the Hint has something to show', () => {
     renderItem(<ContextFileItem path="src/deep/file.ts" />);
     expect(screen.getByTestId('session-panel-session-item-src/deep/file.ts')).toHaveAttribute(

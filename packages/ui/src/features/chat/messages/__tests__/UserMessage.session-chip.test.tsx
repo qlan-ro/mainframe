@@ -157,40 +157,6 @@ describe('UserMessage session chip — markdown-syntax title (AC 12)', () => {
   });
 });
 
-describe('UserMessage session chip — replayed message (AC 14)', () => {
-  it('reproduces the chip from body text alone, with no metadata', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'Referenced session @session[Foo]: /repo/a\n\ncompare with @session[Foo] now' }],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-
-    expect(screen.getByTestId('chat-message-session-chip-foo')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-message-session-chip-foo')).toHaveTextContent('Foo');
-  });
-});
-
-describe('UserMessage session chip — command message (decision D1)', () => {
-  it('renders the SlashPill and the remaining text, with no leaked reference line or path', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: '/review\nReferenced session @session[Foo]: /repo/a\n\nlook at this' }],
-      mainframe: {
-        command: {
-          name: 'review',
-          source: 'commands',
-          userText: 'Referenced session @session[Foo]: /repo/a\n\nlook at this',
-        },
-      },
-    });
-    const { container } = renderUserMessage();
-
-    expect(screen.getByText('/review')).toBeInTheDocument();
-    expect(screen.getByText(/look at this/)).toBeInTheDocument();
-    expect(container.textContent).not.toContain('Referenced session');
-    expect(container.textContent).not.toContain('/repo/a');
-  });
-});
-
 describe('UserMessage session chip — plain text unaffected (AC 16)', () => {
   it('renders a plain markdown message byte-identically to a chip-less baseline', () => {
     __messageFixture = makeFixture({

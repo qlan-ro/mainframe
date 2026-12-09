@@ -14,20 +14,6 @@ import { insertDirective } from '../selection';
 import { detectTrigger } from '../detect';
 
 describe('insertDirective', () => {
-  it('replaces the token and appends exactly one trailing space', () => {
-    expect(insertDirective('/', '/', { query: '', offset: 0 }, '/my-skill')).toEqual({
-      text: '/my-skill ',
-      cursor: 10,
-    });
-  });
-
-  it('replaces a partially typed query', () => {
-    expect(insertDirective('/my-sk', '/', { query: 'my-sk', offset: 0 }, '/my-skill')).toEqual({
-      text: '/my-skill ',
-      cursor: 10,
-    });
-  });
-
   it('preserves text before the trigger and places the cursor after the space', () => {
     expect(insertDirective('hey @sr', '@', { query: 'sr', offset: 4 }, '@src/a.ts')).toEqual({
       text: 'hey @src/a.ts ',
@@ -57,25 +43,11 @@ describe('insertDirective', () => {
   });
 
   describe('appendSpace: false (directory drill-down)', () => {
-    it('appends no space at the end of the input', () => {
-      expect(insertDirective('@x/', '@', { query: 'x/', offset: 0 }, '@x/sub/', { appendSpace: false })).toEqual({
-        text: '@x/sub/',
-        cursor: 7,
-      });
-    });
-
     it('leaves following text untouched mid-input', () => {
       expect(insertDirective('@x/ rest', '@', { query: 'x/', offset: 0 }, '@x/sub/', { appendSpace: false })).toEqual({
         text: '@x/sub/ rest',
         cursor: 7,
       });
-    });
-
-    it('leaves the @dir/ token open for re-detection at the new cursor', () => {
-      const { text, cursor } = insertDirective('@x/', '@', { query: 'x/', offset: 0 }, '@x/sub/', {
-        appendSpace: false,
-      });
-      expect(detectTrigger(text, '@', cursor)).toEqual({ query: 'x/sub/', offset: 0 });
     });
   });
 

@@ -139,19 +139,6 @@ describe('useChatSkills — happy path', () => {
 
     expect(result.current.skills).toEqual([SKILL_FIXTURE]);
   });
-
-  it('calls getSkills exactly once with (port, adapterId, resolvedPath)', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(PORT, ADAPTER_ID, PROJECT_PATH);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -392,28 +379,6 @@ describe('useChatAgents', () => {
     });
 
     expect(vi.mocked(getAgents)).toHaveBeenCalledExactlyOnceWith(PORT, ADAPTER_ID, PROJECT_PATH);
-  });
-
-  it('calls getAgents with (port, adapterId, resolvedPath) — same args as getSkills', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(vi.mocked(getAgents)).toHaveBeenCalledExactlyOnceWith(PORT, ADAPTER_ID, PROJECT_PATH);
-    expect(result.current.agents).toEqual([AGENT_FIXTURE]);
-  });
-
-  it('returns [] when extras is undefined', () => {
-    vi.mocked(useChatExtras).mockReturnValue(undefined);
-
-    const { result } = renderHook(() => useChatAgents(), { wrapper });
-
-    expect(result.current).toEqual([]);
   });
 
   it('empties only agents when getAgents rejects, leaving skills rendered', async () => {

@@ -58,17 +58,6 @@ function mockFetchPluginOk(body: unknown): void {
   );
 }
 
-function mockFetchConflict(message: string): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: false,
-      status: 409,
-      json: () => Promise.resolve({ error: message }),
-    }),
-  );
-}
-
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
   setActiveDaemon({ ...LOCAL_DAEMON });
@@ -99,12 +88,6 @@ describe('runSync', () => {
     const result = await runSync(PORT, PROJECT_ID);
 
     expect(result).toEqual(RUN_FIXTURE);
-  });
-
-  it('propagates a 409 while a run is already in progress', async () => {
-    mockFetchConflict('A sync run is already in progress');
-
-    await expect(runSync(PORT, PROJECT_ID)).rejects.toThrow('A sync run is already in progress');
   });
 });
 

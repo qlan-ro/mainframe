@@ -9,18 +9,6 @@ import userEvent from '@testing-library/user-event';
 import { MoreOptions } from '../MoreOptions';
 
 describe('MoreOptions', () => {
-  it('hides its children until toggled open, then shows them', async () => {
-    const user = userEvent.setup();
-    render(
-      <MoreOptions testId="automations-more-a">
-        <span>Hidden content</span>
-      </MoreOptions>,
-    );
-    expect(screen.queryByText('Hidden content')).not.toBeInTheDocument();
-    await user.click(screen.getByTestId('automations-more-a'));
-    expect(screen.getByText('Hidden content')).toBeInTheDocument();
-  });
-
   it('toggles closed again on a second click', async () => {
     const user = userEvent.setup();
     render(

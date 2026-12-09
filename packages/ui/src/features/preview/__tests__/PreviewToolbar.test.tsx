@@ -79,12 +79,6 @@ describe('PreviewToolbar', () => {
     expect(onDeviceChange).toHaveBeenCalledWith('mobile');
   });
 
-  it('url bar reload calls handle.navigate when running', async () => {
-    await renderToolbar('running');
-    fireEvent.click(screen.getByTestId('preview-url-reload'));
-    expect(fakeHandle.navigate).toHaveBeenCalledWith('http://localhost:3000');
-  });
-
   it('clicking the capture-cluster capture button calls onCaptureClick', async () => {
     await renderToolbar('running');
     fireEvent.click(screen.getByTestId('preview-toolbar-capture'));

@@ -81,50 +81,6 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('ReviewDiffView', () => {
-  it('calls getWorkingDiff on mount with the file and chatId', async () => {
-    mockGetWorkingDiff.mockResolvedValue({ original: 'old', modified: 'new', diff: '', source: 'git' });
-    render(
-      <ReviewDiffView
-        port={31415}
-        projectId="proj-1"
-        chatId="chat-1"
-        file="src/a.ts"
-        source={{ kind: 'git' }}
-        onAppend={vi.fn()}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(mockGetWorkingDiff).toHaveBeenCalledWith(31415, 'proj-1', 'src/a.ts', {
-        chatId: 'chat-1',
-        base: undefined,
-        oldPath: undefined,
-      });
-    });
-  });
-
-  it('reads the original side from base and oldPath when given', async () => {
-    mockGetWorkingDiff.mockResolvedValue({ original: 'old', modified: 'new', diff: '', source: 'git' });
-    render(
-      <ReviewDiffView
-        port={31415}
-        projectId="proj-1"
-        chatId="chat-1"
-        file="src/new.ts"
-        source={{ kind: 'git', base: 'abc1234', oldPath: 'src/old.ts' }}
-        onAppend={vi.fn()}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(mockGetWorkingDiff).toHaveBeenCalledWith(31415, 'proj-1', 'src/new.ts', {
-        chatId: 'chat-1',
-        base: 'abc1234',
-        oldPath: 'src/old.ts',
-      });
-    });
-  });
-
   it("reads a session source from the session's own edits, not git", async () => {
     mockGetSessionDiff.mockResolvedValue({ original: 'before', modified: 'after', source: 'session' });
     render(

@@ -179,11 +179,6 @@ describe('theme store — applyStoredTheme', () => {
 // theme store — uiScale axis
 // ---------------------------------------------------------------------------
 describe('theme store — uiScale axis', () => {
-  it("uiScale defaults to 'normal' when localStorage is empty", async () => {
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState().uiScale).toBe('normal');
-  });
-
   it("uiScale reads a stored 'compact'", async () => {
     localStorage.setItem('mf-ui-scale', 'compact');
     const { useTheme } = await import('../theme');
@@ -208,12 +203,5 @@ describe('theme store — uiScale axis', () => {
     const { applyStoredScale, UI_SCALE_FACTORS } = await import('../theme');
     applyStoredScale();
     expect(setZoomMock).toHaveBeenCalledWith(UI_SCALE_FACTORS.large);
-  });
-
-  it('applyStoredScale calls host.setZoom with the compact factor', async () => {
-    localStorage.setItem('mf-ui-scale', 'compact');
-    const { applyStoredScale, UI_SCALE_FACTORS } = await import('../theme');
-    applyStoredScale();
-    expect(setZoomMock).toHaveBeenCalledWith(UI_SCALE_FACTORS.compact);
   });
 });

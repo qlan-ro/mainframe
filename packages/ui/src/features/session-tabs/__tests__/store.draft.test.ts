@@ -16,26 +16,6 @@ beforeEach(() => {
 });
 
 describe('ensureTab', () => {
-  it('opens a draft in its own slot, leaving the peek and the pins alone', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().ensureTab('__LOCALID_1', 'draft');
-
-    expect(draft()).toBe('__LOCALID_1');
-    expect(preview()).toBe('p');
-    expect(pinned()).toEqual(['a']);
-  });
-
-  it('keeps the draft when another session is activated', () => {
-    // The protection rule: the peek lands in the preview slot instead.
-    useSessionTabsStore.setState({ draftId: '__LOCALID_1' });
-
-    useSessionTabsStore.getState().ensureTab('chat-a');
-
-    expect(draft()).toBe('__LOCALID_1');
-    expect(preview()).toBe('chat-a');
-  });
-
   it('is idempotent for the draft that is already open', () => {
     useSessionTabsStore.setState({ draftId: '__LOCALID_1' });
     const before = useSessionTabsStore.getState();
@@ -71,31 +51,6 @@ describe('closeTab', () => {
 });
 
 describe('reconcile', () => {
-  it('writes the resolved three-slot state', () => {
-    useSessionTabsStore.setState({ tabIds: ['a', 'gone'], previewId: 'stale', draftId: '__LOCALID_1' });
-
-    useSessionTabsStore.getState().reconcile((s) => ({
-      tabIds: s.tabIds.filter((id) => id !== 'gone'),
-      previewId: s.draftId,
-      draftId: null,
-    }));
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('__LOCALID_1');
-    expect(draft()).toBeNull();
-  });
-
-  it('leaves the state object untouched when only the draft slot is re-resolved to itself', () => {
-    // Identity matters: reconcile runs on every thread-list tick, and a fresh
-    // object each time would re-render the whole strip while a chat streams.
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p', draftId: '__LOCALID_1' });
-    const before = useSessionTabsStore.getState();
-
-    useSessionTabsStore.getState().reconcile((s) => ({ ...s, tabIds: [...s.tabIds] }));
-
-    expect(useSessionTabsStore.getState()).toBe(before);
-  });
-
   it('writes new state when only the draft slot changed', () => {
     useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p', draftId: '__LOCALID_1' });
 

@@ -54,13 +54,6 @@ describe('GeneralPane', () => {
     expect(useTheme.getState().mode).toBe('dark');
     expect(updateGeneralSettings).not.toHaveBeenCalled();
   });
-  it('System mode writes useTheme without any PUT', () => {
-    useTheme.setState({ mode: 'light', resolvedMode: 'light' });
-    render(<GeneralPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-appearance-mode-system'));
-    expect(useTheme.getState().mode).toBe('system');
-    expect(updateGeneralSettings).not.toHaveBeenCalled();
-  });
   it('UI size picker writes useTheme.uiScale', () => {
     useTheme.setState({ uiScale: 'normal' });
     render(<GeneralPane port={31415} />);

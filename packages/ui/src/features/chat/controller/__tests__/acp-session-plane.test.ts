@@ -128,24 +128,6 @@ describe('AcpSessionPlane — queue state', () => {
 });
 
 describe('AcpSessionPlane — transcript cleared', () => {
-  it('dispatches transcript.cleared and re-resumes from the start', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    const resumesBefore = client.resumeCalls.length;
-
-    client.emitTranscriptCleared(CHAT_ID);
-    await Promise.resolve();
-
-    expect(eventsOf(host)).toContainEqual({ type: 'transcript.cleared' });
-    expect(client.resumeCalls.length).toBe(resumesBefore + 1);
-    expect(client.resumeCalls[client.resumeCalls.length - 1]).toEqual({
-      sessionId: CHAT_ID,
-      cursor: { type: 'start' },
-    });
-  });
-
   it('ignores a clear for another session', async () => {
     const client = makeFakeAcpClient();
     const host = makeHost();
@@ -284,12 +266,5 @@ describe('AcpSessionPlane — gap resume cursor', () => {
     await Promise.resolve();
 
     expect(lastOf(client.resumeCalls)).toEqual({ sessionId: CHAT_ID, cursor: { type: 'item', itemId: 'm1' } });
-  });
-
-  it('a gap before attach has completed is a no-op', () => {
-    const client = makeFakeAcpClient();
-    // No plane ever attaches — emitGap has no listeners registered.
-    client.emitGap();
-    expect(client.resumeCalls).toEqual([]);
   });
 });

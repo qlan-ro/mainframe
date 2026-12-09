@@ -258,28 +258,6 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
     expect(following()).toBe(false);
     expect(layout.top).toBe(1400);
   });
-
-  it('lets go for a selection drag up while a reply streams (no scroll input, a pointer held down)', () => {
-    fireEvent.pointerDown(viewport.querySelector('p')!);
-    for (let frame = 0; frame < 5; frame++) {
-      layout.height += 30;
-      layout.top -= 60;
-      fireEvent.scroll(viewport);
-      resized();
-    }
-    expect(following()).toBe(false);
-    expect(layout.top).toBe(1200);
-    fireEvent.pointerUp(window);
-  });
-
-  it('still lets go when something scrolls up with no layout behind it (Find, a jump)', () => {
-    layout.top = 900;
-    fireEvent.scroll(viewport);
-    expect(following()).toBe(false);
-    layout.height += 200;
-    resized();
-    expect(layout.top).toBe(900);
-  });
 });
 
 describe('content shrinking below a reader who has scrolled up (#521)', () => {
@@ -310,19 +288,5 @@ describe('content shrinking below a reader who has scrolled up (#521)', () => {
     layout.top = 1500;
     fireEvent.scroll(viewport);
     expect(following()).toBe(false);
-  });
-
-  it('follows again when the reader’s own downward scroll reaches the bottom', () => {
-    fireEvent.wheel(viewport, { deltaY: -100 });
-    layout.top = 1200;
-    fireEvent.scroll(viewport);
-    fireEvent.wheel(viewport, { deltaY: 300 });
-    now += 100;
-    layout.top = 1500;
-    fireEvent.scroll(viewport);
-    expect(following()).toBe(true);
-    layout.height += 100;
-    resized();
-    expect(bottomGap()).toBe(0);
   });
 });

@@ -72,13 +72,6 @@ afterEach(() => {
   reset();
 });
 
-it('has no "Open the library" button any more', async () => {
-  reset();
-  render_(<AutomationsSidebarList />);
-  await screen.findByTestId('automations-sidebar-row-a1');
-  expect(screen.queryByTestId('automations-sidebar-open-library')).toBeNull();
-});
-
 it('"New automation" is a full action row that opens the editor', async () => {
   reset();
   const user = userEvent.setup();

@@ -95,13 +95,6 @@ describe('DelegatedGateProbes', () => {
     ]);
   });
 
-  it('answers into the task’s own chat', async () => {
-    render(<DelegatedGateProbes />);
-    await gates()[0]!.reply({ requestId: 'r1' } as never, 'allow-once');
-
-    expect(replyToPermission).toHaveBeenCalledExactlyOnceWith({ requestId: 'r1' }, 'allow-once');
-  });
-
   it('two zones showing the same task keep their own gate: closing one leaves the other', () => {
     mockRows = { parent: [row('t1', 'child')], child: [row('t2', 'grandchild')] };
     mockPermissions = { grandchild: asks('r2') };

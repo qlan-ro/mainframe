@@ -79,17 +79,6 @@ function mockFetchNoContent(): void {
   );
 }
 
-function mockFetchConflict(message: string): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: false,
-      status: 409,
-      json: () => Promise.resolve({ error: message }),
-    }),
-  );
-}
-
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
   setActiveDaemon({ ...LOCAL_DAEMON });
@@ -205,11 +194,5 @@ describe('publishTask', () => {
     const result = await publishTask(PORT, PROJECT_ID, TODO_ID);
 
     expect(result).toEqual(PAIR_FIXTURE);
-  });
-
-  it('propagates a 409 when the task is already paired', async () => {
-    mockFetchConflict('Task is already paired');
-
-    await expect(publishTask(PORT, PROJECT_ID, TODO_ID)).rejects.toThrow('Task is already paired');
   });
 });

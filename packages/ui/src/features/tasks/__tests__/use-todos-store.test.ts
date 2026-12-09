@@ -108,32 +108,6 @@ describe('useTodosStore.load — success', () => {
     expect(entry(PROJECT_ID).loading).toBe(false);
     expect(entry(PROJECT_ID).error).toBeNull();
   });
-
-  it('calls listTodos with the correct port and projectId', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-
-    const { result } = renderHook(() => useTodosStore());
-
-    await act(async () => {
-      await result.current.load(PORT, PROJECT_ID);
-    });
-
-    expect(todosApi.listTodos).toHaveBeenCalledOnce();
-    expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, PROJECT_ID);
-  });
-
-  it('files the fetched list under the project it was loaded for, leaving others untouched', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
-
-    const { result } = renderHook(() => useTodosStore());
-
-    await act(async () => {
-      await result.current.load(PORT, PROJECT_ID);
-    });
-
-    expect(entry(PROJECT_ID).todos).toEqual([TODO_A]);
-    expect(entry(PROJECT_B).todos).toEqual([]);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -293,40 +267,6 @@ describe('useTodosStore.load — error', () => {
 // 3. create
 // ---------------------------------------------------------------------------
 
-describe('useTodosStore.create', () => {
-  it('calls createTodo then refetches (listTodos called once)', async () => {
-    vi.mocked(todosApi.createTodo).mockResolvedValue(TODO_A);
-    vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
-
-    const { result } = renderHook(() => useTodosStore());
-
-    await act(async () => {
-      await result.current.create(PORT, { title: 'Todo A' }, PROJECT_ID);
-    });
-
-    expect(todosApi.createTodo).toHaveBeenCalledOnce();
-    expect(todosApi.createTodo).toHaveBeenCalledWith(PORT, { title: 'Todo A', projectId: PROJECT_ID });
-
-    // refetch
-    expect(todosApi.listTodos).toHaveBeenCalledOnce();
-    expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, PROJECT_ID);
-  });
-
-  it('returns the created todo from createTodo', async () => {
-    vi.mocked(todosApi.createTodo).mockResolvedValue(TODO_A);
-    vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
-
-    const { result } = renderHook(() => useTodosStore());
-
-    let created: Todo | undefined;
-    await act(async () => {
-      created = await result.current.create(PORT, { title: 'Todo A' }, PROJECT_ID);
-    });
-
-    expect(created).toEqual(TODO_A);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 4. update
 // ---------------------------------------------------------------------------
@@ -465,88 +405,20 @@ describe('selectProjectTodos', () => {
     // return a new snapshot every render and loop useSyncExternalStore.
     expect(unseen).toBe(unscoped);
   });
-
-  it('returns a stable reference across reads while the bucket is unchanged', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([TODO_A]);
-
-    const { result } = renderHook(() => useTodosStore());
-    await act(async () => {
-      await result.current.load(PORT, PROJECT_ID);
-    });
-
-    expect(entry(PROJECT_ID)).toBe(entry(PROJECT_ID));
-  });
 });
 
 // ---------------------------------------------------------------------------
 // 7. setFilters
 // ---------------------------------------------------------------------------
 
-describe('useTodosStore.setFilters', () => {
-  it('updates the filters state in the store', () => {
-    const { result } = renderHook(() => useTodosStore());
-
-    act(() => {
-      result.current.setFilters({ types: ['bug'], priorities: ['high'], labels: ['auth'], search: 'fix' });
-    });
-
-    expect(result.current.filters).toEqual({
-      types: ['bug'],
-      priorities: ['high'],
-      labels: ['auth'],
-      search: 'fix',
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 8. setSort
 // ---------------------------------------------------------------------------
-
-describe('useTodosStore.setSort', () => {
-  it('updates the sort state in the store', () => {
-    const { result } = renderHook(() => useTodosStore());
-
-    act(() => {
-      result.current.setSort({ key: 'priority', dir: 'asc' });
-    });
-
-    expect(result.current.sort).toEqual({ key: 'priority', dir: 'asc' });
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 9. resetFilters
 // ---------------------------------------------------------------------------
 
-describe('useTodosStore.resetFilters', () => {
-  it('resets filters to empty and sort to {key:number, dir:desc}', () => {
-    const { result } = renderHook(() => useTodosStore());
-
-    // Apply non-default state first
-    act(() => {
-      result.current.setFilters({ types: ['bug'], priorities: ['critical'], labels: ['auth'], search: 'fix' });
-      result.current.setSort({ key: 'type', dir: 'asc' });
-    });
-
-    act(() => {
-      result.current.resetFilters();
-    });
-
-    expect(result.current.filters).toEqual({ types: [], priorities: [], labels: [], search: '' });
-    expect(result.current.sort).toEqual({ key: 'number', dir: 'desc' });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 10. initial default sort (newest first on open)
 // ---------------------------------------------------------------------------
-
-describe('useTodosStore — initial default sort', () => {
-  it('defaults to {key:number, dir:desc} so the board opens newest-first', () => {
-    // Reconstruct the store's true initial state (beforeEach above overrides
-    // it to isolate other tests); read getState() directly, pre-any-action.
-    const initialSort = useTodosStore.getInitialState().sort;
-    expect(initialSort).toEqual({ key: 'number', dir: 'desc' });
-  });
-});

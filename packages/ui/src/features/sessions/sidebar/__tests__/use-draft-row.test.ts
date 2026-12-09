@@ -89,17 +89,6 @@ describe('useDraftRow — regression guard: first-send commit is not mistaken fo
   });
 });
 
-describe('useDraftRow — no-op while still composing the draft (no navigation)', () => {
-  it('does not reset while mainThreadId still equals the unsent draft thread', () => {
-    setDraftConfig('__LOCALID_draft', { projectId: 'proj-a', adapterId: 'claude' });
-
-    renderHook(() => useDraftRow([], new Set()));
-
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-    expect(getDraftConfig('__LOCALID_draft')).toBeDefined();
-  });
-});
-
 describe('useDraftRow — no-op at boot before a main thread is selected', () => {
   it('does not reset when mainThreadId is the empty-string boot default', () => {
     fakeAuiState = { threads: { mainThreadId: '', newThreadId: '__LOCALID_draft' } };

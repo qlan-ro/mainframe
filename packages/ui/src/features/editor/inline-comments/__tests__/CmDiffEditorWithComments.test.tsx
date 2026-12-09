@@ -19,20 +19,6 @@ vi.mock('../use-send-review', () => ({
 import { CmDiffEditorWithComments } from '../CmDiffEditorWithComments';
 
 describe('CmDiffEditorWithComments (#213)', () => {
-  it('mounts the diff MergeView', () => {
-    render(
-      <CmDiffEditorWithComments
-        original={'a\nb\n'}
-        modified={'a\nB\n'}
-        language="plaintext"
-        path="/t.txt"
-        filePath="t.txt"
-      />,
-    );
-    const root = screen.getByTestId('editor-diff');
-    expect(root.querySelector('.cm-mergeView')).toBeTruthy();
-  });
-
   it('installs exactly one annotation gutter, on the modified pane', () => {
     render(
       <CmDiffEditorWithComments

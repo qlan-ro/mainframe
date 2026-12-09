@@ -23,24 +23,6 @@ describe('isDraftThread', () => {
     expect(isDraftThread('__LOCALID_1', [])).toBe(true);
   });
 
-  it('is true for the unsent draft the user just created', () => {
-    const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'new' }];
-
-    expect(isDraftThread('__LOCALID_1', items)).toBe(true);
-  });
-
-  it('is false for a SENT session re-opened by the local id it kept', () => {
-    const items = [entry('__LOCALID_1', { remoteId: 'chat-a' })];
-
-    expect(isDraftThread('__LOCALID_1', items)).toBe(false);
-  });
-
-  it('is false for an existing session opened from the sidebar', () => {
-    const items = [entry('chat-a', { custom: {}, title: 'Fix the parser' })];
-
-    expect(isDraftThread('chat-a', items)).toBe(false);
-  });
-
   it('is true for a status-new entry even when its id is not a local one', () => {
     const items: ThreadListEntry[] = [{ id: 'chat-a', status: 'new' }];
 
@@ -65,42 +47,12 @@ describe('isDraftThread', () => {
 });
 
 describe('reconcileTabs', () => {
-  it('keeps the unsent draft while another session is active', () => {
-    // The protection rule: peeking at a session does not discard the draft.
-    const items: ThreadListEntry[] = [entry('chat-a', { custom: {} }), { id: '__LOCALID_1', status: 'new' }];
-
-    const next = reconcileTabs({ tabIds: [], previewId: 'chat-a', draftId: '__LOCALID_1' }, items, 'chat-a');
-
-    expect(next).toEqual({ tabIds: [], previewId: 'chat-a', draftId: '__LOCALID_1' });
-  });
-
   it('keeps a brand-new draft that has no thread-list entry yet', () => {
     const items = [entry('chat-a', { custom: {} })];
 
     const next = reconcileTabs({ tabIds: ['chat-a'], previewId: null, draftId: '__LOCALID_1' }, items, 'chat-a');
 
     expect(next.draftId).toBe('__LOCALID_1');
-  });
-
-  it('demotes the draft into the preview slot once it is sent', () => {
-    // The first send stamps the local entry regular: the tab stops being
-    // protected and becomes THE temporary tab.
-    const items = [entry('chat-a', { custom: {} }), entry('__LOCALID_1', { remoteId: 'chat-new' })];
-
-    const next = reconcileTabs({ tabIds: [], previewId: 'chat-a', draftId: '__LOCALID_1' }, items, '__LOCALID_1');
-
-    expect(next).toEqual({ tabIds: [], previewId: '__LOCALID_1', draftId: null });
-  });
-
-  it('demotes onto the canonical session id once the remote entry lands', () => {
-    const items = [
-      entry('__LOCALID_1', { remoteId: 'chat-new' }),
-      entry('chat-new', { custom: {}, title: 'Fix the parser' }),
-    ];
-
-    const next = reconcileTabs({ tabIds: [], previewId: null, draftId: '__LOCALID_1' }, items, 'chat-new');
-
-    expect(next).toEqual({ tabIds: [], previewId: 'chat-new', draftId: null });
   });
 
   it('drops the demoted draft when its session is already pinned', () => {

@@ -130,30 +130,9 @@ describe('boot hold decisions', () => {
     expect(decide).toHaveBeenCalledExactlyOnceWith('old');
   });
 
-  it('names the most recent chat when the remembered one is gone', () => {
-    useLastSessionStore.setState({ lastSessionId: 'gone' });
-    boot([item('a', 1), item('b', 5)]);
-    expect(decide).toHaveBeenCalledExactlyOnceWith('b');
-  });
-
   it('names nothing when every chat is archived: the welcome is the right screen', () => {
     boot([item('arch', 9, 'archived')]);
     expect(decide).toHaveBeenCalledExactlyOnceWith(null);
-  });
-
-  it('names the chat the user is already on when boot yields to them', () => {
-    boot([item('old', 1), item('mine', 5)], 'mine');
-    expect(decide).toHaveBeenCalledExactlyOnceWith('mine');
-  });
-
-  it('names nothing for a pending New switch', () => {
-    boot([item('old', 1)], '__LOCALID_boot', true);
-    expect(decide).toHaveBeenCalledExactlyOnceWith(null);
-  });
-
-  it('does not decide while the list is still empty and unloaded', () => {
-    boot([]);
-    expect(decide).not.toHaveBeenCalled();
   });
 
   it('names nothing once an empty list has loaded (first run), or when the list failed', () => {

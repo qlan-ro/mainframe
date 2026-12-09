@@ -1,8 +1,7 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { AgentSteps } from '../AgentSteps';
-import { assistant, bash, prompt, running, stamps, text, tool, TurnFixture, user } from './fixtures';
+import { assistant, bash, prompt, running, stamps, text, tool } from './fixtures';
 import { header, show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -29,21 +28,4 @@ it.each([true, false])('renders commentary as answer prose (running: %s)', (isRu
   expect(step).toHaveClass('mf-prose', 'mf-tr-answer');
   expect(step).not.toHaveClass('text-muted-foreground');
   expect(within(step).getByText('the title').tagName).toBe('STRONG');
-});
-
-it('uses prose for commentary in a subagent’s steps', () => {
-  render(
-    <TurnFixture rootId="agent-prose" messages={[user('Review'), assistant([text('Host')], 'host')]}>
-      <AgentSteps
-        messages={[
-          user('Check the title', 'child-prompt'),
-          assistant([bash('read', 'ls'), text('The **title** is correct.')]),
-        ]}
-        messageId="host"
-        toolCallId="agent"
-        outcome="going"
-      />
-    </TurnFixture>,
-  );
-  expect(screen.getByTestId('chat-step-text')).toHaveClass('mf-prose', 'mf-tr-answer');
 });

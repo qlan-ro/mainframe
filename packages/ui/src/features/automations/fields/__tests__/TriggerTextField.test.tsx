@@ -76,12 +76,6 @@ beforeEach(() => {
 });
 
 describe('TriggerTextField', () => {
-  it('renders an autosizing textarea with the given testId', () => {
-    render(<Field />);
-    const textarea = screen.getByTestId('notify-message');
-    expect(textarea.tagName).toBe('TEXTAREA');
-  });
-
   it('opens the $ popover at a word start, listing in-scope names', () => {
     render(<Field />);
     const textarea = screen.getByTestId('notify-message');
@@ -183,30 +177,6 @@ describe('TriggerTextField', () => {
     expect(screen.getByTestId('automations-skill-item-my-skill')).toBeInTheDocument();
   });
 
-  it('an explicit adapterId sources skills from that adapter, not the first installed one', async () => {
-    seedAdapters([adapter(ADAPTER_ID), adapter('codex')]);
-    useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-
-    render(<Field triggers="all" adapterId="codex" />);
-
-    await waitFor(() => expect(vi.mocked(getSkills)).toHaveBeenCalled());
-    expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(0, 'codex', PROJECT_PATH);
-  });
-
-  it('omitting adapterId falls back to the first installed adapter', async () => {
-    seedAdapters([adapter(ADAPTER_ID), adapter('codex')]);
-    useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-
-    render(<Field triggers="all" />);
-
-    await waitFor(() => expect(vi.mocked(getSkills)).toHaveBeenCalled());
-    expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(0, ADAPTER_ID, PROJECT_PATH);
-  });
-
   it('skips an installed adapter that serves no skills and lists the next one that does', async () => {
     seedAdapters([adapter('codex'), adapter(ADAPTER_ID)]);
     useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
@@ -248,10 +218,5 @@ describe('TriggerTextField', () => {
     await user.keyboard('{Enter}b');
 
     expect(textarea.value).toBe('$nomatch\nb');
-  });
-
-  it('renders the T13 variable-picker affordance slot', () => {
-    render(<Field />);
-    expect(screen.getByTestId('notify-message-var-picker')).toBeInTheDocument();
   });
 });

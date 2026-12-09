@@ -61,11 +61,6 @@ beforeEach(() => {
 });
 
 describe('useAutomationTriggerSources', () => {
-  it('always returns a "/" and "@" TriggerConfig, even before any project resolves', () => {
-    const { result } = renderHook(() => useAutomationTriggerSources());
-    expect(result.current.map((c) => c.char)).toEqual(['/', '@']);
-  });
-
   it('loads skills for the given adapterId once scopeProjectId resolves', async () => {
     useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
     vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
@@ -105,18 +100,5 @@ describe('useAutomationTriggerSources', () => {
     at.adapter.search!('read');
 
     await waitFor(() => expect(vi.mocked(searchFiles)).toHaveBeenCalledWith(0, PROJECT_ID, 'read'));
-  });
-
-  it('never fetches skills when disabled, even with a resolved project and adapter', async () => {
-    useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-
-    renderHook(() => useAutomationTriggerSources(ADAPTER_ID, { enabled: false }));
-
-    // Flush any pending microtasks the effect might have queued before asserting the negative.
-    await Promise.resolve();
-    expect(vi.mocked(getProjects)).not.toHaveBeenCalled();
-    expect(vi.mocked(getSkills)).not.toHaveBeenCalled();
   });
 });

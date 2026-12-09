@@ -321,16 +321,4 @@ describe('getProjectWorktrees', () => {
     expect(init.method).toBe('GET');
     expect(result).toEqual(WORKTREES_FIXTURE);
   });
-
-  it('returns an empty array when the response contains an empty worktrees list', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ success: true, data: { worktrees: [] } }),
-      }),
-    );
-
-    await expect(getProjectWorktrees(PORT, PROJECT_ID)).resolves.toEqual([]);
-  });
 });

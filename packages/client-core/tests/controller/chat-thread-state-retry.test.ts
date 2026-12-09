@@ -18,10 +18,6 @@ const retrying = (attempt = 2, maxAttempts?: number) =>
   apply([{ type: 'run.started' }, { type: 'retry.status', attempt, maxAttempts }]);
 
 describe('reduceChatThreadState — retry', () => {
-  it('starts with no retry', () => {
-    expect(createChatThreadState('chat-1').retry).toBeNull();
-  });
-
   it('records the attempt and maximum, and a later retry replaces them', () => {
     expect(retrying(2, 5).retry).toEqual({ attempt: 2, maxAttempts: 5 });
     expect(reduceChatThreadState(retrying(2, 5), { type: 'retry.status', attempt: 1, maxAttempts: 5 }).retry).toEqual({

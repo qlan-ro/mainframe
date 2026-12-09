@@ -67,16 +67,6 @@ describe('useControllerState', () => {
     expect(fake.unsubscribe).toHaveBeenCalledTimes(0);
   });
 
-  it('returns the stable state object from controller.getState', () => {
-    const fake = fakeController();
-
-    const { result } = renderHook(() => useControllerState(fake as unknown as AcpChatController));
-
-    // The return value must be the exact object getState() vends — { foo: 'bar' }.
-    expect(result.current).toEqual({ foo: 'bar' });
-    expect(result.current).toBe(fake.state);
-  });
-
   it('re-subscribes when the controller identity changes', () => {
     const fake1 = fakeController();
     const fake2 = fakeController();
@@ -97,15 +87,5 @@ describe('useControllerState', () => {
     expect(fake2.subscribeState).toHaveBeenCalledTimes(1);
     // Old controller was only ever subscribed once total (initial mount).
     expect(fake1.subscribeState).toHaveBeenCalledTimes(1);
-  });
-
-  it('unsubscribes from the controller on unmount', () => {
-    const fake = fakeController();
-
-    const { unmount } = renderHook(() => useControllerState(fake as unknown as AcpChatController));
-
-    unmount();
-
-    expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

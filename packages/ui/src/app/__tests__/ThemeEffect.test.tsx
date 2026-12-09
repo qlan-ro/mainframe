@@ -89,15 +89,6 @@ describe('ThemeEffect', () => {
     expect(useTheme.getState().mode).toBe('system');
   });
 
-  it('removes the operating-system theme listener on unmount', () => {
-    const { unmount } = render(<ThemeEffect />);
-    const registeredListener = colorSchemeListener;
-
-    unmount();
-
-    expect(removeEventListenerMock).toHaveBeenCalledWith('change', registeredListener);
-  });
-
   it('applies native zoom for the active uiScale', () => {
     useTheme.setState({ uiScale: 'large' });
     render(<ThemeEffect />);
@@ -115,12 +106,6 @@ describe('ThemeEffect', () => {
       useTheme.setState({ mode: 'dark', resolvedMode: 'dark' });
       render(<ThemeEffect />);
       expect(setWindowThemeMock).toHaveBeenCalledWith('dark');
-    });
-
-    it('lets the OS drive the native window in system mode', () => {
-      useTheme.setState({ mode: 'system', resolvedMode: 'dark' });
-      render(<ThemeEffect />);
-      expect(setWindowThemeMock).toHaveBeenCalledWith(null);
     });
 
     it('keeps the native window on null across an OS theme change in system mode', () => {

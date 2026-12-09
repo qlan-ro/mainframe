@@ -26,44 +26,15 @@ beforeEach(() => {
 // session-filters — sortMode defaults to 'recent'
 // ---------------------------------------------------------------------------
 
-describe('session-filters — sortMode defaults to recent', () => {
-  it('initial sortMode is "recent"', () => {
-    expect(useSessionFilters.getState().sortMode).toBe('recent');
-  });
-});
-
-describe('session-filters — setSortMode updates the sort mode', () => {
-  it('sets sortMode to "name"', () => {
-    useSessionFilters.getState().setSortMode('name');
-    expect(useSessionFilters.getState().sortMode).toBe('name');
-  });
-
-  it('sets sortMode to "status"', () => {
-    useSessionFilters.getState().setSortMode('status');
-    expect(useSessionFilters.getState().sortMode).toBe('status');
-  });
-});
-
 // ---------------------------------------------------------------------------
 // session-filters — filterProjectIds defaults to an empty set
 // ---------------------------------------------------------------------------
-
-describe('session-filters — filterProjectIds defaults to an empty set', () => {
-  it('starts empty (meaning "all projects")', () => {
-    expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set());
-  });
-});
 
 // ---------------------------------------------------------------------------
 // session-filters — toggleFilterProject
 // ---------------------------------------------------------------------------
 
 describe('session-filters — toggleFilterProject adds an absent id', () => {
-  it('adds proj-1 to an empty set', () => {
-    useSessionFilters.getState().toggleFilterProject('proj-1');
-    expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-1']));
-  });
-
   it('adds a second id alongside the first, keeping both', () => {
     useSessionFilters.getState().toggleFilterProject('proj-1');
     useSessionFilters.getState().toggleFilterProject('proj-2');
@@ -140,11 +111,6 @@ describe('session-filters — removeFilterProject', () => {
 // ---------------------------------------------------------------------------
 
 describe('session-filters — filterProjectIds persists to localStorage', () => {
-  it('writes a single id as a one-element JSON array', () => {
-    useSessionFilters.getState().toggleFilterProject('proj-1');
-    expect(localStorage.getItem(SCOPED_KEY)).toBe('["proj-1"]');
-  });
-
   it('writes two ids as a two-element JSON array, in insertion order', () => {
     useSessionFilters.getState().toggleFilterProject('proj-1');
     useSessionFilters.getState().toggleFilterProject('proj-2');

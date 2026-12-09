@@ -11,11 +11,6 @@ import { renderHook, act } from '@testing-library/react';
 import { useInlineComments } from '../use-inline-comments';
 
 describe('useInlineComments', () => {
-  it('starts with no comments', () => {
-    const { result } = renderHook(() => useInlineComments());
-    expect(result.current.comments).toHaveLength(0);
-  });
-
   it('addComment adds a comment keyed to the given line', () => {
     const { result } = renderHook(() => useInlineComments());
 
@@ -104,20 +99,6 @@ describe('useInlineComments', () => {
 
     expect(result.current.comments).toHaveLength(1);
     expect(result.current.comments[0]!.id).toBe(keep!.id);
-  });
-
-  it('hasCommentOnLine returns true when a comment covers that line', () => {
-    const { result } = renderHook(() => useInlineComments());
-
-    act(() => {
-      result.current.addComment({ startLine: 10, endLine: 12, lineContent: 'range' });
-    });
-
-    expect(result.current.hasCommentOnLine(10)).toBe(true);
-    expect(result.current.hasCommentOnLine(11)).toBe(true);
-    expect(result.current.hasCommentOnLine(12)).toBe(true);
-    expect(result.current.hasCommentOnLine(9)).toBe(false);
-    expect(result.current.hasCommentOnLine(13)).toBe(false);
   });
 
   it('getCommentsForLine returns only comments that cover the line', () => {

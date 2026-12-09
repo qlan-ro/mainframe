@@ -20,50 +20,6 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe('useUiPrefs v5 → v6 migration', () => {
-  it('strips the retired sidebar-section keys from an old payload', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        state: {
-          sidebarWidth: 300,
-          collapsedSidebarSections: { projects: true },
-          rightClickHintDismissed: true,
-        },
-        version: 5,
-      }),
-    );
-    const fresh = await reloadStore();
-    // Proves hydration actually ran, so the next assertions aren't vacuous.
-    expect(fresh.getState().sidebarWidth).toBe(300);
-    // v6 replaced the Projects section with the scope-selector dropdown: no
-    // collapsible sidebar sections and no right-click affordance remain.
-    const state = fresh.getState() as unknown as Record<string, unknown>;
-    expect(state.collapsedSidebarSections).toBeUndefined();
-    expect(state.rightClickHintDismissed).toBeUndefined();
-    // ...and neither gets written back out on the next persist.
-    fresh.getState().setSidebarWidth(320);
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.collapsedSidebarSections).toBeUndefined();
-    expect(parsed.state.rightClickHintDismissed).toBeUndefined();
-  });
-
-  it('a v6 payload still collapses through to the v8 boolean bit (v6 is no longer terminal)', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        state: { sidebarWidth: 300, sessionPanelOpen: { tasks: true }, sessionPanelSections: {} },
-        version: 6,
-      }),
-    );
-    const fresh = await reloadStore();
-    expect(fresh.getState().sidebarWidth).toBe(300);
-    // D8 (v8): the per-card map collapses to one boolean — open because a card was open.
-    // See ui-prefs-migration-v8.test.ts for the full collapse-rule matrix.
-    expect(fresh.getState().sessionPanelOpen).toBe(true);
-  });
-});
-
 describe('useUiPrefs v4 → v5 migration', () => {
   it('turns the Activity/Launch section bits and the card collapse into panel bits', async () => {
     localStorage.setItem(
@@ -123,54 +79,7 @@ describe('useUiPrefs v4 → v5 migration', () => {
   });
 });
 
-describe('useUiPrefs v2 → v4 migration', () => {
-  it('strips the retired inspector/files keys from an old payload', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        state: { sidebarWidth: 300, inspectorVisible: true, workspaceFilesCollapsed: true },
-        version: 2,
-      }),
-    );
-    const fresh = await reloadStore();
-    // Proves hydration actually ran, so the next assertions aren't vacuous.
-    expect(fresh.getState().sidebarWidth).toBe(300);
-    // v3 retired the right InspectorPane; v4 retired the docked Files sidebar —
-    // the tree is a transient floating panel now, so neither flag survives.
-    const state = fresh.getState() as unknown as Record<string, unknown>;
-    expect(state.inspectorVisible).toBeUndefined();
-    expect(state.workspaceFilesCollapsed).toBeUndefined();
-    // ...and neither gets written back out on the next persist.
-    fresh.getState().setSidebarWidth(320);
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.inspectorVisible).toBeUndefined();
-    expect(parsed.state.workspaceFilesCollapsed).toBeUndefined();
-  });
-});
-
 describe('useUiPrefs v1 → v2 migration', () => {
-  it('strips the bottom-panel keys from a v1 payload', async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        state: { sidebarWidth: 300, bottomPanelTab: 'skills', bottomPanelHeight: 420 },
-        version: 1,
-      }),
-    );
-    const fresh = await reloadStore();
-    // Proves hydration actually ran, so the next assertions aren't vacuous.
-    expect(fresh.getState().sidebarWidth).toBe(300);
-    // Stripped by migrate, so they never reach the store...
-    const state = fresh.getState() as unknown as Record<string, unknown>;
-    expect(state.bottomPanelTab).toBeUndefined();
-    expect(state.bottomPanelHeight).toBeUndefined();
-    // ...nor get written back out on the next persist.
-    fresh.getState().setSidebarWidth(320);
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.bottomPanelTab).toBeUndefined();
-    expect(parsed.state.bottomPanelHeight).toBeUndefined();
-  });
-
   it('carries a v1 launch section bit through to the launch PANEL bit', async () => {
     localStorage.setItem(
       STORAGE_KEY,

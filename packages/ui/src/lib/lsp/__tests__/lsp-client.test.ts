@@ -225,25 +225,6 @@ describe('LspClientManager — initialize handshake', () => {
     // Notifications have no id field.
     expect(notification.id).toBeUndefined();
   });
-
-  // review #13a: client not available (hasClient=false) until initialize completes
-  it('hasClient returns false while initialize is in-flight, true after completion', async () => {
-    const manager = new LspClientManager(31415);
-
-    // Start connecting but don't open the socket yet.
-    const connectPromise = manager.ensureClient('proj-1', 'typescript', '/home/user/project');
-    const socket = lastSocket();
-
-    // Not yet open: hasClient should be false before socket opens.
-    expect(manager.hasClient('proj-1', 'typescript')).toBe(false);
-
-    // Now open the socket and auto-initialize.
-    installAutoInitializer(socket);
-    await connectPromise;
-
-    // Now hasClient should be true.
-    expect(manager.hasClient('proj-1', 'typescript')).toBe(true);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -588,12 +569,6 @@ describe('LspClientManager — worktree-aware (R4)', () => {
     const manager = new LspClientManager(31415);
     const socket = await connectManager(manager, 'proj-1', 'typescript', '/home/user/project', {}, 'chat-42');
     expect(socket.url).toBe('ws://127.0.0.1:31415/lsp/proj-1/typescript?chatId=chat-42');
-  });
-
-  it('omits chatId from WebSocket URL when not provided', async () => {
-    const manager = new LspClientManager(31415);
-    const socket = await connectManager(manager, 'proj-1', 'typescript', '/home/user/project');
-    expect(socket.url).toBe('ws://127.0.0.1:31415/lsp/proj-1/typescript');
   });
 
   it('passes chatId to discoverWorkspaceFolders (search/files endpoint)', async () => {

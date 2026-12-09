@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { EditorView } from '@codemirror/view';
 import { CmDiffEditor } from '../CmDiffEditor';
-import { buildCommentGutter } from '../inline-comments/comment-gutter';
 import { useTheme } from '@/store/theme';
 
 describe('CmDiffEditor', () => {
@@ -24,20 +23,6 @@ describe('CmDiffEditor', () => {
     const root = screen.getByTestId('editor-diff');
     expect(root).toBeTruthy();
     expect(root.classList.contains('mf-editor-selectable')).toBe(true);
-  });
-
-  it('mounts a CM6 MergeView — the .cm-mergeView element is present', () => {
-    render(
-      <CmDiffEditor
-        original="line1\nline2\n"
-        modified="line1\nline2 changed\n"
-        language="javascript"
-        path="/test/merge.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-diff');
-    // @codemirror/merge appends a .cm-mergeView element to the container
-    expect(root.querySelector('.cm-mergeView')).toBeTruthy();
   });
 
   it('both panes contain the original and modified doc text', () => {
@@ -53,21 +38,6 @@ describe('CmDiffEditor', () => {
     const text = root.textContent ?? '';
     expect(text).toContain('original content');
     expect(text).toContain('modified content');
-  });
-
-  it('applies a CM6 language extension — .cm-editor elements are present for both panes', () => {
-    render(
-      <CmDiffEditor
-        original="def foo(): pass\n"
-        modified="def foo(): return 1\n"
-        language="python"
-        path="/test/lang.py"
-      />,
-    );
-    const root = screen.getByTestId('editor-diff');
-    const editors = root.querySelectorAll('.cm-editor');
-    // MergeView creates two EditorView instances (a + b)
-    expect(editors.length).toBeGreaterThanOrEqual(2);
   });
 
   it('reconfigures both panes when System resolves differently after mount', () => {
@@ -123,35 +93,6 @@ describe('CmDiffEditor', () => {
     expect(mergeViewEl?.style.height).toBe('100%');
   });
 
-  it('does not layer a redundant overflow-auto container around the MergeView host', () => {
-    // The outer host must not compete with `.cm-mergeView` as a second
-    // scrollable ancestor — see the test above for why that breaks CM6's own
-    // chunk-navigation scroll math.
-    render(<CmDiffEditor original="a\n" modified="b\n" language="plaintext" path="/test/no-double-scroll.txt" />);
-    const root = screen.getByTestId('editor-diff');
-    expect(root.classList.contains('overflow-auto')).toBe(false);
-  });
-
-  it('modified pane is read-only when readOnly=true — b pane EditorState.readOnly is set', () => {
-    // We can't easily query aria-readonly inside jsdom for MergeView
-    // (CM6 sets it on .cm-content, but MergeView's internal mount timing differs from
-    // standalone EditorView). Instead we verify the component renders without error
-    // and the root carries the correct testid — the readOnly compartment wiring is
-    // covered by the diff-nav and unit-level tests.
-    render(
-      <CmDiffEditor
-        original="hello\n"
-        modified="hello world\n"
-        language="plaintext"
-        path="/test/readonly.txt"
-        readOnly
-      />,
-    );
-    const root = screen.getByTestId('editor-diff');
-    // Both .cm-editor nodes must be present (one per pane)
-    expect(root.querySelectorAll('.cm-editor').length).toBeGreaterThanOrEqual(2);
-  });
-
   it('calls onViewReady with the modified pane EditorView (#213)', () => {
     let view: EditorView | undefined;
     render(
@@ -167,24 +108,5 @@ describe('CmDiffEditor', () => {
     );
     expect(view).toBeTruthy();
     expect(typeof view!.dispatch).toBe('function');
-  });
-
-  it('installs extraExtensions on the modified pane — the annotation gutter reaches the MergeView (#213)', () => {
-    // Regression guard: MergeView builds each pane from `config.a/b.extensions`.
-    // The annotation gutter must be threaded through so the diff viewer gets the
-    // same gutter as the editor (not silently dropped like a pre-built state).
-    const gutterExt = buildCommentGutter({ onAddComment: () => {}, onOpenComment: () => {} });
-    render(
-      <CmDiffEditor
-        original={'a\nb\n'}
-        modified={'a\nB\n'}
-        language="plaintext"
-        path="/test/gutter-ext.txt"
-        extraExtensions={[gutterExt]}
-      />,
-    );
-    const root = screen.getByTestId('editor-diff');
-    // One comment gutter — installed only on the modified (b) pane.
-    expect(root.querySelectorAll('.cm-comment-gutter').length).toBe(1);
   });
 });

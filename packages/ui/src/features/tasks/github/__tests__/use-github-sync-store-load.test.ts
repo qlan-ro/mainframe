@@ -85,19 +85,6 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('useGitHubSyncStore.init', () => {
-  it('sets port and projectId', () => {
-    const { result } = renderHook(() => useGitHubSyncStore());
-
-    act(() => {
-      result.current.init(PORT, PROJECT_ID);
-    });
-
-    expect(result.current.port).toBe(PORT);
-    expect(result.current.projectId).toBe(PROJECT_ID);
-  });
-});
-
 describe('useGitHubSyncStore.load — success', () => {
   it('sets link, running, pairs keyed by todoId, and workflowLabels', async () => {
     vi.mocked(githubApi.getLink).mockResolvedValue({

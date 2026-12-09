@@ -24,11 +24,6 @@ afterEach(() => {
 });
 
 describe('useSessionPanelState — mode', () => {
-  it('observes the host row, not the panel root', () => {
-    renderPanelState();
-    expect(h.observed).toEqual([h.host]);
-  });
-
   // Regression: the packaged app's cold boot renders the initializing branch
   // first, so the host row mounts on a LATER commit than the hook. The old
   // []-deps effect read a null RefObject once and never retried — the panel
@@ -65,14 +60,6 @@ describe('useSessionPanelState — mode', () => {
     expect(result.current.mode).toBe('inline');
   });
 
-  it('keeps hidden at a very narrow width — there is no minimum', () => {
-    const { result } = renderPanelState();
-    setWidth(800);
-    expect(result.current.mode).toBe('hidden');
-    setWidth(400);
-    expect(result.current.mode).toBe('hidden');
-  });
-
   it('drops the overlay when the surface grows back to inline', () => {
     const { result } = renderPanelState();
     setWidth(1000);
@@ -95,11 +82,6 @@ describe('useSessionPanelState — mode', () => {
 });
 
 describe('useSessionPanelState — panel open state (D8: one bit for the whole panel)', () => {
-  it('reads the ui-prefs default: open', () => {
-    const { result } = renderPanelState();
-    expect(result.current.isPanelOpen()).toBe(true);
-  });
-
   it('counts an open panel as visible only while the stack is showing', () => {
     const { result } = renderPanelState();
     setWidth(1600);
@@ -220,12 +202,6 @@ describe('useSessionPanelState — togglePanel', () => {
 });
 
 describe('useSessionPanelState — section open state', () => {
-  it('reads the ui-prefs defaults: Context open, Plan collapsed', () => {
-    const { result } = renderPanelState();
-    expect(result.current.isSectionOpen('context')).toBe(true);
-    expect(result.current.isSectionOpen('plan')).toBe(false);
-  });
-
   it('toggleSection writes through to ui-prefs', () => {
     const { result } = renderPanelState();
     act(() => result.current.toggleSection('plan'));

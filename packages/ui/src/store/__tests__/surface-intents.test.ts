@@ -2,17 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { emitSurfaceIntent, onSurfaceIntent } from '../surface-intents';
 
 describe('surface-intents bus', () => {
-  it('calls a registered listener when an intent is emitted', () => {
-    const listener = vi.fn();
-    const unsub = onSurfaceIntent(listener);
-
-    emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(listener).toHaveBeenCalledWith({ type: 'activate-surface', surface: 'workspace' });
-    unsub();
-  });
-
   it('does not call a listener after it unsubscribes', () => {
     const listener = vi.fn();
     const unsub = onSurfaceIntent(listener);

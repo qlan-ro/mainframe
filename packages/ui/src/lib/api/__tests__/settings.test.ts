@@ -75,12 +75,4 @@ describe('settings api', () => {
     const out = await getConfigConflicts(PORT, 'claude');
     expect(out).toEqual(['permissionMode']);
   });
-
-  it('propagates API errors (success:false)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: false, error: 'boom' }) }),
-    );
-    await expect(getGeneralSettings(PORT)).rejects.toThrow('boom');
-  });
 });

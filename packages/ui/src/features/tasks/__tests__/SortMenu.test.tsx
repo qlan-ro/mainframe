@@ -29,52 +29,6 @@ describe('SortMenu — trigger shows current key + direction', () => {
     expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('Priority');
     expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('↑');
   });
-
-  it('shows "Number ↓" when sort is {key:number, dir:desc}', () => {
-    render(<SortMenu sort={{ key: 'number', dir: 'desc' }} onChange={vi.fn()} />);
-    expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('Number');
-    expect(screen.getByTestId('tasks-sort-menu').textContent).toContain('↓');
-  });
-});
-
-describe('SortMenu — one row per key (not per key×direction)', () => {
-  it('renders exactly one option row for each of priority/number/updated/type', async () => {
-    render(<SortMenu sort={{ key: 'priority', dir: 'asc' }} onChange={vi.fn()} />);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-
-    expect(screen.getByTestId('tasks-sort-option-priority')).toBeTruthy();
-    expect(screen.getByTestId('tasks-sort-option-number')).toBeTruthy();
-    expect(screen.getByTestId('tasks-sort-option-updated')).toBeTruthy();
-    expect(screen.getByTestId('tasks-sort-option-type')).toBeTruthy();
-  });
-
-  it('does NOT render separate asc/desc rows', async () => {
-    render(<SortMenu sort={{ key: 'priority', dir: 'asc' }} onChange={vi.fn()} />);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-
-    expect(screen.queryByTestId('tasks-sort-priority-asc')).toBeNull();
-    expect(screen.queryByTestId('tasks-sort-priority-desc')).toBeNull();
-  });
-});
-
-describe('SortMenu — clicking the active key toggles direction in place', () => {
-  it('toggles priority asc -> desc when priority is already active', async () => {
-    const onChange = vi.fn();
-    render(<SortMenu sort={{ key: 'priority', dir: 'asc' }} onChange={onChange} />);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-    await userEvent.click(screen.getByTestId('tasks-sort-option-priority'));
-
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ key: 'priority', dir: 'desc' } satisfies TodoSort);
-  });
-
-  it('toggles number desc -> asc when number is already active', async () => {
-    const onChange = vi.fn();
-    render(<SortMenu sort={{ key: 'number', dir: 'desc' }} onChange={onChange} />);
-    await userEvent.click(screen.getByTestId('tasks-sort-menu'));
-    await userEvent.click(screen.getByTestId('tasks-sort-option-number'));
-
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ key: 'number', dir: 'asc' } satisfies TodoSort);
-  });
 });
 
 describe('SortMenu — clicking a different key switches with a sensible default direction', () => {

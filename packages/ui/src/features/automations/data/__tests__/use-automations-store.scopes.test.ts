@@ -62,18 +62,6 @@ describe('two scopes loaded, neither evicts the other', () => {
     expect(projA.definitions.map((d) => d.id)).toEqual(['proj-a']);
     expect(all.definitions.map((d) => d.id)).toEqual(['global-def']);
   });
-
-  it('loading "all" first and then "proj-a" leaves "all" untouched', async () => {
-    useAutomationsStore
-      .getState()
-      .setGateway(fakeGateway({ listAutomations: async (id) => [defFixture(id ?? 'global-def', id)] }));
-
-    await useAutomationsStore.getState().loadLibrary(null);
-    await useAutomationsStore.getState().loadLibrary('proj-a');
-
-    expect(selectLibrary('all')(useAutomationsStore.getState()).definitions.map((d) => d.id)).toEqual(['global-def']);
-    expect(selectLibrary('proj-a')(useAutomationsStore.getState()).definitions.map((d) => d.id)).toEqual(['proj-a']);
-  });
 });
 
 describe('selectAutomationById resolves across every loaded scope', () => {

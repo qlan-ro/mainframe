@@ -63,13 +63,6 @@ describe('applyPortTunnelEvent — state mapping', () => {
     expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false } });
   });
 
-  it('treats dns_verified as ready', () => {
-    applyPortTunnelEvent(
-      tunnelEvent({ state: 'dns_verified', label: 'port:5173', url: 'https://a.trycloudflare.com', dnsVerified: true }),
-    );
-    expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true } });
-  });
-
   it('keeps the known url when a dns_verified event carries none', () => {
     applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' }));
     applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173' }));
@@ -218,26 +211,12 @@ describe('clearPortTunnelEntry (PD2)', () => {
     expect(portTunnelGeneration()).toBe(before + 1);
   });
 
-  it('clears a starting entry, bumps generation, and returns true', () => {
-    applyPortTunnelEvent(tunnelEvent({ state: 'starting', label: 'port:5173' }));
-    const before = portTunnelGeneration();
-    expect(clearPortTunnelEntry(5173)).toBe(true);
-    expect(entries()).toEqual({});
-    expect(portTunnelGeneration()).toBe(before + 1);
-  });
-
   it('is a no-op on a ready entry: state/url/dnsVerified survive, returns false, generation unchanged', () => {
     applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' }));
     const before = portTunnelGeneration();
     expect(clearPortTunnelEntry(5173)).toBe(false);
     expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false } });
     expect(portTunnelGeneration()).toBe(before);
-  });
-
-  it('returns false and leaves the state reference untouched for a port with no entry', () => {
-    const before = usePortTunnelsStore.getState();
-    expect(clearPortTunnelEntry(5173)).toBe(false);
-    expect(usePortTunnelsStore.getState()).toBe(before);
   });
 });
 
@@ -260,12 +239,6 @@ describe('applyPortTunnelEvent — label and type filtering', () => {
   it('ignores events that are not tunnel:status', () => {
     applyPortTunnelEvent({ type: 'file:changed', path: '/tmp/x' });
     expect(entries()).toEqual({});
-  });
-
-  it('leaves the generation untouched for an ignored event', () => {
-    const before = portTunnelGeneration();
-    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'daemon', url: 'https://daemon.trycloudflare.com' }));
-    expect(portTunnelGeneration()).toBe(before);
   });
 });
 
@@ -338,11 +311,6 @@ describe('reportPortTunnelError — error provenance (#281 D10/AC12)', () => {
   it('leaves a daemon-origin error unmarked — the absence of the key IS the daemon claim', () => {
     reportPortTunnelError(5173, 'cloudflared exited', 'daemon');
     expect(entries()).toEqual({ 5173: { state: 'error', error: 'cloudflared exited' } });
-  });
-
-  it('defaults to daemon origin, so an unmarked entry stays evidence about the daemon', () => {
-    applyPortTunnelEvent(tunnelEvent({ state: 'error', label: 'port:5173', error: 'cloudflared exited' }));
-    expect(entries()[5173]).not.toHaveProperty('errorOrigin');
   });
 
   it('drops the marker when a daemon error replaces a client one on the same port', () => {

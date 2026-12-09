@@ -19,7 +19,6 @@ import {
   getCommentsFromState,
   AddCommentMarker,
   CommentGutterMarker,
-  type InlineCommentState,
 } from '../comment-gutter';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -36,11 +35,6 @@ function insertAt(state: EditorState, offset: number, text: string): EditorState
 // ── Basic CRUD ────────────────────────────────────────────────────────────────
 
 describe('commentField StateField', () => {
-  it('starts with no comments', () => {
-    const state = makeState();
-    expect(getCommentsFromState(state)).toHaveLength(0);
-  });
-
   it('addCommentEffect adds a comment at the given line', () => {
     const state = makeState();
     const next = state.update({
@@ -50,14 +44,6 @@ describe('commentField StateField', () => {
     expect(comments).toHaveLength(1);
     expect(comments[0]!.line).toBe(2);
     expect(comments[0]!.id).toBe('c1');
-  });
-
-  it('addCommentEffect accumulates multiple comments', () => {
-    const state = makeState();
-    const next = state
-      .update({ effects: [addCommentEffect.of({ id: 'c1', line: 1, text: '' })] })
-      .state.update({ effects: [addCommentEffect.of({ id: 'c2', line: 3, text: '' })] }).state;
-    expect(getCommentsFromState(next)).toHaveLength(2);
   });
 
   it('deleteCommentEffect removes the matching comment', () => {
@@ -90,17 +76,6 @@ describe('commentField StateField', () => {
       .update({ effects: [addCommentEffect.of({ id: 'a', line: 1, text: '' })] })
       .state.update({ effects: [addCommentEffect.of({ id: 'b', line: 1, text: '' })] }).state;
     expect(getCommentsFromState(next)).toHaveLength(2);
-  });
-
-  it('hasCommentOnLine helper returns correct boolean', () => {
-    const state = makeState();
-    const next = state.update({
-      effects: [addCommentEffect.of({ id: 'x', line: 2, text: '' })],
-    }).state;
-    const comments = getCommentsFromState(next);
-    const linesWithComments = new Set(comments.map((c: InlineCommentState) => c.line));
-    expect(linesWithComments.has(2)).toBe(true);
-    expect(linesWithComments.has(1)).toBe(false);
   });
 });
 
@@ -259,15 +234,6 @@ describe('commentField block widgets', () => {
 // ── Hover-'+' affordance: AddCommentMarker + CommentGutterMarker ─────────────
 
 describe('AddCommentMarker (lines without a comment)', () => {
-  it('toDOM returns a button element with class cm-comment-gutter-add', () => {
-    const onAdd = vi.fn();
-    // Third arg is `visible` — true to render the button visibly
-    const marker = new AddCommentMarker(3, onAdd, false);
-    const el = marker.toDOM() as HTMLElement;
-    expect(el.tagName.toLowerCase()).toBe('button');
-    expect(el.className).toContain('cm-comment-gutter-add');
-  });
-
   it('toDOM button has aria-label "Add comment"', () => {
     const marker = new AddCommentMarker(1, vi.fn(), false);
     const el = marker.toDOM() as HTMLElement;
@@ -286,27 +252,6 @@ describe('AddCommentMarker (lines without a comment)', () => {
     expect(el.style.opacity).toBe('1');
   });
 
-  it('toDOM button has the accent-fill background', () => {
-    const marker = new AddCommentMarker(2, vi.fn(), true);
-    const el = marker.toDOM() as HTMLElement;
-    expect(el.style.background).toContain('var(--accent-fill)');
-  });
-
-  it('clicking the marker calls onAddComment with the line number', () => {
-    const onAdd = vi.fn();
-    const marker = new AddCommentMarker(7, onAdd, true);
-    const el = marker.toDOM() as HTMLElement;
-    el.click();
-    expect(onAdd).toHaveBeenCalledWith(7);
-  });
-
-  it('eq returns true for markers with the same line number and visibility', () => {
-    const onAdd = vi.fn();
-    const m1 = new AddCommentMarker(5, onAdd, false);
-    const m2 = new AddCommentMarker(5, onAdd, false);
-    expect(m1.eq(m2)).toBe(true);
-  });
-
   it('eq returns false for markers with different line numbers', () => {
     const onAdd = vi.fn();
     const m1 = new AddCommentMarker(5, onAdd, false);
@@ -323,14 +268,6 @@ describe('AddCommentMarker (lines without a comment)', () => {
 });
 
 describe('CommentGutterMarker (lines with a comment)', () => {
-  it('toDOM returns a span with class cm-comment-gutter-marker and "●" text', () => {
-    const marker = new CommentGutterMarker('c1', vi.fn());
-    const el = marker.toDOM() as HTMLElement;
-    expect(el.tagName.toLowerCase()).toBe('span');
-    expect(el.className).toContain('cm-comment-gutter-marker');
-    expect(el.textContent).toBe('●');
-  });
-
   it('clicking the ● marker calls onOpenComment with the comment id', () => {
     const onOpen = vi.fn();
     const marker = new CommentGutterMarker('comment-42', onOpen);

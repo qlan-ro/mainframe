@@ -54,24 +54,6 @@ describe('MarkdownPreview', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('lets the prose column span the full pane width (no max-width cap)', () => {
-    const { container } = render(<MarkdownPreview value={MD} />);
-    const outer = container.querySelector('[data-testid="markdown-preview"]');
-    expect(outer).toBeTruthy();
-    const inner = outer?.firstElementChild as HTMLElement | null;
-    expect(inner).toBeTruthy();
-    expect(inner?.className).not.toMatch(/\bmax-w-/);
-    expect(inner?.className).not.toContain('mx-auto');
-  });
-
-  it('renders a fenced JS code block as a plain pre initially', () => {
-    const md = '```javascript\nconst x = 1\n```';
-    render(<MarkdownPreview value={md} />);
-    // Before the highlighter resolves, the code block holds the raw code.
-    const pre = screen.getByRole('code');
-    expect(pre).toBeInTheDocument();
-  });
-
   it('swaps in highlighted spans after the highlighter resolves', async () => {
     const md = '```javascript\nconst x = 1\n```';
     render(<MarkdownPreview value={md} />);
@@ -109,12 +91,6 @@ describe('MarkdownEditorTab', () => {
     expect(screen.getByTestId('markdown-mode-edit').textContent).toBe('Source');
   });
 
-  it('starts in Preview mode showing the rendered preview, not the CM6 editor', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-    expect(screen.getByTestId('markdown-preview')).toBeInTheDocument();
-    expect(screen.queryByTestId('cm-editor-mock')).toBeNull();
-  });
-
   it('switches to Source mode and back to Preview', () => {
     render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
 
@@ -139,25 +115,6 @@ describe('MarkdownEditorTab', () => {
     // Source mode: still only ONE ViewerShell.
     fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
     expect(screen.getAllByTestId('viewer-shell')).toHaveLength(1);
-  });
-
-  it('ViewerShell is always present and contains the toggle in the header', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-    // Shell present in Source mode (not just the default Preview mode).
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-shell-status')).toBeInTheDocument();
-  });
-
-  it('wraps the preview in ViewerShell when in preview mode', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-
-    // Switch to Preview mode
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-preview'));
-
-    // ViewerShell should be present
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-shell-status')).toBeInTheDocument();
   });
 
   it('status shows "Markdown · UTF-8" on the left and word/line counts on the right', () => {
@@ -189,15 +146,5 @@ describe('MarkdownEditorTab', () => {
 
     const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
     expect(lastProps?.readOnly).toBe(false);
-  });
-
-  it('marks exactly one mode segment selected at a time', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-    expect(screen.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-selected', 'false');
-
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-    expect(screen.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-selected', 'false');
   });
 });

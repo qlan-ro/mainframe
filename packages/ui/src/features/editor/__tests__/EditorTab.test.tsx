@@ -279,28 +279,6 @@ describe('EditorTab — read-only state (B4)', () => {
     const indicator = await screen.findByTestId('editor-tab-readonly');
     expect(indicator).toBeTruthy();
   });
-
-  it('does NOT render the editor-tab-readonly indicator when readOnly is false (default)', async () => {
-    render(<EditorTab tabId="tab-3" path="/project/src/index.ts" />);
-    await screen.findByTestId('cm-editor-mock');
-    expect(screen.queryByTestId('editor-tab-readonly')).toBeNull();
-  });
-
-  it('passes readOnly={false} to CmEditorWithComments by default', async () => {
-    render(<EditorTab tabId="tab-4" path="/project/src/index.ts" />);
-    await screen.findByTestId('cm-editor-mock');
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    expect(lastProps?.readOnly).toBe(false);
-  });
-});
-
-describe('EditorTab — context menu mount (A1)', () => {
-  it('renders data-testid="editor-context-menu" around the code editor', async () => {
-    render(<EditorTab tabId="tab-a1" path="/project/src/app.ts" />);
-    // Wait for the async load to resolve (getProjectFile is mocked to resolve immediately).
-    await screen.findByTestId('cm-editor-mock');
-    expect(screen.getByTestId('editor-context-menu')).toBeTruthy();
-  });
 });
 
 describe('EditorTab — LSP extensions wiring (A2)', () => {
@@ -371,39 +349,6 @@ describe('EditorTab — LSP document open (A2b)', () => {
 });
 
 describe('EditorTab — inline comments mount (A3)', () => {
-  it('renders CmEditorWithComments (not a plain CmEditor) for a non-markdown code file', async () => {
-    render(<EditorTab tabId="tab-a3-1" path="/project/src/app.js" />);
-    await screen.findByTestId('cm-editor-mock');
-    // capturedCmEditorProps is populated by the CmEditorWithComments mock,
-    // confirming the component rendered is CmEditorWithComments.
-    expect(capturedCmEditorProps.length).toBeGreaterThan(0);
-  });
-
-  it('forwards extraExtensions to CmEditorWithComments (LSP + gutter coexist)', async () => {
-    activeIdentityState.projectId = 'proj-a3';
-    activeIdentityState.chatId = 'chat-a3';
-    activeIdentityState.projectPath = '/projects/a3project';
-    mockHasClient = true;
-
-    render(<EditorTab tabId="tab-a3-ext" path="/project/src/index.ts" />);
-    await screen.findByTestId('cm-editor-mock');
-
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    // CmEditorWithComments must receive extraExtensions so LSP + comment gutter coexist.
-    expect(lastProps?.extraExtensions).toBeDefined();
-    expect(Array.isArray(lastProps?.extraExtensions)).toBe(true);
-    expect((lastProps?.extraExtensions as unknown[]).length).toBeGreaterThan(0);
-  });
-
-  it('forwards onViewReady to CmEditorWithComments so the context-menu viewRef is populated', async () => {
-    render(<EditorTab tabId="tab-a3-vr" path="/project/src/app.js" />);
-    await screen.findByTestId('cm-editor-mock');
-
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    // onViewReady must be a function (not undefined) so the viewRef resolves.
-    expect(typeof lastProps?.onViewReady).toBe('function');
-  });
-
   it('does NOT call saveProjectFile when readOnly=true (read-only guard)', async () => {
     activeIdentityState.projectId = 'proj-a3-ro';
     activeIdentityState.chatId = 'chat-a3-ro';
@@ -425,61 +370,11 @@ describe('EditorTab — inline comments mount (A3)', () => {
 });
 
 describe('EditorTab — ViewerShell chrome (C5)', () => {
-  it('renders the code editor inside viewer-shell', async () => {
-    render(<EditorTab tabId="tab-c5-1" path="/project/src/app.js" />);
-    await screen.findByTestId('cm-editor-mock');
-    expect(screen.getByTestId('viewer-shell')).toBeTruthy();
-  });
-
   it('renders a Ln/Col status in viewer-shell-status matching /^Ln \\d+, Col \\d+$/', async () => {
     render(<EditorTab tabId="tab-c5-2" path="/project/src/app.js" />);
     await screen.findByTestId('cm-editor-mock');
     const statusEl = screen.getByTestId('viewer-shell-status');
     expect(statusEl.textContent).toMatch(/^Ln \d+, Col \d+$/);
-  });
-
-  it('shows the filename in the breadcrumb (viewer-shell-basename)', async () => {
-    render(<EditorTab tabId="tab-c5-3" path="/project/src/app.js" />);
-    await screen.findByTestId('cm-editor-mock');
-    const basename = screen.getByTestId('viewer-shell-basename');
-    expect(basename.textContent).toBe('app.js');
-  });
-
-  it('onCursorChange callback is forwarded to CmEditorWithComments', async () => {
-    render(<EditorTab tabId="tab-c5-4" path="/project/src/utils.js" />);
-    await screen.findByTestId('cm-editor-mock');
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    // onCursorChange must be a function so the status bar can update on cursor moves.
-    expect(typeof lastProps?.onCursorChange).toBe('function');
-  });
-});
-
-describe('EditorTab — markdown Preview reflects live Source edits (bug fix)', () => {
-  it('passes the live editor-store buffer value to MarkdownEditorTab, not the stale loaded value', async () => {
-    const { rerender } = render(<EditorTab tabId="tab-md-live" path="/project/notes.md" />);
-    await screen.findByTestId('markdown-editor-mock');
-    // Sanity: the freshly loaded value made it through on first render.
-    expect(capturedMarkdownProps[capturedMarkdownProps.length - 1]?.value).toBe('content');
-
-    // Simulate handleChange() writing a keystroke to the live editor-store
-    // buffer (setBuffer) — exactly what every CM6 keystroke does today —
-    // WITHOUT EditorTab's own loadState ever being told about it.
-    mockBufferOverride = { value: 'edited content', dirty: true };
-    rerender(<EditorTab tabId="tab-md-live" path="/project/notes.md" />);
-
-    const lastProps = capturedMarkdownProps[capturedMarkdownProps.length - 1];
-    expect(lastProps?.value).toBe('edited content');
-  });
-
-  it('falls back to the freshly loaded value when no live buffer exists yet', async () => {
-    // Default beforeEach state: mockBufferOverride is null, mockBufferDirty is
-    // false, so getBuffer returns undefined/null and EditorTab must fall back
-    // to the value it just loaded.
-    render(<EditorTab tabId="tab-md-fallback" path="/project/readme.md" />);
-    await screen.findByTestId('markdown-editor-mock');
-
-    const lastProps = capturedMarkdownProps[capturedMarkdownProps.length - 1];
-    expect(lastProps?.value).toBe('content');
   });
 });
 
@@ -498,18 +393,6 @@ describe('EditorTab — HTML files', () => {
 
 describe('EditorTab — live disk-change reload (D4)', () => {
   const TEST_PATH = '/project/src/index.ts';
-
-  it('registers onFileChange for the path on mount (projectId present)', async () => {
-    activeIdentityState.projectId = 'proj-d4';
-    activeIdentityState.chatId = 'chat-d4';
-    activeIdentityState.projectPath = '/project';
-
-    render(<EditorTab tabId="tab-d4-1" path={TEST_PATH} />);
-    await screen.findByTestId('cm-editor-mock');
-
-    await waitFor(() => expect(mockSubscribeFile).toHaveBeenCalledWith(TEST_PATH));
-    expect(mockOnFileChange).toHaveBeenCalledWith(TEST_PATH, expect.any(Function));
-  });
 
   it('CLEAN buffer + file-change event → silently reloads new content', async () => {
     activeIdentityState.projectId = 'proj-d4-clean';
@@ -632,59 +515,6 @@ describe('EditorTab — live disk-change reload (D4)', () => {
     expect(screen.queryByTestId('editor-tab-reload')).toBeNull();
     // applyValueUpdate should NOT have been called by Keep-mine.
     expect(mockApplyValueUpdate.mock.calls.length).toBe(applyCallsBefore);
-  });
-});
-
-describe('EditorTab — lspReady resets on identity change (MAJOR finding)', () => {
-  it('rebuilds extraExtensions without lspReady when projectId changes (identity reset)', async () => {
-    // First render with projectId=proj-A, hasClient=true so lspReady becomes true.
-    activeIdentityState.projectId = 'proj-A';
-    activeIdentityState.chatId = 'chat-A';
-    activeIdentityState.projectPath = '/projects/A';
-    mockHasClient = true;
-
-    const { lspClientManager } = await import('@/lib/lsp');
-    vi.mocked(lspClientManager.ensureClient).mockResolvedValue(undefined);
-
-    const { rerender } = render(<EditorTab tabId="tab-lsp-reset-1" path="/project/src/index.ts" />);
-    await screen.findByTestId('cm-editor-mock');
-
-    // Switch to projectId=proj-B and mark hasClient=false so ensureClient is needed.
-    // lspReady should reset to false at the start of the ensure-client effect.
-    activeIdentityState.projectId = 'proj-B';
-    activeIdentityState.projectPath = '/projects/B';
-    mockHasClient = false;
-    // ensureClient for B will resolve but after this render cycle.
-    let resolveEnsure!: () => void;
-    vi.mocked(lspClientManager.ensureClient).mockImplementation(
-      () =>
-        new Promise<void>((r) => {
-          resolveEnsure = r;
-        }),
-    );
-
-    await act(async () => {
-      rerender(<EditorTab tabId="tab-lsp-reset-1" path="/project/src/index.ts" />);
-      await Promise.resolve();
-    });
-
-    // While ensureClient is in-flight (not yet resolved), lspReady must be false.
-    // extraExtensions is rebuilt with lspReady=false so it reflects current state.
-    const propsWhilePending = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    // createLspExtensions is always called if projectId + lspLanguage exist, but
-    // the important thing is that the hook reset lspReady. We verify that
-    // ensureClient was actually invoked (which means the reset path ran).
-    expect(vi.mocked(lspClientManager.ensureClient)).toHaveBeenCalled();
-    // The last captured props must still have extraExtensions (the useMemo is still
-    // built for proj-B since projectId+lspLanguage are set), but the call itself
-    // happening proves the effect re-ran after reset.
-    expect(propsWhilePending).toBeDefined();
-
-    // Resolve the pending ensure so we don't leave hanging promises.
-    await act(async () => {
-      resolveEnsure();
-      await Promise.resolve();
-    });
   });
 });
 

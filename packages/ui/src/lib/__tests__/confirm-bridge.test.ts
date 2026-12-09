@@ -56,10 +56,3 @@ describe('confirm-bridge — resolve with nothing pending', () => {
     expect(useConfirmBridge.getState().pending).toBeNull();
   });
 });
-
-describe('confirm-bridge — testid', () => {
-  it('round-trips the testid field ConfirmDialogHost reads', () => {
-    requestConfirm({ title: 'Remove "alpha"?', testid: 'sessions-remove-project-dialog' });
-    expect(useConfirmBridge.getState().pending?.testid).toBe('sessions-remove-project-dialog');
-  });
-});

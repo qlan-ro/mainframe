@@ -21,39 +21,6 @@ const PROJECTS: Project[] = [
   { id: 'proj-3', name: 'Zygote', path: '/repos/zygote' } as Project,
 ];
 
-describe('TaskProjectChips — fewer than two projects', () => {
-  it('renders nothing with a single project', () => {
-    const { container } = render(<TaskProjectChips projects={[PROJECTS[0]!]} value="proj-1" onChange={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('renders nothing with zero projects', () => {
-    const { container } = render(<TaskProjectChips projects={[]} value="" onChange={vi.fn()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('TaskProjectChips — default selection', () => {
-  it('marks the value project aria-checked and shows its name below the row', () => {
-    render(<TaskProjectChips projects={PROJECTS} value="proj-2" onChange={vi.fn()} />);
-
-    expect(screen.getByTestId('tasks-edit-project-proj-2')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('tasks-edit-project-proj-1')).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByTestId('tasks-edit-project-proj-3')).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('Sidecar')).toBeInTheDocument();
-  });
-});
-
-describe('TaskProjectChips — click selects', () => {
-  it('calls onChange with the clicked project id', async () => {
-    const onChange = vi.fn();
-    render(<TaskProjectChips projects={PROJECTS} value="proj-1" onChange={onChange} />);
-
-    await userEvent.click(screen.getByTestId('tasks-edit-project-proj-3'));
-    expect(onChange).toHaveBeenCalledWith('proj-3');
-  });
-});
-
 describe('TaskProjectChips — keyboard', () => {
   it('ArrowRight from the selected avatar selects the next one, wrapping at the end', async () => {
     const onChange = vi.fn();
