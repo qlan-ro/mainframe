@@ -25,7 +25,7 @@ Do not look for an assistant-ui answer to transcript code.
 
 ## Architecture
 
-- **Feature-first** under `features/`. `layout/` and `surfaces/` only compose features into the two surfaces. No feature imports `layout/`.
+- **Feature-first** under `features/`. `layout/` only composes features into the two surfaces. No feature imports `layout/`.
 - **Surface intent, not reach-through.** A feature that needs to open a file, diff or surface emits an intent. Never `someStore.getState().openX()`.
 - **`lib/tauri/` is the only Tauri-aware module.** Every Rust command and event goes through it.
 - **Pure logic** (item conversion, diff math, file types) stays in bundleable TypeScript, not in the daemon.
