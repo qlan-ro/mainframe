@@ -230,8 +230,8 @@ module in the UI package allowed to know Tauri exists.
 
 `packages/ui` (`@qlan-ro/mainframe-ui`) is the shared React renderer, built
 with Vite and consumed by `app-tauri` as a workspace dependency. Its own
-`CLAUDE.md` is the authoritative depth reference for this package — this
-section is a summary only.
+`CLAUDE.md` holds the package's rules, and its `docs/implementation-notes.md`
+holds the detail behind them. This section is a summary only.
 
 - **Runtime**: a `useExternalStoreRuntime` (from `@assistant-ui/react`) fed by
   one controller per open chat, not `AssistantTransport`. The daemon is the
@@ -252,7 +252,8 @@ section is a summary only.
 
 For anything beyond this summary — the assistant-ui integration decisions,
 composer/permission-gate architecture, tab/pane persistence model, and known
-gaps — read `packages/ui/CLAUDE.md` directly rather than duplicating it here.
+gaps — read `packages/ui/CLAUDE.md` and `packages/ui/docs/implementation-notes.md`
+directly rather than duplicating them here.
 
 ## Shared types (`packages/types`)
 
