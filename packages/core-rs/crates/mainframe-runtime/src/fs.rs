@@ -1,6 +1,6 @@
 use std::fs::Permissions;
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -20,6 +20,30 @@ pub async fn resolve_and_validate_path(base: &str, requested: &str) -> Option<St
         .await
         .ok()?;
     is_within_base(&real_base, &target).then(|| target.to_string_lossy().into_owned())
+}
+
+/// Creates `path` and any missing parents with mode 0700. Existing directories
+/// keep their mode; see [`restrict_to_owner`].
+pub fn create_private_dir_all(path: &Path) -> io::Result<()> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+}
+
+/// Clears the group and other bits of an existing `path`, following symlinks
+/// (0700 for a directory, 0600 for a file). A missing path is left alone.
+pub fn restrict_to_owner(path: &Path) -> io::Result<()> {
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if metadata.permissions().mode() & 0o077 == 0 {
+        return Ok(());
+    }
+    let mode = if metadata.is_dir() { 0o700 } else { 0o600 };
+    std::fs::set_permissions(path, Permissions::from_mode(mode))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,31 +93,36 @@ pub async fn write_atomic_streaming(
     fill: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
 ) -> Result<(), AtomicWriteError> {
     let ordering = ordering::for_path(path).await?;
-    let guard = ordering.lock_owned().await;
-    let path = path.to_path_buf();
-    let error_path = path.clone();
-    tokio::task::spawn_blocking(move || {
-        let _guard = guard;
-        write_atomic_with(&path, owner_only, || {}, fill)
-    })
-    .await
-    .map_err(|error| AtomicWriteError::write(&error_path, io::Error::other(error)))?
+    write_ordered_with(path, owner_only, ordering, || {}, fill).await
 }
 
 async fn write_ordered(
     path: &Path,
-    contents: &[u8],
+    contents: impl Into<Vec<u8>>,
     owner_only: bool,
     ordering: Arc<Mutex<()>>,
     before_rename: impl FnOnce() + Send + 'static,
 ) -> Result<(), AtomicWriteError> {
+    let contents = contents.into();
+    write_ordered_with(path, owner_only, ordering, before_rename, move |file| {
+        file.write_all(&contents)
+    })
+    .await
+}
+
+async fn write_ordered_with(
+    path: &Path,
+    owner_only: bool,
+    ordering: Arc<Mutex<()>>,
+    before_rename: impl FnOnce() + Send + 'static,
+    fill: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
+) -> Result<(), AtomicWriteError> {
     let guard = ordering.lock_owned().await;
     let path = path.to_path_buf();
-    let contents = contents.to_vec();
     let error_path = path.clone();
     tokio::task::spawn_blocking(move || {
         let _guard = guard;
-        write_atomic_blocking(&path, &contents, owner_only, before_rename)
+        write_atomic_with(&path, owner_only, before_rename, fill)
     })
     .await
     .map_err(|error| AtomicWriteError::write(&error_path, io::Error::other(error)))?

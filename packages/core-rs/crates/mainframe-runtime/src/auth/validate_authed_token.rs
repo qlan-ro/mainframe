@@ -6,8 +6,8 @@
 use super::token::{TokenPayload, validate_token};
 use mainframe_types::device::DeviceRow;
 
-/// The single method `validate_authed_token` needs from `DevicesRepository`:
-/// look up a device row by id.
+/// What `validate_authed_token` needs from `DevicesRepository`: a device row by
+/// id, and an optional hook that records a successful authentication.
 pub trait DeviceLookup {
     type Error;
 

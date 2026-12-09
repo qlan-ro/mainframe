@@ -94,3 +94,30 @@ async fn replacing_a_file_keeps_its_permissions() {
         0o640
     );
 }
+
+#[test]
+fn private_dirs_are_created_owner_only_with_their_parents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let nested = tmp.path().join("data").join("logs");
+    create_private_dir_all(&nested).unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&nested), 0o700);
+    assert_eq!(mode(&tmp.path().join("data")), 0o700);
+}
+
+#[test]
+fn restricting_clears_shared_bits_through_symlinks_and_skips_missing_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let (dir, file) = (tmp.path().join("dir"), tmp.path().join("file"));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(&file, "x").unwrap();
+    std::fs::set_permissions(&dir, Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&file, Permissions::from_mode(0o644)).unwrap();
+    let link = tmp.path().join("link");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    for path in [&dir, &link, &tmp.path().join("missing")] {
+        restrict_to_owner(path).unwrap();
+    }
+    assert_eq!((mode(&dir), mode(&file)), (0o700, 0o600));
+}

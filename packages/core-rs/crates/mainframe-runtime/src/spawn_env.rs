@@ -103,20 +103,13 @@ impl ResolvedPath {
     fn fallback() -> Self {
         let current =
             std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
-        let home = dirs::home_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let extra = [
-            format!("{home}/.local/bin"),
-            "/usr/local/bin".to_string(),
-            "/opt/homebrew/bin".to_string(),
-        ];
-        let seen: std::collections::HashSet<&str> = current.split(':').collect();
-        let additions: Vec<&str> = extra
+        let local_bin = dirs::home_dir().map(|home| format!("{}/.local/bin", home.display()));
+        let extra = local_bin
             .iter()
             .map(String::as_str)
-            .filter(|p| !seen.contains(p))
-            .collect();
+            .chain(["/usr/local/bin", "/opt/homebrew/bin"]);
+        let seen: std::collections::HashSet<&str> = current.split(':').collect();
+        let additions: Vec<&str> = extra.filter(|p| !seen.contains(p)).collect();
         let path = if additions.is_empty() {
             current.clone()
         } else {
@@ -139,13 +132,6 @@ impl ResolvedPath {
     /// The resolved `PATH`, ready to pass as `env("PATH", …)`.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::ops::Deref for ResolvedPath {
-    type Target = str;
-    fn deref(&self) -> &str {
         &self.0
     }
 }
@@ -196,10 +182,9 @@ mod tests {
     use crate::test_support::write_shell_script;
 
     #[test]
-    fn from_value_exposes_the_path_via_as_str_and_deref() {
+    fn from_value_exposes_the_path_via_as_str() {
         let resolved = ResolvedPath::from_value("/opt/homebrew/bin:/usr/bin");
         assert_eq!(resolved.as_str(), "/opt/homebrew/bin:/usr/bin");
-        assert_eq!(&*resolved, "/opt/homebrew/bin:/usr/bin");
     }
 
     #[test]

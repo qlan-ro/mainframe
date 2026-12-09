@@ -61,21 +61,8 @@ impl StdinWriter {
 /// The writer task stops at the first failed write or flush, closing the
 /// queue so later writes report [`StdinWriteError::Closed`].
 pub fn spawn_stdin_writer(stdin: Option<ChildStdin>) -> StdinWriter {
-    spawn_filtered_stdin_writer(stdin, |_| true)
-}
-
-pub fn spawn_filtered_stdin_writer(
-    stdin: Option<ChildStdin>,
-    should_write: impl Fn(&[u8]) -> bool + Send + 'static,
-) -> StdinWriter {
     use super::gated_writer::{LineAdmission, spawn_gated_writer};
-    spawn_gated_writer(stdin, move |line| {
-        if should_write(line) {
-            LineAdmission::Write
-        } else {
-            LineAdmission::Skip
-        }
-    })
+    spawn_gated_writer(stdin, |_| LineAdmission::Write)
 }
 
 /// Delivers each line without its `\n` or `\r\n`. Children write arbitrary
