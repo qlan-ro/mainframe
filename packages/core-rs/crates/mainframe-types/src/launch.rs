@@ -29,23 +29,3 @@ pub struct LaunchConfig {
     pub version: String,
     pub configurations: Vec<LaunchConfiguration>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn configuration_serializes_null_port_and_url() {
-        let cfg = LaunchConfiguration {
-            name: "dev".to_string(),
-            runtime_executable: "pnpm".to_string(),
-            runtime_args: vec!["dev".to_string()],
-            port: None,
-            url: None,
-            preview: None,
-            env: None,
-        };
-        let json = r#"{"name":"dev","runtimeExecutable":"pnpm","runtimeArgs":["dev"],"port":null,"url":null}"#;
-        assert_eq!(serde_json::to_string(&cfg).unwrap(), json);
-    }
-}

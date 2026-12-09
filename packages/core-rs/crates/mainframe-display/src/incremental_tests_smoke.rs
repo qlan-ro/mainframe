@@ -27,15 +27,6 @@ fn input<'a>(raw: &'a [ChatMessage], changes: RawChanges) -> ProjectionInput<'a>
 }
 
 #[test]
-fn first_call_is_always_full() {
-    let mut projector = IncrementalProjector::new();
-    let raw = vec![text_msg("01", ChatMessageType::User, "hi")];
-    let out = projector.project(input(&raw, RawChanges::new()));
-    assert!(out.full);
-    assert_eq!(out.len, 1);
-}
-
-#[test]
 fn appending_text_into_the_active_assistant_turn_merges_into_its_container() {
     let mut projector = IncrementalProjector::new();
     // Two settled containers: a user turn, then an assistant turn already

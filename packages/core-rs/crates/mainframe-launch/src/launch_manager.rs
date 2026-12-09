@@ -181,8 +181,6 @@ mod process;
 mod ready;
 mod start;
 mod state;
-#[cfg(test)]
-use env::clean_env;
 use env::compose_launch_env;
 use process::{
     ExitWatch, pump_output, signal_group, wait_for_exit_task, wait_for_port, wait_until_exited,

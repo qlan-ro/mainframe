@@ -86,7 +86,9 @@ fn tool_timing_pipeline_keeps_task_parent_child_and_progress_distinct() {
         json!({"startedAt":1000,"completedAt":1300}),
     );
     parent["input"] = json!({"description":"inspect"});
-    let messages = vec![raw(json!([parent, child,
+    let mut untimed = call("untimed", "Read", Value::Null);
+    untimed["parentToolUseId"] = json!("parent");
+    let messages = vec![raw(json!([parent, child, untimed,
         call("progress","TaskCreate",json!({"startedAt":1400,"completedAt":1500})),
         {"type":"tool_result","toolUseId":"child","content":"","isError":false,"parentToolUseId":"parent"},
         {"type":"tool_result","toolUseId":"parent","content":"failed","isError":true}
@@ -106,6 +108,7 @@ fn tool_timing_pipeline_keeps_task_parent_child_and_progress_distinct() {
                 json!({"startedAt":1000,"completedAt":1300})
             ),
             ("child".into(), json!({"startedAt":1100,"completedAt":1200})),
+            ("untimed".into(), Value::Null),
             (
                 "progress".into(),
                 json!({"startedAt":1400,"completedAt":1500})
@@ -115,7 +118,13 @@ fn tool_timing_pipeline_keeps_task_parent_child_and_progress_distinct() {
     let out = serde_json::to_value(&display).unwrap();
     assert_eq!(out[0]["content"][0]["type"], "task_group");
     assert_eq!(out[0]["content"][0]["result"]["isError"], true);
-    assert_eq!(out[0]["content"][0]["calls"][0]["result"]["content"], "");
+    let children = &out[0]["content"][0]["calls"][0];
+    assert_eq!(children["type"], "tool_group");
+    assert!(
+        children.get("timing").is_none(),
+        "a wrapper never gets timing"
+    );
+    assert_eq!(children["calls"][0]["result"]["content"], "");
     assert_eq!(out[0]["content"][1]["type"], "task_progress");
 }
 

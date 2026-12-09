@@ -12,6 +12,9 @@ mod scheduler;
 mod status;
 mod window_lifecycle;
 
+#[cfg(test)]
+mod derive_tests;
+
 pub use identity::IdentityResolver;
 pub use manager::{IngestMode, QuotaManager, QuotaManagerDeps, QuotaPuller, QuotaService};
 pub use scheduler::{ClaudeQuotaScheduler, ClaudeQuotaSchedulerDeps, HasClientsFn, RefreshFn};

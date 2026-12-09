@@ -1,48 +1,5 @@
 use super::*;
 
-#[test]
-fn short_branch_strips_the_leading_refs_heads() {
-    assert_eq!(
-        short_branch("refs/heads/feat/switch-offer"),
-        "feat/switch-offer"
-    );
-}
-
-#[test]
-fn short_branch_leaves_an_embedded_refs_heads_intact() {
-    assert_eq!(
-        short_branch("refs/heads/feat/refs/heads/x"),
-        "feat/refs/heads/x"
-    );
-}
-
-#[tokio::test]
-async fn present_true_for_linked_worktree_git_file_pointer() {
-    let dir = tempfile::tempdir().unwrap();
-    let wt = dir.path().join("linked");
-    tokio::fs::create_dir(&wt).await.unwrap();
-    tokio::fs::write(wt.join(".git"), "gitdir: /repo/.git/worktrees/linked\n")
-        .await
-        .unwrap();
-    assert!(is_worktree_present(wt.to_str().unwrap()));
-}
-
-#[tokio::test]
-async fn present_true_for_main_checkout_git_directory() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path().join("repo");
-    tokio::fs::create_dir_all(repo.join(".git")).await.unwrap();
-    assert!(is_worktree_present(repo.to_str().unwrap()));
-}
-
-#[tokio::test]
-async fn present_false_for_orphaned_stub_dir() {
-    let dir = tempfile::tempdir().unwrap();
-    let stub = dir.path().join("agent-stub");
-    tokio::fs::create_dir(&stub).await.unwrap();
-    assert!(!is_worktree_present(stub.to_str().unwrap()));
-}
-
 async fn run_git(cwd: &str, args: &[&str]) {
     let status = tokio::process::Command::new("git")
         .args(args)
@@ -53,26 +10,119 @@ async fn run_git(cwd: &str, args: &[&str]) {
     assert!(status.status.success(), "git {args:?} failed");
 }
 
-#[tokio::test]
-async fn branch_exists_true_for_existing_false_for_missing() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path().to_str().unwrap();
-    run_git(repo, &["init", "-q"]).await;
+async fn init_repo(repo: &str) {
+    run_git(repo, &["init", "-q", "-b", "main"]).await;
     run_git(repo, &["config", "user.email", "t@t.dev"]).await;
     run_git(repo, &["config", "user.name", "Tester"]).await;
-    tokio::fs::write(dir.path().join("f.txt"), "x")
-        .await
-        .unwrap();
-    run_git(repo, &["add", "."]).await;
-    run_git(repo, &["commit", "-q", "-m", "init"]).await;
-    run_git(repo, &["branch", "feat-x"]).await;
-
-    assert!(branch_exists(repo, "feat-x").await);
-    assert!(!branch_exists(repo, "does-not-exist").await);
+    run_git(repo, &["config", "commit.gpgsign", "false"]).await;
+    run_git(repo, &["commit", "-q", "--allow-empty", "-m", "init"]).await;
 }
 
-#[path = "worktree_checkout_tests.rs"]
-mod checkout;
+async fn repo_with_commit() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    init_repo(dir.path().to_str().unwrap()).await;
+    dir
+}
+
+async fn add_linked(repo: &str, path: &Path, branch: &str) {
+    run_git(
+        repo,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            branch,
+            path.to_str().unwrap(),
+        ],
+    )
+    .await;
+}
+
+fn canonical(path: &Path) -> String {
+    std::fs::canonicalize(path)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn short_branch_strips_only_the_leading_refs_heads() {
+    assert_eq!(
+        short_branch("refs/heads/feat/switch-offer"),
+        "feat/switch-offer"
+    );
+    assert_eq!(
+        short_branch("refs/heads/feat/refs/heads/x"),
+        "feat/refs/heads/x"
+    );
+}
+
+/// A `.git` file (linked worktree) or directory (main checkout) counts; an
+/// orphaned stub directory does not.
+#[test]
+fn worktree_presence_requires_a_git_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let linked = dir.path().join("linked");
+    let main = dir.path().join("repo");
+    let stub = dir.path().join("agent-stub");
+    std::fs::create_dir(&linked).unwrap();
+    std::fs::write(linked.join(".git"), "gitdir: /repo/.git/worktrees/linked\n").unwrap();
+    std::fs::create_dir_all(main.join(".git")).unwrap();
+    std::fs::create_dir(&stub).unwrap();
+    assert!(is_worktree_present(linked.to_str().unwrap()), "linked");
+    assert!(is_worktree_present(main.to_str().unwrap()), "main checkout");
+    assert!(!is_worktree_present(stub.to_str().unwrap()), "stub");
+}
+
+/// Only a live linked worktree is reusable; checkout recovers a branch whose
+/// worktree was deleted and checks branches out at the standard path.
+#[tokio::test]
+async fn finds_reusable_worktrees_and_checks_out_at_the_standard_path() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let linked = dir.path().join("wt");
+    add_linked(repo, &linked, "feat/x").await;
+    run_git(repo, &["branch", "idle"]).await;
+    assert_eq!(
+        find_branch_worktree(repo, "feat/x").await,
+        Some(canonical(&linked))
+    );
+    assert_eq!(find_branch_worktree(repo, "idle").await, None);
+    assert_eq!(
+        find_branch_worktree(repo, "main").await,
+        None,
+        "main checkout is never reusable"
+    );
+
+    std::fs::remove_dir_all(&linked).unwrap();
+    assert_eq!(
+        find_branch_worktree(repo, "feat/x").await,
+        None,
+        "deleted directory skipped"
+    );
+
+    for (branch, dir_name) in [("feat/x", "feat-x"), ("idle", "idle")] {
+        let info = checkout_worktree(repo, ".worktrees", branch).await.unwrap();
+        let expected = dir.path().join(".worktrees").join(dir_name);
+        let worktree_path = expected.to_string_lossy().to_string();
+        let branch_name = branch.to_string();
+        assert_eq!(
+            info,
+            WorktreeInfo {
+                worktree_path,
+                branch_name
+            },
+            "{branch}"
+        );
+        assert!(is_worktree_present(&info.worktree_path), "{branch}");
+        assert_eq!(
+            find_branch_worktree(repo, branch).await,
+            Some(canonical(&expected)),
+            "{branch}"
+        );
+    }
+}
 
 #[path = "worktree_remove_tests.rs"]
 mod remove;

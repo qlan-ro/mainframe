@@ -139,4 +139,12 @@ mod tests {
             None
         );
     }
+
+    #[tokio::test]
+    async fn delete_removes_the_row() {
+        let kv = MemorySettings::default().with("general", "worktreeDir", "trees");
+        kv.delete("general", "worktreeDir").await.unwrap();
+        kv.delete("general", "absent").await.unwrap();
+        assert_eq!(kv.get("general", "worktreeDir").await.unwrap(), None);
+    }
 }

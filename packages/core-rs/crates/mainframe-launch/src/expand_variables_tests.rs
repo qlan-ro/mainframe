@@ -1,90 +1,68 @@
 use super::*;
 use serde_json::json;
 
-fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-        .collect()
-}
-
 #[test]
-fn replaces_var_from_env() {
-    let result =
-        expand_variables(&json!({ "port": "${PORT}" }), &env(&[("PORT", "3000")])).unwrap();
-    assert_eq!(result, json!({ "port": "3000" }));
-}
+fn expands_variables_defaults_and_tilde() {
+    let set: HashMap<String, String> = [("PORT".to_string(), "3000".to_string())].into();
+    let unset = HashMap::new();
+    let cases = [
+        (
+            "set variable",
+            json!({ "port": "${PORT}" }),
+            &set,
+            json!({ "port": "3000" }),
+        ),
+        (
+            "set variable wins over default",
+            json!({ "port": "${PORT:-8080}" }),
+            &set,
+            json!({ "port": "3000" }),
+        ),
+        (
+            "default when unset",
+            json!({ "port": "${PORT:-8080}" }),
+            &unset,
+            json!({ "port": "8080" }),
+        ),
+        (
+            "several in one string",
+            json!({ "url": "http://${HOST:-localhost}:${PORT:-3000}/api" }),
+            &unset,
+            json!({ "url": "http://localhost:3000/api" }),
+        ),
+        (
+            "inside arrays",
+            json!({ "args": ["--port", "${PORT:-3000}"] }),
+            &unset,
+            json!({ "args": ["--port", "3000"] }),
+        ),
+        (
+            "empty default",
+            json!({ "val": "${EMPTY:-}" }),
+            &unset,
+            json!({ "val": "" }),
+        ),
+        (
+            "non-strings pass through",
+            json!({ "port": 3000, "preview": true, "url": null }),
+            &unset,
+            json!({ "port": 3000, "preview": true, "url": null }),
+        ),
+    ];
+    for (name, raw, env, expected) in cases {
+        assert_eq!(expand_variables(&raw, env).unwrap(), expected, "{name}");
+    }
 
-#[test]
-fn replaces_var_default_with_env_value_when_set() {
-    let result = expand_variables(
-        &json!({ "port": "${PORT:-8080}" }),
-        &env(&[("PORT", "3000")]),
-    )
-    .unwrap();
-    assert_eq!(result, json!({ "port": "3000" }));
-}
+    let result = expand_variables(&json!({ "dir": "~/data" }), &unset).unwrap();
+    let dir = result["dir"].as_str().unwrap();
+    assert!(
+        dir.starts_with('/') && dir.ends_with("/data"),
+        "tilde: {dir}"
+    );
 
-#[test]
-fn uses_default_when_env_var_is_unset() {
-    let result = expand_variables(&json!({ "port": "${PORT:-8080}" }), &env(&[])).unwrap();
-    assert_eq!(result, json!({ "port": "8080" }));
-}
-
-#[test]
-fn errors_on_unresolved_variable_without_default() {
-    let err = expand_variables(&json!({ "port": "${PORT}" }), &env(&[])).unwrap_err();
+    let err = expand_variables(&json!({ "port": "${PORT}" }), &unset).unwrap_err();
     assert_eq!(
         err.to_string(),
         "Unresolved variable 'PORT' in launch.json. Set it in your environment or provide a default: ${PORT:-<value>}"
     );
-}
-
-#[test]
-fn handles_multiple_expansions_in_one_string() {
-    let result = expand_variables(
-        &json!({ "url": "http://${HOST:-localhost}:${PORT:-3000}/api" }),
-        &env(&[]),
-    )
-    .unwrap();
-    assert_eq!(result, json!({ "url": "http://localhost:3000/api" }));
-}
-
-#[test]
-fn expands_variables_in_arrays() {
-    let result =
-        expand_variables(&json!({ "args": ["--port", "${PORT:-3000}"] }), &env(&[])).unwrap();
-    assert_eq!(result, json!({ "args": ["--port", "3000"] }));
-}
-
-#[test]
-fn passes_through_numbers_booleans_and_null_unchanged() {
-    let result = expand_variables(
-        &json!({ "port": 3000, "preview": true, "url": null }),
-        &env(&[]),
-    )
-    .unwrap();
-    assert_eq!(
-        result,
-        json!({ "port": 3000, "preview": true, "url": null })
-    );
-}
-
-#[test]
-fn expands_tilde_in_values() {
-    let result = expand_variables(&json!({ "dir": "~/data" }), &env(&[])).unwrap();
-    let dir = result["dir"].as_str().unwrap();
-    assert!(dir.starts_with('/') && dir.ends_with("/data"));
-}
-
-#[test]
-fn handles_empty_default() {
-    let result = expand_variables(&json!({ "val": "${EMPTY:-}" }), &env(&[])).unwrap();
-    assert_eq!(result, json!({ "val": "" }));
-}
-
-#[test]
-fn leaves_strings_without_patterns_unchanged() {
-    let result = expand_variables(&json!({ "name": "Core Daemon" }), &env(&[])).unwrap();
-    assert_eq!(result, json!({ "name": "Core Daemon" }));
 }

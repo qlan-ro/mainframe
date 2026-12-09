@@ -169,20 +169,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn is_terminal_matches_completed_failed_stopped_unavailable() {
-        for status in [
-            ClaudeWorkflowRunStatus::Completed,
-            ClaudeWorkflowRunStatus::Failed,
-            ClaudeWorkflowRunStatus::Stopped,
-            ClaudeWorkflowRunStatus::Unavailable,
+    fn only_finished_runs_are_terminal() {
+        use ClaudeWorkflowRunStatus as S;
+        for (status, terminal) in [
+            (S::Completed, true),
+            (S::Failed, true),
+            (S::Stopped, true),
+            (S::Unavailable, true),
+            (S::Running, false),
+            (S::Paused, false),
         ] {
-            assert!(status.is_terminal());
+            assert_eq!(status.is_terminal(), terminal, "{status:?}");
         }
-    }
-
-    #[test]
-    fn is_terminal_excludes_running_and_paused() {
-        assert!(!ClaudeWorkflowRunStatus::Running.is_terminal());
-        assert!(!ClaudeWorkflowRunStatus::Paused.is_terminal());
     }
 }

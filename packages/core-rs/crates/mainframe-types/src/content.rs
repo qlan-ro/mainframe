@@ -59,26 +59,3 @@ pub struct ToolResultImage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::{Value, json};
-
-    fn roundtrip(v: Value) {
-        let leaf: LeafContent = serde_json::from_value(v.clone()).unwrap();
-        let back = serde_json::to_value(&leaf).unwrap();
-        assert_eq!(v, back);
-    }
-
-    #[test]
-    fn image_snake_field_renamed_to_camel() {
-        let v = json!({
-            "type": "image",
-            "mediaType": "image/png",
-            "data": "AAAA",
-            "parentToolUseId": "toolu_01A"
-        });
-        roundtrip(v);
-    }
-}

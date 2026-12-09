@@ -1,117 +1,45 @@
 use super::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
-fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-    pairs
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-        .collect()
+fn single(config: Value) -> Value {
+    json!({ "version": "1", "configurations": [config] })
 }
 
-#[test]
-fn invalid_configs_join_every_issue_in_check_order() {
-    let err = parse_launch_config(
-        &json!({
-            "configurations": [{
+fn invalid_configs() -> Vec<(String, Value, &'static str)> {
+    let preview = json!({ "name": "a", "runtimeExecutable": "node", "preview": true });
+    let mut cases = vec![
+        (
+            "every field invalid".to_string(),
+            json!({ "configurations": [{
                 "name": "",
                 "runtimeExecutable": "npm; rm",
                 "runtimeArgs": [],
                 "port": "abc",
                 "url": "nope",
                 "env": { "1BAD": "x" }
-            }]
-        }),
-        &env(&[]),
-    )
-    .unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        "version must be a string, name must be a non-empty string, \
-         runtimeExecutable must be a safe executable name (no shell operators), \
-         port must be a positive integer or null, url must be a valid URL, \
-         env key must be letters, digits, or underscores"
-    );
-    assert_eq!(
-        parse_launch_config(&json!([]), &env(&[])).unwrap_err(),
-        LaunchConfigError::NotAnObject
-    );
-    assert_eq!(
-        LaunchConfigError::NotAnObject.to_string(),
-        "Expected object"
-    );
-}
-
-#[test]
-fn expands_variables_in_env_values() {
-    let result = parse_launch_config(
-        &json!({
-            "version": "1",
-            "configurations": [{
-                "name": "test",
-                "runtimeExecutable": "node",
-                "runtimeArgs": ["index.js"],
-                "port": null,
-                "env": { "PORT": "${TEST_PORT:-9999}" },
-            }],
-        }),
-        &env(&[]),
-    )
-    .unwrap();
-    let cfg_env = result.configurations[0].env.as_ref().unwrap();
-    assert_eq!(cfg_env.get("PORT").map(String::as_str), Some("9999"));
-}
-
-#[test]
-fn coerces_string_port_to_number_after_expansion() {
-    let result = parse_launch_config(
-        &json!({
-            "version": "1",
-            "configurations": [{
-                "name": "test",
-                "runtimeExecutable": "node",
-                "runtimeArgs": [],
-                "port": "${PORT:-3000}",
-            }],
-        }),
-        &env(&[]),
-    )
-    .unwrap();
-    assert_eq!(result.configurations[0].port, Some(3000));
-}
-
-#[test]
-fn rejects_more_than_one_preview_configuration() {
-    let result = parse_launch_config(
-        &json!({
-            "version": "1",
-            "configurations": [
-                { "name": "a", "runtimeExecutable": "node", "runtimeArgs": [], "port": null, "preview": true },
-                { "name": "b", "runtimeExecutable": "node", "runtimeArgs": [], "port": null, "preview": true },
-            ],
-        }),
-        &env(&[]),
-    );
-    let err = result.unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("At most one configuration may have preview: true")
-    );
-}
-
-#[test]
-fn rejects_empty_configurations() {
-    let result = parse_launch_config(&json!({ "version": "1", "configurations": [] }), &env(&[]));
-    let err = result.unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("At least one configuration is required")
-    );
-}
-
-#[test]
-fn rejects_ports_outside_the_tcp_range() {
-    // A port that does not fit a u16 used to be truncated at spawn
-    // (70000 waited on 4464), and 0 or a negative number passed unchecked.
+            }] }),
+            "version must be a string, name must be a non-empty string, \
+             runtimeExecutable must be a safe executable name (no shell operators), \
+             port must be a positive integer or null, url must be a valid URL, \
+             env key must be letters, digits, or underscores",
+        ),
+        (
+            "two previews".to_string(),
+            json!({ "version": "1", "configurations": [preview.clone(), preview] }),
+            "At most one configuration may have preview: true",
+        ),
+        (
+            "no configurations".to_string(),
+            json!({ "version": "1", "configurations": [] }),
+            "At least one configuration is required",
+        ),
+        (
+            "url without a scheme".to_string(),
+            single(json!({ "name": "web", "runtimeExecutable": "node", "url": "localhost:3000" })),
+            "url must be a valid URL",
+        ),
+    ];
+    // A port that does not fit a u16 used to be truncated at spawn (70000 waited on 4464).
     for port in [
         json!(0),
         json!(-1),
@@ -121,56 +49,52 @@ fn rejects_ports_outside_the_tcp_range() {
         json!("70000"),
         json!("3000abc"),
     ] {
-        let result = parse_launch_config(
-            &json!({
-                "version": "1",
-                "configurations": [{
-                    "name": "test",
-                    "runtimeExecutable": "node",
-                    "port": port,
-                }],
-            }),
-            &env(&[]),
-        );
-        assert_eq!(
-            result.unwrap_err().to_string(),
+        cases.push((
+            format!("port {port}"),
+            single(json!({ "name": "test", "runtimeExecutable": "node", "port": port })),
             "port must be a positive integer or null",
-            "port {port} should be rejected"
-        );
+        ));
     }
+    cases
 }
 
 #[test]
-fn accepts_a_padded_string_port_and_the_highest_port() {
-    for (port, expected) in [(json!(" 5173 "), 5173), (json!(65535), 65535)] {
-        let result = parse_launch_config(
-            &json!({
-                "version": "1",
-                "configurations": [{
-                    "name": "test",
-                    "runtimeExecutable": "node",
-                    "port": port,
-                }],
-            }),
-            &env(&[]),
-        )
-        .unwrap();
-        assert_eq!(result.configurations[0].port, Some(expected));
+fn rejects_invalid_configs_with_every_issue_in_check_order() {
+    for (name, raw, expected) in invalid_configs() {
+        let err = parse_launch_config(&raw, &HashMap::new()).unwrap_err();
+        assert_eq!(err.to_string(), expected, "{name}");
     }
-}
-
-#[test]
-fn rejects_a_url_without_a_scheme() {
-    let result = parse_launch_config(
-        &json!({
-            "version": "1",
-            "configurations": [{
-                "name": "web",
-                "runtimeExecutable": "node",
-                "url": "localhost:3000",
-            }],
-        }),
-        &env(&[]),
+    assert_eq!(
+        parse_launch_config(&json!([]), &HashMap::new()).unwrap_err(),
+        LaunchConfigError::NotAnObject
     );
-    assert_eq!(result.unwrap_err().to_string(), "url must be a valid URL");
+    assert_eq!(
+        LaunchConfigError::NotAnObject.to_string(),
+        "Expected object"
+    );
+}
+
+#[test]
+fn expands_variables_into_env_values_and_a_numeric_port() {
+    let result = parse_launch_config(
+        &single(json!({
+            "name": "test",
+            "runtimeExecutable": "node",
+            "runtimeArgs": ["index.js"],
+            "port": "${PORT:-3000}",
+            "env": { "PORT": "${TEST_PORT:-9999}" },
+        })),
+        &HashMap::new(),
+    )
+    .unwrap();
+    let config = &result.configurations[0];
+    assert_eq!(config.port, Some(3000));
+    let env = config.env.as_ref().unwrap();
+    assert_eq!(env.get("PORT").map(String::as_str), Some("9999"));
+
+    for (port, expected) in [(json!(" 5173 "), 5173), (json!(65535), 65535)] {
+        let raw = single(json!({ "name": "test", "runtimeExecutable": "node", "port": port }));
+        let parsed = parse_launch_config(&raw, &HashMap::new()).unwrap();
+        assert_eq!(parsed.configurations[0].port, Some(expected), "port {port}");
+    }
 }

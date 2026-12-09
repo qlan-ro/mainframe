@@ -22,67 +22,46 @@ fn config(chat: [bool; 3], permission: [bool; 3], plugin: bool) -> NotificationC
 const ALL_ON: [bool; 3] = [true, true, true];
 
 #[test]
-fn returns_defaults_when_no_row_is_stored() {
-    assert_eq!(
-        parse_notification_config(None),
-        config(ALL_ON, ALL_ON, true)
-    );
-}
-
-#[test]
-fn returns_defaults_when_stored_json_is_invalid() {
-    assert_eq!(
-        parse_notification_config(Some("not-json")),
-        config(ALL_ON, ALL_ON, true)
-    );
-}
-
-#[test]
-fn honours_valid_overrides_exactly() {
-    let stored = r#"{"chat":{"taskComplete":false},"other":{"plugin":false}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config([false, true, true], ALL_ON, false)
-    );
-}
-
-#[test]
-fn salvages_valid_groups_when_one_group_has_a_bad_leaf() {
-    let stored = r#"{"chat":{"taskComplete":false},"permission":{"toolRequest":"false","userQuestion":false}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config([false, true, true], ALL_ON, true)
-    );
-}
-
-#[test]
-fn honours_a_stored_attention_request_override() {
-    let stored = r#"{"chat":{"attentionRequest":false}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config([true, true, false], ALL_ON, true)
-    );
-}
-
-#[test]
-fn drops_a_non_object_root_or_group_entirely() {
-    assert_eq!(
-        parse_notification_config(Some("123")),
-        config(ALL_ON, ALL_ON, true)
-    );
-    assert_eq!(
-        parse_notification_config(Some(r#"{"chat":[false],"other":"x"}"#)),
-        config(ALL_ON, ALL_ON, true)
-    );
-}
-
-#[test]
-fn ignores_unknown_groups_and_keys_but_keeps_known_ones() {
-    let stored = r#"{"chat":{"sessionError":false,"extra":1},"bogus":{"x":1}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config([true, false, true], ALL_ON, true)
-    );
+fn stored_config_salvages_each_group_independently() {
+    let cases: [(&str, Option<&str>, NotificationConfig); 8] = [
+        ("no row", None, config(ALL_ON, ALL_ON, true)),
+        (
+            "invalid json",
+            Some("not-json"),
+            config(ALL_ON, ALL_ON, true),
+        ),
+        ("non-object root", Some("123"), config(ALL_ON, ALL_ON, true)),
+        (
+            "non-object groups",
+            Some(r#"{"chat":[false],"other":"x"}"#),
+            config(ALL_ON, ALL_ON, true),
+        ),
+        (
+            "valid overrides",
+            Some(r#"{"chat":{"taskComplete":false},"other":{"plugin":false}}"#),
+            config([false, true, true], ALL_ON, false),
+        ),
+        (
+            "bad leaf drops only its group",
+            Some(
+                r#"{"chat":{"taskComplete":false},"permission":{"toolRequest":"false","userQuestion":false}}"#,
+            ),
+            config([false, true, true], ALL_ON, true),
+        ),
+        (
+            "attention request",
+            Some(r#"{"chat":{"attentionRequest":false}}"#),
+            config([true, true, false], ALL_ON, true),
+        ),
+        (
+            "unknown groups and keys",
+            Some(r#"{"chat":{"sessionError":false,"extra":1},"bogus":{"x":1}}"#),
+            config([true, false, true], ALL_ON, true),
+        ),
+    ];
+    for (name, stored, expected) in cases {
+        assert_eq!(parse_notification_config(stored), expected, "{name}");
+    }
 }
 
 #[test]
@@ -102,25 +81,21 @@ fn a_request_patch_is_strict_and_applies_only_present_leaves() {
 }
 
 #[test]
-fn routes_ask_user_question_to_permission_user_question() {
-    let cfg = NotificationConfig::default();
-    let mut off = cfg.clone();
-    off.permission.user_question = false;
-    assert!(!should_notify_permission(&off, Some("AskUserQuestion")));
-    assert!(should_notify_permission(&cfg, Some("AskUserQuestion")));
-}
-
-#[test]
-fn routes_exit_plan_mode_to_permission_plan_approval() {
-    let mut off = NotificationConfig::default();
-    off.permission.plan_approval = false;
-    assert!(!should_notify_permission(&off, Some("ExitPlanMode")));
-}
-
-#[test]
-fn routes_everything_else_to_permission_tool_request() {
-    let mut off = NotificationConfig::default();
-    off.permission.tool_request = false;
-    assert!(!should_notify_permission(&off, Some("Bash")));
-    assert!(!should_notify_permission(&off, None));
+fn permission_prompts_route_to_their_toggle() {
+    type Disable = fn(&mut NotificationConfig);
+    let on = NotificationConfig::default();
+    let cases: [(Option<&str>, Disable); 4] = [
+        (Some("AskUserQuestion"), |c| {
+            c.permission.user_question = false
+        }),
+        (Some("ExitPlanMode"), |c| c.permission.plan_approval = false),
+        (Some("Bash"), |c| c.permission.tool_request = false),
+        (None, |c| c.permission.tool_request = false),
+    ];
+    for (tool, disable) in cases {
+        let mut off = on.clone();
+        disable(&mut off);
+        assert!(should_notify_permission(&on, tool), "{tool:?} on");
+        assert!(!should_notify_permission(&off, tool), "{tool:?} off");
+    }
 }

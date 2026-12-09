@@ -26,187 +26,87 @@ fn kq(question: &str, multi_select: Option<bool>) -> KnownQuestion {
 }
 
 #[test]
-fn parses_multiple_questions() {
-    let s = format!("{PREFIX}\"Q1\"=\"A1\", \"Q2\"=\"A2\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![ans("Q1", &["A1"]), ans("Q2", &["A2"])]
+fn parses_cli_reply_strings() {
+    let quoted = "\"Prepare Release Bugs\" is ambiguous to me — what do you want done?";
+    let (q1, q2) = (
+        "When you paste an image, what happens?",
+        "Which entry points are broken?",
     );
-}
-
-#[test]
-fn splits_a_multi_select_answer_on_commas() {
-    let s = format!("{PREFIX}\"Pick\"=\"Red,Green,Blue\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![ans("Pick", &["Red", "Green", "Blue"])]
-    );
-}
-
-#[test]
-fn captures_preview_and_notes_segments() {
-    let s = format!(
+    let a1 = "nothing happens at all, but i run on that debug/queued-messages branch";
+    let a2 = "both, paperclip works until i hit \"open\", then nothing shows up";
+    let mut layout = ans("Layout?", &["Grid"]);
+    layout.preview = Some("<div>grid</div>".to_string());
+    layout.notes = Some("prefer dense".to_string());
+    // Mirrors ASK_USER_QUESTION_FIXTURE (types).
+    let mut pick = ans("Pick", &["Red", "Blue"]);
+    pick.notes = Some("dense".to_string());
+    let mut crlf = ans("Layout?", &["Grid"]);
+    crlf.preview = Some("<div/>".to_string());
+    crlf.notes = Some("dense".to_string());
+    let preview_reply = format!(
         "{PREFIX}\"Layout?\"=\"Grid\" selected preview:\n<div>grid</div> user notes: prefer dense, \"Theme?\"=\"Dark\"{SUFFIX}"
     );
-    let mut expected0 = ans("Layout?", &["Grid"]);
-    expected0.preview = Some("<div>grid</div>".to_string());
-    expected0.notes = Some("prefer dense".to_string());
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![expected0, ans("Theme?", &["Dark"])]
-    );
-}
-
-#[test]
-fn tolerates_commas_when_no_preview_notes_follow() {
-    let s = format!("{PREFIX}\"Name\"=\"Doe, John\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![ans("Name", &["Doe", "John"])]
-    );
-}
-
-#[test]
-fn captures_a_preview_that_uses_crlf_before_the_body() {
-    let s = format!(
-        "{PREFIX}\"Layout?\"=\"Grid\" selected preview:\r\n<div/> user notes: dense{SUFFIX}"
-    );
-    let mut e = ans("Layout?", &["Grid"]);
-    e.preview = Some("<div/>".to_string());
-    e.notes = Some("dense".to_string());
-    assert_eq!(parse_ask_user_question_result(&s, None), vec![e]);
-}
-
-#[test]
-fn anchored_preserves_a_question_with_double_quotes() {
-    let q = "\"Prepare Release Bugs\" is ambiguous to me — what do you want done?";
-    let s =
-        format!("{PREFIX}\"{q}\"=\"1. cannot paste/attach images anymore in composer\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq(q, Some(false))])),
-        vec![ans(
-            q,
-            &["1. cannot paste/attach images anymore in composer"]
-        )]
-    );
-}
-
-#[test]
-fn anchored_keeps_free_text_verbatim() {
-    let q1 = "When you try to paste or attach an image in the composer, what exactly happens?";
-    let q2 = "Which entry points are broken?";
-    let a1 = "nothing happens at all, but forgot to mention that i run on that debug/queued-messages branch which also contains latest main";
-    let a2 = "both, paperclip works until i choose the image i want to upload. once i hit \"open\" nothing shows up in the composer";
-    let s = format!("{PREFIX}\"{q1}\"=\"{a1}\", \"{q2}\"=\"{a2}\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq(q1, Some(false)), kq(q2, Some(false))])),
-        vec![ans(q1, &[a1]), ans(q2, &[a2])]
-    );
-}
-
-#[test]
-fn anchored_splits_multi_select_only_for_multiselect() {
-    let s = format!("{PREFIX}\"Pick\"=\"Red,Blue\"{SUFFIX}");
-    let q = KnownQuestion {
-        id: None,
-        question: "Pick".to_string(),
-        multi_select: Some(true),
-        options: Some(vec![
-            KnownQuestionOption {
-                label: "Red".to_string(),
-            },
-            KnownQuestionOption {
-                label: "Blue".to_string(),
-            },
-        ]),
-    };
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[q])),
-        vec![ans("Pick", &["Red", "Blue"])]
-    );
-}
-
-#[test]
-fn anchored_extracts_preview_and_notes() {
-    let s = format!(
-        "{PREFIX}\"Layout?\"=\"Grid\" selected preview:\n<div>grid</div> user notes: prefer dense, \"Theme?\"=\"Dark\"{SUFFIX}"
-    );
-    let mut e0 = ans("Layout?", &["Grid"]);
-    e0.preview = Some("<div>grid</div>".to_string());
-    e0.notes = Some("prefer dense".to_string());
-    assert_eq!(
-        parse_ask_user_question_result(
-            &s,
-            Some(&[kq("Layout?", Some(false)), kq("Theme?", Some(false))])
+    let cases = [
+        (
+            "the shared fixture: several questions, comma multi-select, notes",
+            format!(
+                "{PREFIX}\"Which DB?\"=\"Postgres\", \"Pick\"=\"Red,Blue\" user notes: dense{SUFFIX}"
+            ),
+            None,
+            vec![ans("Which DB?", &["Postgres"]), pick],
         ),
-        vec![e0, ans("Theme?", &["Dark"])]
-    );
-}
-
-#[test]
-fn anchored_omits_unanswered_questions() {
-    let s = format!("{PREFIX}\"Q1\"=\"A1\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq("Q1", Some(false)), kq("Q2", Some(false))])),
-        vec![ans("Q1", &["A1"])]
-    );
-}
-
-#[test]
-fn falls_back_to_legacy_when_no_question_matches() {
-    let s = format!("{PREFIX}\"Different\"=\"X\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq("Unrelated", Some(false))])),
-        vec![ans("Different", &["X"])]
-    );
-}
-
-#[test]
-fn returns_empty_for_non_askuserquestion_or_malformed() {
-    assert_eq!(parse_ask_user_question_result("", None), Vec::new());
-    assert_eq!(
-        parse_ask_user_question_result("totally unrelated tool output", None),
-        Vec::new()
-    );
-    assert_eq!(
-        parse_ask_user_question_result(&format!("{PREFIX}garbage no quotes{SUFFIX}"), None),
-        Vec::new()
-    );
-}
-
-#[test]
-fn new_wording_single_question() {
-    let new_prefix = "Your questions have been answered: ";
-    let new_suffix = ". You can now continue with these answers in mind.";
-    let s = format!("{new_prefix}\"What size pizza?\"=\"Small\"{new_suffix}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq("What size pizza?", None)])),
-        vec![ans("What size pizza?", &["Small"])]
-    );
-}
-
-#[test]
-fn new_wording_legacy_path_strips_suffix() {
-    let new_prefix = "Your questions have been answered: ";
-    let new_suffix = ". You can now continue with these answers in mind.";
-    let s = format!("{new_prefix}\"What size pizza?\"=\"Small\"{new_suffix}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![ans("What size pizza?", &["Small"])]
-    );
-}
-
-#[test]
-fn canonical_cli_string_matches_shared_fixture() {
-    // Mirrors ASK_USER_QUESTION_FIXTURE (types): Which DB? → Postgres; Pick →
-    // [Red, Blue] with notes "dense".
-    let s = "User has answered your questions: \"Which DB?\"=\"Postgres\", \"Pick\"=\"Red,Blue\" user notes: dense. You can now continue with the user's answers in mind.";
-    let mut second = ans("Pick", &["Red", "Blue"]);
-    second.notes = Some("dense".to_string());
-    assert_eq!(
-        parse_ask_user_question_result(s, None),
-        vec![ans("Which DB?", &["Postgres"]), second]
-    );
+        (
+            "preview and notes segments",
+            preview_reply.clone(),
+            None,
+            vec![layout.clone(), ans("Theme?", &["Dark"])],
+        ),
+        (
+            "anchored preview and notes segments",
+            preview_reply,
+            Some(vec![kq("Layout?", Some(false)), kq("Theme?", Some(false))]),
+            vec![layout, ans("Theme?", &["Dark"])],
+        ),
+        (
+            "a preview with CRLF before its body",
+            format!(
+                "{PREFIX}\"Layout?\"=\"Grid\" selected preview:\r\n<div/> user notes: dense{SUFFIX}"
+            ),
+            None,
+            vec![crlf],
+        ),
+        (
+            "legacy split trims around commas",
+            format!("{PREFIX}\"Name\"=\"Doe, John\"{SUFFIX}"),
+            None,
+            vec![ans("Name", &["Doe", "John"])],
+        ),
+        (
+            "no known question matches, so the legacy parse is used",
+            format!("{PREFIX}\"Different\"=\"X\"{SUFFIX}"),
+            Some(vec![kq("Unrelated", Some(false))]),
+            vec![ans("Different", &["X"])],
+        ),
+        (
+            "an anchored question containing double quotes",
+            format!("{PREFIX}\"{quoted}\"=\"1. cannot paste images\"{SUFFIX}"),
+            Some(vec![kq(quoted, Some(false))]),
+            vec![ans(quoted, &["1. cannot paste images"])],
+        ),
+        (
+            "anchored free text with commas and quotes stays verbatim",
+            format!("{PREFIX}\"{q1}\"=\"{a1}\", \"{q2}\"=\"{a2}\"{SUFFIX}"),
+            Some(vec![kq(q1, Some(false)), kq(q2, Some(false))]),
+            vec![ans(q1, &[a1]), ans(q2, &[a2])],
+        ),
+    ];
+    for (name, reply, known, expected) in cases {
+        assert_eq!(
+            parse_ask_user_question_result(&reply, known.as_deref()),
+            expected,
+            "{name}"
+        );
+    }
 }
 
 #[test]

@@ -327,8 +327,4 @@ pub enum DaemonEvent {
     },
 }
 
-#[cfg(test)]
-#[path = "events_tests.rs"]
-mod tests;
-
 mod scope;

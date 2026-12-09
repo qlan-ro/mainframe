@@ -6,40 +6,15 @@ use mainframe_types::events::DaemonEvent;
 use mainframe_types::launch::LaunchConfiguration;
 use std::time::Duration;
 
-fn noop() -> BroadcastFn {
-    Arc::new(|_ev: DaemonEvent| {})
-}
-
 #[tokio::test]
-async fn get_or_create_returns_the_same_manager_per_key() {
-    let registry = LaunchRegistry::new(noop(), None);
-    let a = registry.get_or_create("p1", "/wt/x");
-    let b = registry.get_or_create("p1", "/wt/x");
-    assert!(Arc::ptr_eq(&a, &b));
-}
-
-#[tokio::test]
-async fn distinct_keys_get_distinct_managers() {
-    let registry = LaunchRegistry::new(noop(), None);
-    let a = registry.get_or_create("p1", "/wt/x");
-    let b = registry.get_or_create("p1", "/wt/y");
-    assert!(!Arc::ptr_eq(&a, &b));
-}
-
-#[tokio::test]
-async fn get_returns_none_until_created() {
-    let registry = LaunchRegistry::new(noop(), None);
+async fn one_manager_per_project_and_path() {
+    let registry = LaunchRegistry::new(Arc::new(|_ev: DaemonEvent| {}), None);
     assert!(registry.get("p1", "/wt/x").is_none());
-    registry.get_or_create("p1", "/wt/x");
-    assert!(registry.get("p1", "/wt/x").is_some());
-}
-
-#[tokio::test]
-async fn stop_all_clears_the_registry() {
-    let registry = LaunchRegistry::new(noop(), None);
-    registry.get_or_create("p1", "/wt/x");
-    registry.stop_all().await;
-    assert!(registry.get("p1", "/wt/x").is_none());
+    let a = registry.get_or_create("p1", "/wt/x");
+    assert!(Arc::ptr_eq(&a, &registry.get_or_create("p1", "/wt/x")));
+    assert!(Arc::ptr_eq(&a, &registry.get("p1", "/wt/x").unwrap()));
+    // Two worktrees of one project must not share a manager.
+    assert!(!Arc::ptr_eq(&a, &registry.get_or_create("p1", "/wt/y")));
 }
 
 #[tokio::test]
@@ -90,9 +65,8 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
     )
     .await
     .expect("the preview tunnel should come up");
-    let pid = tunnels
-        .pid_of(&preview_tunnel_label("p1", "/tmp", "web"))
-        .unwrap();
+    let label = preview_tunnel_label("p1", "/tmp", "web");
+    let pid = tunnels.pid_of(&label).unwrap();
 
     shutdown_launches_and_tunnels(&registry, &tunnels).await;
 
@@ -104,8 +78,9 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
         ]
     );
     assert_eq!(tunnels.live_count(), 0);
-    assert_eq!(
-        tunnels.get_url(&preview_tunnel_label("p1", "/tmp", "web")),
-        None
+    assert_eq!(tunnels.get_url(&label), None);
+    assert!(
+        registry.get("p1", "/tmp").is_none(),
+        "shutdown clears the registry"
     );
 }

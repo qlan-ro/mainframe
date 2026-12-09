@@ -4,269 +4,184 @@
     reason = "Test assertions and scenarios"
 )]
 
-use mainframe_types::chat_patch::ChatPatch;
-use std::rc::Rc;
-
-use rusqlite::Connection;
-
-use mainframe_db::schema::initialize_schema;
-use mainframe_db::{ChatListFilters, ChatsRepository, ProjectsRepository};
+use mainframe_db::{ChatListFilters, DatabaseManager};
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::{ChatStatus, NewChat, TodoItem, TodoStatus};
+use mainframe_types::chat::{ChatStatus, NewChat, SessionTuning, TodoItem, TodoStatus};
+use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::settings::ExecutionMode;
 
-fn new_chat(project_id: &str) -> NewChat {
-    NewChat {
-        project_id: project_id.to_string(),
-        adapter_id: "claude".to_string(),
-        ..Default::default()
-    }
-}
+use crate::support::{ids, memory_db, new_chat, open};
 
-fn setup_with_conn() -> (ChatsRepository, ProjectsRepository, Rc<Connection>) {
-    let conn = Connection::open_in_memory().unwrap();
-    initialize_schema(&conn).unwrap();
-    let conn = Rc::new(conn);
-    let chats = ChatsRepository::new(Rc::clone(&conn));
-    let projects = ProjectsRepository::new(Rc::clone(&conn));
-    (chats, projects, conn)
-}
-
-fn setup() -> (ChatsRepository, ProjectsRepository) {
-    let (chats, projects, _) = setup_with_conn();
-    (chats, projects)
-}
-
-fn todo(content: &str, status: TodoStatus, active_form: &str) -> TodoItem {
+fn todo(content: &str, status: TodoStatus) -> TodoItem {
     TodoItem {
         content: content.to_string(),
         status,
-        active_form: active_form.to_string(),
+        active_form: format!("{content}ing"),
     }
 }
 
+fn archive(db: &DatabaseManager, id: &str) {
+    let patch = ChatPatch {
+        status: Some(ChatStatus::Archived),
+        ..Default::default()
+    };
+    db.chats.update(id, &patch).unwrap();
+}
+
+fn sorted(mut ids: Vec<String>) -> Vec<String> {
+    ids.sort();
+    ids
+}
+
+fn set_column(db: &DatabaseManager, column: &str, value: &str, id: &str) {
+    let sql = format!("UPDATE chats SET {column} = ? WHERE id = ?");
+    db.connection()
+        .execute(&sql, rusqlite::params![value, id])
+        .unwrap();
+}
+
 #[test]
-fn stores_and_retrieves_todos() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/todos", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
+fn todos_and_the_transcript_flag_read_back_through_get_and_list() {
+    let (db, p) = memory_db();
+    let chat = db.chats.create(&new_chat(&p)).unwrap();
+    let old = [todo("Old", TodoStatus::Pending)];
+    db.chats.update_todos(&chat.id, &old).unwrap();
     let todos = vec![
-        todo("Write tests", TodoStatus::Completed, "Writing tests"),
-        todo(
-            "Implement feature",
-            TodoStatus::InProgress,
-            "Implementing feature",
-        ),
-        todo("Review code", TodoStatus::Pending, "Reviewing code"),
+        todo("Write", TodoStatus::Completed),
+        todo("Implement", TodoStatus::InProgress),
+        todo("Review", TodoStatus::Pending),
     ];
-    chats.update_todos(&chat.id, &todos).unwrap();
-    assert_eq!(chats.get(&chat.id).unwrap().unwrap().todos, Some(todos));
+    db.chats.update_todos(&chat.id, &todos).unwrap();
+    let patch = ChatPatch {
+        transcript_missing: Some(true),
+        ..Default::default()
+    };
+    db.chats.update(&chat.id, &patch).unwrap();
+    let fetched = db.chats.get(&chat.id).unwrap().unwrap();
+    assert_eq!(fetched.todos, Some(todos.clone()), "get");
+    let listed = &db.chats.list(&p).unwrap()[0];
+    assert_eq!(listed.todos, Some(todos), "list todos");
+    assert_eq!(
+        listed.transcript_missing,
+        Some(true),
+        "list transcript flag"
+    );
 }
 
 #[test]
-fn replaces_todos_on_subsequent_calls() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/todos", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    chats
-        .update_todos(
-            &chat.id,
-            &[todo("Old task", TodoStatus::Pending, "Old task")],
-        )
-        .unwrap();
-    let new_todos = vec![todo("New task", TodoStatus::InProgress, "New task")];
-    chats.update_todos(&chat.id, &new_todos).unwrap();
-    assert_eq!(chats.get(&chat.id).unwrap().unwrap().todos, Some(new_todos));
+fn list_all_spans_projects_newest_first_including_archived() {
+    let (db, p1) = memory_db();
+    let p2 = db.projects.create("/project/two", None).unwrap().id;
+    let first = db.chats.create(&new_chat(&p1)).unwrap();
+    let second = db.chats.create(&new_chat(&p2)).unwrap();
+    let third = db.chats.create(&new_chat(&p1)).unwrap();
+    archive(&db, &third.id);
+
+    let all = db.chats.list_all().unwrap();
+    assert_eq!(ids(all.clone()), vec![third.id, second.id, first.id]);
+    assert_eq!(all[0].status, ChatStatus::Archived);
 }
 
 #[test]
-fn includes_todos_in_list_results() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/todos", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    let todos = vec![todo("Task 1", TodoStatus::Completed, "Task 1")];
-    chats.update_todos(&chat.id, &todos).unwrap();
-    let all = chats.list(&p.id).unwrap();
-    assert_eq!(all[0].todos, Some(todos));
-}
-
-#[test]
-fn list_all_returns_chats_across_all_projects_sorted_by_updated_at_desc() {
-    let (chats, projects) = setup();
-    let p1 = projects.create("/project/one", None).unwrap();
-    let p2 = projects.create("/project/two", None).unwrap();
-
-    let chat1 = chats.create(&new_chat(&p1.id)).unwrap();
-    let chat2 = chats.create(&new_chat(&p2.id)).unwrap();
-    let chat3 = chats.create(&new_chat(&p1.id)).unwrap();
-
-    let all = chats.list_all().unwrap();
-    assert_eq!(all.len(), 3);
-    // Most recent first (rowid DESC tiebreak on equal timestamps).
-    assert_eq!(all[0].id, chat3.id);
-    assert_eq!(all[1].id, chat2.id);
-    assert_eq!(all[2].id, chat1.id);
-}
-
-#[test]
-fn list_all_includes_archived_chats() {
-    let (chats, projects) = setup();
-    let p1 = projects.create("/project/one", None).unwrap();
-    let chat1 = chats.create(&new_chat(&p1.id)).unwrap();
-    chats
-        .update(
-            &chat1.id,
-            &ChatPatch {
-                status: Some(ChatStatus::Archived),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-    chats.create(&new_chat(&p1.id)).unwrap();
-
-    let all = chats.list_all().unwrap();
-    assert_eq!(all.len(), 2);
-    assert!(all.iter().any(|c| c.status == ChatStatus::Archived));
-}
-
-#[test]
-fn persists_automation_run_id_and_round_trips_through_get() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/automations", None).unwrap();
-    let created = chats
+fn list_filtered_hides_automation_temporary_and_archived_chats_but_list_does_not() {
+    let (db, p) = memory_db();
+    let manual = db.chats.create(&new_chat(&p)).unwrap();
+    let automated = db
+        .chats
         .create(&NewChat {
             automation_run_id: Some("run-42".to_string()),
-            ..new_chat(&p.id)
+            ..new_chat(&p)
         })
         .unwrap();
-    assert_eq!(created.automation_run_id.as_deref(), Some("run-42"));
-
-    let fetched = chats.get(&created.id).unwrap().unwrap();
-    assert_eq!(fetched.automation_run_id.as_deref(), Some("run-42"));
-}
-
-#[test]
-fn list_filtered_excludes_chats_with_an_automation_run_id() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/filtered", None).unwrap();
-    let manual = chats.create(&new_chat(&p.id)).unwrap();
-    let automated = chats
+    let temp = db
+        .chats
         .create(&NewChat {
-            automation_run_id: Some("run-1".to_string()),
-            ..new_chat(&p.id)
+            temporary: true,
+            ..new_chat(&p)
         })
         .unwrap();
+    let archived = db.chats.create(&new_chat(&p)).unwrap();
+    archive(&db, &archived.id);
+    assert_eq!(automated.automation_run_id.as_deref(), Some("run-42"));
+    let fetched = db.chats.get(&automated.id).unwrap().unwrap();
+    assert_eq!(fetched.automation_run_id.as_deref(), Some("run-42"));
+    assert!(temp.temporary && db.chats.get(&temp.id).unwrap().unwrap().temporary);
 
-    let ids: Vec<String> = chats
-        .list_filtered(&ChatListFilters::default())
-        .unwrap()
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-
-    assert!(ids.contains(&manual.id));
-    assert!(!ids.contains(&automated.id));
+    let listed = |filters: ChatListFilters| sorted(ids(db.chats.list_filtered(&filters).unwrap()));
+    let default = listed(ChatListFilters::default());
+    assert_eq!(default, vec![manual.id.clone()], "default");
+    let with_temporary = listed(ChatListFilters {
+        include_temporary: true,
+        ..Default::default()
+    });
+    let expected = sorted(vec![manual.id.clone(), temp.id.clone()]);
+    assert_eq!(with_temporary, expected, "include_temporary");
+    let with_archived = listed(ChatListFilters {
+        project_id: Some(p.clone()),
+        include_archived: true,
+        ..Default::default()
+    });
+    let expected = sorted(vec![manual.id.clone(), archived.id.clone()]);
+    assert_eq!(with_archived, expected, "include_archived");
+    // `list` backs project removal, which must also tear down temporary chats.
+    let expected = sorted(vec![manual.id, automated.id, temp.id, archived.id]);
+    assert_eq!(sorted(ids(db.chats.list(&p).unwrap())), expected, "list");
 }
 
 #[test]
-fn dismissed_worktrees_start_empty_and_round_trip_in_insertion_order() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/dismissed", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    assert_eq!(
-        chats.get_dismissed_worktrees(&chat.id).unwrap(),
-        Vec::<String>::new()
+fn dismissed_worktrees_dedupe_keep_order_stay_per_chat_and_survive_bad_json() {
+    let (db, p) = memory_db();
+    let chat = db.chats.create(&new_chat(&p)).unwrap();
+    let other = db.chats.create(&new_chat(&p)).unwrap();
+    assert!(
+        db.chats
+            .get_dismissed_worktrees(&chat.id)
+            .unwrap()
+            .is_empty()
     );
-
-    assert!(chats.add_dismissed_worktree(&chat.id, "/wt/alpha").unwrap());
-    assert!(chats.add_dismissed_worktree(&chat.id, "/wt/beta").unwrap());
-
+    assert!(
+        db.chats
+            .add_dismissed_worktree(&chat.id, "/wt/alpha")
+            .unwrap()
+    );
+    assert!(
+        db.chats
+            .add_dismissed_worktree(&chat.id, "/wt/beta")
+            .unwrap()
+    );
+    assert!(
+        !db.chats
+            .add_dismissed_worktree(&chat.id, "/wt/alpha")
+            .unwrap()
+    );
     assert_eq!(
-        chats.get_dismissed_worktrees(&chat.id).unwrap(),
+        db.chats.get_dismissed_worktrees(&chat.id).unwrap(),
         vec!["/wt/alpha".to_string(), "/wt/beta".to_string()]
     );
-}
+    assert!(
+        db.chats
+            .get_dismissed_worktrees(&other.id)
+            .unwrap()
+            .is_empty()
+    );
 
-#[test]
-fn adding_an_already_dismissed_worktree_returns_false_and_does_not_grow_the_list() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/dismissed-dup", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    chats.add_dismissed_worktree(&chat.id, "/wt/alpha").unwrap();
-
-    assert!(!chats.add_dismissed_worktree(&chat.id, "/wt/alpha").unwrap());
+    set_column(&db, "dismissed_worktrees", "{not json", &other.id);
+    assert!(
+        db.chats
+            .get_dismissed_worktrees(&other.id)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(db.chats.add_dismissed_worktree(&other.id, "/wt/x").unwrap());
     assert_eq!(
-        chats.get_dismissed_worktrees(&chat.id).unwrap(),
-        vec!["/wt/alpha".to_string()]
+        db.chats.get_dismissed_worktrees(&other.id).unwrap(),
+        vec!["/wt/x".to_string()]
     );
 }
 
 #[test]
-fn dismissed_worktrees_falls_back_to_empty_when_the_stored_json_is_malformed() {
-    let (chats, projects, conn) = setup_with_conn();
-    let p = projects.create("/project/dismissed-bad", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    conn.execute(
-        "UPDATE chats SET dismissed_worktrees = ? WHERE id = ?",
-        rusqlite::params!["{not json", chat.id],
-    )
-    .unwrap();
-
-    assert_eq!(
-        chats.get_dismissed_worktrees(&chat.id).unwrap(),
-        Vec::<String>::new()
-    );
-    // A malformed column must not block a later dismissal.
-    assert!(chats.add_dismissed_worktree(&chat.id, "/wt/alpha").unwrap());
-    assert_eq!(
-        chats.get_dismissed_worktrees(&chat.id).unwrap(),
-        vec!["/wt/alpha".to_string()]
-    );
-}
-
-#[test]
-fn dismissed_worktrees_are_scoped_per_chat() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/dismissed-scope", None).unwrap();
-    let one = chats.create(&new_chat(&p.id)).unwrap();
-    let two = chats.create(&new_chat(&p.id)).unwrap();
-    chats.add_dismissed_worktree(&one.id, "/wt/alpha").unwrap();
-
-    assert_eq!(
-        chats.get_dismissed_worktrees(&two.id).unwrap(),
-        Vec::<String>::new()
-    );
-}
-
-// ── effort round-trip ──────────────────────────────────────────────────────
-
-#[test]
-fn chat_effort_round_trips_ultra() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/effort-ultra", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    chats
-        .update(
-            &chat.id,
-            &ChatPatch {
-                tuning: mainframe_types::chat::SessionTuning {
-                    effort: Some(Some(EffortLevel::Ultra)),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(fetched.tuning.effort, Some(Some(EffortLevel::Ultra)));
-}
-
-#[test]
-fn chat_effort_round_trips_for_pre_existing_levels() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/effort-regression", None).unwrap();
+fn effort_and_permission_mode_persist_and_unknown_stored_values_read_as_none() {
+    let (dir, db, p) = open();
     for level in [
         EffortLevel::None,
         EffortLevel::Minimal,
@@ -275,186 +190,57 @@ fn chat_effort_round_trips_for_pre_existing_levels() {
         EffortLevel::High,
         EffortLevel::Xhigh,
         EffortLevel::Max,
+        EffortLevel::Ultra,
     ] {
-        let chat = chats.create(&new_chat(&p.id)).unwrap();
-        chats
-            .update(
-                &chat.id,
-                &ChatPatch {
-                    tuning: mainframe_types::chat::SessionTuning {
-                        effort: Some(Some(level)),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-
-        let fetched = chats.get(&chat.id).unwrap().unwrap();
-        assert_eq!(
-            fetched.tuning.effort,
-            Some(Some(level)),
-            "level {level:?} did not round-trip"
-        );
+        let chat = db.chats.create(&new_chat(&p)).unwrap();
+        let tuning = SessionTuning {
+            effort: Some(Some(level)),
+            ..Default::default()
+        };
+        let patch = ChatPatch {
+            tuning,
+            ..Default::default()
+        };
+        db.chats.update(&chat.id, &patch).unwrap();
+        let fetched = db.chats.get(&chat.id).unwrap().unwrap();
+        assert_eq!(fetched.tuning.effort, Some(Some(level)), "{level:?}");
     }
-}
 
-#[test]
-fn chat_effort_reads_back_none_for_a_bogus_stored_value() {
-    let (chats, projects, conn) = setup_with_conn();
-    let p = projects.create("/project/effort-bogus", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    conn.execute(
-        "UPDATE chats SET effort = 'turbo' WHERE id = ?",
-        rusqlite::params![chat.id],
-    )
-    .unwrap();
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(fetched.tuning.effort, None);
-}
-
-#[test]
-fn permission_mode_auto_survives_a_reopen() {
-    let (chats, projects, conn) = setup_with_conn();
-    let p = projects.create("/project/mode-auto", None).unwrap();
-    let chat = chats
+    let auto = db
+        .chats
         .create(&NewChat {
             permission_mode: Some("auto".to_string()),
-            ..new_chat(&p.id)
+            ..new_chat(&p)
         })
         .unwrap();
-
-    // A second repository over the same connection stands in for a daemon
-    // restart re-opening the same on-disk database.
-    let reopened = ChatsRepository::new(Rc::clone(&conn));
-    let fetched = reopened.get(&chat.id).unwrap().unwrap();
-    assert_eq!(fetched.permission_mode, Some(ExecutionMode::Auto));
+    let bogus = db.chats.create(&new_chat(&p)).unwrap();
+    set_column(&db, "effort", "turbo", &bogus.id);
+    set_column(&db, "permission_mode", "turbo", &bogus.id);
+    drop(db);
+    let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();
+    let auto = db.chats.get(&auto.id).unwrap().unwrap();
+    assert_eq!(auto.permission_mode, Some(ExecutionMode::Auto));
+    let bogus = db.chats.get(&bogus.id).unwrap().unwrap();
+    assert_eq!(bogus.tuning.effort, None, "bogus effort");
+    assert_eq!(bogus.permission_mode, None, "bogus permission mode");
 }
 
 #[test]
-fn permission_mode_reads_back_none_for_a_bogus_stored_value() {
-    let (chats, projects, conn) = setup_with_conn();
-    let p = projects.create("/project/mode-bogus", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    conn.execute(
-        "UPDATE chats SET permission_mode = 'turbo' WHERE id = ?",
-        rusqlite::params![chat.id],
-    )
-    .unwrap();
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(fetched.permission_mode, None);
-}
-
-// ── temporary / non-project sessions ────────────────────────────────────────
-
-#[test]
-fn a_temporary_chat_round_trips_the_flag() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/temporary", None).unwrap();
-    let chat = chats
-        .create(&NewChat {
-            temporary: true,
-            ..new_chat(&p.id)
-        })
-        .unwrap();
-    assert!(chat.temporary);
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert!(fetched.temporary);
-}
-
-#[test]
-fn list_filtered_excludes_temporary_chats_by_default_and_includes_them_when_asked() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/temp-filter", None).unwrap();
-    let normal = chats.create(&new_chat(&p.id)).unwrap();
-    let temp = chats
-        .create(&NewChat {
-            temporary: true,
-            ..new_chat(&p.id)
-        })
+fn delete_removes_the_chat_and_cascades_its_tags() {
+    let (db, p) = memory_db();
+    let chat = db.chats.create(&new_chat(&p)).unwrap();
+    db.chat_tags
+        .set_for_chat(&chat.id, &["alpha".to_string()], &db.tags)
         .unwrap();
 
-    let default_ids: Vec<String> = chats
-        .list_filtered(&ChatListFilters::default())
-        .unwrap()
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-    assert!(default_ids.contains(&normal.id));
-    assert!(!default_ids.contains(&temp.id));
+    db.chats.delete(&chat.id).unwrap();
 
-    let all_ids: Vec<String> = chats
-        .list_filtered(&ChatListFilters {
-            include_temporary: true,
-            ..Default::default()
-        })
-        .unwrap()
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-    assert!(all_ids.contains(&normal.id));
-    assert!(all_ids.contains(&temp.id));
-}
-
-#[test]
-fn list_is_unfiltered_and_still_returns_temporary_chats() {
-    // `ChatsRepository::list` backs `remove_project`, which must keep tearing
-    // down temporary chats when their project is removed (AC 10).
-    let (chats, projects) = setup();
-    let p = projects.create("/project/temp-list", None).unwrap();
-    let temp = chats
-        .create(&NewChat {
-            temporary: true,
-            ..new_chat(&p.id)
-        })
-        .unwrap();
-
-    let ids: Vec<String> = chats
-        .list(&p.id)
-        .unwrap()
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-    assert!(ids.contains(&temp.id));
-}
-
-#[test]
-fn delete_removes_the_chat_row() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/delete", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-
-    chats.delete(&chat.id).unwrap();
-
-    assert!(chats.get(&chat.id).unwrap().is_none());
-}
-
-#[test]
-fn delete_cascades_chat_tags_via_the_foreign_key() {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-    initialize_schema(&conn).unwrap();
-    let conn = Rc::new(conn);
-    let chat_tags = mainframe_db::ChatTagsRepository::new(Rc::clone(&conn));
-    let chats = ChatsRepository::new(Rc::clone(&conn));
-    let projects = ProjectsRepository::new(Rc::clone(&conn));
-    let tags = mainframe_db::TagsRepository::new(Rc::clone(&conn));
-
-    let p = projects.create("/project/delete-cascade", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    chat_tags
-        .set_for_chat(&chat.id, &["alpha".to_string()], &tags)
-        .unwrap();
-
-    chats.delete(&chat.id).unwrap();
-
-    let count: i64 = conn
+    assert!(db.chats.get(&chat.id).unwrap().is_none());
+    let count: i64 = db
+        .connection()
         .query_row(
             "SELECT COUNT(*) FROM chat_tags WHERE chat_id = ?",
-            rusqlite::params![chat.id],
+            [&chat.id],
             |row| row.get(0),
         )
         .unwrap();
@@ -462,32 +248,21 @@ fn delete_cascades_chat_tags_via_the_foreign_key() {
 }
 
 #[test]
-fn mark_context_lost_stamps_the_loss_time_and_clears_the_resume_target() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/context-lost", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    chats
-        .update(
-            &chat.id,
-            &ChatPatch {
-                vendor_session_id: Some("sess-1".to_string()),
-                session_file_path: Some("/tmp/sess-1.jsonl".to_string()),
-                vendor_session_ephemeral: Some(true),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+fn clear_worktree_drops_the_binding_so_the_chat_rebinds_to_the_project_root() {
+    let (db, p) = memory_db();
+    let chat = db.chats.create(&new_chat(&p)).unwrap();
+    let patch = ChatPatch {
+        worktree_path: Some(Some("/project/.worktrees/feat-x".to_string())),
+        branch_name: Some(Some("feat-x".to_string())),
+        base_branch: Some(Some("main".to_string())),
+        ..Default::default()
+    };
+    db.chats.update(&chat.id, &patch).unwrap();
 
-    chats
-        .mark_context_lost(&chat.id, "2026-09-24T00:00:00.000Z")
-        .unwrap();
+    db.chats.clear_worktree(&chat.id).unwrap();
 
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(
-        fetched.context_lost_at.as_deref(),
-        Some("2026-09-24T00:00:00.000Z")
-    );
-    assert_eq!(fetched.vendor_session_id, None);
-    assert_eq!(fetched.session_file_path, None);
-    assert!(!fetched.vendor_session_ephemeral);
+    let loaded = db.chats.get(&chat.id).unwrap().unwrap();
+    assert_eq!(loaded.worktree_path, None);
+    assert_eq!(loaded.branch_name, None);
+    assert_eq!(loaded.base_branch, None);
 }

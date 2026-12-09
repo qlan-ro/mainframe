@@ -4,65 +4,25 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::rc::Rc;
-
-use rusqlite::Connection;
-
-use mainframe_db::DevicesRepository;
-
-fn setup() -> DevicesRepository {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS devices (
-            device_id   TEXT PRIMARY KEY,
-            device_name TEXT NOT NULL,
-            created_at  TEXT NOT NULL,
-            last_seen   TEXT,
-            auth_epoch  INTEGER NOT NULL DEFAULT 0
-        )",
-    )
-    .unwrap();
-    DevicesRepository::new(Rc::new(conn))
-}
+use crate::support::memory_db;
 
 #[test]
-fn updates_last_seen() {
-    let devices = setup();
+fn re_pairing_keeps_created_at_and_auth_epoch_bumps_return_the_new_value() {
+    let (db, _) = memory_db();
+    let devices = &db.devices;
     devices.add("mobile-1", "My iPhone").unwrap();
     devices.update_last_seen("mobile-1").unwrap();
-    let all = devices.get_all().unwrap();
-    assert!(all[0].last_seen.as_deref().is_some_and(|s| !s.is_empty()));
-}
+    let first = devices.get_all().unwrap()[0].clone();
+    assert!(first.last_seen.is_some_and(|s| !s.is_empty()), "last_seen");
 
-#[test]
-fn preserves_created_at_on_re_add() {
-    let devices = setup();
-    devices.add("mobile-1", "My iPhone").unwrap();
-    let first = devices.get_all().unwrap()[0].created_at.clone();
     devices.add("mobile-1", "Renamed iPhone").unwrap();
     let second = devices.get_all().unwrap()[0].clone();
-    assert_eq!(second.created_at, first);
+    assert_eq!(second.created_at, first.created_at);
     assert_eq!(second.device_name, "Renamed iPhone");
-}
 
-#[test]
-fn increment_auth_epoch_atomically_bumps_and_returns_new_value() {
-    let devices = setup();
-    devices.add("mobile-1", "My iPhone").unwrap();
     assert_eq!(devices.increment_auth_epoch("mobile-1").unwrap(), 1);
     assert_eq!(devices.increment_auth_epoch("mobile-1").unwrap(), 2);
-    assert_eq!(
-        devices
-            .find_by_device_id("mobile-1")
-            .unwrap()
-            .unwrap()
-            .auth_epoch,
-        2
-    );
-}
-
-#[test]
-fn increment_auth_epoch_returns_0_for_unknown_device() {
-    let devices = setup();
-    assert_eq!(devices.increment_auth_epoch("ghost").unwrap(), 0);
+    let found = devices.find_by_device_id("mobile-1").unwrap().unwrap();
+    assert_eq!(found.auth_epoch, 2);
+    assert_eq!(devices.increment_auth_epoch("ghost").unwrap(), 0, "unknown");
 }

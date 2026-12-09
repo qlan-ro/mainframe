@@ -5,48 +5,14 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::rc::Rc;
-
-use rusqlite::Connection;
-
+use mainframe_db::DatabaseManager;
 use mainframe_db::html_previews::PublishOutcome;
-use mainframe_db::schema::initialize_schema;
-use mainframe_db::{ChatsRepository, HtmlPreviewsRepository, ProjectsRepository};
-use mainframe_types::chat::NewChat;
 use mainframe_types::html_preview::HtmlPreview;
 
-struct Repos {
-    chats: ChatsRepository,
-    previews: HtmlPreviewsRepository,
-    project_id: String,
-}
+use crate::support::{memory_db, new_chat};
 
-fn setup() -> Repos {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-    initialize_schema(&conn).unwrap();
-    let conn = Rc::new(conn);
-    let project = ProjectsRepository::new(Rc::clone(&conn))
-        .create("/tmp/html-previews", None)
-        .unwrap();
-    Repos {
-        chats: ChatsRepository::new(Rc::clone(&conn)),
-        previews: HtmlPreviewsRepository::new(conn),
-        project_id: project.id,
-    }
-}
-
-impl Repos {
-    fn chat(&self) -> String {
-        self.chats
-            .create(&NewChat {
-                project_id: self.project_id.clone(),
-                adapter_id: "claude".into(),
-                ..Default::default()
-            })
-            .unwrap()
-            .id
-    }
+fn chat_id(db: &DatabaseManager, project_id: &str) -> String {
+    db.chats.create(&new_chat(project_id)).unwrap().id
 }
 
 /// A preview the call `call_<id>` published.
@@ -64,14 +30,13 @@ fn preview(id: &str, chat_id: &str, html: &str) -> HtmlPreview {
 
 #[test]
 fn reads_only_through_the_publishing_call_and_a_call_publishes_once() {
-    let repos = setup();
-    let chat = repos.chat();
+    let (db, p) = memory_db();
+    let chat = chat_id(&db, &p);
     let first = preview("hp_a", &chat, "<p>x</p>");
-    repos.previews.publish(&first, 1024).unwrap();
+    db.html_previews.publish(&first, 1024).unwrap();
     // The same reference on another call's row resolves to nothing.
     assert!(
-        repos
-            .previews
+        db.html_previews
             .get(&chat, "call_other", "hp_a")
             .unwrap()
             .is_none()
@@ -82,12 +47,11 @@ fn reads_only_through_the_publishing_call_and_a_call_publishes_once() {
         ..first
     };
     assert_eq!(
-        repos.previews.publish(&second, 1024).unwrap(),
+        db.html_previews.publish(&second, 1024).unwrap(),
         PublishOutcome::CallTaken
     );
     assert!(
-        repos
-            .previews
+        db.html_previews
             .get(&chat, "call_hp_a", "hp_b")
             .unwrap()
             .is_none()
@@ -96,31 +60,27 @@ fn reads_only_through_the_publishing_call_and_a_call_publishes_once() {
 
 #[test]
 fn refuses_a_preview_past_the_chat_budget() {
-    let repos = setup();
-    let chat = repos.chat();
-    repos
-        .previews
+    let (db, p) = memory_db();
+    let chat = chat_id(&db, &p);
+    db.html_previews
         .publish(&preview("hp_a", &chat, "0123456789"), 16)
         .unwrap();
     assert_eq!(
-        repos
-            .previews
+        db.html_previews
             .publish(&preview("hp_b", &chat, "0123456789"), 16)
             .unwrap(),
         PublishOutcome::OverBudget { used: 10 }
     );
     assert!(
-        repos
-            .previews
+        db.html_previews
             .get(&chat, "call_hp_b", "hp_b")
             .unwrap()
             .is_none()
     );
     // Another chat has a budget of its own.
-    let other = repos.chat();
+    let other = chat_id(&db, &p);
     assert!(matches!(
-        repos
-            .previews
+        db.html_previews
             .publish(&preview("hp_c", &other, "0123456789"), 16)
             .unwrap(),
         PublishOutcome::Stored(_)

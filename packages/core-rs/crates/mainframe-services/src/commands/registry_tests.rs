@@ -1,34 +1,22 @@
 use super::*;
 
+/// The prompt states the rules the launcher enforces (`mainframe-launch`) and no
+/// longer forbids string ports, which `parse_launch_config` accepts.
 #[test]
-fn exposes_the_launch_config_command() {
-    let commands = get_mainframe_commands();
-    assert_eq!(commands.len(), 1);
-    assert_eq!(commands[0].name, "launch-config");
-    assert_eq!(commands[0].source, "mainframe");
-    assert!(commands[0].prompt_template.is_some());
-}
-
-/// The rules the launcher actually enforces (`mainframe-launch`). Each was absent
-/// from the original prompt and each produced configs that validate and then fail.
-#[test]
-fn prompt_states_the_runtime_rules() {
-    let prompt = &get_mainframe_commands()[0].prompt_template.clone().unwrap();
+fn launch_config_command_states_the_launcher_rules() {
+    assert_eq!(get_mainframe_commands().len(), 1);
+    assert!(find_mainframe_command("nope").is_none());
+    let command = find_mainframe_command("launch-config").unwrap();
+    assert_eq!(command.source, "mainframe");
+    let prompt = command.prompt_template.unwrap();
     for rule in [
         "There is no `cwd` field",
         "${VAR:-default}",
         "the STRING \"1\"",
         "gates readiness",
+        "\"${PORT:-3000}\"",
     ] {
         assert!(prompt.contains(rule), "prompt no longer states: {rule}");
     }
-}
-
-/// The prompt predated variable expansion and told the model a string port was
-/// invalid; `parse_launch_config` accepts `"${PORT:-3000}"`. Guard the correction.
-#[test]
-fn prompt_does_not_forbid_string_ports() {
-    let prompt = &get_mainframe_commands()[0].prompt_template.clone().unwrap();
     assert!(!prompt.contains("NOT a string"));
-    assert!(prompt.contains("\"${PORT:-3000}\""));
 }

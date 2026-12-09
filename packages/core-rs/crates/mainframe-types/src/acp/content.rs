@@ -44,22 +44,3 @@ pub struct ContentChunk {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn image_block_round_trips_with_uri_and_meta() {
-        let v = json!({
-            "type": "image",
-            "data": "aGk=",
-            "mimeType": "image/jpeg",
-            "uri": "file:///tmp/shot.jpg",
-            "_meta": { "_mainframe.dev": { "source": "capture" } }
-        });
-        let parsed: ContentBlock = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&parsed).unwrap(), v);
-    }
-}

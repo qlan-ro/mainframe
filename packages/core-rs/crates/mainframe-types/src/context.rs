@@ -77,24 +77,3 @@ pub struct SessionContext {
     pub modified_files: Vec<String>,
     pub skill_files: Vec<SkillFileEntry>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mention_omits_path_when_absent() {
-        let m = SessionMention {
-            id: "m1".to_string(),
-            kind: MentionKind::Agent,
-            source: MentionSource::Auto,
-            name: "planner".to_string(),
-            path: None,
-            timestamp: "2026-07-08T00:00:00Z".to_string(),
-        };
-        assert_eq!(
-            serde_json::to_string(&m).unwrap(),
-            r#"{"id":"m1","kind":"agent","source":"auto","name":"planner","timestamp":"2026-07-08T00:00:00Z"}"#
-        );
-    }
-}

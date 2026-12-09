@@ -1,71 +1,69 @@
 use super::*;
 
+const BUNDLED: &str = "/mainframe/bundled/bin:/usr/bin";
+const ORIG: &str = "/usr/bin:/usr/local/bin";
+const RESOLVED: &str = "/opt/homebrew/bin:/usr/bin";
+
+type PathCase = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    Option<&'static str>,
+    &'static str,
+);
+const WITH_ORIG: &[(&str, &str)] = &[("PATH", BUNDLED), ("MAINFRAME_ORIG_PATH", ORIG)];
+const PATH_CASES: [PathCase; 4] = [
+    (
+        "orig path replaces the bundled prefix",
+        WITH_ORIG,
+        None,
+        ORIG,
+    ),
+    (
+        "orig path wins over a resolved path",
+        WITH_ORIG,
+        Some(RESOLVED),
+        ORIG,
+    ),
+    (
+        "resolved path when orig is absent",
+        &[("PATH", BUNDLED)],
+        Some(RESOLVED),
+        RESOLVED,
+    ),
+    (
+        "daemon path when nothing else",
+        &[("PATH", ORIG)],
+        None,
+        ORIG,
+    ),
+];
+
 #[test]
-fn clean_env_uses_orig_path_and_does_not_forward_it() {
-    let source: HashMap<String, String> = [
-        ("PATH", "/mainframe/bundled/bin:/usr/bin"),
-        ("MAINFRAME_ORIG_PATH", "/usr/bin:/usr/local/bin"),
-        ("HOME", "/home/u"),
-        ("ELECTRON_RUN_AS_NODE", "1"),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_string(), v.to_string()))
-    .collect();
-    let env = clean_env(&source);
-    assert_eq!(
-        env.get("PATH").map(String::as_str),
-        Some("/usr/bin:/usr/local/bin")
+fn launch_env_gets_the_user_path_and_drops_daemon_only_vars() {
+    for (name, source, resolved, path) in PATH_CASES {
+        let env = compose_launch_env(env_source(source), resolved);
+        assert_eq!(env.get("PATH").map(String::as_str), Some(path), "{name}");
+        assert_eq!(env.get("MAINFRAME_ORIG_PATH"), None, "{name}");
+    }
+
+    let env = compose_launch_env(
+        env_source(&[
+            ("HOME", "/home/u"),
+            ("LC_ALL", "C"),
+            ("LANG", "en_US.UTF-8"),
+            ("ELECTRON_RUN_AS_NODE", "1"),
+            ("NPM_TOKEN", "x"),
+        ]),
+        None,
     );
-    assert_eq!(env.get("MAINFRAME_ORIG_PATH"), None);
-    assert_eq!(env.get("HOME").map(String::as_str), Some("/home/u"));
-    // Non-allowlisted daemon vars are dropped.
-    assert_eq!(env.get("ELECTRON_RUN_AS_NODE"), None);
-}
-
-#[test]
-fn clean_env_forwards_lc_and_lang_prefixes() {
-    let source: HashMap<String, String> =
-        [("LC_ALL", "C"), ("LANG", "en_US.UTF-8"), ("NPM_TOKEN", "x")]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-    let env = clean_env(&source);
-    assert_eq!(env.get("LC_ALL").map(String::as_str), Some("C"));
-    assert_eq!(env.get("LANG").map(String::as_str), Some("en_US.UTF-8"));
-    assert_eq!(env.get("NPM_TOKEN"), None);
-}
-
-#[test]
-fn compose_injects_resolved_path_when_orig_absent() {
-    let source = env_source(&[("PATH", "/mainframe/bundled/bin:/usr/bin")]);
-    let env = compose_launch_env(source, Some("/opt/homebrew/bin:/usr/bin"));
+    let mut forwarded: Vec<_> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    forwarded.sort_unstable();
     assert_eq!(
-        env.get("PATH").map(String::as_str),
-        Some("/opt/homebrew/bin:/usr/bin")
-    );
-}
-
-#[test]
-fn compose_orig_path_overrides_injected_resolved_path() {
-    let source = env_source(&[
-        ("PATH", "/mainframe/bundled/bin:/usr/bin"),
-        ("MAINFRAME_ORIG_PATH", "/usr/bin:/usr/local/bin"),
-    ]);
-    let env = compose_launch_env(source, Some("/opt/homebrew/bin:/usr/bin"));
-    // The standalone contract wins even when a resolved PATH is injected.
-    assert_eq!(
-        env.get("PATH").map(String::as_str),
-        Some("/usr/bin:/usr/local/bin")
-    );
-    assert_eq!(env.get("MAINFRAME_ORIG_PATH"), None);
-}
-
-#[test]
-fn compose_inherits_daemon_path_when_no_resolved_path() {
-    let source = env_source(&[("PATH", "/usr/bin:/usr/local/bin")]);
-    let env = compose_launch_env(source, None);
-    assert_eq!(
-        env.get("PATH").map(String::as_str),
-        Some("/usr/bin:/usr/local/bin")
+        forwarded,
+        [
+            ("HOME", "/home/u"),
+            ("LANG", "en_US.UTF-8"),
+            ("LC_ALL", "C")
+        ]
     );
 }

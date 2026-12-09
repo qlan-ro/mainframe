@@ -2,13 +2,31 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn frames_with_another_version_fail_to_decode() {
+fn malformed_frames_fail_to_decode() {
     let request = json!({ "jsonrpc": "1.0", "id": 1, "method": "initialize" });
     assert!(serde_json::from_value::<JsonRpcRequest>(request).is_err());
     let notification = json!({ "jsonrpc": "2", "method": "session/cancel" });
     assert!(serde_json::from_value::<JsonRpcNotification>(notification).is_err());
-    let response = json!({ "jsonrpc": "1.0", "id": 1, "result": {} });
-    assert!(serde_json::from_value::<JsonRpcResponse>(response).is_err());
+    for (case, response) in [
+        (
+            "old version",
+            json!({ "jsonrpc": "1.0", "id": 1, "result": {} }),
+        ),
+        (
+            "both outcomes",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": {}, "error": { "code": 1, "message": "x" } }),
+        ),
+        (
+            "null error",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": 42, "error": null }),
+        ),
+        ("neither outcome", json!({ "jsonrpc": "2.0", "id": 1 })),
+    ] {
+        assert!(
+            serde_json::from_value::<JsonRpcResponse>(response).is_err(),
+            "{case}"
+        );
+    }
 }
 
 #[test]
@@ -27,26 +45,10 @@ fn response_decodes_result_including_null_and_error() {
         "jsonrpc": "2.0", "id": "a", "error": { "code": -32601, "message": "no" }
     }))
     .unwrap();
-    assert_eq!(
-        err.outcome,
-        JsonRpcOutcome::Error {
-            error: JsonRpcErrorObject {
-                code: error_codes::METHOD_NOT_FOUND,
-                message: "no".into(),
-                data: None,
-            }
-        }
-    );
-}
-
-#[test]
-fn response_with_both_or_neither_outcome_fails_to_decode() {
-    let both = json!({
-        "jsonrpc": "2.0", "id": 1, "result": {}, "error": { "code": 1, "message": "x" }
-    });
-    assert!(serde_json::from_value::<JsonRpcResponse>(both).is_err());
-    let null_error = json!({ "jsonrpc": "2.0", "id": 1, "result": 42, "error": null });
-    assert!(serde_json::from_value::<JsonRpcResponse>(null_error).is_err());
-    let neither = json!({ "jsonrpc": "2.0", "id": 1 });
-    assert!(serde_json::from_value::<JsonRpcResponse>(neither).is_err());
+    let error = JsonRpcErrorObject {
+        code: error_codes::METHOD_NOT_FOUND,
+        message: "no".into(),
+        data: None,
+    };
+    assert_eq!(err.outcome, JsonRpcOutcome::Error { error });
 }

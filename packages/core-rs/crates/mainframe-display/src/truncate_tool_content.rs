@@ -103,15 +103,11 @@ mod tests {
     }
 
     #[test]
-    fn treats_a_string_just_over_the_byte_threshold_as_truncated() {
-        let just_over = "x".repeat(TRUNCATE_THRESHOLD_BYTES + 1);
-        assert!(truncate_tool_content(&just_over).truncated);
-    }
-
-    #[test]
     fn treats_a_string_exactly_at_the_threshold_as_untruncated() {
         let exact = "x".repeat(TRUNCATE_THRESHOLD_BYTES);
         assert!(!truncate_tool_content(&exact).truncated);
+        let just_over = "x".repeat(TRUNCATE_THRESHOLD_BYTES + 1);
+        assert!(truncate_tool_content(&just_over).truncated);
     }
 
     #[test]

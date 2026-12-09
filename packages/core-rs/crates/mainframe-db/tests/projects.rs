@@ -4,108 +4,66 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::rc::Rc;
+use mainframe_types::chat::NO_PROJECT_ID;
 
-use rusqlite::Connection;
-
-use mainframe_db::schema::initialize_schema;
-use mainframe_db::{ChatsRepository, ProjectsRepository};
-use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
-
-fn mem() -> Rc<Connection> {
-    let conn = Connection::open_in_memory().unwrap();
-    initialize_schema(&conn).unwrap();
-    Rc::new(conn)
-}
+use crate::support::{memory_db, new_chat};
 
 #[test]
-fn returns_parent_project_id_as_null_for_regular_projects() {
-    let repo = ProjectsRepository::new(mem());
-    let project = repo.create("/path/to/repo", None).unwrap();
-    assert_eq!(project.parent_project_id, Some(None));
-
-    let fetched = repo.get(&project.id).unwrap();
-    assert_eq!(fetched.unwrap().parent_project_id, Some(None));
-}
-
-#[test]
-fn sets_parent_project_id_on_a_project() {
-    let repo = ProjectsRepository::new(mem());
-    let parent = repo.create("/main/repo", None).unwrap();
-    let worktree = repo.create("/main/repo/.worktrees/feat", None).unwrap();
-
-    repo.set_parent_project(&worktree.id, &parent.id).unwrap();
-
-    let fetched = repo.get(&worktree.id).unwrap().unwrap();
-    assert_eq!(fetched.parent_project_id, Some(Some(parent.id)));
-}
-
-#[test]
-fn deleting_a_project_also_deletes_its_chats() {
-    let conn = mem();
-    let repo = ProjectsRepository::new(Rc::clone(&conn));
-    let chats = ChatsRepository::new(Rc::clone(&conn));
-
-    let project = repo.create("/some/path", None).unwrap();
-    chats
-        .create(&NewChat {
-            project_id: project.id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
+fn a_worktree_links_to_its_parent_until_the_parent_is_removed() {
+    let (db, _) = memory_db();
+    let parent = db.projects.create("/main/repo", None).unwrap();
+    let child = db
+        .projects
+        .create("/main/repo/.worktrees/feat", None)
         .unwrap();
-    chats
-        .create(&NewChat {
-            project_id: project.id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
+    assert_eq!(parent.parent_project_id, Some(None), "regular project");
+    let fetched = db.projects.get(&parent.id).unwrap().unwrap();
+    assert_eq!(
+        fetched.parent_project_id,
+        Some(None),
+        "regular project via get"
+    );
+
+    db.projects
+        .set_parent_project(&child.id, &parent.id)
         .unwrap();
+    let fetched = db.projects.get(&child.id).unwrap().unwrap();
+    assert_eq!(fetched.parent_project_id, Some(Some(parent.id.clone())));
 
-    repo.remove(&project.id).unwrap();
-
-    assert!(repo.get(&project.id).unwrap().is_none());
-    assert_eq!(chats.list(&project.id).unwrap().len(), 0);
+    db.projects.remove(&parent.id).unwrap();
+    assert!(db.projects.get(&parent.id).unwrap().is_none());
+    let fetched = db.projects.get(&child.id).unwrap().unwrap();
+    assert_eq!(
+        fetched.parent_project_id,
+        Some(None),
+        "child survives unlinked"
+    );
 }
 
 #[test]
-fn deleting_a_parent_project_nulls_children_parent_project_id() {
-    let conn = mem();
-    let repo = ProjectsRepository::new(Rc::clone(&conn));
+fn removing_a_project_deletes_its_chats() {
+    let (db, p) = memory_db();
+    db.chats.create(&new_chat(&p)).unwrap();
+    db.chats.create(&new_chat(&p)).unwrap();
 
-    let parent = repo.create("/main/repo", None).unwrap();
-    let child = repo.create("/main/repo/.worktrees/feat", None).unwrap();
-    repo.set_parent_project(&child.id, &parent.id).unwrap();
+    db.projects.remove(&p).unwrap();
 
-    repo.remove(&parent.id).unwrap();
-
-    // parent is gone
-    assert!(repo.get(&parent.id).unwrap().is_none());
-    // child survives with nulled FK
-    let fetched = repo.get(&child.id).unwrap();
-    assert!(fetched.is_some());
-    assert_eq!(fetched.unwrap().parent_project_id, Some(None));
-}
-
-// ── hidden scratch project row ──────────────────────────────────────────────
-
-#[test]
-fn list_never_returns_the_hidden_scratch_project_row() {
-    let repo = ProjectsRepository::new(mem());
-    repo.create("/path/to/repo", None).unwrap();
-
-    let ids: Vec<String> = repo.list().unwrap().into_iter().map(|p| p.id).collect();
-    assert!(!ids.contains(&NO_PROJECT_ID.to_string()));
+    assert!(db.projects.get(&p).unwrap().is_none());
+    assert!(db.chats.list(&p).unwrap().is_empty());
 }
 
 #[test]
-fn get_returns_none_for_the_hidden_scratch_project_row() {
-    let repo = ProjectsRepository::new(mem());
-    assert!(repo.get(NO_PROJECT_ID).unwrap().is_none());
-}
-
-#[test]
-fn get_by_path_returns_none_for_the_scratch_sentinel_path() {
-    let repo = ProjectsRepository::new(mem());
-    assert!(repo.get_by_path("mainframe:no-project").unwrap().is_none());
+fn the_hidden_scratch_project_is_never_returned() {
+    let (db, p) = memory_db();
+    let listed: Vec<String> = db
+        .projects
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(listed, vec![p]);
+    assert!(db.projects.get(NO_PROJECT_ID).unwrap().is_none(), "get");
+    let by_path = db.projects.get_by_path("mainframe:no-project").unwrap();
+    assert!(by_path.is_none(), "get_by_path");
 }

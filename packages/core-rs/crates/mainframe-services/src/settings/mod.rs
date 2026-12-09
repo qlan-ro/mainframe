@@ -22,16 +22,4 @@ pub async fn read_setting(settings: &dyn SettingsKv, category: &str, key: &str) 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    use test_support::FailingSettings;
-
-    #[tokio::test]
-    async fn read_setting_reads_a_store_failure_as_unset() {
-        assert_eq!(
-            read_setting(&FailingSettings, "general", "worktreeDir").await,
-            None
-        );
-    }
-}
+mod settings_tests;

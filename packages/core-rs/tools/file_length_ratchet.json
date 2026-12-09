@@ -26,9 +26,7 @@
   "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,
   "mainframe-db/tests/chat_segments.rs": 318,
-  "mainframe-db/tests/chats.rs": 493,
-  "mainframe-display/src/tool_grouping.rs": 391,
-  "mainframe-display/tests/apply_tool_grouping_characterization.rs": 322,
+  "mainframe-display/src/tool_grouping.rs": 390,
   "mainframe-orchestration/src/tools/delegate_task_tests.rs": 344,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 237,
@@ -44,5 +42,5 @@
   "mainframe-server/tests/workflow_runs_history.rs": 391,
   "mainframe-services/src/quota/manager.rs": 363,
   "mainframe-types/src/adapter.rs": 465,
-  "mainframe-types/src/events.rs": 331
+  "mainframe-types/src/events.rs": 330
 }

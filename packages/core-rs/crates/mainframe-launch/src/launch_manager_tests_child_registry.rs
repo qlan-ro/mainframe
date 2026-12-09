@@ -1,71 +1,70 @@
 use super::*;
 
 #[tokio::test]
-async fn records_the_live_post_shebang_command_line_not_the_executable() {
-    // The kernel rewrites argv for a #! script (spawning `pnpm` shows
-    // `node …/pnpm run dev` in `ps`), which is what the sweep compares
-    // against — so we record the LIVE command line, not the bare executable.
+async fn records_the_live_command_line_or_falls_back_to_what_was_spawned() {
+    // The kernel rewrites argv for a #! script (`pnpm` shows as `node …/pnpm run dev`
+    // in `ps`), which the sweep compares against; without `ps`, keep the resolved spawn.
     let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
     let real = std::fs::canonicalize(dir.path()).unwrap();
-    let registry = RecordingRegistry::new();
-    let live = "node /opt/homebrew/bin/pnpm run dev";
-    let manager = LaunchManager::with_read_command(
-        "proj-1",
-        dir.path().to_string_lossy().into_owned(),
-        recorder().0,
-        None,
-        None,
-        Some(registry.clone()),
-        reader(Some(live)),
-    );
-
-    manager
-        .start(&launch_cfg("dev", "sh", &["-c", "sleep 5"]))
-        .await
-        .unwrap();
-    let entry = poll_added(&registry).await;
-
-    assert_eq!(entry.kind, ManagedChildKind::Launch);
-    assert_eq!(entry.command, live);
-    assert_eq!(entry.args, Vec::<String>::new());
-    assert!(entry.group);
-    assert_eq!(entry.label, "proj-1:dev");
-    assert_eq!(entry.cwd.as_deref(), Some(real.to_string_lossy().as_ref()));
-    manager.stop_all().await;
-}
-
-#[tokio::test]
-async fn falls_back_to_the_resolved_executable_and_argv_when_live_is_unavailable() {
-    // If `ps` can't read the pid, keep a best-effort record from what we
-    // spawned — the resolved absolute path for a relative executable.
-    let dir = tempfile::tempdir().unwrap();
     write_executable(&dir.path().join("gradlew"), "#!/bin/sh\nsleep 5\n");
-    let registry = RecordingRegistry::new();
-    let manager = LaunchManager::with_read_command(
-        "proj-1",
-        dir.path().to_string_lossy().into_owned(),
-        recorder().0,
-        None,
-        None,
-        Some(registry.clone()),
-        reader(None),
-    );
+    let live = "node /opt/homebrew/bin/pnpm run dev";
+    let resolved = lexical_resolve(&path, "./gradlew");
+    let cases = [
+        (
+            "live",
+            Some(live),
+            launch_cfg("dev", "sh", &["-c", "sleep 5"]),
+            live,
+            vec![],
+        ),
+        (
+            "fallback",
+            None,
+            launch_cfg("dev", "./gradlew", &["bootRun"]),
+            resolved.as_str(),
+            vec!["bootRun".to_string()],
+        ),
+    ];
+    for (name, output, config, command, args) in cases {
+        let registry = RecordingRegistry::new();
+        let manager = LaunchManager::with_read_command(
+            "proj-1",
+            path.clone(),
+            recorder().0,
+            None,
+            None,
+            Some(registry.clone()),
+            reader(output),
+        );
+        manager.start(&config).await.unwrap();
+        let entry = poll_added(&registry).await;
+        assert_eq!(entry.kind, ManagedChildKind::Launch, "{name}");
+        assert_eq!(entry.command, command, "{name}");
+        assert_eq!(entry.args, args, "{name}");
+        assert!(entry.group, "{name}");
+        assert_eq!(entry.label, "proj-1:dev", "{name}");
+        assert_eq!(
+            entry.cwd.as_deref(),
+            Some(real.to_string_lossy().as_ref()),
+            "{name}"
+        );
+        manager.stop_all().await;
+    }
+}
 
-    manager
-        .start(&launch_cfg("dev", "./gradlew", &["bootRun"]))
-        .await
-        .unwrap();
-    let entry = poll_added(&registry).await;
-    let expected = lexical_resolve(&dir.path().to_string_lossy(), "./gradlew");
-    assert_eq!(entry.command, expected);
-    assert_eq!(entry.args, vec!["bootRun".to_string()]);
-    manager.stop_all().await;
+async fn wait_removed(registry: &RecordingRegistry, pid: i64) {
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(2),
+        Duration::from_millis(25),
+        async || registry.removed().contains(&pid),
+    )
+    .await
+    .expect("the pid should be forgotten");
 }
 
 #[tokio::test]
-async fn forgets_the_pid_when_the_launch_process_exits() {
-    // In Rust a spawn either yields a pid (recorded, forgotten on exit) or
-    // fails without one.
+async fn forgets_the_pid_when_the_process_exits_and_when_it_is_stopped() {
     let dir = tempfile::tempdir().unwrap();
     let registry = RecordingRegistry::new();
     let manager = LaunchManager::with_read_command(
@@ -82,46 +81,24 @@ async fn forgets_the_pid_when_the_launch_process_exits() {
         .start(&launch_cfg("dev", "sh", &["-c", "sleep 0.1"]))
         .await
         .unwrap();
-    let pid = poll_added(&registry).await.pid;
-    mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(2),
-        Duration::from_millis(25),
-        async || registry.removed().contains(&pid),
-    )
-    .await
-    .unwrap();
-    assert!(registry.removed().contains(&pid));
-}
-
-#[tokio::test]
-async fn kills_the_process_group_and_forgets_the_pid_on_stop() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = RecordingRegistry::new();
-    let manager = LaunchManager::with_read_command(
-        "proj-1",
-        dir.path().to_string_lossy().into_owned(),
-        recorder().0,
-        None,
-        None,
-        Some(registry.clone()),
-        reader(Some("node /pnpm run dev")),
-    );
+    let exited = poll_added(&registry).await.pid;
+    wait_removed(&registry, exited).await;
 
     manager
         .start(&launch_cfg("dev", "sh", &["-c", "sleep 100"]))
         .await
         .unwrap();
-    let pid = poll_added(&registry).await.pid;
-    manager.stop("dev").await;
-    assert_eq!(manager.get_status("dev"), LaunchProcessStatus::Stopped);
     mainframe_runtime::test_support::poll_until(
         Duration::from_secs(2),
         Duration::from_millis(25),
-        async || registry.removed().contains(&pid),
+        async || registry.added().len() == 2,
     )
     .await
-    .unwrap();
-    assert!(registry.removed().contains(&pid));
+    .expect("the second launch pid should be recorded");
+    let stopped = registry.added()[1].pid;
+    manager.stop("dev").await;
+    assert_eq!(manager.get_status("dev"), LaunchProcessStatus::Stopped);
+    wait_removed(&registry, stopped).await;
 }
 
 // End-to-end proof (no mocks) that the real sweep reaps a launch orphan. The

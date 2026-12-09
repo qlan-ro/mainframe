@@ -27,22 +27,30 @@ fn questions() -> Vec<KnownQuestion> {
 }
 
 #[test]
-fn reads_the_notes_the_cli_writes_after_each_answer() {
-    let body = r#""Format?"="GIF" notes: loop it, "Tags?"="b, a" notes: both, please. Read the answers carefully — they may request clarification."#;
-    let answers = parse(body, &questions()).unwrap();
-    assert_eq!(labels(&answers[0].answer), ["GIF"]);
-    assert_eq!(answers[0].notes.as_deref(), Some("loop it"));
-    assert_eq!(labels(&answers[1].answer), ["b", "a"]);
-    assert_eq!(answers[1].notes.as_deref(), Some("both, please"));
-}
-
-#[test]
-fn answers_without_notes_parse_as_before() {
-    let body = r#""Format?"="MP4", "Tags?"="a". Read the answers carefully."#;
-    let answers = parse(body, &questions()).unwrap();
-    assert_eq!(labels(&answers[0].answer), ["MP4"]);
-    assert_eq!(labels(&answers[1].answer), ["a"]);
-    assert!(answers.iter().all(|answer| answer.notes.is_none()));
+fn reads_each_answer_and_the_notes_the_cli_writes_after_it() {
+    let cases = [
+        (
+            "notes after each answer",
+            r#""Format?"="GIF" notes: loop it, "Tags?"="b, a" notes: both, please. Read the answers carefully — they may request clarification."#,
+            [
+                (vec!["GIF"], Some("loop it")),
+                (vec!["b", "a"], Some("both, please")),
+            ],
+        ),
+        (
+            "answers without notes",
+            r#""Format?"="MP4", "Tags?"="a". Read the answers carefully."#,
+            [(vec!["MP4"], None), (vec!["a"], None)],
+        ),
+    ];
+    for (name, body, expected) in cases {
+        let answers = parse(body, &questions()).unwrap();
+        let actual: Vec<_> = answers
+            .iter()
+            .map(|a| (labels(&a.answer), a.notes.as_deref()))
+            .collect();
+        assert_eq!(actual, expected, "{name}");
+    }
 }
 
 #[test]

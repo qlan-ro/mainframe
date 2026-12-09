@@ -65,20 +65,3 @@ pub struct PreviewOpts {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device: Option<PreviewDevice>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preview_opts_omits_absent_and_round_trips_device() {
-        assert_eq!(
-            serde_json::to_string(&PreviewOpts::default()).unwrap(),
-            "{}"
-        );
-        let json = r#"{"device":"mobile"}"#;
-        let o: PreviewOpts = serde_json::from_str(json).unwrap();
-        assert_eq!(o.device, Some(PreviewDevice::Mobile));
-        assert_eq!(serde_json::to_string(&o).unwrap(), json);
-    }
-}

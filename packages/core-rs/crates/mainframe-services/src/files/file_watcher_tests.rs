@@ -5,27 +5,6 @@ fn touch(path: &Path) {
     std::fs::write(path, b"x").unwrap();
 }
 
-#[tokio::test]
-async fn keeps_watcher_when_there_are_remaining_subscribers() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("test.ts");
-    touch(&file);
-    let svc = FileWatcherService::new(|_| {});
-    let p = file.to_str().unwrap();
-    svc.subscribe(p, p);
-    svc.subscribe(p, p);
-    svc.unsubscribe(p);
-    assert!(svc.is_watching(p));
-    svc.unsubscribe(p);
-    assert!(!svc.is_watching(p));
-}
-
-#[tokio::test]
-async fn unsubscribe_for_unknown_path_is_a_no_op() {
-    let svc = FileWatcherService::new(|_| {});
-    svc.unsubscribe("/tmp/unknown.ts"); // must not panic
-}
-
 async fn wait_for_event(rx: &mut mpsc::UnboundedReceiver<DaemonEvent>) -> Option<DaemonEvent> {
     tokio::time::timeout(Duration::from_secs(10), rx.recv())
         .await
@@ -33,100 +12,52 @@ async fn wait_for_event(rx: &mut mpsc::UnboundedReceiver<DaemonEvent>) -> Option
         .flatten()
 }
 
-/// A parent-directory watch keeps emitting `file:changed` after an atomic
-/// rename-over. Two replacements prove it stays armed after the first event.
+/// A parent-directory watch emits `file:changed` for a modify and stays armed
+/// across repeated atomic rename-overs, without disturbing ref-counting.
 #[tokio::test]
-async fn keeps_firing_after_atomic_rename_over() {
+async fn emits_on_modify_and_atomic_rename_and_tears_down_after_last_subscriber() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("watched.txt");
     std::fs::write(&file, b"initial").unwrap();
-
     let (tx, mut rx) = mpsc::unbounded_channel::<DaemonEvent>();
     let svc = FileWatcherService::new(move |ev| {
         let _ = tx.send(ev);
     });
     let path = file.to_str().unwrap().to_string();
     svc.subscribe(&path, &path);
+    svc.subscribe(&path, &path);
 
-    let atomic_replace = |body: &[u8], tmp_name: &str| {
-        let tmp = dir.path().join(tmp_name);
-        std::fs::write(&tmp, body).unwrap();
-        std::fs::rename(&tmp, &file).unwrap();
-    };
-
-    atomic_replace(b"replaced", "watched.txt.tmp1");
-    match wait_for_event(&mut rx).await {
-        Some(DaemonEvent::FileChanged { path: p }) => assert_eq!(p, path),
-        other => panic!("expected file:changed after first atomic rename, got {other:?}"),
+    let edits: [(&str, &dyn Fn()); 3] = [
+        ("modify", &|| std::fs::write(&file, b"changed").unwrap()),
+        ("first rename", &|| {
+            std::fs::write(dir.path().join("tmp1"), b"replaced").unwrap();
+            std::fs::rename(dir.path().join("tmp1"), &file).unwrap();
+        }),
+        ("second rename", &|| {
+            std::fs::write(dir.path().join("tmp2"), b"again").unwrap();
+            std::fs::rename(dir.path().join("tmp2"), &file).unwrap();
+        }),
+    ];
+    for (name, edit) in edits {
+        while rx.try_recv().is_ok() {}
+        edit();
+        match wait_for_event(&mut rx).await {
+            Some(DaemonEvent::FileChanged { path: p }) => assert_eq!(p, path, "{name}"),
+            other => panic!("expected file:changed after {name}, got {other:?}"),
+        }
     }
 
-    // Drain, then a SECOND atomic replace to prove the watch did not go silent
-    // (the watcher must stay armed across atomic replacement).
-    while rx.try_recv().is_ok() {}
-    atomic_replace(b"again", "watched.txt.tmp2");
-    match wait_for_event(&mut rx).await {
-        Some(DaemonEvent::FileChanged { path: p }) => assert_eq!(p, path),
-        other => panic!("expected file:changed after second atomic rename, got {other:?}"),
-    }
-}
-
-/// An atomic rename must not disturb ref-counting, so tear-down still
-/// waits for the last subscriber. The parent-dir watch is never re-created, so
-/// the entry (and its `ref_count`) survives the rename untouched.
-#[tokio::test]
-async fn refcount_survives_atomic_rename() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("watched.txt");
-    std::fs::write(&file, b"initial").unwrap();
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let svc = FileWatcherService::new(move |event| {
-        let _ = tx.send(event);
-    });
-    let p = file.to_str().unwrap();
-    svc.subscribe(p, p);
-    svc.subscribe(p, p); // ref_count 2
-
-    let tmp = dir.path().join("watched.txt.tmp");
-    std::fs::write(&tmp, b"replaced").unwrap();
-    std::fs::rename(&tmp, &file).unwrap();
-
-    assert!(wait_for_event(&mut rx).await.is_some());
-    svc.unsubscribe(p);
+    svc.unsubscribe(&path);
     assert!(
-        svc.is_watching(p),
+        svc.is_watching(&path),
         "still watching while a subscriber remains"
     );
-    svc.unsubscribe(p);
+    svc.unsubscribe(&path);
     assert!(
-        !svc.is_watching(p),
+        !svc.is_watching(&path),
         "torn down after the last subscriber leaves"
     );
-}
-
-/// macOS behavior test: create + modify a real file in a tempdir and assert a
-/// debounced `file:changed` event is emitted for it (verifies the notify event
-/// mapping follows the platform file-watcher behavior).
-#[tokio::test]
-async fn broadcasts_file_changed_on_real_modify() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("watched.txt");
-    std::fs::write(&file, b"initial").unwrap();
-
-    let (tx, mut rx) = mpsc::unbounded_channel::<DaemonEvent>();
-    let svc = FileWatcherService::new(move |ev| {
-        let _ = tx.send(ev);
-    });
-    let path = file.to_str().unwrap().to_string();
-    svc.subscribe(&path, &path);
-
-    std::fs::write(&file, b"changed").unwrap();
-
-    let got = wait_for_event(&mut rx).await;
-
-    match got {
-        Some(DaemonEvent::FileChanged { path: p }) => assert_eq!(p, path),
-        other => panic!("expected a file:changed event for the modified file, got {other:?}"),
-    }
+    svc.unsubscribe(&path);
 }
 
 #[tokio::test]

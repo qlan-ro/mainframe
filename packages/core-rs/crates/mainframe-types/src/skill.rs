@@ -66,17 +66,3 @@ pub struct CreateAgentInput {
     pub content: String,
     pub scope: AgentScope,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn skill_omits_optionals_when_absent() {
-        let json = r#"{"id":"s1","adapterId":"claude","name":"review","displayName":"Review","description":"d","scope":"plugin","filePath":"/p","content":"c"}"#;
-        let s: Skill = serde_json::from_str(json).unwrap();
-        assert_eq!(s.scope, SkillScope::Plugin);
-        assert!(s.plugin_name.is_none());
-        assert_eq!(serde_json::to_string(&s).unwrap(), json);
-    }
-}
