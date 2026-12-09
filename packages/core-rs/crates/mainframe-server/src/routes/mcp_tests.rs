@@ -12,6 +12,9 @@ use serde_json::{Value, json};
 #[path = "mcp_limit_tests.rs"]
 mod limit_tests;
 
+#[path = "mcp_version_tests.rs"]
+mod version_tests;
+
 #[path = "html_previews_tests.rs"]
 mod html_previews_tests;
 
