@@ -1,6 +1,15 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { TranscriptContainer } from './TranscriptHost';
+import { TranscriptContainer, useTranscriptHost } from './TranscriptHost';
+
+vi.mock('react-native-teleport', () => ({
+  PortalProvider: ({ children }: React.PropsWithChildren) => children,
+  Portal: ({ children, hostName }: React.PropsWithChildren<{ hostName: string }>) => (
+    <div data-testid="portal" data-host={hostName}>
+      {children}
+    </div>
+  ),
+}));
 
 const state = vi.hoisted(() => ({
   fontScale: 1,
@@ -52,4 +61,29 @@ it('applies theme and text size to the existing WebView', async () => {
   expect(state.mount).toHaveBeenCalledOnce();
   expect(state.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining("fontSize = '150%'"));
   expect(state.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining("toggle('dark', true)"));
+});
+
+it('moves the warmed WebView into the route slot without remounting', async () => {
+  let host: ReturnType<typeof useTranscriptHost>;
+  function Probe() {
+    host = useTranscriptHost();
+    return null;
+  }
+
+  const view = render(
+    <TranscriptContainer>
+      <Probe />
+    </TranscriptContainer>,
+  );
+  const webview = await view.findByTestId('transcript-webview');
+  let release: () => void;
+  act(() => {
+    release = host.activate('active', 'fictional-route');
+  });
+  expect(view.queryByTestId('portal')).toHaveAttribute('data-host', 'fictional-route');
+  expect(view.getByTestId('transcript-webview')).toBe(webview);
+
+  act(() => release());
+  expect(view.getByTestId('portal')).not.toHaveAttribute('data-host', 'fictional-route');
+  expect(view.getByTestId('transcript-webview')).toBe(webview);
 });

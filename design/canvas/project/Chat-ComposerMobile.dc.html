@@ -18,6 +18,8 @@ header { padding: 18px 14px; border-bottom: 1px solid #e6e6e8; font-weight: 600;
 .tasks-bar .chevron { margin-left:auto; }
 article { flex: 1; padding: 16px; }
 article p { margin: 0 0 16px; }
+.transition-viewport { width: 375px; flex: none; overflow: hidden; background: #f1f1f3; }
+.transition-viewport > section { transform: translateX(26%); border-inline-start: 1px solid #e6e6e8; }
 .card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,.05); }
 .queued { display: flex; align-items: center; margin: 0 8px; padding: 0 8px; border-radius: 8px; background: #fafafa; }
 .queued span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -48,7 +50,8 @@ article p { margin: 0 0 16px; }
 </style>
 </helmet>
 <main>
-<section style="width: 375px" aria-label="375 point idle chat">
+<div class="transition-viewport">
+<section style="width: 375px" aria-label="Chat during a native slide, with header, transcript and composer moving together">
 <header>‹ &nbsp; Market schedule</header>
 <article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
 <div class="card">
@@ -60,6 +63,7 @@ article p { margin: 0 0 16px; }
 </div>
 </div>
 </section>
+</div>
 <section style="width: 430px" aria-label="430 point focused chat">
 <header>‹ &nbsp; Market schedule</header>
 <article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>

@@ -19,7 +19,9 @@ and reopen the chat. Repeat in light and dark appearance. Foreground the
 app after suspension and try a tool row that loads a lazy chunk.
 
 With the setting on, the root layout prewarms one WebView before a chat
-opens. The host initializes it on the first chat and sends `open-chat` on
+opens. The active chat route hosts that same native view so the transcript
+moves with the header and composer during push and back gestures.
+The host initializes it on the first chat and sends `open-chat` on
 switches. Returning to the same chat preserves the mounted transcript.
 Changing the daemon, re-pairing the active daemon, or changing the theme
 or font scale reloads the document and initializes the current chat again. The first message of a new

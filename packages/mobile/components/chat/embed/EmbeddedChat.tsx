@@ -1,8 +1,9 @@
 import { EmbeddedComposer } from './EmbeddedComposer';
-import { useCallback, useRef } from 'react';
-import { useFocusEffect, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useId, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { PortalHost } from 'react-native-teleport';
 import { Text } from '../../ui/text';
 import { DelegatedTasksBar } from '../DelegatedTasksBar';
 import { AgentOutboxChip } from '../AgentOutboxChip';
@@ -34,28 +35,24 @@ export function EmbeddedChat({
   openedTask?: boolean;
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
-  const placeholder = useRef<View>(null);
-  const { activate, position, state, failure, retry } = useTranscriptHost();
-  const navigation = useNavigation<{
-    addListener(event: 'transitionEnd', callback: () => void): () => void;
-  }>();
+  const hostName = useId();
+  const deactivate = useRef<() => void>(undefined);
+  const { activate, state, failure, retry } = useTranscriptHost();
   useFocusEffect(
     useCallback(() => {
-      const deactivate = activate(chatId, placeholder);
-      const unsubscribe = navigation.addListener('transitionEnd', position);
-      return () => {
-        unsubscribe();
-        deactivate();
-      };
-    }, [activate, chatId, navigation, position]),
+      deactivate.current = activate(chatId, hostName);
+    }, [activate, chatId, hostName]),
   );
+  // Retain the transcript in the departing native screen until it unmounts.
+  useEffect(() => () => deactivate.current?.(), []);
 
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-mv-content">
       <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <DelegatedTasksBar chatId={chatId} />
-      <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-mv-content">
+      <View className="flex-1 bg-mv-content">
+        <PortalHost name={hostName} style={styles.transcript} />
         {failure && (
           <View className="flex-1 items-center justify-center gap-2 px-6">
             <Text accessibilityRole="alert" className="text-center text-mv-text">
@@ -73,3 +70,8 @@ export function EmbeddedChat({
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  // Leave the iOS edge recognizer room beside the WebView's scroll view.
+  transcript: { position: 'absolute', top: 0, bottom: 0, start: Platform.OS === 'ios' ? 12 : 0, end: 0 },
+});

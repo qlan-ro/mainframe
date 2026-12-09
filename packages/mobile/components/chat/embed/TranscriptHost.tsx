@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, lazy, Suspense } from 'react';
-import type { ReactNode, RefObject } from 'react';
-import { AppState, I18nManager, Platform, View, useWindowDimensions } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useState, lazy, Suspense } from 'react';
+import type { ReactNode } from 'react';
+import { AppState, View, useWindowDimensions } from 'react-native';
+import { Portal, PortalProvider } from 'react-native-teleport';
 import { useColorScheme } from 'nativewind';
 import { useTokenRevisions } from '../../../lib/token-store';
 import { useServersStore } from '../../../store/servers';
@@ -14,11 +15,9 @@ const TranscriptWebView = lazy(() =>
   })),
 );
 
-type Target = { chatId: string; activatedAt: number; placeholder: RefObject<View | null> };
-type TranscriptBounds = { target: Target; left: number; top: number; width: number; height: number };
+type Target = { chatId: string; activatedAt: number; hostName: string };
 type Host = {
-  activate: (chatId: string, placeholder: Target['placeholder']) => () => void;
-  position: () => void;
+  activate: (chatId: string, hostName: string) => () => void;
   state: ReturnType<typeof useTranscriptBridge>['state'];
   failure: ReturnType<typeof useTranscriptBridge>['failure'] | 'assets' | 'document';
   retry: () => void;
@@ -41,9 +40,11 @@ export function TranscriptContainer({ children }: { children: ReactNode }) {
   const theme = colorScheme === 'dark' ? 'dark' : 'light';
   const scale = Math.min(2, Math.max(0.75, fontScale));
   return (
-    <TranscriptHost connectionKey={JSON.stringify([server?.id, server?.host, revision])} theme={theme} scale={scale}>
-      {children}
-    </TranscriptHost>
+    <PortalProvider>
+      <TranscriptHost connectionKey={JSON.stringify([server?.id, server?.host, revision])} theme={theme} scale={scale}>
+        {children}
+      </TranscriptHost>
+    </PortalProvider>
   );
 }
 
@@ -60,33 +61,11 @@ function TranscriptHost({
 }) {
   const [attempt, setAttempt] = useState(0);
   const [target, setTarget] = useState<Target | null>(null);
-  const [bounds, setBounds] = useState<TranscriptBounds | null>(null);
-  const root = useRef<View>(null);
-  const active = useRef<Target | null>(null);
-
-  const position = useCallback(() => {
-    const current = active.current;
-    current?.placeholder.current?.measureInWindow((x, y, width, height) => {
-      root.current?.measureInWindow((rootX, rootY) => {
-        if (active.current === current) setBounds({ target: current, left: x - rootX, top: y - rootY, width, height });
-      });
-    });
+  const activate = useCallback<Host['activate']>((chatId, hostName) => {
+    const current = { chatId, hostName, activatedAt: Date.now() };
+    setTarget(current);
+    return () => setTarget((active) => (active === current ? null : active));
   }, []);
-
-  const activate = useCallback<Host['activate']>(
-    (chatId, placeholder) => {
-      const current = { chatId, placeholder, activatedAt: Date.now() };
-      active.current = current;
-      setTarget(current);
-      position();
-      return () => {
-        if (active.current !== current) return;
-        active.current = null;
-        setTarget(null);
-      };
-    },
-    [position],
-  );
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
   const retry = useCallback(() => {
@@ -97,21 +76,18 @@ function TranscriptHost({
   }, [reload]);
 
   return (
-    <View ref={root} collapsable={false} style={{ flex: 1 }} onLayout={position}>
-      <TranscriptPage {...{ attempt, target, bounds, theme, scale, activate, position, retry, reload, connectionKey }}>
-        {children}
-      </TranscriptPage>
-    </View>
+    <TranscriptPage {...{ attempt, target, theme, scale, activate, retry, reload, connectionKey }}>
+      {children}
+    </TranscriptPage>
   );
 }
 
-type PageProps = Pick<Host, 'activate' | 'position' | 'retry'> & {
+type PageProps = Pick<Host, 'activate' | 'retry'> & {
   children: ReactNode;
   attempt: number;
   reload: () => void;
   connectionKey: string;
   target: Target | null;
-  bounds: TranscriptBounds | null;
   theme: string;
   scale: number;
 };
@@ -120,11 +96,9 @@ function TranscriptPage({
   children,
   attempt,
   target,
-  bounds,
   theme,
   scale,
   activate,
-  position,
   retry,
   reload,
   connectionKey,
@@ -144,16 +118,7 @@ function TranscriptPage({
   const [failedDocument, setFailedDocument] = useState(-1);
   const fail = () => setFailedDocument(attempt);
   const failure = failed ? 'assets' : failedDocument === attempt ? 'document' : bridge.failure;
-  const visible = Boolean(target && bounds?.target === target && !failure && bridge.state.chatId === target.chatId);
-  const { left = 0, top = 0, width = 1, height = 1 } = bounds ?? {};
-  // The native stack can receive edge swipes only outside the root WebView.
-  const backGestureInset = Platform.OS === 'ios' && width > 12 ? 12 : 0;
-  const frame = {
-    left: I18nManager.isRTL ? left : left + backGestureInset,
-    top,
-    width: width - backGestureInset,
-    height,
-  };
+  const visible = Boolean(target && !failure && bridge.state.chatId === target.chatId);
   const ready = visible && bridge.state.load === 'ready';
   useEffect(() => {
     if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && ready && target) {
@@ -186,28 +151,32 @@ function TranscriptPage({
   }, [document, retry, failedDocument, attempt]);
 
   return (
-    <Context.Provider value={{ activate, position, state: bridge.state, failure, retry, request: bridge.chatRequest }}>
+    <Context.Provider value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest }}>
       {children}
       {document && (
-        <View
-          pointerEvents={visible ? 'auto' : 'none'}
-          accessibilityElementsHidden={!visible}
-          importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
-          style={{ position: 'absolute', ...frame, opacity: visible ? 1 : 0 }}
-        >
-          <Suspense fallback={null}>
-            <TranscriptWebView
-              key={generation}
-              document={document}
-              style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
-              ref={bridge.web}
-              onMessage={({ nativeEvent }) => bridge.receive(nativeEvent.data)}
-              onError={fail}
-              onHttpError={fail}
-              onContentProcessDidTerminate={reload}
-              onRenderProcessGone={reload}
-            />
-          </Suspense>
+        <View style={{ position: 'absolute', width: 1, height: 1 }} pointerEvents="box-none">
+          <Portal hostName={target?.hostName}>
+            <View
+              pointerEvents={visible ? 'auto' : 'none'}
+              accessibilityElementsHidden={!visible}
+              importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+              style={{ flex: 1, opacity: visible ? 1 : 0 }}
+            >
+              <Suspense fallback={null}>
+                <TranscriptWebView
+                  key={generation}
+                  document={document}
+                  style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
+                  ref={bridge.web}
+                  onMessage={({ nativeEvent }) => bridge.receive(nativeEvent.data)}
+                  onError={fail}
+                  onHttpError={fail}
+                  onContentProcessDidTerminate={reload}
+                  onRenderProcessGone={reload}
+                />
+              </Suspense>
+            </View>
+          </Portal>
         </View>
       )}
     </Context.Provider>
