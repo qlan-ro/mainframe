@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 
 impl SessionSinkImpl {
     pub(super) fn handle_result(&self, data: SessionResult) {
@@ -182,11 +183,12 @@ impl SessionSinkImpl {
                 && data.is_error != Some(false));
         if was_interrupted || is_error {
             self.finish_tool_timing();
-            self.pause_held_queue(if was_interrupted {
-                "Interrupted"
+            let reason = if was_interrupted {
+                "Interrupted".into()
             } else {
-                result_error_headline(data).unwrap_or("Error: Turn failed")
-            });
+                result_error_headline(data).map_or("Error: Turn failed".into(), cap_pause_reason)
+            };
+            self.pause_held_queue(&reason);
         }
         if was_interrupted {
             ChatUpdatedReason::Interrupted
@@ -238,4 +240,22 @@ fn result_error_headline(data: &SessionResult) -> Option<&str> {
     data.result
         .as_deref()
         .and_then(|detail| detail.lines().map(str::trim).find(|line| !line.is_empty()))
+}
+
+const PAUSE_REASON_MAX_CHARS: usize = 60;
+
+fn cap_pause_reason(reason: &str) -> Cow<'_, str> {
+    if reason.chars().count() <= PAUSE_REASON_MAX_CHARS {
+        return Cow::Borrowed(reason);
+    }
+    let end = reason
+        .char_indices()
+        .nth(PAUSE_REASON_MAX_CHARS - 1)
+        .map_or(reason.len(), |(i, _)| i);
+    let head = &reason[..end];
+    let head = head
+        .rfind(char::is_whitespace)
+        .map_or(head, |i| &head[..i])
+        .trim_end();
+    Cow::Owned(format!("{head}…"))
 }

@@ -41,12 +41,32 @@ fn failed_turn(h: &Harness, detail: Option<&str>) -> (Option<String>, Option<Str
 }
 
 #[test]
-fn result_error_detail_is_the_error_message_and_pause_reason() {
+fn long_result_error_keeps_full_message_and_caps_pause_reason() {
     let h = held_queue_harness();
     let reason = "Auto mode could not check some actions Claude tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]";
     let (message, pause) = failed_turn(&h, Some(reason));
     assert_eq!(message.as_deref(), Some(reason));
+    assert_eq!(
+        pause.as_deref(),
+        Some("Auto mode could not check some actions Claude tried, so…")
+    );
+}
+
+#[test]
+fn short_result_error_is_the_pause_reason_unchanged() {
+    let h = held_queue_harness();
+    let reason = "API Error: 529 overloaded";
+    let (message, pause) = failed_turn(&h, Some(reason));
+    assert_eq!(message.as_deref(), Some(reason));
     assert_eq!(pause.as_deref(), Some(reason));
+}
+
+#[test]
+fn unbroken_long_result_error_is_cut_on_a_char_boundary() {
+    let h = held_queue_harness();
+    let reason = "é".repeat(80);
+    let (_, pause) = failed_turn(&h, Some(&reason));
+    assert_eq!(pause, Some(format!("{}…", "é".repeat(59))));
 }
 
 #[test]
