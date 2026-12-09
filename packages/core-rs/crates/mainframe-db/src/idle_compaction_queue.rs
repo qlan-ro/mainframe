@@ -195,6 +195,12 @@ pub fn list(db: &Connection, chat_id: &str) -> Result<Vec<QueuedInput>, DbError>
     rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
 }
 
+pub fn chat_ids(db: &Connection) -> Result<std::collections::HashSet<String>, DbError> {
+    let mut stmt = db.prepare_cached("SELECT DISTINCT chat_id FROM idle_compaction_queue")?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub fn remove(db: &Connection, chat_id: &str, uuid: &str) -> Result<bool, DbError> {
     Ok(db.execute(
         "DELETE FROM idle_compaction_queue WHERE chat_id=?1 AND uuid=?2",

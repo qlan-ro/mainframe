@@ -60,6 +60,11 @@ pub trait ChatStore: Send + Sync {
     ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
         Ok(Vec::new())
     }
+    /// Chats with queued idle input, so a listing skips `idle_queue_list` for
+    /// the rest; `None` makes callers ask per chat.
+    fn idle_queue_chat_ids(&self) -> Result<Option<std::collections::HashSet<String>>, SeamError> {
+        Ok(None)
+    }
     fn idle_queue_remove(&self, _chat_id: &str, _uuid: &str) -> Result<bool, SeamError> {
         Ok(false)
     }

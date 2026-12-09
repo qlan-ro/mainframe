@@ -2,6 +2,11 @@
 use super::*;
 use mainframe_db::idle_compaction_queue::QueuedInput;
 
+pub(super) fn idle_queue_chat_ids(db: &Db) -> Result<std::collections::HashSet<String>, SeamError> {
+    db.call_blocking(|d| mainframe_db::idle_compaction_queue::chat_ids(d.connection()))
+        .map_err(SeamError::new)
+}
+
 /// See [`ChatStore::idle_queue_put_back`].
 pub(super) fn put_back(db: &Db, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
     let (chat_id, input) = (chat_id.to_owned(), input.clone());
