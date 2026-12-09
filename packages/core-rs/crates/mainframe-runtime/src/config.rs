@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 
 mod persist;
 
-use persist::restrict_config_file;
 pub use persist::{disable_tunnel, save_config};
 
 const CONFIG_FILE: &str = "config.json";
@@ -164,7 +163,7 @@ fn read_file_config(dir: &Path) -> PartialMainframeConfig {
     })
 }
 
-/// Returns `$MAINFRAME_DATA_DIR` or `~/.mainframe`, created recursively if
+/// Returns `$MAINFRAME_DATA_DIR` or `~/.mainframe`, created owner-only if
 /// absent.
 pub fn get_data_dir() -> Result<PathBuf, ConfigError> {
     let dir = std::env::var("MAINFRAME_DATA_DIR")
@@ -172,7 +171,7 @@ pub fn get_data_dir() -> Result<PathBuf, ConfigError> {
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(default_data_dir);
-    fs::create_dir_all(&dir)?;
+    crate::fs::create_private_dir_all(&dir)?;
     Ok(dir)
 }
 
@@ -230,7 +229,7 @@ fn generate_auth_secret() -> String {
 /// Returns the existing secret, or mints a new 32-byte hex secret, persists it
 /// via `save_config`, and returns it.
 pub fn ensure_auth_secret() -> Result<String, ConfigError> {
-    restrict_config_file(&get_data_dir()?);
+    restrict_config_dir(&get_data_dir()?);
     if let Some(existing) = get_auth_secret()? {
         return Ok(existing);
     }
@@ -240,6 +239,20 @@ pub fn ensure_auth_secret() -> Result<String, ConfigError> {
         ..PartialMainframeConfig::default()
     })?;
     Ok(secret)
+}
+
+/// Earlier releases created `~/.mainframe` and `config.json` readable by other
+/// local users. A directory chosen with `$MAINFRAME_DATA_DIR`, or reached
+/// through a symlink, may be shared on purpose, so only its `config.json` is
+/// restricted.
+fn restrict_config_dir(dir: &Path) {
+    let symlinked = dir.symlink_metadata().is_ok_and(|meta| meta.is_symlink());
+    let owned = (dir == default_data_dir() && !symlinked).then(|| dir.to_path_buf());
+    for path in owned.into_iter().chain([dir.join(CONFIG_FILE)]) {
+        if let Err(error) = crate::fs::restrict_to_owner(&path) {
+            tracing::warn!(%error, path = %path.display(), "permissions not restricted");
+        }
+    }
 }
 
 #[cfg(test)]
