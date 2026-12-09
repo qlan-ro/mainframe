@@ -41,6 +41,13 @@ describe('Menu', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the backdrop at 14% black', () => {
+    const { getByTestId } = render(<Menu visible onClose={() => {}} rows={[]} />);
+    expect(getByTestId('menu-backdrop').firstElementChild).toHaveStyle({
+      backgroundColor: 'rgba(0, 0, 0, 0.14)',
+    });
+  });
+
   it('closes the menu when the backdrop is pressed', () => {
     const onClose = vi.fn();
     const { getByTestId } = render(<Menu visible onClose={onClose} rows={[{ label: 'Rename' }]} />);

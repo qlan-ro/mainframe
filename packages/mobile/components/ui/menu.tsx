@@ -7,7 +7,7 @@ import type { LayoutChangeEvent, StyleProp, ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { usePathname } from 'expo-router';
 import { useUniwind } from 'uniwind';
-import { MV_SHADOWS } from '../../theme/tokens';
+import { HEX_BLACK, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 
 export interface MenuRow {
   label: string;
@@ -114,7 +114,7 @@ export function Menu({ visible, onClose, rows, width = 250, style, testID = 'men
 
   const content = (
     <Pressable testID={`${testID}-backdrop`} onPress={onClose} className="absolute inset-0">
-      <View className="absolute inset-0 bg-mv-scrim/[0.14]" />
+      <View className="absolute inset-0" style={{ backgroundColor: hexAlpha(HEX_BLACK, 0.14) }} />
       <BlurView intensity={6} tint="dark" style={{ position: 'absolute', inset: 0 }} />
       {anchored ? (
         <View style={{ position: 'absolute', top, left: 24, right: 24, alignItems: 'flex-end' }}>{panel}</View>
