@@ -182,12 +182,10 @@ impl SessionSinkImpl {
                 && data.is_error != Some(false));
         if was_interrupted || is_error {
             self.finish_tool_timing();
-        }
-        if was_interrupted || is_error {
             self.pause_held_queue(if was_interrupted {
                 "Interrupted"
             } else {
-                "Error: Turn failed"
+                result_error_headline(data).unwrap_or("Error: Turn failed")
             });
         }
         if was_interrupted {
@@ -234,4 +232,10 @@ impl SessionSinkImpl {
             self.append_and_display(timing);
         }
     }
+}
+
+fn result_error_headline(data: &SessionResult) -> Option<&str> {
+    data.result
+        .as_deref()
+        .and_then(|detail| detail.lines().map(str::trim).find(|line| !line.is_empty()))
 }

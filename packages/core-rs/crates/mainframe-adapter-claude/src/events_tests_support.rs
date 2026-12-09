@@ -30,6 +30,7 @@ pub(super) struct Rec {
     pub(super) results: usize,
     pub(super) context_tokens: Option<i64>,
     pub(super) result_subtype: Option<String>,
+    pub(super) last_result: Option<SessionResult>,
     pub(super) compact: usize,
     pub(super) compact_start: usize,
     pub(super) context_usage: Vec<ContextUsage>,
@@ -87,7 +88,8 @@ impl SessionSink for RecordingSink {
         let mut rec = self.r();
         rec.results += 1;
         rec.context_tokens = data.context_tokens;
-        rec.result_subtype = data.subtype;
+        rec.result_subtype = data.subtype.clone();
+        rec.last_result = Some(data);
     }
     fn on_error(&self, _error: AdapterError) {
         self.r().errors += 1;
@@ -199,6 +201,9 @@ mod control;
 
 #[path = "events_tests_results.rs"]
 mod results;
+
+#[path = "events_tests_result_errors.rs"]
+mod result_errors;
 
 #[path = "events_tests_notifications.rs"]
 mod notifications;
