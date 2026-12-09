@@ -22,7 +22,7 @@ vi.mock('react-native', async (original) => ({
   ...(await original<object>()),
   I18nManager: { isRTL: false },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
-  useWindowDimensions: () => ({ fontScale: state.fontScale }),
+  useWindowDimensions: () => ({ fontScale: state.fontScale, width: 402, height: 874 }),
 }));
 vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: state.colorScheme }) }));
 vi.mock('../../../store/servers', () => ({
@@ -86,4 +86,16 @@ it('moves the warmed WebView into the route slot without remounting', async () =
   act(() => release());
   expect(view.getByTestId('portal')).not.toHaveAttribute('data-host', 'fictional-route');
   expect(view.getByTestId('transcript-webview')).toBe(webview);
+});
+
+it('parks the WebView at window size below the navigation stack', async () => {
+  const view = render(
+    <TranscriptContainer>
+      <div data-testid="stack" />
+    </TranscriptContainer>,
+  );
+  await view.findByTestId('transcript-webview');
+  const park = view.getByTestId('portal').parentElement;
+  expect(park).toHaveStyle({ width: '402px', height: '874px', pointerEvents: 'none' });
+  expect(park?.nextElementSibling).toBe(view.getByTestId('stack'));
 });

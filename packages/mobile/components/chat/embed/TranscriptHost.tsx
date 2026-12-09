@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
-import { AppState, View, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Portal, PortalProvider } from 'react-native-teleport';
 import { useColorScheme } from 'nativewind';
 import { useTokenRevisions } from '../../../lib/token-store';
@@ -126,12 +126,23 @@ function TranscriptPage({
     }
   }, [ready, target]);
 
+  useAssetRecovery(document, retry, failedDocument === attempt);
+
+  return (
+    <Context.Provider value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest }}>
+      {document && <TranscriptSlot {...{ document, target, visible, generation, theme, bridge, fail, reload }} />}
+      {children}
+    </Context.Provider>
+  );
+}
+
+function useAssetRecovery(document: string | null | undefined, retry: () => void, failed: boolean) {
   useEffect(() => {
     if (!document) return;
     let active = true;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      if (failedDocument === attempt) {
+      if (failed) {
         retry();
         return;
       }
@@ -148,37 +159,46 @@ function TranscriptPage({
       active = false;
       subscription.remove();
     };
-  }, [document, retry, failedDocument, attempt]);
+  }, [document, retry, failed]);
+}
 
+type SlotProps = {
+  document: string;
+  target: Target | null;
+  visible: boolean;
+  generation: string;
+  theme: string;
+  bridge: ReturnType<typeof useTranscriptBridge>;
+  fail: () => void;
+  reload: () => void;
+};
+
+function TranscriptSlot({ document, target, visible, generation, theme, bridge, fail, reload }: SlotProps) {
+  const { width, height } = useWindowDimensions();
   return (
-    <Context.Provider value={{ activate, state: bridge.state, failure, retry, request: bridge.chatRequest }}>
-      {children}
-      {document && (
-        <View style={{ position: 'absolute', width: 1, height: 1 }} pointerEvents="box-none">
-          <Portal hostName={target?.hostName}>
-            <View
-              pointerEvents={visible ? 'auto' : 'none'}
-              accessibilityElementsHidden={!visible}
-              importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
-              style={{ flex: 1, opacity: visible ? 1 : 0 }}
-            >
-              <Suspense fallback={null}>
-                <TranscriptWebView
-                  key={generation}
-                  document={document}
-                  style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
-                  ref={bridge.web}
-                  onMessage={({ nativeEvent }) => bridge.receive(nativeEvent.data)}
-                  onError={fail}
-                  onHttpError={fail}
-                  onContentProcessDidTerminate={reload}
-                  onRenderProcessGone={reload}
-                />
-              </Suspense>
-            </View>
-          </Portal>
+    <View style={{ position: 'absolute', width, height, pointerEvents: 'none' }}>
+      <Portal hostName={target?.hostName} style={StyleSheet.absoluteFill}>
+        <View
+          pointerEvents={visible ? 'auto' : 'none'}
+          accessibilityElementsHidden={!visible}
+          importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
+          style={{ flex: 1, opacity: visible ? 1 : 0 }}
+        >
+          <Suspense fallback={null}>
+            <TranscriptWebView
+              key={generation}
+              document={document}
+              style={{ backgroundColor: desktopPalette[theme === 'dark' ? 'dark' : 'light'].content }}
+              ref={bridge.web}
+              onMessage={({ nativeEvent }) => bridge.receive(nativeEvent.data)}
+              onError={fail}
+              onHttpError={fail}
+              onContentProcessDidTerminate={reload}
+              onRenderProcessGone={reload}
+            />
+          </Suspense>
         </View>
-      )}
-    </Context.Provider>
+      </Portal>
+    </View>
   );
 }

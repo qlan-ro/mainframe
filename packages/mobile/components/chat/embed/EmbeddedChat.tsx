@@ -1,6 +1,6 @@
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useEffect, useId, useRef } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
@@ -36,6 +36,7 @@ export function EmbeddedChat({
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const hostName = useId();
+  const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry } = useTranscriptHost();
   useFocusEffect(
@@ -51,23 +52,39 @@ export function EmbeddedChat({
       <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <DelegatedTasksBar chatId={chatId} />
-      <View className="flex-1 bg-mv-content">
-        <PortalHost name={hostName} style={styles.transcript} />
-        {failure && (
-          <View className="flex-1 items-center justify-center gap-2 px-6">
-            <Text accessibilityRole="alert" className="text-center text-mv-text">
-              Transcript unavailable
-            </Text>
-            <Text className="text-center text-mv-text">{failureMessages[failure]}</Text>
-            <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center px-4">
-              <Text className="font-semibold text-mv-text">Retry</Text>
-            </Pressable>
-          </View>
-        )}
-      </View>
+      <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
       {!readOnly && <AgentOutboxChip chatId={chatId} />}
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
     </SafeAreaView>
+  );
+}
+
+function TranscriptRouteSlot({
+  hostName,
+  focused,
+  failure,
+  retry,
+}: {
+  hostName: string;
+  focused: boolean;
+  failure: ReturnType<typeof useTranscriptHost>['failure'];
+  retry: () => void;
+}) {
+  return (
+    <View className="flex-1 overflow-hidden bg-mv-content" pointerEvents={focused ? 'auto' : 'none'}>
+      <PortalHost name={hostName} style={styles.transcript} />
+      {failure && (
+        <View className="flex-1 items-center justify-center gap-2 px-6">
+          <Text accessibilityRole="alert" className="text-center text-mv-text">
+            Transcript unavailable
+          </Text>
+          <Text className="text-center text-mv-text">{failureMessages[failure]}</Text>
+          <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center px-4">
+            <Text className="font-semibold text-mv-text">Retry</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
   );
 }
 

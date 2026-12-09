@@ -2,9 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
 
-const { activate, focus, release, retry } = vi.hoisted(() => ({
+const { activate, focus, focused, release, retry } = vi.hoisted(() => ({
   activate: vi.fn(),
   focus: vi.fn(),
+  focused: vi.fn(() => true),
   release: vi.fn(),
   retry: vi.fn(),
 }));
@@ -17,6 +18,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 vi.mock('expo-router', () => ({
   useFocusEffect: focus,
+  useIsFocused: focused,
 }));
 vi.mock('react-native-teleport', () => ({
   PortalHost: ({ name }: { name: string }) => <div data-testid="transcript-slot" data-host={name} />,
@@ -65,4 +67,14 @@ it('keeps the transcript in the departing screen until unmount', () => {
 
   view.unmount();
   expect(release).toHaveBeenCalledOnce();
+});
+
+it('disables touches in a covered transcript slot without removing it', () => {
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  const slot = view.getByTestId('transcript-slot');
+  expect(slot.parentElement).toHaveAttribute('data-pointer-events', 'auto');
+  focused.mockReturnValueOnce(false);
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(view.getByTestId('transcript-slot')).toBe(slot);
+  expect(slot.parentElement).toHaveAttribute('data-pointer-events', 'none');
 });
