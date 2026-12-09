@@ -1,354 +1,192 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { FileResult, FileTreeEntry, ResolvePathResult } from '../files';
-import {
-  searchFiles,
-  getFileTree,
-  browseFilesystem,
-  getProjectFile,
-  getProjectFileBase64,
-  saveProjectFile,
-  resolvePath,
-  searchContent,
-} from '../files';
-import { setActiveDaemon } from '../../daemon/active-daemon';
+import { describe, it, expect } from 'vitest';
+import * as files from '../files';
+import { BASE, GET, PORT, calledUrl, fetchMock, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
-const LOCAL_DAEMON = {
-  id: 'local',
-  kind: 'local',
-  label: 'Local',
-  baseUrl: 'http://127.0.0.1:31415',
-  token: null,
-} as const;
+withLocalDaemon();
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-const FILE_FIXTURE: FileResult[] = [
-  { name: 'index.ts', path: 'src/index.ts', type: 'file', exact: true },
-  { name: 'utils.ts', path: 'src/utils/utils.ts', type: 'file', exact: false },
-];
-
-const TREE_FIXTURE: FileTreeEntry[] = [
-  { name: 'src', path: 'src', type: 'directory' },
-  { name: 'README.md', path: 'README.md', type: 'file' },
-];
-
-const BROWSE_FIXTURE: FileTreeEntry[] = [
+const ID = 'my project/1';
+const P = '/api/projects/my%20project%2F1';
+const ENTRIES = [
   { name: 'Documents', path: '/Users/me/Documents', type: 'directory' },
   { name: 'notes.txt', path: '/Users/me/notes.txt', type: 'file' },
 ];
+const RESULTS = [{ file: 'src/a.ts', line: 10, column: 4, text: 'const foo = 1;' }];
+const RESOLVED = { relative: 'a.ts', absolute: '/r/a.ts', baseKind: 'project', basePath: '/r', contained: true };
+const content = (c: string) => ({ path: 'x', content: c });
 
-// ---------------------------------------------------------------------------
-// fetch mock helpers
-// ---------------------------------------------------------------------------
-
-function mockFetchOk(data: unknown): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve({ success: true, data }),
-    }),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn());
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-
-// ---------------------------------------------------------------------------
-// searchFiles
-// ---------------------------------------------------------------------------
-
-describe('getProjectFile', () => {
-  it('GETs /files with the path and returns the content (relative tree path)', async () => {
-    mockFetchOk({ path: 'src/a.ts', content: 'export const x = 1\n' });
-
-    const content = await getProjectFile(31415, 'proj-1', 'src/a.ts', 'chat-abc');
-
-    expect(content).toBe('export const x = 1\n');
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('/api/projects/proj-1/files?');
-    expect(url).toContain('path=src%2Fa.ts');
-    expect(url).toContain('chatId=chat-abc');
-  });
-
-  it('passes an absolute path through unchanged (chat tool-card path)', async () => {
-    mockFetchOk({ path: '/repo/src/a.ts', content: 'abs' });
-
-    await getProjectFile(31415, 'proj-1', '/repo/src/a.ts');
-
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('path=%2Frepo%2Fsrc%2Fa.ts');
-    expect(url).not.toContain('chatId');
-  });
-});
-
-describe('getProjectFileBase64', () => {
-  it('GETs /files with encoding=base64 and returns the content', async () => {
-    mockFetchOk({ path: 'assets/logo.png', content: 'aGVsbG8=' });
-
-    const content = await getProjectFileBase64(31415, 'proj-1', 'assets/logo.png', 'chat-abc');
-
-    expect(content).toBe('aGVsbG8=');
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('/api/projects/proj-1/files?');
-    expect(url).toContain('encoding=base64');
-    expect(url).toContain('path=assets%2Flogo.png');
-    expect(url).toContain('chatId=chat-abc');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// saveProjectFile
-// ---------------------------------------------------------------------------
-
-describe('saveProjectFile', () => {
-  it('PUTs /api/projects/:id/files with path and content in the JSON body', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ success: true, data: { path: 'src/a.ts' } }),
-      }),
-    );
-
-    await saveProjectFile(31415, 'proj-1', 'src/a.ts', 'const x = 1\n');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    const [url, opts] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('http://127.0.0.1:31415/api/projects/proj-1/files');
-    expect(opts.method).toBe('PUT');
-    const body = JSON.parse(opts.body as string) as Record<string, string>;
-    expect(body.path).toBe('src/a.ts');
-    expect(body.content).toBe('const x = 1\n');
-    expect(body.chatId).toBeUndefined();
-  });
-
-  it('includes chatId in the body when provided', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ success: true, data: { path: 'src/a.ts' } }),
-      }),
-    );
-
-    await saveProjectFile(31415, 'proj-1', 'src/a.ts', 'hello', 'chat-abc');
-
-    const [, opts] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
-    const body = JSON.parse(opts.body as string) as Record<string, string>;
-    expect(body.chatId).toBe('chat-abc');
-  });
-});
-
-describe('searchFiles', () => {
-  it('calls GET /api/projects/<projectId>/search/files with q and limit=30', async () => {
-    mockFetchOk(FILE_FIXTURE);
-
-    await searchFiles(31415, 'proj-1', 'index');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/projects/proj-1/search/files?q=index&limit=30', {
-      method: 'GET',
-    });
-  });
-
-  it('includes chatId in the query string when passed', async () => {
-    mockFetchOk([]);
-
-    await searchFiles(31415, 'proj-1', 'utils', 'chat-abc');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).toContain('chatId=chat-abc');
-    expect(calledUrl).toContain('q=utils');
-    expect(calledUrl).toContain('limit=30');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getFileTree
-// ---------------------------------------------------------------------------
-
-describe('getFileTree', () => {
-  it('calls GET /api/projects/<projectId>/tree?path=. by default', async () => {
-    mockFetchOk(TREE_FIXTURE);
-
-    await getFileTree(31415, 'proj-1');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/projects/proj-1/tree?path=.', { method: 'GET' });
-  });
-
-  it('uses the provided dir argument in the path param', async () => {
-    mockFetchOk(TREE_FIXTURE);
-
-    await getFileTree(31415, 'proj-1', 'src/components');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).toContain('path=src%2Fcomponents');
-  });
-
-  it('includes chatId when provided', async () => {
-    mockFetchOk([]);
-
-    await getFileTree(31415, 'proj-1', '.', 'chat-xyz');
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).toContain('chatId=chat-xyz');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// browseFilesystem
-// ---------------------------------------------------------------------------
-
-describe('browseFilesystem', () => {
-  it('calls GET /api/filesystem/browse?path=<dir>', async () => {
-    mockFetchOk({ path: '/Users/me', entries: BROWSE_FIXTURE });
-
-    await browseFilesystem(31415, '/Users/me');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:31415/api/filesystem/browse?path=%2FUsers%2Fme', {
-      method: 'GET',
-    });
-  });
-
-  it('appends includeFiles=true when set', async () => {
-    mockFetchOk({ path: '/Users/me', entries: BROWSE_FIXTURE });
-
-    await browseFilesystem(31415, '/Users/me', { includeFiles: true });
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).toContain('includeFiles=true');
-  });
-
-  it('appends includeHidden=false when set', async () => {
-    mockFetchOk({ path: '/Users/me', entries: BROWSE_FIXTURE });
-
-    await browseFilesystem(31415, '/Users/me', { includeHidden: false });
-
-    const calledUrl = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(calledUrl).toContain('includeHidden=false');
-  });
-
-  it('returns the entries array unwrapped from the nested data.entries shape', async () => {
-    mockFetchOk({ path: '/Users/me', entries: BROWSE_FIXTURE });
-
-    const result = await browseFilesystem(31415, '/Users/me', { includeFiles: true, includeHidden: false });
-
-    expect(result).toHaveLength(2);
-    expect(result[0]).toEqual({ name: 'Documents', path: '/Users/me/Documents', type: 'directory' });
-    expect(result[1]).toEqual({ name: 'notes.txt', path: '/Users/me/notes.txt', type: 'file' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// resolvePath
-// ---------------------------------------------------------------------------
-
-const RESOLVE_FIXTURE: ResolvePathResult = {
-  relative: 'src/index.ts',
-  absolute: '/home/user/project/src/index.ts',
-  baseKind: 'project',
-  basePath: '/home/user/project',
-  contained: true,
-};
-
-describe('resolvePath', () => {
-  it('GETs /paths/resolve with the path param and returns the parsed object', async () => {
-    mockFetchOk(RESOLVE_FIXTURE);
-
-    const result = await resolvePath(31415, 'proj-1', 'src/index.ts');
-
-    expect(result).toEqual(RESOLVE_FIXTURE);
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('/api/projects/proj-1/paths/resolve?');
-    expect(url).toContain('path=src%2Findex.ts');
-    expect(url).not.toContain('chatId');
-  });
-
-  it('includes chatId in the query string when provided', async () => {
-    mockFetchOk(RESOLVE_FIXTURE);
-
-    await resolvePath(31415, 'proj-1', 'src/index.ts', 'chat-abc');
-
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('chatId=chat-abc');
-    expect(url).toContain('path=src%2Findex.ts');
-  });
-
-  it('omits chatId from the query string when not provided', async () => {
-    mockFetchOk(RESOLVE_FIXTURE);
-
-    await resolvePath(31415, 'proj-1', 'src/index.ts');
-
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).not.toContain('chatId');
-  });
-});
-
-describe('projectId URL-encoding', () => {
-  it.each([
+describe('file routes', () => {
+  itSendsRoutes([
+    {
+      name: 'getProjectFile with a chat',
+      call: () => files.getProjectFile(PORT, ID, 'src/a.ts', 'chat-abc'),
+      url: `${P}/files?path=src%2Fa.ts&chatId=chat-abc`,
+      init: GET,
+      data: content('x = 1'),
+      result: 'x = 1',
+    },
+    {
+      name: 'getProjectFile passes an absolute path through',
+      call: () => files.getProjectFile(PORT, ID, '/repo/a.ts'),
+      url: `${P}/files?path=%2Frepo%2Fa.ts`,
+      init: GET,
+      data: content('abs'),
+      result: 'abs',
+    },
     {
       name: 'getProjectFileBase64',
-      call: () => getProjectFileBase64(31415, 'my project/1', 'img.png'),
-      route: 'files',
+      call: () => files.getProjectFileBase64(PORT, ID, 'logo.png', 'chat-abc'),
+      url: `${P}/files?path=logo.png&encoding=base64&chatId=chat-abc`,
+      init: GET,
+      data: content('aGVsbG8='),
+      result: 'aGVsbG8=',
     },
-    { name: 'saveProjectFile', call: () => saveProjectFile(31415, 'my project/1', 'a.ts', 'x'), route: 'files' },
-    { name: 'searchFiles', call: () => searchFiles(31415, 'my project/1', 'foo'), route: 'search/files' },
-    { name: 'getFileTree', call: () => getFileTree(31415, 'my project/1'), route: 'tree' },
-    { name: 'resolvePath', call: () => resolvePath(31415, 'my project/1', 'src/index.ts'), route: 'paths/resolve' },
-  ])('$name URL-encodes the projectId in the path', async ({ call, route }) => {
-    mockFetchOk({ path: 'x', content: '', entries: [], results: [] });
-
-    await call();
-
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain(`/api/projects/my%20project%2F1/${route}`);
-  });
+    {
+      name: 'getExternalFile',
+      call: () => files.getExternalFile(PORT, '/tmp/notes.txt'),
+      url: '/api/files/external?path=%2Ftmp%2Fnotes.txt',
+      init: GET,
+      data: content('hello'),
+      result: 'hello',
+    },
+    {
+      name: 'getExternalFile as base64',
+      call: () => files.getExternalFile(PORT, '/tmp/img.png', 'base64'),
+      url: '/api/files/external?path=%2Ftmp%2Fimg.png&encoding=base64',
+      init: GET,
+      data: content('aGVsbG8='),
+      result: 'aGVsbG8=',
+    },
+    {
+      name: 'saveProjectFile without a chat',
+      call: () => files.saveProjectFile(PORT, ID, 'src/a.ts', 'x'),
+      url: `${P}/files`,
+      init: send('PUT', { path: 'src/a.ts', content: 'x' }),
+      data: { path: 'src/a.ts' },
+      result: undefined,
+    },
+    {
+      name: "saveProjectFile into the chat's worktree",
+      call: () => files.saveProjectFile(PORT, ID, 'src/a.ts', 'x', 'chat-abc'),
+      url: `${P}/files`,
+      init: send('PUT', { path: 'src/a.ts', content: 'x', chatId: 'chat-abc' }),
+      data: { path: 'src/a.ts' },
+      result: undefined,
+    },
+    {
+      name: 'searchFiles',
+      call: () => files.searchFiles(PORT, ID, 'index'),
+      url: `${P}/search/files?q=index&limit=30`,
+      init: GET,
+      data: [],
+    },
+    {
+      name: 'searchFiles with a chat',
+      call: () => files.searchFiles(PORT, ID, 'utils', 'chat-abc'),
+      url: `${P}/search/files?q=utils&limit=30&chatId=chat-abc`,
+      init: GET,
+      data: [],
+    },
+    {
+      name: 'getFileTree at the root',
+      call: () => files.getFileTree(PORT, ID),
+      url: `${P}/tree?path=.`,
+      init: GET,
+      data: [],
+    },
+    {
+      name: 'getFileTree in a dir with a chat',
+      call: () => files.getFileTree(PORT, ID, 'src/components', 'chat-xyz'),
+      url: `${P}/tree?path=src%2Fcomponents&chatId=chat-xyz`,
+      init: GET,
+      data: [],
+    },
+    {
+      name: 'browseFilesystem unwraps the entries',
+      call: () => files.browseFilesystem(PORT, '/Users/me'),
+      url: '/api/filesystem/browse?path=%2FUsers%2Fme',
+      init: GET,
+      data: { path: '/Users/me', entries: ENTRIES },
+      result: ENTRIES,
+    },
+    {
+      name: 'browseFilesystem with file and hidden flags',
+      call: () => files.browseFilesystem(PORT, '/Users/me', { includeFiles: true, includeHidden: false }),
+      url: '/api/filesystem/browse?path=%2FUsers%2Fme&includeFiles=true&includeHidden=false',
+      init: GET,
+      data: { path: '/Users/me', entries: ENTRIES },
+      result: ENTRIES,
+    },
+    {
+      name: 'resolvePath',
+      call: () => files.resolvePath(PORT, ID, 'src/index.ts'),
+      url: `${P}/paths/resolve?path=src%2Findex.ts`,
+      init: GET,
+      data: RESOLVED,
+    },
+    {
+      name: 'resolvePath with a chat',
+      call: () => files.resolvePath(PORT, ID, 'src/index.ts', 'chat-abc'),
+      url: `${P}/paths/resolve?path=src%2Findex.ts&chatId=chat-abc`,
+      init: GET,
+      data: RESOLVED,
+    },
+    {
+      name: 'searchContent unwraps the results',
+      call: () => files.searchContent(PORT, ID, 'foo', 'src'),
+      url: `${P}/search/content?q=foo&path=src`,
+      init: GET,
+      data: { results: RESULTS },
+      result: RESULTS,
+    },
+    {
+      name: 'searchContent including ignored files in a chat',
+      call: () => files.searchContent(PORT, ID, 'foo', 'src', { includeIgnored: true, chatId: 'chat-9' }),
+      url: `${P}/search/content?q=foo&path=src&includeIgnored=true&chatId=chat-9`,
+      init: GET,
+      data: { results: RESULTS },
+      result: RESULTS,
+    },
+  ]);
 });
 
-describe('searchContent', () => {
-  const FIXTURE = [
-    { file: 'src/a.ts', line: 10, column: 4, text: 'const foo = 1;' },
-    { file: 'src/b.ts', line: 2, column: 0, text: 'foo()' },
-  ];
+const ok = (data: unknown) => ({ ok: true, json: () => Promise.resolve({ success: true, data }) });
+const refused = (error: string) => ({ ok: true, json: () => Promise.resolve({ success: false, error }) });
+const OUTSIDE = 'Path outside project';
 
-  it('calls GET .../search/content with q and path params', async () => {
-    mockFetchOk({ results: FIXTURE });
-    await searchContent(31415, 'proj-1', 'foo', 'src');
-    expect(fetch).toHaveBeenCalledOnce();
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('/api/projects/proj-1/search/content?');
-    expect(url).toContain('q=foo');
-    expect(url).toContain('path=src');
+describe('getFileForView', () => {
+  it('serves a contained file from the project route', async () => {
+    fetchMock().mockResolvedValue(ok(content('inside')));
+    expect(await files.getFileForView(PORT, 'p1', 'src/a.ts', 'chat-1')).toEqual({
+      content: 'inside',
+      external: false,
+    });
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
   });
 
-  it('appends includeIgnored=true and chatId when provided', async () => {
-    mockFetchOk({ results: FIXTURE });
-    await searchContent(31415, 'proj-1', 'foo', 'src', { includeIgnored: true, chatId: 'chat-9' });
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as string;
-    expect(url).toContain('includeIgnored=true');
-    expect(url).toContain('chatId=chat-9');
+  it.each([
+    ['a POSIX absolute path', '/tmp/out.txt', false, 'path=%2Ftmp%2Fout.txt'],
+    ['a base64 read', '/tmp/img.png', true, 'path=%2Ftmp%2Fimg.png&encoding=base64'],
+    ['a Windows drive-letter path', 'C:\\Users\\u\\shot.png', false, 'path=C%3A%5CUsers%5Cu%5Cshot.png'],
+    ['a UNC path', '\\\\server\\share\\doc.txt', false, 'path=%5C%5Cserver%5Cshare%5Cdoc.txt'],
+  ])('falls back to the external endpoint for %s outside the project', async (_what, path, base64, query) => {
+    fetchMock()
+      .mockResolvedValueOnce(refused(OUTSIDE))
+      .mockResolvedValueOnce(ok(content('outside')));
+    expect(await files.getFileForView(PORT, 'p1', path, undefined, { base64 })).toEqual({
+      content: 'outside',
+      external: true,
+    });
+    expect(calledUrl(0)).toBe(`${BASE}/api/projects/p1/files?${query}`);
+    expect(calledUrl(1)).toBe(`${BASE}/api/files/external?${query}`);
   });
 
-  it('unwraps results from the { results } envelope', async () => {
-    mockFetchOk({ results: FIXTURE });
-    const out = await searchContent(31415, 'proj-1', 'foo', 'src');
-    expect(out).toHaveLength(2);
-    expect(out[0]).toEqual({ file: 'src/a.ts', line: 10, column: 4, text: 'const foo = 1;' });
+  it.each([
+    ['a POSIX relative escape', '../../etc/passwd', OUTSIDE],
+    ['a Windows relative escape', '..\\..\\secrets.txt', OUTSIDE],
+    ['any other error on an absolute path', '/tmp/missing.txt', 'File not found'],
+  ])('rethrows without a fallback for %s', async (_what, path, error) => {
+    fetchMock().mockResolvedValue(refused(error));
+    await expect(files.getFileForView(PORT, 'p1', path)).rejects.toThrow(error);
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
   });
 });

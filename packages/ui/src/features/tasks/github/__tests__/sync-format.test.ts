@@ -1,30 +1,8 @@
-// @vitest-environment node
-/**
- * sync-format.test.ts
- *
- * Red-phase test for the pure formatting helpers (`../sync-format`, not yet
- * created — task 30 of the plan implements it against this file, per the
- * frozen module contract and the spec's "Report format" section).
- *
- * Behaviors covered:
- *  - statusLabel maps open|in_progress|done -> Open|In progress|Done, and the raw
- *    snake_case key never appears in the output (AC33).
- *  - syncedAgo(null) -> 'never synced'; a recent timestamp reads "synced ... ago".
- *  - ruleLine renders the three fixed rule strings (recency / tie / in-progress-close).
- *  - ruleLine appends "(issue timestamp, to the minute)" when the remote stamp is coarse.
- *  - ruleLine for a tie with an unresolvable remote stamp shows the local stamp alone,
- *    followed by "GitHub timestamp unavailable".
- *  - ruleLine for in-progress-close shows no timestamp at all (AC21) — exact string.
- *  - fieldLabel maps title|body|state -> Title|Body|State.
- *  - winnerLabel maps github|mainframe -> "GitHub won"|"Mainframe won".
- *  - nowLine renders the literal winning value for title/state, and "the body shown on
- *    task #N" for body.
- */
 import { describe, it, expect } from 'vitest';
 import { statusLabel, ruleLine, fieldLabel, winnerLabel, nowLine } from '../sync-format';
 import type { ReportRow } from '@/lib/api/todos-github';
 
-const baseRow = (overrides: Partial<ReportRow>): ReportRow => ({
+const row = (overrides: Partial<ReportRow>): ReportRow => ({
   id: 'row-1',
   todoNumber: 286,
   todoTitle: 'Sync GitHub issues',
@@ -40,83 +18,39 @@ const baseRow = (overrides: Partial<ReportRow>): ReportRow => ({
   ...overrides,
 });
 
-describe('statusLabel', () => {
+describe('sync-format labels', () => {
   it.each([
-    ['open', 'Open'],
-    ['in_progress', 'In progress'],
-    ['done', 'Done'],
-  ] as const)('maps %s to %s', (status, label) => {
-    const result = statusLabel(status);
-    expect(result).toBe(label);
-    expect(result).not.toContain(status);
+    ['statusLabel open', statusLabel('open'), 'Open'],
+    ['statusLabel in_progress', statusLabel('in_progress'), 'In progress'],
+    ['statusLabel done', statusLabel('done'), 'Done'],
+    ['fieldLabel title', fieldLabel('title'), 'Title'],
+    ['fieldLabel body', fieldLabel('body'), 'Body'],
+    ['fieldLabel state', fieldLabel('state'), 'State'],
+    ['winnerLabel github', winnerLabel('github'), 'GitHub won'],
+    ['winnerLabel mainframe', winnerLabel('mainframe'), 'Mainframe won'],
+    ['nowLine title', nowLine(row({ field: 'title' }), 286), 'Fix the login bug'],
+    ['nowLine body', nowLine(row({ field: 'body', winningValue: 'Full body' }), 286), 'the body shown on task #286'],
+    [
+      'ruleLine in-progress-close has no timestamp (AC21)',
+      ruleLine(row({ rule: 'in-progress-close', winner: 'github', localAt: null, remoteAt: null, field: 'state' })),
+      'remote close applied to an in-progress todo',
+    ],
+  ])('%s', (_name, actual, expected) => {
+    expect(actual).toBe(expected);
   });
 });
 
-describe('ruleLine — the three fixed rule strings', () => {
-  it('tie with equal stamps shows the fixed phrase', () => {
-    const line = ruleLine(
-      baseRow({
-        rule: 'tie',
-        winner: 'github',
-        localAt: '2026-07-31T13:58:02.000Z',
-        remoteAt: '2026-07-31T13:58:02.000Z',
-      }),
-    );
-    expect(line).toContain('tie — remote wins');
-  });
-
-  it('in-progress-close shows the fixed phrase and no timestamp at all (AC21)', () => {
-    const line = ruleLine(
-      baseRow({ rule: 'in-progress-close', winner: 'github', localAt: null, remoteAt: null, field: 'state' }),
-    );
-    expect(line).toBe('remote close applied to an in-progress todo');
-  });
-});
-
-describe('ruleLine — coarse remote timestamp suffix', () => {
-  it('appends "(issue timestamp, to the minute)" when remoteCoarse is true', () => {
-    const line = ruleLine(baseRow({ rule: 'recency', field: 'body', remoteCoarse: true }));
-    expect(line).toContain('(issue timestamp, to the minute)');
-  });
-});
-
-describe('ruleLine — tie with an unresolvable remote stamp', () => {
-  it('shows the local stamp alone, followed by "GitHub timestamp unavailable"', () => {
-    const line = ruleLine(
-      baseRow({ rule: 'tie', winner: 'github', localAt: '2026-07-31T13:58:02.000Z', remoteAt: null }),
-    );
-    expect(line).toContain('tie — remote wins');
-    expect(line).toContain('GitHub timestamp unavailable');
-  });
-});
-
-describe('fieldLabel', () => {
+describe('ruleLine', () => {
   it.each([
-    ['title', 'Title'],
-    ['body', 'Body'],
-    ['state', 'State'],
-  ] as const)('maps %s to %s', (field, label) => {
-    expect(fieldLabel(field)).toBe(label);
-  });
-});
-
-describe('winnerLabel', () => {
-  it.each([
-    ['github', 'GitHub won'],
-    ['mainframe', 'Mainframe won'],
-  ] as const)('maps %s to %s', (winner, label) => {
-    expect(winnerLabel(winner)).toBe(label);
-  });
-});
-
-describe('nowLine', () => {
-  it('renders the literal winning value for a title row', () => {
-    const row = baseRow({ field: 'title', winningValue: 'Fix the login bug' });
-    expect(nowLine(row, 286)).toBe('Fix the login bug');
-  });
-
-  it('renders "the body shown on task #N" for a body row', () => {
-    const row = baseRow({ field: 'body', winningValue: 'Full replacement body text' });
-    expect(nowLine(row, 286)).toBe('the body shown on task #286');
+    ['tie', row({ rule: 'tie', winner: 'github', remoteAt: '2026-07-31T13:58:02.000Z' }), ['tie — remote wins']],
+    ['coarse remote stamp', row({ field: 'body', remoteCoarse: true }), ['(issue timestamp, to the minute)']],
+    [
+      'tie with no remote stamp',
+      row({ rule: 'tie', winner: 'github', remoteAt: null }),
+      ['tie — remote wins', 'GitHub timestamp unavailable'],
+    ],
+  ])('%s', (_name, input, parts) => {
+    const line = ruleLine(input);
+    for (const part of parts) expect(line, part).toContain(part);
   });
 });

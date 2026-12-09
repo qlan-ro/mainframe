@@ -28,27 +28,14 @@ describe('ui quota store', () => {
     handlers.clear();
   });
 
-  it('applies a quota blob under its adapter id', () => {
+  it('keeps the fresher blob per adapter (only-if-newer by observedAt)', () => {
     applyProviderQuota('claude', quota(OBSERVED, 30));
+    applyProviderQuota('claude', quota(OBSERVED - 1000, 99));
     expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(30);
-  });
-
-  it('keeps the fresher blob (only-if-newer by observedAt)', () => {
-    applyProviderQuota('claude', quota(OBSERVED, 30));
-    applyProviderQuota('claude', quota(OBSERVED - 1000, 99)); // older → ignored
-    expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(30);
-    applyProviderQuota('claude', quota(OBSERVED + 1000, 55)); // newer → applied
-    expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(55);
-  });
-
-  it('applies a same-observedAt re-emission (strictly-greater guard, not >=)', () => {
-    applyProviderQuota('claude', quota(OBSERVED, 30));
-    applyProviderQuota('claude', quota(OBSERVED, 30)); // same timestamp, daemon re-evaluation nudge
-    expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(30);
-    // The re-emission must have actually replaced the object (not been dropped),
-    // so a same-timestamp update with different windows also lands.
     applyProviderQuota('claude', quota(OBSERVED, 77));
     expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(77);
+    applyProviderQuota('claude', quota(OBSERVED + 1000, 55));
+    expect(useQuotaStore.getState().byId.claude!.session!.usedPercent).toBe(55);
   });
 
   it('the subscriber applies provider.quota.updated events and ignores others', () => {

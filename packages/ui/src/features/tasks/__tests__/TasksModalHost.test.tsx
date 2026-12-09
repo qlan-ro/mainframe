@@ -1,34 +1,16 @@
-/**
- * TasksModalHost.test.tsx
- *
- * The Kanban/List board moved to the body (`TasksSurface`, D1/D7) — this
- * host is down to the ONE task edit modal and the quick-add dialog.
- *
- * Behaviors covered:
- *  1. Opening the quick-add dialog loads its own scoped project.
- *  2. Nothing loads while the quick-add dialog is closed.
- *  3. The host reloads its own project list on the rising edge of quick-add
- *     (todo #326 review finding 2 — carried over from the board's version).
- *  4. The quick-add dialog seeds from the sidebar filter, not the active
- *     session, when the two differ.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
-
-// ---------------------------------------------------------------------------
-// Mocks BEFORE importing the store-backed component
-// ---------------------------------------------------------------------------
 
 const { PROJECTS, RELOAD_PROJECTS } = vi.hoisted(() => ({
   PROJECTS: [
     { id: 'proj-1', name: 'Mainframe', path: '/repos/mainframe' },
     { id: 'proj-2', name: 'Sidecar', path: '/repos/sidecar' },
   ],
-  // Shared, not a fresh `vi.fn()` per `useProjects()` call, so a test can
-  // assert it fired — this host owns its own instance on top of the one
-  // `useModalProjectScope` reloads internally, so both call it.
   RELOAD_PROJECTS: vi.fn(),
 }));
+
+// jsdom reports non-Mac, so pin macOS to keep the ⌘⇧T press meaningful.
+vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => true }));
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn(),
@@ -39,9 +21,6 @@ vi.mock('@/lib/api/todos', () => ({
   uploadAttachment: vi.fn(),
 }));
 
-// The seeding rule validates the active session's project against this list, so
-// an unmocked useProjects (which also needs a DaemonPortProvider) would leave
-// every scope null and the dialog on its picker.
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({
     projects: PROJECTS,
@@ -51,60 +30,41 @@ vi.mock('@/features/sessions/use-projects', () => ({
   }),
 }));
 
-// Identity + session spawn are out of scope here.
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-1', chatId: null }),
-}));
-vi.mock('../use-start-todo-session', () => ({
-  useStartTodoSession: () => vi.fn(),
-}));
-
-// ---------------------------------------------------------------------------
-// Imports — after mocks
-// ---------------------------------------------------------------------------
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: vi.fn() }));
+vi.mock('../use-start-todo-session', () => ({ useStartTodoSession: () => vi.fn() }));
 
 import { TasksModalHost } from '../TasksModalHost';
+import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
 import { useTasksModal } from '../use-tasks-modal';
 import { useTodosStore } from '../use-todos-store';
 import { useSessionFilters } from '@/store/session-filters';
+import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import * as todosApi from '@/lib/api/todos';
-import type { Todo } from '@/lib/api/todos';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
 
 const PORT = 31415;
 
-function makeTodo(overrides: Partial<Todo> & { id: string; number: number }): Todo {
-  return {
-    project_id: 'proj-1',
-    title: 'Default title',
-    body: '',
-    status: 'open',
-    type: 'feature',
-    priority: 'medium',
-    labels: [],
-    assignees: [],
-    milestone: null,
-    dependencies: [],
-    order_index: 0,
-    created_at: '2026-06-01T00:00:00.000Z',
-    updated_at: '2026-06-01T00:00:00.000Z',
-    ...overrides,
-  };
+function identity(projectId: string | undefined): ReturnType<typeof useActiveIdentity> {
+  return { projectName: 'Mainframe', projectId, isWorktree: false, noProject: false };
 }
 
-const OPEN_TODO = makeTodo({ id: 'todo-1', number: 1, status: 'open' });
+function pressQuickAdd() {
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 'T', metaKey: true, shiftKey: true }));
+  });
+}
 
-// ---------------------------------------------------------------------------
-// Reset stores + mocks between tests
-// ---------------------------------------------------------------------------
+function Harness() {
+  useShortcutDispatcher();
+  return <TasksModalHost port={PORT} />;
+}
+
+const setFilter = (ids: string[]) => act(() => useSessionFilters.setState({ filterProjectIds: new Set(ids) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // The filter is persisted and the store is a module singleton — an id left
-  // over from a previous case would decide the seed.
+  vi.mocked(todosApi.listTodos).mockResolvedValue([]);
+  vi.mocked(useActiveIdentity).mockReturnValue(identity('proj-1'));
+  // The filter is persisted, so a leftover id would decide the seed.
   localStorage.clear();
   act(() => {
     useTasksModal.setState({ quickOpen: false });
@@ -114,37 +74,40 @@ beforeEach(() => {
 });
 
 describe('TasksModalHost — quick-add', () => {
-  it('loads its own scoped project when it opens', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([OPEN_TODO]);
-
-    render(<TasksModalHost port={PORT} />);
-
-    act(() => useTasksModal.getState().openQuick());
-
-    await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, 'proj-1'));
-    expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Mainframe');
-  });
-});
-
-describe('TasksModalHost — closed', () => {
-  it('fetches nothing while quick-add is closed', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([OPEN_TODO]);
-
-    render(<TasksModalHost port={PORT} />);
-
-    await waitFor(() => expect(screen.queryByTestId('tasks-quick-dialog')).toBeNull());
+  it('stays idle while closed, then ⌘⇧T opens on the active session project and reloads projects', async () => {
+    render(<Harness />);
+    expect(screen.queryByTestId('tasks-quick-dialog')).toBeNull();
     expect(todosApi.listTodos).not.toHaveBeenCalled();
-  });
-});
-
-describe('TasksModalHost — a project added after boot', () => {
-  it('reloads this host’s own project list on the rising edge of quick-add', async () => {
-    vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-
-    render(<TasksModalHost port={PORT} />);
     expect(RELOAD_PROJECTS).not.toHaveBeenCalled();
 
-    act(() => useTasksModal.getState().openQuick());
-    await waitFor(() => expect(RELOAD_PROJECTS).toHaveBeenCalled());
+    pressQuickAdd();
+
+    expect(await screen.findByTestId('tasks-quick-project')).toHaveTextContent('Mainframe');
+    await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, 'proj-1'));
+    expect(RELOAD_PROJECTS).toHaveBeenCalled();
+  });
+
+  it('scopes to the sidebar filter and re-seeds from it on each open', async () => {
+    setFilter(['proj-2']);
+    render(<Harness />);
+    pressQuickAdd();
+    expect(await screen.findByTestId('tasks-quick-project')).toHaveTextContent('Sidecar');
+    await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, 'proj-2'));
+
+    act(() => useTasksModal.getState().closeQuick());
+    setFilter(['proj-1']);
+    pressQuickAdd();
+    await waitFor(() => expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Mainframe'));
+  });
+
+  it('offers the pick list instead of a dead click when no project resolves', async () => {
+    vi.mocked(useActiveIdentity).mockReturnValue(identity(undefined));
+    render(<Harness />);
+    pressQuickAdd();
+
+    expect(await screen.findByTestId('tasks-quick-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('tasks-quick-project-pick')).toBeInTheDocument();
+    expect(screen.queryByTestId('tasks-quick-project')).toBeNull();
+    expect(todosApi.listTodos).not.toHaveBeenCalled();
   });
 });

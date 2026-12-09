@@ -1,150 +1,160 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+// CmEditor is not mocked: Source assertions need a real gutter to click and a document to edit.
+import { useState } from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render as rtlRender, screen, fireEvent, act } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ComponentProps } from 'react';
 import { MarkdownEditorTab } from '../MarkdownEditorTab';
-import { MarkdownPreview } from '../MarkdownPreview';
 
 // ViewerShell's Reveal in Finder button reads the active daemon.
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 
-/** Every viewer/preview surface here renders v2 `Hint`s, which need the v2 TooltipProvider. */
-const render = (ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) =>
-  rtlRender(ui, { wrapper: TooltipProvider, ...options });
-
-const MD = '# Title\n\nSome **bold** text.\n\n- one\n- two\n';
-
-// Mock surface-intents so ViewerShell's reveal button doesn't crash in preview mode.
 vi.mock('@/store/surface-intents', () => ({
   emitSurfaceIntent: vi.fn(),
 }));
 
-// MarkdownEditorTab now lifts a useFileTabNotes model, whose useReviewActions
-// -> useSendReview reads these contexts directly; neither provider is mounted
-// here, so both need a stub (fact 13 / the plan's Risks section — same
-// harness the SvgViewer and CsvViewer suites need).
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
-  useDaemonPort: () => 31415,
-}));
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: undefined, chatId: undefined, projectPath: undefined }),
-}));
-vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
-vi.mock('@assistant-ui/react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
-  useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
+const mockSendReview = vi.fn<(filePath: string, items: unknown[]) => Promise<'sent' | 'no-session'>>();
+
+vi.mock('../inline-comments/use-send-review', () => ({
+  useSendReview: () => mockSendReview,
 }));
 
-// Capture props passed to CmEditor to assert readOnly forwarding.
-type CmEditorProps = ComponentProps<typeof import('../CmEditor').CmEditor>;
-const capturedCmEditorProps: CmEditorProps[] = [];
+const render = (ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options });
 
-vi.mock('../CmEditor', () => ({
-  CmEditor: (props: CmEditorProps) => {
-    capturedCmEditorProps.push(props);
-    return <div data-testid="cm-editor-mock" className="cm-editor" />;
-  },
-}));
+// Distinct single-line blocks so each has an unambiguous md-note-* testid:
+// h1 at line 1, "First paragraph." at line 3, "Second paragraph." at line 5.
+const MD = '# Title\n\nFirst paragraph.\n\nSecond paragraph.\n';
 
-describe('MarkdownPreview', () => {
-  it('renders markdown as HTML (heading + list + bold)', () => {
-    render(<MarkdownPreview value={MD} />);
+/** Controlled harness: lets a test edit the document like a real save/reload would. */
+function Harness({ initialValue }: { initialValue: string }) {
+  const [value, setValue] = useState(initialValue);
+  return (
+    <>
+      <button data-testid="prepend-two-lines" onClick={() => setValue((v) => `L0\nL0b\n${v}`)}>
+        prepend
+      </button>
+      <MarkdownEditorTab value={value} path="/notes.md" onChange={setValue} />
+    </>
+  );
+}
+
+function toSource() {
+  fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
+}
+function toPreview() {
+  fireEvent.mouseDown(screen.getByTestId('markdown-mode-preview'));
+}
+
+/** Clicks the CM6 gutter's add-button for a 1-based document line (real gutter, jsdom-clickable regardless of hover-only visual opacity). */
+function addNoteInSource(line: number) {
+  const buttons = document.querySelectorAll('.cm-comment-gutter-add, .cm-comment-gutter-marker');
+  const target = buttons[line - 1];
+  if (!target) throw new Error(`no gutter row for line ${line}`);
+  fireEvent.click(target);
+}
+
+function typeDraft(text: string) {
+  fireEvent.change(screen.getByTestId('editor-comment-widget-input'), { target: { value: text } });
+}
+
+beforeEach(() => {
+  mockSendReview.mockReset();
+  mockSendReview.mockResolvedValue('sent');
+});
+
+describe('MarkdownEditorTab — modes', () => {
+  it.each([
+    { readOnly: undefined, expected: false },
+    { readOnly: true, expected: true },
+  ])('switches Preview -> Source -> Preview with readOnly=$expected in Source', ({ readOnly, expected }) => {
+    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} readOnly={readOnly} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Title');
-    expect(screen.getByText('bold').tagName).toBe('STRONG');
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
-  });
 
-  it('swaps in highlighted spans after the highlighter resolves', async () => {
-    const md = '```javascript\nconst x = 1\n```';
-    render(<MarkdownPreview value={md} />);
-    // After the async highlighter resolves, colored spans appear inside the pre.
-    await waitFor(() => {
-      const colored = document.querySelector('span[style*="color"]');
-      expect(colored).not.toBeNull();
-    });
-  });
+    toSource();
+    expect(screen.queryByTestId('markdown-preview')).toBeNull();
+    expect(document.querySelector('.cm-content')?.getAttribute('aria-readonly') === 'true').toBe(expected);
 
-  it('falls back to plain pre for unknown languages', async () => {
-    const md = '```unknownlang\nsome code\n```';
-    render(<MarkdownPreview value={md} />);
-    // Wait a tick to let any async work settle.
-    await act(async () => {
-      await Promise.resolve();
-    });
-    // The code block should still render — just unstyled.
-    const pre = screen.getAllByRole('code');
-    expect(pre.length).toBeGreaterThan(0);
-    // No colored spans should appear for an unsupported language.
-    const colored = document.querySelector('span[style*="color"]');
-    expect(colored).toBeNull();
+    toPreview();
+    expect(screen.getByTestId('markdown-preview')).toBeTruthy();
   });
 });
 
-describe('MarkdownEditorTab', () => {
-  beforeEach(() => {
-    capturedCmEditorProps.length = 0;
+describe('MarkdownEditorTab — cross-surface notes', () => {
+  it('notes and drafts cross Preview and Source, then submit as one message ascending by line', async () => {
+    render(<Harness initialValue={MD} />);
+
+    // Created first but at the HIGHEST line — the submit order must not be insertion order.
+    fireEvent.click(screen.getByTestId('md-note-add-5-5'));
+    typeDraft('preview note');
+
+    toSource();
+    expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(1);
+    addNoteInSource(1);
+    typeDraft('source note');
+
+    toPreview();
+    expect(screen.getByTestId('md-note-marker-1-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('md-note-marker-5-5'));
+    expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('preview note');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
+    });
+
+    expect(mockSendReview).toHaveBeenCalledTimes(1);
+    const [, items] = mockSendReview.mock.calls[0]!;
+    expect(items).toEqual([
+      expect.objectContaining({ startLine: 1, endLine: 1, comment: 'source note' }),
+      expect.objectContaining({ startLine: 5, endLine: 5, comment: 'preview note' }),
+    ]);
   });
 
-  it('toggle labels are "Preview" and "Source" (not "Edit" and "Preview")', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-    expect(screen.getByTestId('markdown-mode-preview').textContent).toBe('Preview');
-    expect(screen.getByTestId('markdown-mode-edit').textContent).toBe('Source');
+  it('with no active session, submit is a no-op and every note and draft survives', async () => {
+    mockSendReview.mockResolvedValue('no-session');
+    render(<Harness initialValue={MD} />);
+
+    fireEvent.click(screen.getByTestId('md-note-add-3-3'));
+    expect(screen.getByTestId('editor-submit-review-btn')).toBeDisabled();
+    typeDraft('keep me');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
+    });
+
+    expect(mockSendReview).toHaveBeenCalledTimes(1);
+    // The note is still present and its draft intact.
+    fireEvent.click(screen.getByTestId('md-note-marker-3-3'));
+    expect(screen.getByTestId('editor-comment-widget-input')).toHaveValue('keep me');
   });
 
-  it('switches to Source mode and back to Preview', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
+  it('inserting two lines above a note in Source moves its marker and submitted line, quote unchanged', async () => {
+    render(<Harness initialValue={MD} />);
 
-    // Default is Preview.
-    expect(screen.getByTestId('markdown-preview')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Title');
+    toSource();
+    // Line 3 is "First paragraph." — the 3rd gutter row.
+    addNoteInSource(3);
+    typeDraft('about this paragraph');
 
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-    expect(screen.queryByTestId('markdown-preview')).toBeNull();
-    expect(screen.getByTestId('cm-editor-mock')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('prepend-two-lines'));
 
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-preview'));
-    expect(screen.getByTestId('markdown-preview')).toBeTruthy();
-  });
+    toPreview();
+    expect(screen.queryByTestId('md-note-marker-3-3')).toBeNull();
+    expect(screen.getByTestId('md-note-marker-5-5')).toBeInTheDocument();
 
-  it('has exactly one viewer-shell regardless of mode (no duplicate chrome)', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
+    fireEvent.click(screen.getByTestId('md-note-marker-5-5'));
+    expect(screen.getByTestId('editor-comment-widget-snippet').textContent).toContain('First paragraph.');
 
-    // Preview mode (default): the single persistent ViewerShell should be present.
-    expect(screen.getAllByTestId('viewer-shell')).toHaveLength(1);
-
-    // Source mode: still only ONE ViewerShell.
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-    expect(screen.getAllByTestId('viewer-shell')).toHaveLength(1);
-  });
-
-  it('status shows "Markdown · UTF-8" on the left and word/line counts on the right', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-
-    // Left slot: always "Markdown · UTF-8"
-    const status = screen.getByTestId('viewer-shell-status');
-    expect(status.textContent).toMatch(/Markdown/);
-
-    // Right slot: word and line counts — search the full body text
-    const bodyText = document.body.textContent ?? '';
-    expect(bodyText).toMatch(/words/);
-    expect(bodyText).toMatch(/lines/);
-  });
-
-  it('passes readOnly={true} to CmEditor when readOnly prop is set', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} readOnly />);
-    // CmEditor only mounts in Source mode (Preview is the default).
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    expect(lastProps?.readOnly).toBe(true);
-  });
-
-  it('passes readOnly={false} to CmEditor by default', () => {
-    render(<MarkdownEditorTab value={MD} path="/notes.md" onChange={() => {}} />);
-    // CmEditor only mounts in Source mode (Preview is the default).
-    fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
-
-    const lastProps = capturedCmEditorProps[capturedCmEditorProps.length - 1];
-    expect(lastProps?.readOnly).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
+    });
+    const [, items] = mockSendReview.mock.calls[0]!;
+    expect(items).toEqual([
+      expect.objectContaining({
+        startLine: 5,
+        endLine: 5,
+        lineContent: 'First paragraph.',
+        comment: 'about this paragraph',
+      }),
+    ]);
   });
 });

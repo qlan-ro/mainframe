@@ -17,33 +17,15 @@ describe('ui projects store', () => {
     resetProjectsStore();
   });
 
-  it('reloadProjects fetches and applies the list', async () => {
-    mockGetProjects.mockResolvedValue([project('p1')]);
+  it('marks the list as listed only once the daemon answers, then applies and edits it', async () => {
+    mockGetProjects.mockRejectedValueOnce(new Error('daemon down'));
     await reloadProjects(31415);
-    expect(mockGetProjects).toHaveBeenCalledWith(31415);
-    expect(useProjectsStore.getState().projects.map((p) => p.id)).toEqual(['p1']);
-    expect(useProjectsStore.getState().loading).toBe(false);
-  });
+    expect(useProjectsStore.getState()).toMatchObject({ projects: [], listed: false, loading: false });
 
-  it('leaves the list empty and clears loading when the fetch rejects', async () => {
-    mockGetProjects.mockRejectedValue(new Error('boom'));
+    mockGetProjects.mockResolvedValueOnce([project('p1'), project('p2')]);
     await reloadProjects(31415);
-    expect(useProjectsStore.getState().projects).toEqual([]);
-    expect(useProjectsStore.getState().loading).toBe(false);
-  });
-
-  it('knows the list is the daemon’s only once it has answered', async () => {
-    vi.mocked(getProjects).mockRejectedValueOnce(new Error('daemon down'));
-    await reloadProjects(1);
-    expect(useProjectsStore.getState()).toMatchObject({ projects: [], listed: false });
-    vi.mocked(getProjects).mockResolvedValueOnce([]);
-    await reloadProjects(1);
-    expect(useProjectsStore.getState()).toMatchObject({ projects: [], listed: true });
-  });
-
-  it('removeProjectFromList drops the matching id', async () => {
-    mockGetProjects.mockResolvedValue([project('p1'), project('p2')]);
-    await reloadProjects(31415);
+    expect(mockGetProjects).toHaveBeenLastCalledWith(31415);
+    expect(useProjectsStore.getState()).toMatchObject({ listed: true, loading: false });
     removeProjectFromList('p1');
     expect(useProjectsStore.getState().projects.map((p) => p.id)).toEqual(['p2']);
   });
@@ -89,37 +71,6 @@ describe('ui projects store', () => {
     }
   });
 
-  it('dedupes concurrent calls on the same port into a single request', async () => {
-    let resolveFetch: (list: ReturnType<typeof project>[]) => void = () => undefined;
-    mockGetProjects.mockImplementationOnce(
-      () =>
-        new Promise((res) => {
-          resolveFetch = res;
-        }),
-    );
-
-    const first = reloadProjects(31415);
-    const second = reloadProjects(31415);
-    const third = reloadProjects(31415);
-    expect(mockGetProjects).toHaveBeenCalledTimes(1);
-
-    resolveFetch([project('p1')]);
-    await Promise.all([first, second, third]);
-
-    expect(mockGetProjects).toHaveBeenCalledTimes(1);
-    expect(useProjectsStore.getState().projects.map((p) => p.id)).toEqual(['p1']);
-  });
-
-  it('issues a fresh fetch for a reload requested after the previous one settled', async () => {
-    mockGetProjects.mockResolvedValueOnce([project('p1')]).mockResolvedValueOnce([project('p2')]);
-
-    await reloadProjects(31415);
-    await reloadProjects(31415);
-
-    expect(mockGetProjects).toHaveBeenCalledTimes(2);
-    expect(useProjectsStore.getState().projects.map((p) => p.id)).toEqual(['p2']);
-  });
-
   it('does not flip loading back to true for a reload issued after the initial load settled', async () => {
     // `loading` means "the initial load hasn't resolved yet" — a component gated on
     // it (e.g. ChatSurface's first-run hero) must not see it bounce back to true on
@@ -138,9 +89,11 @@ describe('ui projects store', () => {
     );
     const second = reloadProjects(31415);
     expect(useProjectsStore.getState().loading).toBe(false);
+    const overlapping = reloadProjects(31415);
+    expect(mockGetProjects).toHaveBeenCalledTimes(2);
 
     resolveSecond([project('p2')]);
-    await second;
+    await Promise.all([second, overlapping]);
     expect(useProjectsStore.getState().loading).toBe(false);
   });
 });

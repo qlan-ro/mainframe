@@ -28,42 +28,28 @@ beforeEach(() => {
 });
 
 describe('session-todos store', () => {
-  it('stores todos per chat from todos.updated events', () => {
+  it('stores todos per chat, the latest event replacing the prior list', () => {
     installSessionTodosSubscriber();
     emit({ type: 'todos.updated', chatId: 'c1', todos: [todo('A', 'pending')] } as DaemonEvent);
-    emit({ type: 'todos.updated', chatId: 'c2', todos: [] } as DaemonEvent);
-    expect(useSessionTodosStore.getState().byChat['c1']).toEqual([todo('A', 'pending')]);
-    expect(useSessionTodosStore.getState().byChat['c2']).toEqual([]);
-  });
-
-  it('ignores non-todos events', () => {
-    installSessionTodosSubscriber();
-    emit({ type: 'context.updated', chatId: 'c1' } as DaemonEvent);
-    expect(useSessionTodosStore.getState().byChat).toEqual({});
-  });
-
-  it('the latest todos.updated for a chat replaces the prior list', () => {
-    installSessionTodosSubscriber();
-    emit({ type: 'todos.updated', chatId: 'c1', todos: [todo('A', 'pending')] } as DaemonEvent);
+    emit({ type: 'todos.updated', chatId: 'c2', todos: [todo('C', 'pending')] } as DaemonEvent);
     emit({ type: 'todos.updated', chatId: 'c1', todos: [todo('B', 'completed')] } as DaemonEvent);
-    expect(useSessionTodosStore.getState().byChat['c1']).toEqual([todo('B', 'completed')]);
+    emit({ type: 'context.updated', chatId: 'c1' } as DaemonEvent);
+    expect(useSessionTodosStore.getState().byChat).toEqual({
+      c1: [todo('B', 'completed')],
+      c2: [todo('C', 'pending')],
+    });
   });
 
-  it('useSessionTodos returns [] before any event and reflects the chat once todos arrive', () => {
-    const { result } = renderHook(() => useSessionTodos('c1'));
-    const before = result.current;
-    expect(before).toEqual([]);
+  it('useSessionTodos keeps one empty reference until todos arrive, then reflects them', () => {
+    const { result, rerender } = renderHook(() => useSessionTodos('c1'));
+    const empty = result.current;
+    expect(empty).toEqual([]);
+    rerender();
+    expect(result.current).toBe(empty);
     act(() => {
       installSessionTodosSubscriber();
       emit({ type: 'todos.updated', chatId: 'c1', todos: [todo('A', 'in_progress')] } as DaemonEvent);
     });
     expect(result.current).toEqual([todo('A', 'in_progress')]);
-  });
-
-  it('useSessionTodos returns a stable empty-array reference for an unknown chat', () => {
-    const { result, rerender } = renderHook(() => useSessionTodos('missing'));
-    const first = result.current;
-    rerender();
-    expect(result.current).toBe(first); // stable ref → no spurious re-renders
   });
 });

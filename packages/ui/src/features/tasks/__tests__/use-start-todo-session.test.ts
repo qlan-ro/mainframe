@@ -1,21 +1,8 @@
 // @vitest-environment jsdom
-/**
- * useStartTodoSession — behavior tests.
- *
- * The daemon's `start-session` creates an EMPTY chat and returns the chatId +
- * initialMessage separately; the client must switch to the new thread and THEN
- * prefill its composer. Because `switchToThread` is async (mainThreadId only
- * catches up when it resolves), the prefill must await the switch — otherwise
- * `setText` targets the previously-active thread's composer and the new chat
- * opens blank (#212).
- *
- * `projectId` is a per-call argument (multi-project Tasks — each todo carries
- * its own project), not a hook-level one.
- */
+// The prefill must await switchToThread, or it lands in the previous thread's composer (#212).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
-// ── Runtime + composer spies ─────────────────────────────────────────────────
 const reload = vi.fn<() => Promise<void>>();
 const switchToThread = vi.fn<(id: string) => Promise<void>>();
 const setText = vi.fn<(text: string) => void>();
@@ -46,20 +33,15 @@ beforeEach(() => {
 });
 
 describe('useStartTodoSession', () => {
-  it('reloads the list, switches to the new chat, and prefills the composer', async () => {
+  it('moves an open todo to in_progress, starts it, switches to the new chat and prefills it', async () => {
     const { result } = renderHook(() => useStartTodoSession(PORT));
-    await result.current('todo-1', 'proj-1');
+    await result.current('todo-1', 'proj-1', 'open');
 
+    expect(moveTodo).toHaveBeenCalledWith(PORT, 'todo-1', 'in_progress');
     expect(startTodoSession).toHaveBeenCalledWith(PORT, 'todo-1', 'proj-1');
     expect(reload).toHaveBeenCalledTimes(1);
     expect(switchToThread).toHaveBeenCalledWith('chat-9');
     expect(setText).toHaveBeenCalledWith('Implement the thing');
-  });
-
-  it('moves an open todo to in_progress before starting the session', async () => {
-    const { result } = renderHook(() => useStartTodoSession(PORT));
-    await result.current('todo-1', 'proj-1', 'open');
-    expect(moveTodo).toHaveBeenCalledWith(PORT, 'todo-1', 'in_progress');
   });
 
   it('prefills the composer only AFTER the thread switch resolves (no race)', async () => {

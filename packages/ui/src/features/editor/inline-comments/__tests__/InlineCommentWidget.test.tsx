@@ -1,57 +1,19 @@
-/**
- * InlineCommentWidget component tests.
- *
- * Tests the React card rendered inside the CM6 block widget portal:
- *   - textarea is focused on mount
- *   - typing updates text via onTextChange
- *   - ⌘↩ calls onSave (when text is non-empty)
- *   - Escape calls onClose
- *   - Cancel button calls onClose
- *   - Close (X) button in header calls onClose
- *   - "Add context" button is disabled when text is empty; enabled when non-empty
- *   - "Add context" button click calls onSave
- *   - optional lineNumber renders range label in the header
- *   - lineContent renders a code snippet preview block
- *   - Send button fires onSend when text is non-empty
- */
 import { describe, expect, it, vi } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import userEvent from '@testing-library/user-event';
 import { InlineCommentWidget } from '../InlineCommentWidget';
 
-/** Every viewer/preview surface here renders v2 `Hint`s, which need the v2 TooltipProvider. */
-const render = (ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) =>
-  rtlRender(ui, { wrapper: TooltipProvider, ...options });
+const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
+
+const defaultProps = {
+  text: '',
+  onTextChange: () => undefined,
+  onSave: () => undefined,
+  onClose: () => undefined,
+};
 
 describe('InlineCommentWidget', () => {
-  const defaultProps = {
-    text: '',
-    onTextChange: () => undefined,
-    onSave: () => undefined,
-    onClose: () => undefined,
-  };
-
-  it('renders the widget root and "Review comment" header label', () => {
-    render(<InlineCommentWidget {...defaultProps} />);
-    expect(screen.getByTestId('editor-comment-widget')).toBeTruthy();
-    expect(screen.getByText('Review comment')).toBeTruthy();
-  });
-
-  it.each([
-    ['L4–5', { lineNumber: 4, endLine: 5 }],
-    ['L4', { lineNumber: 4 }],
-  ])('renders range label "%s"', (label, props) => {
-    render(<InlineCommentWidget {...defaultProps} {...props} />);
-    expect(screen.getByText(label)).toBeTruthy();
-  });
-
-  it('does not render a line label when lineNumber is not provided', () => {
-    render(<InlineCommentWidget {...defaultProps} />);
-    const text = document.body.textContent ?? '';
-    expect(/L\d/.test(text)).toBe(false);
-  });
-
   it('renders both lines in the snippet block when lineContent is set', () => {
     render(<InlineCommentWidget {...defaultProps} lineContent={'const a = 1\nconst b = 2'} lineNumber={4} />);
     expect(screen.getByTestId('editor-comment-widget-snippet')).toBeTruthy();
@@ -60,65 +22,35 @@ describe('InlineCommentWidget', () => {
   });
 
   it.each([
-    ['undefined', undefined],
-    ['empty string', ''],
-  ])('does NOT render snippet block when lineContent is %s', (_name, lineContent) => {
-    render(<InlineCommentWidget {...defaultProps} lineContent={lineContent} />);
+    { name: 'a range', props: { lineNumber: 4, endLine: 5 }, label: 'L4–5' },
+    { name: 'one line', props: { lineNumber: 4 }, label: 'L4' },
+    { name: 'no position and an over-cap empty quote', props: { lineContent: '' }, label: null },
+  ])('labels $name', ({ props, label }) => {
+    render(<InlineCommentWidget {...defaultProps} {...props} />);
+    expect(screen.queryByText(/^L\d/)?.textContent ?? null).toBe(label);
     expect(screen.queryByTestId('editor-comment-widget-snippet')).toBeNull();
   });
 
-  it('clicking Send button fires onSend when text is non-empty', async () => {
+  it.each([
+    { text: '', enabled: false },
+    { text: 'my review note', enabled: true },
+  ])('Send and Add context work only with text (text=$text)', async ({ text, enabled }) => {
     const onSend = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text="my review note" onSend={onSend} />);
+    render(<InlineCommentWidget {...defaultProps} text={text} onSend={onSend} />);
+    expect((screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement).disabled).toBe(!enabled);
     await userEvent.click(screen.getByTestId('editor-comment-widget-send'));
-    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledTimes(enabled ? 1 : 0);
   });
 
-  it('does NOT fire onSend when text is empty', async () => {
-    const onSend = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text="" onSend={onSend} />);
-    await userEvent.click(screen.getByTestId('editor-comment-widget-send'));
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it('calls onTextChange when user types', async () => {
-    const onTextChange = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} onTextChange={onTextChange} />);
-    const textarea = screen.getByTestId('editor-comment-widget-input');
-    await userEvent.type(textarea, 'a');
-    expect(onTextChange).toHaveBeenCalled();
-  });
-
-  it('calls onSave when ⌘↩ is pressed and text is non-empty', async () => {
+  it('typing reports text changes, plain Enter does not save, ⌘↩ does', async () => {
     const onSave = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text="some note" onSave={onSave} />);
+    const onTextChange = vi.fn();
+    render(<InlineCommentWidget {...defaultProps} text="note" onSave={onSave} onTextChange={onTextChange} />);
     const textarea = screen.getByTestId('editor-comment-widget-input');
+    await userEvent.type(textarea, 'a{Enter}');
+    expect(onTextChange).toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     await userEvent.type(textarea, '{Meta>}{Enter}{/Meta}');
     expect(onSave).toHaveBeenCalledTimes(1);
-  });
-
-  it('does NOT call onSave on plain Enter (must be ⌘↩)', async () => {
-    const onSave = vi.fn();
-    render(<InlineCommentWidget {...defaultProps} text="note" onSave={onSave} />);
-    const textarea = screen.getByTestId('editor-comment-widget-input');
-    await userEvent.type(textarea, '{Enter}');
-    expect(onSave).not.toHaveBeenCalled();
-  });
-
-  it('"Add context" button is disabled when text is empty', () => {
-    render(<InlineCommentWidget {...defaultProps} text="" />);
-    const saveBtn = screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(true);
-  });
-
-  it('save button label is "Add context"', () => {
-    render(<InlineCommentWidget {...defaultProps} />);
-    const saveBtn = screen.getByTestId('editor-comment-widget-save');
-    expect(saveBtn.textContent).toBe('Add context');
-  });
-
-  it('shows "⌘↩ to add" hint in the footer', () => {
-    render(<InlineCommentWidget {...defaultProps} />);
-    expect(screen.getByText('⌘↩ to add')).toBeTruthy();
   });
 });

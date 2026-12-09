@@ -1,209 +1,118 @@
 /**
- * session-tabs store — the open set, editor-style: an ordered PINNED list plus
- * ONE preview slot, both held as runtime thread ids. Two invariants carry the
- * feature: an activation is a peek (it replaces the preview) unless it opens
- * elsewhere, and restore must not clobber the tabs the boot already opened —
- * including the preview that is on screen while the persisted one is still
- * being restored. The third slot (the protected draft) lives in
- * store.draft.test.ts.
+ * session-tabs store — an ordered PINNED list, ONE preview slot and ONE draft
+ * slot. Already-open wins over the requested slot, side chats never enter the
+ * strip, restore keeps what the boot opened, and reconcile keeps state identity
+ * so a streaming chat does not re-render the strip.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { useSessionTabsStore } from '../store';
+import type { TabsState } from '../tabs-model';
 import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/side-chat/side-chat-ids';
 
-const pinned = () => useSessionTabsStore.getState().tabIds;
-const preview = () => useSessionTabsStore.getState().previewId;
+type Store = ReturnType<typeof useSessionTabsStore.getState>;
+const L1 = '__LOCALID_1';
+const SIDE = 'chat-side-1';
+const tabs = (): TabsState => {
+  const { tabIds, previewId, draftId } = useSessionTabsStore.getState();
+  return { tabIds, previewId, draftId };
+};
+const st = (tabIds: string[], previewId: string | null = null, draftId: string | null = null): TabsState => ({
+  tabIds,
+  previewId,
+  draftId,
+});
 
 beforeEach(() => {
   useSessionTabsStore.setState({ tabIds: [], previewId: null, draftId: null, hydrated: false });
+  registerSideChat(SIDE, 'chat-parent');
 });
 
 afterEach(() => {
   __resetSideChatRegistryForTests();
 });
 
-describe('ensureTab', () => {
-  it('appends to the pinned set and leaves the preview alone for the pinned slot', () => {
-    // Splitting a session onto a zone is a "keep this open" signal.
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
+it.each<[string, TabsState, (s: Store) => void, TabsState]>([
+  [
+    'ensureTab pinned appends and keeps the preview',
+    st(['a'], 'p'),
+    (s) => s.ensureTab('b', 'pinned'),
+    st(['a', 'b'], 'p'),
+  ],
+  ['ensureTab never opens a side chat as preview', st([]), (s) => s.ensureTab(SIDE), st([])],
+  ['ensureTab never opens a side chat as pinned', st([]), (s) => s.ensureTab(SIDE, 'pinned'), st([])],
+  ['ensureTab keeps the previewed session as is', st(['a'], 'p'), (s) => s.ensureTab('p'), st(['a'], 'p')],
+  ['ensureTab does not promote a preview asked for pinned', st([], L1), (s) => s.ensureTab(L1, 'pinned'), st([], L1)],
+  ['pinTab ignores an id that is not open', st(['a'], 'p'), (s) => s.pinTab('zzz'), st(['a'], 'p')],
+  ['pinTab refuses a previewed side chat', st(['a'], SIDE), (s) => s.pinTab(SIDE), st(['a'], SIDE)],
+  ['pinTab promotes the preview, last', st(['a'], 'p'), (s) => s.pinTab('p'), st(['a', 'p'])],
+  ['pinTab promotes the draft and empties its slot', st(['a'], null, L1), (s) => s.pinTab(L1), st(['a', L1])],
+  ['closeTab keeps the other pins in order', st(['a', 'b', 'c'], 'p'), (s) => s.closeTab('b'), st(['a', 'c'], 'p')],
+  ['closeTab ignores an id that is not open', st(['a'], 'p'), (s) => s.closeTab('zzz'), st(['a'], 'p')],
+  ['closeTab on the draft clears only its slot', st(['a'], 'p', L1), (s) => s.closeTab(L1), st(['a'], 'p')],
+  [
+    'hydrate puts restored pins before boot pins',
+    st(['boot']),
+    (s) => s.hydrate(['a', 'b'], null),
+    st(['a', 'b', 'boot']),
+  ],
+  ['hydrate dedupes a boot pin that was restored', st(['b']), (s) => s.hydrate(['a', 'b'], null), st(['a', 'b'])],
+  ['hydrate drops a restored preview that is pinned', st([]), (s) => s.hydrate(['a', 'b'], 'b'), st(['a', 'b'])],
+  ['hydrate keeps the live preview over the restored one', st([], 'live'), (s) => s.hydrate([], 'old'), st([], 'live')],
+  [
+    'reconcile applies the resolver',
+    st(['a', 'gone', 'b'], 'stale'),
+    (s) => s.reconcile((t) => ({ ...t, tabIds: t.tabIds.filter((id) => id !== 'gone'), previewId: 'fresh' })),
+    st(['a', 'b'], 'fresh'),
+  ],
+  [
+    'reconcile writes a preview-only change',
+    st(['a'], 'p'),
+    (s) => s.reconcile((t) => ({ ...t, previewId: null })),
+    st(['a']),
+  ],
+  [
+    'reconcile writes a draft-only change',
+    st(['a'], 'p', L1),
+    (s) => s.reconcile((t) => ({ ...t, draftId: null })),
+    st(['a'], 'p'),
+  ],
+  [
+    'reconcile reads the current state, not a snapshot',
+    st(['a']),
+    (s) => {
+      s.ensureTab('b');
+      useSessionTabsStore.getState().reconcile((t) => t);
+    },
+    st(['a'], 'b'),
+  ],
+])('%s', (_, start, act, out) => {
+  useSessionTabsStore.setState(start);
 
-    useSessionTabsStore.getState().ensureTab('b', 'pinned');
+  act(useSessionTabsStore.getState());
 
-    expect(pinned()).toEqual(['a', 'b']);
-    expect(preview()).toBe('p');
-  });
-
-  it('is idempotent for the previewed session — no duplicate, no promotion', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().ensureTab('p');
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('p');
-  });
-
-  it('does not promote the previewed session even when asked for the pinned slot', () => {
-    // Already-open wins over the requested slot: membership is decided once,
-    // on the activation that opened the tab.
-    useSessionTabsStore.setState({ tabIds: [], previewId: '__LOCALID_1' });
-
-    useSessionTabsStore.getState().ensureTab('__LOCALID_1', 'pinned');
-
-    expect(pinned()).toEqual([]);
-    expect(preview()).toBe('__LOCALID_1');
-  });
+  expect(tabs()).toEqual(out);
 });
 
-describe('ensureTab — refuses a registered side-chat id (todo #344)', () => {
-  it('never opens a side chat into the preview slot', () => {
-    registerSideChat('chat-side-1', 'chat-parent');
+it.each<[string, TabsState, (s: Store) => void]>([
+  ['pinTab on a pinned session', st(['a'], 'p'), (s) => s.pinTab('a')],
+  ['ensureTab on the open draft', st([], null, L1), (s) => s.ensureTab(L1, 'draft')],
+  [
+    'reconcile returning equal content',
+    st(['a', 'b'], 'p'),
+    (s) => s.reconcile((t) => ({ ...t, tabIds: [...t.tabIds] })),
+  ],
+])('keeps the same state object for %s', (_, start, act) => {
+  useSessionTabsStore.setState(start);
+  const before = useSessionTabsStore.getState();
 
-    useSessionTabsStore.getState().ensureTab('chat-side-1');
+  act(before);
 
-    expect(pinned()).toEqual([]);
-    expect(preview()).toBeNull();
-  });
-
-  it('never opens a side chat into the pinned set', () => {
-    registerSideChat('chat-side-1', 'chat-parent');
-
-    useSessionTabsStore.getState().ensureTab('chat-side-1', 'pinned');
-
-    expect(pinned()).toEqual([]);
-  });
+  expect(useSessionTabsStore.getState()).toBe(before);
 });
 
-describe('pinTab', () => {
-  it('is a no-op for a session that is already pinned', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-    const before = useSessionTabsStore.getState();
+it('marks the store hydrated even with nothing to restore', () => {
+  useSessionTabsStore.getState().hydrate([], null);
 
-    useSessionTabsStore.getState().pinTab('a');
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('p');
-    expect(useSessionTabsStore.getState()).toBe(before);
-  });
-
-  it('is a no-op for a session that is not open at all', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().pinTab('zzz');
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('p');
-  });
-
-  it('refuses to pin a registered side-chat id, even if somehow previewed (todo #344)', () => {
-    registerSideChat('chat-side-1', 'chat-parent');
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'chat-side-1' });
-
-    useSessionTabsStore.getState().pinTab('chat-side-1');
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('chat-side-1');
-  });
-});
-
-describe('closeTab', () => {
-  it('removes a pinned tab, keeps the rest in order, and keeps the preview', () => {
-    useSessionTabsStore.setState({ tabIds: ['a', 'b', 'c'], previewId: 'p' });
-
-    useSessionTabsStore.getState().closeTab('b');
-
-    expect(pinned()).toEqual(['a', 'c']);
-    expect(preview()).toBe('p');
-  });
-
-  it('is a no-op for an id that is not open', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().closeTab('zzz');
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('p');
-  });
-});
-
-describe('hydrate', () => {
-  it('puts the restored pins first and keeps pre-hydration pins after them', () => {
-    useSessionTabsStore.setState({ tabIds: ['boot'] });
-
-    useSessionTabsStore.getState().hydrate(['a', 'b'], null);
-
-    expect(pinned()).toEqual(['a', 'b', 'boot']);
-    expect(useSessionTabsStore.getState().hydrated).toBe(true);
-  });
-
-  it('does not duplicate a pre-hydration pin that is also in the restored set', () => {
-    // Boot auto-selects the most-recent session, which is usually persisted too.
-    useSessionTabsStore.setState({ tabIds: ['b'] });
-
-    useSessionTabsStore.getState().hydrate(['a', 'b'], null);
-
-    expect(pinned()).toEqual(['a', 'b']);
-  });
-
-  it('drops a restored preview that is also in the restored pins', () => {
-    // One session, one tab: the pin wins and the slot stays free.
-    useSessionTabsStore.getState().hydrate(['a', 'b'], 'b');
-
-    expect(pinned()).toEqual(['a', 'b']);
-    expect(preview()).toBeNull();
-  });
-
-  it('marks the store hydrated even with nothing to restore', () => {
-    useSessionTabsStore.getState().hydrate([], null);
-
-    expect(pinned()).toEqual([]);
-    expect(preview()).toBeNull();
-    expect(useSessionTabsStore.getState().hydrated).toBe(true);
-  });
-});
-
-describe('reconcile', () => {
-  it('applies the resolver to the live state', () => {
-    useSessionTabsStore.setState({ tabIds: ['a', 'gone', 'b'], previewId: 'stale' });
-
-    useSessionTabsStore.getState().reconcile((s) => ({
-      ...s,
-      tabIds: s.tabIds.filter((id) => id !== 'gone'),
-      previewId: 'fresh',
-    }));
-
-    expect(pinned()).toEqual(['a', 'b']);
-    expect(preview()).toBe('fresh');
-  });
-
-  it('leaves the state object untouched when the resolver returns what it got', () => {
-    // Identity matters, not just equality: the seam reconciles on every
-    // thread-list change, and a fresh object each time would re-render the
-    // whole strip while a chat streams — even though the resolver allocates a
-    // new array on every call.
-    useSessionTabsStore.setState({ tabIds: ['a', 'b'], previewId: 'p' });
-    const before = useSessionTabsStore.getState();
-
-    useSessionTabsStore.getState().reconcile((s) => ({ ...s, tabIds: [...s.tabIds] }));
-
-    expect(useSessionTabsStore.getState()).toBe(before);
-  });
-
-  it('writes new state when only the preview changed', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'], previewId: 'p' });
-
-    useSessionTabsStore.getState().reconcile((s) => ({ ...s, previewId: null }));
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBeNull();
-  });
-
-  it('reads the current state, not a snapshot captured before the call', () => {
-    useSessionTabsStore.setState({ tabIds: ['a'] });
-
-    useSessionTabsStore.getState().ensureTab('b');
-    useSessionTabsStore.getState().reconcile((s) => s);
-
-    expect(pinned()).toEqual(['a']);
-    expect(preview()).toBe('b');
-  });
+  expect(useSessionTabsStore.getState().hydrated).toBe(true);
+  expect(tabs()).toEqual(st([]));
 });

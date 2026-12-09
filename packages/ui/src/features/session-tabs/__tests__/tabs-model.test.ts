@@ -1,182 +1,166 @@
 /**
- * tabs-model — the pure translation layer between the persisted tab set and
- * this boot's runtime thread ids.
- *
- * The load-bearing asymmetry: a thread created this app-run keeps its
- * `__LOCALID_*` id for life while the remoteId is stamped onto the SAME entry,
- * so runtime ids are not boot-stable. Storage therefore holds `remoteId ?? id`,
- * and restore matches a persisted id against EITHER field.
+ * tabs-model — the pure layer: persisted ids ↔ this boot's runtime ids (a
+ * thread created this run keeps its `__LOCALID_*` id while its remoteId is
+ * stamped onto the SAME entry), the three-slot reconcile, and keyboard order.
  */
 import { describe, expect, it } from 'vitest';
 import type { ThreadListEntry } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { canRestoreTabs, canonicalTabId, persistTabIds, reconcileTabIds, restoreTabIds } from '../tabs-model';
+import {
+  canRestoreTabs,
+  canonicalTabId,
+  isDraftThread,
+  nextBesideId,
+  nextTabId,
+  persistTabIds,
+  reconcileTabs,
+  restoreTabIds,
+  tabHintIndex,
+  type TabsState,
+} from '../tabs-model';
 
-/** A real session row: a regular thread-list entry, optionally remoteId-stamped. */
-function entry(id: string, over: Partial<ThreadListEntry> = {}): ThreadListEntry {
-  return { id, status: 'regular', ...over };
-}
+type Items = ThreadListEntry[];
+const entry = (id: string, over: Partial<ThreadListEntry> = {}): ThreadListEntry => ({
+  id,
+  status: 'regular',
+  ...over,
+});
+const draft = (id: string): ThreadListEntry => ({ id, status: 'new' });
+const session = (id: string) => entry(id, { custom: {} });
+const L1 = '__LOCALID_1';
+const L9 = '__LOCALID_9';
 
-describe('restoreTabIds', () => {
-  it('drops archived entries', () => {
-    const items = [entry('chat-a'), entry('chat-b', { status: 'archived' })];
+/** First send landed: the local entry is remoteId-stamped and the canonical entry exists. */
+const HANDOFF = [session('chat-a'), entry(L9, { remoteId: 'chat-new' }), session('chat-new')];
+/** First send, before the canonical entry lands. */
+const PRE_HANDOFF = [session('chat-a'), entry(L9, { remoteId: 'chat-new' })];
+const WITH_DRAFT = [entry('chat-a'), draft(L1)];
+const WITH_ARCHIVED = [entry('chat-a'), entry('chat-b', { status: 'archived' })];
+const A = [entry('chat-a')];
+const AB = [entry('chat-a'), entry('chat-b')];
 
-    expect(restoreTabIds(['chat-a', 'chat-b'], items)).toEqual(['chat-a']);
-  });
+it.each<[string, string[], Items, string[]]>([
+  ['drops archived entries', ['chat-a', 'chat-b'], WITH_ARCHIVED, ['chat-a']],
+  ['drops deleted ids', ['chat-a', 'chat-deleted'], A, ['chat-a']],
+  ['dedupes two persisted ids of one entry', [L1, 'chat-a'], [entry(L1, { remoteId: 'chat-a' })], [L1]],
+  ['returns nothing for an empty list', ['chat-a'], [], []],
+])('restoreTabIds %s', (_, ids, items, out) => {
+  expect(restoreTabIds(ids, items)).toEqual(out);
+});
 
-  it('drops ids no longer in the thread list', () => {
-    const items = [entry('chat-a')];
+it.each<[string, string[], Items, string[]]>([
+  ['stores a sent local thread as its remoteId', [L1], [entry(L1, { remoteId: 'chat-a' })], ['chat-a']],
+  ['drops an unsent local id with no entry', [L1], [], []],
+  ['drops an unsent local id with no remoteId', [L1], [entry(L1)], []],
+  ['stores a plain id with no entry as itself', ['chat-a'], [], ['chat-a']],
+  [
+    'keeps order and drops only the unsent draft',
+    ['chat-a', L1, '__LOCALID_2'],
+    [entry('chat-a'), entry('__LOCALID_2', { remoteId: 'chat-c' })],
+    ['chat-a', 'chat-c'],
+  ],
+])('persistTabIds %s', (_, ids, items, out) => {
+  expect(persistTabIds(ids, items)).toEqual(out);
+});
 
-    expect(restoreTabIds(['chat-a', 'chat-deleted'], items)).toEqual(['chat-a']);
-  });
+it.each<[string, string, Items]>([
+  ['an unsent draft', L1, [draft(L1)]],
+  ['a self-mapped canonical id', 'chat-a', [entry('chat-a', { remoteId: 'chat-a', custom: {} })]],
+  ['an id with no entry', 'chat-gone', []],
+])('canonicalTabId returns %s unchanged', (_, id, items) => {
+  expect(canonicalTabId(id, items)).toBe(id);
+});
 
-  it('dedupes when two persisted ids resolve to the same entry', () => {
-    // A stale payload can hold both the runtime id and the remoteId of one thread.
-    const items = [entry('__LOCALID_1', { remoteId: 'chat-a' })];
+it.each<[string, Items, boolean, boolean, boolean]>([
+  ['false while loading', [session('chat-a')], true, true, false],
+  ['false before list() ever returned', [session('chat-a')], false, false, false],
+  ['false for a settled empty list', [], false, true, false],
+  ['false for a remoteId-stamped draft alone', [entry(L1, { remoteId: 'chat-a' })], false, true, false],
+  ['true for only archived sessions', [entry('chat-a', { status: 'archived', custom: {} })], false, true, true],
+])('canRestoreTabs is %s', (_, items, loading, loaded, out) => {
+  expect(canRestoreTabs(items, loading, loaded)).toBe(out);
+});
 
-    expect(restoreTabIds(['__LOCALID_1', 'chat-a'], items)).toEqual(['__LOCALID_1']);
-  });
+it.each<[string, string, Items, boolean]>([
+  ['true for a local id with no entry yet', L1, [], true],
+  ['true for a status-new entry with a non-local id', 'chat-a', [draft('chat-a')], true],
+  ['false for a non-local id with no entry', 'chat-a', [], false],
+  ['false for an archived session', 'chat-a', [entry('chat-a', { status: 'archived' })], false],
+  ['false for a remoteId hit on a draft entry', 'chat-a', [{ id: L1, status: 'new', remoteId: 'chat-a' }], false],
+])('isDraftThread is %s', (_, id, items, out) => {
+  expect(isDraftThread(id, items)).toBe(out);
+});
 
-  it('returns nothing when the thread list is empty', () => {
-    expect(restoreTabIds(['chat-a'], [])).toEqual([]);
+const st = (tabIds: string[], previewId: string | null = null, draftId: string | null = null): TabsState => ({
+  tabIds,
+  previewId,
+  draftId,
+});
+
+describe('reconcileTabs', () => {
+  it.each<[string, TabsState, Items, string | null, TabsState]>([
+    [
+      'collapses the orphan pin in its slot',
+      st(['chat-a', L9, 'chat-new']),
+      HANDOFF,
+      'chat-new',
+      st(['chat-a', 'chat-new']),
+    ],
+    ['collapses a pin before the seam appends', st(['chat-a', L9]), HANDOFF, 'chat-new', st(['chat-a', 'chat-new'])],
+    ['collapses a pin while the active id is local', st(['chat-a', L9]), HANDOFF, L9, st(['chat-a', 'chat-new'])],
+    ['keeps the pre-handoff pin as itself', st(['chat-a', L9]), PRE_HANDOFF, L9, st(['chat-a', L9])],
+    ['keeps the active unsent draft pin', st(['chat-a', L1]), WITH_DRAFT, L1, st(['chat-a', L1])],
+    ['drops an inactive unsent draft pin', st(['chat-a', L1]), WITH_DRAFT, 'chat-a', st(['chat-a'])],
+    ['drops an archived pin', st(['chat-a', 'chat-b']), WITH_ARCHIVED, 'chat-a', st(['chat-a'])],
+    ['drops a vanished pin', st(['chat-a', 'chat-gone']), A, 'chat-a', st(['chat-a'])],
+    ['leaves live pins alone', st(['chat-a', 'chat-b']), AB, 'chat-a', st(['chat-a', 'chat-b'])],
+    ['leaves an empty preview empty', st([]), A, 'chat-a', st([])],
+    ['keeps a live preview', st([], 'chat-b'), AB, 'chat-a', st([], 'chat-b')],
+    ['collapses the preview onto its session', st([], L9), HANDOFF, 'chat-new', st([], 'chat-new')],
+    ['keeps the pre-handoff preview as itself', st([], L9), PRE_HANDOFF, L9, st([], L9)],
+    ['empties a vanished preview', st([], 'chat-gone'), A, 'chat-a', st([])],
+    ['empties an archived preview', st([], 'chat-b'), WITH_ARCHIVED, 'chat-a', st([])],
+    ['keeps the active unsent draft preview', st([], L1), WITH_DRAFT, L1, st([], L1)],
+    ['empties an inactive unsent draft preview', st([], L1), WITH_DRAFT, 'chat-a', st([])],
+    ['keeps a preview valid via the canonical active id', st([], 'chat-new'), HANDOFF, L9, st([], 'chat-new')],
+    ['empties the preview on an empty list', st([], 'chat-a'), [], null, st([])],
+    [
+      'keeps a brand-new draft with no entry',
+      st(['chat-a'], null, L1),
+      [session('chat-a')],
+      'chat-a',
+      st(['chat-a'], null, L1),
+    ],
+    ['demotes a sent draft into the preview', st([], 'chat-a', L9), HANDOFF, 'chat-new', st([], 'chat-new')],
+    ['drops a sent draft already pinned', st(['chat-new'], null, L9), HANDOFF, 'chat-new', st(['chat-new'])],
+    ['dissolves a preview onto its pin', st(['chat-new'], L9), HANDOFF, 'chat-new', st(['chat-new'])],
+    [
+      'prunes pins and preview together',
+      st(['chat-a', 'chat-gone'], 'chat-x'),
+      [session('chat-a')],
+      'chat-a',
+      st(['chat-a']),
+    ],
+    ['leaves an empty strip empty', st([]), [], null, st([])],
+  ])('%s', (_, state, items, active, out) => {
+    expect(reconcileTabs(state, items, active)).toEqual(out);
   });
 });
 
-describe('persistTabIds', () => {
-  it('stores the remoteId for a sent local thread', () => {
-    const items = [entry('__LOCALID_1', { remoteId: 'chat-a' })];
-
-    expect(persistTabIds(['__LOCALID_1'], items)).toEqual(['chat-a']);
+describe('keyboard order', () => {
+  it('nextTabId returns the same id with one tab open', () => {
+    expect(nextTabId(['a'], 'a', 1)).toBe('a');
+    expect(nextTabId(['a'], 'a', -1)).toBe('a');
   });
 
-  it.each([
-    { name: 'has no thread-list entry at all', items: [] as ThreadListEntry[] },
-    { name: 'has an entry but no remoteId (never sent)', items: [entry('__LOCALID_1')] },
-  ])('drops an unsent __LOCALID_ tab that $name', ({ items }) => {
-    expect(persistTabIds(['__LOCALID_1'], items)).toEqual([]);
+  it('nextBesideId skips an opened tab, wraps, and skips a draft', () => {
+    expect(nextBesideId(['a', 'b', 'c'], 'b', (id) => id === 'c')).toBe('a');
+    expect(nextBesideId(['a', '__LOCALID_x', 'c'], 'a')).toBe('c');
   });
 
-  it('stores a plain id as itself when no entry matches', () => {
-    expect(persistTabIds(['chat-a'], [])).toEqual(['chat-a']);
-  });
-
-  it('keeps display order and drops only the unsent draft', () => {
-    const items = [entry('chat-a'), entry('__LOCALID_2', { remoteId: 'chat-c' })];
-
-    expect(persistTabIds(['chat-a', '__LOCALID_1', '__LOCALID_2'], items)).toEqual(['chat-a', 'chat-c']);
-  });
-});
-
-describe('canonicalTabId', () => {
-  it('returns an unsent draft unchanged', () => {
-    const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'new' }];
-
-    expect(canonicalTabId('__LOCALID_1', items)).toBe('__LOCALID_1');
-  });
-
-  it('returns a canonical id unchanged (guards against a self-mapping loop)', () => {
-    const items = [entry('chat-a', { remoteId: 'chat-a', custom: {} })];
-
-    expect(canonicalTabId('chat-a', items)).toBe('chat-a');
-  });
-
-  it('returns an id with no entry at all unchanged', () => {
-    expect(canonicalTabId('chat-gone', [])).toBe('chat-gone');
-  });
-});
-
-describe('reconcileTabIds', () => {
-  it('collapses the orphaned draft identity onto the created session, in its original slot', () => {
-    const items = [
-      entry('chat-a', { custom: {}, title: 'Older session' }),
-      entry('__LOCALID_9', { remoteId: 'chat-new' }), // orphan: regular, remoteId, no custom/title
-      entry('chat-new', { custom: {}, title: 'Fix the parser' }),
-    ];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_9', 'chat-new'], items, 'chat-new')).toEqual(['chat-a', 'chat-new']);
-  });
-
-  it('collapses in place even before the seam appends the canonical id', () => {
-    const items = [
-      entry('chat-a', { custom: {}, title: 'Older session' }),
-      entry('__LOCALID_9', { remoteId: 'chat-new' }),
-      entry('chat-new', { custom: {}, title: 'Fix the parser' }),
-    ];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_9'], items, 'chat-new')).toEqual(['chat-a', 'chat-new']);
-  });
-
-  it('keeps the pre-handoff draft as itself when only the local entry exists', () => {
-    const items = [entry('chat-a', { custom: {} }), entry('__LOCALID_9', { remoteId: 'chat-new' })];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_9'], items, '__LOCALID_9')).toEqual(['chat-a', '__LOCALID_9']);
-  });
-
-  it('keeps the ACTIVE unsent draft even though it is not a regular entry', () => {
-    // The unsent draft has status 'new' and no custom, so it is not a list row —
-    // but it IS the focused tab while the user types into it.
-    const items = [entry('chat-a'), entry('__LOCALID_1', { status: 'new' })];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_1'], items, '__LOCALID_1')).toEqual(['chat-a', '__LOCALID_1']);
-  });
-
-  it('drops the INACTIVE unsent draft — the boot-draft cleanup rule', () => {
-    // aui reuses one `__LOCALID_*` slot, so "+" reaches the same draft again;
-    // a lingering "New Session" tab would survive every boot's auto-select redirect.
-    const items = [entry('chat-a'), entry('__LOCALID_1', { status: 'new' })];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_1'], items, 'chat-a')).toEqual(['chat-a']);
-  });
-
-  it('drops archived entries', () => {
-    const items = [entry('chat-a'), entry('chat-b', { status: 'archived' })];
-
-    expect(reconcileTabIds(['chat-a', 'chat-b'], items, 'chat-a')).toEqual(['chat-a']);
-  });
-
-  it('drops ids whose thread vanished', () => {
-    const items = [entry('chat-a')];
-
-    expect(reconcileTabIds(['chat-a', 'chat-gone'], items, 'chat-a')).toEqual(['chat-a']);
-  });
-
-  it('keeps the active thread canonical when the active id is still the local one', () => {
-    const items = [
-      entry('chat-a', { custom: {}, title: 'Older session' }),
-      entry('__LOCALID_9', { remoteId: 'chat-new' }),
-      entry('chat-new', { custom: {}, title: 'Fix the parser' }),
-    ];
-
-    expect(reconcileTabIds(['chat-a', '__LOCALID_9'], items, '__LOCALID_9')).toEqual(['chat-a', 'chat-new']);
-  });
-
-  it('is a no-op on a set with nothing to collapse', () => {
-    const items = [entry('chat-a'), entry('chat-b')];
-
-    expect(reconcileTabIds(['chat-a', 'chat-b'], items, 'chat-a')).toEqual(['chat-a', 'chat-b']);
-  });
-});
-
-describe('canRestoreTabs', () => {
-  it('returns false while the list is still loading, even with real sessions present', () => {
-    expect(canRestoreTabs([entry('chat-a', { custom: {} })], true, true)).toBe(false);
-  });
-
-  it('returns false for a settled empty list', () => {
-    expect(canRestoreTabs([], false, true)).toBe(false);
-  });
-
-  it('returns false for a remoteId-stamped draft even once the list has settled (remoteId alone never proves a session)', () => {
-    // Pins the narrowing independently of the listLoaded gate: a fresh install's empty
-    // list() succeeds (listLoaded=true), the user sends, and the draft is remoteId-stamped
-    // before its custom-carrying entry lands on the next reload.
-    const items: ThreadListEntry[] = [{ id: '__LOCALID_1', status: 'regular', remoteId: 'chat-a' }];
-
-    expect(canRestoreTabs(items, false, true)).toBe(false);
-  });
-
-  it('returns true for a settled list of only archived entries', () => {
-    const items = [entry('chat-a', { status: 'archived', custom: {} })];
-
-    expect(canRestoreTabs(items, false, true)).toBe(true);
+  it('tabHintIndex numbers the first nine open tabs only', () => {
+    const displayed = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10'];
+    expect(tabHintIndex(displayed, 't9')).toBe(9);
+    expect(tabHintIndex(displayed, 't10')).toBeNull();
+    expect(tabHintIndex(displayed, 'zzz')).toBeNull();
   });
 });

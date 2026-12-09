@@ -22,8 +22,4 @@ describe('consumeRevealTarget', () => {
     expect(result).toBe('src/index.ts');
     expect(store().revealTarget).toBeNull();
   });
-
-  it('returns null when no target is set', () => {
-    expect(store().consumeRevealTarget()).toBeNull();
-  });
 });

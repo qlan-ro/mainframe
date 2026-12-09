@@ -1,11 +1,3 @@
-/**
- * subscribeToUrlTabIntents — the sanctioned bridge for the `open-url-tab`
- * surface intent (#281, AC4, AC13, AC16), plus the tunnel-release contract
- * that fires from the four store-level tab-removal sites (D10, AC12).
- *
- * Real `useLayoutStore`, `useActiveBasesStore`, and the real `tunnel-consumers`
- * ownership registry; only the daemon API is mocked.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const startPortTunnel = vi.fn();
@@ -18,186 +10,128 @@ vi.mock('@/lib/api/tunnel-ports', () => ({
   listPortTunnels: vi.fn(),
 }));
 
-import { emitSurfaceIntent } from '../surface-intents';
+import { emitSurfaceIntent, onSurfaceIntent } from '../surface-intents';
 import { useActiveBasesStore } from '../active-bases-store';
 import { useLayoutStore } from '../layout';
 import { subscribeToUrlTabIntents } from '../url-tab-intent-subscriber';
 import { clearUrlTunnelConsumers, registerUrlTunnelConsumer } from '@/features/url-tab/tunnel-consumers';
 import type { RunTab } from '../run-pane';
 
-const FRESH_LAYOUT = { top: ['chat', 'workspace'] as const, topFlex: {} };
+const store = () => useLayoutStore.getState();
+const tabs = () => store().run?.panes[0]!.tabs ?? [];
 
-function resetLayout(): void {
+function seedRun(list: RunTab[]): void {
   useLayoutStore.setState({
-    layout: { ...FRESH_LAYOUT, top: [...FRESH_LAYOUT.top] },
-    run: null,
-    sessions: new Map(),
-    activeSessionId: null,
-  });
-}
-
-/** Seed Run directly with the given tabs, bypassing addRunTab (used for release scenarios). */
-function seedRun(tabs: RunTab[]): void {
-  useLayoutStore.setState({
-    layout: { ...FRESH_LAYOUT, top: [...FRESH_LAYOUT.top] },
-    run: { dir: 'v', flex: [1, 1], panes: [{ id: 'pane-1', active: tabs[0]!.id, tabs }] },
-    sessions: new Map(),
-    activeSessionId: null,
+    layout: { top: ['chat', 'workspace'], topFlex: {} },
+    run: { dir: 'v', flex: [1, 1], panes: [{ id: 'pane-1', active: list[0]!.id, tabs: list }] },
   });
 }
 
 beforeEach(() => {
-  stopPortTunnel.mockReset();
-  stopPortTunnel.mockResolvedValue(undefined);
-  releasePortTunnel.mockReset();
-  releasePortTunnel.mockResolvedValue({ released: true, stopped: false });
+  stopPortTunnel.mockReset().mockResolvedValue(undefined);
+  releasePortTunnel.mockReset().mockResolvedValue({ released: true, stopped: false });
   startPortTunnel.mockReset();
   clearUrlTunnelConsumers();
   useActiveBasesStore.setState({ bases: {}, scopeKey: null });
-  resetLayout();
+  useLayoutStore.setState({
+    layout: { top: ['chat'], topFlex: {} },
+    run: null,
+    sessions: new Map(),
+    activeSessionId: null,
+  });
 });
 
-describe('subscribeToUrlTabIntents — creation', () => {
-  it('creates one url tab whose id is a valid webview label and whose url is normalized', () => {
+describe('subscribeToUrlTabIntents', () => {
+  it('opens one tab per URL and scope, with a valid webview label, lighting the workspace', () => {
+    const otherListener = vi.fn();
+    const off = onSurfaceIntent(otherListener);
     const unsub = subscribeToUrlTabIntents();
     emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
+    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
+    const [tab] = tabs();
+    expect(tabs()).toHaveLength(1);
+    expect(tab!).toMatchObject({ url: 'http://localhost:5173/', title: 'localhost:5173' });
+    expect(tab!.id).toMatch(/^url-[A-Za-z0-9_-]+$/);
+    expect(store().run!.panes[0]!.active).toBe(tab!.id);
+    expect(store().layout.top).toContain('workspace');
 
-    const run = useLayoutStore.getState().run!;
-    expect(run.panes[0]!.tabs).toHaveLength(1);
-    const tab = run.panes[0]!.tabs[0]!;
-    expect(tab.id).toMatch(/^url-[A-Za-z0-9_-]+$/);
-    expect(tab.url).toBe('http://localhost:5173/');
-    unsub();
-  });
-
-  it('labels the tab with the title the opener supplies, else by host', () => {
-    const unsub = subscribeToUrlTabIntents();
+    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/other' });
     emitSurfaceIntent({ type: 'open-url-tab', url: 'https://claude.ai/artifact/abc', title: 'Coffee Pricing' });
+    useActiveBasesStore.setState({ scopeKey: 'scope-b' });
     emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
+    expect(tabs()).toHaveLength(4);
+    expect(tabs()[2]!.title).toBe('Coffee Pricing');
 
-    const tabs = useLayoutStore.getState().run!.panes[0]!.tabs;
-    expect(tabs.map((tab) => tab.title)).toEqual(['Coffee Pricing', 'localhost:5173']);
     unsub();
-  });
-
-  it('emitting the same URL twice yields one tab, active both times', () => {
-    const unsub = subscribeToUrlTabIntents();
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
-    const firstId = useLayoutStore.getState().run!.panes[0]!.tabs[0]!.id;
-
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
-    const run = useLayoutStore.getState().run!;
-
-    expect(run.panes[0]!.tabs.map((t) => t.id)).toEqual([firstId]);
-    expect(run.panes[0]!.active).toBe(firstId);
-    unsub();
-  });
-
-  it('a different active scope yields a second tab for the same URL', () => {
-    const unsub = subscribeToUrlTabIntents();
-    useActiveBasesStore.setState({ bases: {}, scopeKey: 'scope-a' });
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
-
-    useActiveBasesStore.setState({ bases: {}, scopeKey: 'scope-b' });
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
-
-    expect(useLayoutStore.getState().run!.panes[0]!.tabs).toHaveLength(2);
-    unsub();
-  });
-
-  it('places Run in the layout even when it was not visible before', () => {
-    useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} } });
-    const unsub = subscribeToUrlTabIntents();
-
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
-
-    const { layout } = useLayoutStore.getState();
-    expect(layout.top.includes('workspace')).toBe(true);
-    unsub();
+    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:9000/' });
+    expect(tabs()).toHaveLength(4);
+    expect(otherListener).toHaveBeenCalledTimes(6);
+    off();
   });
 
   it('creates no tab for an unnormalizable URL', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const unsub = subscribeToUrlTabIntents();
-
     emitSurfaceIntent({ type: 'open-url-tab', url: 'javascript:alert(1)' });
-
-    expect(useLayoutStore.getState().run).toBeNull();
+    expect(store().run).toBeNull();
     warn.mockRestore();
     unsub();
   });
+});
 
-  it('the returned unsubscribe stops further intents from creating tabs', () => {
-    const unsub = subscribeToUrlTabIntents();
-    unsub();
+describe('URL tab tunnel release', () => {
+  beforeEach(() => {
+    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a', scopeKey: 'scope-a' }]);
+    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
+  });
 
-    emitSurfaceIntent({ type: 'open-url-tab', url: 'http://localhost:5173/' });
+  // The daemon decides whether anyone else still holds the port (#438), so a removal only releases.
+  it.each([
+    ['closeRunTab', () => store().closeRunTab('pane-1', 'url-a')],
+    ['closePane', () => store().closePane('pane-1')],
+    ['releaseRunScope', () => store().releaseRunScope('scope-a')],
+  ])('%s releases the tab’s own consumer and never stops the tunnel', (_name, remove) => {
+    remove();
+    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
+    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, expect.stringMatching(/:url-a$/));
+    expect(stopPortTunnel).not.toHaveBeenCalled();
+  });
 
-    expect(useLayoutStore.getState().run).toBeNull();
+  it('closeRunTab releases only the closed tab when another tab holds the same port', () => {
+    seedRun([
+      { id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a', scopeKey: 'scope-a' },
+      { id: 'url-b', kind: 'url', title: 'b', url: 'http://localhost:5173/b', scopeKey: 'scope-a' },
+    ]);
+    registerUrlTunnelConsumer('url-b', { port: 5173, started: false, daemonHttpPort: 31415 });
+    store().closeRunTab('pane-1', 'url-a');
+    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
+    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, expect.stringMatching(/:url-a$/));
+  });
+
+  it('hiding the workspace releases nothing and keeps the tab', () => {
+    store().toggleSurface('workspace');
+    expect(releasePortTunnel).not.toHaveBeenCalled();
+    expect(stopPortTunnel).not.toHaveBeenCalled();
+    expect(tabs().map((t) => t.id)).toEqual(['url-a']);
   });
 });
 
-describe('URL tab tunnel release — the four store-level removal sites', () => {
-  // Every removal releases the tab's own consumer; the daemon decides whether
-  // anyone else (on this client or another) still holds the port (#438).
-  const consumerOf = (tabId: string) => expect.stringMatching(new RegExp(`:${tabId}$`));
-
-  it('closeRunTab releases the tab’s consumer and never stops the tunnel itself', () => {
-    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a' }]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
-
-    useLayoutStore.getState().closeRunTab('pane-1', 'url-a');
-
-    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, consumerOf('url-a'));
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it('closeRunTab releases only the closed tab when another tab holds the port', () => {
+describe('setUrlTabTarget', () => {
+  it('focuses a same-scope sibling holding the URL, otherwise retargets the tab in place', () => {
     seedRun([
-      { id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a' },
-      { id: 'url-b', kind: 'url', title: 'b', url: 'http://localhost:5173/b' },
+      { id: 'url-a', kind: 'url', title: 'localhost', url: 'http://localhost:3000', scopeKey: 'p:/a' },
+      { id: 'url-b', kind: 'url', title: 'example', url: 'https://example.com', scopeKey: 'p:/a' },
+      { id: 'url-c', kind: 'url', title: 'other scope', url: 'http://localhost:4000', scopeKey: 'p:/b' },
     ]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
-    registerUrlTunnelConsumer('url-b', { port: 5173, started: false, daemonHttpPort: 31415 });
+    store().setUrlTabTarget('url-a', 'https://example.com', 'example');
+    expect(store().run!.panes[0]!.active).toBe('url-b');
+    expect(tabs()[0]!.url).toBe('http://localhost:3000');
 
-    useLayoutStore.getState().closeRunTab('pane-1', 'url-a');
+    store().setUrlTabTarget('url-a', 'http://localhost:4000', 'localhost:4000');
+    expect(tabs()[0]).toMatchObject({ id: 'url-a', url: 'http://localhost:4000', title: 'localhost:4000' });
 
-    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, consumerOf('url-a'));
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it('releaseRunScope releases the consumers held by that scope', () => {
-    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a', scopeKey: 'scope-a' }]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
-
-    useLayoutStore.getState().releaseRunScope('scope-a');
-
-    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, consumerOf('url-a'));
-  });
-
-  it('closePane releases the consumers held by that pane', () => {
-    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a' }]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
-
-    useLayoutStore.getState().closePane('pane-1');
-
-    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, consumerOf('url-a'));
-  });
-
-  // Hiding the workspace is not closing it: the panes (and their tunnels) survive
-  // so re-showing the surface returns the user's tabs. Only real closes release.
-  it("toggleSurface('workspace') hides the surface without stopping the tunnel", () => {
-    seedRun([{ id: 'url-a', kind: 'url', title: 'a', url: 'http://localhost:5173/a' }]);
-    registerUrlTunnelConsumer('url-a', { port: 5173, started: true, daemonHttpPort: 31415 });
-
-    useLayoutStore.getState().toggleSurface('workspace');
-
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-    expect(releasePortTunnel).not.toHaveBeenCalled();
-    expect(useLayoutStore.getState().run?.panes[0]!.tabs.map((t) => t.id)).toEqual(['url-a']);
+    const before = store().run;
+    store().setUrlTabTarget('nope', 'http://localhost:5000', 'localhost:5000');
+    expect(store().run).toBe(before);
   });
 });

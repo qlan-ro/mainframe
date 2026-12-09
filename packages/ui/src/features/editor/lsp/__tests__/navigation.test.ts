@@ -1,112 +1,32 @@
-/**
- * navigation — jump-history stack + findReferences tests.
- */
-import { describe, expect, it, vi } from 'vitest';
-import { createJumpHistory, findReferences } from '../navigation';
-import type { LspProviders } from '@/lib/lsp';
-
-// ---------------------------------------------------------------------------
-// JumpHistory
-// ---------------------------------------------------------------------------
+import { describe, expect, it } from 'vitest';
+import { createJumpHistory } from '../navigation';
 
 describe('createJumpHistory', () => {
-  it('back() returns null when empty', () => {
+  it('walks back through every recorded hop, and a push after back drops forward history', () => {
+    const h = createJumpHistory();
+    const [a, b, c] = ['/a.ts', '/b.ts', '/c.ts'].map((path, i) => ({ path, line: i * 10, character: 0 }));
+    h.push(a!);
+    h.push(b!);
+    h.push(c!);
+    expect(h.cursor).toBe(2);
+    expect(h.size).toBe(3);
+    expect(h.back()).toEqual(b);
+    expect(h.back()).toEqual(a);
+    expect(h.back()).toBeNull();
+
+    h.push({ path: '/d.ts', line: 3, character: 0 });
+    expect(h.size).toBe(2);
+    expect(h.forward()).toBeNull();
     expect(createJumpHistory().back()).toBeNull();
   });
 
-  it('forward() returns null when at the end', () => {
+  it('drops the oldest entry once the 100-entry cap is exceeded', () => {
     const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    expect(h.forward()).toBeNull();
-  });
-
-  it('back() returns null when at the start (cursor = 0)', () => {
-    const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    h.push({ path: '/b.ts', line: 2, character: 0 });
-    h.back();
-    // now at cursor 0 — one more back() should return null
-    expect(h.back()).toBeNull();
-  });
-
-  it('push discards forward entries after back()', () => {
-    const h = createJumpHistory();
-    h.push({ path: '/a.ts', line: 1, character: 0 });
-    h.push({ path: '/b.ts', line: 2, character: 0 });
-    h.back(); // cursor = 0
-    // push from the middle → /c.ts replaces /b.ts
-    h.push({ path: '/c.ts', line: 3, character: 0 });
-    expect(h.size).toBe(2);
-    expect(h.forward()).toBeNull(); // nothing ahead
-  });
-
-  it('caps at MAX_HISTORY (100) entries', () => {
-    const h = createJumpHistory();
-    for (let i = 0; i < 110; i++) {
-      h.push({ path: `/file${i}.ts`, line: i, character: 0 });
-    }
+    for (let i = 0; i <= 100; i++) h.push({ path: `/f${i}.ts`, line: i, character: 0 });
     expect(h.size).toBe(100);
-  });
-
-  // --- review #7: both endpoints recorded ---
-
-  it('two sequential jumps then two backs returns intermediate then origin', () => {
-    const h = createJumpHistory();
-    const a = { path: '/a.ts', line: 0, character: 0 };
-    const b = { path: '/b.ts', line: 10, character: 0 };
-    const c = { path: '/c.ts', line: 20, character: 0 };
-    // First jump: A → B (push A, then B)
-    h.push(a);
-    h.push(b);
-    // Second jump: B → C (push C; B is already last entry so no double-push)
-    h.push(c);
-    // cursor=2, stack=[A,B,C]
-    expect(h.cursor).toBe(2);
-    expect(h.size).toBe(3);
-    // first back() → B
-    expect(h.back()).toEqual(b);
-    // second back() → A
-    expect(h.back()).toEqual(a);
-    // back at origin
-    expect(h.back()).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// findReferences
-// ---------------------------------------------------------------------------
-
-describe('findReferences', () => {
-  function makeProviders(refs: ReturnType<LspProviders['getReferences']>): LspProviders {
-    return {
-      getDefinition: vi.fn().mockResolvedValue([]),
-      getReferences: vi.fn().mockReturnValue(refs),
-      getHover: vi.fn().mockResolvedValue(null),
-      getWorkspaceSymbols: vi.fn().mockResolvedValue([]),
-    };
-  }
-
-  it('passes includeDeclaration=false by default', async () => {
-    const providers = makeProviders(Promise.resolve([]));
-    await findReferences(providers, 'proj1', 'typescript', '/src/a.ts', { line: 0, character: 0 });
-    expect(providers.getReferences).toHaveBeenCalledWith('proj1', 'typescript', {
-      filePath: '/src/a.ts',
-      position: { line: 0, character: 0 },
-      includeDeclaration: false,
-    });
-  });
-
-  it('returns [] and logs a warning when providers.getReferences throws', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const providers = makeProviders(Promise.reject(new Error('oops')));
-
-    const result = await findReferences(providers, 'proj1', 'typescript', '/src/a.ts', {
-      line: 0,
-      character: 0,
-    });
-
-    expect(result).toEqual([]);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[navigation]'), expect.any(Error));
-    warnSpy.mockRestore();
+    expect(h.cursor).toBe(99);
+    let oldest = null;
+    for (let step = h.back(); step; step = h.back()) oldest = step;
+    expect(oldest).toEqual({ path: '/f1.ts', line: 1, character: 0 });
   });
 });

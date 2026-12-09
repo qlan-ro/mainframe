@@ -1,16 +1,4 @@
-// @vitest-environment jsdom
-/**
- * UpdateTokenDialog.test.tsx
- *
- * The standalone "Update GitHub token" dialog (`../UpdateTokenDialog`), opened
- * from the sync pill's menu and from the import dialog's auth-failure state.
- *
- * Behaviors covered:
- *  1. Renders only for `{ kind: 'token' }`.
- *  2. A saved token is stored under the `github` label and confirmed by a toast.
- *  3. `returnTo: 'import'` reopens the import dialog; without it the dialog closes.
- *  4. A failed save leaves the dialog open, with no success toast and no navigation.
- */
+// Drives the real GitHubTokenField and useSaveGitHubToken on the automations store with a fake gateway.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,10 +25,14 @@ import { createFakeGateway as fakeGateway } from '@/features/automations/data/__
 
 const { UpdateTokenDialog } = await import('../UpdateTokenDialog');
 
-const typeAndSave = async (token: string): Promise<void> => {
-  await userEvent.type(screen.getByTestId('tasks-github-token-input'), token);
-  await userEvent.click(screen.getByTestId('tasks-github-token-save'));
-};
+const input = () => screen.getByTestId('tasks-github-token-input');
+const saveButton = () => screen.getByTestId('tasks-github-token-save');
+const credentials = () => useAutomationsStore.getState().credentials;
+
+function withPut(putCredential: () => Promise<void>) {
+  useAutomationsStore.setState({ gateway: fakeGateway({ putCredential }) });
+  return putCredential;
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,62 +40,66 @@ beforeEach(() => {
   useAutomationsStore.setState({ credentials: [], gateway: fakeGateway() });
 });
 
-describe('UpdateTokenDialog — visibility', () => {
+describe('UpdateTokenDialog', () => {
   it('renders nothing when the open dialog is not the token dialog', () => {
     dialog = { kind: 'import' };
     render(<UpdateTokenDialog />);
     expect(screen.queryByTestId('tasks-github-token-dialog')).toBeNull();
   });
-});
 
-describe('UpdateTokenDialog — saving', () => {
-  it('stores the token under the github label and confirms with a toast', async () => {
-    const putCredential = vi.fn(async () => {});
-    useAutomationsStore.setState({ gateway: fakeGateway({ putCredential }) });
+  it('masks the token, guards empty input, and saves the trimmed token under github, then closes', async () => {
+    const putCredential = withPut(vi.fn(async () => {}));
     render(<UpdateTokenDialog />);
+    expect(input().getAttribute('type')).toBe('password');
+    expect(saveButton()).toBeDisabled();
+    await userEvent.type(input(), '{Enter}');
+    await userEvent.type(input(), '   ');
+    expect(saveButton()).toBeDisabled();
+    expect(putCredential).not.toHaveBeenCalled();
 
-    await typeAndSave('ghp_live_abc');
+    await userEvent.type(input(), 'ghp_live_abc  ');
+    await userEvent.click(saveButton());
 
-    expect(putCredential).toHaveBeenCalledWith('github', 'ghp_live_abc');
+    expect(putCredential).toHaveBeenCalledExactlyOnceWith('github', 'ghp_live_abc');
+    expect(credentials()).toEqual(['github']);
     expect(toastSuccess).toHaveBeenCalledWith('GitHub token updated');
+    expect(toastError).not.toHaveBeenCalled();
+    expect(closeDialog).toHaveBeenCalledOnce();
+    expect(openDialog).not.toHaveBeenCalled();
   });
 
-  it('reopens the import dialog when it was reached from the import failure', async () => {
+  it('saves on Enter and reopens the import dialog when reached from the import failure', async () => {
     dialog = { kind: 'token', returnTo: 'import' };
     render(<UpdateTokenDialog />);
-
-    await typeAndSave('ghp_live_abc');
+    await userEvent.type(input(), 'ghp_live_abc{Enter}');
 
     expect(openDialog).toHaveBeenCalledWith({ kind: 'import' });
     expect(closeDialog).not.toHaveBeenCalled();
   });
 
-  it('just closes when it was reached from the sync menu', async () => {
+  it('disables Save while a save is in flight, so Enter cannot save twice', async () => {
+    const putCredential = withPut(vi.fn(() => new Promise<void>(() => {})));
     render(<UpdateTokenDialog />);
+    await userEvent.type(input(), 'ghp_live_abc');
+    await userEvent.click(saveButton());
 
-    await typeAndSave('ghp_live_abc');
-
-    expect(closeDialog).toHaveBeenCalledOnce();
-    expect(openDialog).not.toHaveBeenCalled();
+    expect(saveButton()).toBeDisabled();
+    await userEvent.type(input(), '{Enter}');
+    expect(putCredential).toHaveBeenCalledOnce();
   });
-});
 
-describe('UpdateTokenDialog — failed save', () => {
-  it('keeps the dialog open, toasts the failure, and navigates nowhere', async () => {
+  it('on a failed save toasts, registers nothing, stays open, and navigates nowhere', async () => {
     dialog = { kind: 'token', returnTo: 'import' };
-    useAutomationsStore.setState({
-      gateway: fakeGateway({
-        putCredential: async () => {
-          throw new Error('keyring locked');
-        },
-      }),
+    withPut(async () => {
+      throw new Error('keyring locked');
     });
     render(<UpdateTokenDialog />);
-
-    await typeAndSave('ghp_live_abc');
+    await userEvent.type(input(), 'ghp_live_abc');
+    await userEvent.click(saveButton());
 
     expect(toastError).toHaveBeenCalledWith('Could not save the GitHub token', { description: 'keyring locked' });
     expect(toastSuccess).not.toHaveBeenCalled();
+    expect(credentials()).toEqual([]);
     expect(openDialog).not.toHaveBeenCalled();
     expect(closeDialog).not.toHaveBeenCalled();
     expect(screen.getByTestId('tasks-github-token-dialog')).toBeTruthy();

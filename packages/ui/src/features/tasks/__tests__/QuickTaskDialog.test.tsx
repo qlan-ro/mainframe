@@ -1,199 +1,92 @@
-/**
- * QuickTaskDialog.test.tsx
- *
- * Behaviors covered:
- *  1. Renders data-testid="tasks-quick-dialog" when open=true.
- *  2. Create button is disabled when title is empty.
- *  3. Create button is enabled when title is non-empty.
- *  4. Clicking Create with a title calls store.create with the right args.
- *  5. ⌘↵ on the title input and on the body textarea both call store.create.
- *  6. Does NOT render when open=false.
- *  7. store.create receives projectId in the input body.
- *  8. The header names the project the task will be written to.
- *  9. With no project resolved the dialog offers the picker instead of the form.
- * 10. Opening refetches the scoped project (todo #225 intent, moved off the host).
- *
- * (title/body/create testid presence is exercised implicitly by the gating
- * and create-flow tests below — no bare presence smokes needed.)
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-
-// ---------------------------------------------------------------------------
-// Mock the todos store BEFORE importing the component
-// ---------------------------------------------------------------------------
-
-const mockCreate = vi.fn();
-// Stable identity — the form's open-keyed load effect depends on it.
-const mockLoad = vi.fn();
-
-vi.mock('../use-todos-store', () => ({
-  useTodosStore: vi.fn((selector?: (s: unknown) => unknown) => {
-    const state = { create: mockCreate, load: mockLoad };
-    return selector ? selector(state) : state;
-  }),
-}));
-
-// ---------------------------------------------------------------------------
-// Imports — after mocks
-// ---------------------------------------------------------------------------
-
-import type { Project } from '@qlan-ro/mainframe-types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useUiPrefs } from '@/store/ui-prefs';
+import * as todosApi from '@/lib/api/todos';
 import { QuickTaskDialog } from '../QuickTaskDialog';
 
-// ---------------------------------------------------------------------------
-// Render helper
-// ---------------------------------------------------------------------------
+vi.mock('@/lib/api/todos', () => ({
+  listTodos: vi.fn().mockResolvedValue([]),
+  createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
+}));
 
-const PROJECTS: Project[] = [
-  { id: 'proj-abc', name: 'Mainframe', path: '/repos/mainframe' } as Project,
-  { id: 'proj-other', name: 'Sidecar', path: '/repos/sidecar' } as Project,
-];
+const sizes = { 'tasks-quick': { width: 580, height: 510 } };
+const longDescription = Array.from({ length: 100 }, (_, index) => `Description line ${index + 1}`).join('\n');
 
-interface RenderOpts {
-  open?: boolean;
-  /** null — no project resolved, the dialog offers the picker instead. */
-  projectId?: string | null;
-}
-
-function renderDialog({ open = true, projectId = 'proj-abc' }: RenderOpts = {}) {
-  const onClose = vi.fn();
-  const onSelectProject = vi.fn();
-  render(
+function QuickTaskHarness({ unresolved = false }: { unresolved?: boolean }) {
+  const [projectId, setProjectId] = useState<string | null>(unresolved ? null : 'proj-1');
+  const [open, setOpen] = useState(true);
+  return (
     <QuickTaskDialog
       port={31415}
       projectId={projectId}
-      projects={PROJECTS}
+      projects={[{ id: 'proj-1', name: 'Mainframe', path: '/project', createdAt: '', lastOpenedAt: '' }]}
       filterProjectId={null}
-      onSelectProject={onSelectProject}
+      onSelectProject={setProjectId}
       open={open}
-      onClose={onClose}
-    />,
+      onClose={() => setOpen(false)}
+    />
   );
-  return { onClose, onSelectProject };
 }
-
-// ---------------------------------------------------------------------------
-// Reset
-// ---------------------------------------------------------------------------
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Default: resolves successfully with a minimal Todo
-  mockCreate.mockResolvedValue({
-    id: 'created-todo',
-    number: 1,
-    project_id: 'proj-abc',
-    title: '',
-    body: '',
-    status: 'open',
-    type: 'feature',
-    priority: 'medium',
-    labels: [],
-    assignees: [],
-    milestone: null,
-    dependencies: [],
-    order_index: 0,
-    created_at: '2026-06-01T00:00:00.000Z',
-    updated_at: '2026-06-01T00:00:00.000Z',
-  });
+  useUiPrefs.setState({ dialogSizes: sizes });
 });
 
-// ---------------------------------------------------------------------------
-// 1. Renders when open=true
-// ---------------------------------------------------------------------------
+describe('QuickTaskDialog', () => {
+  it('enables resizing after project selection and closes without leaving the page locked', async () => {
+    const user = userEvent.setup();
+    render(<QuickTaskHarness unresolved />);
+    const dialog = screen.getByRole('dialog');
+    expect(screen.queryByTestId('dialog-resize-grabber-tasks-quick')).not.toBeInTheDocument();
 
-// ---------------------------------------------------------------------------
-// Priority pills — quick-add excludes Critical (design: 12-todos.jsx:793,
-// finding 9.16). Fast-capture only offers low/medium/high.
-// ---------------------------------------------------------------------------
+    await user.click(screen.getByTestId('tasks-quick-project-proj-1'));
 
-describe('QuickTaskDialog — priority pills exclude Critical', () => {
-  it('renders low/medium/high priority pills', () => {
-    renderDialog();
-    expect(screen.getByTestId('tasks-quick-priority-low')).toBeTruthy();
-    expect(screen.getByTestId('tasks-quick-priority-medium')).toBeTruthy();
-    expect(screen.getByTestId('tasks-quick-priority-high')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(screen.getByTestId('dialog-resize-grabber-tasks-quick')).toBeInTheDocument();
+    expect(dialog).toHaveStyle({ width: '580px', height: '510px' });
+    expect(screen.getByTestId('tasks-quick-title')).toBeInTheDocument();
+    await user.click(screen.getByTestId('dialog-close'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.pointerEvents).not.toBe('none');
+    expect(useUiPrefs.getState().dialogSizes).toEqual(sizes);
   });
 
-  it('does NOT render a Critical priority pill', () => {
-    renderDialog();
+  it('gates Create on a title, offers no Critical pill, and creates with the defaults and the full body', async () => {
+    render(<QuickTaskHarness />);
+    for (const p of ['low', 'medium', 'high']) expect(screen.getByTestId(`tasks-quick-priority-${p}`)).toBeTruthy();
     expect(screen.queryByTestId('tasks-quick-priority-critical')).toBeNull();
+    expect(screen.getByTestId('tasks-quick-create')).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('tasks-quick-title'), { target: { value: 'Long task' } });
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    const user = userEvent.setup();
+    const body = screen.getByTestId('tasks-quick-body');
+    await user.click(body);
+    await user.paste(longDescription);
+    await user.keyboard('{Control>}{End}{/Control} revised');
+    expect(body).toHaveValue(`${longDescription} revised`);
+    await user.click(screen.getByTestId('tasks-quick-create'));
+
+    await waitFor(() =>
+      expect(todosApi.createTodo).toHaveBeenCalledExactlyOnceWith(31415, {
+        projectId: 'proj-1',
+        title: 'Long task',
+        body: `${longDescription} revised`,
+        type: 'feature',
+        priority: 'medium',
+      }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
-});
 
-// ---------------------------------------------------------------------------
-// 5–6. Create button gating
-// ---------------------------------------------------------------------------
-
-describe('QuickTaskDialog — Create button gated on title', () => {
-  it('Create button is disabled when title is empty', () => {
-    renderDialog();
-    const btn = screen.getByTestId('tasks-quick-create') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. Clicking Create button calls store.create
-// ---------------------------------------------------------------------------
-
-describe('QuickTaskDialog — clicking Create calls store.create', () => {
-  it('calls store.create with title, type "feature", priority "medium", and calls onClose', async () => {
-    const { onClose } = renderDialog({ projectId: 'proj-abc' });
-
-    await userEvent.type(screen.getByTestId('tasks-quick-title'), 'My new task');
-    await userEvent.click(screen.getByTestId('tasks-quick-create'));
-
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalledOnce();
-    });
-
-    const [calledPort, calledInput] = mockCreate.mock.calls[0] as [
-      number,
-      { title: string; type: string; priority: string; projectId: string },
-    ];
-    expect(calledPort).toBe(31415);
-    expect(calledInput.title).toBe('My new task');
-    expect(calledInput.type).toBe('feature');
-    expect(calledInput.priority).toBe('medium');
-
-    await waitFor(() => {
-      expect(onClose).toHaveBeenCalledOnce();
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. ⌘↵ on either the title input or the body textarea triggers create
-// ---------------------------------------------------------------------------
-
-describe('QuickTaskDialog — ⌘↵ triggers create from either field', () => {
-  it.each([
-    ['the title input', 'tasks-quick-title'],
-    ['the body textarea', 'tasks-quick-body'],
-  ])('calls store.create when Meta+Enter is pressed on %s', async (_label, testId) => {
-    renderDialog();
-
+  it.each(['tasks-quick-title', 'tasks-quick-body'])('creates on Meta+Enter from %s', async (testId) => {
+    render(<QuickTaskHarness />);
     await userEvent.type(screen.getByTestId('tasks-quick-title'), 'Keyboard shortcut task');
     await userEvent.click(screen.getByTestId(testId));
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
-
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalledOnce();
-    });
+    await waitFor(() => expect(todosApi.createTodo).toHaveBeenCalledOnce());
   });
 });
-
-// ---------------------------------------------------------------------------
-// 10. Does NOT render when open=false
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 11. store.create receives projectId in the input body
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 8-10. Project scope — naming it, picking it, loading it
-// ---------------------------------------------------------------------------

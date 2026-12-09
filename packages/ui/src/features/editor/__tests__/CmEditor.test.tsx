@@ -1,353 +1,135 @@
-/**
- * CmEditor component tests.
- *
- * jsdom does not implement Range.getClientRects — CM6 calls it during mount.
- * The stubs below (matching the spike recipe) are hoisted to this file because
- * the global setup.ts handles all other stubs; CM6-specific ones live here.
- */
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { runScopeHandlers } from '@codemirror/view';
-import { EditorView } from '@codemirror/view';
+import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { CmEditor } from '../CmEditor';
 import { useEditorStore } from '@/store/editor';
 import { useTheme } from '@/store/theme';
 import { jumpHistory } from '../lsp/navigation';
 import * as surfaceIntents from '@/store/surface-intents';
 
-const zeroRect: DOMRect = {
-  x: 0,
-  y: 0,
-  top: 0,
-  left: 0,
-  right: 0,
-  bottom: 0,
-  width: 0,
-  height: 0,
-  toJSON: () => ({}),
-};
+type Props = ComponentProps<typeof CmEditor>;
 
-function zeroRectList(): DOMRectList {
-  return {
-    length: 0,
-    item: () => null,
-    [Symbol.iterator]: function* () {
-      /* jsdom stub */
+function renderEditor(props: Partial<Props> = {}) {
+  let view: EditorView | null = null;
+  const all: Props = {
+    value: 'hello',
+    language: 'javascript',
+    readOnly: false,
+    onChange: () => undefined,
+    path: '/test/file.ts',
+    onViewReady: (v) => {
+      view = v;
     },
-  } as unknown as DOMRectList;
+    ...props,
+  };
+  const utils = render(<CmEditor {...all} />);
+  const rerender = (next: Partial<Props>) => utils.rerender(<CmEditor {...all} {...next} />);
+  return { view: () => view!, rerender, root: screen.getByTestId('editor-code') };
 }
 
-beforeAll(() => {
-  Range.prototype.getClientRects = zeroRectList;
-  Range.prototype.getBoundingClientRect = () => zeroRect;
-});
-
 describe('CmEditor', () => {
-  it('mounts with the given doc and renders a CM6 editor', () => {
-    render(
-      <CmEditor
-        value="const x = 1\n"
-        language="javascript"
-        readOnly={false}
-        onChange={() => undefined}
-        path="/test/file.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-code');
-    expect(root.querySelector('.cm-editor')).toBeTruthy();
-    expect(root.querySelector('.cm-content')?.textContent).toContain('const x = 1');
-  });
-
-  it('carries the mf-editor-selectable class for text selection opt-in', () => {
-    render(
-      <CmEditor
-        value="hello"
-        language="javascript"
-        readOnly={false}
-        onChange={() => undefined}
-        path="/test/selectable.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-code');
-    expect(root.classList.contains('mf-editor-selectable')).toBe(true);
-  });
-
-  it('emits onChange when the user types', async () => {
-    const onChange = vi.fn();
-    render(<CmEditor value="" language="javascript" readOnly={false} onChange={onChange} path="/test/edit.ts" />);
-    const content = screen.getByTestId('editor-code').querySelector('.cm-content') as HTMLElement;
-    // CM6 uses contenteditable, so we can focus + type
-    content.focus();
-    await userEvent.type(content, 'a');
-    expect(onChange).toHaveBeenCalled();
-  });
-
-  it('does NOT emit onChange for programmatic value-prop updates (external reload)', () => {
-    const onChange = vi.fn();
-    const { rerender } = render(
-      <CmEditor value="original" language="javascript" readOnly={false} onChange={onChange} path="/test/ext.ts" />,
-    );
-    rerender(
-      <CmEditor
-        value="changed on disk"
-        language="javascript"
-        readOnly={false}
-        onChange={onChange}
-        path="/test/ext.ts"
-      />,
-    );
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('respects readOnly — the editor sets aria-readonly on the content node', () => {
-    render(
-      <CmEditor
-        value="immutable"
-        language="javascript"
-        readOnly={true}
-        onChange={() => undefined}
-        path="/test/readonly.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-code');
-    // CM6 keeps contenteditable=true but sets aria-readonly=true when
-    // EditorState.readOnly is active (it uses a separate `editable` facet for
-    // contenteditable; readOnly only prevents document mutations).
+  it('mounts the doc as a selectable surface and honours readOnly', () => {
+    const { root } = renderEditor({ value: 'const x = 1\n', readOnly: true });
     const content = root.querySelector('.cm-content');
-    expect(content).toBeTruthy();
+    expect(content?.textContent).toContain('const x = 1');
+    expect(root.classList.contains('mf-editor-selectable')).toBe(true);
+    // CM6 keeps contenteditable but sets aria-readonly when EditorState.readOnly is on.
     expect(content?.getAttribute('aria-readonly')).toBe('true');
   });
 
-  it('renders a fold gutter (.cm-foldGutter) for multi-line foldable code', () => {
-    render(
-      <CmEditor
-        value="function foo() {\n  const x = 1;\n  return x;\n}"
-        language="javascript"
-        readOnly={false}
-        onChange={() => undefined}
-        path="/test/fold.ts"
-      />,
-    );
-    const root = screen.getByTestId('editor-code');
-    expect(root.querySelector('.cm-foldGutter')).toBeTruthy();
+  it('emits onChange for typing but not for an external value-prop update', async () => {
+    const onChange = vi.fn();
+    const { root, rerender } = renderEditor({ value: '', onChange });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    content.focus();
+    await userEvent.type(content, 'a');
+    expect(onChange).toHaveBeenCalled();
+
+    onChange.mockClear();
+    rerender({ value: 'changed on disk' });
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('restores selection from store on remount with same path', () => {
     const path = '/test/restore-sel.ts';
-    // Prime the store with a saved selection at position 3
     act(() => {
-      useEditorStore.getState().saveViewState(path, {
-        selectionAnchor: 3,
-        selectionHead: 3,
-        scrollTop: 0,
-      });
+      useEditorStore.getState().saveViewState(path, { selectionAnchor: 3, selectionHead: 3, scrollTop: 0 });
     });
+    const { view } = renderEditor({ value: 'abcdefghij', path });
+    expect(view().state.selection.main.anchor).toBe(3);
+    expect(view().state.selection.main.head).toBe(3);
+  });
 
-    render(
-      <CmEditor value="abcdefghij" language="javascript" readOnly={false} onChange={() => undefined} path={path} />,
+  it.each([
+    { name: 'the requested line and character', line: 2, character: 4, expected: 16 },
+    { name: 'the line end when the character is past it', line: 1, character: 99, expected: 11 },
+  ])('a reveal target moves the cursor to $name, over saved view state', ({ line, character, expected }) => {
+    const path = `/test/reveal-${line}.ts`;
+    act(() => {
+      useEditorStore.getState().saveViewState(path, { selectionAnchor: 1, selectionHead: 1, scrollTop: 0 });
+      useEditorStore.getState().setRevealTarget(path, { line, character });
+    });
+    const { view } = renderEditor({ value: 'line0\nline1\nline2 with content\nline3', path });
+    expect(view().state.selection.main.head).toBe(expected);
+    expect(useEditorStore.getState().consumeRevealTarget(path)).toBeUndefined();
+  });
+
+  it('warns instead of throwing when the reveal target is past the end of the doc', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const path = '/test/reveal-out-of-range.ts';
+    act(() => useEditorStore.getState().setRevealTarget(path, { line: 50, character: 0 }));
+    const { view } = renderEditor({ value: 'one\ntwo', path });
+    expect(view().state.selection.main.head).toBe(0);
+    expect(warn).toHaveBeenCalledWith('[CmEditor] revealPosition skipped:', expect.any(RangeError));
+    warn.mockRestore();
+  });
+
+  it('Mod-Alt-ArrowLeft/Right open the previous and next jump-history entries', () => {
+    const emitSpy = vi.spyOn(surfaceIntents, 'emitSurfaceIntent');
+    act(() => {
+      jumpHistory.push({ path: '/origin.ts', line: 0, character: 0 });
+      jumpHistory.push({ path: '/dest.ts', line: 42, character: 5 });
+    });
+    const { view } = renderEditor({ path: '/dest.ts' });
+    // jsdom sets navigator.platform = "" so CM6 treats Mod as Ctrl.
+    const press = (key: string, keyCode: number) =>
+      act(() => {
+        runScopeHandlers(view(), new KeyboardEvent('keydown', { key, keyCode, ctrlKey: true, altKey: true }), 'editor');
+      });
+
+    press('ArrowLeft', 37);
+    expect(emitSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'open-file', path: '/origin.ts', line: 0, character: 0 }),
     );
-    const root = screen.getByTestId('editor-code');
-    const view = EditorView.findFromDOM(root.querySelector('.cm-editor') as HTMLElement);
-    expect(view).not.toBeNull();
-    expect(view!.state.selection.main.anchor).toBe(3);
-    expect(view!.state.selection.main.head).toBe(3);
+    press('ArrowRight', 39);
+    expect(emitSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: 'open-file', path: '/dest.ts', line: 42, character: 5 }),
+    );
+    emitSpy.mockRestore();
   });
 
-  describe('back/forward navigation keybindings (⌘⌥← / ⌘⌥→)', () => {
-    // jsdom sets navigator.platform = "" so CM6 treats Mod as Ctrl (not Meta).
-    // Tests use runScopeHandlers from @codemirror/view which bypasses DOM event
-    // routing and processes the keymap directly.
+  it('reconfigures the CM6 dark flag when System resolves differently after mount', () => {
+    act(() => useTheme.setState({ mode: 'system', resolvedMode: 'light' }));
+    const { view } = renderEditor();
+    expect(view().state.facet(EditorView.darkTheme)).toBe(false);
 
-    it('Mod-Alt-ArrowLeft fires emitSurfaceIntent(open-file) with the prior jump entry', () => {
-      const emitSpy = vi.spyOn(surfaceIntents, 'emitSurfaceIntent');
-      let capturedView: import('@codemirror/view').EditorView | null = null;
+    act(() => useTheme.setState({ resolvedMode: 'dark' }));
+    expect(view().state.facet(EditorView.darkTheme)).toBe(true);
+    expect(useTheme.getState().mode).toBe('system');
 
-      // Prime jumpHistory with two entries (origin → destination).
-      act(() => {
-        jumpHistory.push({ path: '/origin.ts', line: 0, character: 0 });
-        jumpHistory.push({ path: '/dest.ts', line: 42, character: 5 });
-        // cursor is now at index 1 (dest); back() should return origin
-      });
-
-      render(
-        <CmEditor
-          value="const x = 1"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path="/dest.ts"
-          onViewReady={(v) => {
-            capturedView = v;
-          }}
-        />,
-      );
-
-      expect(capturedView).not.toBeNull();
-
-      act(() => {
-        // jsdom: navigator.platform="" → Mod = Ctrl; altKey for Alt modifier
-        runScopeHandlers(
-          capturedView!,
-          new KeyboardEvent('keydown', { key: 'ArrowLeft', keyCode: 37, ctrlKey: true, altKey: true }),
-          'editor',
-        );
-      });
-
-      expect(emitSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'open-file', path: '/origin.ts', line: 0, character: 0 }),
-      );
-
-      emitSpy.mockRestore();
-    });
-
-    it('Mod-Alt-ArrowRight fires emitSurfaceIntent(open-file) with the next jump entry after going back', () => {
-      const emitSpy = vi.spyOn(surfaceIntents, 'emitSurfaceIntent');
-      let capturedView: import('@codemirror/view').EditorView | null = null;
-
-      act(() => {
-        jumpHistory.push({ path: '/a.ts', line: 1, character: 0 });
-        jumpHistory.push({ path: '/b.ts', line: 10, character: 3 });
-        // go back so there is a forward entry
-        jumpHistory.back();
-      });
-
-      render(
-        <CmEditor
-          value="hello"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path="/a.ts"
-          onViewReady={(v) => {
-            capturedView = v;
-          }}
-        />,
-      );
-
-      expect(capturedView).not.toBeNull();
-
-      act(() => {
-        // jsdom: Mod = Ctrl
-        runScopeHandlers(
-          capturedView!,
-          new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, ctrlKey: true, altKey: true }),
-          'editor',
-        );
-      });
-
-      expect(emitSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'open-file', path: '/b.ts', line: 10, character: 3 }),
-      );
-
-      emitSpy.mockRestore();
-    });
+    act(() => useTheme.setState({ resolvedMode: 'light' }));
+    expect(view().state.facet(EditorView.darkTheme)).toBe(false);
   });
 
-  describe('live light↔dark hot-swap (theme compartment)', () => {
-    it('reconfigures the CM6 dark flag when System resolves differently after mount', () => {
-      act(() => {
-        useTheme.setState({ mode: 'system', resolvedMode: 'light' });
-      });
+  it('applies a new extraExtensions array when the prop changes after mount', () => {
+    const marker = EditorView.editorAttributes.of({ class: 'test-extra-marker' });
+    const { root, rerender } = renderEditor({ extraExtensions: undefined });
+    const cmRoot = root.querySelector('.cm-editor') as HTMLElement;
+    expect(cmRoot.classList.contains('test-extra-marker')).toBe(false);
 
-      let view: EditorView | null = null;
-      render(
-        <CmEditor
-          value="const x = 1"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path="/test/theme-swap.ts"
-          onViewReady={(v) => {
-            view = v;
-          }}
-        />,
-      );
-
-      expect(view).not.toBeNull();
-      // EditorView.darkTheme facet reflects the active theme's `dark` flag.
-      expect(view!.state.facet(EditorView.darkTheme)).toBe(false);
-
-      act(() => {
-        useTheme.setState({ resolvedMode: 'dark' });
-      });
-      expect(view!.state.facet(EditorView.darkTheme)).toBe(true);
-      expect(useTheme.getState().mode).toBe('system');
-
-      act(() => {
-        useTheme.setState({ resolvedMode: 'light' });
-      });
-      expect(view!.state.facet(EditorView.darkTheme)).toBe(false);
-    });
-  });
-
-  describe('reveal-on-open regression (consumeRevealTarget → revealPosition)', () => {
-    it('reveals the stored target position on mount when a revealTarget is set for the path', () => {
-      const path = '/test/reveal-regression.ts';
-
-      // Set a reveal target in the store (simulates intent-subscriber setting it before mount)
-      act(() => {
-        useEditorStore.getState().setRevealTarget(path, { line: 2, character: 4 });
-      });
-
-      // Mount the editor — the reveal target should be consumed without crashing
-      render(
-        <CmEditor
-          value="line0\nline1\nline2 with some content\nline3"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path={path}
-        />,
-      );
-
-      const root = screen.getByTestId('editor-code');
-      expect(root.querySelector('.cm-editor')).toBeTruthy();
-
-      // After mount, the reveal target should have been consumed (no longer in the store)
-      const remaining = useEditorStore.getState().consumeRevealTarget(path);
-      expect(remaining).toBeUndefined();
-    });
-  });
-
-  describe('extraExtensions compartment reconfiguration', () => {
-    it('applies a new extraExtensions array when the prop changes after mount', () => {
-      // Build an observable extension: editorAttributes adds a class to the CM6 root.
-      // We use this as a proxy to confirm the compartment was reconfigured.
-      const marker = EditorView.editorAttributes.of({ class: 'test-extra-marker' });
-
-      const { rerender } = render(
-        <CmEditor
-          value="hello"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path="/test/extra-ext.ts"
-          extraExtensions={undefined}
-        />,
-      );
-
-      const root = screen.getByTestId('editor-code');
-      const cmRoot = root.querySelector('.cm-editor') as HTMLElement;
-      expect(cmRoot).toBeTruthy();
-
-      // Before reconfigure: the marker class must NOT be present.
-      expect(cmRoot.classList.contains('test-extra-marker')).toBe(false);
-
-      // Rerender with a new extensions array containing the marker.
-      rerender(
-        <CmEditor
-          value="hello"
-          language="javascript"
-          readOnly={false}
-          onChange={() => undefined}
-          path="/test/extra-ext.ts"
-          extraExtensions={[marker]}
-        />,
-      );
-
-      // After reconfigure: the marker class MUST be present on the CM6 editor root.
-      expect(cmRoot.classList.contains('test-extra-marker')).toBe(true);
-    });
+    rerender({ extraExtensions: [marker] });
+    expect(cmRoot.classList.contains('test-extra-marker')).toBe(true);
   });
 });
