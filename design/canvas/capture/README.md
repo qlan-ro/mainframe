@@ -1,6 +1,6 @@
 # Product-board capture
 
-Redraws an area's product boards from the running app: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). Product boards are never drawn by hand.
+Redraws an area's product boards from an app the tool starts itself: the real UI against the Rust daemon in mock mode, started by the e2e harness (`packages/e2e`). It never touches the installed Mainframe. Product boards are never drawn by hand.
 
 ```bash
 bash design/canvas/capture/run.sh shell                 # every board of the area
