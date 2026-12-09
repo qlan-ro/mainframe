@@ -189,12 +189,30 @@ fn model_windows_and_effort_ladders_match_the_cli_registry() {
     assert_eq!(top("claude-sonnet-4-5-20250929"), None);
     assert_eq!(top("claude-opus-4-1-20250805"), None);
 
-    for id in ["claude-opus-5", "claude-opus-4-8", "claude-opus-4-7"] {
-        assert_eq!(spec(id).supports_fast, Some(true), "{id}");
-    }
-    for id in ["claude-fable-5", "claude-sonnet-5", "claude-opus-4-6"] {
+    assert_eq!(spec("claude-opus-5").supports_fast, Some(true));
+    for id in [
+        "claude-fable-5",
+        "claude-sonnet-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+    ] {
         assert_eq!(spec(id).supports_fast, None, "{id}");
     }
+}
+
+/// CLI 2.1.337 still reports `fast_mode` for Opus 4.8 although upstream retired it.
+#[test]
+fn probed_fast_is_dropped_where_the_catalog_says_no_fast() {
+    let mut opus48 = probed("claude-opus-4-8[1m]");
+    opus48.supports_fast = Some(true);
+    let mut opus5 = probed("claude-opus-5");
+    opus5.supports_fast = Some(true);
+    let mut unknown = probed("claude-new-model");
+    unknown.supports_fast = Some(true);
+    let out = clamp_fast_to_catalog(vec![opus48, opus5, unknown]);
+    let fast: Vec<Option<bool>> = out.iter().map(|m| m.supports_fast).collect();
+    assert_eq!(fast, vec![None, Some(true), Some(true)]);
 }
 
 #[test]

@@ -137,3 +137,23 @@ async fn a_chat_without_its_own_effort_takes_the_stored_provider_default() {
     let t = Some(resolve_tuning_for_chat(&deps.chat, &deps.settings, &deps.models).await);
     assert_eq!(t.map(|t| t.effort), Some(Some(EffortLevel::High)));
 }
+
+#[tokio::test]
+async fn ignores_stored_fast_on_a_claude_model_without_fast_mode() {
+    use mainframe_adapter_api::Adapter;
+    let models = mainframe_adapter_claude::adapter::ClaudeAdapter::default().catalog();
+    let settings = MemorySettings::default();
+    let mut chat = chat_with("claude-opus-4-8", EffortLevel::High);
+    chat.tuning.fast = Some(Some(true));
+    assert!(
+        !resolve_tuning_for_chat(&chat, &settings, &models)
+            .await
+            .fast
+    );
+    chat.model = Some("claude-opus-5".to_string());
+    assert!(
+        resolve_tuning_for_chat(&chat, &settings, &models)
+            .await
+            .fast
+    );
+}
