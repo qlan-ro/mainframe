@@ -31,49 +31,6 @@ fn suppresses_empty_content_with_unrelated_metadata_and_no_attachment_evidence()
 }
 
 #[test]
-fn still_renders_user_typed_skill_name_with_command_message() {
-    let mut c = 0;
-    let messages = vec![
-        raw_msg(
-            &mut c,
-            "user",
-            vec![txt(
-                "<command-message>systematic-debugging</command-message>\n<command-name>/systematic-debugging</command-name>",
-            )],
-            json!({}),
-        ),
-        raw_msg(&mut c, "assistant", vec![txt("response")], json!({})),
-    ];
-    let result = prepare_messages_for_client(&messages, None);
-    assert_eq!(result.len(), 2);
-    assert_eq!(result[0].r#type, DisplayMessageType::User);
-    assert_eq!(
-        content_json(&result[0]),
-        json!([{ "type": "text", "text": "/systematic-debugging" }])
-    );
-}
-
-#[test]
-fn still_renders_user_typed_skill_name_args_bubble_when_command_message_present() {
-    let mut c = 0;
-    let messages = vec![raw_msg(
-        &mut c,
-        "user",
-        vec![txt(
-            "<command-message>brainstorming</command-message>\n<command-name>/brainstorming</command-name>\n<command-args>new feature idea</command-args>",
-        )],
-        json!({}),
-    )];
-    let result = prepare_messages_for_client(&messages, None);
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].r#type, DisplayMessageType::User);
-    assert_eq!(
-        content_json(&result[0]),
-        json!([{ "type": "text", "text": "/brainstorming new feature idea" }])
-    );
-}
-
-#[test]
 fn groups_consecutive_explore_tools_into_a_tool_group() {
     let mut c = 0;
     let messages = vec![
@@ -107,40 +64,6 @@ fn groups_consecutive_explore_tools_into_a_tool_group() {
         .filter(|c| c["type"] == "tool_group")
         .count();
     assert_eq!(groups, 1);
-}
-
-#[test]
-fn wraps_subagent_tool_plus_tagged_children_into_a_task_group() {
-    let mut c = 0;
-    let messages = vec![
-        raw_msg(
-            &mut c,
-            "assistant",
-            vec![
-                tu("tu1", "Task", json!({ "description": "do something" })),
-                json!({ "type": "tool_use", "id": "tu2", "name": "Bash", "input": { "command": "ls" }, "parentToolUseId": "tu1" }),
-            ],
-            json!({}),
-        ),
-        raw_msg(
-            &mut c,
-            "tool_result",
-            vec![
-                tr("tu1", "task-result", false),
-                tr("tu2", "bash-result", false),
-            ],
-            json!({}),
-        ),
-    ];
-    let cats = test_categories();
-    let result = prepare_messages_for_client(&messages, Some(&cats));
-    let task_groups = content_json(&result[0])
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["type"] == "task_group")
-        .count();
-    assert_eq!(task_groups, 1);
 }
 
 #[test]

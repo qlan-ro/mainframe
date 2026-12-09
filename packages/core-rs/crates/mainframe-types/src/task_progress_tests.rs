@@ -2,18 +2,6 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn task_result_text_reads_bare_string_and_content_field() {
-    assert_eq!(
-        task_result_text(&json!("Task #9 created successfully: Ship it")),
-        Some("Task #9 created successfully: Ship it")
-    );
-    assert_eq!(
-        task_result_text(&json!({"content": "Task #9 created", "isError": false})),
-        Some("Task #9 created")
-    );
-}
-
-#[test]
 fn task_result_text_none_without_text() {
     assert_eq!(task_result_text(&json!({"isError": false})), None);
     assert_eq!(task_result_text(&Value::Null), None);

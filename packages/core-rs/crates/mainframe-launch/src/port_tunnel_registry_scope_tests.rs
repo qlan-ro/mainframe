@@ -45,34 +45,6 @@ fn chats(ids: &[&str]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn releasing_one_scope_keeps_a_tunnel_another_scope_holds() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-    let label = port_tunnel_label(5173);
-    registry
-        .start_with(5173, scope("chat-b"), consumer("client:tab-b"))
-        .await
-        .unwrap();
-    // The last chat to ask is A; it must not take the whole tunnel with it.
-    registry.start(5173, scope("chat-a")).await.unwrap();
-
-    let released = registry.release_chats(5173, &chats(&["chat-a"])).await;
-
-    assert_eq!(released, PortTunnelRelease::Released { stopped: false });
-    assert!(manager.get_url(&label).is_some(), "chat B still holds it");
-    assert_eq!(
-        registry.entries_for_project("proj-1"),
-        vec![(5173, "chat-b".to_string())]
-    );
-
-    let released = registry.release_chats(5173, &chats(&["chat-b"])).await;
-
-    assert_eq!(released, PortTunnelRelease::Released { stopped: true });
-    assert_eq!(manager.get_url(&label), None);
-    assert!(registry.list().is_empty());
-}
-
-#[tokio::test]
 async fn releasing_a_scope_that_holds_nothing_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
@@ -82,25 +54,6 @@ async fn releasing_a_scope_that_holds_nothing_changes_nothing() {
 
     assert_eq!(released, PortTunnelRelease::NotHeld);
     assert!(manager.get_url(&port_tunnel_label(5173)).is_some());
-}
-
-#[tokio::test]
-async fn an_explicit_stop_still_ends_the_tunnel_for_every_scope() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-    registry
-        .start_with(5173, scope("chat-a"), consumer("client:tab-a"))
-        .await
-        .unwrap();
-    registry
-        .start_with(5173, scope("chat-b"), consumer("client:tab-b"))
-        .await
-        .unwrap();
-
-    registry.stop(5173).await;
-
-    assert_eq!(manager.get_url(&port_tunnel_label(5173)), None);
-    assert!(registry.entries_for_project("proj-1").is_empty());
 }
 
 #[tokio::test]

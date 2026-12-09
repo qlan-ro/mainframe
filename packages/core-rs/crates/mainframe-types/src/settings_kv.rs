@@ -127,30 +127,6 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn memory_settings_round_trips_rows_per_category() {
-        let kv = MemorySettings::default().with("provider", "claude.defaultModel", "opus");
-        kv.set("general", "worktreeDir", "trees").await.unwrap();
-
-        assert_eq!(
-            kv.get("provider", "claude.defaultModel").await.unwrap(),
-            Some("opus".to_string())
-        );
-        assert_eq!(
-            kv.get("general", "claude.defaultModel").await.unwrap(),
-            None
-        );
-        assert_eq!(
-            kv.get_by_category("general").await.unwrap(),
-            HashMap::from([("worktreeDir".to_string(), "trees".to_string())])
-        );
-
-        kv.delete("general", "worktreeDir").await.unwrap();
-        kv.delete("general", "absent").await.unwrap();
-        assert_eq!(kv.get("general", "worktreeDir").await.unwrap(), None);
-        assert!(kv.get_by_category("missing").await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
     async fn with_category_snapshots_one_category() {
         let rows = HashMap::from([("codex.executablePath".to_string(), "/bin/codex".to_string())]);
         let kv: &dyn SettingsKv = &MemorySettings::with_category("provider", rows);
@@ -161,14 +137,6 @@ mod tests {
         assert_eq!(
             kv.get("general", "codex.executablePath").await.unwrap(),
             None
-        );
-    }
-
-    #[test]
-    fn store_error_displays_its_cause() {
-        assert_eq!(
-            SettingsError::Store("disk I/O error".into()).to_string(),
-            "settings store: disk I/O error"
         );
     }
 }

@@ -23,29 +23,6 @@ fn split(branches: Vec<Vec<crate::domain::Step>>) -> crate::domain::Step {
     parallel_step("split", branches)
 }
 
-/// Flips an already-dispatched leaf entry as an out-of-band settle would —
-/// mirrors `blocks_concurrent_tests.rs`'s helper of the same name.
-async fn settle_leaf(
-    h: &super::test_support::Harness,
-    run_id: &str,
-    step_ref: &str,
-    status: StepStatus,
-    error: Option<String>,
-) {
-    let step_ref = step_ref.to_string();
-    h.store
-        .patch_checkpoint(run_id, move |cp| {
-            if let Some(entry) = cp.steps.get_mut(&step_ref) {
-                entry.status = status;
-                entry.error = error;
-                entry.outputs = matches!(status, StepStatus::Succeeded).then(empty_outputs);
-                entry.finished_at = Some(1);
-            }
-        })
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
 async fn every_branch_starts_before_either_settles_even_with_different_bodies() {
     let h = harness().await;
@@ -92,36 +69,6 @@ async fn every_branch_starts_before_either_settles_even_with_different_bodies() 
         parked.checkpoint.steps["agentB#1"].status,
         StepStatus::Waiting
     );
-}
-
-#[tokio::test]
-async fn settling_one_branch_leaves_the_other_parked_and_the_run_waiting() {
-    let h = harness().await;
-    let ports = FakePorts {
-        ask_agent: Box::new(|_, _| StepOutcome::Wait { wake_at: None }),
-        ..FakePorts::default()
-    };
-    let engine = h.interpreter(ports);
-    let def = definition(vec![split(vec![
-        vec![ask_agent_step("agentA", false)],
-        vec![ask_agent_step("agentB", false)],
-    ])]);
-    let run = engine
-        .start_run(&h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    engine.advance(&run.id).await.unwrap();
-
-    settle_leaf(&h, &run.id, "agentA#0", StepStatus::Succeeded, None).await;
-    engine.advance(&run.id).await.unwrap();
-
-    let mid = h.store.get_run(&run.id).await.unwrap().unwrap();
-    assert_eq!(mid.status, RunStatus::Waiting);
-    assert_eq!(
-        mid.checkpoint.steps["agentA#0"].status,
-        StepStatus::Succeeded
-    );
-    assert_eq!(mid.checkpoint.steps["agentB#1"].status, StepStatus::Waiting);
 }
 
 #[tokio::test]

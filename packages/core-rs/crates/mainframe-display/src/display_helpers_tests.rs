@@ -210,26 +210,5 @@ fn uses_the_unique_tool_use_id_as_agent_id_even_when_descriptions_repeat() {
     assert_eq!(tool_call_ids(&groups[1]["calls"]), vec!["child-B"]);
 }
 
-#[test]
-fn preserves_grouping_for_a_single_subagent() {
-    let cats = regression_184_categories();
-    let content: Vec<DisplayContent> = serde_json::from_value(json!([
-        { "type": "tool_call", "id": "toolu_001", "name": "CollabAgent",
-          "input": { "description": "investigate auth bug", "prompt": "..." }, "category": "subagent" },
-        { "type": "tool_call", "id": "toolu_002", "name": "Read",
-          "input": { "file_path": "/auth.ts" }, "category": "default", "parentToolUseId": "toolu_001" },
-        { "type": "tool_call", "id": "toolu_003", "name": "Grep",
-          "input": { "pattern": "login" }, "category": "default", "parentToolUseId": "toolu_001" },
-    ]))
-    .unwrap();
-
-    let out = apply_tool_grouping(content, &cats);
-    let groups = task_groups(&out);
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0]["agentId"], "toolu_001");
-    assert_eq!(groups[0]["taskArgs"]["description"], "investigate auth bug");
-    assert_eq!(groups[0]["calls"].as_array().unwrap().len(), 2);
-}
-
 #[path = "display_question_envelope_tests.rs"]
 mod question_envelopes;

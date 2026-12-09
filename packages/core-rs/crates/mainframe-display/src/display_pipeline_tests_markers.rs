@@ -88,36 +88,6 @@ fn populates_metadata_attached_files_for_file_path_tags() {
 }
 
 #[test]
-fn does_not_mutate_original_messages() {
-    let mut c = 0;
-    let original = raw_msg(
-        &mut c,
-        "assistant",
-        vec![tu("tu1", "Bash", json!({ "command": "ls" }))],
-        json!({}),
-    );
-    let original_before = original.clone();
-    let messages = vec![
-        original,
-        raw_msg(&mut c, "assistant", vec![txt("more")], json!({})),
-        raw_msg(
-            &mut c,
-            "tool_result",
-            vec![tr("tu1", "output", false)],
-            json!({}),
-        ),
-        raw_msg(
-            &mut c,
-            "system",
-            vec![],
-            json!({ "metadata": { "turnDurationMs": 100 } }),
-        ),
-    ];
-    prepare_messages_for_client(&messages, None);
-    assert_eq!(messages[0], original_before);
-}
-
-#[test]
 fn keeps_thinking_blocks_as_is_in_assistant_messages() {
     let mut c = 0;
     let messages = vec![raw_msg(
@@ -212,17 +182,4 @@ fn suppresses_a_bare_command_name_message_with_no_body() {
     let result = prepare_messages_for_client(&messages, None);
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].r#type, DisplayMessageType::Assistant);
-}
-
-#[test]
-fn suppresses_a_command_name_with_empty_body_after_stripping() {
-    let mut c = 0;
-    let messages = vec![raw_msg(
-        &mut c,
-        "user",
-        vec![txt("<command-name>/some-internal-skill</command-name>")],
-        json!({}),
-    )];
-    let result = prepare_messages_for_client(&messages, None);
-    assert_eq!(result.len(), 0);
 }

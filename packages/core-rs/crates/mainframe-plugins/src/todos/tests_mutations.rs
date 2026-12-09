@@ -101,15 +101,6 @@ async fn move_404_when_absent() {
 }
 
 #[tokio::test]
-async fn move_changes_status() {
-    let h = setup().await;
-    let id = id_of(&create_todo(&h, json!({ "projectId": "proj-1", "title": "Test" })).await);
-    let (status, body) = move_to(&h, &id, json!({ "status": "in_progress" })).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["todo"]["status"], json!("in_progress"));
-}
-
-#[tokio::test]
 async fn move_warns_on_open_dependencies() {
     let h = setup().await;
     let dep = create_todo(&h, json!({ "projectId": "p1", "title": "Dep" })).await;

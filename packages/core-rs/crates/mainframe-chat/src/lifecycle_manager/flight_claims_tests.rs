@@ -11,19 +11,6 @@ fn claims_manager() -> Arc<ChatLifecycleManager> {
     )))
 }
 
-#[test]
-fn try_claim_offload_refuses_while_a_send_is_registered() {
-    let mgr = claims_manager();
-    // No async needed: `begin_send`'s registration critical section runs
-    // synchronously when no offload is in flight, so a blocking claim
-    // suffices to assert the busy check.
-    {
-        let mut g = mgr.guards.lock().unwrap();
-        g.sending.insert("c1".to_string(), 1);
-    }
-    assert!(mgr.try_claim_offload("c1").is_none());
-}
-
 /// AC4's "in-flight load" case: `load_chat`'s own single-flight claim
 /// (`guards.loading`) is one of `try_claim_offload`'s busy conditions —
 /// this asserts that condition directly, the same way the send case

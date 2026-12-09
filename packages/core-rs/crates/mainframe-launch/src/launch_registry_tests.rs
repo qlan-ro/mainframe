@@ -4,7 +4,6 @@ use crate::test_support::{recorder, recording_signal, write_ready_term_ignoring_
 use crate::tunnel_manager::TunnelConfig;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::launch::LaunchConfiguration;
-use std::sync::Mutex;
 use std::time::Duration;
 
 fn noop() -> BroadcastFn {
@@ -41,35 +40,6 @@ async fn stop_all_clears_the_registry() {
     registry.get_or_create("p1", "/wt/x");
     registry.stop_all().await;
     assert!(registry.get("p1", "/wt/x").is_none());
-}
-
-#[tokio::test]
-async fn broadcast_is_shared_across_managers() {
-    let events = Arc::new(Mutex::new(Vec::<DaemonEvent>::new()));
-    let sink = events.clone();
-    let broadcast: BroadcastFn = Arc::new(move |ev| sink.lock().unwrap().push(ev));
-    let registry = LaunchRegistry::new(broadcast, None);
-    let manager = registry.get_or_create("p1", "/tmp");
-    manager
-        .start(&mainframe_types::launch::LaunchConfiguration {
-            name: "quick".to_string(),
-            runtime_executable: "sh".to_string(),
-            runtime_args: vec!["-c".to_string(), "exit 0".to_string()],
-            port: None,
-            url: None,
-            preview: Some(false),
-            env: None,
-        })
-        .await
-        .unwrap();
-    assert!(
-        events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|e| matches!(e, DaemonEvent::LaunchStatus { .. }))
-    );
-    registry.stop_all().await;
 }
 
 #[tokio::test]

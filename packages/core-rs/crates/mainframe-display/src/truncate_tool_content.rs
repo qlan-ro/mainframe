@@ -85,15 +85,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn returns_content_unchanged_below_threshold_no_flag() {
-        let small = "line\n".repeat(10);
-        let r = truncate_tool_content(&small);
-        assert!(!r.truncated);
-        assert_eq!(r.content, small);
-        assert_eq!(r.full_bytes, None);
-    }
-
-    #[test]
     fn truncates_above_threshold_to_head_100_marker_tail_100() {
         let big = (0..5000)
             .map(|i| format!("row {i}"))

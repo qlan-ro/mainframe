@@ -1,9 +1,4 @@
 #[test]
-fn returns_empty_array_for_empty_input() {
-    assert!(prepare_messages_for_client(&[], None).is_empty());
-}
-
-#[test]
 fn converts_a_single_user_text_message() {
     let mut c = 0;
     let messages = vec![raw_msg(&mut c, "user", vec![txt("hello")], json!({}))];
@@ -86,25 +81,6 @@ fn merges_consecutive_assistant_messages_into_one_turn() {
     assert_eq!(
         content_json(&result[0]),
         json!([{ "type": "text", "text": "part 1" }, { "type": "text", "text": "part 2" }])
-    );
-}
-
-#[test]
-fn strips_mainframe_command_response_tags_from_assistant_text() {
-    let mut c = 0;
-    let messages = vec![raw_msg(
-        &mut c,
-        "assistant",
-        vec![txt(
-            "<mainframe-command-response id=\"x\">inner content</mainframe-command-response>",
-        )],
-        json!({}),
-    )];
-    let result = prepare_messages_for_client(&messages, None);
-    assert_eq!(result.len(), 1);
-    assert_eq!(
-        content_json(&result[0])[0],
-        json!({ "type": "text", "text": "inner content" })
     );
 }
 

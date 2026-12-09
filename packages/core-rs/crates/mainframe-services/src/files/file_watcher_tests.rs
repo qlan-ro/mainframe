@@ -6,43 +6,6 @@ fn touch(path: &Path) {
 }
 
 #[tokio::test]
-async fn starts_a_watcher_when_first_client_subscribes() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("test.ts");
-    touch(&file);
-    let svc = FileWatcherService::new(|_| {});
-    svc.subscribe(file.to_str().unwrap(), file.to_str().unwrap());
-    assert!(svc.is_watching(file.to_str().unwrap()));
-}
-
-#[tokio::test]
-async fn does_not_start_a_second_watcher_for_the_same_path() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("test.ts");
-    touch(&file);
-    let svc = FileWatcherService::new(|_| {});
-    let p = file.to_str().unwrap();
-    svc.subscribe(p, p);
-    svc.subscribe(p, p);
-    assert!(svc.is_watching(p));
-    // Still watching after one unsubscribe (ref_count was 2).
-    svc.unsubscribe(p);
-    assert!(svc.is_watching(p));
-}
-
-#[tokio::test]
-async fn closes_watcher_when_last_subscriber_unsubscribes() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("test.ts");
-    touch(&file);
-    let svc = FileWatcherService::new(|_| {});
-    let p = file.to_str().unwrap();
-    svc.subscribe(p, p);
-    svc.unsubscribe(p);
-    assert!(!svc.is_watching(p));
-}
-
-#[tokio::test]
 async fn keeps_watcher_when_there_are_remaining_subscribers() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("test.ts");

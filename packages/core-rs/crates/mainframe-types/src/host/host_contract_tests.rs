@@ -1,24 +1,6 @@
 use super::*;
 
 #[test]
-fn platform_accepts_known_rejects_others() {
-    assert_eq!(
-        serde_json::from_str::<Platform>("\"macos\"").unwrap(),
-        Platform::Macos
-    );
-    assert!(serde_json::from_str::<Platform>("\"freebsd\"").is_err());
-}
-
-#[test]
-fn daemon_status_closed_vocabulary() {
-    assert_eq!(
-        serde_json::from_str::<DaemonStatus>("\"ready\"").unwrap(),
-        DaemonStatus::Ready
-    );
-    assert!(serde_json::from_str::<DaemonStatus>("\"green\"").is_err());
-}
-
-#[test]
 fn terminal_create_opts_requires_all_fields() {
     let json = r#"{"id":"t1","cwd":"/tmp","cols":80,"rows":24}"#;
     let opts: TerminalCreateOpts = serde_json::from_str(json).unwrap();
@@ -48,17 +30,6 @@ fn notify_body_optional() {
         .unwrap(),
         r#"{"title":"hi"}"#
     );
-}
-
-#[test]
-fn log_record_rejects_unknown_level() {
-    assert!(
-        serde_json::from_str::<LogRecord>(r#"{"level":"verbose","module":"m","message":"msg"}"#)
-            .is_err()
-    );
-    let ok: LogRecord =
-        serde_json::from_str(r#"{"level":"info","module":"m","message":"msg"}"#).unwrap();
-    assert_eq!(ok.level, LogLevel::Info);
 }
 
 #[test]

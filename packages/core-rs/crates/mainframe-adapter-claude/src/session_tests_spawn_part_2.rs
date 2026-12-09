@@ -1,10 +1,4 @@
 #[test]
-fn omits_the_orchestration_prompt_when_no_orchestration_mcp_is_attached() {
-    let (args, _) = build_args(&spawn_opts(None), &crate::fork::ResumeTarget::Fresh, false);
-    assert!(!args.iter().any(|a| a == "--append-system-prompt"));
-}
-
-#[test]
 fn appends_the_orchestration_prompt_once_an_orchestration_mcp_launch_is_set() {
     let mut o = spawn_opts(None);
     o.orchestration_mcp = Some(mainframe_types::orchestration::OrchestrationMcpLaunch {

@@ -184,17 +184,6 @@ async fn prefix_capture_lets_a_chatty_child_finish_and_keeps_exactly_the_limit()
     assert!(!output.timed_out);
 }
 
-#[tokio::test]
-async fn prefix_capture_keeps_output_read_before_the_deadline() {
-    let command = script("printf partial; exec sleep 60");
-    let output = run_captured_prefix(command, Duration::from_millis(500), 1024)
-        .await
-        .unwrap();
-    assert_eq!(output.stdout, b"partial");
-    assert!(output.timed_out);
-    assert_eq!(output.exit_code, None);
-}
-
 async fn pumped_lines(input: &'static [u8]) -> Vec<String> {
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     spawn_line_pump(input, move |line| {

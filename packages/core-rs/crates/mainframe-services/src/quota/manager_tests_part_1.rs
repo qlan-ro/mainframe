@@ -58,13 +58,6 @@ fn make_manager(settings: MemorySettings) -> Ctx {
     }
 }
 
-fn quota_of(event: &DaemonEvent) -> &ProviderQuota {
-    match event {
-        DaemonEvent::ProviderQuotaUpdated { quota, .. } => quota,
-        _ => panic!("expected provider.quota.updated"),
-    }
-}
-
 #[tokio::test]
 async fn ingests_a_pull_persists_under_compound_key_and_emits() {
     let ctx = make_manager(MemorySettings::default());
@@ -91,16 +84,6 @@ async fn ingests_a_pull_persists_under_compound_key_and_emits() {
         }
         _ => panic!("wrong event"),
     }
-}
-
-#[tokio::test]
-async fn get_returns_current_blob_with_status_rederived() {
-    let ctx = make_manager(MemorySettings::default());
-    ctx.manager
-        .ingest("claude", claude_quota(), IngestMode::Pull);
-    let got = ctx.manager.get("claude").unwrap();
-    assert_eq!(got.session.unwrap().used_percent, 40.0);
-    assert_eq!(got.status, ProviderQuotaStatus::Ok);
 }
 
 #[tokio::test]

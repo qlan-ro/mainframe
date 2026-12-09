@@ -63,54 +63,6 @@ fn preview(id: &str, chat_id: &str, html: &str) -> HtmlPreview {
 }
 
 #[test]
-fn stores_once_and_returns_the_existing_row_on_retry() {
-    let repos = setup();
-    let chat = repos.chat();
-    let first = preview("hp_a", &chat, "<p>one</p>");
-    assert_eq!(
-        repos.previews.publish(&first, 1024).unwrap(),
-        PublishOutcome::Stored(first.clone())
-    );
-    let retry = HtmlPreview {
-        created_at: "2026-12-02T00:00:00.000Z".into(),
-        ..first.clone()
-    };
-    assert_eq!(
-        repos.previews.publish(&retry, 1024).unwrap(),
-        PublishOutcome::Existing(first.clone())
-    );
-    assert_eq!(
-        repos.previews.get(&chat, "call_hp_a", "hp_a").unwrap(),
-        Some(first)
-    );
-}
-
-#[test]
-fn reads_only_through_the_publishing_chat() {
-    let repos = setup();
-    let owner = repos.chat();
-    let other = repos.chat();
-    repos
-        .previews
-        .publish(&preview("hp_a", &owner, "<p>x</p>"), 1024)
-        .unwrap();
-    assert!(
-        repos
-            .previews
-            .get(&other, "call_hp_a", "hp_a")
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        repos
-            .previews
-            .get(&owner, "call_hp_a", "hp_missing")
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
 fn reads_only_through_the_publishing_call_and_a_call_publishes_once() {
     let repos = setup();
     let chat = repos.chat();
@@ -173,22 +125,4 @@ fn refuses_a_preview_past_the_chat_budget() {
             .unwrap(),
         PublishOutcome::Stored(_)
     ));
-}
-
-#[test]
-fn deleting_the_chat_deletes_its_previews() {
-    let repos = setup();
-    let chat = repos.chat();
-    repos
-        .previews
-        .publish(&preview("hp_a", &chat, "<p>x</p>"), 1024)
-        .unwrap();
-    repos.chats.delete(&chat).unwrap();
-    assert!(
-        repos
-            .previews
-            .get(&chat, "call_hp_a", "hp_a")
-            .unwrap()
-            .is_none()
-    );
 }

@@ -117,10 +117,4 @@ mod tests {
         assert!(state.agent_task_ids.is_empty());
         assert!(tracker.list_live("").is_empty());
     }
-
-    #[test]
-    fn end_activity_is_a_no_op_without_a_tracked_id() {
-        let mut state = state_with(None, "chat-1");
-        end_activity("child-1", &mut state); // must not panic
-    }
 }

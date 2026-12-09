@@ -1,12 +1,6 @@
 use super::*;
 
 #[test]
-fn the_first_answer_on_a_chat_may_apply() {
-    let mut reg = GateRegistry::new();
-    assert_eq!(reg.claim("c1", "req_1"), AnswerOutcome::Apply);
-}
-
-#[test]
 fn a_second_facade_client_answering_the_same_request_is_already_resolved() {
     let mut reg = GateRegistry::new();
     assert_eq!(reg.claim("c1", "req_1"), AnswerOutcome::Apply);

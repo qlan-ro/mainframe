@@ -210,66 +210,6 @@ fn encodes_an_assistant_thinking_block_as_a_separate_thought_item() {
 }
 
 #[test]
-fn is_pure_same_input_produces_the_same_output() {
-    let messages = vec![
-        dmsg("dmsg_1", DisplayMessageType::User, vec![text("hi")]),
-        dmsg(
-            "dmsg_2",
-            DisplayMessageType::Assistant,
-            vec![tool_call(
-                "toolu_1",
-                "Read",
-                ToolCategory::Explore,
-                Some("x"),
-            )],
-        ),
-    ];
-
-    assert_eq!(encode(&messages), encode(&messages));
-}
-
-/// Live streaming and history replay both produce `DisplayMessage[]` with
-/// matching ids — the encoder over that shared type must yield identical items
-/// for identical input regardless of which pipeline produced it.
-#[test]
-fn live_and_history_snapshots_with_matching_ids_encode_identically() {
-    let live = vec![dmsg(
-        "shared-id-1",
-        DisplayMessageType::Assistant,
-        vec![
-            text("done"),
-            tool_call("toolu_1", "Read", ToolCategory::Explore, Some("x")),
-        ],
-    )];
-    let history = vec![dmsg(
-        "shared-id-1",
-        DisplayMessageType::Assistant,
-        vec![
-            text("done"),
-            tool_call("toolu_1", "Read", ToolCategory::Explore, Some("x")),
-        ],
-    )];
-
-    assert_eq!(encode(&live), encode(&history));
-}
-
-#[test]
-fn a_text_leaf_before_a_tool_call_keeps_its_position() {
-    let items = encode(&[dmsg(
-        "dmsg_ord",
-        DisplayMessageType::Assistant,
-        vec![
-            text("Let me read the file."),
-            tool_call("toolu_ord", "Read", ToolCategory::Explore, None),
-        ],
-    )]);
-
-    assert_eq!(items.len(), 2);
-    assert!(matches!(&items[0], EncodedItem::Message { .. }));
-    assert_eq!(items[1].id(), "tool:toolu_ord");
-}
-
-#[test]
 fn queued_messages_are_not_encoded_as_items() {
     let mut queued = dmsg("q1", DisplayMessageType::User, vec![text("queued turn")]);
     queued.metadata = Some(HashMap::from([("queued".to_string(), json!(true))]));

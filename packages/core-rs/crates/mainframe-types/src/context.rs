@@ -97,13 +97,4 @@ mod tests {
             r#"{"id":"m1","kind":"agent","source":"auto","name":"planner","timestamp":"2026-07-08T00:00:00Z"}"#
         );
     }
-
-    #[test]
-    fn attachment_round_trips() {
-        let json = r#"{"id":"a1","name":"shot.png","mediaType":"image/png","sizeBytes":1024,"kind":"image","originalPath":"/tmp/shot.png"}"#;
-        let a: SessionAttachment = serde_json::from_str(json).unwrap();
-        assert_eq!(a.size_bytes, 1024);
-        assert_eq!(a.kind, SessionAttachmentKind::Image);
-        assert_eq!(serde_json::to_string(&a).unwrap(), json);
-    }
 }

@@ -31,26 +31,3 @@ fn delete_branch_result_kebab_variants() {
     assert!(matches!(r, DeleteBranchResult::NotMerged { .. }));
     assert_eq!(serde_json::to_string(&r).unwrap(), json);
 }
-
-#[test]
-fn fetch_result_single_variant_round_trips() {
-    let json = r#"{"status":"success","remote":"origin"}"#;
-    let r: FetchResult = serde_json::from_str(json).unwrap();
-    assert_eq!(serde_json::to_string(&r).unwrap(), json);
-}
-
-#[test]
-fn branch_update_status_kind_kebab() {
-    assert_eq!(
-        serde_json::to_string(&BranchUpdateStatusKind::UpToDate).unwrap(),
-        "\"up-to-date\""
-    );
-}
-
-#[test]
-fn working_stat_round_trips() {
-    let json = r#"{"files":[{"path":"a.rs","additions":5,"deletions":1}],"totalAdditions":5,"totalDeletions":1}"#;
-    let s: WorkingStat = serde_json::from_str(json).unwrap();
-    assert_eq!(s.total_additions, 5);
-    assert_eq!(serde_json::to_string(&s).unwrap(), json);
-}

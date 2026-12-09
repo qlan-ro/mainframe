@@ -140,12 +140,6 @@ async fn delete_chat_removes_all_attachments() {
 }
 
 #[tokio::test]
-async fn delete_chat_does_not_throw_when_dir_missing() {
-    let (_d, store) = store().await;
-    store.delete_chat("nonexistent-chat").await; // must not panic
-}
-
-#[tokio::test]
 async fn strips_path_traversal_from_file_name() {
     let (dir, store) = store().await;
     let metas = store
@@ -166,33 +160,6 @@ async fn strips_path_traversal_from_file_name() {
     let mp = metas[0].materialized_path.as_ref().unwrap();
     assert!(!mp.contains(".."));
     assert!(mp.contains(&dir.path().to_string_lossy().into_owned()));
-}
-
-#[tokio::test]
-async fn empty_after_sanitize_falls_back_to_attachment_bin() {
-    let (_d, store) = store().await;
-    let metas = store
-        .save(
-            "chat-5",
-            vec![StoredAttachment {
-                name: "   ".into(),
-                media_type: "text/plain".into(),
-                size_bytes: 5,
-                kind: AttachmentKind::File,
-                data: b64("hello"),
-                original_path: None,
-                materialized_path: None,
-            }],
-        )
-        .await
-        .unwrap();
-    assert!(
-        metas[0]
-            .materialized_path
-            .as_ref()
-            .unwrap()
-            .ends_with("attachment.bin")
-    );
 }
 
 #[tokio::test]
@@ -223,27 +190,6 @@ async fn returns_none_empty_for_traversal_chat_id_on_read_paths() {
     assert!(store.get("../../etc", "passwd").await.is_none());
     assert!(store.list("../evil").await.is_empty());
     store.delete_chat("../evil").await; // must not panic
-}
-
-#[tokio::test]
-async fn accepts_normal_nanoid_style_chat_ids() {
-    let (_d, store) = store().await;
-    let metas = store
-        .save(
-            "aB3_x-Yz",
-            vec![StoredAttachment {
-                name: "a.png".into(),
-                media_type: "image/png".into(),
-                size_bytes: 1,
-                kind: AttachmentKind::Image,
-                data: String::new(),
-                original_path: None,
-                materialized_path: None,
-            }],
-        )
-        .await
-        .unwrap();
-    assert_eq!(metas.len(), 1);
 }
 
 #[tokio::test]

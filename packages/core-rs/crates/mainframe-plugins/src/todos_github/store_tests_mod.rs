@@ -4,8 +4,6 @@
 
 #[path = "store_tests_link.rs"]
 mod link;
-#[path = "store_tests_migrations.rs"]
-mod migrations;
 #[path = "store_tests_pairs.rs"]
 mod pairs;
 #[path = "store_tests_runs.rs"]

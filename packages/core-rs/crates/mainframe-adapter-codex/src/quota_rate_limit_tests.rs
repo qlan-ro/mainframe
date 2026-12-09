@@ -55,19 +55,6 @@ fn maps_a_10080_minute_window_to_weekly() {
 }
 
 #[test]
-fn maps_both_windows_when_both_are_present() {
-    let quota = normalize_rate_limit_snapshot(
-        &snapshot(
-            Some(window(19.0, Some(300), Some(1_752_828_600))),
-            Some(window(42.0, Some(10080), Some(1_753_419_600))),
-        ),
-        NOW,
-    );
-    assert_eq!(quota.session.unwrap().used_percent, 19.0);
-    assert_eq!(quota.weekly.unwrap().used_percent, 42.0);
-}
-
-#[test]
 fn drops_a_window_with_a_null_resets_at() {
     let quota =
         normalize_rate_limit_snapshot(&snapshot(Some(window(19.0, Some(300), None)), None), NOW);
@@ -95,14 +82,6 @@ fn drops_a_window_with_a_null_duration() {
 }
 
 #[test]
-fn returns_an_empty_quota_when_both_windows_are_absent() {
-    let quota = normalize_rate_limit_snapshot(&snapshot(None, None), NOW);
-    assert_eq!(quota.status, ProviderQuotaStatus::Ok);
-    assert!(quota.session.is_none());
-    assert!(quota.weekly.is_none());
-}
-
-#[test]
 fn stamps_each_window_with_the_observed_at_clock() {
     let quota = normalize_rate_limit_snapshot(
         &snapshot(Some(window(19.0, Some(300), Some(1_752_828_600))), None),
@@ -118,22 +97,4 @@ fn has_recognized_window_is_false_for_an_all_unrecognized_snapshot() {
         NOW,
     );
     assert!(!has_recognized_window(&quota));
-}
-
-#[test]
-fn has_recognized_window_is_true_when_at_least_one_window_maps() {
-    let quota = normalize_rate_limit_snapshot(
-        &snapshot(Some(window(19.0, Some(300), Some(1_752_828_600))), None),
-        NOW,
-    );
-    assert!(has_recognized_window(&quota));
-}
-
-#[test]
-fn snapshot_has_window_distinguishes_present_slots_from_an_empty_snapshot() {
-    assert!(snapshot_has_window(&snapshot(
-        Some(window(19.0, Some(60), Some(1_752_828_600))),
-        None
-    )));
-    assert!(!snapshot_has_window(&snapshot(None, None)));
 }

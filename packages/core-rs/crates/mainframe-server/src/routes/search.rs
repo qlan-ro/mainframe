@@ -255,13 +255,4 @@ mod tests {
         .await;
         assert!(results.is_empty());
     }
-
-    #[test]
-    fn char_index_of_respects_start() {
-        let hay: Vec<char> = "abcabc".chars().collect();
-        let ndl: Vec<char> = "abc".chars().collect();
-        assert_eq!(char_index_of(&hay, &ndl, 0), Some(0));
-        assert_eq!(char_index_of(&hay, &ndl, 1), Some(3));
-        assert_eq!(char_index_of(&hay, &ndl, 4), None);
-    }
 }

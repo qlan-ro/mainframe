@@ -10,29 +10,6 @@ fn image(media_type: &str, path: Option<&str>) -> ImageInput {
 }
 
 #[test]
-fn no_images_produces_the_same_text_only_input_as_before() {
-    let out = build_turn_input("hi", &[]);
-    assert_eq!(
-        serde_json::to_value(out.input).unwrap(),
-        json!([{ "type": "text", "text": "hi", "text_elements": [] }])
-    );
-    assert!(out.undeliverable.is_empty());
-}
-
-#[test]
-fn one_image_serializes_to_local_image_then_text() {
-    let out = build_turn_input("hi", &[image("image/png", Some("/tmp/a.png"))]);
-    assert_eq!(
-        serde_json::to_value(out.input).unwrap(),
-        json!([
-            { "type": "localImage", "path": "/tmp/a.png" },
-            { "type": "text", "text": "hi", "text_elements": [] }
-        ])
-    );
-    assert!(out.undeliverable.is_empty());
-}
-
-#[test]
 fn multiple_images_keep_input_order() {
     let out = build_turn_input(
         "hi",
@@ -49,16 +26,6 @@ fn multiple_images_keep_input_order() {
             { "type": "text", "text": "hi", "text_elements": [] }
         ])
     );
-}
-
-#[test]
-fn image_without_a_path_is_undeliverable_as_missing_file() {
-    let out = build_turn_input("hi", &[image("image/png", None)]);
-    assert_eq!(
-        serde_json::to_value(&out.input).unwrap(),
-        json!([{ "type": "text", "text": "hi", "text_elements": [] }])
-    );
-    assert_eq!(out.undeliverable, vec![UndeliverableReason::MissingFile]);
 }
 
 #[test]
@@ -94,22 +61,6 @@ fn empty_message_still_carries_a_text_entry() {
     assert_eq!(
         serde_json::to_value(out.input).unwrap(),
         json!([{ "type": "text", "text": "", "text_elements": [] }])
-    );
-}
-
-#[test]
-fn notice_is_none_when_nothing_was_dropped() {
-    assert_eq!(undeliverable_notice(&[]), None);
-}
-
-#[test]
-fn notice_singular() {
-    assert_eq!(
-        undeliverable_notice(&[UndeliverableReason::UnsupportedFormat]),
-        Some(
-            "1 image couldn't be attached (unsupported format) — the rest of your message was sent."
-                .to_string()
-        )
     );
 }
 

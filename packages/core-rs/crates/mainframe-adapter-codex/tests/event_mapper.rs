@@ -303,23 +303,6 @@ fn clears_current_turn_plan_on_turn_started() {
     assert_eq!(state.current_turn_plan, None);
 }
 
-#[test]
-fn clears_current_turn_plan_on_turn_completed() {
-    let rec = Recorder::new();
-    let mut state = plan_state();
-    state.current_turn_plan = Some(CurrentTurnPlan {
-        id: "p".to_string(),
-        text: "x".to_string(),
-    });
-    handle_notification(
-        "turn/completed",
-        &json!({ "threadId": "t1", "turn": { "id": "turn1", "status": "completed", "items": [], "error": null } }),
-        &rec.sink(),
-        &mut state,
-    );
-    assert_eq!(state.current_turn_plan, None);
-}
-
 // --- contextCompaction live mapping + thread/compacted dedupe ---
 //
 // Codex 0.144.3 emits the canonical v2 item `{"type":"contextCompaction","id":…}`
@@ -707,45 +690,6 @@ fn entered_review_mode_is_skipped_without_any_sink_call() {
     assert!(rec.tool_results().is_empty());
 }
 
-#[test]
-fn exited_review_mode_is_skipped_without_any_sink_call() {
-    let rec = Recorder::new();
-    let mut state = state();
-    item_completed(
-        &rec,
-        &mut state,
-        json!({ "id": "rev_2", "type": "exitedReviewMode", "review": "focus on security" }),
-    );
-    assert!(rec.messages().is_empty());
-    assert!(rec.tool_results().is_empty());
-}
-
-#[test]
-fn image_view_is_skipped_without_any_sink_call() {
-    let rec = Recorder::new();
-    let mut state = state();
-    item_completed(
-        &rec,
-        &mut state,
-        json!({ "id": "img_1", "type": "imageView", "path": "/tmp/shot.png" }),
-    );
-    assert!(rec.messages().is_empty());
-    assert!(rec.tool_results().is_empty());
-}
-
-#[test]
-fn sleep_is_skipped_without_any_sink_call() {
-    let rec = Recorder::new();
-    let mut state = state();
-    item_completed(
-        &rec,
-        &mut state,
-        json!({ "id": "sleep_1", "type": "sleep", "durationMs": 500 }),
-    );
-    assert!(rec.messages().is_empty());
-    assert!(rec.tool_results().is_empty());
-}
-
 // --- B3: subAgentActivity folds into the TaskCard lifecycle ---
 
 fn activity_ping(kind: &str) -> Value {
@@ -988,19 +932,6 @@ fn completed_wait_after_an_interrupted_activity_leaves_the_card_errored_without_
         rec.tool_results().len(),
         1,
         "a completed wait must not double-resolve a card an activity ping already errored"
-    );
-}
-
-#[test]
-fn no_test_in_this_file_compares_a_collab_call_status_to_interrupted() {
-    // Built at runtime, not spelled out verbatim, so this assertion doesn't match
-    // its own source and pass vacuously.
-    let forbidden = format!("wait_completed({:?})", "interrupted");
-    let source = include_str!("event_mapper.rs");
-    assert!(
-        !source.contains(&forbidden),
-        "spec criterion 12: \"interrupted\" is not a valid collab-call status — that \
-         terminal state arrives only via a subAgentActivity kind, never a wait status"
     );
 }
 

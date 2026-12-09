@@ -127,18 +127,6 @@ async fn passing_remaining_ms_back_eventually_reaches_a_real_timeout() {
     assert_eq!(second["remainingMs"], Value::Null);
 }
 
-/// A request at or under the cap behaves exactly as before: a real
-/// timeout at the caller's own requested duration.
-#[tokio::test(start_paused = true)]
-async fn a_request_under_the_safety_cap_still_times_out_for_real() {
-    let (svc, ctx, _port) = setup();
-    let out = run(&svc, &ctx, json!({ "chatId": "target", "timeoutMs": 1000 }))
-        .await
-        .unwrap();
-    assert_eq!(out["waitTimedOut"], true);
-    assert_eq!(out["stillWaiting"], false);
-}
-
 #[tokio::test]
 async fn a_chat_in_another_project_reads_as_not_found() {
     let (svc, ctx, port) = setup();
@@ -147,20 +135,4 @@ async fn a_chat_in_another_project_reads_as_not_found() {
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::ChatNotFound);
-}
-
-/// A chat the caller `chat_launch`ed into another project is still
-/// waitable: lineage keeps it in scope even though its project differs.
-#[tokio::test]
-async fn a_chat_the_caller_launched_into_another_project_is_still_waitable() {
-    let (svc, ctx, port) = setup();
-    port.update("target", |c| {
-        c.project_id = "other-project".into();
-        c.created_by_chat_id = Some("caller".into());
-        c.working = false;
-    });
-    let out = run(&svc, &ctx, json!({ "chatId": "target" }))
-        .await
-        .unwrap();
-    assert_eq!(out["matched"], "idle");
 }

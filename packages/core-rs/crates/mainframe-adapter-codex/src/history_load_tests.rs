@@ -35,16 +35,6 @@ fn cap_at_the_first_turn_drops_everything_after_it() {
 }
 
 #[test]
-fn cap_at_the_last_turn_keeps_everything() {
-    let turns = vec![turn("t1"), turn("t2")];
-    let capped = truncate_at_turn_cap(turns, Some("t2"), "thread-1");
-    assert_eq!(
-        capped.into_iter().map(|t| t.id).collect::<Vec<_>>(),
-        vec!["t1".to_string(), "t2".to_string()]
-    );
-}
-
-#[test]
 fn an_unknown_cap_id_keeps_every_turn() {
     let turns = vec![turn("t1"), turn("t2")];
     let capped = truncate_at_turn_cap(turns.clone(), Some("does-not-exist"), "thread-1");

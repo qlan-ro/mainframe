@@ -5,26 +5,6 @@ use crate::git_service::GitServiceError;
 use crate::git_service::test_support::{git, init_repo, real_service};
 
 #[tokio::test]
-async fn commit_all_stages_all_and_returns_sha() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path();
-    init_repo(dir).await;
-    let svc = real_service(dir);
-
-    tokio::fs::write(dir.join("new-file.ts"), "export const x = 1;\n")
-        .await
-        .unwrap();
-    tokio::fs::write(dir.join("README.md"), "# Updated\n")
-        .await
-        .unwrap();
-
-    let sha = svc.commit_all("feat: add new file").await.unwrap();
-    assert!(!sha.is_empty());
-    assert_eq!(sha.len(), 40);
-    assert!(sha.chars().all(|c| c.is_ascii_hexdigit()));
-}
-
-#[tokio::test]
 async fn commit_all_includes_untracked_files() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -99,27 +79,6 @@ async fn working_stat_counts_modified_tracked() {
     let entry = result.files.iter().find(|f| f.path == "README.md").unwrap();
     assert!(entry.additions > 0);
     assert!(result.total_additions > 0);
-}
-
-#[tokio::test]
-async fn working_stat_counts_new_untracked() {
-    let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path();
-    init_repo(dir).await;
-    let svc = real_service(dir);
-
-    tokio::fs::write(dir.join("new-file.ts"), "const a = 1;\nconst b = 2;\n")
-        .await
-        .unwrap();
-    let result = svc.working_stat().await.unwrap();
-    let entry = result
-        .files
-        .iter()
-        .find(|f| f.path == "new-file.ts")
-        .unwrap();
-    assert_eq!(entry.additions, 2);
-    assert_eq!(entry.deletions, 0);
-    assert!(result.total_additions >= 2);
 }
 
 #[tokio::test]

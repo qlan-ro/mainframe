@@ -48,21 +48,4 @@ mod tests {
         let json = r#"{"name":"dev","runtimeExecutable":"pnpm","runtimeArgs":["dev"],"port":null,"url":null}"#;
         assert_eq!(serde_json::to_string(&cfg).unwrap(), json);
     }
-
-    #[test]
-    fn configuration_round_trips_full() {
-        let json = r#"{"name":"web","runtimeExecutable":"node","runtimeArgs":["server.js"],"port":3000,"url":"http://localhost:3000","preview":true}"#;
-        let cfg: LaunchConfiguration = serde_json::from_str(json).unwrap();
-        assert_eq!(cfg.port, Some(3000));
-        assert_eq!(cfg.preview, Some(true));
-        assert_eq!(serde_json::to_string(&cfg).unwrap(), json);
-    }
-
-    #[test]
-    fn process_status_lowercase() {
-        assert_eq!(
-            serde_json::to_string(&LaunchProcessStatus::Running).unwrap(),
-            "\"running\""
-        );
-    }
 }

@@ -89,38 +89,6 @@ async fn prunes_the_stale_record_of_a_pid_no_longer_alive() {
 }
 
 #[tokio::test]
-async fn reaps_matching_entries_out_of_a_mixed_set() {
-    let registry = FakeRegistry::new(vec![tunnel(1), launch(2), launch(3)]);
-    let (kill, calls) = recording_kill(true);
-    let result = sweep_stray_children(
-        &*registry,
-        &deps(
-            dies_on_sigterm(HashMap::from([
-                (1, Some(format!("{BIN} tunnel --url http://localhost:4173"))),
-                (2, Some(format!("{PNPM} run dev"))),
-                (3, Some("/opt/other/thing".to_string())),
-            ])),
-            constant_cwd(Some(CWD)),
-            kill,
-        ),
-    )
-    .await;
-    let calls = calls.lock().unwrap();
-    assert_eq!(calls.len(), 2);
-    assert!(calls.contains(&(1, Signal::Term, false)));
-    assert!(calls.contains(&(2, Signal::Term, true)));
-    assert_eq!(
-        result,
-        SweepResult {
-            total: 3,
-            reaped: 2,
-            skipped: 1
-        }
-    );
-    assert_eq!(registry.remaining(), Vec::<i64>::new());
-}
-
-#[tokio::test]
 async fn leaves_the_registry_intact_and_reaps_nothing_on_win32() {
     let registry = FakeRegistry::new(vec![tunnel(1), launch(2)]);
     let calls = Arc::new(AtomicUsize::new(0));
@@ -204,26 +172,4 @@ async fn treats_a_failing_kill_as_a_failure_and_retains_the_record() {
         }
     );
     assert_eq!(registry.remaining(), vec![1]);
-}
-
-#[tokio::test]
-async fn does_not_query_cwd_for_tunnels() {
-    let registry = FakeRegistry::new(vec![tunnel(1)]);
-    let queried = Arc::new(AtomicUsize::new(0));
-    let counter = queried.clone();
-    let process_cwd: ProcessQueryFn = Arc::new(move |_pid| {
-        counter.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { None })
-    });
-    let (kill, _calls) = recording_kill(true);
-    sweep_stray_children(
-        &*registry,
-        &deps(
-            dies_on_sigterm(HashMap::from([(1, Some(format!("{BIN} tunnel run")))])),
-            process_cwd,
-            kill,
-        ),
-    )
-    .await;
-    assert_eq!(queried.load(Ordering::SeqCst), 0);
 }

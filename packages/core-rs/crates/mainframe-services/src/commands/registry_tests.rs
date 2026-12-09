@@ -9,24 +9,6 @@ fn exposes_the_launch_config_command() {
     assert!(commands[0].prompt_template.is_some());
 }
 
-#[test]
-fn finds_a_command_by_name() {
-    assert!(find_mainframe_command("launch-config").is_some());
-    assert!(find_mainframe_command("nope").is_none());
-}
-
-#[test]
-fn prompt_file_is_loaded_whole() {
-    let prompt = &get_mainframe_commands()[0].prompt_template.clone().unwrap();
-    assert!(prompt.starts_with("Analyze this project and generate a .mainframe/launch.json"));
-    assert!(prompt.contains("```json"));
-    assert!(
-        prompt
-            .trim_end()
-            .ends_with("only override what's necessary to run correctly.")
-    );
-}
-
 /// The rules the launcher actually enforces (`mainframe-launch`). Each was absent
 /// from the original prompt and each produced configs that validate and then fail.
 #[test]

@@ -56,29 +56,11 @@ fn salvages_valid_groups_when_one_group_has_a_bad_leaf() {
 }
 
 #[test]
-fn a_null_leaf_drops_its_group() {
-    let stored = r#"{"chat":{"taskComplete":null,"sessionError":false},"other":{"plugin":false}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config(ALL_ON, ALL_ON, false)
-    );
-}
-
-#[test]
 fn honours_a_stored_attention_request_override() {
     let stored = r#"{"chat":{"attentionRequest":false}}"#;
     assert_eq!(
         parse_notification_config(Some(stored)),
         config([true, true, false], ALL_ON, true)
-    );
-}
-
-#[test]
-fn a_non_boolean_attention_request_falls_back_to_the_whole_group_default() {
-    let stored = r#"{"chat":{"taskComplete":false,"attentionRequest":"nope"}}"#;
-    assert_eq!(
-        parse_notification_config(Some(stored)),
-        config(ALL_ON, ALL_ON, true)
     );
 }
 

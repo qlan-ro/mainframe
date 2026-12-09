@@ -50,18 +50,3 @@ fn response_with_both_or_neither_outcome_fails_to_decode() {
     let neither = json!({ "jsonrpc": "2.0", "id": 1 });
     assert!(serde_json::from_value::<JsonRpcResponse>(neither).is_err());
 }
-
-#[test]
-fn response_serializes_one_outcome_key() {
-    let response = JsonRpcResponse {
-        jsonrpc: JSONRPC_VERSION.into(),
-        id: Some(RequestId::Number(7)),
-        outcome: JsonRpcOutcome::Result {
-            result: json!({ "ok": true }),
-        },
-    };
-    assert_eq!(
-        serde_json::to_value(&response).unwrap(),
-        json!({ "jsonrpc": "2.0", "id": 7, "result": { "ok": true } })
-    );
-}

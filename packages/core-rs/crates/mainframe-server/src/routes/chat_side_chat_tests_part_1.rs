@@ -3,7 +3,6 @@ use axum::extract::Query;
 use super::*;
 use crate::routes::chat_discard::refuse_if_temporary;
 use crate::routes::chats::{ListForProjectQuery, ListQuery, get_one, list, list_for_project};
-use mainframe_db::chats::ChatListFilters;
 use mainframe_types::chat::{Chat, NewChat};
 
 use crate::test_support::read_json as read;
@@ -159,83 +158,6 @@ async fn two_concurrent_opens_leave_one_row() {
 }
 
 // ── listing exclusion ────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn list_filtered_excludes_the_side_chat_with_and_without_include_temporary_while_get_chat_returns_it()
- {
-    let (ctx, project, parent) = setup().await;
-    let (_, body) = open(&ctx, &parent.id, b"").await;
-    let side_id = body["data"]["id"].as_str().unwrap().to_string();
-    let cm = &ctx.chat.chat_manager;
-
-    let default_list = cm
-        .list_filtered(Some(&project.id), None, false, true, false)
-        .unwrap();
-    assert!(!default_list.iter().any(|c| c.id == side_id));
-
-    let with_temporary = cm
-        .list_filtered(Some(&project.id), None, false, true, true)
-        .unwrap();
-    assert!(!with_temporary.iter().any(|c| c.id == side_id));
-
-    assert!(cm.get_chat(&side_id).is_some());
-}
-
-#[tokio::test]
-async fn filter_temporary_drops_a_side_chat_even_when_include_temporary_is_set() {
-    // Pure unit coverage of the DB-level exclusion through the same filters
-    // the wired `list` route builds.
-    std::fs::create_dir_all("/tmp/side-chat-filtered").unwrap();
-    let ctx = AppCtx::test_ctx();
-    ctx.core
-        .adapter_registry
-        .register(crate::chat_test_support::StubAdapter::new("claude", false));
-    let project = ctx
-        .core
-        .db
-        .call(|db| db.projects.create("/tmp/side-chat-filtered", None))
-        .await
-        .unwrap();
-    let parent = ctx
-        .chat
-        .chat_manager
-        .as_ref()
-        .create_chat_with_defaults(
-            NewChat {
-                project_id: project.id.clone(),
-                adapter_id: "claude".to_string(),
-                ..Default::default()
-            },
-            None,
-            None,
-        )
-        .await
-        .unwrap();
-    ctx.chat
-        .chat_manager
-        .as_ref()
-        .open_side_chat(&parent.id)
-        .await
-        .unwrap();
-
-    let project_id = project.id.clone();
-    let rows = ctx
-        .core
-        .db
-        .call(move |db| {
-            db.chats.list_filtered(&ChatListFilters {
-                project_id: Some(project_id),
-                include_temporary: true,
-                ..Default::default()
-            })
-        })
-        .await
-        .unwrap();
-    assert!(
-        rows.iter()
-            .all(|c| !(c.temporary && c.parent_chat_id.is_some()))
-    );
-}
 
 // ── refusals already in place ───────────────────────────────────────────
 

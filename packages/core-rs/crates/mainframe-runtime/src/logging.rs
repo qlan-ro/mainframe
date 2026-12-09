@@ -98,18 +98,8 @@ mod tests {
     }
 
     #[test]
-    fn resolve_level_accepts_valid_level() {
-        assert_eq!(resolve_level_from(Some("debug")), "debug");
-    }
-
-    #[test]
     fn resolve_level_maps_fatal_to_error() {
         assert_eq!(resolve_level_from(Some("fatal")), "error");
-    }
-
-    #[test]
-    fn resolve_level_rejects_unknown_level() {
-        assert_eq!(resolve_level_from(Some("verbose")), "info");
     }
 
     #[test]

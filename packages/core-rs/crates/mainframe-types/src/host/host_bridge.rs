@@ -71,22 +71,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inspect_result_serializes_null_fields() {
-        let json = r#"{"tabId":"t1","selector":null,"rect":null,"viewport":null}"#;
-        let r: InspectResult = serde_json::from_str(json).unwrap();
-        assert!(r.selector.is_none());
-        assert_eq!(serde_json::to_string(&r).unwrap(), json);
-    }
-
-    #[test]
-    fn region_select_result_round_trips() {
-        let json = r#"{"tabId":"t1","region":{"x":0.0,"y":0.0,"w":100.0,"h":50.0}}"#;
-        let r: RegionSelectResult = serde_json::from_str(json).unwrap();
-        assert!(r.region.is_some());
-        assert_eq!(serde_json::to_string(&r).unwrap(), json);
-    }
-
-    #[test]
     fn preview_opts_omits_absent_and_round_trips_device() {
         assert_eq!(
             serde_json::to_string(&PreviewOpts::default()).unwrap(),

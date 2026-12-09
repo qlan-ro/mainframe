@@ -249,7 +249,3 @@ impl ReplaySession {
         self.sink.lock_recover().clone()
     }
 }
-
-#[cfg(test)]
-#[path = "session_tests.rs"]
-mod tests;

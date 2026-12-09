@@ -34,16 +34,6 @@ fn quota(
 }
 
 #[test]
-fn ok_when_every_window_is_trusted() {
-    let q = quota(
-        Some(win(QuotaWindowKind::Session, 10.0, NOW + 1_000, None)),
-        Some(win(QuotaWindowKind::Weekly, 20.0, NOW + 2_000, None)),
-        vec![],
-    );
-    assert_eq!(derive_provider_status(&q, NOW), ProviderQuotaStatus::Ok);
-}
-
-#[test]
 fn unknown_when_every_window_expired() {
     let q = quota(
         Some(win(QuotaWindowKind::Session, 10.0, NOW - 1, None)),

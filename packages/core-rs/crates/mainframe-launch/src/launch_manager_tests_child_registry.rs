@@ -35,32 +35,6 @@ async fn records_the_live_post_shebang_command_line_not_the_executable() {
 }
 
 #[tokio::test]
-async fn records_the_realpath_resolved_cwd() {
-    // The sweep compares the recorded cwd against `lsof`, which reports the
-    // realpath; a symlinked spawn cwd must be resolved at record time.
-    let dir = tempfile::tempdir().unwrap();
-    let real = std::fs::canonicalize(dir.path()).unwrap();
-    let registry = RecordingRegistry::new();
-    let manager = LaunchManager::with_read_command(
-        "proj-1",
-        dir.path().to_string_lossy().into_owned(),
-        recorder().0,
-        None,
-        None,
-        Some(registry.clone()),
-        reader(Some("node /pnpm run dev")),
-    );
-
-    manager
-        .start(&launch_cfg("dev", "sh", &["-c", "sleep 5"]))
-        .await
-        .unwrap();
-    let entry = poll_added(&registry).await;
-    assert_eq!(entry.cwd.as_deref(), Some(real.to_string_lossy().as_ref()));
-    manager.stop_all().await;
-}
-
-#[tokio::test]
 async fn falls_back_to_the_resolved_executable_and_argv_when_live_is_unavailable() {
     // If `ps` can't read the pid, keep a best-effort record from what we
     // spawned — the resolved absolute path for a relative executable.

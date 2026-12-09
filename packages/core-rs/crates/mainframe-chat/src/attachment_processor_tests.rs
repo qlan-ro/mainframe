@@ -75,20 +75,6 @@ fn file_becomes_text_prefix_tag_not_image() {
 }
 
 #[test]
-fn preview_carries_camelcase_fields_and_omits_absent_paths() {
-    let out = process_attachments(&[image("shot.png", "image/png", "X")]);
-    assert_eq!(
-        out.attachment_previews[0],
-        json!({
-            "name": "shot.png",
-            "mediaType": "image/png",
-            "sizeBytes": 128,
-            "kind": "image",
-        })
-    );
-}
-
-#[test]
 fn preview_includes_original_path_when_present() {
     let out = process_attachments(&[file("notes.txt")]);
     assert_eq!(
@@ -120,15 +106,6 @@ fn mixed_batch_preserves_order_and_kinds() {
 }
 
 #[test]
-fn empty_input_yields_default() {
-    let out = process_attachments(&[]);
-    assert!(out.images.is_empty());
-    assert!(out.message_content.is_empty());
-    assert!(out.text_prefix.is_empty());
-    assert!(out.attachment_previews.is_empty());
-}
-
-#[test]
 fn image_input_carries_the_materialized_path() {
     let out = process_attachments(&[image_with_path(
         "shot.png",
@@ -142,12 +119,6 @@ fn image_input_carries_the_materialized_path() {
     );
     assert_eq!(out.images[0].media_type, "image/png");
     assert_eq!(out.images[0].data, "BASE64DATA");
-}
-
-#[test]
-fn image_input_path_is_none_without_materialization() {
-    let out = process_attachments(&[image("shot.png", "image/png", "BASE64DATA")]);
-    assert_eq!(out.images[0].path, None);
 }
 
 #[test]

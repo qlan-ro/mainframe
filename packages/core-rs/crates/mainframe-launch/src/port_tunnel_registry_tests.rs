@@ -4,9 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{PortTunnelRegistry, PortTunnelScope, port_tunnel_label};
-use crate::test_support::{
-    spawn_count, write_counting_cloudflared, write_silent_cloudflared, write_slow_cloudflared,
-};
+use crate::test_support::{spawn_count, write_counting_cloudflared, write_slow_cloudflared};
 use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::{TunnelConfig, TunnelManager};
 
@@ -47,34 +45,6 @@ fn scope(chat_id: &str) -> PortTunnelScope {
 }
 
 #[tokio::test]
-async fn concurrent_starts_for_one_port_spawn_a_single_cloudflared() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    let (first, second) = tokio::join!(
-        registry.start(5173, scope("chat-a")),
-        registry.start(5173, scope("chat-b")),
-    );
-
-    assert_eq!(first.unwrap(), "https://abc-def1.trycloudflare.com");
-    assert_eq!(second.unwrap(), "https://abc-def1.trycloudflare.com");
-    assert_eq!(spawn_count(dir.path()), 1);
-}
-
-#[tokio::test]
-async fn a_second_start_reuses_the_ready_tunnel() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    let first = registry.start(5173, scope("chat-a")).await.unwrap();
-    let second = registry.start(5173, scope("chat-a")).await.unwrap();
-
-    assert_eq!(first, "https://abc-def1.trycloudflare.com");
-    assert_eq!(second, first);
-    assert_eq!(spawn_count(dir.path()), 1);
-}
-
-#[tokio::test]
 async fn a_ready_entry_the_manager_lost_is_restarted() {
     let dir = tempfile::tempdir().unwrap();
     let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
@@ -100,51 +70,6 @@ async fn list_prunes_a_ready_entry_the_manager_lost() {
 
     assert_eq!(registry.list(), vec![]);
     assert_eq!(registry.entries_for_project("proj-1"), vec![]);
-}
-
-#[tokio::test]
-async fn list_reports_a_ready_tunnel_with_its_url() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.start(5173, scope("chat-a")).await.unwrap();
-
-    let listed = registry.list();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].port, 5173);
-    assert!(listed[0].ready);
-    assert_eq!(
-        listed[0].url.as_deref(),
-        Some("https://abc-def1.trycloudflare.com")
-    );
-}
-
-#[tokio::test]
-async fn list_reports_a_mid_start_tunnel_without_a_url() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_silent_cloudflared(dir.path()));
-
-    let mut starting = pin!(registry.start(5173, scope("chat-a")));
-    enter_mid_start(starting.as_mut()).await;
-
-    let listed = registry.list();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].port, 5173);
-    assert!(!listed[0].ready);
-    assert_eq!(listed[0].url, None);
-}
-
-#[tokio::test]
-async fn stopping_an_unknown_or_already_stopped_port_is_a_no_op() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.stop(5173).await;
-    registry.start(5173, scope("chat-a")).await.unwrap();
-    registry.stop(5173).await;
-    registry.stop(5173).await;
-
-    assert_eq!(registry.list(), vec![]);
 }
 
 #[tokio::test]

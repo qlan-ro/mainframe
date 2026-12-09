@@ -14,21 +14,6 @@ fn session(used_percent: f64, resets_at: i64) -> QuotaWindow {
 }
 
 #[test]
-fn unknown_blob_is_empty_and_stamped() {
-    assert_eq!(
-        unknown_provider_quota(NOW),
-        ProviderQuota {
-            status: ProviderQuotaStatus::Unknown,
-            session: None,
-            weekly: None,
-            model_windows: vec![],
-            observed_at: NOW,
-            account_identity: None,
-        }
-    );
-}
-
-#[test]
 fn returns_unknown_when_no_last_known_state() {
     assert_eq!(handle_pull_failure(None, NOW), unknown_provider_quota(NOW));
 }

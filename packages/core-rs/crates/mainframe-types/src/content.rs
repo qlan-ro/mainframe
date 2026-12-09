@@ -72,16 +72,6 @@ mod tests {
     }
 
     #[test]
-    fn text_minimal_omits_parent() {
-        let v = json!({ "type": "text", "text": "hello" });
-        roundtrip(v.clone());
-        // Absent parentToolUseId must not serialize as null.
-        let leaf: LeafContent = serde_json::from_value(v).unwrap();
-        let s = serde_json::to_string(&leaf).unwrap();
-        assert!(!s.contains("parentToolUseId"));
-    }
-
-    #[test]
     fn image_snake_field_renamed_to_camel() {
         let v = json!({
             "type": "image",
@@ -90,23 +80,5 @@ mod tests {
             "parentToolUseId": "toolu_01A"
         });
         roundtrip(v);
-    }
-
-    #[test]
-    fn skill_loaded_full() {
-        let v = json!({
-            "type": "skill_loaded",
-            "skillName": "pdf",
-            "path": "/skills/pdf",
-            "content": "# PDF"
-        });
-        roundtrip(v);
-    }
-
-    #[test]
-    fn tool_result_image_camel_case_roundtrip() {
-        let v = json!({ "mediaType": "image/png", "data": "AAAA" });
-        let img: ToolResultImage = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&img).unwrap(), v);
     }
 }

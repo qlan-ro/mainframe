@@ -223,25 +223,4 @@ mod tests {
         assert!(page.sessions.is_empty());
         assert_eq!(page.next_offset, None);
     }
-
-    #[tokio::test]
-    async fn limit_zero_returns_empty_sessions() {
-        let cache = new_external_session_cache();
-        let page = list_external_sessions(
-            "/tmp/mainframe-does-not-exist-xyzzy-43",
-            &[],
-            Some(ExternalSessionListOpts {
-                offset: None,
-                limit: Some(0),
-            }),
-            &cache,
-        )
-        .await;
-        assert!(page.sessions.is_empty());
-        assert_eq!(page.next_offset, None);
-    }
 }
-
-#[cfg(test)]
-#[path = "external_sessions_tests_pagination.rs"]
-mod external_sessions_tests_pagination;

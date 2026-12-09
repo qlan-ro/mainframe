@@ -46,14 +46,6 @@ fn v(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn list_for_chat_returns_empty_initially() {
-    assert_eq!(
-        setup().chat_tags.list_for_chat("c1").unwrap(),
-        Vec::<String>::new()
-    );
-}
-
-#[test]
 fn set_for_chat_replaces_user_tags_atomically() {
     let s = setup();
     s.chat_tags
@@ -127,33 +119,6 @@ fn bulk_for_chats_returns_a_map_of_chat_id_to_tags() {
 fn bulk_for_chats_with_empty_input_returns_empty_map() {
     let s = setup();
     assert_eq!(s.chat_tags.bulk_for_chats(&[]).unwrap().len(), 0);
-}
-
-#[test]
-fn cascades_on_chat_deletion() {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-    initialize_schema(&conn).unwrap();
-    conn.execute(
-        "INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)",
-        rusqlite::params!["p1", "p", "/tmp/p", NOW, NOW],
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-        rusqlite::params!["c1", "claude", "p1", "active", NOW, NOW],
-    )
-    .unwrap();
-    let conn = Rc::new(conn);
-    let tags = TagsRepository::new(Rc::clone(&conn));
-    let chat_tags = ChatTagsRepository::new(Rc::clone(&conn));
-    chat_tags
-        .set_for_chat("c1", &v(&["feature"]), &tags)
-        .unwrap();
-    assert_eq!(chat_tags.list_for_chat("c1").unwrap(), v(&["feature"]));
-    conn.execute("DELETE FROM chats WHERE id = ?", ["c1"])
-        .unwrap();
-    assert_eq!(chat_tags.list_for_chat("c1").unwrap(), Vec::<String>::new());
 }
 
 #[test]

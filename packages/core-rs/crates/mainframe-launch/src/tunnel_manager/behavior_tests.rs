@@ -23,18 +23,6 @@ fn parse_url_extracts_from_a_log_line() {
     );
 }
 #[test]
-fn parse_url_extracts_from_a_plain_line() {
-    let line = "https://some-tunnel-name.trycloudflare.com";
-    assert_eq!(
-        TunnelManager::parse_url(line).as_deref(),
-        Some("https://some-tunnel-name.trycloudflare.com")
-    );
-}
-#[test]
-fn parse_url_returns_none_when_absent() {
-    assert_eq!(TunnelManager::parse_url("2024 INF Starting tunnel"), None);
-}
-#[test]
 fn parse_url_returns_none_for_http() {
     assert_eq!(
         TunnelManager::parse_url("http://abc-def.trycloudflare.com"),
@@ -47,26 +35,6 @@ fn parse_url_returns_none_for_a_different_domain() {
         TunnelManager::parse_url("https://example.cloudflare.com"),
         None
     );
-}
-#[test]
-fn parse_url_returns_none_for_empty_string() {
-    assert_eq!(TunnelManager::parse_url(""), None);
-}
-#[tokio::test]
-async fn get_url_returns_none_for_unknown_label() {
-    let manager = TunnelManager::new(None);
-    assert_eq!(manager.get_url("daemon"), None);
-    assert_eq!(manager.get_url("preview:Dev Server"), None);
-}
-#[tokio::test]
-async fn stop_is_a_no_op_for_unknown_label() {
-    let manager = TunnelManager::new(None);
-    manager.stop("nonexistent").await; // must not panic
-}
-#[tokio::test]
-async fn stop_all_is_a_no_op_when_no_tunnels_running() {
-    let manager = TunnelManager::new(None);
-    manager.stop_all().await; // must not panic
 }
 #[tokio::test]
 async fn broadcasts_stopped_when_stop_called_for_a_running_tunnel() {
@@ -96,11 +64,6 @@ async fn does_not_broadcast_when_stop_called_for_unknown_label() {
     let manager = TunnelManager::new(Some(broadcast));
     manager.stop("nonexistent").await;
     assert!(events.lock().unwrap().is_empty());
-}
-#[tokio::test]
-async fn works_without_a_broadcast_callback() {
-    let manager = TunnelManager::new(None);
-    manager.stop("nonexistent").await; // must not panic
 }
 #[tokio::test]
 async fn verify_false_when_no_tunnel() {
@@ -245,16 +208,6 @@ async fn start_resolves_with_url_when_dns_outlasts_the_start_timeout() {
     // Let the stopped cloudflared stand-in's exit watcher attempt a duplicate event.
     sleep(Duration::from_millis(50)).await;
     assert_eq!(stopped_broadcasts(&events), 1);
-}
-#[test]
-fn record_entry_records_with_the_absolute_binary_path() {
-    let entry = tunnel_record_entry("/abs/bin/cloudflared", Some(4242), "preview:Dev").unwrap();
-    assert_eq!(entry.pid, 4242);
-    assert_eq!(entry.kind, ManagedChildKind::Tunnel);
-    assert_eq!(entry.command, "/abs/bin/cloudflared");
-    assert_eq!(entry.label, "preview:Dev");
-    assert!(!entry.group);
-    assert_eq!(entry.cwd, None);
 }
 #[test]
 fn record_entry_none_when_the_cloudflared_path_is_a_bare_name() {

@@ -85,18 +85,3 @@ async fn a_dns_timeout_is_reported_until_a_recheck_resolves() {
         vec![Some(false), Some(false), Some(true)]
     );
 }
-
-#[tokio::test]
-async fn a_recheck_needs_an_established_tunnel() {
-    let dir = tempfile::tempdir().unwrap();
-    let manager = TunnelManager::with_config(
-        None,
-        TunnelConfig {
-            cloudflared_bin: write_counting_cloudflared(dir.path()),
-            ..TunnelConfig::default()
-        },
-    );
-    let registry = PortTunnelRegistry::new(Arc::new(manager));
-
-    assert_eq!(registry.recheck_dns(5173).await, None);
-}

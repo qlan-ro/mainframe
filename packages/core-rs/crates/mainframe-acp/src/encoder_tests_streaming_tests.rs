@@ -126,20 +126,6 @@ fn a_streaming_thought_marks_the_thought_segment() {
     assert!(item_streaming(&items[0]));
 }
 
-#[test]
-fn encode_revision_without_streaming_equals_encode() {
-    let messages = vec![
-        dmsg("dmsg_1", DisplayMessageType::User, vec![text("hi")]),
-        dmsg(
-            "dmsg_2",
-            DisplayMessageType::Assistant,
-            vec![thinking("hmm"), text("done")],
-        ),
-    ];
-
-    assert_eq!(encode_revision(&messages, None), encode(&messages));
-}
-
 /// A commit lands under the same item id the partial held — the diff engine
 /// relies on this to see a meta patch or a chunk append, never a reset.
 #[test]

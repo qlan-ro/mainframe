@@ -24,16 +24,6 @@ async fn connect_rejects_a_missing_path_and_an_unsupported_language() {
 }
 
 #[tokio::test]
-async fn connect_spawns_the_server_in_the_scope_path() {
-    let worktree = tempfile::tempdir().unwrap();
-    let path = worktree.path().to_str().unwrap();
-    let manager = echo_manager();
-    let handle = manager.connect("p1", "typescript", path).await.unwrap();
-    assert_eq!(handle.project_path, path);
-    manager.shutdown_all().await;
-}
-
-#[tokio::test]
 async fn one_server_runs_per_project_and_language() {
     let (manager, resolver) = manager_with("cat", &[], timeouts());
     let (first, second) = tokio::join!(

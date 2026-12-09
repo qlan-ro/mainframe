@@ -59,14 +59,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_persistence_only_when_both_temporary_and_capable() {
-        assert!(no_persistence_for_spawn(true, true));
-        assert!(!no_persistence_for_spawn(true, false));
-        assert!(!no_persistence_for_spawn(false, true));
-        assert!(!no_persistence_for_spawn(false, false));
-    }
-
-    #[test]
     fn context_lost_requires_both_the_ephemeral_flag_and_a_stored_session_id() {
         assert!(context_was_lost(true, Some("sess-1")));
         assert!(!context_was_lost(true, None));

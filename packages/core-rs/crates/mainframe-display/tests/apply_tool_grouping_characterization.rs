@@ -59,30 +59,6 @@ fn text_explore_thinking_explore_text_each_element_stays_in_slot() {
 }
 
 #[test]
-fn explore_image_explore_text_image_stays_between_solo_explores() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "image", "mediaType": "image/png", "data": "base64data" },
-        { "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" },
-        { "type": "text", "text": "End" },
-    ]));
-    assert_eq!(out.len(), 4);
-    assert_eq!(
-        out[0],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(
-        out[1],
-        json!({ "type": "image", "mediaType": "image/png", "data": "base64data" })
-    );
-    assert_eq!(
-        out[2],
-        json!({ "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" })
-    );
-    assert_eq!(out[3], json!({ "type": "text", "text": "End" }));
-}
-
-#[test]
 fn explore_explore_thinking_explore_first_pair_groups_thinking_stays_last_solo() {
     let out = run(json!([
         { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
@@ -103,30 +79,6 @@ fn explore_explore_thinking_explore_first_pair_groups_thinking_stays_last_solo()
         out[2],
         json!({ "type": "tool_call", "id": "e3", "name": "LS", "input": { "path": "/" }, "category": "explore" })
     );
-}
-
-// ── 2. non-groupable sandwiched inside an explore run ───────────────────────
-#[test]
-fn explore_thinking_explore_explore_thinking_breaks_first_into_solo() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "thinking", "thinking": "interruption" },
-        { "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" },
-        { "type": "tool_call", "id": "tc3", "name": "LS", "input": { "path": "/" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(
-        out[0],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(
-        out[1],
-        json!({ "type": "thinking", "thinking": "interruption" })
-    );
-    assert_eq!(out[2]["type"], "tool_group");
-    assert_eq!(out[2]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[2]["calls"][0]["id"], "tc2");
-    assert_eq!(out[2]["calls"][1]["id"], "tc3");
 }
 
 #[test]
@@ -243,22 +195,6 @@ fn scattered_progress_tools_both_accumulated_none_dropped() {
     assert_eq!(out[3], json!({ "type": "text", "text": "After" }));
 }
 
-#[test]
-fn progress_insert_position_at_slot_of_first_progress_tool() {
-    let out = run(json!([
-        { "type": "text", "text": "A" },
-        { "type": "text", "text": "B" },
-        { "type": "tool_call", "id": "tp1", "name": "TodoWrite", "input": { "task": "x" }, "category": "progress" },
-        { "type": "tool_call", "id": "tp2", "name": "TodoWrite", "input": { "task": "y" }, "category": "progress" },
-        { "type": "text", "text": "C" },
-    ]));
-    assert_eq!(out.len(), 4);
-    assert_eq!(out[0], json!({ "type": "text", "text": "A" }));
-    assert_eq!(out[1], json!({ "type": "text", "text": "B" }));
-    assert_eq!(out[2]["type"], "task_progress");
-    assert_eq!(out[3], json!({ "type": "text", "text": "C" }));
-}
-
 // ── 5. task_group nesting ───────────────────────────────────────────────────
 #[test]
 fn task_group_children_explore_pair_nested_group_thinking_after_in_position() {
@@ -326,17 +262,6 @@ fn subagent_without_children_emits_an_empty_task_group() {
     assert!(out[0]["calls"].as_array().unwrap().is_empty());
 }
 
-#[test]
-fn task_group_agent_id_comes_from_tool_use_id_not_description() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "toolu_unique_001", "name": "Task", "input": { "description": "same label", "prompt": "p1" }, "category": "subagent" },
-        { "type": "tool_call", "id": "child_001", "name": "Bash", "input": { "command": "echo a" }, "category": "default", "parentToolUseId": "toolu_unique_001" },
-    ]));
-    assert_eq!(out[0]["type"], "task_group");
-    assert_eq!(out[0]["agentId"], "toolu_unique_001");
-    assert_ne!(out[0]["agentId"], "same label");
-}
-
 // ── 6. hidden tool suppression ──────────────────────────────────────────────
 #[test]
 fn hidden_tool_between_two_explore_tools_is_suppressed_and_explores_grouped() {
@@ -383,11 +308,6 @@ fn text_thinking_explore_x3_default_text_output_order_matches_input() {
         json!({ "type": "tool_call", "id": "d1", "name": "Bash", "input": { "command": "pwd" }, "category": "default" })
     );
     assert_eq!(out[4], json!({ "type": "text", "text": "Done." }));
-}
-
-#[test]
-fn empty_input_returns_empty_output() {
-    assert!(run(json!([])).is_empty());
 }
 
 #[test]

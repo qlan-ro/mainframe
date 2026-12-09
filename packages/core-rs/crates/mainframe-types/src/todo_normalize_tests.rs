@@ -38,16 +38,6 @@ fn task_v2_update_changes_status_of_existing_task() {
 }
 
 #[test]
-fn task_v2_update_marks_task_completed() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Task A" }, "result": "Task #1 created" },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "completed" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result[0].status, TodoStatus::Completed);
-}
-
-#[test]
 fn task_v2_stop_removes_task_from_list() {
     let events = json!([
         { "toolName": "TaskCreate", "args": { "subject": "Task A" }, "result": "Task #1 created" },

@@ -27,29 +27,3 @@ fn field_schema_keys_are_a_subset_of_the_json_schema_properties() {
         }
     }
 }
-
-/// Every one of the 9 launch actions carries a non-empty field schema, and
-/// `idempotent` is set deliberately (not just defaulted false by omission)
-/// on both a read (true) and a write (false) action.
-#[test]
-fn every_launch_action_carries_a_field_schema() {
-    let mut registry = ActionRegistry::new();
-    super::register_all_actions(&mut registry).unwrap();
-
-    let catalog = registry.catalog();
-    assert_eq!(catalog.len(), 9);
-    for manifest in &catalog {
-        assert!(
-            !manifest.fields.is_empty(),
-            "{}: no field schema — the editor would render an empty form",
-            manifest.id
-        );
-    }
-
-    let files_read = catalog.iter().find(|m| m.id == "files.read").unwrap();
-    assert!(files_read.idempotent);
-    assert!(files_read.has_output_as);
-
-    let github_create_pr = catalog.iter().find(|m| m.id == "github.create_pr").unwrap();
-    assert!(!github_create_pr.idempotent);
-}

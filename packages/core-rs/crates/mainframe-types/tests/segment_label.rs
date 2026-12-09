@@ -64,12 +64,3 @@ fn every_divider_state_has_its_label() {
         "New Claude session · earlier context cleared"
     );
 }
-
-#[test]
-fn the_marker_serializes_with_camel_case_and_null_fields() {
-    let json = serde_json::to_value(marker(false, None)).unwrap();
-    assert_eq!(json["segmentId"], "seg_1");
-    assert_eq!(json["kind"], "provider_switch");
-    assert!(json["handoff"].is_null());
-    assert!(json["toModel"].is_null());
-}

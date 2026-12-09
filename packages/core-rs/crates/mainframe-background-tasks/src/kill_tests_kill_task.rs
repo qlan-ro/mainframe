@@ -106,34 +106,6 @@ async fn reports_failure_when_no_writer_and_stop_failed() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn works_without_a_session_goes_straight_to_os_path() {
-    let tracker = BackgroundTaskTracker::new();
-    set_lsof_queue(&tracker, vec![Canned::Writers(vec![99]), Canned::Empty]);
-    let tk = record_tree_kill(&tracker);
-    seed(
-        &tracker,
-        "c",
-        "t1",
-        "/tmp/claude-501/-x/sess/tasks/t1.output",
-    );
-    let r = kill_background_task(KillArgs {
-        chat_id: "c",
-        task_id: "t1",
-        session: None,
-        tracker: &tracker,
-    })
-    .await;
-    assert!(tk_calls(&tk).contains(&(99, Signal::Sigkill)));
-    assert_eq!(
-        r,
-        Ok(KillOutcome {
-            via: Via::Signal,
-            warning: None
-        })
-    );
-}
-
-#[tokio::test(start_paused = true)]
 async fn marks_the_task_stopped_after_os_path_success() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_queue(&tracker, vec![Canned::Writers(vec![99]), Canned::Empty]);

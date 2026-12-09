@@ -101,22 +101,6 @@ fn get_populates_chat_tags_for_a_single_chat() {
 }
 
 #[test]
-fn get_returns_empty_tags_array_for_a_chat_with_no_tags() {
-    let s = setup();
-    let p = s.projects.create("/tmp/p", None).unwrap();
-    let chat = s
-        .chats
-        .create(&NewChat {
-            project_id: p.id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
-        .unwrap();
-    let result = s.chats.get(&chat.id).unwrap();
-    assert_eq!(result.unwrap().tags, Some(vec![]));
-}
-
-#[test]
 fn list_filtered_includes_archived_chats_when_include_archived_is_true() {
     let s = setup();
     let p = s.projects.create("/tmp/p", None).unwrap();

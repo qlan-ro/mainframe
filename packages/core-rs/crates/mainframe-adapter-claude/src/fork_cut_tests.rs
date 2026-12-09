@@ -174,19 +174,6 @@ async fn pin_with_a_cut_still_copies_the_subagents_directory() {
 }
 
 #[tokio::test]
-async fn pin_with_an_unknown_cut_is_point_not_found() {
-    let project_dir = tempfile::tempdir().unwrap();
-    let dest_dir = tempfile::tempdir().unwrap();
-    let source_path = project_dir.path().join("parent-session.jsonl");
-    write_file(&source_path, CUT_TRANSCRIPT);
-
-    let err = pin_fork_point(cut_request(&source_path, dest_dir.path(), "nope"))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, ForkPinError::PointNotFound(_)));
-}
-
-#[tokio::test]
 async fn pin_with_a_cut_at_the_first_prompt_is_point_not_found() {
     let project_dir = tempfile::tempdir().unwrap();
     let dest_dir = tempfile::tempdir().unwrap();

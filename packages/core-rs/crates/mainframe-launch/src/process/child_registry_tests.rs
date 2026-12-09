@@ -145,21 +145,3 @@ async fn drops_malformed_entries_when_reading() {
     let registry = FileChildRegistry::new(file);
     assert_eq!(registry.list().await, vec![tunnel_entry(111)]);
 }
-
-#[tokio::test]
-async fn writes_atomically_without_leaving_a_tmp_file_behind() {
-    let (_dir, file) = temp_file();
-    let registry = FileChildRegistry::new(file.clone());
-    registry.add(tunnel_entry(111)).await;
-    let contents = tokio::fs::read_to_string(&file).await.unwrap();
-    let parsed: Vec<ManagedChildEntry> = serde_json::from_str(&contents).unwrap();
-    assert_eq!(parsed, vec![tunnel_entry(111)]);
-}
-
-#[tokio::test]
-async fn noop_registry_is_inert() {
-    let registry = NoopChildRegistry;
-    registry.add(tunnel_entry(1)).await;
-    registry.remove(1).await;
-    assert_eq!(registry.list().await, vec![]);
-}

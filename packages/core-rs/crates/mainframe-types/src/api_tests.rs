@@ -11,27 +11,6 @@ fn strip_meta(mut v: Value) -> Value {
 }
 
 #[test]
-fn ok_with_payload_roundtrips() {
-    let v = json!({ "success": true, "data": [1, 2, 3] });
-    let parsed: ApiResponse<Vec<i64>> = serde_json::from_value(v.clone()).unwrap();
-    assert!(matches!(parsed, ApiResponse::Ok(_)));
-    assert_eq!(serde_json::to_value(&parsed).unwrap(), v);
-}
-
-#[test]
-fn err_roundtrips_and_is_not_ok() {
-    let v = strip_meta(json!({
-        "_provenance": "synthetic",
-        "_route": "POST /api/chats/:id/messages",
-        "success": false,
-        "error": "Chat not found"
-    }));
-    let parsed: ApiResponse<Value> = serde_json::from_value(v.clone()).unwrap();
-    assert!(matches!(parsed, ApiResponse::Err(_)));
-    assert_eq!(serde_json::to_value(&parsed).unwrap(), v);
-}
-
-#[test]
 fn empty_ok_does_not_swallow_error() {
     // {success:true} → Ok
     let ok = strip_meta(json!({

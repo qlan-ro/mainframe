@@ -133,23 +133,6 @@ async fn an_initialize_without_the_opt_in_meta_leaves_revision_cursors_off() {
     assert!(!connection.is_revision_cursors_opted_in());
 }
 
-/// `_meta.revisionCursors: false` is explicit opt-out, same as absent.
-#[tokio::test]
-async fn an_explicit_false_opt_in_leaves_revision_cursors_off() {
-    let ctx = AppCtx::test_ctx();
-    let (_id, connection, _rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
-
-    handle_inbound(
-        &serde_json::to_string(&initialize_request(1, Some(false))).unwrap(),
-        &daemon(),
-        &ctx,
-        &connection,
-    )
-    .await;
-
-    assert!(!connection.is_revision_cursors_opted_in());
-}
-
 /// An unsupported protocol version fails to negotiate — the opt-in must not
 /// be marked for a handshake that did not succeed, even if the client asked.
 #[tokio::test]

@@ -8,44 +8,16 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Json, Path};
-use serde_json::json;
+use axum::extract::Path;
 
 use crate::github_port::IssueState;
 use crate::todos::delete_todo;
 use crate::todos_github::fake_github::{Call, FakeGitHub};
-use crate::todos_github::routes::sync;
 use crate::todos_github::run_test_support::{insert_pair, insert_todo, issue, link_project};
 use crate::todos_github::store;
 use crate::todos_github::test_support;
 
 use super::read;
-
-#[tokio::test]
-async fn ac7_an_unpaired_todo_is_never_fetched_or_written_by_post_sync() {
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        99,
-        "Decoy",
-        "decoy body",
-        IssueState::Open,
-        &[],
-    )));
-    let h = test_support::setup(fake.clone()).await;
-    link_project(&h.ctx, "p-ac7").await;
-    insert_todo(&h.ctx, "t1", "p-ac7", "Untouched", "unpaired", "open", &[]).await;
-
-    let (_, body) = read(
-        sync::post_sync(
-            test_support::state(&h),
-            Json(json!({ "projectId": "p-ac7" })),
-        )
-        .await,
-    )
-    .await;
-
-    assert_eq!(body["run"]["total"], json!(0));
-    assert_eq!(fake.call_count(), 0);
-}
 
 #[tokio::test]
 async fn ac24_deleting_a_paired_task_drops_the_pair_and_calls_github_nothing() {

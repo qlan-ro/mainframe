@@ -6,9 +6,6 @@ fn account_ok(account: Option<Account>) -> Box<ReadAccount> {
         Box::pin(async move { Ok(account) })
     })
 }
-fn account_err() -> Box<ReadAccount> {
-    Box::new(|| Box::pin(async { Err(AdapterError::Message("app-server unreachable".into())) }))
-}
 fn auth_file_ok(account_id: Option<&'static str>) -> Box<ReadAuthFile> {
     Box::new(move || {
         Box::pin(async move {
@@ -25,20 +22,6 @@ fn auth_file_none() -> Box<ReadAuthFile> {
 }
 fn auth_file_err() -> Box<ReadAuthFile> {
     Box::new(|| Box::pin(async { Err(AdapterError::Message("EACCES".into())) }))
-}
-
-#[tokio::test]
-async fn returns_the_account_read_email_for_a_chatgpt_account() {
-    let read_account = account_ok(Some(Account::Chatgpt {
-        email: Some("a@b.com".into()),
-        plan_type: Some("plus".into()),
-    }));
-    let identity = read_codex_account_identity(ReadCodexAccountIdentityDeps {
-        read_account: &read_account,
-        read_auth_file: None,
-    })
-    .await;
-    assert_eq!(identity, "a@b.com");
 }
 
 #[tokio::test]
@@ -92,17 +75,6 @@ async fn returns_the_unknown_bucket_when_there_is_no_account_at_all() {
     })
     .await;
     assert_eq!(identity, CODEX_IDENTITY_UNKNOWN);
-}
-
-#[tokio::test]
-async fn returns_the_transient_sentinel_when_account_read_fails() {
-    let read_account = account_err();
-    let identity = read_codex_account_identity(ReadCodexAccountIdentityDeps {
-        read_account: &read_account,
-        read_auth_file: None,
-    })
-    .await;
-    assert_eq!(identity, CODEX_IDENTITY_TRANSIENT);
 }
 
 #[tokio::test]

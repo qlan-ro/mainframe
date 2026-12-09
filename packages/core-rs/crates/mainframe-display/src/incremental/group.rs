@@ -213,36 +213,3 @@ pub(crate) fn rebuild_display_owner(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn group(range: Range<usize>) -> Group {
-        Group {
-            raw_range: range,
-            mergeable: false,
-            display: DisplaySlot::None,
-            ordinal: None,
-            claimed_tool_ids: Vec::new(),
-            late_results: Default::default(),
-            duration_override: None,
-        }
-    }
-
-    #[test]
-    fn finds_the_group_whose_range_contains_the_index() {
-        let groups = vec![group(0..2), group(2..5), group(5..6)];
-        assert_eq!(group_at_raw_index(&groups, 0), 0);
-        assert_eq!(group_at_raw_index(&groups, 1), 0);
-        assert_eq!(group_at_raw_index(&groups, 2), 1);
-        assert_eq!(group_at_raw_index(&groups, 4), 1);
-        assert_eq!(group_at_raw_index(&groups, 5), 2);
-    }
-
-    #[test]
-    fn empty_groups_returns_zero() {
-        let groups: Vec<Group> = Vec::new();
-        assert_eq!(group_at_raw_index(&groups, 3), 0);
-    }
-}

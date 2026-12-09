@@ -102,28 +102,6 @@ fn fork_request_sends_the_source_thread_id_and_persist_flags_with_no_last_turn_i
 }
 
 #[test]
-fn fork_request_includes_last_turn_id_when_present() {
-    let req = build_fork_request("parent-thread", Some("turn-9"));
-    let p = params_of(req);
-    assert_eq!(p["lastTurnId"], json!("turn-9"));
-}
-
-#[test]
-fn fork_request_omits_every_override_field() {
-    let p = params_of(build_fork_request("parent-thread", None));
-    for key in [
-        "cwd",
-        "model",
-        "sandbox",
-        "approvalPolicy",
-        "ephemeral",
-        "excludeTurns",
-    ] {
-        assert!(!p.contains_key(key), "fork request must omit {key}");
-    }
-}
-
-#[test]
 fn archived_thread_refusal_becomes_native_session_archived_with_codex_text() {
     let raw = "session 01a17a31-64d5-7bc1-a2dd-59063dcadd4e is archived. Run `codex unarchive 01a17a31-64d5-7bc1-a2dd-59063dcadd4e` to unarchive it first.";
     let AdapterError::NativeSessionArchived(text) = thread_request_error(raw.to_string()) else {

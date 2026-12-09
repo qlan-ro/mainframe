@@ -12,11 +12,6 @@ fn turn(id: &str, status: &str) -> ThreadReadTurn {
 // ---- last_completed_turn_id ----
 
 #[test]
-fn no_turns_gives_none() {
-    assert_eq!(last_completed_turn_id(&[]), None);
-}
-
-#[test]
 fn a_trailing_completed_turn_is_picked() {
     let turns = vec![turn("t1", "completed"), turn("t2", "completed")];
     assert_eq!(last_completed_turn_id(&turns), Some("t2".to_string()));

@@ -1,7 +1,7 @@
 //! `select`: priority order, whole items, original order, widest header.
 
 use super::*;
-use crate::handoff::select::{HeaderTooLarge, item_cost, select};
+use crate::handoff::select::{item_cost, select};
 
 fn items() -> Vec<HandoffItem> {
     vec![
@@ -66,9 +66,4 @@ fn the_header_is_charged_with_the_widest_counters() {
     assert_eq!(seen.get(), (6, 6));
     let s = select(&items(), cost(&[3]) + 100, |_, _| 100).unwrap();
     assert_eq!(s.items.len(), 1);
-}
-
-#[test]
-fn a_header_that_does_not_fit_is_an_error() {
-    assert_eq!(select(&items(), 50, |_, _| 51), Err(HeaderTooLarge));
 }

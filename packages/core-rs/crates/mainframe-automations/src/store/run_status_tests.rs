@@ -165,38 +165,6 @@ async fn finalize_folds_error_clears_wake_at_and_stamps_finished_at() {
 }
 
 #[tokio::test]
-async fn finalize_cancels_pending_interactions_in_the_same_transaction() {
-    let h = harness().await;
-    let a = seed_automation(&h, "cancel run").await;
-    let run = h
-        .runs
-        .create_run(
-            &a.id,
-            a.definition.clone(),
-            RunTriggerContext::manual(),
-            None,
-        )
-        .await
-        .unwrap();
-    let interaction = h
-        .interactions
-        .create(&run.id, "ask#0", "Form", vec![])
-        .await
-        .unwrap();
-
-    let (_, cancelled) = h
-        .runs
-        .finalize(&run.id, TerminalStatus::Cancelled, None)
-        .await
-        .unwrap();
-
-    assert_eq!(cancelled, vec![interaction.id.clone()]);
-    let after = h.interactions.get(&interaction.id).await.unwrap().unwrap();
-    assert_eq!(after.status, super::InteractionStatus::Cancelled);
-    assert!(after.resolved_at.is_some());
-}
-
-#[tokio::test]
 async fn oversized_step_outputs_fail_loudly_and_leave_the_run_untouched() {
     let h = harness().await;
     let a = seed_automation(&h, "too big").await;

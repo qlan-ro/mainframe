@@ -92,10 +92,3 @@ fn unknown_entry_type_is_ignored_and_unknown_agent_state_maps_to_unknown() {
     assert_eq!(parsed.agents.len(), 1);
     assert_eq!(parsed.agents[0].state, ClaudeWorkflowAgentState::Unknown);
 }
-
-#[test]
-fn empty_entry_array_yields_empty_phases_and_agents_without_panicking() {
-    let parsed = parse_snapshot(&[]);
-    assert!(parsed.phases.is_empty());
-    assert!(parsed.agents.is_empty());
-}

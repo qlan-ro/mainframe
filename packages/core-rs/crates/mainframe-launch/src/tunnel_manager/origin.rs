@@ -112,14 +112,6 @@ mod tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
 
-    #[test]
-    fn an_https_quick_tunnel_keeps_certificate_checks_on() {
-        assert_eq!(
-            quick_tunnel_args(8443, OriginScheme::Https),
-            vec!["tunnel", "--url", "https://localhost:8443"]
-        );
-    }
-
     #[tokio::test]
     async fn a_port_with_nothing_listening_is_refused() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

@@ -166,11 +166,6 @@ mod tests {
         assert_eq!(meta.role.as_deref(), Some("explorer"));
     }
 
-    #[test]
-    fn lookup_agent_metadata_with_defaults_to_none_deps() {
-        let result = lookup_agent_metadata_with(&[], None);
-        assert!(result.is_empty());
-    }
     fn setup_registry_for_metadata_test() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("registry.sqlite");

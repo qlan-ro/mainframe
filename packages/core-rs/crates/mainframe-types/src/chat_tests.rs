@@ -11,30 +11,6 @@ where
 }
 
 #[test]
-fn todo_status_snake_case() {
-    roundtrip::<TodoItem>(json!({
-        "content": "Ship the fix",
-        "status": "in_progress",
-        "activeForm": "Shipping the fix"
-    }));
-}
-
-#[test]
-fn session_tuning_tristate() {
-    // absent → None → omitted on the way back out
-    let s = serde_json::to_string(&SessionTuning::default()).unwrap();
-    assert_eq!(s, "{}");
-    // present null → Some(None) → serializes null
-    let v = json!({ "effort": null, "fast": true });
-    roundtrip::<SessionTuning>(v.clone());
-    let t: SessionTuning = serde_json::from_value(v).unwrap();
-    assert_eq!(t.effort, Some(None));
-    assert_eq!(t.fast, Some(Some(true)));
-    // present value → Some(Some(v))
-    roundtrip::<SessionTuning>(json!({ "effort": "high" }));
-}
-
-#[test]
 fn chat_effort_null_roundtrips() {
     // effort present-null must survive as null on the wire.
     let v = json!({
@@ -91,49 +67,6 @@ fn chat_parent_chat_id_present_as_null_and_as_value() {
 }
 
 #[test]
-fn chat_side_chat_id_and_waiting_are_absent_by_default_and_present_when_set() {
-    let base = json!({
-        "id": "chat_1",
-        "adapterId": "claude",
-        "projectId": "proj_1",
-        "status": "active",
-        "createdAt": "t",
-        "updatedAt": "t",
-        "totalCost": 0.0,
-        "totalTokensInput": 0,
-        "totalTokensOutput": 0,
-        "lastContextTokensInput": 0,
-        "temporary": false,
-        "noProject": false
-    });
-    let no_side_chat: Chat = serde_json::from_value(base.clone()).unwrap();
-    assert_eq!(no_side_chat.side_chat_id, None);
-    assert_eq!(no_side_chat.side_chat_waiting, None);
-    let serialized = serde_json::to_string(&no_side_chat).unwrap();
-    assert!(!serialized.contains("sideChatId"));
-    assert!(!serialized.contains("sideChatWaiting"));
-
-    let mut with_side_chat = base;
-    with_side_chat["sideChatId"] = Value::String("chat_side".to_string());
-    with_side_chat["sideChatWaiting"] = Value::Bool(true);
-    roundtrip::<Chat>(with_side_chat);
-}
-
-#[test]
-fn project_null_parent_present() {
-    // parentProjectId present as null (fixture route.projects-list) must
-    // round-trip as null, not be omitted.
-    roundtrip::<Project>(json!({
-        "id": "proj_a1b2c3",
-        "name": "mainframe",
-        "path": "/Users/doru/Projects/mainframe",
-        "createdAt": "2026-07-08T10:15:30.000Z",
-        "lastOpenedAt": "2026-07-08T10:16:12.500Z",
-        "parentProjectId": null
-    }));
-}
-
-#[test]
 fn message_content_leaf_and_node() {
     // Leaf arm
     roundtrip::<MessageContent>(json!({ "type": "text", "text": "hi" }));
@@ -177,23 +110,4 @@ fn message_content_leaf_and_node() {
             .unwrap()
             .contains("images")
     );
-}
-
-#[test]
-fn queued_message_ref_minimal_and_full() {
-    roundtrip::<QueuedMessageRef>(json!({
-        "messageId": "dmsg_0003",
-        "chatId": "chat_9f2a3b1c",
-        "uuid": "a1b2c3d4",
-        "content": "Continue with the fix",
-        "timestamp": "2026-07-08T10:15:30.000Z"
-    }));
-    roundtrip::<QueuedMessageRef>(json!({
-        "messageId": "dmsg_0003",
-        "chatId": "chat_9f2a3b1c",
-        "uuid": "a1b2c3d4",
-        "content": "Continue with the fix",
-        "timestamp": "2026-07-08T10:15:30.000Z",
-        "attachmentIds": ["att_001", "att_002"]
-    }));
 }

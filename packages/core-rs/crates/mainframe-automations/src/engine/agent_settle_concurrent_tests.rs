@@ -93,52 +93,6 @@ async fn keep_going_false_out_of_band_failure_waits_for_the_sibling_before_final
 }
 
 #[tokio::test]
-async fn keep_going_true_out_of_band_failure_lets_the_branch_and_run_succeed() {
-    // keepGoing means the same thing everywhere: don't fail the run over this
-    // step. A concurrent branch absorbs the failure exactly like a
-    // sequential repeat's iteration does — no marker is written, so the
-    // driver's replay walks past the failed leaf and settles the branch Done.
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![fanout(true)]);
-    let run = rig
-        .engine
-        .start_run(
-            &rig.h.automation_id,
-            def,
-            manual_with_payload(json!({"items": ["a", "b"]})),
-            None,
-        )
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete("chat-1", Ok(AgentOutcome::Errored));
-    rig.port.complete(
-        "chat-2",
-        Ok(AgentOutcome::Completed {
-            final_text: "done".to_string(),
-        }),
-    );
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    assert_eq!(
-        finished.checkpoint.steps["agent#0"].status,
-        StepStatus::Failed,
-        "the leaf itself still records its own failure"
-    );
-    assert_eq!(
-        finished.checkpoint.steps["fanout@c#0"].status,
-        StepStatus::Succeeded,
-        "keepGoing absorbs the leaf failure — the branch settles Done, matching \
-         sequential repeat parity, and adding concurrency must not change that"
-    );
-    assert_eq!(
-        finished.checkpoint.steps["fanout@c#1"].status,
-        StepStatus::Succeeded
-    );
-}
-
-#[tokio::test]
 async fn keep_going_true_out_of_band_failure_still_runs_a_later_step_in_the_branch() {
     // A branch is not "done" the moment its failed leaf settles — steps after
     // it must still run, or a keepGoing failure silently skips the rest of

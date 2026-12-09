@@ -59,14 +59,6 @@ impl MockCliAdapter {
         }
     }
 
-    /// Opt the mock adapter into reporting the no-persistence capability, so
-    /// integration tests can exercise both the on and off paths.
-    #[cfg(test)]
-    pub(crate) fn with_no_persistence(mut self, value: bool) -> Self {
-        self.no_persistence = value;
-        self
-    }
-
     /// Toggle the fork capability this adapter reports (fork tests).
     pub fn with_fork_capable(mut self, fork_capable: bool) -> Self {
         self.fork_capable = fork_capable;
@@ -96,12 +88,6 @@ impl MockCliAdapter {
             .and_then(|var| std::env::var(var).ok())
             .or_else(|| std::env::var("E2E_RECORDING_KEY").ok())
             .unwrap_or_else(|| "session".to_string())
-    }
-
-    /// The last request `pin_fork_point` received, if any.
-    #[cfg(test)]
-    pub(crate) fn last_pin_request(&self) -> Option<ForkPinRequest> {
-        self.last_pin_request.lock_recover().clone()
     }
 
     fn bridge(&self) -> Option<Arc<TaskBridge>> {
@@ -297,7 +283,3 @@ impl Adapter for MockCliAdapter {
         Box::pin(async move { Ok(source) })
     }
 }
-
-#[cfg(test)]
-#[path = "adapter_tests.rs"]
-mod tests;

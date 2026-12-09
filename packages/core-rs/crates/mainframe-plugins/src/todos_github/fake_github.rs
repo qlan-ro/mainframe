@@ -16,7 +16,7 @@ use crate::github_port::{
 pub(crate) enum Call {
     ListOpenIssues,
     GetIssue(u64),
-    IssueFieldTimes(u64),
+    IssueFieldTimes,
     CreateIssue(CreateIssue),
     UpdateIssue(u64, IssuePatch),
 }
@@ -117,10 +117,7 @@ impl GitHubIssues for FakeGitHub {
         number: u64,
         _credential_label: &str,
     ) -> BoxFuture<'_, Result<IssueFieldTimes, GitHubPortError>> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(Call::IssueFieldTimes(number));
+        self.calls.lock().unwrap().push(Call::IssueFieldTimes);
         let times = self
             .field_times
             .lock()

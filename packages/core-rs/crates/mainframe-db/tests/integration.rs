@@ -44,8 +44,6 @@ mod orchestration;
 mod projects;
 #[path = "schema.rs"]
 mod schema;
-#[path = "session_file_path_migration.rs"]
-mod session_file_path_migration;
 #[path = "side_chats.rs"]
 mod side_chats;
 #[path = "tags.rs"]

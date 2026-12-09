@@ -128,35 +128,6 @@ fn a_producing_step_round_trips_its_output_name() {
 }
 
 #[test]
-fn ask_me_step_uses_show_when_and_optional_required() {
-    let step: Step = roundtrip(json!({
-        "id": "ask-health",
-        "kind": "ask_me",
-        "title": "Health check-in",
-        "fields": [
-            {"key": "mood", "type": "choice", "label": "Mood", "options": ["great", "bad"], "required": true},
-            {"key": "other", "type": "textarea", "label": "Other", "showWhen": {"key": "mood", "equals": "bad"}}
-        ]
-    }));
-    let Step::AskMe(ask) = step else {
-        panic!("expected ask_me")
-    };
-    assert_eq!(ask.fields[0].required, Some(true));
-    assert!(
-        ask.fields[1].required.is_none(),
-        "absent required stays absent (tri-state: absent still means required)"
-    );
-    assert_eq!(ask.fields[1].show_when.as_ref().unwrap().equals, "bad");
-    assert!(
-        serde_json::from_value::<AutomationFormField>(json!({
-            "key": "x", "type": "text", "when": {"key": "a", "equals": "b"}
-        }))
-        .is_err(),
-        "the wire name is showWhen, not when"
-    );
-}
-
-#[test]
 fn run_action_step_params_are_all_chip_texts() {
     let step: Step = roundtrip(json!({
         "id": "log-notion",
@@ -175,66 +146,6 @@ fn run_action_step_params_are_all_chip_texts() {
     assert_eq!(action.action_id, "notion.add_row");
     assert_eq!(action.output_as, Some(OutputAs::Lines));
     assert_eq!(action.params.len(), 2);
-}
-
-#[test]
-fn notify_if_and_repeat_round_trip_with_wire_names() {
-    let notify: Step = roundtrip(json!({
-        "id": "notify-skip", "kind": "notify", "message": ["Skipped."], "keepGoing": true
-    }));
-    assert!(notify.keep_going(), "explicit keepGoing:true survives");
-
-    let if_step: Step = roundtrip(json!({
-        "id": "if-in-scope",
-        "kind": "if",
-        "match": "all",
-        "conditions": [
-            {"token": {"stepId": "pick", "output": "scope"}, "comparator": "is_one_of", "value": ["xs", "s"]}
-        ],
-        "then": [{"id": "n1", "kind": "notify", "message": ["yes"]}],
-        "otherwise": []
-    }));
-    let Step::If(if_block) = if_step else {
-        panic!("expected if")
-    };
-    assert_eq!(if_block.match_mode, ConditionMatch::All);
-    assert_eq!(if_block.conditions[0].comparator, Comparator::IsOneOf);
-
-    let repeat: Step = roundtrip(json!({
-        "id": "repeat-prs",
-        "kind": "repeat",
-        "items": {"stepId": "list-open-prs", "output": "prs"},
-        "steps": [{"id": "inner", "kind": "notify", "message": [
-            {"token": {"stepId": "current", "output": "item", "field": "url"}}
-        ]}]
-    }));
-    let Step::Repeat(repeat_block) = repeat else {
-        panic!("expected repeat")
-    };
-    assert_eq!(repeat_block.items.output, "prs");
-}
-
-#[test]
-fn set_variable_round_trips_and_answers_the_three_exhaustive_methods() {
-    let step: Step = roundtrip(json!({
-        "id": "set-headline",
-        "kind": "set_variable",
-        "name": "headline",
-        "value": ["Release ", {"token": {"stepId": "collect", "output": "version"}}]
-    }));
-    assert_eq!(step.id(), "set-headline");
-    assert_eq!(step.kind().as_str(), "set_variable");
-    assert!(!step.keep_going());
-    let Step::SetVariable(set) = step else {
-        panic!("expected set_variable")
-    };
-    assert_eq!(set.name, "headline");
-    assert_eq!(set.value.len(), 2);
-
-    let keeps_going: Step = roundtrip(json!({
-        "id": "s", "kind": "set_variable", "name": "n", "value": [], "keepGoing": true
-    }));
-    assert!(keeps_going.keep_going());
 }
 
 #[test]

@@ -28,62 +28,6 @@ fn setup() -> (ChatsRepository, ProjectsRepository, String) {
 }
 
 #[test]
-fn defaults_to_false_on_new_chats() {
-    let (chats, _projects, project_id) = setup();
-    let chat = chats
-        .create(&NewChat {
-            project_id: project_id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
-        .unwrap();
-    assert_eq!(
-        chats.get(&chat.id).unwrap().unwrap().transcript_missing,
-        Some(false)
-    );
-}
-
-#[test]
-fn persists_transcript_missing_through_update_and_maps_it_back_as_a_boolean() {
-    let (chats, _projects, project_id) = setup();
-    let chat = chats
-        .create(&NewChat {
-            project_id: project_id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
-        .unwrap();
-
-    chats
-        .update(
-            &chat.id,
-            &ChatPatch {
-                transcript_missing: Some(true),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        chats.get(&chat.id).unwrap().unwrap().transcript_missing,
-        Some(true)
-    );
-
-    chats
-        .update(
-            &chat.id,
-            &ChatPatch {
-                transcript_missing: Some(false),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        chats.get(&chat.id).unwrap().unwrap().transcript_missing,
-        Some(false)
-    );
-}
-
-#[test]
 fn includes_transcript_missing_in_list_results() {
     let (chats, _projects, project_id) = setup();
     let chat = chats

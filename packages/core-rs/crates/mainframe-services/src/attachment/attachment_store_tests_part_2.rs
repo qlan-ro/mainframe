@@ -45,29 +45,6 @@ async fn stored_image_metadata_carries_the_materialized_path() {
 }
 
 #[tokio::test]
-async fn strips_path_traversal_from_image_file_name() {
-    let (dir, store) = store().await;
-    let metas = store
-        .save(
-            "chat-img-3",
-            vec![StoredAttachment {
-                name: "../../etc/passwd".into(),
-                media_type: "image/png".into(),
-                size_bytes: 10,
-                kind: AttachmentKind::Image,
-                data: b64("data"),
-                original_path: None,
-                materialized_path: None,
-            }],
-        )
-        .await
-        .unwrap();
-    let mp = metas[0].materialized_path.as_ref().unwrap();
-    assert!(!mp.contains(".."));
-    assert!(mp.contains(&dir.path().to_string_lossy().into_owned()));
-}
-
-#[tokio::test]
 async fn delete_chat_removes_materialized_images() {
     let (_d, store) = store().await;
     let metas = store

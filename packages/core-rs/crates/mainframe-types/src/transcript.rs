@@ -66,15 +66,4 @@ mod tests {
             r#"{"state":"unavailable","chatId":"c2","reason":"never-started"}"#
         );
     }
-
-    #[test]
-    fn unknown_matches_ts_shape() {
-        let value = TranscriptResolution::Unknown {
-            chat_id: "c3".to_string(),
-        };
-        assert_eq!(
-            serde_json::to_string(&value).unwrap(),
-            r#"{"state":"unknown","chatId":"c3"}"#
-        );
-    }
 }

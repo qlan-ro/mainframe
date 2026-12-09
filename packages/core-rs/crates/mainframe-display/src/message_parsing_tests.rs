@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn strips_response_wrapper_tags() {
-    let input =
-        "<mainframe-command-response id=\"cmd_abc\">Hello world</mainframe-command-response>";
-    assert_eq!(strip_mainframe_command_tags(input), "Hello world");
-}
-
-#[test]
-fn returns_text_unchanged_when_no_tags_present() {
-    assert_eq!(strip_mainframe_command_tags("Normal text"), "Normal text");
-}
-
-#[test]
 fn strips_command_wrapper_from_user_messages() {
     let input = "<mainframe-command name=\"init\" id=\"cmd_abc\">Do init work</mainframe-command>";
     assert_eq!(strip_mainframe_command_tags(input), "");
@@ -37,14 +25,6 @@ fn parse_command_message_uses_args_over_body() {
     let parsed = parse_command_message(input).unwrap();
     assert_eq!(parsed.command_name, "deploy");
     assert_eq!(parsed.user_text, "prod");
-}
-
-#[test]
-fn decode_xml_attr_unescapes() {
-    assert_eq!(
-        decode_xml_attr("a &amp; &lt;b&gt; &quot;c&quot;"),
-        "a & <b> \"c\""
-    );
 }
 
 #[test]

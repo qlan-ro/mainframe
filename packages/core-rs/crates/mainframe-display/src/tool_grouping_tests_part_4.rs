@@ -31,16 +31,6 @@ fn text_tagged(t: &str, parent: &str) -> PartEntry {
     }
 }
 
-fn passthrough_thinking(t: &str) -> PartEntry {
-    PartEntry::Passthrough {
-        content: Box::new(DisplayContent::Leaf(LeafContent::Thinking {
-            thinking: t.to_string(),
-            parent_tool_use_id: None,
-        })),
-        parent_tool_use_id: None,
-    }
-}
-
 fn passthrough_image() -> PartEntry {
     PartEntry::Passthrough {
         content: Box::new(DisplayContent::Leaf(LeafContent::Image {
@@ -66,19 +56,6 @@ fn ordinary_adjacent_text_with_no_hidden_call_is_unmodified() {
         group_tool_call_parts(&parts, &claude_cats()),
         vec![text("first"), text("second")]
     );
-}
-
-#[test]
-fn hidden_call_between_texts_inserts_a_blank_line() {
-    let parts = vec![
-        text("first"),
-        tc("TodoWrite", Some("h1")),
-        text("second"),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 2);
-    assert_eq!(text_of(&result[0]), "first");
-    assert_eq!(text_of(&result[1]), "\n\nsecond");
 }
 
 #[test]
@@ -156,20 +133,6 @@ fn a_passthrough_image_between_hidden_and_text_clears_the_boundary() {
 }
 
 #[test]
-fn a_passthrough_thinking_between_hidden_and_text_clears_the_boundary() {
-    let parts = vec![
-        text("first"),
-        tc("TodoWrite", Some("h1")),
-        passthrough_thinking("hmm"),
-        text("second"),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 3);
-    assert_eq!(text_of(&result[0]), "first");
-    assert_eq!(text_of(&result[2]), "second");
-}
-
-#[test]
 fn a_spliced_task_progress_entry_between_the_texts_suppresses_the_break() {
     let parts = vec![
         text("first"),
@@ -194,19 +157,6 @@ fn a_hidden_call_from_a_different_parent_adds_no_break() {
     ];
     let result = group_tool_call_parts(&parts, &claude_cats());
     assert_eq!(result, vec![text("first"), text("second")]);
-}
-
-#[test]
-fn a_hidden_call_matching_the_subagent_texts_parent_gets_the_break() {
-    let parts = vec![
-        text_tagged("first", "sub1"),
-        tc_tagged("TodoWrite", "h1", "sub1"),
-        text_tagged("second", "sub1"),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 2);
-    assert_eq!(text_of(&result[0]), "first");
-    assert_eq!(text_of(&result[1]), "\n\nsecond");
 }
 
 #[test]

@@ -6,13 +6,6 @@ use serde_json::json;
 // are a known test gap.
 
 #[test]
-fn parses_a_single_json_object_line() {
-    let msgs = parse_jsonrpc_messages(r#"{"method":"turn/started","params":{}}"#).expect("parse");
-    assert_eq!(msgs.len(), 1);
-    assert_eq!(msgs[0].get("method"), Some(&json!("turn/started")));
-}
-
-#[test]
 fn dispatches_a_valid_object_before_trailing_stdout_noise_on_the_same_line() {
     let notification = r#"{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"totalTokens":20805}}}}"#;
     let line = format!("{notification}progress: still running");

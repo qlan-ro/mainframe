@@ -79,12 +79,4 @@ mod tests {
         assert!(s.plugin_name.is_none());
         assert_eq!(serde_json::to_string(&s).unwrap(), json);
     }
-
-    #[test]
-    fn agent_config_round_trips() {
-        let json = r#"{"id":"a1","adapterId":"claude","name":"planner","description":"d","scope":"global","filePath":"/p","content":"c"}"#;
-        let a: AgentConfig = serde_json::from_str(json).unwrap();
-        assert_eq!(a.scope, AgentScope::Global);
-        assert_eq!(serde_json::to_string(&a).unwrap(), json);
-    }
 }

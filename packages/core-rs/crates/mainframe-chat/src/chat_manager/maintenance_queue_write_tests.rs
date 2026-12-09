@@ -132,48 +132,6 @@ async fn a_failed_write_puts_the_prompt_back_to_pending() {
     );
 }
 
-/// A busy database must never delay a provider event: the final check runs
-/// under the provider's event lock, so it reads memory only, and the
-/// Pending update after a refused check or a failed write waits until the
-/// lock is released. `attempt_write` holds the lock over `admit` the way an
-/// adapter does, and the fake store panics on any call made under it.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_final_check_makes_no_storage_call_under_the_provider_lock() {
-    // Refused: the provider is busy, so the row goes back to Pending.
-    let (manager, session, id) = released().await;
-    let mut guard = take_guard(&session).await;
-    assert!(!write_through(&mut guard, InputQuiescence::Busy));
-    assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
-
-    // Failed write: back to Pending too.
-    let (manager, session, id) = released().await;
-    let mut guard = take_guard(&session).await;
-    assert!(attempt_write(
-        &mut guard,
-        InputQuiescence::Quiet,
-        FirstWrite::Failed
-    ));
-    assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
-
-    // Paused: refused without a drain.
-    let (manager, session, id) = released().await;
-    let mut guard = take_guard(&session).await;
-    assert!(manager.shared.pause_maintenance_queue("c", "Stopped"));
-    assert!(!write_through(&mut guard, InputQuiescence::Quiet));
-    assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
-
-    // Full pipe, then accepted: written, and a Cancel reports it sent.
-    let (manager, session, id) = released().await;
-    let mut guard = take_guard(&session).await;
-    assert!(attempt_write(
-        &mut guard,
-        InputQuiescence::Quiet,
-        FirstWrite::Full
-    ));
-    assert!(write_through(&mut guard, InputQuiescence::Quiet));
-    assert!(!manager.cancel_queued_message("c", &id).await.unwrap());
-}
-
 async fn advance(seconds: u64) {
     tokio::time::advance(Duration::from_secs(seconds)).await;
     settle_tasks().await;

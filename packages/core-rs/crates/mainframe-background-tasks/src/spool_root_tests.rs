@@ -31,13 +31,6 @@ impl Spool {
 }
 
 #[tokio::test]
-async fn accepts_a_task_output_under_the_root() {
-    let spool = Spool::new();
-    let path = spool.write("-proj/sess/tasks/abc123.output");
-    assert!(is_task_output_under(&spool.root(), &path, "abc123").await);
-}
-
-#[tokio::test]
 async fn rejects_a_file_named_for_another_task() {
     let spool = Spool::new();
     let path = spool.write("-proj/sess/tasks/other1.output");

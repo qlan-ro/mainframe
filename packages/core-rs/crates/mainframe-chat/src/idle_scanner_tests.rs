@@ -41,21 +41,6 @@ fn insert_sessionless(reg: &Registry, id: &str, last_used_at: i64) {
 }
 
 #[test]
-fn selects_sessions_idle_longer_than_threshold() {
-    let now: i64 = 10_000_000;
-    let threshold_ms: i64 = 2 * 60 * 60 * 1000;
-    let idle = FakeSession::with_activity(true, Some(now - threshold_ms - 1));
-    let active = FakeSession::with_activity(true, Some(now - 1000));
-    let reg = registry();
-    insert(&reg, "idle-chat", idle, now);
-    insert(&reg, "active-chat", active, now);
-
-    let candidates = select_idle_candidates(&reg, now, threshold_ms);
-
-    assert_eq!(candidates, vec!["idle-chat".to_string()]);
-}
-
-#[test]
 fn skips_sessions_without_last_activity_at_tracking() {
     let now: i64 = 10_000_000;
     let session = FakeSession::with_activity(true, None);

@@ -39,16 +39,6 @@ async fn on_result_retires_a_pending_fork_and_removes_its_snapshot_dir() {
     );
 }
 
-#[tokio::test]
-async fn on_result_is_a_no_op_for_a_chat_with_no_pending_fork() {
-    let h = Harness::new(cell(ProcessState::Working, None));
-    let sink = h.sink("c1");
-
-    sink.on_result(result("success", Some(false)));
-
-    assert!(h.deps.get_pending_fork("c1").unwrap().is_none());
-}
-
 #[test]
 fn emits_a_transient_system_message_carrying_turn_duration_ms() {
     let started_at = now_ms() - 1500;

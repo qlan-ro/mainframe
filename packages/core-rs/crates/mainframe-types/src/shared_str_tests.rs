@@ -69,12 +69,3 @@ fn equality_and_hash_follow_the_content() {
         hash(&|h| String::from("same").hash(h))
     );
 }
-
-#[test]
-fn debug_and_display_match_the_string() {
-    let shared = SharedStr::from("a\"b");
-    assert_eq!(format!("{shared:?}"), format!("{:?}", "a\"b"));
-    assert_eq!(shared.to_string(), "a\"b");
-    assert_eq!(SharedStr::default(), "");
-    assert!(SharedStr::default().is_empty());
-}

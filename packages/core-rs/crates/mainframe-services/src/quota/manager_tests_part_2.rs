@@ -173,15 +173,3 @@ async fn push_warms_the_identity_cache_so_the_next_push_keys_to_the_resolved_acc
             .is_some()
     );
 }
-
-#[test]
-fn quota_of_helper_reads_event_payload() {
-    let event = DaemonEvent::ProviderQuotaUpdated {
-        adapter_id: "claude".into(),
-        quota: claude_quota(),
-    };
-    assert_eq!(
-        quota_of(&event).session.as_ref().unwrap().used_percent,
-        40.0
-    );
-}

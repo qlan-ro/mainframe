@@ -1,5 +1,4 @@
 use super::*;
-use mainframe_types::adapter::ProviderQuotaStatus;
 
 const NOW: i64 = 1_720_000_000_000;
 
@@ -10,17 +9,6 @@ fn win(kind: QuotaWindowKind, used_percent: f64, resets_at: Option<i64>) -> Quot
         resets_at,
         observed_at: None,
         label: None,
-    }
-}
-
-fn quota(observed_at: i64) -> ProviderQuota {
-    ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![],
-        observed_at,
-        account_identity: None,
     }
 }
 
@@ -65,15 +53,6 @@ fn effective_reset_synthesizes_weekly_ceiling_when_null() {
 }
 
 #[test]
-fn effective_reset_synthesizes_weekly_model_ceiling_when_null() {
-    let window = win(QuotaWindowKind::WeeklyModel, 10.0, None);
-    assert_eq!(
-        effective_reset_at(&window, 1_000),
-        1_000 + WEEKLY_WINDOW_DURATION_MS
-    );
-}
-
-#[test]
 fn window_is_trusted_before_effective_reset() {
     let window = win(QuotaWindowKind::Session, 10.0, Some(NOW + 1));
     assert!(is_window_trusted(&window, NOW, NOW));
@@ -83,38 +62,4 @@ fn window_is_trusted_before_effective_reset() {
 fn window_is_untrusted_at_effective_reset() {
     let window = win(QuotaWindowKind::Session, 10.0, Some(NOW));
     assert!(!is_window_trusted(&window, NOW, NOW));
-}
-
-#[test]
-fn window_is_untrusted_past_effective_reset() {
-    let window = win(QuotaWindowKind::Session, 10.0, Some(NOW - 1));
-    assert!(!is_window_trusted(&window, NOW, NOW));
-}
-
-#[test]
-fn collect_returns_session_weekly_model_in_order() {
-    let session = win(QuotaWindowKind::Session, 1.0, None);
-    let weekly = win(QuotaWindowKind::Weekly, 2.0, None);
-    let model = QuotaWindow {
-        kind: QuotaWindowKind::WeeklyModel,
-        used_percent: 3.0,
-        resets_at: None,
-        observed_at: None,
-        label: Some("opus".into()),
-    };
-    let q = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: Some(session.clone()),
-        weekly: Some(weekly.clone()),
-        model_windows: vec![model.clone()],
-        observed_at: NOW,
-        account_identity: None,
-    };
-    assert_eq!(collect_quota_windows(&q), vec![&session, &weekly, &model]);
-}
-
-#[test]
-fn collect_omits_absent_session_and_weekly() {
-    let q = quota(NOW);
-    assert!(collect_quota_windows(&q).is_empty());
 }

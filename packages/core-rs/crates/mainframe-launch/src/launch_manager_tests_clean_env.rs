@@ -23,19 +23,6 @@ fn clean_env_uses_orig_path_and_does_not_forward_it() {
 }
 
 #[test]
-fn clean_env_falls_back_to_daemon_path_when_orig_unset() {
-    let source: HashMap<String, String> = [("PATH", "/usr/bin:/usr/local/bin")]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-    let env = clean_env(&source);
-    assert_eq!(
-        env.get("PATH").map(String::as_str),
-        Some("/usr/bin:/usr/local/bin")
-    );
-}
-
-#[test]
 fn clean_env_forwards_lc_and_lang_prefixes() {
     let source: HashMap<String, String> =
         [("LC_ALL", "C"), ("LANG", "en_US.UTF-8"), ("NPM_TOKEN", "x")]

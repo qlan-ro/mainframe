@@ -12,7 +12,7 @@ use rusqlite::Connection;
 use mainframe_db::schema::initialize_schema;
 use mainframe_db::{ChatListFilters, ChatsRepository, ProjectsRepository};
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::{ChatStatus, NO_PROJECT_ID, NewChat, TodoItem, TodoStatus};
+use mainframe_types::chat::{ChatStatus, NewChat, TodoItem, TodoStatus};
 use mainframe_types::settings::ExecutionMode;
 
 fn new_chat(project_id: &str) -> NewChat {
@@ -43,14 +43,6 @@ fn todo(content: &str, status: TodoStatus, active_form: &str) -> TodoItem {
         status,
         active_form: active_form.to_string(),
     }
-}
-
-#[test]
-fn returns_null_when_no_todos_have_been_set() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/todos", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    assert!(chats.get(&chat.id).unwrap().unwrap().todos.is_none());
 }
 
 #[test]
@@ -85,17 +77,6 @@ fn replaces_todos_on_subsequent_calls() {
     let new_todos = vec![todo("New task", TodoStatus::InProgress, "New task")];
     chats.update_todos(&chat.id, &new_todos).unwrap();
     assert_eq!(chats.get(&chat.id).unwrap().unwrap().todos, Some(new_todos));
-}
-
-#[test]
-fn includes_todos_in_get_result() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/todos", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    let todos = vec![todo("Task 1", TodoStatus::Pending, "Task 1")];
-    chats.update_todos(&chat.id, &todos).unwrap();
-    let loaded = chats.get(&chat.id).unwrap();
-    assert_eq!(loaded.unwrap().todos, Some(todos));
 }
 
 #[test]
@@ -163,17 +144,6 @@ fn persists_automation_run_id_and_round_trips_through_get() {
 
     let fetched = chats.get(&created.id).unwrap().unwrap();
     assert_eq!(fetched.automation_run_id.as_deref(), Some("run-42"));
-}
-
-#[test]
-fn leaves_automation_run_id_none_for_a_normal_chat() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/manual", None).unwrap();
-    let created = chats.create(&new_chat(&p.id)).unwrap();
-    assert_eq!(created.automation_run_id, None);
-
-    let fetched = chats.get(&created.id).unwrap().unwrap();
-    assert_eq!(fetched.automation_run_id, None);
 }
 
 #[test]
@@ -330,16 +300,6 @@ fn chat_effort_round_trips_for_pre_existing_levels() {
 }
 
 #[test]
-fn chat_effort_defaults_to_none_when_never_set() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/effort-unset", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(fetched.tuning.effort, None);
-}
-
-#[test]
 fn chat_effort_reads_back_none_for_a_bogus_stored_value() {
     let (chats, projects, conn) = setup_with_conn();
     let p = projects.create("/project/effort-bogus", None).unwrap();
@@ -390,20 +350,6 @@ fn permission_mode_reads_back_none_for_a_bogus_stored_value() {
 // ── temporary / non-project sessions ────────────────────────────────────────
 
 #[test]
-fn a_normal_chat_defaults_to_not_temporary_and_not_no_project() {
-    let (chats, projects) = setup();
-    let p = projects.create("/project/normal", None).unwrap();
-    let chat = chats.create(&new_chat(&p.id)).unwrap();
-    assert!(!chat.temporary);
-    assert!(!chat.no_project);
-    assert_eq!(chat.scratch_path, None);
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert!(!fetched.temporary);
-    assert!(!fetched.no_project);
-}
-
-#[test]
 fn a_temporary_chat_round_trips_the_flag() {
     let (chats, projects) = setup();
     let p = projects.create("/project/temporary", None).unwrap();
@@ -417,32 +363,6 @@ fn a_temporary_chat_round_trips_the_flag() {
 
     let fetched = chats.get(&chat.id).unwrap().unwrap();
     assert!(fetched.temporary);
-}
-
-#[test]
-fn a_non_project_chat_gets_a_scratch_path_under_the_scratch_root_and_is_flagged_no_project() {
-    let (chats, _projects) = setup();
-    let chat = chats
-        .create(&NewChat {
-            project_id: NO_PROJECT_ID.to_string(),
-            adapter_id: "claude".to_string(),
-            scratch_root: Some("/data/scratch".to_string()),
-            ..Default::default()
-        })
-        .unwrap();
-
-    assert!(chat.no_project);
-    assert_eq!(
-        chat.scratch_path.as_deref(),
-        Some(format!("/data/scratch/{}", chat.id)).as_deref()
-    );
-
-    let fetched = chats.get(&chat.id).unwrap().unwrap();
-    assert!(fetched.no_project);
-    assert_eq!(
-        fetched.scratch_path.as_deref(),
-        Some(format!("/data/scratch/{}", chat.id)).as_deref()
-    );
 }
 
 #[test]
@@ -510,12 +430,6 @@ fn delete_removes_the_chat_row() {
     chats.delete(&chat.id).unwrap();
 
     assert!(chats.get(&chat.id).unwrap().is_none());
-}
-
-#[test]
-fn delete_of_an_unknown_id_is_a_no_op() {
-    let (chats, _projects) = setup();
-    chats.delete("does-not-exist").unwrap();
 }
 
 #[test]

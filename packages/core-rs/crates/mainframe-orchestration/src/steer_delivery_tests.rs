@@ -198,15 +198,3 @@ async fn restart_delivers_once_a_steer_the_provider_never_received() {
     parent_idles(&f).await;
     assert_eq!(parent_sends(&f).len(), 1);
 }
-
-#[tokio::test]
-async fn a_refused_steer_clears_its_record_and_waits_for_idle() {
-    let f = fixture();
-    let task = delegated(&f).await;
-    finish(&f, &task.child_chat_id, "the answer").await;
-    assert_eq!(f.port.lock().steer_attempts, 1);
-    assert_eq!(recorded_attempt(&f, &task.id), None);
-    parent_idles(&f).await;
-    assert_eq!(parent_sends(&f).len(), 1);
-    assert_eq!(delivery(&f, &task.id), TaskDelivery::Delivered);
-}

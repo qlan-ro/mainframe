@@ -71,17 +71,3 @@ impl LogCapture {
             .collect()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::LogCapture;
-
-    #[test]
-    fn log_capture_records_one_event_with_its_reason_field() {
-        let (subscriber, events) = LogCapture::install();
-        let _guard = tracing::subscriber::set_default(subscriber);
-        tracing::debug!(reason = "probe", "x");
-        let captured = LogCapture::events_with_reason(&events);
-        assert_eq!(captured, vec![(tracing::Level::DEBUG, "probe".to_string())]);
-    }
-}

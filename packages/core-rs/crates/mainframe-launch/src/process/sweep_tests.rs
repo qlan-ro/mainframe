@@ -1,5 +1,5 @@
 use super::*;
-use crate::process::child_registry::{ManagedChildKind, NoopChildRegistry};
+use crate::process::child_registry::ManagedChildKind;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};

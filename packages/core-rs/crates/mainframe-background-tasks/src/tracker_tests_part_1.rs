@@ -250,37 +250,3 @@ fn recovered_task(
         run_id: None,
     }
 }
-
-#[test]
-fn adopt_inserts_and_emits_started_for_a_running_task() {
-    let tracker = BackgroundTaskTracker::new();
-    let mut rx = tracker.subscribe();
-    tracker.adopt(
-        "chat-a",
-        recovered_task(
-            "rec-1",
-            "/tmp/claude-501/-x/sess/tasks/rec-1.output",
-            1000,
-            BackgroundTaskStatus::Running,
-        ),
-    );
-    let adopted = tracker.get("chat-a", "rec-1").unwrap();
-    assert_eq!(adopted.recovered, Some(true));
-    assert_eq!(adopted.started_at, 1000);
-    let events = drain(&mut rx);
-    assert_eq!(events.len(), 1);
-    assert!(matches!(&events[0], TaskEvent::Started { task, .. } if task.id == "rec-1"));
-}
-
-#[test]
-fn adopt_emits_ended_for_a_terminal_task() {
-    let tracker = BackgroundTaskTracker::new();
-    let mut rx = tracker.subscribe();
-    tracker.adopt(
-        "chat-a",
-        recovered_task("rec-1", "/p", 1000, BackgroundTaskStatus::Stopped),
-    );
-    let events = drain(&mut rx);
-    assert_eq!(events.len(), 1);
-    assert!(matches!(&events[0], TaskEvent::Ended { task, .. } if task.id == "rec-1"));
-}

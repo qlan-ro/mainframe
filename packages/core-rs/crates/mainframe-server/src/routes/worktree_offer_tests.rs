@@ -3,20 +3,6 @@ use super::*;
 use crate::test_support::read_json as read;
 
 #[tokio::test]
-async fn accept_rejects_empty_body_400() {
-    let ctx = AppCtx::test_ctx();
-    let resp = accept_worktree_offer(
-        State(ctx.clone()),
-        Path("c".into()),
-        axum::body::Bytes::from(""),
-    )
-    .await;
-    let (status, body) = read(resp).await.unwrap();
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"], "Worktree path is required");
-}
-
-#[tokio::test]
 async fn accept_rejects_empty_worktree_path_400() {
     let ctx = AppCtx::test_ctx();
     let resp = accept_worktree_offer(

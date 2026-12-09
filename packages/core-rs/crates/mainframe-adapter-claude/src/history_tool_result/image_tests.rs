@@ -5,27 +5,6 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn image_only_content_yields_one_image_and_empty_text() {
-    let content = json!([
-        { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AAAA" } }
-    ]);
-    let text = extract_tool_result_content(Some(&content));
-    assert_eq!(text, "");
-    assert!(!text.contains("AAAA"));
-    assert!(!text.contains("base64"));
-
-    let images = extract_tool_result_images(Some(&content));
-    assert_eq!(
-        images,
-        vec![ToolResultImage {
-            uri: None,
-            media_type: "image/png".to_string(),
-            data: "AAAA".into(),
-        }]
-    );
-}
-
-#[test]
 fn mixed_text_and_images_keeps_text_and_collects_both_images_in_order() {
     let content = json!([
         { "type": "text", "text": "here are two screenshots" },

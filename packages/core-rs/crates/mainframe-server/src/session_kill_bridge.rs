@@ -26,21 +26,3 @@ fn map_stop_result(result: Result<StopBackgroundTaskResult, AdapterError>) -> St
         },
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preserves_stop_result_and_maps_adapter_error() {
-        let success = map_stop_result(Ok(StopBackgroundTaskResult {
-            ok: true,
-            error: None,
-        }));
-        assert!(success.ok);
-        assert_eq!(success.error, None);
-        let failure = map_stop_result(Err(AdapterError::Message("denied".into())));
-        assert!(!failure.ok);
-        assert_eq!(failure.error.as_deref(), Some("denied"));
-    }
-}

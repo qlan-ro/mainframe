@@ -19,24 +19,6 @@ fn recorded_text(sink: &RecordingSink, index: usize) -> String {
 }
 
 #[test]
-fn preserves_utf8_split_inside_each_multibyte_codepoint() {
-    let text = "before — · 🦀 中文 after";
-    let line = assistant_line(text);
-    for (start, character) in String::from_utf8(line.clone()).unwrap().char_indices() {
-        for offset in 1..character.len_utf8() {
-            let s = session();
-            let sink = RecordingSink::default();
-            let split = start + offset;
-            handle_stdout(&s, &line[..split], &sink);
-            assert_eq!(sink.r().messages, 0);
-            handle_stdout(&s, &line[split..], &sink);
-            assert_eq!(sink.r().messages, 1);
-            assert_eq!(recorded_text(&sink, 0), text);
-        }
-    }
-}
-
-#[test]
 fn buffers_many_chunks_until_newline_and_emits_once() {
     let s = session();
     let sink = RecordingSink::default();

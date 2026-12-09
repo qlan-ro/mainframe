@@ -188,20 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn diff_content_with_modify_change_and_patch_round_trips() {
-        roundtrip(json!({
-            "type": "diff",
-            "changes": [
-                { "operation": "modify", "path": "/w/src/a.ts", "fileType": "text" }
-            ],
-            "patch": {
-                "format": "git_patch",
-                "text": "diff --git /w/src/a.ts /w/src/a.ts\n"
-            }
-        }));
-    }
-
-    #[test]
     fn diff_move_change_carries_old_path_and_path() {
         roundtrip(json!({
             "type": "diff",

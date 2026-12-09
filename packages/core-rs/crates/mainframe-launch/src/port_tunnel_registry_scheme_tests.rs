@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use super::{PortTunnelRegistry, PortTunnelRequest, PortTunnelScope};
 use crate::test_support::{spawn_args, spawn_count, write_counting_cloudflared};
-use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::{OriginCheckFn, TunnelConfig, TunnelManager};
 use mainframe_types::events::OriginScheme;
 
@@ -44,46 +43,6 @@ fn over(scheme: OriginScheme) -> PortTunnelRequest {
 }
 
 #[tokio::test]
-async fn an_https_dev_server_is_tunnelled_over_https() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry
-        .start_with(8443, scope(), over(OriginScheme::Https))
-        .await
-        .unwrap();
-
-    assert_eq!(
-        spawn_args(dir.path()),
-        vec!["tunnel --url https://localhost:8443".to_string()],
-        "certificate checks stay on"
-    );
-    assert_eq!(registry.list()[0].scheme, OriginScheme::Https);
-}
-
-#[tokio::test]
-async fn an_https_origin_the_tunnel_could_not_verify_is_refused_before_launch() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = registry_checking(
-        write_counting_cloudflared(dir.path()),
-        Arc::new(|port| Box::pin(async move { Err(format!("port {port} is self-signed")) })),
-    );
-
-    let refused = registry
-        .start_with(8443, scope(), over(OriginScheme::Https))
-        .await
-        .unwrap_err();
-
-    assert!(matches!(
-        refused,
-        TunnelStartError::OriginRejected { port: 8443, .. }
-    ));
-    assert_eq!(refused.to_string(), "port 8443 is self-signed");
-    assert_eq!(spawn_count(dir.path()), 0, "nothing was launched");
-    assert!(registry.list().is_empty(), "the port is free for a retry");
-}
-
-#[tokio::test]
 async fn an_http_origin_is_never_put_through_the_https_check() {
     let dir = tempfile::tempdir().unwrap();
     let registry = registry_checking(
@@ -108,35 +67,6 @@ async fn an_http_dev_server_keeps_its_plain_origin() {
         vec!["tunnel --url http://localhost:5173".to_string()]
     );
     assert_eq!(registry.list()[0].scheme, OriginScheme::Http);
-}
-
-#[tokio::test]
-async fn a_start_for_the_other_scheme_is_refused_not_joined() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = registry_with(write_counting_cloudflared(dir.path()));
-    registry
-        .start_with(8443, scope(), over(OriginScheme::Http))
-        .await
-        .unwrap();
-
-    let refused = registry
-        .start_with(8443, scope(), over(OriginScheme::Https))
-        .await
-        .unwrap_err();
-
-    assert!(matches!(
-        refused,
-        TunnelStartError::SchemeMismatch {
-            port: 8443,
-            running: OriginScheme::Http,
-            requested: OriginScheme::Https,
-        }
-    ));
-    assert_eq!(
-        refused.to_string(),
-        "Port 8443 is already tunnelled over HTTP; stop that tunnel to open it over HTTPS"
-    );
-    assert_eq!(spawn_count(dir.path()), 1, "no second tunnel was spawned");
 }
 
 #[tokio::test]

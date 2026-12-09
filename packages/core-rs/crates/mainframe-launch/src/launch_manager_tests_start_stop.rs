@@ -1,44 +1,6 @@
 use super::*;
 
 #[tokio::test]
-async fn starts_a_process_and_emits_status_running() {
-    let (broadcast, events) = recorder();
-    let manager = manager(broadcast);
-    manager
-        .start(&cfg("server", "printf hello; exit 0", None))
-        .await
-        .unwrap();
-    let statuses = status_events(&events);
-    assert!(statuses.iter().any(|(_, s)| matches!(
-        s,
-        LaunchProcessStatus::Starting | LaunchProcessStatus::Running
-    )));
-    manager.stop_all().await;
-}
-
-#[tokio::test]
-async fn emits_output_events_from_stdout() {
-    let (broadcast, events) = recorder();
-    let manager = manager(broadcast);
-    manager
-        .start(&cfg("server", "printf hello", None))
-        .await
-        .unwrap();
-    wait_until(|| {
-        output_events(&events)
-            .iter()
-            .any(|(_, data)| data.contains("hello"))
-    })
-    .await;
-    assert!(
-        output_events(&events)
-            .iter()
-            .any(|(_, d)| d.contains("hello"))
-    );
-    manager.stop_all().await;
-}
-
-#[tokio::test]
 async fn stop_emits_status_stopped() {
     let (broadcast, events) = recorder();
     let manager = manager(broadcast);

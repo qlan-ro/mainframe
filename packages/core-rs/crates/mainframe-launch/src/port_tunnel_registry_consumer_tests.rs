@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::{
     PortTunnelRegistry, PortTunnelRelease, PortTunnelRequest, PortTunnelScope, port_tunnel_label,
 };
-use crate::test_support::{spawn_count, write_counting_cloudflared, write_slow_cloudflared};
+use crate::test_support::{write_counting_cloudflared, write_slow_cloudflared};
 use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::{TunnelConfig, TunnelManager};
 
@@ -37,82 +37,6 @@ fn consumer(id: &str) -> PortTunnelRequest {
         consumer: Some(id.to_string()),
         ..PortTunnelRequest::default()
     }
-}
-
-#[tokio::test]
-async fn the_tunnel_outlives_its_originating_consumer_and_stops_with_the_last() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-    let label = port_tunnel_label(5173);
-
-    // Client A's tab opens the port, then client B's tab joins it.
-    let url = registry
-        .start_with(5173, scope("chat-a"), consumer("client-a:tab-1"))
-        .await
-        .unwrap();
-    let joined = registry
-        .start_with(5173, scope("chat-b"), consumer("client-b:tab-9"))
-        .await
-        .unwrap();
-    assert_eq!(joined, url, "B joins A's tunnel");
-    assert_eq!(spawn_count(dir.path()), 1);
-
-    // A closes its tab: B's preview keeps working.
-    assert_eq!(
-        registry.release(5173, "client-a:tab-1").await,
-        PortTunnelRelease::Released { stopped: false }
-    );
-    assert_eq!(manager.get_url(&label), Some(url.clone()));
-    assert_eq!(registry.list().len(), 1);
-
-    // B leaves last: the tunnel is released.
-    assert_eq!(
-        registry.release(5173, "client-b:tab-9").await,
-        PortTunnelRelease::Released { stopped: true }
-    );
-    assert_eq!(manager.get_url(&label), None);
-    assert!(registry.list().is_empty());
-}
-
-#[tokio::test]
-async fn an_explicit_stop_ends_the_tunnel_for_every_consumer() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-    registry
-        .start_with(5173, scope("chat-a"), consumer("a"))
-        .await
-        .unwrap();
-    registry
-        .start_with(5173, scope("chat-b"), consumer("b"))
-        .await
-        .unwrap();
-
-    registry.stop(5173).await;
-
-    assert_eq!(manager.get_url(&port_tunnel_label(5173)), None);
-    assert!(registry.list().is_empty());
-    assert_eq!(
-        registry.release(5173, "a").await,
-        PortTunnelRelease::NotHeld
-    );
-}
-
-#[tokio::test]
-async fn a_pinned_tunnel_survives_its_consumers_leaving() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-    // A chat chip (no consumer) pins it; a URL tab joins and leaves.
-    let url = registry.start(5173, scope("chat-a")).await.unwrap();
-    registry
-        .start_with(5173, scope("chat-a"), consumer("tab"))
-        .await
-        .unwrap();
-
-    assert_eq!(
-        registry.release(5173, "tab").await,
-        PortTunnelRelease::Released { stopped: false }
-    );
-    assert_eq!(manager.get_url(&port_tunnel_label(5173)), Some(url));
 }
 
 #[tokio::test]

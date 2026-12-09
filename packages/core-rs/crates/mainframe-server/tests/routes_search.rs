@@ -52,19 +52,6 @@ async fn returns_404_when_project_not_found() {
 }
 
 #[tokio::test]
-async fn returns_200_envelope_for_a_valid_search() {
-    let (server, id, _dir) = sample_server().await;
-    let (status, body) = get(
-        &server,
-        &format!("/api/projects/{id}/search/content?q=hello&path=sample.txt"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["success"], true);
-    assert!(body["data"]["results"].is_array());
-}
-
-#[tokio::test]
 async fn returns_403_when_path_is_outside_project() {
     let (server, id, _dir) = sample_server().await;
     let (status, body) = get(

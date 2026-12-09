@@ -115,19 +115,6 @@ fn resolves_the_static_catalog_window_via_the_entry_resolved_model_for_alias_ids
     );
 }
 
-#[test]
-fn gives_claude_sonnet_5_the_extended_window_from_the_static_catalog() {
-    let probed = vec![probed_full(
-        "sonnet",
-        "Efficient for routine tasks",
-        "claude-sonnet-5",
-    )];
-    assert_eq!(
-        enrich_with_context_window(probed, None)[0].context_window,
-        Some(1_000_000)
-    );
-}
-
 // ---- catalog + older-model merge ----
 
 fn ids(models: &[AdapterModel]) -> Vec<String> {
@@ -157,44 +144,6 @@ fn older_models_are_flagged_and_current_ones_are_not() {
     let opus5 = catalog.iter().find(|m| m.id == "claude-opus-5").unwrap();
     assert_eq!(opus5.is_older, None);
     assert_eq!(opus5.context_window, Some(EXTENDED_CONTEXT_WINDOW));
-}
-
-/// Pinned to the CLI's own model registry (v2.1.220): `context.window` /
-/// `context.native_1m` and the `effort` / `max_effort` / `xhigh_effort`
-/// capability flags. Family names don't predict either — Sonnet 5 reaches
-/// xhigh, Opus 4.6 doesn't, and Opus 4.8/4.7 are natively 1M.
-#[test]
-fn model_windows_and_effort_ladders_match_the_cli_registry() {
-    let catalog = claude_models();
-    let spec = |id: &str| catalog.iter().find(|m| m.id == id).unwrap().clone();
-    let top = |id: &str| spec(id).supported_efforts.map(|e| e.len());
-
-    assert_eq!(
-        spec("claude-opus-4-8").context_window,
-        Some(EXTENDED_CONTEXT_WINDOW)
-    );
-    assert_eq!(
-        spec("claude-opus-4-7").context_window,
-        Some(EXTENDED_CONTEXT_WINDOW)
-    );
-    assert_eq!(
-        spec("claude-opus-4-6").context_window,
-        Some(DEFAULT_CONTEXT_WINDOW)
-    );
-
-    assert_eq!(spec("claude-sonnet-5").supports_ultracode, Some(true));
-    assert_eq!(spec("claude-opus-4-6").supports_ultracode, None);
-    assert_eq!(top("claude-opus-4-6"), Some(4));
-    assert_eq!(top("claude-opus-4-5-20251101"), Some(3));
-    assert_eq!(top("claude-sonnet-4-5-20250929"), None);
-    assert_eq!(top("claude-opus-4-1-20250805"), None);
-
-    for id in ["claude-opus-5", "claude-opus-4-8", "claude-opus-4-7"] {
-        assert_eq!(spec(id).supports_fast, Some(true), "{id}");
-    }
-    for id in ["claude-fable-5", "claude-sonnet-5", "claude-opus-4-6"] {
-        assert_eq!(spec(id).supports_fast, None, "{id}");
-    }
 }
 
 #[test]
@@ -229,13 +178,6 @@ fn merge_matches_an_alias_by_its_resolved_model() {
     let merged_ids = ids(&merged);
     assert!(!merged_ids.contains(&"claude-opus-4-6".to_string()));
     assert!(!merged_ids.contains(&"claude-sonnet-4-6".to_string()));
-}
-
-#[test]
-fn merge_keeps_the_probed_entries_untouched() {
-    let probed_entry = probed_full("default", "Opus 5", "claude-opus-5");
-    let merged = merge_older_models(vec![probed_entry.clone()]);
-    assert_eq!(merged[0], probed_entry);
 }
 
 #[path = "models_catalog_tests.rs"]

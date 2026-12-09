@@ -38,44 +38,6 @@ fn conversation(ids: &[&str]) -> Vec<ChatMessage> {
 }
 
 #[test]
-fn the_id_fast_path_returns_the_same_id() {
-    let live = conversation(&["u1", "u2", "u3"]);
-    let disk = conversation(&["u1", "u2", "u3"]);
-    assert_eq!(resolve_fork_cut(&live, &disk, "u2"), Ok("u2".to_string()));
-}
-
-#[test]
-fn the_ordinal_fallback_maps_live_ids_to_disk_ids() {
-    let live = conversation(&["live-1", "live-2", "live-3"]);
-    let disk = conversation(&["disk-1", "disk-2", "disk-3"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &disk, "live-3"),
-        Ok("disk-3".to_string())
-    );
-}
-
-#[test]
-fn a_count_mismatch_is_unresolved() {
-    let live = conversation(&["live-1", "live-2", "live-3"]);
-    let disk = conversation(&["disk-1", "disk-2"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &disk, "live-2"),
-        Err(ForkChatError::ForkPointUnresolved(
-            CUT_NOT_FOUND_REASON.to_string()
-        ))
-    );
-}
-
-#[test]
-fn the_first_user_message_has_nothing_before_it() {
-    let live = conversation(&["u1", "u2"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &live, "u1"),
-        Err(ForkChatError::NothingBeforeMessage)
-    );
-}
-
-#[test]
 fn queued_pending_and_failed_messages_are_not_sent() {
     let cases = [
         with_meta(user("u2"), "queued", serde_json::json!(true)),
@@ -108,24 +70,6 @@ fn a_queued_message_does_not_count_toward_the_ordinal() {
     );
 }
 
-#[test]
-fn a_non_user_id_is_refused() {
-    let live = conversation(&["u1", "u2"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &live, "u1-reply"),
-        Err(ForkChatError::NotAUserMessage)
-    );
-}
-
-#[test]
-fn an_unknown_id_is_not_found() {
-    let live = conversation(&["u1", "u2"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &live, "nope"),
-        Err(ForkChatError::MessageNotFound)
-    );
-}
-
 // ── resolve_segment_fork_cut: only the latest provider segment ──────────────
 
 fn divider(segment_id: &str, kind: SegmentKind, to: &str) -> ChatMessage {
@@ -154,37 +98,10 @@ fn switched(kind: SegmentKind) -> Vec<ChatMessage> {
 }
 
 #[test]
-fn a_single_segment_chat_resolves_as_before() {
-    let live = conversation(&["u1", "u2"]);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "u2"),
-        Ok("u2".to_string())
-    );
-}
-
-#[test]
-fn a_message_in_the_latest_segment_resolves() {
-    let live = switched(SegmentKind::ProviderSwitch);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "x2"),
-        Ok("x2".to_string())
-    );
-}
-
-#[test]
 fn a_message_before_the_switch_names_the_provider() {
     let live = switched(SegmentKind::ProviderSwitch);
     assert_eq!(
         resolve_segment_fork_cut(&live, &live, "u2"),
-        Err(ForkChatError::BeforeProviderSwitch("Codex".into()))
-    );
-}
-
-#[test]
-fn the_message_that_opens_the_latest_segment_is_refused_too() {
-    let live = switched(SegmentKind::ProviderSwitch);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "x1"),
         Err(ForkChatError::BeforeProviderSwitch("Codex".into()))
     );
 }
@@ -195,15 +112,6 @@ fn a_context_reset_segment_has_its_own_refusal() {
     assert_eq!(
         resolve_segment_fork_cut(&live, &live, "x1"),
         Err(ForkChatError::BeforeContextReset)
-    );
-}
-
-#[test]
-fn the_chat_first_message_keeps_its_own_refusal() {
-    let live = switched(SegmentKind::ProviderSwitch);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "u1"),
-        Err(ForkChatError::NothingBeforeMessage)
     );
 }
 

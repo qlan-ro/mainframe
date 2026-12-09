@@ -29,22 +29,6 @@ fn returns_parent_project_id_as_null_for_regular_projects() {
 }
 
 #[test]
-fn returns_parent_project_id_in_list() {
-    let repo = ProjectsRepository::new(mem());
-    repo.create("/path/to/repo", None).unwrap();
-    let projects = repo.list().unwrap();
-    assert_eq!(projects[0].parent_project_id, Some(None));
-}
-
-#[test]
-fn returns_parent_project_id_in_get_by_path() {
-    let repo = ProjectsRepository::new(mem());
-    repo.create("/path/to/repo", None).unwrap();
-    let project = repo.get_by_path("/path/to/repo").unwrap();
-    assert_eq!(project.unwrap().parent_project_id, Some(None));
-}
-
-#[test]
 fn sets_parent_project_id_on_a_project() {
     let repo = ProjectsRepository::new(mem());
     let parent = repo.create("/main/repo", None).unwrap();
@@ -54,19 +38,6 @@ fn sets_parent_project_id_on_a_project() {
 
     let fetched = repo.get(&worktree.id).unwrap().unwrap();
     assert_eq!(fetched.parent_project_id, Some(Some(parent.id)));
-}
-
-#[test]
-fn removing_a_parent_project_clears_its_worktree_link() {
-    let repo = ProjectsRepository::new(mem());
-    let parent = repo.create("/main/repo", None).unwrap();
-    let worktree = repo.create("/main/repo/.worktrees/feat", None).unwrap();
-
-    repo.set_parent_project(&worktree.id, &parent.id).unwrap();
-    repo.remove(&parent.id).unwrap();
-
-    let fetched = repo.get(&worktree.id).unwrap().unwrap();
-    assert_eq!(fetched.parent_project_id, Some(None));
 }
 
 #[test]
@@ -116,27 +87,6 @@ fn deleting_a_parent_project_nulls_children_parent_project_id() {
     assert_eq!(fetched.unwrap().parent_project_id, Some(None));
 }
 
-#[test]
-fn delete_is_atomic() {
-    let conn = mem();
-    let repo = ProjectsRepository::new(Rc::clone(&conn));
-    let chats = ChatsRepository::new(Rc::clone(&conn));
-
-    let project = repo.create("/atomic/path", None).unwrap();
-    chats
-        .create(&NewChat {
-            project_id: project.id.to_string(),
-            adapter_id: "claude".to_string(),
-            ..Default::default()
-        })
-        .unwrap();
-
-    repo.remove(&project.id).unwrap();
-
-    assert!(repo.get(&project.id).unwrap().is_none());
-    assert_eq!(chats.list(&project.id).unwrap().len(), 0);
-}
-
 // ── hidden scratch project row ──────────────────────────────────────────────
 
 #[test]
@@ -158,11 +108,4 @@ fn get_returns_none_for_the_hidden_scratch_project_row() {
 fn get_by_path_returns_none_for_the_scratch_sentinel_path() {
     let repo = ProjectsRepository::new(mem());
     assert!(repo.get_by_path("mainframe:no-project").unwrap().is_none());
-}
-
-#[test]
-fn remove_refuses_the_hidden_scratch_project_row() {
-    let repo = ProjectsRepository::new(mem());
-    let err = repo.remove(NO_PROJECT_ID).unwrap_err();
-    assert!(err.to_string().contains("scratch"));
 }

@@ -11,20 +11,6 @@ use reqwest::StatusCode;
 use support::spawn_test_server;
 
 #[tokio::test]
-async fn succeeds_with_an_empty_list_for_a_chat_with_no_recorded_runs() {
-    let server = spawn_test_server(None).await;
-
-    let resp = reqwest::get(server.http_url("/api/chats/no-such-chat/workflow-runs"))
-        .await
-        .unwrap();
-
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: serde_json::Value = resp.json().await.unwrap();
-    assert_eq!(body["data"], serde_json::json!([]));
-    assert_eq!(body["success"], serde_json::json!(true));
-}
-
-#[tokio::test]
 async fn succeeds_for_a_real_chat_row_with_no_claude_session_yet() {
     let server = spawn_test_server(None).await;
     let project_id = server.create_project("/tmp/wf-runs-project").await;

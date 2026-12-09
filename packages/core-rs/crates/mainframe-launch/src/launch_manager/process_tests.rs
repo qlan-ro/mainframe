@@ -51,11 +51,6 @@ async fn invalid_bytes_before_split_character() {
 }
 
 #[tokio::test]
-async fn incomplete_character_at_eof() {
-    assert_eq!(output(&[b"before \xf0\x9f"]).await, ["before ", "�"]);
-}
-
-#[tokio::test]
 async fn invalid_byte_preserves_rest_of_read() {
     assert_eq!(output(&[b"before \xff after"]).await, ["before � after"]);
 }

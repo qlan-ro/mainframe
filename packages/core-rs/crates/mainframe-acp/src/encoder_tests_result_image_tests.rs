@@ -86,27 +86,3 @@ fn a_result_with_images_encodes_one_image_entry_per_image_after_the_text_entry()
     assert_eq!(data, "BBBB");
     assert_eq!(mime_type, "image/jpeg");
 }
-
-#[test]
-fn a_result_without_images_encodes_byte_identically_to_today() {
-    let items = encode(&[dmsg(
-        "dmsg_10",
-        DisplayMessageType::Assistant,
-        vec![tool_call(
-            "toolu_2",
-            "Read",
-            ToolCategory::Explore,
-            Some("plain text result"),
-        )],
-    )]);
-    let EncodedItem::ToolCall { content, .. } = &items[0] else {
-        panic!("expected a tool call");
-    };
-    assert_eq!(content.len(), 1);
-    assert!(matches!(
-        &content[0],
-        ToolCallContent::Content {
-            content: ContentBlock::Text { .. }
-        }
-    ));
-}

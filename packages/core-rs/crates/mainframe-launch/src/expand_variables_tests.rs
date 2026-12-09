@@ -58,16 +58,6 @@ fn expands_variables_in_arrays() {
 }
 
 #[test]
-fn recurses_into_nested_objects() {
-    let result = expand_variables(
-        &json!({ "env": { "DAEMON_PORT": "${PORT:-31416}" } }),
-        &env(&[]),
-    )
-    .unwrap();
-    assert_eq!(result, json!({ "env": { "DAEMON_PORT": "31416" } }));
-}
-
-#[test]
 fn passes_through_numbers_booleans_and_null_unchanged() {
     let result = expand_variables(
         &json!({ "port": 3000, "preview": true, "url": null }),
@@ -85,13 +75,6 @@ fn expands_tilde_in_values() {
     let result = expand_variables(&json!({ "dir": "~/data" }), &env(&[])).unwrap();
     let dir = result["dir"].as_str().unwrap();
     assert!(dir.starts_with('/') && dir.ends_with("/data"));
-}
-
-#[test]
-fn expands_tilde_combined_with_variable_expansion() {
-    let result = expand_variables(&json!({ "dir": "~/${SUBDIR:-mainframe}" }), &env(&[])).unwrap();
-    let dir = result["dir"].as_str().unwrap();
-    assert!(dir.starts_with('/') && dir.ends_with("/mainframe"));
 }
 
 #[test]

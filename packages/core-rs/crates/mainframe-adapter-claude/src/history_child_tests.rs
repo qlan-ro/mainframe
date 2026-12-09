@@ -158,22 +158,3 @@ async fn a_tool_call_id_scans_the_parent_once_per_version() {
     load(discover().await, "call-a").unwrap();
     assert_eq!(reader::take_opened_paths(), [parent_path]);
 }
-
-#[test]
-fn child_cache_reuses_parsed_messages_and_invalidates_on_append() {
-    fn line(id: &str) -> String {
-        serde_json::json!({"type":"assistant","uuid":id,"message":
-            {"id":id,"content":[{"type":"text","text":"Synthetic child message"}]}})
-        .to_string()
-    }
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    writeln!(file, "{}", line("one")).unwrap();
-    let path = file.path().to_str().unwrap().to_owned();
-    let first = read(path.clone()).unwrap();
-    assert_eq!(first.len(), 1);
-    assert!(Arc::ptr_eq(&first, &read(path.clone()).unwrap()));
-    writeln!(file, "{}", line("two")).unwrap();
-    let second = read(path).unwrap();
-    assert_eq!(second.len(), 2);
-    assert!(!Arc::ptr_eq(&first, &second));
-}

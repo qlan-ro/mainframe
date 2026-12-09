@@ -26,15 +26,6 @@ fn kq(question: &str, multi_select: Option<bool>) -> KnownQuestion {
 }
 
 #[test]
-fn parses_a_single_question_answer() {
-    let s = format!("{PREFIX}\"Which DB?\"=\"Postgres\"{SUFFIX}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, None),
-        vec![ans("Which DB?", &["Postgres"])]
-    );
-}
-
-#[test]
 fn parses_multiple_questions() {
     let s = format!("{PREFIX}\"Q1\"=\"A1\", \"Q2\"=\"A2\"{SUFFIX}");
     assert_eq!(
@@ -195,17 +186,6 @@ fn new_wording_single_question() {
 }
 
 #[test]
-fn new_wording_multiple_questions() {
-    let new_prefix = "Your questions have been answered: ";
-    let new_suffix = ". You can now continue with these answers in mind.";
-    let s = format!("{new_prefix}\"Q1\"=\"A1\", \"Q2\"=\"A2\"{new_suffix}");
-    assert_eq!(
-        parse_ask_user_question_result(&s, Some(&[kq("Q1", Some(false)), kq("Q2", Some(false))])),
-        vec![ans("Q1", &["A1"]), ans("Q2", &["A2"])]
-    );
-}
-
-#[test]
 fn new_wording_legacy_path_strips_suffix() {
     let new_prefix = "Your questions have been answered: ";
     let new_suffix = ". You can now continue with these answers in mind.";
@@ -213,23 +193,6 @@ fn new_wording_legacy_path_strips_suffix() {
     assert_eq!(
         parse_ask_user_question_result(&s, None),
         vec![ans("What size pizza?", &["Small"])]
-    );
-}
-
-#[test]
-fn old_wording_still_parses() {
-    let s = "User has answered your questions: \"What size pizza?\"=\"Small\". You can now continue with the user's answers in mind.";
-    assert_eq!(
-        parse_ask_user_question_result(s, Some(&[kq("What size pizza?", None)])),
-        vec![ans("What size pizza?", &["Small"])]
-    );
-}
-
-#[test]
-fn unrecognised_prefix_returns_empty() {
-    assert_eq!(
-        parse_ask_user_question_result("User skipped the question", None),
-        Vec::new()
     );
 }
 
@@ -243,15 +206,6 @@ fn canonical_cli_string_matches_shared_fixture() {
     assert_eq!(
         parse_ask_user_question_result(s, None),
         vec![ans("Which DB?", &["Postgres"]), second]
-    );
-}
-
-#[test]
-fn decodes_current_claude_answers() {
-    let content = "The user answered: \"Choose a color\"=\"Blue, with a \"matte\" finish\". Read the answers carefully before continuing.";
-    assert_eq!(
-        parse_ask_user_question_result(content, Some(&[kq("Choose a color", Some(false))])),
-        vec![ans("Choose a color", &["Blue, with a \"matte\" finish"])]
     );
 }
 

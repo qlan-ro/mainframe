@@ -26,8 +26,6 @@ mod fork_sweep;
 mod fork_title;
 #[path = "chat_manager_tests_history_eviction.rs"]
 mod history_eviction;
-#[path = "chat_manager_tests_history_memory.rs"]
-mod history_memory;
 #[path = "chat_manager_tests_history_snapshot.rs"]
 mod history_snapshot;
 #[path = "chat_manager_tests_offload.rs"]

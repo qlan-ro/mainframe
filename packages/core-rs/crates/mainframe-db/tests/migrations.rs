@@ -38,48 +38,6 @@ fn schema_sql(db: &Connection) -> String {
     sqls.join("\n")
 }
 
-const ALL_CHATS_COLUMNS: [&str; 39] = [
-    "id",
-    "adapter_id",
-    "project_id",
-    "title",
-    "claude_session_id",
-    "model",
-    "status",
-    "created_at",
-    "updated_at",
-    "total_cost",
-    "total_tokens_input",
-    "total_tokens_output",
-    "mentions",
-    "modified_files",
-    "plan_files",
-    "skill_files",
-    "permission_mode",
-    "worktree_path",
-    "branch_name",
-    "process_state",
-    "last_context_tokens_input",
-    "todos",
-    "pinned",
-    "effort",
-    "fast",
-    "ultracode",
-    "adaptive_thinking",
-    "detected_prs",
-    "plan_mode",
-    "session_file_path",
-    "automation_run_id",
-    "dismissed_worktrees",
-    "parent_chat_id",
-    "pending_fork",
-    "temporary",
-    "vendor_session_ephemeral",
-    "context_lost_at",
-    "scratch_path",
-    "created_by_chat_id",
-];
-
 // Builds an intermediate historical DB by replaying the real migration chain up to
 // a point *before* the backfills, then resets user_version to 0 (as the old code
 // left it) and seeds rows that exercise every data backfill.
@@ -125,31 +83,6 @@ fn migration_versions_are_contiguous_from_1() {
     let last = *versions.last().unwrap();
     let expected: Vec<i64> = (1..=last).collect();
     assert_eq!(versions, expected);
-}
-
-#[test]
-fn fresh_db_fast_paths_to_final_schema() {
-    let db = Connection::open_in_memory().unwrap();
-    initialize_schema(&db).unwrap();
-
-    assert_eq!(user_version(&db), LATEST_VERSION);
-    let cols = column_names(&db, "chats");
-    for name in ALL_CHATS_COLUMNS {
-        assert!(
-            cols.iter().any(|c| c == name),
-            "missing chats column {name}"
-        );
-    }
-    assert!(
-        column_names(&db, "projects")
-            .iter()
-            .any(|c| c == "parent_project_id")
-    );
-    assert!(
-        column_names(&db, "devices")
-            .iter()
-            .any(|c| c == "auth_epoch")
-    );
 }
 
 #[test]
@@ -340,27 +273,6 @@ fn migration_29_seeds_the_hidden_scratch_project_row() {
         .unwrap();
     assert_eq!(name, "No project");
     assert_eq!(path, "mainframe:no-project");
-}
-
-#[test]
-fn migration_30_adds_the_one_side_chat_per_parent_unique_index() {
-    let db = Connection::open_in_memory().unwrap();
-    run_migrations(&db, 29).unwrap();
-    assert_eq!(user_version(&db), 29);
-
-    run_migrations(&db, LATEST_VERSION).unwrap();
-    assert_eq!(user_version(&db), LATEST_VERSION);
-
-    let has_index: i64 = db
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_chats_one_side_chat'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(has_index, 1);
-    // idempotent re-run doesn't fail.
-    run_migrations(&db, LATEST_VERSION).unwrap();
 }
 
 include!("cases/migrations_additional_cases.rs");

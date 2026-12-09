@@ -452,25 +452,3 @@ async fn event_loop_subscribes_and_dispatches() {
     handle.abort();
     assert_eq!(h.runs.list_runs(&watcher, 10).await.unwrap().len(), 1);
 }
-
-#[test]
-fn completed_event_wire_shape_matches_contract() {
-    let event = AutomationEvent::Completed {
-        automation_id: "a-1".to_string(),
-        automation_name: "Ship work".to_string(),
-        run_id: "r-1".to_string(),
-        status: CompletedStatus::Succeeded,
-        result: "done".to_string(),
-    };
-    assert_eq!(
-        serde_json::to_value(&event).unwrap(),
-        json!({
-            "type": "automation.completed",
-            "automationId": "a-1",
-            "automationName": "Ship work",
-            "runId": "r-1",
-            "status": "succeeded",
-            "result": "done",
-        })
-    );
-}

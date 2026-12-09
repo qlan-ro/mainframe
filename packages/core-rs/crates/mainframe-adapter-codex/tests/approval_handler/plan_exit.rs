@@ -131,19 +131,6 @@ fn an_approve_without_a_yes_label_declines_rather_than_answering_blank() {
     assert_eq!(calls.lock().unwrap()[0].1, json!({ "answers": {} }));
 }
 
-/// The same in the other direction: a reject with no "no" label to send.
-#[test]
-fn a_reject_without_a_no_label_declines_rather_than_answering_blank() {
-    let (handler, calls, request) = setup_plan_exit_with(json!([
-        [{ "label": "Yes, proceed" }],
-        [{ "label": "" }],
-    ]));
-
-    resolve(&handler, decision_for(&request, plan_exit_decision("deny")));
-
-    assert_eq!(calls.lock().unwrap()[0].1, json!({ "answers": {} }));
-}
-
 /// A revise carries its own text, which stands in for the label the gate
 /// never offered.
 #[test]

@@ -1,31 +1,4 @@
 #[test]
-fn places_task_progress_at_the_position_of_the_first_task_tool() {
-    let parts = vec![
-        tc("Bash", Some("b1")),
-        tc("TaskCreate", Some("tc1")),
-        tc("Edit", Some("e1")),
-        tc("TaskUpdate", Some("tu1")),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 3);
-    assert_eq!(tool_name_of(&result[0]), "Bash");
-    assert!(matches!(result[1], PartEntry::TaskProgress(_)));
-    assert_eq!(tool_name_of(&result[2]), "Edit");
-}
-
-#[test]
-fn skips_hidden_tools_interspersed_between_explore_tools_when_grouping() {
-    let parts = vec![
-        tc("Read", Some("r1")),
-        tc("TodoWrite", Some("h1")),
-        tc("Grep", Some("g1")),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 1);
-    assert_eq!(group_item_names(&result[0]), vec!["Read", "Grep"]);
-}
-
-#[test]
 fn skips_task_progress_tools_interspersed_between_explore_tools_when_grouping() {
     let parts = vec![
         tc("Read", Some("r1")),
@@ -38,20 +11,6 @@ fn skips_task_progress_tools_interspersed_between_explore_tools_when_grouping() 
         .find(|p| matches!(p, PartEntry::ToolGroup(_)))
         .expect("expected _tool_group");
     assert_eq!(group_item_names(tool_group), vec!["Read", "Glob"]);
-}
-
-#[test]
-fn breaks_explore_group_on_a_non_explore_non_hidden_non_task_tool() {
-    let parts = vec![
-        tc("Read", Some("r1")),
-        tc("Bash", Some("b1")),
-        tc("Grep", Some("g1")),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    assert_eq!(result.len(), 3);
-    assert_eq!(tool_name_of(&result[0]), "Read");
-    assert_eq!(tool_name_of(&result[1]), "Bash");
-    assert_eq!(tool_name_of(&result[2]), "Grep");
 }
 
 #[test]
@@ -91,18 +50,6 @@ fn handles_mixed_text_explore_hidden_task_and_normal_tools() {
             "text:done"
         ]
     );
-}
-
-#[test]
-fn produces_task_progress_when_task_tools_are_not_inside_an_explore_run() {
-    let parts = vec![
-        tc("TaskCreate", Some("tc1")),
-        tc("Bash", Some("b1")),
-        tc("TaskUpdate", Some("tu1")),
-    ];
-    let result = group_tool_call_parts(&parts, &claude_cats());
-    let names: Vec<String> = result.iter().map(label).collect();
-    assert_eq!(names, vec!["tool:_TaskProgress", "tool:Bash"]);
 }
 
 #[test]

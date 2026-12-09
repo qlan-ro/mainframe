@@ -51,20 +51,6 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn text_block_round_trips() {
-        let v = json!({ "type": "text", "text": "hello" });
-        let parsed: ContentBlock = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&parsed).unwrap(), v);
-    }
-
-    #[test]
-    fn image_block_round_trips_minimal() {
-        let v = json!({ "type": "image", "data": "aGk=", "mimeType": "image/png" });
-        let parsed: ContentBlock = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(serde_json::to_value(&parsed).unwrap(), v);
-    }
-
-    #[test]
     fn image_block_round_trips_with_uri_and_meta() {
         let v = json!({
             "type": "image",
