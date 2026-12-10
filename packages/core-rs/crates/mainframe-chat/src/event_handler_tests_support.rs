@@ -167,6 +167,7 @@ include!("event_handler_tests_paths.rs");
 include!("event_handler_tests_queues.rs");
 include!("event_handler_tests_quotas.rs");
 include!("event_handler_tests_results.rs");
+include!("event_handler_tests_result_errors.rs");
 include!("event_handler_tests_streaming.rs");
 
 include!("event_handler_tests_storage_failures.rs");
