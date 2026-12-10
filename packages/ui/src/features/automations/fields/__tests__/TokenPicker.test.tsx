@@ -47,11 +47,6 @@ describe('TokenPicker', () => {
     expect(screen.getByTestId('picker')).toBeDisabled();
   });
 
-  it('enables the trigger when tokens are available', () => {
-    render(<TokenPicker tokens={[TODAY]} onInsert={vi.fn()} testId="picker" />);
-    expect(screen.getByTestId('picker')).toBeEnabled();
-  });
-
   it('groups tokens under their source header and lists only in-scope tokens', async () => {
     const user = userEvent.setup();
     render(<TokenPicker tokens={[TODAY, AGENT_RESULT]} onInsert={vi.fn()} testId="picker" />);

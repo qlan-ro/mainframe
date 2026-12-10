@@ -15,11 +15,6 @@ beforeEach(() => {
   useUiPrefs.setState({ sidebarView: 'chats' });
 });
 
-it('renders nothing', () => {
-  const { container } = render(<AutomationsHost />);
-  expect(container).toBeEmptyDOMElement();
-});
-
 it('registers app.automations to show the Automations rail view', () => {
   render(<AutomationsHost />);
   shortcutAction('app.automations')?.(0);

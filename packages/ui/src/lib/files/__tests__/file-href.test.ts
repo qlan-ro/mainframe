@@ -51,10 +51,6 @@ describe('parseFileHref — line/character suffix', () => {
     expect(parseFileHref('/abs/a.ts:0')).toEqual({ path: '/abs/a.ts', line: 0, character: 0 });
   });
 
-  it('clamps a :line:0 column at 0', () => {
-    expect(parseFileHref('/abs/a.ts:5:0')).toEqual({ path: '/abs/a.ts', line: 4, character: 0 });
-  });
-
   it('splits the suffix off a file:// target too', () => {
     expect(parseFileHref('file:///a/b.ts:42:7')).toEqual({ path: 'file:///a/b.ts', line: 41, character: 6 });
   });

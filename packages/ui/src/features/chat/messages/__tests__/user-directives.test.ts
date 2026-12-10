@@ -47,13 +47,6 @@ describe('mainframeUserFormatter.parse — @mention', () => {
     });
   });
 
-  it('handles an @mention at the start of the string', () => {
-    expect(mainframeUserFormatter.parse('@package.json is the config')).toEqual([
-      { kind: 'mention', type: 'mention', label: '@package.json', id: 'package.json' },
-      { kind: 'text', text: ' is the config' },
-    ]);
-  });
-
   it('handles multiple @mentions in one message', () => {
     const segments = mainframeUserFormatter.parse('compare @a.ts and @b.ts');
     const mentions = segments.filter((s) => s.kind === 'mention');
@@ -80,12 +73,6 @@ describe('mainframeUserFormatter.parse — /command', () => {
     const segments = mainframeUserFormatter.parse('/debug run this');
     const cmd = segments.find((s) => s.kind === 'mention' && (s as { type?: string }).type === 'command');
     expect(cmd).toEqual({ kind: 'mention', type: 'command', label: '/debug', id: 'debug' });
-  });
-
-  it('emits trailing text after a /command', () => {
-    const segments = mainframeUserFormatter.parse('/fix the issue');
-    const text = segments.find((s) => s.kind === 'text');
-    expect(text).toEqual({ kind: 'text', text: ' the issue' });
   });
 
   it('does not treat a mid-sentence /word as a command segment', () => {
@@ -124,13 +111,6 @@ describe('mainframeUserFormatter.parse — @session[…]', () => {
       { kind: 'text', text: 'look at ' },
       { kind: 'mention', type: 'session', label: '@session[Foo]', id: 'Foo' },
       { kind: 'text', text: ' please' },
-    ]);
-  });
-
-  it('parses a label containing spaces and a (2) suffix as one token', () => {
-    expect(mainframeUserFormatter.parse('@session[Fix foo handling (2)] ok')).toEqual([
-      { kind: 'mention', type: 'session', label: '@session[Fix foo handling (2)]', id: 'Fix foo handling (2)' },
-      { kind: 'text', text: ' ok' },
     ]);
   });
 

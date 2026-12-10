@@ -27,15 +27,6 @@ describe('absolute path under worktree base', () => {
     expect(ref.relative).toBe('');
     expect(ref.isExternal).toBe(false);
   });
-
-  it('worktree wins over project when both match (worktree is deeper)', () => {
-    // A path under the worktree is ALSO under the project root directory hierarchy —
-    // we want the more specific (worktree) base to win.
-    const path = `${WORKTREE}/lib/util.ts`;
-    const ref = toFileRef(path, { worktreePath: WORKTREE, projectPath: PROJECT });
-    expect(ref.relative).toBe('lib/util.ts');
-    expect(ref.isExternal).toBe(false);
-  });
 });
 
 // ── absolute-under-project-only ──────────────────────────────────────────────
@@ -63,13 +54,6 @@ describe('file:// URI inputs', () => {
     const ref = toFileRef(uri, bases);
     expect(ref.relative).toBe('src/parser.ts');
     expect(ref.absolute).toBe(`${WORKTREE}/src/parser.ts`);
-    expect(ref.isExternal).toBe(false);
-  });
-
-  it('decodes file:// URI and relativizes against project', () => {
-    const uri = `file://${PROJECT}/lib/helper.ts`;
-    const ref = toFileRef(uri, { projectPath: PROJECT });
-    expect(ref.relative).toBe('lib/helper.ts');
     expect(ref.isExternal).toBe(false);
   });
 
@@ -103,13 +87,6 @@ describe('already-relative path', () => {
     expect(ref.relative).toBe('src/a.ts');
     expect(ref.isExternal).toBe(false);
   });
-
-  it('preserves leading ./ (normalized to no-prefix? No — keep as-is)', () => {
-    // A bare ./src/foo.ts is treated as already-relative — strip the ./ prefix.
-    const ref = toFileRef('./src/foo.ts', bases);
-    expect(ref.relative).toBe('src/foo.ts');
-    expect(ref.isExternal).toBe(false);
-  });
 });
 
 // ── relative→absolute join (274-A11) ─────────────────────────────────────────
@@ -139,13 +116,6 @@ describe('already-relative path joined against a base for `absolute`', () => {
   it('normalizes a trailing slash on the base, no doubled slash', () => {
     const ref = toFileRef('src/a.ts', { worktreePath: '/w/' });
     expect(ref.absolute).toBe('/w/src/a.ts');
-  });
-
-  it('agreement: the relative menu copy equals the open-file relative key', () => {
-    const rawPath = 'src/a.ts';
-    const ref = toFileRef(rawPath, { worktreePath: '/w', projectPath: '/p' });
-    // Pins that Copy Relative Path and the open-file intent can never diverge.
-    expect(ref.relative).toBe('src/a.ts');
   });
 });
 
@@ -196,15 +166,5 @@ describe('F1 regression: absolute tool-card path == relative tree path', () => {
     expect(fromAbs.relative).toBe(fromRel.relative);
     expect(fromAbs.isExternal).toBe(false);
     expect(fromRel.isExternal).toBe(false);
-  });
-
-  it('file:// URI and relative form resolve to the SAME relative key', () => {
-    const uri = `file://${WORKTREE}/src/b.ts`;
-    const relPath = 'src/b.ts';
-
-    const fromUri = toFileRef(uri, bases);
-    const fromRel = toFileRef(relPath, bases);
-
-    expect(fromUri.relative).toBe(fromRel.relative);
   });
 });

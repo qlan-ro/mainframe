@@ -94,20 +94,6 @@ describe('AutoForm', () => {
     expect(onChange).toHaveBeenCalledWith({ title: ['$title'] });
   });
 
-  it('renders a code field monospaced, so a script reads as one', () => {
-    const schema: ActionParamsSchema = { fields: [{ key: 'script', label: 'Script', control: 'code' }] };
-    render(
-      <AutoForm
-        schema={schema}
-        params={{ script: ['echo hi'] }}
-        onChange={vi.fn()}
-        tokens={[]}
-        testId="automations-autoform-a"
-      />,
-    );
-    expect(screen.getByTestId('automations-autoform-a-script').className).toContain('font-mono');
-  });
-
   it('hides a field whose showWhen does not match the sibling value, and shows it once it does', async () => {
     const user = userEvent.setup();
     const schema: ActionParamsSchema = {

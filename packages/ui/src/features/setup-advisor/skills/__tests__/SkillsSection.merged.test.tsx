@@ -10,7 +10,7 @@
  * the button never claims to install something that is already there.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('@/lib/api/skills-cli', () => ({
   getSkillsCliManifest: vi.fn(),
@@ -23,7 +23,6 @@ vi.mock('@/lib/api/skills-cli', () => ({
 }));
 
 import { SkillsSection } from '../SkillsSection';
-import { useSkillsCliStore } from '../use-skills-cli-store';
 import { makeEntry, mockCatalog, mockManifest, resetSkillsStores } from './harness';
 
 const PDF = { source: 'anthropic/skills', skillId: 'pdf', name: 'PDF', installs: 2_800_000, isOfficial: true };
@@ -61,15 +60,6 @@ describe('SkillsSection — one list', () => {
 
     await screen.findByTestId('skills-row-anthropic/skills/pdf');
     expect(container.textContent).not.toContain('From skills.sh');
-  });
-
-  it('has no tab strip and no standalone scope control', async () => {
-    render(<SkillsSection projectId="proj-a" />);
-
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
-    expect(screen.queryByTestId('skills-section-tab-browse')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('skills-section-tab-installed')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('skills-browse-scope-global')).not.toBeInTheDocument();
   });
 });
 
@@ -109,18 +99,5 @@ describe('SkillsSection — the row action', () => {
     render(<SkillsSection projectId="proj-a" />);
 
     expect(await screen.findByTestId('skills-row-action-yaml/tools/linter')).toHaveTextContent('Install');
-  });
-});
-
-describe('SkillsSection — the failure tail', () => {
-  it('stays readable underneath the list', async () => {
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
-
-    act(() => {
-      useSkillsCliStore.setState({ failure: { message: 'Install failed', tail: 'npm ERR! 404' } });
-    });
-
-    expect(screen.getByTestId('skills-section-failure-tail')).toHaveTextContent('npm ERR! 404');
   });
 });

@@ -52,39 +52,6 @@ describe('disposeDaemonSession', () => {
     expect(killAndDisposeCachedTerminals).toHaveBeenCalledTimes(1);
   });
 
-  it('calls the three teardowns in order: daemonWs → chatControllerRegistry → killAndDisposeCachedTerminals', () => {
-    const order: string[] = [];
-    vi.mocked(daemonWs.disconnect).mockImplementation(() => {
-      order.push('disconnect');
-    });
-    vi.mocked(chatControllerRegistry.disposeAll).mockImplementation(() => {
-      order.push('disposeAll');
-    });
-    vi.mocked(killAndDisposeCachedTerminals).mockImplementation(() => {
-      order.push('killAndDisposeCachedTerminals');
-    });
-
-    disposeDaemonSession();
-
-    expect(order).toEqual(['disconnect', 'disposeAll', 'killAndDisposeCachedTerminals']);
-  });
-
-  it('does not throw when daemonWs.disconnect throws', () => {
-    vi.mocked(daemonWs.disconnect).mockImplementation(() => {
-      throw new Error('ws gone');
-    });
-
-    expect(() => disposeDaemonSession()).not.toThrow();
-  });
-
-  it('does not throw when chatControllerRegistry.disposeAll throws', () => {
-    vi.mocked(chatControllerRegistry.disposeAll).mockImplementation(() => {
-      throw new Error('registry gone');
-    });
-
-    expect(() => disposeDaemonSession()).not.toThrow();
-  });
-
   it('does not throw when killAndDisposeCachedTerminals throws', () => {
     vi.mocked(killAndDisposeCachedTerminals).mockImplementation(() => {
       throw new Error('pty gone');

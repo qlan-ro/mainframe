@@ -12,6 +12,7 @@ mod v39_html_previews;
 mod v40_turn_bookmarks;
 mod v41_automation_delegates;
 mod v42_fork_segments;
+mod v43_chat_children;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -255,6 +256,10 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 42,
         up: v42_fork_segments::up,
+    },
+    Migration {
+        version: 43,
+        up: v43_chat_children::up,
     },
 ];
 

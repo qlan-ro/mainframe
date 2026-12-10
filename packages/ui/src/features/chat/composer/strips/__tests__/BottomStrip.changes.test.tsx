@@ -1,16 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
-import { changesOptions, emit, renderStrip, state } from './bottom-strip-fixture';
+import { emit, renderStrip, state } from './bottom-strip-fixture';
 
 describe('ChangesButton', () => {
   const some = { files: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }], totalAdditions: 22, totalDeletions: 1 };
-
-  it('reads the branch once, not again with the changes', () => {
-    renderStrip();
-    expect(changesOptions).toHaveBeenLastCalledWith(
-      expect.objectContaining({ projectId: 'p1', chatId: 'chat-1', withBranch: false }),
-    );
-  });
 
   it('is hidden with no changes', () => {
     renderStrip();

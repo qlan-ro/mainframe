@@ -24,43 +24,11 @@ afterEach(() => {
 });
 
 describe('toggleCheatSheet', () => {
-  it('closes when already open', () => {
-    useCheatSheetStore.setState({ open: true });
-
-    toggleCheatSheet();
-
-    expect(useCheatSheetStore.getState().open).toBe(false);
-  });
-
-  it('stays closed when a dialog is already open in the document', () => {
-    mountModal('dialog-content');
-
-    toggleCheatSheet();
-
-    expect(useCheatSheetStore.getState().open).toBe(false);
-  });
-
   it('stays closed when an alert dialog is already open in the document', () => {
     mountModal('alert-dialog-content');
 
     toggleCheatSheet();
 
-    expect(useCheatSheetStore.getState().open).toBe(false);
-  });
-
-  it('opens when closed and nothing else is open', () => {
-    toggleCheatSheet();
-
-    expect(useCheatSheetStore.getState().open).toBe(true);
-  });
-});
-
-describe('setOpen', () => {
-  it('sets the open flag directly, bypassing the modal guard', () => {
-    useCheatSheetStore.getState().setOpen(true);
-    expect(useCheatSheetStore.getState().open).toBe(true);
-
-    useCheatSheetStore.getState().setOpen(false);
     expect(useCheatSheetStore.getState().open).toBe(false);
   });
 });

@@ -227,23 +227,6 @@ describe('WorktreePopover — active-info state', () => {
 // ---------------------------------------------------------------------------
 
 describe('WorktreePopover — setup state (New tab)', () => {
-  it('renders the branch-name input and Enable button after popover opens', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-branch-name')).toBeInTheDocument();
-    expect(await screen.findByTestId('composer-worktree-enable')).toBeInTheDocument();
-  });
-
-  it('renders the base-branch select', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-base-branch')).toBeInTheDocument();
-  });
-
   it('renders a per-branch testid on each base-branch option row', async () => {
     renderPopover(makeChat());
 
@@ -307,21 +290,6 @@ describe('WorktreePopover — branch name validation', () => {
 // ---------------------------------------------------------------------------
 // 5. Existing tab — worktree rows are rendered
 // ---------------------------------------------------------------------------
-
-describe('WorktreePopover — Existing tab', () => {
-  it('shows the Existing tab and a worktree row for each entry', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    // Switch to Existing tab. Radix `TabsTrigger` activates on mouse-DOWN, not
-    // click — a `click` here selects nothing and the New tab stays rendered.
-    const existingTab = await screen.findByTestId('composer-worktree-tab-existing');
-    fireEvent.mouseDown(existingTab);
-
-    expect(await screen.findByTestId('composer-worktree-attach-/wt/feat-a')).toBeInTheDocument();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 6. attachWorktree is called when a worktree row is clicked

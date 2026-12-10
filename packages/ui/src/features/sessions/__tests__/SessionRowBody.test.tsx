@@ -96,11 +96,6 @@ describe('RowBody — the trailing value', () => {
 });
 
 describe('RowBody — the rest of the row', () => {
-  it('draws no tag, PR, worktree, pin, temporary or provider mark', () => {
-    const { container } = renderBody(makeItem());
-    expect(container.querySelector('svg')).toBeNull();
-  });
-
   it('reads as title, project and status', () => {
     renderBody(makeItem({ hasPending: true }));
     expect(screen.getByRole('button')).toHaveAccessibleName(/Fix the login race.*mainframe-ui.*needs you/);

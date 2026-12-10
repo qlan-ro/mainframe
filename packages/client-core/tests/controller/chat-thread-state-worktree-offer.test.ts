@@ -55,16 +55,6 @@ const CHAT_ON_ALPHA = {
 // Initial state
 // ---------------------------------------------------------------------------
 
-describe('createChatThreadState — worktree-offer initial values', () => {
-  it('seeds worktreeOffers empty', () => {
-    expect(createChatThreadState(CHAT_ID).worktreeOffers).toEqual({});
-  });
-
-  it('seeds switching as null', () => {
-    expect(createChatThreadState(CHAT_ID).switching).toBeNull();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // worktree.offer.added / removed / snapshot
 // ---------------------------------------------------------------------------

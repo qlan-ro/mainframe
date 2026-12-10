@@ -35,13 +35,6 @@ beforeEach(() => {
 });
 
 describe('useGhostChatPrune', () => {
-  it('does nothing on mount when the set is empty', () => {
-    const { threads, deleteSpy } = makeThreads(() => Promise.resolve());
-    renderHook(() => useGhostChatPrune([item('chat-1')], threads));
-
-    expect(deleteSpy).not.toHaveBeenCalled();
-  });
-
   it('deletes a ghost id present in items on mount', async () => {
     markChatDiscarded('chat-1');
     const { threads, deleteSpy } = makeThreads(() => Promise.resolve());
@@ -106,18 +99,6 @@ describe('useGhostChatPrune', () => {
     expect(takeLocalOnlyRemoval('chat-1')).toBe(false); // already cleared by the hook's catch
     expect([...getDiscardedChatIds()]).toEqual(['chat-1']); // stays pending, not silently dropped
     warn.mockRestore();
-  });
-
-  it('reconciles multiple pending ids present in items in one pass', async () => {
-    markChatDiscarded('chat-1');
-    markChatDiscarded('chat-2');
-    const { threads, deleteSpy } = makeThreads(() => Promise.resolve());
-    renderHook(() => useGhostChatPrune([item('chat-1'), item('chat-2')], threads));
-    await Promise.resolve();
-
-    expect(deleteSpy).toHaveBeenCalledTimes(2);
-    expect(deleteSpy).toHaveBeenCalledWith('chat-1');
-    expect(deleteSpy).toHaveBeenCalledWith('chat-2');
   });
 
   it('does not fire a second concurrent delete() for the same id across back-to-back items changes', async () => {

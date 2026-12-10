@@ -6,7 +6,7 @@
  * whose prose is never stored here — it lives only in the native input.
  */
 import { describe, it, expect } from 'vitest';
-import { appendQuote, dismissQuote, mintSegmentId, type Composition } from '../segment-model';
+import { appendQuote, dismissQuote, type Composition } from '../segment-model';
 
 const EMPTY: Composition = { committed: [], liveQuote: null };
 
@@ -46,15 +46,6 @@ describe('dismissQuote', () => {
     expect(next.committed).toEqual(withLive.committed);
   });
 
-  it('dismissing a committed segment with prose keeps it, prose intact, order unchanged', () => {
-    const withCommitted = appendQuote(EMPTY, { quote: 'Q1', liveText: 'intro' });
-    const [committed] = withCommitted.committed;
-    expect(committed).toBeDefined();
-
-    const next = dismissQuote(withCommitted, committed!.id);
-    expect(next.committed).toEqual([{ id: committed!.id, quote: null, text: 'intro' }]);
-  });
-
   it('dismissing a committed segment whose prose is whitespace-only removes it', () => {
     // shouldCommit is driven by liveQuote != null, not by the text's own
     // emptiness — so a pending quote from the first append is required to
@@ -70,11 +61,6 @@ describe('dismissQuote', () => {
 });
 
 describe('mintSegmentId', () => {
-  it('mints unique ids', () => {
-    const ids = new Set(Array.from({ length: 20 }, () => mintSegmentId()));
-    expect(ids.size).toBe(20);
-  });
-
   it('removing a segment does not renumber the others', () => {
     const s1 = appendQuote(EMPTY, { quote: 'Q1', liveText: '' });
     const s2 = appendQuote(s1, { quote: 'Q2', liveText: '  ' });

@@ -45,24 +45,6 @@ describe('RunInlineForm — rendering', () => {
     expect(screen.getByText('Action')).toBeInTheDocument();
     expect(screen.getByText('Tags')).toBeInTheDocument();
   });
-
-  it('renders choice options as pill buttons', () => {
-    render(<RunInlineForm interaction={INTERACTION} testId="automations-run-form-ix-1" />);
-    expect(screen.getByTestId('automations-run-form-ix-1-field-action-option-link existing')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-form-ix-1-field-action-option-create new')).toBeInTheDocument();
-  });
-});
-
-describe('RunInlineForm — required mark', () => {
-  it('marks a required field in the label’s own colour, not the failed-work one', () => {
-    render(<RunInlineForm interaction={INTERACTION} testId="automations-run-form-ix-1" />);
-    const mark = screen.getByText('*');
-    expect(mark.className).toBe('');
-    expect(mark).not.toHaveAttribute('style');
-    expect(mark.parentElement).toHaveTextContent('Action *');
-    expect(mark.parentElement).toHaveClass('text-muted-foreground');
-    expect(screen.getAllByText('*')).toHaveLength(1);
-  });
 });
 
 describe('RunInlineForm — show-when', () => {

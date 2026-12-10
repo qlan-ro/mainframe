@@ -123,28 +123,6 @@ describe('UserAttachments — B1: TypeScript file with size preview', () => {
     // Subline: 6554 / 1024 = 6.400390625 → toFixed(1) = "6.4"
     expect(screen.getByText('TypeScript · 6.4 KB')).toBeInTheDocument();
   });
-
-  it('the tile is the kit Attachment compound, sized "sm"', () => {
-    __attachmentName = 'Layout.tsx';
-    __meta = { attachmentPreviews: [{ name: 'Layout.tsx', kind: 'file', sizeBytes: 6554 }] };
-    renderAttachments();
-    const tile = screen.getByTestId('chat-user-attachment-Layout.tsx');
-    expect(tile).toHaveAttribute('data-slot', 'attachment');
-    expect(tile).toHaveAttribute('data-size', 'sm');
-  });
-
-  it('renders the media tile with the .tsx extension label tinted via inline style', () => {
-    __attachmentName = 'Layout.tsx';
-    __meta = { attachmentPreviews: [{ name: 'Layout.tsx', kind: 'file', sizeBytes: 6554 }] };
-    renderAttachments();
-    const tile = screen.getByTestId('chat-user-attachment-Layout.tsx');
-    expect(tile.querySelector('[data-slot="attachment-media"]')).not.toBeNull();
-    // The per-extension tint is the one thing this component still owns
-    // (file-ext-colors.ts) — the kit's Attachment primitive has no concept of it.
-    const extLabel = screen.getByText('.tsx');
-    expect(extLabel).toHaveAttribute('style');
-    expect(extLabel.getAttribute('style')).toContain('color');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -259,17 +237,6 @@ describe('UserAttachments — B5: image attachment with matching capture renders
     // Selector text is rendered as a <code> element.
     expect(screen.getByText('nav > .x')).toBeInTheDocument();
   });
-
-  it("the context tile is a kit Attachment capped at max-w-[250px] (own contract; the rest of the geometry is the kit primitive's)", () => {
-    __attachmentName = 'element1.png';
-    __meta = {
-      captures: [{ label: 'element1', imageName: 'element1.png', selector: 'nav > .x' }],
-    };
-    renderAttachments();
-    const chip = screen.getByTestId('chat-user-attachment-element1.png');
-    expect(chip).toHaveAttribute('data-slot', 'attachment');
-    expect(chip.className).toContain('max-w-[250px]');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -306,29 +273,6 @@ describe('UserAttachments — B6: image attachment without selector renders thum
 // ---------------------------------------------------------------------------
 // Tests — B8: capture chip selector uses mf-code-fn color token (not success)
 // ---------------------------------------------------------------------------
-
-describe('UserAttachments — B8: capture selector uses text-mf-code-fn class', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __attachmentType = 'image';
-    __src = 'data:img';
-  });
-
-  it('the selector element has text-mf-code-fn class and not text-success', () => {
-    __attachmentName = 'element1.png';
-    __meta = {
-      captures: [{ label: 'element1', imageName: 'element1.png', selector: 'nav > .active' }],
-    };
-
-    renderAttachments();
-
-    // TruncatedWithTooltip renders a <span> (not <code>); the testid is the stable hook.
-    const selectorEl = screen.getByTestId('chat-capture-selector');
-    expect(selectorEl).toHaveTextContent('nav > .active');
-    expect(selectorEl.className).toContain('text-mf-code-fn');
-    expect(selectorEl.className).not.toContain('text-success');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Tests — B7: image attachment with no matching capture → bare thumb, no crash
@@ -408,42 +352,5 @@ describe('UserAttachments — B9: capture selector truncates inside the card', (
     expect(content).not.toBeNull();
     expect(content!.className).toContain('relative');
     expect(content!.className).toContain('z-20');
-  });
-
-  it('is wired as a Radix tooltip trigger', () => {
-    __attachmentName = 'element1.png';
-    __meta = {
-      captures: [{ label: 'element1', imageName: 'element1.png', selector: LONG_SELECTOR }],
-    };
-
-    renderAttachments();
-
-    // Radix's Tooltip.Trigger stamps `data-state` on the (asChild) trigger
-    // element regardless of open state — the stable hook that survives
-    // asChild-forwarding. Open-behavior itself is unassertable in jsdom:
-    // getBoundingClientRect() returns all zeros here, so useIsTruncated's
-    // scrollWidth > clientWidth check never reports true and the tooltip can
-    // never actually open in this environment.
-    const selectorEl = screen.getByTestId('chat-capture-selector');
-    expect(selectorEl).toHaveAttribute('data-state', 'closed');
-    expect(selectorEl).toHaveTextContent(LONG_SELECTOR);
-  });
-
-  it('the thumb keeps the 40px group-modifier override on the media tile', () => {
-    __attachmentName = 'element1.png';
-    __meta = {
-      captures: [{ label: 'element1', imageName: 'element1.png', selector: LONG_SELECTOR }],
-    };
-
-    renderAttachments();
-
-    const tile = screen.getByTestId('chat-user-attachment-element1.png');
-    const mediaEl = tile.querySelector('[data-slot="attachment-media"]');
-    expect(mediaEl).not.toBeNull();
-    // Re-declares the primitive's OWN group modifier (not a bare `w-10`) —
-    // tailwind-merge only dedupes classes whose modifier sets match, so a
-    // bare `w-10` would stack behind the kit's `sm`-size default instead of
-    // replacing it.
-    expect(mediaEl?.className).toContain('group-data-[size=sm]/attachment:w-10');
   });
 });

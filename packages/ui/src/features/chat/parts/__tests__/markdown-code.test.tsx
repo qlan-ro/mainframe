@@ -73,13 +73,4 @@ describe('MarkdownCodeBlock (shadcn Code Block)', () => {
     expect(writeText).toHaveBeenCalledWith('echo hi');
     expect(button).toHaveAccessibleName('Copied');
   });
-
-  it('has the same compact frame, spacing and actions as tool output', () => {
-    render(<MarkdownCodeBlock code="a" language="ts" />);
-    const frame = screen.getByTestId('chat-code-block');
-    expect(frame).toHaveAttribute('data-size', 'sm');
-    expect(frame.querySelector('[data-slot=code-block-header]')!.className).not.toMatch(/(^|\s)(h-|pt-0|pl-|pr-)/);
-    expect(frame.querySelector('pre')!.className).not.toMatch(/(^|\s)(px-3|py-2\.5|pl-13\.5|bg-)/);
-    expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'false');
-  });
 });

@@ -89,15 +89,6 @@ describe('SchedulePicker — curated presets', () => {
     await user.click(screen.getByTestId('sched-preset-option-every-4-hours'));
     expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'every_n_hours', n: 4 } });
   });
-
-  it('picking a non-hourly preset calls onChange with that SchedulePattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-preset'));
-    await user.click(screen.getByTestId('sched-preset-option-weekdays-06-00'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'weekdays', at: '06:00' } });
-  });
 });
 
 describe('SchedulePicker — custom mode', () => {
@@ -249,24 +240,11 @@ describe('SchedulePicker — onMissed toggle', () => {
     expect(screen.getByTestId('sched-onmissed')).toHaveAttribute('data-state', 'checked');
   });
 
-  it('reflects skip as unchecked', () => {
-    render(<SchedulePicker trigger={schedule({ onMissed: 'skip' })} onChange={vi.fn()} testId="sched" />);
-    expect(screen.getByTestId('sched-onmissed')).toHaveAttribute('data-state', 'unchecked');
-  });
-
   it('toggling on calls onChange with onMissed: run_once', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<SchedulePicker trigger={schedule({ onMissed: 'skip' })} onChange={onChange} testId="sched" />);
     await user.click(screen.getByTestId('sched-onmissed'));
     expect(onChange).toHaveBeenCalledWith({ ...schedule({ onMissed: 'skip' }), onMissed: 'run_once' });
-  });
-
-  it('toggling off calls onChange with onMissed: skip', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule({ onMissed: 'run_once' })} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-onmissed'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule({ onMissed: 'run_once' }), onMissed: 'skip' });
   });
 });

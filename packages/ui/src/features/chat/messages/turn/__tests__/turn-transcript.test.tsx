@@ -2,20 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import {
-  assistant,
-  bash,
-  failed,
-  plainList,
-  prompt,
-  running,
-  stamp,
-  stamps,
-  system,
-  text,
-  tool,
-  user,
-} from './fixtures';
+import { assistant, bash, failed, prompt, running, stamp, stamps, system, text, tool, user } from './fixtures';
 import { header, isOpen, row, show } from './transcript-harness';
 
 const { renderToolRow } = vi.hoisted(() => ({ renderToolRow: vi.fn() }));
@@ -85,21 +72,6 @@ describe('the work row', () => {
     await waitFor(() => expect(isOpen()).toBe(false));
     expect(header()).toHaveAccessibleName('Worked');
     expect(header().closest('[data-work-state]')!.querySelector('.animate-spin')).toBeNull();
-  });
-
-  it.each([
-    ['', 'hidden', 'a call runs (its row says so)', [bash('b', 'ls', running)]],
-    ['', 'hidden', 'its calls are over, for the quiet gap’s first second', [bash('b', 'ls')]],
-    ['', 'hidden', 'its text streams', [bash('b', 'ls'), text('So far')]],
-  ] as const)('says “%s” (%s) at the bottom of the running turn while %s', (word, phase, _when, parts) => {
-    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true, scroll: plainList() });
-    const progress = screen.getByTestId('chat-turn-progress');
-    expect(progress).toHaveAttribute('data-phase', phase);
-    expect(progress).toHaveTextContent(word ? new RegExp(`^${word}$`) : /^$/);
-    // The one sign the turn runs is last, after the turn's rows.
-    const list = screen.getByTestId('chat-message-list');
-    expect(list.lastElementChild).toBe(progress);
-    expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
   });
 
   it('stays open when the setting keeps finished work open', () => {

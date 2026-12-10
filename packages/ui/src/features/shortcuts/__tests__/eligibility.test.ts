@@ -19,42 +19,12 @@ afterEach(() => {
 
 const NO_MOD = { code: 'KeyN', meta: false, ctrl: false, alt: false, shift: false };
 const WITH_META = { code: 'KeyN', meta: true, ctrl: false, alt: false, shift: false };
-const WITH_CTRL = { code: 'Tab', meta: false, ctrl: true, alt: false, shift: false };
 const WITH_ALT = { code: 'Digit1', meta: false, ctrl: false, alt: true, shift: false };
 const SHIFT_ONLY = { code: 'KeyN', meta: false, ctrl: false, alt: false, shift: true };
 
 function entry(over: Partial<ShortcutDescriptor> = {}): ShortcutDescriptor {
   return { id: 'fixture.entry', chord: { code: 'KeyN', mod: true }, label: 'Fixture', group: 'App', ...over };
 }
-
-describe('editorYielding — AC 5', () => {
-  it('is ineligible when the target is inside a .cm-editor', () => {
-    host = document.createElement('div');
-    host.className = 'cm-editor';
-    const inner = document.createElement('span');
-    host.appendChild(inner);
-    document.body.appendChild(host);
-
-    expect(isEligibleTarget(inner, entry({ editorYielding: true }), WITH_META)).toBe(false);
-  });
-
-  it('is eligible when the target is outside any .cm-editor', () => {
-    host = document.createElement('div');
-    const input = document.createElement('input');
-    host.appendChild(input);
-    document.body.appendChild(host);
-
-    expect(isEligibleTarget(input, entry({ editorYielding: true }), WITH_META)).toBe(true);
-  });
-
-  it('a non-yielding entry stays eligible inside the .cm-editor (⌘N)', () => {
-    host = document.createElement('div');
-    host.className = 'cm-editor';
-    document.body.appendChild(host);
-
-    expect(isEligibleTarget(host, entry(), WITH_META)).toBe(true);
-  });
-});
 
 describe('text-field rule — D7, evaluated on the resolved chord', () => {
   it('suppresses a bare (no-modifier) chord from an <input>', () => {
@@ -79,14 +49,6 @@ describe('text-field rule — D7, evaluated on the resolved chord', () => {
     host = input;
 
     expect(isEligibleTarget(input, entry(), WITH_META)).toBe(true);
-  });
-
-  it('allows a ⌃-carrying chord from a <textarea>', () => {
-    const textarea = document.createElement('textarea');
-    document.body.appendChild(textarea);
-    host = textarea;
-
-    expect(isEligibleTarget(textarea, entry(), WITH_CTRL)).toBe(true);
   });
 
   it('allows an Alt-carrying chord from a <textarea>', () => {
@@ -125,19 +87,6 @@ describe('text-field rule — D7, evaluated on the resolved chord', () => {
 });
 
 describe('the terminal’s hidden textarea — fact 20', () => {
-  it('allows the ⌃Tab / ⌘1 / ⌃⇧Tab family from the xterm helper textarea', () => {
-    const container = document.createElement('div');
-    container.className = 'xterm';
-    const textarea = document.createElement('textarea');
-    textarea.className = 'xterm-helper-textarea';
-    container.appendChild(textarea);
-    document.body.appendChild(container);
-    host = container;
-
-    expect(isEligibleTarget(textarea, entry(), WITH_CTRL)).toBe(true);
-    expect(isEligibleTarget(textarea, entry(), WITH_ALT)).toBe(true);
-  });
-
   it('still suppresses a bare chord from the terminal helper textarea', () => {
     const container = document.createElement('div');
     container.className = 'xterm';

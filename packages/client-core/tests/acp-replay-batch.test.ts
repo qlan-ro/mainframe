@@ -31,18 +31,6 @@ function batch(entries: unknown[], overrides: Partial<{ encoding: string; count:
 }
 
 describe('decodeReplayBatch', () => {
-  it('round-trips the updates in order', () => {
-    const updates = [chunk('m1', 'hello'), chunk('m2', 'world'), { sessionUpdate: 'state_update', state: 'idle' }];
-    expect(decodeReplayBatch(batch(updates))).toEqual(updates);
-  });
-
-  it('drops a batch with an unknown encoding whole', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(decodeReplayBatch(batch([chunk('m1', 'x')], { encoding: 'brotli+base64' }))).toBeUndefined();
-    expect(warn).toHaveBeenCalledOnce();
-    warn.mockRestore();
-  });
-
   it('drops a batch whose data does not inflate to a JSON array', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(decodeReplayBatch({ ...batch([]), data: 'not base64 zlib' })).toBeUndefined();

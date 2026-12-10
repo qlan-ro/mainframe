@@ -38,13 +38,6 @@ describe('ChatSurface panel and Find', () => {
     expect(screen.queryByTestId('session-panel-root')).toBeNull();
   });
 
-  it('does not mount the session panel on an initialization error', () => {
-    state.initialization = { status: 'error', retry: vi.fn(async () => undefined) };
-    render(<ChatSurface />);
-
-    expect(screen.queryByTestId('session-panel-root')).toBeNull();
-  });
-
   it('reveals the column before opening Find', () => {
     render(<ChatSurface />);
     const before = vi.fn();

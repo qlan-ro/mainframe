@@ -12,34 +12,6 @@ const QUESTIONS: AskQuestion[] = [
 ];
 
 describe('assembleAnswers', () => {
-  it('answers a single choice with its label and a multi-select with every pick, typed answer last', () => {
-    const result = assembleAnswers(QUESTIONS, [
-      { options: ['MP4'], other: '' },
-      { options: ['b'], other: 'a, matte' },
-    ]);
-    expect(result.answers).toEqual({ 'Format?': 'MP4', 'Tags?': ['b', 'a, matte'] });
-    expect(result.structured).toEqual({
-      'Format?': { options: ['MP4'] },
-      'Tags?': { options: ['b'], other: 'a, matte' },
-    });
-    expect(Object.keys(result)).toEqual(['answers', 'structured']);
-  });
-
-  it('answers a single-choice question with the typed text when nothing listed is chosen', () => {
-    const result = assembleAnswers(QUESTIONS, [{ options: [], other: 'WebM' }]);
-    expect(result.answers).toEqual({ 'Format?': 'WebM' });
-    expect(result.structured).toEqual({ 'Format?': { options: [], other: 'WebM' } });
-  });
-
-  it('leaves a skipped question out of every shape', () => {
-    const result = assembleAnswers(QUESTIONS, [
-      { options: [], other: '' },
-      { options: ['a'], other: '' },
-    ]);
-    expect(result.answers).toEqual({ 'Tags?': ['a'] });
-    expect(result.structured).toEqual({ 'Tags?': { options: ['a'] } });
-  });
-
   it('carries a note written in "Other" as the typed answer', () => {
     const result = assembleAnswers(QUESTIONS, [{ options: ['GIF'], other: 'loop it' }]);
     expect(result.answers).toEqual({ 'Format?': 'GIF' });

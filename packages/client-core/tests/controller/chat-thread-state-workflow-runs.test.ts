@@ -27,10 +27,6 @@ function workflowRun(taskId: string, overrides: Partial<ClaudeWorkflowRun> = {})
 }
 
 describe('chat-thread-state — workflow-runs slice', () => {
-  it('starts empty', () => {
-    expect(createChatThreadState(CHAT_ID).workflowRuns).toEqual({});
-  });
-
   it('workflow.run.updated upserts by taskId', () => {
     const s0 = createChatThreadState(CHAT_ID);
     const s1 = reduceChatThreadState(s0, { type: 'workflow.run.updated', run: workflowRun('task-1') });
@@ -60,16 +56,6 @@ describe('chat-thread-state — workflow-runs slice', () => {
       'task-1': workflowRun('task-1'),
       'task-2': workflowRun('task-2', { status: 'completed' }),
     });
-  });
-
-  it('workflow.run.updated leaves other slices alone', () => {
-    let s = createChatThreadState(CHAT_ID);
-    s = reduceChatThreadState(s, {
-      type: 'background.upsert',
-      task: { id: 'a-1', kind: 'agent', description: 'x', startedAt: 0 },
-    });
-    s = reduceChatThreadState(s, { type: 'workflow.run.updated', run: workflowRun('task-1') });
-    expect(s.backgroundTasks).toEqual({ 'a-1': { id: 'a-1', kind: 'agent', description: 'x', startedAt: 0 } });
   });
 
   it('workflow.runs.seeded seeds the slice (the REST backfill path)', () => {

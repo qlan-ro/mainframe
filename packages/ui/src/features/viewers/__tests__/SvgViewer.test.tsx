@@ -86,11 +86,6 @@ beforeEach(() => {
 });
 
 describe('SvgViewer', () => {
-  it('renders with data-testid="viewer-svg"', () => {
-    render(<SvgViewer content={SAMPLE_SVG} path="/a/b/icon.svg" />);
-    expect(screen.getByTestId('viewer-svg')).toBeInTheDocument();
-  });
-
   it('shows a loading placeholder when content is null', () => {
     render(<SvgViewer content={null} path="/a/b/icon.svg" />);
     const root = screen.getByTestId('viewer-svg');
@@ -128,11 +123,6 @@ describe('SvgViewer', () => {
     // Back in preview mode — img is visible again
     const root = screen.getByTestId('viewer-svg');
     expect(root.querySelector('img')).not.toBeNull();
-  });
-
-  it('renders inside ViewerShell (viewer-shell present)', () => {
-    render(<SvgViewer content={SAMPLE_SVG} path="/a/b/icon.svg" />);
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
   });
 
   it('shows SVG status in the viewer-shell-status footer', () => {

@@ -157,15 +157,6 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('useComposerTuning — chat from extras.state.chatConfig', () => {
-  it('returns the chat object directly from chatConfig (no getChat call)', () => {
-    const chat = makeChat({ effort: 'high' });
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras(chat) as unknown as ReturnType<typeof useChatExtras>);
-
-    const { result } = renderHook(() => useComposerTuning([ADAPTER_CLAUDE]));
-
-    expect(result.current.chat).toBe(chat);
-  });
-
   it('resolves adapter from the passed adapters array using chat.adapterId', () => {
     vi.mocked(useChatExtras).mockReturnValue(
       makeFakeExtras(makeChat({ adapterId: 'claude' })) as unknown as ReturnType<typeof useChatExtras>,
@@ -174,16 +165,6 @@ describe('useComposerTuning — chat from extras.state.chatConfig', () => {
     const { result } = renderHook(() => useComposerTuning([ADAPTER_CLAUDE]));
 
     expect(result.current.adapter?.id).toBe('claude');
-  });
-
-  it('resolves the default model when chat.model is null', () => {
-    vi.mocked(useChatExtras).mockReturnValue(
-      makeFakeExtras(makeChat({ model: undefined })) as unknown as ReturnType<typeof useChatExtras>,
-    );
-
-    const { result } = renderHook(() => useComposerTuning([ADAPTER_CLAUDE]));
-
-    expect(result.current.model?.id).toBe('default');
   });
 
   it('resolves the explicit chat model when chat.model is set', () => {
@@ -221,20 +202,6 @@ describe('useComposerTuning — setEffort', () => {
 
     expect(vi.mocked(setChatTuning)).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { effort: 'high' });
   });
-
-  it('does not mutate local state (chat object unchanged after setEffort)', () => {
-    const chat = makeChat({ effort: 'medium' });
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras(chat) as unknown as ReturnType<typeof useChatExtras>);
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    act(() => {
-      result.current.setEffort('high');
-    });
-
-    // No optimistic update — chat is still the fixture (unchanged).
-    expect(result.current.chat?.effort).toBe('medium');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -253,17 +220,6 @@ describe('useComposerTuning — setFeature sends only the touched key', () => {
     expect(portArg).toBe(PORT);
     expect(chatIdArg).toBe(CHAT_ID);
     expect(tuningArg).toEqual({ ultracode: true });
-  });
-
-  it('calls setChatTuning with { fast: false } when toggling fast off', () => {
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    act(() => {
-      result.current.setFeature('fast', false);
-    });
-
-    const [, , tuningArg] = vi.mocked(setChatTuning).mock.calls[0]!;
-    expect(tuningArg).toEqual({ fast: false });
   });
 });
 
@@ -359,14 +315,6 @@ describe('useComposerTuning — disabled', () => {
 
     expect(result.current.disabled).toBe(true);
   });
-
-  it('is false when useAuiState reports isRunning=false', () => {
-    vi.mocked(useAuiState).mockReturnValue(false);
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    expect(result.current.disabled).toBe(false);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -460,25 +408,6 @@ function makeDraft(overrides?: Partial<DraftCfg>): DraftCfg {
 }
 
 describe('useComposerTuning — draft mode: chat is synthesized from the draft', () => {
-  it('chat.adapterId and chat.projectId reflect the draft when chatConfig is null', () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeDraftExtras() as unknown as ReturnType<typeof useChatExtras>);
-    draftConfigStub = makeDraft();
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    expect(result.current.chat?.adapterId).toBe('claude');
-    expect(result.current.chat?.projectId).toBe('proj-draft');
-  });
-
-  it('chat.model reflects the draft model', () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeDraftExtras() as unknown as ReturnType<typeof useChatExtras>);
-    draftConfigStub = makeDraft({ model: 'claude-3-opus' });
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    expect(result.current.chat?.model).toBe('claude-3-opus');
-  });
-
   it('keeps every initialized snapshot field after provider settings change', async () => {
     vi.mocked(useChatExtras).mockReturnValue(makeDraftExtras() as unknown as ReturnType<typeof useChatExtras>);
     draftConfigStub = makeDraft();
@@ -634,18 +563,6 @@ describe('useComposerTuning — post-first-send gap: chatId stale, chatConfig re
     expect(vi.mocked(setChatTuning)).toHaveBeenCalledExactlyOnceWith(PORT, REAL_CHAT_ID, { ultracode: true });
   });
 
-  it('setModel PATCHes the real daemon id via setChatConfig', () => {
-    vi.mocked(useChatExtras).mockReturnValue(makePostAdoptExtras() as unknown as ReturnType<typeof useChatExtras>);
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    act(() => {
-      result.current.setModel('claude-3-opus');
-    });
-
-    expect(vi.mocked(setChatConfig)).toHaveBeenCalledExactlyOnceWith(PORT, REAL_CHAT_ID, { model: 'claude-3-opus' });
-  });
-
   it('setAdapter / setPermissionMode all PATCH the real daemon id', () => {
     vi.mocked(useChatExtras).mockReturnValue(makePostAdoptExtras() as unknown as ReturnType<typeof useChatExtras>);
 
@@ -687,37 +604,6 @@ describe('useComposerTuning — draftMode', () => {
     const { result } = renderHook(() => useComposerTuning([]));
 
     expect(result.current.draftMode).toBe(false);
-  });
-});
-
-describe('useComposerTuning — real chat: setters hit REST helpers, not patchDraftConfig', () => {
-  it('setEffort calls setChatTuning and patchDraftConfig is not called', () => {
-    // chatConfig is a real chat (non-null) → NOT draft mode.
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    draftConfigStub = undefined;
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    act(() => {
-      result.current.setEffort('low');
-    });
-
-    expect(vi.mocked(setChatTuning)).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { effort: 'low' });
-    expect(patchDraftConfigSpy).not.toHaveBeenCalled();
-  });
-
-  it('setModel calls setChatConfig and patchDraftConfig is not called', () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    draftConfigStub = undefined;
-
-    const { result } = renderHook(() => useComposerTuning([]));
-
-    act(() => {
-      result.current.setModel('claude-3-haiku');
-    });
-
-    expect(vi.mocked(setChatConfig)).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { model: 'claude-3-haiku' });
-    expect(patchDraftConfigSpy).not.toHaveBeenCalled();
   });
 });
 

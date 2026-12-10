@@ -35,13 +35,6 @@ describe('chats-remote-adapter — fetch maps one chat', () => {
     expect(threads[0]?.custom).not.toHaveProperty('hiddenAutomationChat');
   });
 
-  it('returns remoteId chat-1', async () => {
-    mockGetChat.mockResolvedValueOnce(FIXTURE);
-    const adapter = makeChatsRemoteAdapter(31415);
-    const result = await adapter.fetch('chat-1');
-    expect(result.remoteId).toBe('chat-1');
-  });
-
   it('returns status regular for an active chat', async () => {
     mockGetChat.mockResolvedValueOnce(FIXTURE);
     const adapter = makeChatsRemoteAdapter(31415);

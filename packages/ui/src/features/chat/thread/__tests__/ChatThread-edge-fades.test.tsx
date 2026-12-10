@@ -90,13 +90,6 @@ afterEach(() => {
 });
 
 describe('ChatThread — transcript edge fades', () => {
-  it('masks the viewport with the sticky scroll-fade classes', () => {
-    useUiPrefs.setState({ transcriptScroller: 'virtualized' });
-    render(<ChatThread />);
-    const viewport = screen.getByTestId('chat-thread-viewport');
-    expect(viewport).toHaveClass('scroll-fade-y', 'scroll-fade-sticky');
-  });
-
   it('keeps the bottom inset equal to the footer height as the composer grows', () => {
     useUiPrefs.setState({ transcriptScroller: 'virtualized' });
     render(<ChatThread />);

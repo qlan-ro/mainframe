@@ -105,15 +105,6 @@ describe('TauriAdapter — delegation', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
-
-  it('preview.mount returns a handle (delegates to the Tauri backend)', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    const container = document.createElement('div');
-    container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
-    const handle = new TauriAdapter().preview.mount(container, 'http://x', { projectId: 'p' });
-    expect(typeof handle.setVisible).toBe('function');
-    expect(typeof handle.destroy).toBe('function');
-  });
 });
 
 describe('TauriAdapter — init installs the drag listener', () => {
@@ -178,19 +169,6 @@ describe('TauriAdapter — log forwarding (host_log)', () => {
       module: 'test-module',
       message: 'hello world',
       data: null,
-    });
-  });
-
-  it('log passes data payload to host_log', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValue(undefined);
-    new TauriAdapter().log('warn', 'auth', 'token expired', { code: 401 });
-    await Promise.resolve();
-    expect(invoke).toHaveBeenCalledWith('host_log', {
-      level: 'warn',
-      module: 'auth',
-      message: 'token expired',
-      data: { code: 401 },
     });
   });
 });

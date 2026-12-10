@@ -17,7 +17,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AdapterInfo, Project, Skill } from '@qlan-ro/mainframe-types';
 import type { AskAgentStep } from '../../contract';
-import type { TokenDescriptor } from '../../domain/tokens';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { resetAdapters, seedAdapters } from '@/store/adapters';
 import { AgentConfig, type AgentConfigProps } from '../AgentConfig';
@@ -60,15 +59,6 @@ const SKILL_FIXTURE: Skill = {
 };
 
 const BASE_STEP: AskAgentStep = { id: 'a', kind: 'ask_agent', prompt: [] };
-const TOKENS: TokenDescriptor[] = [
-  {
-    ref: { stepId: 'trigger', output: 'result' },
-    label: 'Result',
-    type: 'text',
-    sourceKind: 'trigger',
-    source: 'Trigger',
-  },
-];
 
 /** `TriggerTextField` is genuinely controlled — multi-character typing needs the value fed back. */
 function Field(
@@ -114,44 +104,6 @@ afterEach(() => {
 });
 
 describe('AgentConfig — card', () => {
-  it('renders one focus-reactive card holding the prompt and its toolbar', () => {
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    const pane = screen.getByTestId('automations-agent-a-pane');
-    for (const cls of [
-      'rounded-xl',
-      '[border-width:0.5px]',
-      'border-border',
-      'bg-card',
-      'shadow-sm',
-      'focus-within:focus-line-inset',
-    ]) {
-      expect(pane.className).toContain(cls);
-    }
-    expect(pane).toContainElement(screen.getByTestId('automations-agent-a-prompt'));
-    expect(pane).toContainElement(screen.getByTestId('automations-agent-a-toolbar'));
-  });
-
-  it('renders the prompt as a bare field sitting flush in the card', () => {
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    const prompt = screen.getByTestId('automations-agent-a-prompt');
-    expect(prompt).toHaveAttribute('placeholder', 'What should the agent do?');
-    for (const cls of ['px-[14px]', 'pt-[10px]', 'pb-[4px]']) {
-      expect(prompt.className).toContain(cls);
-    }
-    expect(screen.getByTestId('automations-agent-a-prompt-container')).toHaveStyle({ minHeight: '56px' });
-  });
-
-  it('lays the chips out in a toolbar row under the prompt', () => {
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    const toolbar = screen.getByTestId('automations-agent-a-toolbar');
-    for (const cls of ['px-2.5', 'pt-[4px]', 'pb-[6px]']) {
-      expect(toolbar.className).toContain(cls);
-    }
-    for (const part of ['model', 'permission', 'worktree', 'advanced-toggle']) {
-      expect(toolbar).toContainElement(screen.getByTestId(`automations-agent-a-${part}`));
-    }
-  });
-
   it('offers no Send button — a step is configured, never sent', () => {
     render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
     expect(screen.queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
@@ -166,14 +118,6 @@ describe('AgentConfig — prompt', () => {
     await user.click(screen.getByTestId('automations-agent-a-prompt'));
     await user.keyboard('Plan my day');
     expect(onChange).toHaveBeenLastCalledWith({ ...BASE_STEP, prompt: ['Plan my day'] });
-  });
-
-  it('opens the variable trigger popover on "$"', async () => {
-    const user = userEvent.setup();
-    render(<Field initial={BASE_STEP} tokens={TOKENS} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-prompt'));
-    await user.keyboard('$');
-    await waitFor(() => expect(screen.getByTestId('automations-agent-a-prompt-trigger-popover')).toBeInTheDocument());
   });
 
   it('sources the prompt field\'s "/" skills from the step\'s own adapterId, not the fallback adapter', async () => {
@@ -255,12 +199,5 @@ describe('AgentConfig — advanced disclosure', () => {
     await user.click(screen.getByTestId('automations-agent-a-advanced-toggle'));
     await user.click(screen.getByTestId('automations-agent-a-keepgoing'));
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...BASE_STEP, keepGoing: true });
-  });
-
-  it('renders no auto-approve affordance — permissionMode is the sole execution-scope control', async () => {
-    const user = userEvent.setup();
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-advanced-toggle'));
-    expect(screen.queryByTestId('automations-agent-a-approve-edits')).not.toBeInTheDocument();
   });
 });

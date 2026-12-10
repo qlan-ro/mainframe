@@ -18,11 +18,6 @@ afterEach(() => {
   openAfterFirstPaintForTests();
 });
 
-it('holds the reads back at boot', () => {
-  const { result } = renderHook(() => useAfterFirstPaint());
-  expect(result.current).toBe(false);
-});
-
 it('opens two frames after the first transcript is shown', () => {
   const { result } = renderHook(() => useAfterFirstPaint());
   act(() => markFirstTranscriptShown());

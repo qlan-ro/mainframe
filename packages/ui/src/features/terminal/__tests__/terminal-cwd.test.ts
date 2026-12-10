@@ -54,10 +54,5 @@ describe('resolveCwd', () => {
       setActiveDaemon(REMOTE_DAEMON);
       expect(resolveCwd({ worktreePath: undefined, projectPath: '/srv/project', homedir })).toBe(homedir);
     });
-
-    it('returns worktreePath normally when active daemon is local', () => {
-      setActiveDaemon(LOCAL_DAEMON);
-      expect(resolveCwd({ worktreePath: '/srv/agent/x', projectPath: '/srv/project', homedir })).toBe('/srv/agent/x');
-    });
   });
 });

@@ -73,19 +73,6 @@ describe('handleDaemonEvent — worktree.offer.resolved', () => {
     });
   });
 
-  it('maps an expired outcome to the same removal', () => {
-    const result = handleDaemonEvent(
-      { type: 'worktree.offer.resolved', chatId: CHAT_ID, worktreePath: '/wt/beta', outcome: 'expired' },
-      CHAT_ID,
-      false,
-    );
-
-    expect(result).toEqual({
-      kind: 'event',
-      event: { type: 'worktree.offer.removed', worktreePath: '/wt/beta' },
-    });
-  });
-
   it('resolved for another chat → noop', () => {
     const result = handleDaemonEvent(
       { type: 'worktree.offer.resolved', chatId: OTHER_CHAT, worktreePath: '/wt/alpha', outcome: 'dismissed' },

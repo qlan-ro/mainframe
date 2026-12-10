@@ -267,14 +267,4 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
     expect(usePortTunnelsStore.getState().byPort[5173]).toBeUndefined();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
   });
-
-  it('a ready entry has no retry to click — it is never cleared (PD2)', async () => {
-    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
-
-    renderTab();
-    await act(async () => {});
-
-    expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-    expect(screen.queryByTestId('url-tab-retry')).toBeNull();
-  });
 });

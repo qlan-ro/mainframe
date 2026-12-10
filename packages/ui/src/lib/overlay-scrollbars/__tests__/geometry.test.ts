@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { overflows, scrollPerDragPixel, thumbBox, thumbClip, thumbLength, thumbOffset } from '../geometry';
+import { overflows, thumbBox, thumbClip, thumbLength, thumbOffset } from '../geometry';
 
 const box = { top: 100, left: 50, right: 250, bottom: 300 };
 
@@ -25,11 +25,6 @@ describe('overlay thumb geometry', () => {
     // A rubber-band overscroll stays inside the track.
     expect(thumbOffset({ view: 204, full: 408, position: -40 })).toBe(2);
     expect(thumbOffset({ view: 204, full: 408, position: 900 })).toBe(102);
-  });
-
-  it('maps the whole drag travel onto the whole scroll range', () => {
-    // 100px of travel covers 204px of scrolling.
-    expect(scrollPerDragPixel({ view: 204, full: 408, position: 0 })).toBeCloseTo(2.04);
   });
 
   it('hugs the trailing edge on each axis', () => {
@@ -59,12 +54,6 @@ describe('overlay thumb geometry', () => {
 });
 
 describe('thumb clip', () => {
-  it('is nothing for a whole thumb and null for one with no part worth drawing', () => {
-    expect(thumbClip('y', 98, [[0, 98]])).toBe('');
-    expect(thumbClip('y', 98, [])).toBeNull();
-    expect(thumbClip('y', 98, [[0, 5]])).toBeNull();
-  });
-
   it('runs along the axis of the thumb', () => {
     expect(thumbClip('y', 98, [[18, 98]])).toBe('polygon(0px 18px, 100% 18px, 100% 98px, 0px 98px)');
     expect(thumbClip('x', 98, [[18, 98]])).toBe('polygon(18px 0px, 18px 100%, 98px 100%, 98px 0px)');

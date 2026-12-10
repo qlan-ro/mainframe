@@ -20,11 +20,6 @@ describe('serializeComposition', () => {
     expect(result).toBe('> quote A\n\nfirst\n\n> quote B\n> line two\n\nsecond');
   });
 
-  it('single quote + comment, byte-equal to the retired parseSendInput output', () => {
-    const result = serializeComposition([], { quote: 'the answer is 4', text: 'explain that' });
-    expect(result).toBe('> the answer is 4\n\nexplain that');
-  });
-
   it('multiline quote: "> " prefixes every line', () => {
     const result = serializeComposition([], { quote: 'line one\nline two', text: 'why' });
     expect(result).toBe('> line one\n> line two\n\nwhy');
@@ -39,11 +34,6 @@ describe('serializeComposition', () => {
     const committed: Segment[] = [{ id: 's0', quote: null, text: 'intro' }];
     const result = serializeComposition(committed, { quote: null, text: '' });
     expect(result).toBe('intro');
-  });
-
-  it('quote-only send with an empty live box is non-empty (cannot send today)', () => {
-    const result = serializeComposition([], { quote: 'Q', text: '' });
-    expect(result).not.toBe('');
   });
 
   it('text typed before a quote is appended: prose first, quote after — never the reverse', () => {

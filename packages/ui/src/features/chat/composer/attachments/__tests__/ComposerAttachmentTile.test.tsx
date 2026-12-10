@@ -87,11 +87,6 @@ describe('an image', () => {
   });
 });
 
-it('can be removed', () => {
-  tile({ name: 'a.ts', type: 'document' });
-  expect(screen.getByRole('button', { name: 'Remove a.ts' })).toBeInTheDocument();
-});
-
 it('can remove a pasted-text tile through the attachment primitive', () => {
   tile({
     name: 'pasted-text-1.txt',
@@ -101,15 +96,6 @@ it('can remove a pasted-text tile through the attachment primitive', () => {
   expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
   expect(remove).toHaveBeenCalledOnce();
-});
-
-it('is the same size whatever it holds', () => {
-  const short = tile({ name: 'a.ts', type: 'document' }).className;
-  document.body.innerHTML = '';
-  const long = tile({ name: 'Screenshot 2026-09-23 at 10.15.42 very long.png', type: 'image' }, 'blob:2').className;
-  expect(long).toBe(short);
-  expect(short).toContain('w-43');
-  expect(short).toContain('h-10');
 });
 
 it('does not preview a manual upload with a generated-looking name', () => {

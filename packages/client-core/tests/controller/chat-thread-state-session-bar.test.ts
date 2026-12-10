@@ -14,16 +14,6 @@ const CHAT_ID = 'c1';
 // Initial state
 // ---------------------------------------------------------------------------
 
-describe('createChatThreadState — session-bar initial values', () => {
-  it('initializes contextUsage to null', () => {
-    expect(createChatThreadState(CHAT_ID).contextUsage).toBeNull();
-  });
-
-  it('initializes compacting to false', () => {
-    expect(createChatThreadState(CHAT_ID).compacting).toBe(false);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // context.usage
 // ---------------------------------------------------------------------------

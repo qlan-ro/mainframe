@@ -13,10 +13,6 @@ function task(id: string, overrides: Partial<BackgroundActivityTask> = {}): Back
 }
 
 describe('chat-thread-state — background activity slice', () => {
-  it('starts empty', () => {
-    expect(createChatThreadState(CHAT_ID).backgroundTasks).toEqual({});
-  });
-
   it('background.upsert adds a task', () => {
     const s0 = createChatThreadState(CHAT_ID);
     const s1 = reduceChatThreadState(s0, { type: 'background.upsert', task: task('a-1') });

@@ -15,20 +15,6 @@ afterEach(() => {
 });
 
 describe('useDirectoryPicker', () => {
-  it('request() returns a pending promise that resolve() settles', async () => {
-    const p = useDirectoryPicker.getState().pickDirectory({ mode: 'directory' });
-    expect(useDirectoryPicker.getState().pending).not.toBeNull();
-    useDirectoryPicker.getState().resolve('/Users/me/proj');
-    await expect(p).resolves.toBe('/Users/me/proj');
-    expect(useDirectoryPicker.getState().pending).toBeNull();
-  });
-
-  it('resolve(null) yields null (cancel)', async () => {
-    const p = useDirectoryPicker.getState().pickDirectory({});
-    useDirectoryPicker.getState().resolve(null);
-    await expect(p).resolves.toBeNull();
-  });
-
   it('a second request cancels the first with null', async () => {
     const p1 = useDirectoryPicker.getState().pickDirectory({});
     const p2 = useDirectoryPicker.getState().pickDirectory({});

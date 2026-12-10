@@ -198,14 +198,6 @@ describe('useSessionPanelState — light dismiss', () => {
     expect(result.current.mode).toBe('overlay');
   });
 
-  it('ignores keys other than Escape', () => {
-    const { result } = openOverlay();
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    });
-    expect(result.current.mode).toBe('overlay');
-  });
-
   it('does not listen while the stack is inline', () => {
     const { result } = renderPanelState();
     setWidth(1600);

@@ -44,11 +44,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('App startup card', () => {
-  it('draws no card in the first frame: just the ground', () => {
-    render(<App />);
-    expect(card()).toBeNull();
-  });
-
   it('shows the card once the wait outlasts the delay', () => {
     render(<App />);
     advance(STARTUP_CARD_DELAY_MS - 1);

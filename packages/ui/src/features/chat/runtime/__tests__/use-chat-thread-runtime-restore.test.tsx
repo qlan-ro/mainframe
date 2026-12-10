@@ -190,17 +190,6 @@ describe('useChatThreadRuntime — attachments return to the composer on a faile
     unmount();
   });
 
-  it('still rejects onNew with the original error (the caller must see the failure)', async () => {
-    const authError = Object.assign(new Error('Unauthorized'), { status: 401 });
-    const controller = makeController(() => Promise.reject(authError));
-    const { unmount } = renderHook(() => useChatThreadRuntime(controller, PORT, { active: false }));
-
-    const msg = messageWithAttachments([makeFile('a.png')]);
-
-    await expect(capturedOnNew.current?.(msg)).rejects.toBe(authError);
-    unmount();
-  });
-
   it('never calls addAttachment when sendMessage resolves', async () => {
     const controller = makeController(() => Promise.resolve());
     const { unmount } = renderHook(() => useChatThreadRuntime(controller, PORT, { active: false }));

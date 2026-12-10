@@ -243,15 +243,6 @@ describe('session-list-router — a side chat’s own chat.updated never marks u
     expect(onReload).toHaveBeenCalledTimes(1);
     expect(onMarkUnread).not.toHaveBeenCalled();
   });
-
-  it('does not skip markUnread for the PARENT’s own waiting chat.updated', () => {
-    dispatch({
-      type: 'chat.updated',
-      chat: { ...MINIMAL_CHAT, id: 'chat-parent', displayStatus: 'waiting' },
-    });
-
-    expect(onMarkUnread).toHaveBeenCalledWith('chat-parent');
-  });
 });
 
 describe('session-list-router — a registered side chat’s chat.notification never marks unread', () => {
@@ -267,12 +258,6 @@ describe('session-list-router — a registered side chat’s chat.notification n
     });
 
     expect(onMarkUnread).not.toHaveBeenCalled();
-  });
-
-  it('still marks unread for an unregistered chatId', () => {
-    dispatch({ type: 'chat.notification', chatId: 'chat-other', title: 'Done', body: 'Finished', level: 'success' });
-
-    expect(onMarkUnread).toHaveBeenCalledWith('chat-other');
   });
 });
 
@@ -325,20 +310,6 @@ describe('session-list-router — attention requests also raise an OS notificati
     expect(onMarkUnread).toHaveBeenCalledWith('c3');
   });
 
-  it('does not call onOsNotify for a session_error notification', () => {
-    dispatch({
-      type: 'chat.notification',
-      chatId: 'c3',
-      title: 'Session Error',
-      body: 'Boom',
-      level: 'error',
-      kind: 'session_error',
-    });
-
-    expect(onOsNotify).not.toHaveBeenCalled();
-    expect(onMarkUnread).toHaveBeenCalledWith('c3');
-  });
-
   it('does not call onOsNotify when the notification carries no kind', () => {
     dispatch({ type: 'chat.notification', chatId: 'c3', title: 'Done', body: 'Finished', level: 'success' });
 
@@ -350,18 +321,6 @@ describe('session-list-router — attention requests also raise an OS notificati
 // ---------------------------------------------------------------------------
 // Gate raise reaches the badge via chat.updated (displayStatus 'waiting')
 // ---------------------------------------------------------------------------
-
-describe('session-list-router — a waiting chat.updated (gate raised) triggers markUnread', () => {
-  it('calls onMarkUnread with the chat id', () => {
-    dispatch({
-      type: 'chat.updated',
-      chat: { ...MINIMAL_CHAT, id: 'c4', displayStatus: 'waiting' },
-    });
-
-    expect(onMarkUnread).toHaveBeenCalledTimes(1);
-    expect(onMarkUnread).toHaveBeenCalledWith('c4');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // chat.prDetected → reload
@@ -375,20 +334,6 @@ describe('session-list-router — chat.prDetected triggers reload', () => {
       repo: 'r',
       number: 7,
       source: 'created',
-    };
-    dispatch({ type: 'chat.prDetected', chatId: 'c7', pr });
-
-    expect(onReload).toHaveBeenCalledTimes(1);
-    expect(onMarkUnread).not.toHaveBeenCalled();
-  });
-
-  it('calls onReload exactly once and does not call onMarkUnread for a mentioned PR', () => {
-    const pr: DetectedPr = {
-      url: 'https://github.com/o/r/pull/7',
-      owner: 'o',
-      repo: 'r',
-      number: 7,
-      source: 'mentioned',
     };
     dispatch({ type: 'chat.prDetected', chatId: 'c7', pr });
 

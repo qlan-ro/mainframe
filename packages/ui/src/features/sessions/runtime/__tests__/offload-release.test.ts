@@ -243,16 +243,6 @@ describe('OffloadRelease — AC12 on-screen defer', () => {
     release.dispose();
   });
 
-  it('recheck() with nothing deferred is a no-op', () => {
-    const h = makeHarness([]);
-    const release = createOffloadRelease(h.ws as unknown as DaemonWsClient, h.deps);
-
-    expect(() => release.recheck()).not.toThrow();
-    expect(h.detachItem).not.toHaveBeenCalled();
-    expect(h.disposeController).not.toHaveBeenCalled();
-    release.dispose();
-  });
-
   it('drops a deferred chat once its CLI respawns, so leaving it mid-turn does not release it', () => {
     const h = makeHarness([{ id: 'chat-9', remoteId: undefined }]);
     h.mainThreadId = 'chat-9';

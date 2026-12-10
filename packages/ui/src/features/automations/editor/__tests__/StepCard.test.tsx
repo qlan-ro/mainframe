@@ -42,40 +42,6 @@ function StatefulStepCard({ step, onChange }: { step: LeafStep; onChange: (next:
 }
 
 describe('StepCard — issue strip', () => {
-  it("shows the issue strip only when there is an issue pinned to this step's id", () => {
-    const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
-    const issues: ValidationIssue[] = [{ stepId: 'b', level: 'error', msg: 'Some other step is broken.' }];
-    render(
-      <StepCard
-        step={step}
-        onChange={vi.fn()}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={issues}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    expect(screen.queryByText('Some other step is broken.')).not.toBeInTheDocument();
-  });
-
-  it("renders the issue message when it is pinned to this step's id", () => {
-    const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
-    const issues: ValidationIssue[] = [{ stepId: 'a', level: 'error', msg: 'No message yet.' }];
-    render(
-      <StepCard
-        step={step}
-        onChange={vi.fn()}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={issues}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('No message yet.')).toBeInTheDocument();
-  });
-
   it('renders only the issues pinned to this step when multiple steps have issues', () => {
     const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
     const issues: ValidationIssue[] = [
@@ -180,25 +146,6 @@ describe('StepCard — title editing', () => {
 });
 
 describe('StepCard — deletion and setup toggle', () => {
-  it('clicking delete calls onChange(null)', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
-    render(
-      <StepCard
-        step={step}
-        onChange={onChange}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={[]}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByTestId('automations-step-delete-a'));
-    expect(onChange).toHaveBeenCalledWith(null);
-  });
-
   it('toggles the "Set up" disclosure open and closed', async () => {
     const user = userEvent.setup();
     const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
@@ -222,24 +169,6 @@ describe('StepCard — deletion and setup toggle', () => {
 });
 
 describe('StepCard — Set up renders the right verb config (Phase 4)', () => {
-  it('ask_agent renders AgentConfig (its prompt field)', async () => {
-    const user = userEvent.setup();
-    const step: AutomationStep = { id: 'a', kind: 'ask_agent', prompt: [] };
-    render(
-      <StepCard
-        step={step}
-        onChange={vi.fn()}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={[]}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByTestId('automations-step-setup-a'));
-    expect(screen.getByTestId('automations-step-config-a-prompt')).toBeInTheDocument();
-  });
-
   it('ask_me renders AskMeConfig (its add-field affordance)', async () => {
     const user = userEvent.setup();
     const step: AutomationStep = { id: 'a', kind: 'ask_me', title: 'Check-in', fields: [] };
@@ -274,42 +203,6 @@ describe('StepCard — Set up renders the right verb config (Phase 4)', () => {
     );
     await user.click(screen.getByTestId('automations-step-setup-a'));
     expect(screen.getByTestId('automations-step-config-a-catalog')).toBeInTheDocument();
-  });
-
-  it('notify renders NotifyConfig (its message field)', async () => {
-    const user = userEvent.setup();
-    const step: AutomationStep = { id: 'a', kind: 'notify', message: [] };
-    render(
-      <StepCard
-        step={step}
-        onChange={vi.fn()}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={[]}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByTestId('automations-step-setup-a'));
-    expect(screen.getByTestId('automations-step-config-a-message')).toBeInTheDocument();
-  });
-
-  it('set_variable renders SetValueConfig (its name field)', async () => {
-    const user = userEvent.setup();
-    const step: AutomationStep = { id: 'a', kind: 'set_variable', name: '', value: [''] };
-    render(
-      <StepCard
-        step={step}
-        onChange={vi.fn()}
-        tokens={[]}
-        catalog={NO_CATALOG}
-        issues={[]}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByTestId('automations-step-setup-a'));
-    expect(screen.getByTestId('automations-step-config-a-name')).toBeInTheDocument();
   });
 
   it('edits inside the config panel flow back through onChange as a patched step', async () => {

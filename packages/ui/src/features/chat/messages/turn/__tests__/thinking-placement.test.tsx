@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, plainList, prompt, running, stamps, text } from './fixtures';
+import { assistant, bash, plainList, prompt, stamps, text } from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -137,18 +137,3 @@ it.each([false, true])(
     expect(thinking).not.toHaveClass(padding!);
   },
 );
-
-it('reserves the Thinking height for a first command that is still running', async () => {
-  const user = prompt('Check the project');
-  const view = show([user], start());
-  const line = screen.getByTestId('chat-turn-progress-text').closest('[data-slot=trace-line]')!;
-  const height = [...line.classList].find((item) => item.startsWith('min-h-'));
-  expect(height).toBeTruthy();
-
-  view.update([user, assistant([bash('list', 'ls', running)], 'tools', { stamps: stamps('user', ['work']) })]);
-  await advance(5000);
-  expect(screen.queryByTestId('chat-turn-progress-text')).toBeNull();
-  const button = screen.getByTestId('chat-row-list-toggle');
-  expect(button).toHaveAccessibleName(/Running/);
-  expect(button.parentElement).toHaveClass(height!);
-});

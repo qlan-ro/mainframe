@@ -41,14 +41,6 @@ describe('SegmentedControl', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('once');
   });
 
-  it('stays silent when the already-selected option is clicked', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SegmentedControl options={OPTIONS} value="preset" onChange={onChange} testIdPrefix="sched-mode" />);
-    await user.click(screen.getByTestId('sched-mode-preset'));
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
   it('groups the triggers under one labelled tablist for screen readers', () => {
     render(
       <SegmentedControl

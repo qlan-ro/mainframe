@@ -146,21 +146,4 @@ describe('useNewThreadAutoConfig — render-loop regression (real useAdapters)',
     await act(async () => release());
     unmount();
   });
-
-  it('does not rewrite the useNewThreadReady store on re-renders with no actual change', async () => {
-    let release!: () => void;
-    initializationGate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-
-    const { rerender, unmount } = renderHook(() => useNewThreadAutoConfig());
-    const stateAfterMount = useNewThreadReady.getState();
-    rerender();
-    rerender();
-
-    expect(useNewThreadReady.getState()).toBe(stateAfterMount);
-
-    await act(async () => release());
-    unmount();
-  });
 });

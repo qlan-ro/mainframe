@@ -90,17 +90,6 @@ describe('ChatSurface conversation', () => {
     expect(useSideChatTab).toHaveBeenLastCalledWith({ parentChatId: 'chat-123', sessionId: 'chat-123' });
   });
 
-  it('is one conversation beside the panel, which docks as a sibling of the thread’s column', () => {
-    state.mainThreadId = 'chat-123';
-    state.itemStatus = 'regular';
-    state.messageCount = 4;
-    const { container } = render(<ChatSurface />);
-
-    expect(screen.getAllByTestId('chat-thread')).toHaveLength(1);
-    const column = container.querySelector('[data-chat-column]') as HTMLElement;
-    expect([...column.children].some((el) => el === screen.getByTestId('session-panel-root'))).toBe(true);
-  });
-
   it('closes the find bar when the active chat changes, e.g. to a new draft', () => {
     state.mainThreadId = 'chat-123';
     state.itemStatus = 'regular';

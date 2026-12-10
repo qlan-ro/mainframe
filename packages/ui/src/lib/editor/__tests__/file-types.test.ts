@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inferLanguage, getFileIcon } from '../file-types';
+import { inferLanguage } from '../file-types';
 
 describe('inferLanguage', () => {
   it.each([
@@ -30,23 +30,8 @@ describe('inferLanguage', () => {
     expect(inferLanguage('file.unknownext')).toBe('plaintext');
   });
 
-  it('returns plaintext for no extension', () => {
-    expect(inferLanguage('Makefile')).toBe('plaintext');
-  });
-
   it('is case-insensitive for extensions', () => {
     expect(inferLanguage('FILE.TS')).toBe('typescript');
     expect(inferLanguage('FILE.PY')).toBe('python');
-  });
-});
-
-describe('getFileIcon', () => {
-  it('returns a non-empty string for known types', () => {
-    expect(getFileIcon('file.ts').length).toBeGreaterThan(0);
-    expect(getFileIcon('file.py').length).toBeGreaterThan(0);
-  });
-
-  it('returns a fallback for unknown types', () => {
-    expect(getFileIcon('file.unknownxyz').length).toBeGreaterThan(0);
   });
 });

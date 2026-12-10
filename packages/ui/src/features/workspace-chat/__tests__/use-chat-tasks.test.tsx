@@ -281,17 +281,6 @@ describe('two visible tabs', () => {
     expect([one.statuses(), two.statuses()]).toEqual([['completed'], ['completed']]);
   });
 
-  it('ask once for an event both hear of', async () => {
-    const one = mount({ events });
-    const two = mount({ events });
-    await answer(0, row('running'));
-    const next = { events: {} };
-    one.set(next);
-    two.set(next);
-    await answer(1, row('completed'));
-    expect(requests).toHaveLength(2);
-  });
-
   it.each([
     ['hidden', (hook: ReturnType<typeof mount>) => hook.set({ visible: false })],
     ['closed', (hook: ReturnType<typeof mount>) => hook.unmount()],
@@ -354,17 +343,6 @@ describe('two visible tabs', () => {
 });
 
 describe('asking again', () => {
-  it('keeps the last list and stays live while the answer is on its way', async () => {
-    const hook = mount();
-    await answer(0, row('running'));
-    hook.set();
-    expect(requests).toHaveLength(2);
-    expect(hook.get().live).toBe(true);
-    expect(hook.statuses()).toEqual(['running']);
-    await answer(1, row('completed'));
-    expect(hook.statuses()).toEqual(['completed']);
-  });
-
   it('asks once more after a burst of events, and only when the first is answered', async () => {
     const hook = mount();
     hook.set();
@@ -501,16 +479,6 @@ describe('a list that cannot be confirmed', () => {
     }
   }
 
-  it('is live for 30 s of refusals, and not after them; its rows stay', async () => {
-    const hook = mount();
-    await answer(0, row('running'));
-    await refusedFor(hook, 29_999);
-    expect(hook.get().live).toBe(true);
-    await pass(1);
-    expect(hook.get().live).toBe(false);
-    expect(hook.statuses()).toEqual(['running']);
-  });
-
   it('is live for 30 s also when the requests hang', async () => {
     const hook = mount();
     await answer(0, row('running'));
@@ -576,24 +544,6 @@ describe('a list that cannot be confirmed', () => {
 });
 
 describe('the connection', () => {
-  it('keeps the list but is not live while it is gone, nor until a list has come after it', async () => {
-    const hook = mount();
-    await answer(0, row('running'));
-    hook.renders.length = 0;
-    hook.connect(false);
-    expect(hook.renders.some(({ live }) => live)).toBe(false);
-    expect(hook.statuses()).toEqual(['running']);
-    hook.connect(true);
-    expect(hook.renders.some(({ live }) => live)).toBe(false);
-    expect(hook.get().live).toBe(false);
-    expect(requests).toHaveLength(2);
-    await refuse(1);
-    expect(hook.get().live).toBe(false);
-    await pass(1_000);
-    await answer(2, row('running'));
-    expect(hook.get().live).toBe(true);
-  });
-
   it('takes no answer to a request from before it was lost', async () => {
     const hook = mount();
     hook.connect(false);

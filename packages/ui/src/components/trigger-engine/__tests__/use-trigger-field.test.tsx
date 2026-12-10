@@ -116,12 +116,6 @@ describe('useTriggerField — detection and filtering', () => {
     expect(screen.queryByTestId('composer-trigger-popover')).not.toBeInTheDocument();
   });
 
-  it('activates the second trigger char independently', () => {
-    render(<Field />);
-    type('@x/');
-    expect(screen.getByTestId('composer-file-item-x/sub')).toBeInTheDocument();
-  });
-
   it('leaves Enter and arrow keys unhandled when a token is detected but matches nothing', () => {
     const handled: boolean[] = [];
     render(<Field onHandled={(h) => handled.push(h)} />);

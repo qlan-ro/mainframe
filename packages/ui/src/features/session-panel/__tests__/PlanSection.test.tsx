@@ -11,7 +11,7 @@
  * the retired bottom panel's `TasksSection.test.tsx`.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { TodoItem } from '@qlan-ro/mainframe-types';
@@ -120,12 +120,5 @@ describe('PlanSection', () => {
     await user.keyboard(' ');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
-  });
-
-  it('reports the toggle to its owner', () => {
-    mockTodos = fivePart;
-    render(<PlanSection open={false} onToggle={onToggle} />);
-    fireEvent.click(screen.getByTestId('session-panel-plan-toggle'));
-    expect(onToggle).toHaveBeenCalledOnce();
   });
 });

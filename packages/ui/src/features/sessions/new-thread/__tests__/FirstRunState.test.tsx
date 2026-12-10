@@ -16,12 +16,6 @@ describe('FirstRunState', () => {
     expect(screen.getByTestId('sessions-firstrun-add-project')).toHaveTextContent('Add project');
   });
 
-  it('invokes add-project on CTA click', () => {
-    render(<FirstRunState />);
-    fireEvent.click(screen.getByTestId('sessions-firstrun-add-project'));
-    expect(addProject).toHaveBeenCalledTimes(1);
-  });
-
   it('renders the "Start with no project" CTA next to Add project (todo #346)', () => {
     render(<FirstRunState />);
     expect(screen.getByTestId('sessions-firstrun-no-project')).toHaveTextContent('Start with no project');

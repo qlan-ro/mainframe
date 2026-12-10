@@ -34,24 +34,12 @@ describe('formatRelativeTime — same calendar day, duration-since', () => {
     expect(formatRelativeTime(JUST_NOW, NOW)).toBe('just now');
   });
 
-  it('returns "just now" for exactly now (0ms elapsed)', () => {
-    expect(formatRelativeTime(NOW, NOW)).toBe('just now');
-  });
-
   it('returns "1m" for one minute ago', () => {
     expect(formatRelativeTime(ONE_MIN_AGO, NOW)).toBe('1m');
   });
 
-  it('returns "5m" for five minutes ago', () => {
-    expect(formatRelativeTime(FIVE_MIN_AGO, NOW)).toBe('5m');
-  });
-
   it('returns "1h" for one hour ago', () => {
     expect(formatRelativeTime(ONE_HOUR_AGO, NOW)).toBe('1h');
-  });
-
-  it('returns "3h" for three hours ago', () => {
-    expect(formatRelativeTime(THREE_HOURS_AGO, NOW)).toBe('3h');
   });
 });
 

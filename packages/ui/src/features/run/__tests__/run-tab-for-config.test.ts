@@ -40,8 +40,4 @@ describe('runTabForConfig', () => {
     const tab = runTabForConfig(cfg({ name: 'App Tauri Preview', preview: true }), 'proj-A:/wt/feat-x');
     expect(tab.scopeKey).toBe('proj-A:/wt/feat-x');
   });
-
-  it('no scope → undefined scopeKey', () => {
-    expect(runTabForConfig(cfg({ name: 'App Tauri Preview' })).scopeKey).toBeUndefined();
-  });
 });

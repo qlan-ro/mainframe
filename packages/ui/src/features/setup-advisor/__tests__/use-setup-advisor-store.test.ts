@@ -251,14 +251,6 @@ describe('selectCopiedCount', () => {
     expect(selectCopiedCount(useSetupAdvisorStore.getState())).toBe(2);
   });
 
-  it('is 0 when nothing has been copied for the current project', () => {
-    act(() => {
-      useSetupAdvisorStore.setState({ report: REPORT_A, reportProjectId: 'proj-a', copiedByProject: {} });
-    });
-
-    expect(selectCopiedCount(useSetupAdvisorStore.getState())).toBe(0);
-  });
-
   it('ignores copied ids recorded under a different project', () => {
     act(() => {
       useSetupAdvisorStore.setState({

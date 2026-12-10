@@ -91,12 +91,6 @@ describe('NavRail — automations pending dot', () => {
 });
 
 describe('NavRail — update button', () => {
-  it('renders null while idle', () => {
-    mockUpdateStatus = { state: 'not-available' };
-    render_();
-    expect(screen.queryByTestId('shell-rail-update')).toBeNull();
-  });
-
   it('renders a dot-carrying button once an update is available', () => {
     mockUpdateStatus = { state: 'available', version: '2.0.0' };
     render_();

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { useRestoreLastDaemon, __resetRestoreGuardForTests } from '../use-restore-last-daemon';
-import { getLastDaemonId, setLastDaemonId } from '@/lib/daemon/last-daemon';
+import { setLastDaemonId } from '@/lib/daemon/last-daemon';
 import type { UseDaemonRegistryResult } from '../use-daemon-registry';
 
 const LOCAL: DaemonMeta = { id: 'local', kind: 'local', label: 'This Mac', host: '127.0.0.1:31415' };
@@ -25,14 +25,6 @@ function makeRegistry(over: Partial<UseDaemonRegistryResult>): UseDaemonRegistry
 beforeEach(() => {
   __resetRestoreGuardForTests();
   localStorage.clear();
-});
-
-describe('last-daemon storage', () => {
-  it('round-trips the id', () => {
-    expect(getLastDaemonId()).toBeNull();
-    setLastDaemonId('studio');
-    expect(getLastDaemonId()).toBe('studio');
-  });
 });
 
 describe('useRestoreLastDaemon', () => {

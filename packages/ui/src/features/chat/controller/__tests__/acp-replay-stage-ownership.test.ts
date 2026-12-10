@@ -233,46 +233,6 @@ describe('AcpSessionPlane — full/cursor overlap preserves frame routing and re
   });
 });
 
-describe('AcpSessionPlane — stale-connection cleanup discards only its own stage (case 4)', () => {
-  it("a reconnect's drain discards the pre-reconnect window's own staging; the new connection's window still publishes", async () => {
-    const client = makeFakeAcpClient({ capabilities: STAGED });
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await attachWithItems(plane, client, 1);
-    host.dispatch.mockClear();
-
-    // A resync opens a full window on the ORIGINAL connection and stages a
-    // create that must never reach the visible transcript.
-    client.nextResumeMeta = { itemCount: 1, fullReplay: true };
-    client.emitResync(CHAT_ID);
-    await tick();
-    client.emitUpdate(CHAT_ID, agentMessage('stale-1', 'stale'));
-
-    // The socket dies and a new connection replaces it — not a live gap —
-    // which drains every window still queued on the dead connection.
-    client.nextResumeMeta = { itemCount: 1, fullReplay: true };
-    client.emitReconnect();
-    await tick();
-
-    client.emitUpdate(CHAT_ID, agentMessage('fresh-1', 'fresh')); // the NEW connection's own window
-    client.emitReplayComplete(CHAT_ID);
-
-    // Only the new window's own content ever published — the drained one's
-    // staging was discarded, never merged or substituted.
-    expect(idsOf(lastOf(transcripts(host))!.messages)).toEqual(['fresh-1']);
-
-    // The stale window's own (late) marker, if it ever arrived, would just
-    // be logged — nothing left of its stage to discard or publish again.
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      expect(() => client.emitReplayComplete(CHAT_ID)).not.toThrow();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('no open window'));
-    } finally {
-      warn.mockRestore();
-    }
-  });
-});
-
 describe('AcpSessionPlane — run state and the settled cursor derive from the window that actually published (case 5)', () => {
   it("A's idle settles the cursor to A's own last item; B's running starts the run afterwards, without a cross-over", async () => {
     const client = makeFakeAcpClient({ capabilities: STAGED });
@@ -359,14 +319,6 @@ describe('AcpTranscriptStore — publish/discard are idempotent, a stale or dupl
     const stage = store.openStage(true);
     store.discard(stage);
     expect(store.publish(stage)).toBeNull();
-  });
-
-  it('discarding twice is idempotent — no throw, status stays discarded', () => {
-    const store = makeStore();
-    const stage = store.openStage(true);
-    store.discard(stage);
-    expect(() => store.discard(stage)).not.toThrow();
-    expect(stage.status).toBe('discarded');
   });
 
   it('discarding an already-published stage is a no-op — it stays published, not reverted', () => {

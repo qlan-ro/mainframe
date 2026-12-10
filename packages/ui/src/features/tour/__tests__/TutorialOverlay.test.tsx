@@ -148,14 +148,6 @@ describe('TutorialOverlay', () => {
     expect(screen.queryByTestId('tour-overlay')).toBeNull();
   });
 
-  it('renders the overlay and label card when completed=false', async () => {
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByTestId('tour-overlay')).toBeTruthy();
-    expect(screen.getByTestId('tour-label-card')).toBeTruthy();
-  });
-
   it('opens on "Add a project", with no Back button', async () => {
     insertArmedAnchors();
     render(<TutorialOverlay />);

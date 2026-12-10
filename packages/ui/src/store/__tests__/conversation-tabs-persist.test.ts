@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { restoreConversations, scrubLegacyConversationTabs, takeConversations } from '../conversation-tabs-persist';
+import {
+  readTab,
+  restoreConversations,
+  scrubLegacyConversationTabs,
+  takeConversations,
+} from '../conversation-tabs-persist';
 import type { RunState, RunTab } from '../run-pane';
 
 const large = 'Nested transcript text';
@@ -63,4 +68,32 @@ it.each([
   expect(restoreConversations(null, stored.chat)?.panes[0]?.tabs).toEqual([
     { ...topLevel, suppressComposerAutofocus: true },
   ]);
+});
+
+it('joins the chat tabs of a pane the layout lost into the first pane, two panes at most', () => {
+  const fork = { id: 'chat-f', kind: 'chat', title: 'Fork', chatId: 'f', role: 'fork' } satisfies RunTab;
+  const file = (id: string): RunTab => ({ id, kind: 'code', title: id, path: id });
+  const opened: RunState = {
+    dir: 'v',
+    flex: [1, 1],
+    panes: [
+      { id: 'n1', tabs: [file('c1')], active: 'c1' },
+      { id: 'n2', tabs: [file('c2')], active: 'c2' },
+    ],
+  };
+  const saved = takeConversations({ dir: 'v', flex: [1], panes: [{ id: 'p1', tabs: [fork], active: fork.id }] });
+  expect(restoreConversations(opened, saved)?.panes.map((p) => [p.id, p.tabs.map((t) => t.id), p.active])).toEqual([
+    ['n1', ['c1', 'chat-f'], 'c1'],
+    ['n2', ['c2'], 'c2'],
+  ]);
+});
+
+it.each([
+  ['hologram', 'session'],
+  [7, 'session'],
+  ['toString', 'session'],
+  ['side', 'side'],
+  [undefined, undefined],
+])('reads a stored role %j as %j', (role, expected) => {
+  expect(readTab({ ...topLevel, kind: 'chat', role })?.role).toBe(expected);
 });

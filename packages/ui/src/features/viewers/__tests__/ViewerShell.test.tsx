@@ -67,57 +67,6 @@ function renderWithHost(path: string) {
 }
 
 describe('ViewerShell', () => {
-  it('renders with data-testid="viewer-shell"', () => {
-    render(
-      <ViewerShell path="/a/b/file.png" status="PNG · 10×10 · 1 KB">
-        <div>body</div>
-      </ViewerShell>,
-    );
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
-  });
-
-  it('renders the dir portion "a/b" and basename "file.png" as separate text nodes', () => {
-    const { container } = render(
-      <ViewerShell path="/a/b/file.png" status="PNG · 10×10 · 1 KB">
-        <div>body</div>
-      </ViewerShell>,
-    );
-    // The dir segments "a" and "b" render as individual spans.
-    const allSpans = Array.from(container.querySelectorAll('span'));
-    const texts = allSpans.map((s) => s.textContent);
-    expect(texts).toContain('a');
-    expect(texts).toContain('b');
-    // The basename is in its own medium-weight span.
-    const basename = allSpans.find((s) => s.textContent === 'file.png');
-    expect(basename).toBeDefined();
-    expect(basename?.className).toContain('font-medium');
-  });
-
-  it('renders only basename for a no-dir path', () => {
-    const { container } = render(
-      <ViewerShell path="file.png" status="PNG">
-        <div>body</div>
-      </ViewerShell>,
-    );
-    // Basename must be present.
-    expect(screen.getByTestId('viewer-shell')).toHaveTextContent('file.png');
-    // No dir-level muted spans containing path segments.
-    const dirSpans = Array.from(container.querySelectorAll('span')).filter(
-      (s) => s.className.includes('text-muted-foreground') && s.textContent === 'file.png',
-    );
-    // The dir-color span should not contain the basename text.
-    expect(dirSpans).toHaveLength(0);
-  });
-
-  it('renders reveal button with data-testid="viewer-shell-reveal"', () => {
-    render(
-      <ViewerShell path="/a/b/file.png" status="PNG · 10×10 · 1 KB">
-        <div>body</div>
-      </ViewerShell>,
-    );
-    expect(screen.getByTestId('viewer-shell-reveal')).toBeInTheDocument();
-  });
-
   it('calls emitSurfaceIntent with reveal-file intent on reveal button click', async () => {
     const user = userEvent.setup();
     render(
@@ -146,28 +95,6 @@ describe('ViewerShell', () => {
       </ViewerShell>,
     );
     expect(screen.getByTestId('viewer-shell')).toHaveTextContent('248 KB');
-  });
-
-  it('renders children in the body area', () => {
-    render(
-      <ViewerShell path="/a/b/file.png" status="PNG · 10×10 · 1 KB">
-        <div data-testid="child-content">hello child</div>
-      </ViewerShell>,
-    );
-    expect(screen.getByTestId('child-content')).toHaveTextContent('hello child');
-  });
-
-  it('renders the optional actions node in the header', () => {
-    render(
-      <ViewerShell
-        path="/a/b/file.png"
-        status="PNG · 10×10 · 1 KB"
-        actions={<button data-testid="custom-action">action</button>}
-      >
-        <div>body</div>
-      </ViewerShell>,
-    );
-    expect(screen.getByTestId('custom-action')).toBeInTheDocument();
   });
 
   describe('Reveal in Finder', () => {

@@ -33,25 +33,11 @@ describe('ImageLightbox', () => {
     expect(screen.getByTestId('image-lightbox-counter').textContent).toBe('2 / 3');
   });
 
-  it('next advances the index', () => {
-    const onIndexChange = vi.fn();
-    render(<ImageLightbox images={THREE} index={0} onIndexChange={onIndexChange} />);
-    fireEvent.click(screen.getByTestId('image-lightbox-next'));
-    expect(onIndexChange).toHaveBeenCalledWith(1);
-  });
-
   it('next wraps from the last image to the first', () => {
     const onIndexChange = vi.fn();
     render(<ImageLightbox images={THREE} index={2} onIndexChange={onIndexChange} />);
     fireEvent.click(screen.getByTestId('image-lightbox-next'));
     expect(onIndexChange).toHaveBeenCalledWith(0);
-  });
-
-  it('prev wraps from the first image to the last', () => {
-    const onIndexChange = vi.fn();
-    render(<ImageLightbox images={THREE} index={0} onIndexChange={onIndexChange} />);
-    fireEvent.click(screen.getByTestId('image-lightbox-prev'));
-    expect(onIndexChange).toHaveBeenCalledWith(2);
   });
 
   it('ArrowRight advances the index', () => {

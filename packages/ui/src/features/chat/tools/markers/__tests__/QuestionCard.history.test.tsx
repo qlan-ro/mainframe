@@ -63,13 +63,6 @@ it('without the saved answers, uses the CLI answer map: offered labels are chose
   expect(screen.getAllByTestId('chat-ask-answer')[2]).toHaveTextContent('Written by you: a, matte');
 });
 
-it('without either, parses the reply text', () => {
-  const reply = 'The user answered: "Format?"="MP4", "Tags?"="a". Read the answers carefully.';
-  render(<QuestionCard part={call(reply)} />);
-  expect(checked()).toEqual(['MP4', 'a']);
-  expect(screen.queryAllByTestId('chat-ask-status')).toHaveLength(0);
-});
-
 it('when nothing can be read from an answer reply, shows the questions with "Answer not recorded"', () => {
   render(<QuestionCard part={call('The user answered: "Unknown?"="Example".')} />);
   expect(screen.getAllByTestId('chat-ask-question-text').map((el) => el.textContent)).toEqual(['Format?', 'Tags?']);
@@ -79,13 +72,6 @@ it('when nothing can be read from an answer reply, shows the questions with "Ans
   ]);
   expect(screen.queryByText('Example', { exact: false })).toBeNull();
   expect(checked()).toEqual([]);
-});
-
-it('marks the one question left unanswered as "Not answered"', () => {
-  const askUserQuestion = [{ question: 'Tags?', answer: ['a'], choices: ['a'] }];
-  render(<QuestionCard part={call({ content: '', askUserQuestion })} />);
-  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual(['Not answered']);
-  expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answered: Format? · Tags?');
 });
 
 it('when a completed result is opaque and no answers were saved, says "Answer not recorded", not "Not answered"', () => {

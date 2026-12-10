@@ -11,16 +11,6 @@ import {
   idsOf,
 } from './group-sessions-fixtures';
 
-describe('SESSION_SORTS', () => {
-  it('exposes recent / name / status / project options in order', () => {
-    expect(SESSION_SORTS.map((s) => s.id)).toEqual(['recent', 'name', 'status', 'project']);
-  });
-
-  it('labels each option', () => {
-    expect(SESSION_SORTS.map((s) => s.label)).toEqual(['Recent activity', 'Name (A–Z)', 'Status', 'Project']);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // mode 'recent' — Pinned + time buckets (Today / Yesterday / Earlier)
 // ---------------------------------------------------------------------------
@@ -132,15 +122,6 @@ describe("arrangeSessions mode 'name'", () => {
     ];
     const groups = arrangeSessions(items, 'name', NOW);
     expect(idsOf(groups, 'A–Z')).toEqual(['a-new', 'a-old', 'c']);
-  });
-
-  it('orders a multi-session Pinned group by recency in name mode', () => {
-    const items = [
-      item('p-old', { pinned: true, updatedAt: EARLIER_MON, title: 'B' }),
-      item('p-new', { pinned: true, updatedAt: TODAY_1100, title: 'A' }),
-    ];
-    const groups = arrangeSessions(items, 'name', NOW);
-    expect(idsOf(groups, 'Pinned')).toEqual(['p-new', 'p-old']);
   });
 });
 

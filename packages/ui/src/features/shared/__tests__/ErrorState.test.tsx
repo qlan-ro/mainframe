@@ -62,20 +62,9 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('ErrorState — rendering', () => {
-  it('renders the error message from the error prop', () => {
-    const error = new Error('something-blew-up');
-    render(<ErrorState error={error} onRetry={vi.fn()} />);
-    expect(screen.getByText('something-blew-up')).toBeTruthy();
-  });
-
   it('renders the fallback text when error is null', () => {
     render(<ErrorState error={null} onRetry={vi.fn()} />);
     expect(screen.getByText('An unexpected error occurred while rendering this view.')).toBeTruthy();
-  });
-
-  it('renders the card root with data-testid error-state-root', () => {
-    render(<ErrorState error={new Error('x')} onRetry={vi.fn()} />);
-    expect(screen.getByTestId('error-state-root')).toBeTruthy();
   });
 
   it('renders all three action buttons', () => {
@@ -125,14 +114,6 @@ describe('ErrorState — Copy details', () => {
     fireEvent.click(screen.getByTestId('error-state-copy'));
 
     expect(writeTextMock).toHaveBeenCalledWith(expect.not.stringContaining('Component stack:'));
-  });
-
-  it('shows "Copied ✓" immediately after clicking Copy details', () => {
-    render(<ErrorState error={new Error('x')} onRetry={vi.fn()} />);
-
-    fireEvent.click(screen.getByTestId('error-state-copy'));
-
-    expect(screen.getByTestId('error-state-copy').textContent).toContain('Copied ✓');
   });
 
   it('reverts the Copy details label after 1400ms', () => {

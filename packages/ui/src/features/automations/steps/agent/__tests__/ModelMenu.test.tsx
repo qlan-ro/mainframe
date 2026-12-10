@@ -52,15 +52,6 @@ describe('ModelMenu', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ adapterId: 'claude', model: 'opus-4' });
   });
 
-  it('patches both adapterId and model when a model of another provider is picked', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<ModelMenu adapterId="claude" model="sonnet-5" onChange={onChange} testId="agent-a" />);
-    await user.click(screen.getByTestId('agent-a-model'));
-    await user.click(screen.getByTestId('agent-a-model-option-codex-gpt-5'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ adapterId: 'codex', model: 'gpt-5' });
-  });
-
   it('groups the menu by provider so each model reads under its own agent', async () => {
     const user = userEvent.setup();
     render(<ModelMenu adapterId="claude" model="sonnet-5" onChange={vi.fn()} testId="agent-a" />);

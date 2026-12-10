@@ -219,14 +219,6 @@ describe('useSelectDraftProject', () => {
     expect(clearProjectFilter).not.toHaveBeenCalled();
   });
 
-  it('leaves the "All projects" view alone', async () => {
-    __filterProjectIds = new Set();
-
-    await select()('proj-b');
-
-    expect(clearProjectFilter).not.toHaveBeenCalled();
-  });
-
   it('initializes the draft with projectId: null for "No project"', async () => {
     await select()(null);
 

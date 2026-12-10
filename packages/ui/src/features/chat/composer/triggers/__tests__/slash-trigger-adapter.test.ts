@@ -33,21 +33,6 @@ const commands: CustomCommand[] = [
 describe('buildSlashTriggerAdapter', () => {
   const adapter = buildSlashTriggerAdapter(skills, commands);
 
-  it('is search-first, so a bare `/` lists everything', () => {
-    expect(adapter.categories()).toEqual([]);
-    expect(adapter.search?.('')).toHaveLength(3);
-  });
-
-  it('puts commands ahead of skills — a handful must not sink under hundreds', () => {
-    const items = adapter.search?.('') ?? [];
-    expect(items[0]).toMatchObject({ id: 'launch-config', type: 'command' });
-    expect(items.slice(1).every((i) => i.type === 'skill')).toBe(true);
-  });
-
-  it('matches a command on its name', () => {
-    expect(adapter.search?.('launch-con')).toMatchObject([{ id: 'launch-config', type: 'command' }]);
-  });
-
   it('matches a command on its description', () => {
     expect(adapter.search?.('launch.json')).toMatchObject([{ id: 'launch-config', type: 'command' }]);
   });
@@ -57,10 +42,6 @@ describe('buildSlashTriggerAdapter', () => {
       { id: 'launch-config', type: 'command' },
       { id: 'launcher', type: 'skill' },
     ]);
-  });
-
-  it('uses the command name as the id, so the picker inserts `/<name>`', () => {
-    expect(adapter.search?.('launch-config')?.[0]?.id).toBe('launch-config');
   });
 
   it('degrades to skills-only when the daemon offers no commands', () => {

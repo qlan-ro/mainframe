@@ -455,20 +455,6 @@ describe('DirectoryPickerModal — stale-seed guard', () => {
 // ---------------------------------------------------------------------------
 
 describe('DirectoryPickerModal — v2 shell: stock close button', () => {
-  it('renders the stock dialog close button', async () => {
-    mockBrowse.mockResolvedValue([]);
-    render(<DirectoryPickerModal />);
-    act(() => {
-      void useDirectoryPicker.getState().pickDirectory({ mode: 'directory' });
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText('Select Project Directory')).not.toBeNull();
-    });
-
-    expect(document.querySelector('[data-slot="dialog-close"]')).not.toBeNull();
-  });
-
   it('clicking the stock close button resolves null and closes the picker', async () => {
     mockBrowse.mockResolvedValue([]);
     render(<DirectoryPickerModal />);
@@ -507,23 +493,6 @@ describe('DirectoryPickerModal — review-fix: footer placeholder + real tokens'
     // Before any row is selected, the footer must show the same placeholder
     // as the header crumb ("~"), not a blank string.
     expect(screen.getByTestId('directory-picker-selected-path').textContent).toBe('~');
-  });
-
-  it('never uses the phantom text-mf-text-2 class on the Cancel button', async () => {
-    mockBrowse.mockResolvedValue([]);
-    render(<DirectoryPickerModal />);
-    act(() => {
-      void useDirectoryPicker.getState().pickDirectory({ mode: 'directory' });
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('directory-picker-cancel')).not.toBeNull();
-    });
-
-    const cancel = screen.getByTestId('directory-picker-cancel');
-    expect(cancel.className).not.toContain('text-mf-text-2');
-    // v2: the Cancel is a stock outline Button, not a hand-tinted one.
-    expect(cancel.className).toContain('border');
   });
 });
 

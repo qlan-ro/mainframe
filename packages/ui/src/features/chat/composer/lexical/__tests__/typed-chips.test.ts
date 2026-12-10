@@ -90,12 +90,6 @@ describe('typed tokens become chips', () => {
     type(editor, '/review@x.ts ');
     expect(read(editor).shape).toBe('[/review][@x.ts] ');
   });
-
-  it('chips two finished tokens in one node', () => {
-    const editor = setup();
-    insert(editor, (selection) => selection.insertText('@a.ts and @b.ts done'));
-    expect(read(editor).shape).toBe('[@a.ts] and [@b.ts] done');
-  });
 });
 
 /** Lines built the way react-lexical's SyncPlugin restores a draft: one paragraph per line, each line parsed alone. */

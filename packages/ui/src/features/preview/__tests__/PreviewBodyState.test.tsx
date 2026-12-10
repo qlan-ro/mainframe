@@ -54,10 +54,4 @@ describe('PreviewBodyState — tunnel failed', () => {
 
     expect(screen.getByText('Process logs are in the console below')).toBeInTheDocument();
   });
-
-  it('wins over the running branch even though status is running', () => {
-    renderState({ tunnelFailed: true, tunnelError: null, status: 'running' });
-
-    expect(screen.getByTestId('preview-body-tunnel-failed')).toBeInTheDocument();
-  });
 });

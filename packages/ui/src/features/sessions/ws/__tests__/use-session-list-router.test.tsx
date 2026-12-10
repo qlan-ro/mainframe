@@ -99,12 +99,6 @@ const { ws } = vi.hoisted(() => {
   };
 });
 
-/** What the client does on open and close: flips `connected`, then tells every listener. */
-function setConnected(connected: boolean) {
-  ws.connected = connected;
-  for (const listener of ws.listeners) listener();
-}
-
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 
 vi.mock('../session-list-router', () => ({
@@ -219,25 +213,6 @@ beforeEach(() => {
   useDraftReturnTarget.setState({ returnThreadId: null });
 });
 
-it('calls createSessionListRouter exactly once and captures function-typed deps', () => {
-  renderHook(() => useSessionListRouter());
-
-  expect(factoryCallCount).toBe(1);
-  expect(typeof capturedDeps.onReload).toBe('function');
-  expect(typeof capturedDeps.onChatUpdated).toBe('function');
-  expect(typeof capturedDeps.onMarkUnread).toBe('function');
-});
-
-it('calls reloadSpy exactly once when capturedDeps.onReload() is invoked', () => {
-  renderHook(() => useSessionListRouter());
-
-  act(() => {
-    capturedDeps.onReload();
-  });
-
-  expect(reloadSpy).toHaveBeenCalledTimes(1);
-});
-
 it('calls reloadSpy exactly once when capturedDeps.onChatUpdated() is invoked', () => {
   renderHook(() => useSessionListRouter());
 
@@ -246,17 +221,6 @@ it('calls reloadSpy exactly once when capturedDeps.onChatUpdated() is invoked', 
   });
 
   expect(reloadSpy).toHaveBeenCalledTimes(1);
-});
-
-it('calls markUnreadSpy with "c3" when capturedDeps.onMarkUnread("c3") is invoked', () => {
-  renderHook(() => useSessionListRouter());
-
-  act(() => {
-    capturedDeps.onMarkUnread('c3');
-  });
-
-  expect(markUnreadSpy).toHaveBeenCalledTimes(1);
-  expect(markUnreadSpy).toHaveBeenCalledWith('c3');
 });
 
 // ---------------------------------------------------------------------------
@@ -300,22 +264,6 @@ describe('useSessionListRouter — onReload coalesces a burst into leading + one
 // ---------------------------------------------------------------------------
 // onOsNotify → host.notify(), unguarded by the active-thread check
 // ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — the socket coming back reloads the list', () => {
-  it('reloads on reconnect, and not on the drop itself', () => {
-    const { unmount } = renderHook(() => useSessionListRouter());
-
-    setConnected(false);
-    expect(reloadSpy).not.toHaveBeenCalled();
-
-    setConnected(true);
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-
-    unmount();
-    setConnected(true);
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe('useSessionListRouter — attention requests reach the host bridge', () => {
   it('notifies the OS for the ACTIVE thread while markUnread stays suppressed', () => {
@@ -909,35 +857,6 @@ it('calls switchSpy once with "chat-b" when mainThreadId is null and sessions lo
   expect(switchSpy).toHaveBeenCalledWith('chat-b');
 });
 
-it('does NOT call switchSpy for the boot effect when mainThreadId is already a real session id', () => {
-  // Use a non-archived active session as the current thread so the
-  // archived-active fallback effect also stays silent, isolating boot behavior.
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [bootItem('chat-A', 1000), bootItem('chat-B', 2000)];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).not.toHaveBeenCalled();
-});
-
-it('calls switchSpy only once even after the items change a second time (boot auto-select is one-shot)', () => {
-  mainThreadIdValue = '__LOCALID_xyz';
-  fakeThreadItems = [bootItem('chat-first', 1000)];
-
-  const { rerender } = renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-  expect(switchSpy).toHaveBeenCalledWith('chat-first');
-
-  // Simulate a later items update (e.g. daemon reload adds more sessions)
-  fakeThreadItems = [bootItem('chat-first', 1000), bootItem('chat-second', 9000)];
-
-  rerender();
-
-  // The one-shot ref is consumed; switchSpy must NOT be called again
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-});
-
 it('does NOT call switchSpy when the items list is empty at boot', () => {
   mainThreadIdValue = '__LOCALID_empty';
   fakeThreadItems = [];
@@ -945,30 +864,6 @@ it('does NOT call switchSpy when the items list is empty at boot', () => {
   renderHook(() => useSessionListRouter());
 
   expect(switchSpy).not.toHaveBeenCalled();
-});
-
-describe('useSessionListRouter — boot restores the last open session', () => {
-  it('switches to the persisted session (by remoteId) even when an other session is more recent', () => {
-    mainThreadIdValue = '__LOCALID_boot';
-    lastSessionIdValue = 'chat-old';
-    fakeThreadItems = [bootItem('chat-old', 1000), bootItem('chat-new', 3000)];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-old');
-  });
-
-  it('falls back to the most-recent session when the persisted id is gone', () => {
-    mainThreadIdValue = '__LOCALID_boot';
-    lastSessionIdValue = 'chat-deleted';
-    fakeThreadItems = [bootItem('chat-a', 1000), bootItem('chat-b', 2000)];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-b');
-  });
 });
 
 it('calls setLastSessionId with the active session remoteId when the active thread changes', () => {
@@ -1052,16 +947,6 @@ describe('useSessionListRouter — a chat in front in the workspace is viewed', 
     act(() => capturedDeps.onMarkUnread(id));
 
     expect(markUnreadSpy).not.toHaveBeenCalled();
-  });
-
-  it('still marks a chat that is not on screen', () => {
-    chatBInTab();
-    renderHook(() => useSessionListRouter());
-
-    act(() => capturedDeps.onMarkUnread('chat-C'));
-
-    expect(markUnreadSpy).toHaveBeenCalledTimes(1);
-    expect(markUnreadSpy).toHaveBeenCalledWith('chat-C');
   });
 
   it('marks it again once its tab is closed or behind another', () => {

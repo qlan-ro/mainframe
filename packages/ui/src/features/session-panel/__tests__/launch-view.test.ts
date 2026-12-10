@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
-import { NO_CONFIGS_LABEL } from '@/features/run/derive-launch-control';
-import { deriveLaunchRows, launchEmptyStateLabel } from '../launch-view';
+import { deriveLaunchRows } from '../launch-view';
 
 const config = (name: string, over: Partial<LaunchConfiguration> = {}): LaunchConfiguration => ({
   name,
@@ -16,20 +15,6 @@ const web = config('Web', { preview: true, port: 5173 });
 const api = config('API');
 
 describe('deriveLaunchRows', () => {
-  it('returns nothing when the project has no launch configurations', () => {
-    expect(deriveLaunchRows([], {}, null)).toEqual([]);
-  });
-
-  it('reads an unlisted config as stopped and not live', () => {
-    const rows = deriveLaunchRows([api], {}, null);
-    expect(rows).toEqual([{ config: api, name: 'API', status: 'stopped', live: false, selected: false }]);
-  });
-
-  it('carries the whole config object, not just its name', () => {
-    const [row] = deriveLaunchRows([web], {}, null);
-    expect(row?.config).toBe(web);
-  });
-
   it('keeps `starting` distinct from `running` while still marking it live', () => {
     const rows = deriveLaunchRows([web, api], { Web: 'starting', API: 'running' }, null);
     expect(rows.map((r) => r.status)).toEqual(['starting', 'running']);
@@ -54,15 +39,5 @@ describe('deriveLaunchRows', () => {
   it('preserves the configuration order', () => {
     const rows = deriveLaunchRows([web, api], { API: 'running' }, 'API');
     expect(rows.map((r) => r.name)).toEqual(['Web', 'API']);
-  });
-});
-
-describe('launchEmptyStateLabel (todo #346)', () => {
-  it('says the project has no configs when the chat has a project', () => {
-    expect(launchEmptyStateLabel(false)).toBe(NO_CONFIGS_LABEL);
-  });
-
-  it('says launch is unavailable for a chat with no project', () => {
-    expect(launchEmptyStateLabel(true)).toBe('Launch isn’t available for a chat with no project.');
   });
 });

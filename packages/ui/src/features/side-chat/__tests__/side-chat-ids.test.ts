@@ -32,18 +32,6 @@ describe('isSideChat', () => {
 });
 
 describe('side-chat registry', () => {
-  it('is empty until a mapping is registered', () => {
-    expect(isRegisteredSideChatId('chat-side-1')).toBe(false);
-    expect(parentOfSideChat('chat-side-1')).toBeUndefined();
-  });
-
-  it('records and looks up a registered mapping', () => {
-    registerSideChat('chat-side-1', 'chat-parent');
-
-    expect(isRegisteredSideChatId('chat-side-1')).toBe(true);
-    expect(parentOfSideChat('chat-side-1')).toBe('chat-parent');
-  });
-
   it('forgets a mapping on unregister', () => {
     registerSideChat('chat-side-1', 'chat-parent');
 

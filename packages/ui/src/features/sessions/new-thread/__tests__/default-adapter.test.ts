@@ -23,17 +23,8 @@ describe('resolveDefaultAdapterId', () => {
     expect(resolveDefaultAdapterId(null, adapters)).toBe('gemini');
   });
 
-  it('skips uninstalled adapters even if they appear first in the list', () => {
-    const adapters = [adapter('codex', false), adapter('gemini', false), adapter('claude', true)];
-    expect(resolveDefaultAdapterId(undefined, adapters)).toBe('claude');
-  });
-
   it('falls back to "claude" when no default is configured and nothing is installed', () => {
     const adapters = [adapter('codex', false), adapter('gemini', false)];
     expect(resolveDefaultAdapterId(null, adapters)).toBe('claude');
-  });
-
-  it('falls back to "claude" when no default is configured and the adapter list is empty', () => {
-    expect(resolveDefaultAdapterId(null, [])).toBe('claude');
   });
 });

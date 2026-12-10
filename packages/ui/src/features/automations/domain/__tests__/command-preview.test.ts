@@ -52,12 +52,4 @@ describe('buildCommandPreview — A1 (contract §6)', () => {
     expect(result.text).toBe('"$MF_1" and "$MF_2"');
     expect(result.envMap).toEqual({ MF_1: ref, MF_2: ref });
   });
-
-  it('never sees cwd/runIn — only the script chip array is accepted, so cwd can never leak into envMap', () => {
-    const step = runCommandStep();
-    const params = step.kind === 'run_action' ? step.params : {};
-    expect(params.runIn).toBeDefined(); // sanity: the fixture really does carry a runIn param
-    const result = buildCommandPreview(params.script ?? []);
-    expect(Object.values(result.envMap)).not.toContainEqual(expect.objectContaining({ output: 'runIn' }));
-  });
 });

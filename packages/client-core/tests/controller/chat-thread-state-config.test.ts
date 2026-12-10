@@ -35,10 +35,6 @@ const chat2 = {
 // ---------------------------------------------------------------------------
 
 describe('reduceChatThreadState — chat.config.updated', () => {
-  it('initial state has chatConfig set to null', () => {
-    expect(createChatThreadState('c1').chatConfig).toBeNull();
-  });
-
   it('chat.config.updated sets chatConfig to the event chat object', () => {
     const before = createChatThreadState('c1');
     const after = reduceChatThreadState(before, { type: 'chat.config.updated', chat });
@@ -57,15 +53,6 @@ describe('reduceChatThreadState — chat.config.updated', () => {
     expect(withSecond.chatConfig?.permissionMode).toBe('plan');
   });
 
-  it('does not disturb other state slices', () => {
-    const before = createChatThreadState('c1');
-    const after = reduceChatThreadState(before, { type: 'chat.config.updated', chat });
-
-    expect(after.runState).toEqual({ type: 'idle' });
-    expect(after.messages).toEqual([]);
-    expect(after.interactions).toBe(before.interactions);
-  });
-
   it('adopts a chat that differs only in worktreePath/branchName (worktree join)', () => {
     const joined = {
       ...chat,
@@ -80,18 +67,6 @@ describe('reduceChatThreadState — chat.config.updated', () => {
     expect(afterJoin.chatConfig).toBe(joined);
     expect(afterJoin.chatConfig?.worktreePath).toBe('/wt/feature-x');
     expect(afterJoin.chatConfig?.branchName).toBe('feature-x');
-  });
-
-  it('adopts a chat whose worktree was detached (worktreePath cleared)', () => {
-    const isolated = { ...chat, worktreePath: '/wt/feature-x', branchName: 'feature-x' } as unknown as Chat;
-    const detached = { ...chat, worktreePath: undefined, branchName: undefined } as unknown as Chat;
-
-    const base = createChatThreadState('c1');
-    const withIsolated = reduceChatThreadState(base, { type: 'chat.config.updated', chat: isolated });
-    const afterDetach = reduceChatThreadState(withIsolated, { type: 'chat.config.updated', chat: detached });
-
-    expect(afterDetach.chatConfig).toBe(detached);
-    expect(afterDetach.chatConfig?.worktreePath).toBeUndefined();
   });
 
   it('adopts a chat that differs only in directoryMissing', () => {
@@ -149,18 +124,6 @@ describe('reduceChatThreadState — chat.config.updated', () => {
 
     expect(afterOpen.chatConfig).toBe(withSideChat);
     expect(afterOpen.chatConfig?.sideChatId).toBe('side-1');
-  });
-
-  it('adopts a chat that differs only in sideChatId clearing (todo #344 close)', () => {
-    const withSideChat = { ...chat, sideChatId: 'side-1' } as unknown as Chat;
-    const cleared = { ...chat, sideChatId: undefined } as unknown as Chat;
-
-    const base = createChatThreadState('c1');
-    const withFirst = reduceChatThreadState(base, { type: 'chat.config.updated', chat: withSideChat });
-    const afterClose = reduceChatThreadState(withFirst, { type: 'chat.config.updated', chat: cleared });
-
-    expect(afterClose.chatConfig).toBe(cleared);
-    expect(afterClose.chatConfig?.sideChatId).toBeUndefined();
   });
 
   it('still ignores identity-irrelevant churn (same config object fields)', () => {

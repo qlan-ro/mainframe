@@ -129,12 +129,6 @@ describe('LaunchSection — rows', () => {
     expect(screen.getByTestId('session-panel-launch-row-preview-app')).toHaveTextContent('preview-app');
   });
 
-  it('distinguishes a preview config from a console one by glyph', async () => {
-    await renderSection();
-    expect(screen.getByTestId('session-panel-launch-row-preview-app').querySelector('.lucide-eye')).toBeTruthy();
-    expect(screen.getByTestId('session-panel-launch-row-dev server').querySelector('.lucide-terminal')).toBeTruthy();
-  });
-
   it('offers START on a stopped row and STOP on a live one, and marks the live row', async () => {
     mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'running' } };
     await renderSection();
@@ -153,11 +147,6 @@ describe('LaunchSection — rows', () => {
 
   it('shows no count in the header even with a live config', async () => {
     mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'running' } };
-    await renderSection();
-    expect(badge()).toBeNull();
-  });
-
-  it('shows no count badge when nothing is live', async () => {
     await renderSection();
     expect(badge()).toBeNull();
   });

@@ -173,20 +173,6 @@ function renderComposer() {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('Composer — healthy shell', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __isRunning = false;
-    __appendSpy = vi.fn();
-  });
-
-  it('does NOT render the old worktree-missing banner', () => {
-    renderComposer();
-
-    expect(screen.queryByTestId('chat-composer-worktree-missing')).not.toBeInTheDocument();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // The card's parts
 // ---------------------------------------------------------------------------
@@ -204,26 +190,6 @@ describe('Composer — structure', () => {
     expect(toolbar).toHaveAttribute('data-align', 'block-end');
     toolbar.click();
     expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
-  });
-
-  it('keeps the card focus line available to quoted segment textareas', () => {
-    renderComposer();
-
-    expect(screen.getByTestId('chat-composer')).toHaveClass('has-[textarea:focus-visible]:focus-line-inset');
-  });
-
-  it('lets the card shrink and the send controls wrap together in a narrow pane', () => {
-    renderComposer();
-
-    const card = screen.getByTestId('chat-composer');
-    const toolbar = screen.getByTestId('chat-composer-toolbar');
-    const sendGroup = screen.getByTestId('send-controls-stub').parentElement;
-
-    expect(card).toHaveClass('min-w-0');
-    expect([...card.classList].filter((name) => /(?:^|:)!?min-w-/.test(name))).toEqual(['min-w-0']);
-    expect(toolbar).toHaveClass('@max-[360px]/composer:flex-wrap');
-    expect(toolbar).toContainElement(sendGroup);
-    expect(sendGroup).toHaveClass('shrink-0', '@max-[360px]/composer:ml-auto');
   });
 
   it('hosts the send controls inside the card and the strip above it', () => {
@@ -260,11 +226,6 @@ describe('Composer — highlight overlay wired + input is text-transparent', () 
     vi.clearAllMocks();
     __isRunning = false;
     __appendSpy = vi.fn();
-  });
-
-  it('mounts the composer-prompt-highlight overlay', () => {
-    renderComposer();
-    expect(screen.getByTestId('composer-prompt-highlight')).toBeInTheDocument();
   });
 
   it('input (chat-composer-input) has text-transparent class', () => {

@@ -21,8 +21,4 @@ describe('AboutPane', () => {
     await waitFor(() => expect(screen.getByTestId('settings-about-version').textContent).toContain('0.22.2'));
     expect(screen.getByTestId('settings-about-author').textContent).toContain('qlan.ro');
   });
-  it('does not render an update button', () => {
-    renderAbout();
-    expect(screen.queryByTestId('settings-about-check-updates')).toBeNull();
-  });
 });

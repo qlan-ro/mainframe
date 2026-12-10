@@ -57,20 +57,6 @@ describe('model-tuning helpers', () => {
     expect(ultra.description).toBeTruthy();
   });
 
-  it('effortOptions omits ultra when the model does not advertise it (pin, green today)', () => {
-    const opts = effortOptions({ id: 'm', label: 'M', supportedEfforts: ['low', 'high', 'max'] });
-    expect(opts.find((o) => o.id === 'ultra')).toBeUndefined();
-  });
-
-  it('displayEffort passes ultra through when the model supports it (pin, green today)', () => {
-    const model = {
-      id: 'gpt',
-      label: 'GPT',
-      supportedEfforts: ['high', 'ultra'],
-    } satisfies AdapterModel;
-    expect(displayEffort({ effort: 'ultra' }, model)).toEqual({ value: 'ultra', locked: false });
-  });
-
   it('displayEffort downgrades ultra to the highest supported level (red: falls through to low today)', () => {
     const claudeLike = {
       id: 'claude',

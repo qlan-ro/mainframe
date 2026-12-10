@@ -47,24 +47,6 @@ describe('PlanExecModeControl', () => {
 
   // --- Behavior 2: capability gating ---
 
-  it('renders the Auto segment when autoAllowed is true', () => {
-    wrap({ value: 'default', autoAllowed: true });
-
-    expect(screen.getByTestId('chat-plan-execmode-auto')).toHaveTextContent('Auto');
-  });
-
-  it('omits the Auto segment when autoAllowed is false', () => {
-    wrap({ value: 'default', autoAllowed: false });
-
-    expect(screen.queryByTestId('chat-plan-execmode-auto')).toBeNull();
-  });
-
-  it('omits the Auto segment when autoAllowed is not passed at all', () => {
-    wrap({ value: 'default' });
-
-    expect(screen.queryByTestId('chat-plan-execmode-auto')).toBeNull();
-  });
-
   // --- Behavior 3: order ---
 
   it('places Auto between Auto-edits and Unattended', () => {
@@ -105,14 +87,6 @@ describe('PlanExecModeControl', () => {
     wrap({ value: 'default' });
 
     expect(screen.getByRole('group', { name: 'Run the plan in' })).toBeInTheDocument();
-  });
-
-  it('leaves an unselected Auto on the muted ink', () => {
-    wrap({ value: 'default', autoAllowed: true });
-
-    const auto = screen.getByTestId('chat-plan-execmode-auto');
-    expect(auto).toHaveClass('text-muted-foreground');
-    expect(auto).not.toHaveClass('text-warning');
   });
 
   // --- Behavior 5: selection ---

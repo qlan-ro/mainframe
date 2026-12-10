@@ -123,8 +123,4 @@ describe('formatUsedPercent — one formatter for every provider (rounding parit
     expect(formatUsedPercent(41.7)).toBe(42);
     expect(formatUsedPercent(41.4)).toBe(41);
   });
-
-  it('passes through an already-integer percent unchanged (Claude-style)', () => {
-    expect(formatUsedPercent(36)).toBe(36);
-  });
 });

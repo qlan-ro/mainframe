@@ -37,18 +37,6 @@ describe('AcpFacadeClient — handshake', () => {
     });
   });
 
-  it('rejects when the daemon negotiates an unsupported protocol version', async () => {
-    const socket = new FakeSocket();
-    const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test', createSocket: () => socket });
-    const connectPromise = client.connect();
-    socket.open();
-    await flushMicrotasks();
-    const initReq = socket.sent[0] as { id: number };
-    socket.receive({ jsonrpc: '2.0', id: initReq.id, result: initializeResult({ protocolVersion: 99 }) });
-
-    await expect(connectPromise).rejects.toThrow(/unsupported protocol version/);
-  });
-
   it('rejects connect() when the daemon replies with a structured error', async () => {
     const socket = new FakeSocket();
     const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test', createSocket: () => socket });

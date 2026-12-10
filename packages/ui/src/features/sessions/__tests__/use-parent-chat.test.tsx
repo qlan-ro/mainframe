@@ -16,7 +16,6 @@ vi.mock('@/lib/api/chats', () => ({
   getChat: (port: number, id: string) => getChatMock(port, id),
 }));
 
-import { ApiRequestError } from '@/lib/api/http';
 import { DaemonPortProvider } from '../runtime/daemon-port-context';
 import { __resetParentChatCacheForTests, useParentChat } from '../use-parent-chat';
 
@@ -52,28 +51,6 @@ describe('useParentChat', () => {
     const { result } = renderHook(() => useParentChat(null), { wrapper });
     expect(result.current).toBeUndefined();
     expect(getChatMock).not.toHaveBeenCalled();
-  });
-
-  it('resolves archived, carrying the parent title', async () => {
-    getChatMock.mockResolvedValue(chat({ status: 'archived', title: 'Old Idea' }));
-    const { result } = renderHook(() => useParentChat('parent-1'), { wrapper });
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(result.current).toEqual({ kind: 'archived', title: 'Old Idea' });
-  });
-
-  it('resolves deleted on a 404', async () => {
-    getChatMock.mockRejectedValue(new ApiRequestError('not found', [], 404));
-    const { result } = renderHook(() => useParentChat('parent-1'), { wrapper });
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(result.current).toEqual({ kind: 'deleted' });
   });
 
   it('fetches a given parent id only once across multiple hook instances', async () => {

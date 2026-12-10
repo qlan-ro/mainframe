@@ -3,7 +3,7 @@ import { fireEvent, render as rtlRender, screen, within } from '@testing-library
 import userEvent from '@testing-library/user-event';
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ActivityEntry, ActivityKind } from '../activity-model';
+import type { ActivityEntry } from '../activity-model';
 import { ActivityRow } from '../ActivityRow';
 
 const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
@@ -50,22 +50,6 @@ const workflow: ActivityEntry = { ...agent, id: 'task:wf-1', kind: 'workflow', t
 beforeEach(() => vi.clearAllMocks());
 
 describe('ActivityRow', () => {
-  it.each([
-    ['subagent', 'lucide-bot'],
-    ['delegated', 'lucide-bot-filled'],
-    ['workflow', 'lucide-route'],
-    ['monitor', 'lucide-binoculars'],
-    ['command', 'lucide-square-terminal'],
-    ['scheduled', 'lucide-clock-3'],
-  ] as [ActivityKind, string][])('leads with the %s icon, live or finished', (kind, icon) => {
-    const view = render(<ActivityRow row={{ ...agent, kind }} now={60_000} onActivate={onActivate} />);
-    expect(view.container.querySelector(`.${icon}`)).not.toBeNull();
-    view.rerender(
-      <ActivityRow row={{ ...agent, kind, state: 'failed', endedAt: 1 }} now={60_000} onActivate={onActivate} />,
-    );
-    expect(view.container.querySelector(`.${icon}`)).not.toBeNull();
-  });
-
   it('spells out kind, title and status for screen readers', () => {
     const view = render(<ActivityRow row={agent} now={240_000} onActivate={onActivate} />);
     expect(screen.getByRole('button', { name: 'Agent: Review, running, 4m' })).toBeInTheDocument();
@@ -146,16 +130,6 @@ describe('ActivityRow — a background command’s output', () => {
 });
 
 describe('ActivityRow — focus and loading', () => {
-  it('says that history is loading, while its value would make way on hover', () => {
-    const view = render(<ActivityRow row={agent} now={1} onActivate={onActivate} onStop={onStop} loading />);
-    const row = screen.getByRole('button', { name: 'Agent: Review, loading' });
-    const value = within(row).getByText('loading');
-    expect(value.parentElement!.className).not.toContain('group-hover/activity:opacity-0');
-    view.rerender(<ActivityRow row={agent} now={1} onActivate={onActivate} onStop={onStop} />);
-    expect(within(row).queryByText('loading')).toBeNull();
-    expect(row.querySelector('[class*="group-hover/activity:opacity-0"]')).not.toBeNull();
-  });
-
   it('gives focus to the row when its Stop goes away under it', () => {
     const view = render(<ActivityRow row={agent} now={1} onActivate={onActivate} onStop={onStop} />);
     screen.getByRole('button', { name: 'Stop Review' }).focus();

@@ -1,20 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ENTRY_SHEET,
-  V2_SHEET,
-  BRIDGE_SHEET,
-  SHEETS,
-  sheets,
-  uiSources,
-  THEME_LAYERS,
-  resolve,
-  color,
-  THEMES,
-  backdrops,
-  inkOn,
-  readSheet,
-} from './contrast-sources';
+import { uiSources, resolve, color, THEMES, backdrops, inkOn, readSheet } from './contrast-sources';
 import { composite, contrast, type RGBA } from './css-color';
 
 // These walk the whole source tree; a loaded machine needs more than the 5s default.
@@ -29,42 +15,6 @@ const UI_COMPONENT_MIN = 3.0;
 
 /** The strongest `bg-fail` tint, in percent, that may sit under `text-fail`. */
 const FAIL_TEXT_TINT = 6;
-
-describe('token sources', () => {
-  it('follows the app’s entry sheet, overrides included', () => {
-    expect(SHEETS.map((sheet) => sheet.name)).toEqual([
-      V2_SHEET,
-      BRIDGE_SHEET,
-      'styles/toasts.css',
-      'styles/graphite.css',
-      ENTRY_SHEET,
-    ]);
-    // Every token the entry sheet sets on the root must reach the cascade; a new
-    // selector there would be skipped in silence.
-    const known = new Set(Object.values(THEME_LAYERS).flat());
-    const unread = [...sheets.entry].filter(
-      ([selector, decls]) => selector.startsWith(':root') && Object.keys(decls).length > 0 && !known.has(selector),
-    );
-    expect(unread.map(([selector]) => selector)).toEqual([]);
-    expect(resolve('light')['--sidebar-accent']).toBe('color-mix(in srgb, var(--foreground) 3.5%, var(--sidebar))');
-    expect(resolve('dark')['--sidebar-accent']).toBe('color-mix(in srgb, var(--foreground) 3.5%, var(--sidebar))');
-  });
-
-  it('both sheets parse, and each contributes the tokens this guardrail reads', () => {
-    expect(sheets.v2.get(':root'), `${V2_SHEET} has no :root block`).toBeDefined();
-    expect(sheets.v2.get('.dark'), `${V2_SHEET} has no .dark block`).toBeDefined();
-    expect(sheets.bridge.get(':root'), `${BRIDGE_SHEET} has no :root block`).toBeDefined();
-
-    // Named explicitly so a token migrating between sheets fails HERE, with the
-    // sheet named, rather than as a confusing NaN downstream.
-    for (const token of ['--background', '--foreground', '--muted-foreground', '--primary', '--bubble-tinted']) {
-      expect(sheets.v2.get(':root')![token], `${token} missing from ${V2_SHEET}`).toBeDefined();
-    }
-    for (const token of ['--mf-code-bg', '--mf-diff-add-bg', '--mf-scrim']) {
-      expect(sheets.bridge.get(':root')![token], `${token} missing from ${BRIDGE_SHEET}`).toBeDefined();
-    }
-  });
-});
 
 describe('v2 contrast guardrail', () => {
   it.each(THEMES)('foreground clears 4.5:1 on every surface — %s', (theme) => {

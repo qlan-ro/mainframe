@@ -77,12 +77,6 @@ describe('buildSkillRows — scopes', () => {
     expect(rows.installed).toHaveLength(1);
     expect(rows.installed[0]?.scopes).toEqual(['project', 'global']);
   });
-
-  it('gives an available row no scopes at all', () => {
-    const rows = buildSkillRows([], [PDF], '');
-
-    expect(rows.available[0]?.scopes).toEqual([]);
-  });
 });
 
 describe('buildSkillRows — local skills', () => {

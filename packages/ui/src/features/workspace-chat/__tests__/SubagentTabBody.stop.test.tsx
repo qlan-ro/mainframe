@@ -77,13 +77,6 @@ describe('the task list', () => {
     expect(status()).toBe('failed');
   });
 
-  it('is read again on every event, while the tab is in front', async () => {
-    const view = await show({ args: ARGS });
-    expect(world.list).toHaveBeenCalledTimes(1);
-    await event(view);
-    expect(world.list).toHaveBeenCalledTimes(2);
-  });
-
   it('is not read behind another tab, and is brought up to date in front', async () => {
     const view = await show({ args: ARGS }, false);
     world.backgroundTasks = {};

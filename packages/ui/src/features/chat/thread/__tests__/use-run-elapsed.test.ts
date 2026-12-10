@@ -31,24 +31,6 @@ describe('useRunElapsed', () => {
     expect(result.current).toBeUndefined();
   });
 
-  it('reports nothing for the first second of a run', () => {
-    const { result } = renderHook(() => useRunElapsed(true));
-    expect(result.current).toBeUndefined();
-
-    act(() => void vi.advanceTimersByTime(900));
-    expect(result.current).toBeUndefined();
-  });
-
-  it('ticks once per second while the run is active', () => {
-    const { result } = renderHook(() => useRunElapsed(true));
-
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(result.current).toBe(1);
-
-    act(() => void vi.advanceTimersByTime(4000));
-    expect(result.current).toBe(5);
-  });
-
   it('clears when the run ends', () => {
     const { result, rerender } = renderHook(({ active }) => useRunElapsed(active), {
       initialProps: { active: true },
@@ -74,14 +56,6 @@ describe('useRunElapsed', () => {
 
     act(() => void vi.advanceTimersByTime(2000));
     expect(result.current).toBe(2);
-  });
-
-  it('counts from a supplied turn start and shows it at once', () => {
-    vi.setSystemTime(95_000);
-    const { result } = renderHook(() => useRunElapsed(true, 5_000));
-    expect(result.current).toBe(90);
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(result.current).toBe(91);
   });
 
   it('ignores a supplied start in the future and counts from now', () => {

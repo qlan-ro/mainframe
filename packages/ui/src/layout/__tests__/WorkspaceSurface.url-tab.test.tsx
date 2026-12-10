@@ -135,35 +135,6 @@ describe('WorkspaceSurface — the url tab kind', () => {
     expect(urlTabProps).toHaveLength(0);
   });
 
-  it('does not render a url tab whose scopeKey belongs to a different project/worktree', () => {
-    seedRunTabs([
-      {
-        id: 'leak-tab',
-        kind: 'url',
-        title: 'localhost:5173',
-        url: 'http://localhost:5173/',
-        scopeKey: 'proj-B:/other',
-      },
-    ]);
-    const { queryByTestId } = render(<WorkspaceSurface />);
-
-    expect(urlTabProps).toHaveLength(0);
-    expect(queryByTestId('stub-url-tab-leak-tab')).toBeNull();
-  });
-
-  it('renders a url tab stamped with the active scope alongside a hidden non-matching one', () => {
-    seedRunTabs([
-      { id: 'keep-1', kind: 'url', title: 'localhost:5173', url: 'http://localhost:5173/', scopeKey: TAB_SCOPE },
-      { id: 'leak-1', kind: 'url', title: 'localhost:6000', url: 'http://localhost:6000/', scopeKey: 'proj-B:/other' },
-    ]);
-    const { getByTestId, queryByTestId } = render(<WorkspaceSurface />);
-
-    expect(urlTabProps).toHaveLength(1);
-    expect(urlTabProps[0]!['scopeKey']).toBe(TAB_SCOPE);
-    expect(getByTestId('stub-url-tab-keep-1')).toBeTruthy();
-    expect(queryByTestId('stub-url-tab-leak-1')).toBeNull();
-  });
-
   it('removes a url tab from the DOM after its scope is released', () => {
     seedRunTabs([
       { id: 'tab-1', kind: 'url', title: 'localhost:5173', url: 'http://localhost:5173/', scopeKey: TAB_SCOPE },

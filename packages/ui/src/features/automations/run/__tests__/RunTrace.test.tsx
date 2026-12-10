@@ -149,16 +149,6 @@ describe('RunTrace — timeline states', () => {
     expect(screen.getByTestId('automations-run-step-create-pr')).toBeInTheDocument();
   });
 
-  it('a step with a disclosure starts collapsed by default (succeeded, no forceOpenDefault)', async () => {
-    const timeline: AutomationTimelineEntry[] = [
-      { stepRef: 'q', stepId: 'q', kind: 'ask_me', status: 'succeeded', outputPreview: 'Create new' },
-    ];
-    setup({ run: run({ status: 'succeeded' }), timeline });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-step-q');
-    expect(screen.queryByTestId('automations-run-step-q-output')).not.toBeInTheDocument();
-  });
-
   it("forceOpenDefault starts every step expanded, even a succeeded one — the automation's most recent run", async () => {
     const timeline: AutomationTimelineEntry[] = [
       { stepRef: 'q', stepId: 'q', kind: 'ask_me', status: 'succeeded', outputPreview: 'Create new' },

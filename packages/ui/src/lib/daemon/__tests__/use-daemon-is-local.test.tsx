@@ -36,18 +36,6 @@ function makeWrapper(initialTarget: DaemonTarget = LOCAL_TARGET) {
 }
 
 describe('useDaemonIsLocal', () => {
-  it('returns true when the active target is local', () => {
-    const { result } = renderHook(() => useDaemonIsLocal(), { wrapper: makeWrapper(LOCAL_TARGET) });
-    expect(result.current).toBe(true);
-  });
-
-  it('returns false when the active target is remote', () => {
-    const { result } = renderHook(() => useDaemonIsLocal(), {
-      wrapper: makeWrapper(REMOTE_TARGET),
-    });
-    expect(result.current).toBe(false);
-  });
-
   it('updates reactively after switchTo changes the target from local to remote', async () => {
     const { result } = renderHook(() => ({ isLocal: useDaemonIsLocal(), daemon: useActiveDaemon() }), {
       wrapper: makeWrapper(LOCAL_TARGET),

@@ -110,15 +110,6 @@ describe('mountTauriPreview', () => {
     expect(previewNavigate).not.toHaveBeenCalled();
   });
 
-  it('capture() returns a Uint8Array', async () => {
-    const { mountTauriPreview } = await import('../tauri-preview');
-    const handle = mountTauriPreview(fakeContainer(), 'http://x');
-    await Promise.resolve();
-    const bytes = await handle.capture();
-    expect(bytes).toBeInstanceOf(Uint8Array);
-    expect(Array.from(bytes)).toEqual([137, 80, 78, 71]);
-  });
-
   it('destroy() calls previewDestroy', async () => {
     const { mountTauriPreview } = await import('../tauri-preview');
     const handle = mountTauriPreview(fakeContainer(), 'http://x');

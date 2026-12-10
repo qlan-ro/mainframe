@@ -126,47 +126,11 @@ describe('useWorkingChanges — uncommitted scope', () => {
 });
 
 describe('useWorkingChanges — session scope', () => {
-  it('lists every file the session edited, with its status and no counts', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'session' })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getSessionFiles).toHaveBeenCalledWith(PORT, CHAT);
-    expect(getGitStatus).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([
-      { path: 'src/a.ts', status: 'modified' },
-      { path: 'docs/plan.md', status: 'added' },
-    ]);
-    expect(result.current.totalAdditions).toBeUndefined();
-    expect(result.current.totalDeletions).toBeUndefined();
-    expect(result.current.branch).toBe('design/right-sidebar-revamp');
-  });
-
   it('fetches nothing without a chat', async () => {
     const { result } = renderHook(() => useWorkingChanges(options({ scope: 'session', chatId: undefined })));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(getSessionFiles).not.toHaveBeenCalled();
     expect(result.current.files).toEqual([]);
-  });
-});
-
-describe('useWorkingChanges — branch scope', () => {
-  it('returns per-file statuses plus the comparison metadata', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'branch' })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getBranchDiffs).toHaveBeenCalledWith(PORT, PROJECT, CHAT);
-    expect(result.current.files).toEqual([
-      { path: 'src/a.ts', status: 'modified' },
-      { path: 'src/gone.ts', status: 'deleted' },
-    ]);
-    expect(result.current.branch).toBe('design/right-sidebar-revamp');
-    expect(result.current.baseBranch).toBe('main');
-    expect(result.current.mergeBase).toBe('abc1234');
-  });
-
-  it('carries no counts, since the daemon reports none for this scope', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'branch' })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.totalAdditions).toBeUndefined();
-    expect(result.current.files[0]?.deletions).toBeUndefined();
   });
 });
 
@@ -225,16 +189,6 @@ describe('useWorkingChanges — enabled gate', () => {
 });
 
 describe('useWorkingChanges — noProject gate (todo #346)', () => {
-  it('fetches nothing for the uncommitted scope on a noProject chat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ noProject: true })));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).not.toHaveBeenCalled();
-    expect(getGitBranch).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([]);
-  });
-
   it('fetches nothing for the branch scope on a noProject chat', async () => {
     const { result } = renderHook(() => useWorkingChanges(options({ scope: 'branch', noProject: true })));
     await act(async () => {

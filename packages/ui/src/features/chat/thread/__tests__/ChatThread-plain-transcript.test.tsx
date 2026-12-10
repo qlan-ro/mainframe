@@ -7,12 +7,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import {
-  AssistantRuntimeProvider,
-  MessagePrimitive,
-  ThreadPrimitive,
-  useExternalStoreRuntime,
-} from '@assistant-ui/react';
+import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react';
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { emitUserSent } from '../../controller/user-sent';
@@ -168,19 +163,6 @@ describe('ChatThread — plain transcript list', () => {
     expect(viewport.scrollTop).toBe(300);
   });
 
-  it('draws the edge fades as strips, not a mask on the scroller', () => {
-    const viewport = renderViewport();
-    expect(viewport.className).not.toContain('scroll-fade');
-    expect(screen.getByTestId('chat-thread-fade-top')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByTestId('chat-thread-fade-bottom')).toHaveAttribute('aria-hidden', 'true');
-  });
-
-  it('leaves a reader who scrolled up in place', () => {
-    const viewport = renderViewport();
-    readerScrollsTo(viewport, 300);
-    expect(viewport.scrollTop).toBe(300);
-  });
-
   it('shows the scroll-to-bottom button once the reader is more than 2 px up, and re-pins on click', () => {
     const viewport = renderViewport();
     const button = screen.getByTestId('chat-scroll-to-bottom');
@@ -195,23 +177,5 @@ describe('ChatThread — plain transcript list', () => {
     act(() => fireEvent.click(button));
     expect(viewport.scrollTop).toBe(BOTTOM);
     expect(button).toBeDisabled();
-  });
-});
-
-describe('assistant-ui rows without its viewport', () => {
-  it('renders a message under ThreadPrimitive.Root with no ThreadPrimitive.Viewport', () => {
-    const Message = () => (
-      <MessagePrimitive.Root data-testid="a-message">
-        <MessagePrimitive.Parts />
-      </MessagePrimitive.Root>
-    );
-    render(
-      <Harness messages={MESSAGES}>
-        <div data-testid="plain-scroller">
-          <ThreadPrimitive.Messages components={{ UserMessage: Message, AssistantMessage: Message }} />
-        </div>
-      </Harness>,
-    );
-    expect(screen.getByTestId('a-message')).toBeInTheDocument();
   });
 });

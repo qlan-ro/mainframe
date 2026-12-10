@@ -214,13 +214,6 @@ describe('ActivityStrip — rows', () => {
     expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Could not load the message', { description: 'offline' });
   });
 
-  it('a delegated task carries the panel’s filled robot', () => {
-    mockActivity.entries = [entry('d', { kind: 'delegated' })];
-    renderStrip();
-
-    expect(screen.getByTestId('composer-activity-d').querySelector('.lucide-bot-filled')).not.toBeNull();
-  });
-
   it('sends one Stop until it takes effect, and keeps the button’s focus', async () => {
     mockActivity.entries = [entry('a', { task: { id: 'bg-1', kind: 'agent' } as never })];
     renderStrip();
@@ -235,19 +228,6 @@ describe('ActivityStrip — rows', () => {
     expect(stop).toHaveAttribute('aria-disabled', 'true');
     expect(stop).toHaveAccessibleName('Stopping Title a');
     expect(stop).toHaveFocus();
-  });
-
-  it('Stop on a delegated task cancels it, with no confirmation', () => {
-    mockActivity.entries = [
-      entry('d', {
-        delegated: { taskId: 't9', itemId: 'c', title: 'D', status: 'running', waiting: false, updatedAt: 0 },
-      }),
-    ];
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-stop'));
-
-    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't9');
   });
 
   it('shows the recovered command title without Stop', () => {

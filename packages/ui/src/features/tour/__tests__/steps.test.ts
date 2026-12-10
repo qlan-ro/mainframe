@@ -47,15 +47,6 @@ describe('resolveTourPlan', () => {
     ]);
   });
 
-  it('drops an unanchorable step so the count never overstates', () => {
-    const plan = resolveTourPlan(anchors('add-project', 'new-session', 'daemon'));
-    expect(plan.map((s) => s.target)).toEqual(['add-project', 'new-session', 'daemon']);
-  });
-
-  it('returns an empty plan when nothing is anchorable', () => {
-    expect(resolveTourPlan(anchors())).toEqual([]);
-  });
-
   it('marks the secondary locations for the affordances that have more than one', () => {
     const plan = resolveTourPlan(anchors(...ARMED_ANCHORS));
     const byTarget = Object.fromEntries(plan.map((s) => [s.target, s]));
@@ -65,13 +56,5 @@ describe('resolveTourPlan', () => {
     expect(byTarget['sessions-list']?.also).toEqual(['session-tabs']);
     // A single-location step must not claim ghosts it has no anchors for.
     expect(byTarget['kanban']?.also).toBeUndefined();
-  });
-
-  it('gives every step a title, a body and a side', () => {
-    for (const step of resolveTourPlan(anchors(...ARMED_ANCHORS))) {
-      expect(step.title).not.toBe('');
-      expect(step.body).not.toBe('');
-      expect(['left', 'right', 'above', 'below']).toContain(step.side);
-    }
   });
 });

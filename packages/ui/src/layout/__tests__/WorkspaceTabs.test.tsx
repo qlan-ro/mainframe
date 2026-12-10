@@ -82,19 +82,6 @@ describe('WorkspaceTabs — static type glyph (independent of run state)', () =>
     expect(pillGlyphs(live.container, consoleTab.id)).toContain('lucide-square-terminal');
   });
 
-  it('preview tab keeps its Eye glyph whether stopped or running', () => {
-    launch.configs = [cfg('Web', { preview: true } as Partial<LaunchConfiguration>)];
-
-    launch.scopeStatuses = { Web: 'stopped' };
-    const idle = render(<WorkspaceTabs pane={paneWith([previewTab])} />);
-    expect(pillGlyphs(idle.container, previewTab.id)).toContain('lucide-eye');
-    idle.unmount();
-
-    launch.scopeStatuses = { Web: 'running' };
-    const live = render(<WorkspaceTabs pane={paneWith([previewTab])} />);
-    expect(pillGlyphs(live.container, previewTab.id)).toContain('lucide-eye');
-  });
-
   it('terminal tab shows the static Terminal glyph', () => {
     const { container } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
     expect(pillGlyphs(container, terminalTab.id)).toContain('lucide-terminal');

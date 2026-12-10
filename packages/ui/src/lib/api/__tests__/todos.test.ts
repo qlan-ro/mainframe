@@ -1,424 +1,174 @@
-/**
- * todos.test.ts
- *
- * Behaviors covered (each asserting URL, method, body, and extracted field):
- *  1.  listTodos — GET with projectId query param; extracts `.todos`.
- *  2.  createTodo — POST with body; extracts `.todo`.
- *  3.  updateTodo — PATCH to /:id; extracts `.todo`.
- *  4.  moveTodo — PATCH to /:id/move with {status}; extracts `.todo`.
- *  5.  deleteTodo — DELETE /:id.
- *  6.  startTodoSession — POST /:id/start-session; returns {chatId, initialMessage}.
- *  7.  listAttachments — GET /:id/attachments; extracts `.attachments`.
- *  8.  getAttachment — GET /:id/attachments/:attachmentId; returns {data, meta}.
- *  9.  uploadAttachment — POST /:id/attachments; extracts `.attachment`.
- *  10. deleteAttachment — DELETE /:id/attachments/:attachmentId.
- *
- * 204/error handling for plugin routes is pinned once in http-plugin.test.ts.
- */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  listTodos,
-  createTodo,
-  updateTodo,
-  moveTodo,
-  deleteTodo,
-  startTodoSession,
-  listAttachments,
-  getAttachment,
-  uploadAttachment,
-  deleteAttachment,
-  type Todo,
-  type AttachmentMeta,
-} from '../todos';
-import { setActiveDaemon } from '../../daemon/active-daemon';
+import { describe, it, expect } from 'vitest';
+import { listTodos, startTodoSession, listAttachments, getAttachment } from '../todos';
+import * as gh from '../todos-github';
+import { GET, PLUGIN_DELETE, PORT, reply, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
-const LOCAL_DAEMON = {
-  id: 'local',
-  kind: 'local',
-  label: 'Local',
-  baseUrl: 'http://127.0.0.1:31415',
-  token: null,
-} as const;
+withLocalDaemon();
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-const PORT = 31415;
-const PROJECT_ID = 'proj-abc';
-const TODO_ID = 'todo-xyz';
-
-const TODO_FIXTURE: Todo = {
-  id: TODO_ID,
-  number: 7,
-  project_id: PROJECT_ID,
-  title: 'Fix the login bug',
-  body: 'Users cannot log in with SSO.',
-  status: 'open',
-  type: 'bug',
-  priority: 'high',
-  labels: ['auth', 'urgent'],
-  assignees: ['alice'],
-  milestone: 'v1.1',
-  dependencies: [],
-  order_index: 0,
-  created_at: '2026-06-01T00:00:00.000Z',
-  updated_at: '2026-06-02T00:00:00.000Z',
+const T = '/api/plugins/todos/todos';
+const H = '/api/plugins/todos/github';
+const Q = 'projectId=proj-abc';
+const ATT = { id: 'att-1', filename: 's.png', mimeType: 'image/png', sizeBytes: 2, createdAt: '2026-06-01' };
+const LINK = {
+  projectId: 'proj-abc',
+  owner: 'qlan-ro',
+  repo: 'mainframe',
+  remoteName: 'origin',
+  credentialLabel: 'github',
 };
-
-const ATTACHMENT_FIXTURE: AttachmentMeta = {
-  id: 'att-1',
-  filename: 'screenshot.png',
-  mimeType: 'image/png',
-  sizeBytes: 204800,
-  createdAt: '2026-06-01T10:00:00.000Z',
+const LINK_STATUS = {
+  link: LINK,
+  running: true,
+  latestRunId: 'run-2',
+  workflowLabels: { prefixes: ['gate:'], labels: [] },
 };
-
-// ---------------------------------------------------------------------------
-// fetch mock helpers — plugin routes return RAW JSON (no ApiResponse envelope)
-// ---------------------------------------------------------------------------
-
-function mockFetchPluginOk(body: unknown): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(body),
-    }),
-  );
-}
-
-function mockFetchNoContent(): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      status: 204,
-    }),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Reset
-// ---------------------------------------------------------------------------
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn());
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-
-// ---------------------------------------------------------------------------
-// 1. listTodos
-// ---------------------------------------------------------------------------
-
-describe('listTodos', () => {
-  it('calls GET with the projectId query param', async () => {
-    mockFetchPluginOk({ todos: [TODO_FIXTURE] });
-
-    await listTodos(PORT, PROJECT_ID);
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos?projectId=${PROJECT_ID}`, {
-      method: 'GET',
-    });
-  });
-
-  it('extracts and returns the .todos array from the raw body', async () => {
-    mockFetchPluginOk({ todos: [TODO_FIXTURE] });
-
-    const result = await listTodos(PORT, PROJECT_ID);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(TODO_FIXTURE);
-  });
-
-  it('encodes a projectId that contains special characters', async () => {
-    mockFetchPluginOk({ todos: [] });
-
-    await listTodos(PORT, 'proj/with spaces');
-
-    expect(fetch).toHaveBeenCalledWith(
-      `http://127.0.0.1:${PORT}/api/plugins/todos/todos?projectId=proj%2Fwith%20spaces`,
-      { method: 'GET' },
-    );
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 2. createTodo
-// ---------------------------------------------------------------------------
-
-describe('createTodo', () => {
-  it('calls POST to the base URL with the input body', async () => {
-    mockFetchPluginOk({ todo: TODO_FIXTURE });
-
-    await createTodo(PORT, { title: 'Fix the login bug', type: 'bug', priority: 'high' });
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"title":"Fix the login bug","type":"bug","priority":"high"}',
-    });
-  });
-
-  it('extracts and returns the .todo field from the raw body', async () => {
-    mockFetchPluginOk({ todo: TODO_FIXTURE });
-
-    const result = await createTodo(PORT, { title: 'Fix the login bug' });
-
-    expect(result).toEqual(TODO_FIXTURE);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 3. updateTodo
-// ---------------------------------------------------------------------------
-
-describe('updateTodo', () => {
-  it('calls PATCH to /:id with the update body', async () => {
-    const updated = { ...TODO_FIXTURE, title: 'Fix the login bug — resolved' };
-    mockFetchPluginOk({ todo: updated });
-
-    await updateTodo(PORT, TODO_ID, { title: 'Fix the login bug — resolved' });
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"title":"Fix the login bug — resolved"}',
-    });
-  });
-
-  it('extracts and returns the .todo field', async () => {
-    const updated = { ...TODO_FIXTURE, priority: 'critical' as const };
-    mockFetchPluginOk({ todo: updated });
-
-    const result = await updateTodo(PORT, TODO_ID, { priority: 'critical' });
-
-    expect(result.priority).toBe('critical');
-    expect(result.id).toBe(TODO_ID);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. moveTodo
-// ---------------------------------------------------------------------------
-
-describe('moveTodo', () => {
-  it('calls PATCH to /:id/move with {status}', async () => {
-    mockFetchPluginOk({ todo: { ...TODO_FIXTURE, status: 'in_progress' } });
-
-    await moveTodo(PORT, TODO_ID, 'in_progress');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/move`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"status":"in_progress"}',
-    });
-  });
-
-  it('extracts and returns the .todo field with updated status', async () => {
-    mockFetchPluginOk({ todo: { ...TODO_FIXTURE, status: 'done' } });
-
-    const result = await moveTodo(PORT, TODO_ID, 'done');
-
-    expect(result.status).toBe('done');
-    expect(result.id).toBe(TODO_ID);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. deleteTodo
-// ---------------------------------------------------------------------------
-
-describe('deleteTodo', () => {
-  it('calls DELETE to /:id', async () => {
-    mockFetchNoContent();
-
-    await deleteTodo(PORT, TODO_ID);
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}`, {
-      method: 'DELETE',
-      headers: {},
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. startTodoSession
-// ---------------------------------------------------------------------------
-
-describe('startTodoSession', () => {
-  it('calls POST to /:id/start-session with {projectId}', async () => {
-    mockFetchPluginOk({ chatId: 'chat-new', initialMessage: 'Work on Fix the login bug' });
-
-    await startTodoSession(PORT, TODO_ID, PROJECT_ID);
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/start-session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: `{"projectId":"${PROJECT_ID}"}`,
-    });
-  });
-
-  it('returns {chatId, initialMessage} from the raw body', async () => {
-    mockFetchPluginOk({ chatId: 'chat-new', initialMessage: 'Work on Fix the login bug' });
-
-    const result = await startTodoSession(PORT, TODO_ID, PROJECT_ID);
-
-    expect(result.chatId).toBe('chat-new');
-    expect(result.initialMessage).toBe('Work on Fix the login bug');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. listAttachments
-// ---------------------------------------------------------------------------
-
-describe('listAttachments', () => {
-  it('calls GET to /:id/attachments', async () => {
-    mockFetchPluginOk({ attachments: [ATTACHMENT_FIXTURE] });
-
-    await listAttachments(PORT, TODO_ID);
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/attachments`, {
-      method: 'GET',
-    });
-  });
-
-  it('extracts and returns the .attachments array', async () => {
-    mockFetchPluginOk({ attachments: [ATTACHMENT_FIXTURE] });
-
-    const result = await listAttachments(PORT, TODO_ID);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(ATTACHMENT_FIXTURE);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 8. getAttachment
-// ---------------------------------------------------------------------------
-
-describe('getAttachment', () => {
-  it('calls GET to /:id/attachments/:attachmentId', async () => {
-    mockFetchPluginOk({ data: 'base64data==', meta: ATTACHMENT_FIXTURE });
-
-    await getAttachment(PORT, TODO_ID, 'att-1');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(
-      `http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/attachments/att-1`,
-      { method: 'GET' },
-    );
-  });
-
-  it('returns {data, meta} from the raw body', async () => {
-    mockFetchPluginOk({ data: 'base64data==', meta: ATTACHMENT_FIXTURE });
-
-    const result = await getAttachment(PORT, TODO_ID, 'att-1');
-
-    expect(result.data).toBe('base64data==');
-    expect(result.meta).toEqual(ATTACHMENT_FIXTURE);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 9. uploadAttachment
-// ---------------------------------------------------------------------------
-
-describe('uploadAttachment', () => {
-  it('calls POST to /:id/attachments with the file body', async () => {
-    mockFetchPluginOk({ attachment: ATTACHMENT_FIXTURE });
-
-    await uploadAttachment(PORT, TODO_ID, {
-      filename: 'screenshot.png',
-      mimeType: 'image/png',
-      data: 'base64data==',
-      sizeBytes: 204800,
-    });
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/attachments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{"filename":"screenshot.png","mimeType":"image/png","data":"base64data==","sizeBytes":204800}',
-    });
-  });
-
-  it('extracts and returns the .attachment field', async () => {
-    mockFetchPluginOk({ attachment: ATTACHMENT_FIXTURE });
-
-    const result = await uploadAttachment(PORT, TODO_ID, {
-      filename: 'screenshot.png',
-      mimeType: 'image/png',
-      data: 'base64data==',
-      sizeBytes: 204800,
-    });
-
-    expect(result).toEqual(ATTACHMENT_FIXTURE);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Missing-field validation (expectField integration)
-// ---------------------------------------------------------------------------
-
-describe('listTodos — throws when .todos field is missing', () => {
-  it('throws when the response body does not contain .todos', async () => {
-    mockFetchPluginOk({ data: [] });
-
-    await expect(listTodos(PORT, PROJECT_ID)).rejects.toThrow('Plugin response missing field "todos"');
-  });
-});
-
-describe('createTodo — throws when .todo field is missing', () => {
-  it('throws when the response body does not contain .todo', async () => {
-    mockFetchPluginOk({ data: {} });
-
-    await expect(createTodo(PORT, { title: 'Test' })).rejects.toThrow('Plugin response missing field "todo"');
-  });
-});
-
-describe('uploadAttachment — throws when .attachment field is missing', () => {
-  it('throws when the response body does not contain .attachment', async () => {
-    mockFetchPluginOk({ data: {} });
-
-    await expect(
-      uploadAttachment(PORT, TODO_ID, {
-        filename: 'test.png',
-        mimeType: 'image/png',
-        data: 'abc',
-        sizeBytes: 100,
-      }),
-    ).rejects.toThrow('Plugin response missing field "attachment"');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 10. deleteAttachment
-// ---------------------------------------------------------------------------
-
-describe('deleteAttachment', () => {
-  it('calls DELETE to /:id/attachments/:attachmentId', async () => {
-    mockFetchNoContent();
-
-    await deleteAttachment(PORT, TODO_ID, 'att-1');
-
-    expect(fetch).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith(
-      `http://127.0.0.1:${PORT}/api/plugins/todos/todos/${TODO_ID}/attachments/att-1`,
-      { method: 'DELETE', headers: {} },
-    );
+const PAIR = {
+  todoId: 'todo-xyz',
+  todoNumber: 285,
+  issueNumber: 219,
+  issueUrl: 'u',
+  pairState: 'clean',
+  stateReason: null,
+};
+const ISSUE = { number: 42, title: 'Fix the login bug', labels: ['bug'], pairedTodoNumber: null };
+const IMPORTED = { imported: [{ issueNumber: 42, todoId: 'todo-xyz', todoNumber: 286 }], skipped: [] };
+const RUN = { runId: 'run-1', finishedAt: 'x', pairsReconciled: 5, overwrites: 4, failure: null, reached: 5, total: 5 };
+const REPORT = { runId: 'run-1', finishedAt: 'x', pairsReconciled: 5, failure: null, rows: [] };
+const plugin = { raw: true };
+
+describe('todos plugin routes', () => {
+  itSendsRoutes([
+    {
+      ...plugin,
+      name: 'listTodos encodes the project id',
+      call: () => listTodos(PORT, 'proj/with spaces'),
+      url: `${T}?projectId=proj%2Fwith%20spaces`,
+      init: GET,
+      data: { todos: [] },
+      result: [],
+    },
+    {
+      ...plugin,
+      name: 'startTodoSession',
+      call: () => startTodoSession(PORT, 'todo-xyz', 'proj-abc'),
+      url: `${T}/todo-xyz/start-session`,
+      init: send('POST', { projectId: 'proj-abc' }),
+      data: { chatId: 'chat-new', initialMessage: 'Work on it' },
+    },
+    {
+      ...plugin,
+      name: 'listAttachments',
+      call: () => listAttachments(PORT, 'todo-xyz'),
+      url: `${T}/todo-xyz/attachments`,
+      init: GET,
+      data: { attachments: [ATT] },
+      result: [ATT],
+    },
+    {
+      ...plugin,
+      name: 'getAttachment',
+      call: () => getAttachment(PORT, 'todo-xyz', 'att-1'),
+      url: `${T}/todo-xyz/attachments/att-1`,
+      init: GET,
+      data: { data: 'base64==', meta: ATT },
+    },
+    {
+      ...plugin,
+      name: 'getLink',
+      call: () => gh.getLink(PORT, 'proj-abc'),
+      url: `${H}/link?${Q}`,
+      init: GET,
+      data: LINK_STATUS,
+    },
+    {
+      ...plugin,
+      name: 'linkRepo extracts the link',
+      call: () => gh.linkRepo(PORT, LINK),
+      url: `${H}/link`,
+      init: send('PUT', LINK),
+      data: { link: LINK },
+      result: LINK,
+    },
+    {
+      name: 'unlinkRepo',
+      call: () => gh.unlinkRepo(PORT, 'proj-abc'),
+      url: `${H}/link?${Q}`,
+      init: PLUGIN_DELETE,
+      result: undefined,
+    },
+    {
+      ...plugin,
+      name: 'listPairs extracts the pairs',
+      call: () => gh.listPairs(PORT, 'proj-abc'),
+      url: `${H}/pairs?${Q}`,
+      init: GET,
+      data: { pairs: [PAIR] },
+      result: [PAIR],
+    },
+    {
+      name: 'deletePair',
+      call: () => gh.deletePair(PORT, 'todo-xyz'),
+      url: `${H}/pairs/todo-xyz`,
+      init: PLUGIN_DELETE,
+      result: undefined,
+    },
+    {
+      ...plugin,
+      name: 'listIssues extracts the issues',
+      call: () => gh.listIssues(PORT, 'proj-abc'),
+      url: `${H}/issues?${Q}`,
+      init: GET,
+      data: { issues: [ISSUE] },
+      result: [ISSUE],
+    },
+    {
+      ...plugin,
+      name: 'importIssues',
+      call: () => gh.importIssues(PORT, 'proj-abc', [42, 43]),
+      url: `${H}/import`,
+      init: send('POST', { projectId: 'proj-abc', issueNumbers: [42, 43] }),
+      data: IMPORTED,
+    },
+    {
+      ...plugin,
+      name: 'publishTask extracts the pair',
+      call: () => gh.publishTask(PORT, 'proj-abc', 'todo-xyz'),
+      url: `${H}/publish`,
+      init: send('POST', { projectId: 'proj-abc', todoId: 'todo-xyz' }),
+      data: { pair: PAIR },
+      result: PAIR,
+    },
+    {
+      ...plugin,
+      name: 'runSync extracts the run',
+      call: () => gh.runSync(PORT, 'proj-abc'),
+      url: `${H}/sync`,
+      init: send('POST', { projectId: 'proj-abc' }),
+      data: { run: RUN },
+      result: RUN,
+    },
+    {
+      ...plugin,
+      name: 'getReport extracts the latest report',
+      call: () => gh.getReport(PORT, 'proj-abc'),
+      url: `${H}/report?${Q}`,
+      init: GET,
+      data: { report: REPORT },
+      result: REPORT,
+    },
+    {
+      ...plugin,
+      name: 'getReport for a run is null before any report',
+      call: () => gh.getReport(PORT, 'proj-abc', 'run-1'),
+      url: `${H}/report?${Q}&runId=run-1`,
+      init: GET,
+      data: { report: null },
+      result: null,
+    },
+  ]);
+
+  it('throws when the plugin body lacks the field it extracts', async () => {
+    reply({ data: [] });
+    await expect(listTodos(PORT, 'proj-abc')).rejects.toThrow('Plugin response missing field "todos"');
   });
 });

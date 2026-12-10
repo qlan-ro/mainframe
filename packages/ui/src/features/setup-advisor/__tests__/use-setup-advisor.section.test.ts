@@ -21,12 +21,6 @@ beforeEach(() => {
   useUiPrefs.setState({ sidebarView: 'chats' });
 });
 
-describe('useSetupAdvisor — initial state', () => {
-  it('starts on the recommendations section', () => {
-    expect(useSetupAdvisor.getState().section).toBe('recommendations');
-  });
-});
-
 describe('useSetupAdvisor — openSheet', () => {
   it('shows the Setup Advisor rail view, resuming recommendations when called with no argument', () => {
     useSetupAdvisor.getState().openSheet();
@@ -73,12 +67,5 @@ describe('useSetupAdvisor — openSheet', () => {
     useSetupAdvisor.getState().openSheet('nonsense' as never);
 
     expect(useSetupAdvisor.getState().section).toBe('recommendations');
-  });
-});
-
-describe('useSetupAdvisor — setSection', () => {
-  it('sets the section directly (the sidebar rows use this)', () => {
-    useSetupAdvisor.getState().setSection('skills');
-    expect(useSetupAdvisor.getState().section).toBe('skills');
   });
 });

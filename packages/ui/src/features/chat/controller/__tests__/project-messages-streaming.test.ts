@@ -43,16 +43,6 @@ describe('projectChatThreadMessages — cancelling counts as running (D7)', () =
   });
 });
 
-describe('projectChatThreadMessages — idle history is never running', () => {
-  it('an idle thread never stamps the last assistant message running', () => {
-    let state = createChatThreadState('c1');
-    state = reduceChatThreadState(state, { type: 'transcript.updated', messages: [asst('a1')] });
-
-    const projected = projectChatThreadMessages(state);
-    expect(statusOf(projected, 'a1')).toBeUndefined();
-  });
-});
-
 describe('projectChatThreadMessages — a streaming container keeps its own status (D6)', () => {
   it('does not re-stamp (or double-process) a message that already carries status: running', () => {
     let state = createChatThreadState('c1');

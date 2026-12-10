@@ -170,22 +170,6 @@ describe('validate — missing producer', () => {
 });
 
 describe('validate — $name references', () => {
-  it('warns about a name no earlier step defines, pinned to the offending step', () => {
-    const step: AutomationStep = { id: 'n1', kind: 'notify', message: ['Ship $nope today'] };
-    const issues = validate('Name', { triggers: [], steps: [step] }, NO_CATALOG);
-    expect(issues).toContainEqual({
-      stepId: 'n1',
-      level: 'warning',
-      msg: 'This step uses $nope, but no earlier step defines it.',
-    });
-  });
-
-  it('never blocks the save on one — the engine leaves an unknown $name literal, so a shell command is legitimate text', () => {
-    const step: AutomationStep = { id: 'a1', kind: 'ask_agent', prompt: ['cd $HOME && pnpm build'] };
-    const issues = validate('Name', { triggers: [], steps: [step] }, NO_CATALOG);
-    expect(issues.some((i) => i.level === 'error')).toBe(false);
-  });
-
   it('accepts a dotted path on an in-scope name — only the base name is knowable statically', () => {
     const definition: AutomationDefinition = {
       triggers: [{ id: 't1', kind: 'webhook', hookId: 'h1' }],

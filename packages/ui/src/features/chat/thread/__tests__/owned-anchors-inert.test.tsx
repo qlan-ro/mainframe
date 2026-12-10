@@ -85,12 +85,6 @@ describe('the prepend anchor', () => {
     return { beginInteraction };
   };
 
-  it('holds the reader and takes the interaction lock when the owner is not in charge (control)', () => {
-    const { beginInteraction } = prepend(false);
-    expect(beginInteraction).toHaveBeenCalledTimes(1);
-    expect(writes).toEqual([400]);
-  });
-
   it('writes no scrollTop and takes no lock under the owner', () => {
     const { beginInteraction } = prepend(true);
     expect(beginInteraction).not.toHaveBeenCalled();

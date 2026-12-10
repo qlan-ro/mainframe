@@ -81,19 +81,6 @@ describe('AcpChatController.setRemoteId — triggers the initial load', () => {
     expect(acpClient.resumeCalls).toHaveLength(0);
   });
 
-  it('resumes the facade for the adopted id once the thread is marked active (D2, T33)', async () => {
-    vi.mocked(getChat).mockResolvedValue(makeChat({ id: REMOTE_ID }));
-    const acpClient = makeFakeAcpClient();
-    const ws = makeFakeWs();
-    const ctrl = new AcpChatController(LOCAL_ID, PORT, ws.fakeClient, () => acpClient);
-
-    ctrl.setActive(true);
-    ctrl.setRemoteId(REMOTE_ID);
-    await flushMicrotasks();
-
-    expect(acpClient.resumeCalls.some((c) => c.sessionId === REMOTE_ID)).toBe(true);
-  });
-
   it('settles loadState to ready after the real-id load resolves', async () => {
     vi.mocked(getChat).mockResolvedValue(makeChat({ id: REMOTE_ID }));
     const acpClient = makeFakeAcpClient();

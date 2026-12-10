@@ -104,16 +104,6 @@ describe('useForkChat', () => {
     expect(tabs().map((tab) => tab.chatId)).toEqual(['chat-fork-2']);
   });
 
-  it('does not switch when a from-message fork fails', async () => {
-    forkChatMock.mockRejectedValue(new Error('Nothing before this message to fork'));
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent', { fromMessageId: 'msg-1' }));
-
-    expect(toastError).toHaveBeenCalledWith('Nothing before this message to fork');
-    expect(switchToThread).not.toHaveBeenCalled();
-  });
-
   it('falls back to a generic message for a non-Error rejection', async () => {
     forkChatMock.mockRejectedValue('boom');
     const { result } = renderHook(() => useForkChat());

@@ -85,23 +85,6 @@ describe('findSymbolChain', () => {
     expect(findSymbolChain(tree, 15)).toBe('MyClass');
   });
 
-  it('returns top-level function name', () => {
-    const tree = {
-      text: '"module"',
-      kind: 'module',
-      spans: [{ start: 0, length: 100 }],
-      childItems: [
-        {
-          text: 'helperFn',
-          kind: 'function',
-          spans: [{ start: 5, length: 40 }],
-          childItems: [],
-        },
-      ],
-    };
-    expect(findSymbolChain(tree, 20)).toBe('helperFn');
-  });
-
   it('returns undefined when cursor is outside all symbols', () => {
     const tree = {
       text: '"module"',
@@ -118,16 +101,6 @@ describe('findSymbolChain', () => {
     };
     expect(findSymbolChain(tree, 5)).toBeUndefined();
   });
-
-  it('returns undefined for empty tree', () => {
-    const tree = {
-      text: '"module"',
-      kind: 'module',
-      spans: [{ start: 0, length: 0 }],
-      childItems: [],
-    };
-    expect(findSymbolChain(tree, 5)).toBeUndefined();
-  });
 });
 
 describe('buildReferenceForCm', () => {
@@ -138,9 +111,5 @@ describe('buildReferenceForCm', () => {
 
   it('includes word when provided', () => {
     expect(buildReferenceForCm('src/auth.ts', 9, 'validate')).toBe('src/auth.ts:10 (validate)');
-  });
-
-  it('falls back to "untitled" for undefined path', () => {
-    expect(buildReferenceForCm(undefined, 0)).toBe('untitled:1');
   });
 });

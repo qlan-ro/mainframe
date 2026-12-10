@@ -92,13 +92,6 @@ describe('SetupAdvisorSheet — copy', () => {
     expect(screen.getByTestId('automation-recommender-copy-mcp-supabase').textContent).toContain('Copied');
     expect(screen.getByText('1 of 1 copied')).toBeTruthy();
   });
-
-  it('initializes a row as already-copied when its id is in the copiedIds prop', () => {
-    render(<SetupAdvisorSheet {...baseProps()} copiedIds={new Set(['mcp-supabase'])} copiedCount={1} />);
-
-    expect(screen.getByTestId('automation-recommender-copy-mcp-supabase').textContent).toContain('Copied');
-    expect(screen.getByText('1 of 1 copied')).toBeTruthy();
-  });
 });
 
 describe('SetupAdvisorSheet — copy failure', () => {

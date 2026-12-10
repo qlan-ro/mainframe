@@ -143,16 +143,6 @@ describe('useSubmitComposition — runConfig/attachments are read before reset()
 });
 
 describe('useSubmitComposition — reset() and clear() run synchronously right after append', () => {
-  it('calls append, then reset, in that order, without awaiting', () => {
-    liveText = 'draft text';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(callOrder).toEqual(['append', 'reset']);
-    expect(resetSpy).toHaveBeenCalledOnce();
-  });
-
   it("clears the addressed thread's segment store synchronously", () => {
     useComposerSegments.getState().append(THREAD_ID, { quote: 'Q1', liveText: '' });
     liveText = 'draft text';

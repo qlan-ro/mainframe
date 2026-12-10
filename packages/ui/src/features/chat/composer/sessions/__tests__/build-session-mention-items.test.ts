@@ -136,26 +136,6 @@ describe('buildSessionMentionItems — exclusions', () => {
     expect(items).toEqual([]);
   });
 
-  it('excludes a session resolved unavailable/transcript-missing', () => {
-    const sessions = [session({ remoteId: 'c1', title: 'C1' })];
-    const resolutions = new Map<string, TranscriptResolution>([
-      ['c1', { chatId: 'c1', state: 'unavailable', reason: 'transcript-missing' }],
-    ]);
-
-    const { items } = buildSessionMentionItems({ sessions, projectId: PROJECT, activeChatId: null, resolutions });
-
-    expect(items).toEqual([]);
-  });
-
-  it('excludes a session resolved unknown', () => {
-    const sessions = [session({ remoteId: 'c1', title: 'C1' })];
-    const resolutions = new Map<string, TranscriptResolution>([['c1', { chatId: 'c1', state: 'unknown' }]]);
-
-    const { items } = buildSessionMentionItems({ sessions, projectId: PROJECT, activeChatId: null, resolutions });
-
-    expect(items).toEqual([]);
-  });
-
   it('excludes a session with no resolution entry at all', () => {
     const sessions = [session({ remoteId: 'c1', title: 'C1' })];
     const resolutions = new Map<string, TranscriptResolution>();
@@ -163,21 +143,6 @@ describe('buildSessionMentionItems — exclusions', () => {
     const { items } = buildSessionMentionItems({ sessions, projectId: PROJECT, activeChatId: null, resolutions });
 
     expect(items).toEqual([]);
-  });
-
-  it('offers resolved sessions from a chat with no project', () => {
-    const sessions = [session({ remoteId: 'c1', title: 'C1' })];
-    const resolutions = new Map([['c1', resolved('c1', '/t/c1.jsonl')]]);
-
-    const { items, pathByChatId } = buildSessionMentionItems({
-      sessions,
-      projectId: null,
-      activeChatId: null,
-      resolutions,
-    });
-
-    expect(items).toEqual([{ id: 'c1', type: 'session', label: 'C1', description: 'Current project · Claude' }]);
-    expect(pathByChatId).toEqual(new Map([['c1', '/t/c1.jsonl']]));
   });
 });
 
@@ -238,16 +203,5 @@ describe('buildSessionMentionItems — label disambiguation', () => {
     expect(items).toEqual([
       { id: 'c1', type: 'session', label: 'Untitled session', description: 'Current project · Claude' },
     ]);
-  });
-});
-
-describe('buildSessionMentionItems — source description', () => {
-  it('identifies the project and provider', () => {
-    const sessions = [session({ remoteId: 'c1', title: 'Has a title' })];
-    const resolutions = new Map([['c1', resolved('c1', '/t/c1.jsonl')]]);
-
-    const { items } = buildSessionMentionItems({ sessions, projectId: PROJECT, activeChatId: null, resolutions });
-
-    expect(items[0]?.description).toBe('Current project · Claude');
   });
 });

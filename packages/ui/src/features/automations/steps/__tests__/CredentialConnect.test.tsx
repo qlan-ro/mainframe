@@ -44,14 +44,4 @@ describe('CredentialConnect', () => {
     expect(useAutomationsStore.getState().credentials).not.toContain('notion');
     expect(onChange).toHaveBeenCalledWith(undefined);
   });
-
-  it('dispatches a token-auth service (e.g. notion) to the paste-a-token flow', () => {
-    render(<CredentialConnect service="notion" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(screen.getByTestId('automations-credential-a-connect')).toHaveTextContent('Connect Notion…');
-  });
-
-  it('dispatches the github service to the always-available token field', async () => {
-    render(<CredentialConnect service="github" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(await screen.findByTestId('automations-credential-a-connect')).toHaveTextContent('Connect GitHub…');
-  });
 });

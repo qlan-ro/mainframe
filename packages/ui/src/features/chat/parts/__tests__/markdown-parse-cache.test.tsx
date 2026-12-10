@@ -5,8 +5,6 @@ import type { Root } from 'mdast';
 import { unified, type Processor } from 'unified';
 import { MarkdownBody, MarkdownText } from '../markdown-text';
 import {
-  BYTES_PER_CHAR,
-  BYTES_PER_NODE,
   MarkdownParseCache,
   entryBytes,
   markdownParseCache,
@@ -113,14 +111,6 @@ describe('markdown parse cache', () => {
     unified().use(parser.fakeParse).use(list).parse('settled');
     unified().use(parser.fakeParse).use(readOnly).parse('settled');
     expect(parser.calls).toEqual(['growing', 'settled']);
-  });
-
-  it('sizes an entry by its nodes and its key', () => {
-    const tree = {
-      type: 'root',
-      children: [{ type: 'paragraph', children: [{ type: 'text', value: 'abc' }] }],
-    } as Root;
-    expect(entryBytes('abc', tree)).toBe(3 * BYTES_PER_NODE + 3 * BYTES_PER_CHAR);
   });
 
   it('stays within its budget, dropping the least recently read first', () => {

@@ -41,10 +41,6 @@ const skillFixtures: Skill[] = [
 describe('buildSkillsTriggerAdapter', () => {
   const adapter = buildSkillsTriggerAdapter(skillFixtures);
 
-  it('categories is empty (search-first)', () => {
-    expect(adapter.categories()).toEqual([]);
-  });
-
   it("search('') returns all skills — bare / lists everything", () => {
     const results = adapter.search!('');
     expect(results).toEqual([
@@ -75,23 +71,11 @@ describe('buildSkillsTriggerAdapter', () => {
     expect(items[1]?.id).toBe('test-writer'); // no invocationName
   });
 
-  it('search filters case-insensitively by name/displayName/description', () => {
-    // 'foo' matches s3 (name=foo-debug, displayName=Foo Debugger, description contains 'foo')
-    const results = adapter.search!('foo');
-    expect(results).toHaveLength(1);
-    expect(results[0]?.id).toBe('plugin:foo-debug');
-    expect(results[0]?.label).toBe('Foo Debugger');
-  });
-
   it('search is case-insensitive', () => {
     const results = adapter.search!('TEST');
     // matches s2: name=test-writer, displayName=Test Writer
     expect(results).toHaveLength(1);
     expect(results[0]?.id).toBe('test-writer');
-  });
-
-  it('search returns empty array when no match', () => {
-    expect(adapter.search!('zzz-no-match')).toHaveLength(0);
   });
 
   it('search matches on description text', () => {

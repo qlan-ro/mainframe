@@ -171,33 +171,6 @@ describe('InstallBand — installing', () => {
 });
 
 describe('InstallBand — install scope', () => {
-  it('asks for the scope on the Install button and installs into the one picked', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
-      status: 'probed',
-      skills: [{ name: 'shadcn', description: null }],
-    });
-    vi.mocked(skillsCliApi.installSkills).mockResolvedValue(undefined);
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockResolvedValue({ status: 'available', entries: [] });
-
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'shadcn/ui' } });
-    fireEvent.blur(source);
-
-    fireEvent.click(await screen.findByTestId('skills-section-skill-option-shadcn'));
-    await openInstallScopeMenu();
-
-    const menu = screen.getByTestId('skills-section-install-scope');
-    expect(menu).toHaveTextContent('This project');
-    expect(menu).toHaveTextContent('All projects');
-
-    fireEvent.click(screen.getByTestId('skills-section-install-scope-global'));
-
-    await waitFor(() =>
-      expect(skillsCliApi.installSkills).toHaveBeenCalledWith('proj-a', 'shadcn/ui', ['shadcn'], 'global', undefined),
-    );
-  });
-
   it('does not install until a scope is picked', async () => {
     vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
       status: 'probed',

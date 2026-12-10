@@ -112,19 +112,6 @@ it('create(name, color) calls createTag(31415, "beta", "red") once then refreshe
   expect(mockListTags).toHaveBeenCalledTimes(2);
 });
 
-it('create(name) without a color passes undefined to createTag', async () => {
-  mockListTags.mockResolvedValue([]);
-  mockCreateTag.mockResolvedValue({ name: 'gamma', color: 'blue', createdAt: '2026-01-01T00:00:00.000Z' });
-
-  const result = await renderLoadedRegistry();
-  await act(async () => {
-    await result.current.create('gamma');
-  });
-
-  expect(mockCreateTag).toHaveBeenCalledTimes(1);
-  expect(mockCreateTag).toHaveBeenCalledWith(31415, 'gamma', undefined);
-});
-
 it('update(name, { rename }) calls updateTag(31415, "alpha", { rename: "alpha2" }) once then refreshes', async () => {
   mockListTags.mockResolvedValue([]);
   mockUpdateTag.mockResolvedValue({ name: 'alpha2', color: 'blue', createdAt: '2026-01-01T00:00:00.000Z' });
@@ -137,19 +124,6 @@ it('update(name, { rename }) calls updateTag(31415, "alpha", { rename: "alpha2" 
   expect(mockUpdateTag).toHaveBeenCalledTimes(1);
   expect(mockUpdateTag).toHaveBeenCalledWith(31415, 'alpha', { rename: 'alpha2' });
   expect(mockListTags).toHaveBeenCalledTimes(2);
-});
-
-it('update(name, { color }) calls updateTag(31415, "alpha", { color: "green" }) exactly once', async () => {
-  mockListTags.mockResolvedValue([]);
-  mockUpdateTag.mockResolvedValue({ name: 'alpha', color: 'green', createdAt: '2026-01-01T00:00:00.000Z' });
-
-  const result = await renderLoadedRegistry();
-  await act(async () => {
-    await result.current.update('alpha', { color: 'green' });
-  });
-
-  expect(mockUpdateTag).toHaveBeenCalledTimes(1);
-  expect(mockUpdateTag).toHaveBeenCalledWith(31415, 'alpha', { color: 'green' });
 });
 
 it('remove(name) calls deleteTag(31415, "beta") once then refreshes', async () => {

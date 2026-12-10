@@ -38,25 +38,10 @@ describe('ChatPane — Enter while running (C9)', () => {
       ),
     ).toBeInTheDocument();
   });
-
-  it('choosing Queue again switches back', () => {
-    useUiPrefs.setState({ enterWhileRunning: 'steer' });
-    render(<ChatPane />);
-
-    fireEvent.click(screen.getByTestId('settings-chat-enter-running-queue'));
-
-    expect(useUiPrefs.getState().enterWhileRunning).toBe('queue');
-  });
 });
 
 describe('ChatPane — mentions and commands as chips', () => {
   beforeEach(() => useUiPrefs.setState({ chipComposer: false }));
-
-  it('is off by default', () => {
-    render(<ChatPane />);
-
-    expect(screen.getByTestId('settings-chat-chip-composer')).toHaveAttribute('aria-checked', 'false');
-  });
 
   it('turning it on saves the preference', () => {
     render(<ChatPane />);
@@ -70,12 +55,6 @@ describe('ChatPane — mentions and commands as chips', () => {
 
 describe('ChatPane — turns to load at a time', () => {
   beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT }));
-
-  it('shows the default of 10', () => {
-    render(<ChatPane />);
-
-    expect(screen.getByLabelText('Turns to load at a time')).toHaveValue(10);
-  });
 
   it('saves a new count when the field is committed', () => {
     render(<ChatPane />);

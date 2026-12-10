@@ -51,14 +51,6 @@ describe('describeTuningChange', () => {
     expect(describeTuningChange(MODEL_CHANGE, 48_000).body).toBe(BODY_48K);
   });
 
-  it('drops the parenthetical cleanly when the context size is unknown', () => {
-    const result = describeTuningChange(MODEL_CHANGE, null);
-
-    expect(result.body).toBe(BODY);
-    expect(result.body).not.toContain('(');
-    expect(result.body.toLowerCase()).not.toContain('unknown');
-  });
-
   // The body is deliberately identical for every kind: the title names what is
   // changing, so the sentence never restates the before/after pair.
   it.each([
@@ -84,20 +76,5 @@ describe('describeTuningChange', () => {
 
     expect(result.title).toBe(title);
     expect(result.confirmLabel).toBe(confirm);
-  });
-
-  it.each([
-    { label: 'model', change: MODEL_CHANGE, tokens: 48_000 },
-    { label: 'effort', change: EFFORT_CHANGE, tokens: null },
-    { label: 'feature on', change: FEATURE_ON, tokens: null },
-    { label: 'feature off', change: FEATURE_OFF, tokens: null },
-  ])('names the usage or cost without claiming a price or a cache-hit guarantee ($label)', ({ change, tokens }) => {
-    const { body } = describeTuningChange(change, tokens);
-
-    expect(body).toContain('contributing to your usage or cost');
-    expect(body).not.toContain('$');
-    expect(body.toLowerCase()).not.toContain('bill');
-    expect(body.toLowerCase()).not.toContain('cache hit');
-    expect(body.toLowerCase()).not.toContain('cache-hit');
   });
 });

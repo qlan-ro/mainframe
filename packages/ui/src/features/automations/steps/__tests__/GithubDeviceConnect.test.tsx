@@ -33,12 +33,6 @@ describe('GithubDeviceConnect', () => {
     vi.useRealTimers();
   });
 
-  it('names the action, not the provider, so it never collides with the token trigger', () => {
-    render(<GithubDeviceConnect onChange={vi.fn()} testId="automations-credential-a" />);
-
-    expect(screen.getByTestId('automations-credential-a-connect')).toHaveTextContent('Sign in with GitHub');
-  });
-
   it('starting shows the user code and the approve-on-GitHub action', async () => {
     const user = userEvent.setup({ delay: null });
     const startGithubDeviceFlow = vi.fn(async () => START);

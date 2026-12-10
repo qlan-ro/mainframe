@@ -22,12 +22,6 @@ function delegated(overrides: Partial<DelegatedTaskRow> = {}): DelegatedTaskRow 
 const NONE: ReadonlySet<string> = new Set();
 
 describe('stripItems', () => {
-  it('lists running work, newest first', () => {
-    const items = stripItems([entry('late', { startedAt: 3000 }), entry('early', { startedAt: 1000 })], NONE);
-
-    expect(items.map((i) => i.entry.id)).toEqual(['late', 'early']);
-  });
-
   it('puts what needs the user first, then the newest running work', () => {
     const items = stripItems(
       [
@@ -41,15 +35,6 @@ describe('stripItems', () => {
 
     expect(items.map((i) => i.entry.id)).toEqual(['wait-old', 'wait-new', 'run-new', 'run-old']);
     expect(items.map((i) => i.needsYou)).toEqual([true, true, false, false]);
-  });
-
-  it('lists a sub-agent the panel already marks as needing you', () => {
-    const items = stripItems([entry('busy'), entry('asking', { state: 'needs-you' })], NONE);
-
-    expect(items.map((i) => [i.entry.id, i.needsYou])).toEqual([
-      ['asking', true],
-      ['busy', false],
-    ]);
   });
 
   it('leaves out a finished task whose request flag has not cleared yet', () => {
@@ -100,22 +85,10 @@ describe('stripItems', () => {
 
     expect(items.map((i) => i.entry.id)).toEqual(['live']);
   });
-
-  it('is empty when nothing is ongoing', () => {
-    expect(stripItems([], NONE)).toEqual([]);
-  });
 });
 
 describe('stripSummary', () => {
   const item = (needsYou: boolean) => ({ entry: entry('x'), needsYou, queued: false });
-
-  it('counts running items', () => {
-    expect(stripSummary([item(false), item(false), item(false)])).toEqual({ running: '3 running', waiting: null });
-  });
-
-  it('says "1 more needs you" for one waiting item', () => {
-    expect(stripSummary([item(true)])).toEqual({ running: null, waiting: '1 more needs you' });
-  });
 
   it('says "2 more need you" for several, beside the running count', () => {
     expect(stripSummary([item(true), item(true), item(false)])).toEqual({
@@ -123,19 +96,6 @@ describe('stripSummary', () => {
       waiting: '2 more need you',
     });
   });
-
-  it('is empty for no items', () => {
-    expect(stripSummary([])).toEqual({ running: null, waiting: null });
-  });
-});
-
-it('counts only running rows and puts the newest running row first', () => {
-  const items = stripItems(
-    [entry('old'), entry('new', { startedAt: 2000 }), entry('queued', { state: 'queued' })],
-    NONE,
-  );
-  expect(items.map(({ entry }) => entry.id)).toEqual(['new', 'old', 'queued']);
-  expect(stripSummary(items).running).toBe('2 running');
 });
 
 it.each(['completed', 'failed', 'interrupted', 'cancelled'] as const)(

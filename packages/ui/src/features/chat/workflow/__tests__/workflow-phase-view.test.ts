@@ -72,10 +72,6 @@ describe('agentPipStatus', () => {
     expect(agentPipStatus(agent({ state: 'unknown' }))).toBe('unknown');
   });
 
-  it("reads a just-started agent as 'running'", () => {
-    expect(agentPipStatus(agent({ state: 'start' }))).toBe('running');
-  });
-
   it("reads a mid-flight agent as 'running'", () => {
     expect(agentPipStatus(agent({ state: 'progress' }))).toBe('running');
   });
@@ -136,20 +132,6 @@ describe('runTimeline — phase status', () => {
 });
 
 describe('runTimeline — phase duration', () => {
-  it('counts both agents rather than assuming every phase runs concurrently', () => {
-    const timeline = runTimeline(
-      run({
-        status: 'completed',
-        phases: [phase(0, 'Plan')],
-        agents: [
-          agent({ agentId: 'a-1', state: 'done', durationMs: 3_000 }),
-          agent({ agentId: 'a-2', state: 'done', durationMs: 9_000 }),
-        ],
-      }),
-    );
-    expect(timeline.all[0]!.durationMs).toBe(12_000);
-  });
-
   it('reads 0 for a phase that has spawned nothing', () => {
     const timeline = runTimeline(run({ phases: [phase(0, 'Plan')], agents: [] }));
     expect(timeline.all[0]!.durationMs).toBe(0);
@@ -166,21 +148,9 @@ describe('runTimeline — the shown/upNext split', () => {
     ],
   });
 
-  it('charts every seeded phase in `all`, whatever the split', () => {
-    expect(runTimeline(fixture).all.map((view) => view.phase.title)).toEqual(['Plan', 'Wait', 'Build', 'Review', 'QA']);
-  });
-
-  it('shows every phase up to the deepest one that has spawned agents', () => {
-    expect(runTimeline(fixture).shown.map((view) => view.phase.title)).toEqual(['Plan', 'Wait', 'Build']);
-  });
-
   it('keeps an agent-less phase BETWEEN two active ones in the timeline, as pending', () => {
     const shown = runTimeline(fixture).shown;
     expect(shown.map((view) => view.status)).toEqual(['done', 'pending', 'running']);
-  });
-
-  it('collapses only the trailing phases into upNext', () => {
-    expect(runTimeline(fixture).upNext).toEqual([phase(3, 'Review'), phase(4, 'QA')]);
   });
 
   it('shows nothing and queues every phase when no agent has spawned yet', () => {

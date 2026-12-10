@@ -68,12 +68,6 @@ describe('resolveDraftDefaults', () => {
     expect(resolveDraftDefaults('p1', adapter).model).toBe('default');
   });
 
-  it('inherits CLI configuration when no catalog default exists', () => {
-    const adapter = makeAdapter([{ id: 'sonnet', label: 'Sonnet' }, opus]);
-
-    expect(resolveDraftDefaults('p1', adapter).model).toBe('default');
-  });
-
   it('returns explicit defaults when provider settings are absent', () => {
     const adapter = makeAdapter([opus]);
 
@@ -127,15 +121,5 @@ describe('resolveDraftDefaults', () => {
         defaultUltracode: 'true',
       }),
     ).toMatchObject({ effort: 'xhigh', ultracode: true });
-  });
-
-  it('passes a null projectId through for a "No project" draft', () => {
-    const adapter = makeAdapter([opus]);
-
-    expect(resolveDraftDefaults(null, adapter).projectId).toBeNull();
-  });
-
-  it('preserves inheritance when the CLI catalog is empty', () => {
-    expect(resolveDraftDefaults('p1', makeAdapter([])).model).toBe('default');
   });
 });

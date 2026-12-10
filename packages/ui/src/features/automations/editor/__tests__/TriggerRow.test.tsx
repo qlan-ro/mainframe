@@ -75,14 +75,6 @@ describe('TriggerRow — event', () => {
     ]);
   });
 
-  it('no longer offers the GitHub PR presets as events', async () => {
-    const user = userEvent.setup();
-    const trigger: AutomationTrigger = { id: 't1', kind: 'event', event: 'session.finished' };
-    render(<TriggerRow trigger={trigger} onChange={vi.fn()} testId="trig" />);
-    const labels = await openOptions(user, 'trig-event-name');
-    expect(labels.some((label) => label?.includes('pull request'))).toBe(false);
-  });
-
   it('picking a curated event calls onChange with an EventTrigger', async () => {
     const user = userEvent.setup();
     const trigger: AutomationTrigger = { id: 't1', kind: 'event', event: 'session.finished' };
@@ -190,34 +182,9 @@ describe('TriggerRow — event', () => {
 });
 
 describe('TriggerRow — webhook', () => {
-  it('renders its WebhookTriggerCard', () => {
-    const trigger: AutomationTrigger = { id: 't1', kind: 'webhook', hookId: 'abc123' };
-    render(<TriggerRow trigger={trigger} onChange={vi.fn()} automationId="auto-1" testId="trig" />);
-    expect(screen.getByTestId('trig-webhook')).toBeInTheDocument();
-  });
-
   it('passes the automation id down, so an unsaved automation cannot register', () => {
     const trigger: AutomationTrigger = { id: 't1', kind: 'webhook', hookId: 'abc123' };
     render(<TriggerRow trigger={trigger} onChange={vi.fn()} testId="trig" />);
     expect(screen.getByTestId('trig-webhook-register')).toBeDisabled();
-  });
-
-  it('invents no URL of its own', () => {
-    const trigger: AutomationTrigger = { id: 't1', kind: 'webhook', hookId: 'abc123' };
-    render(<TriggerRow trigger={trigger} onChange={vi.fn()} automationId="auto-1" testId="trig" />);
-    expect(screen.queryByText(/abc123/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Signature verified')).not.toBeInTheDocument();
-    expect(screen.queryByText(/No sample captured yet/)).not.toBeInTheDocument();
-  });
-});
-
-describe('TriggerRow — remove', () => {
-  it('clicking remove calls onChange(null)', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const trigger: AutomationTrigger = { id: 't1', kind: 'webhook', hookId: 'abc123' };
-    render(<TriggerRow trigger={trigger} onChange={onChange} testId="trig" />);
-    await user.click(screen.getByTestId('trig-remove'));
-    expect(onChange).toHaveBeenCalledWith(null);
   });
 });

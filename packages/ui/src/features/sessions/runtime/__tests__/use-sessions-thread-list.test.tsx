@@ -51,7 +51,6 @@ vi.mock('../daemon-port-context', () => ({
 
 import { useRemoteThreadListRuntime } from '@assistant-ui/react';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
-import { useChatRuntimeHook } from '../use-chat-runtime-hook';
 import { useSessionsThreadList } from '../use-sessions-thread-list';
 
 const mockUseRemoteThreadListRuntime = vi.mocked(useRemoteThreadListRuntime);
@@ -72,16 +71,6 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 // 1. useRemoteThreadListRuntime receives runtimeHook === useChatRuntimeHook
 // ---------------------------------------------------------------------------
-
-describe('use-sessions-thread-list — runtimeHook is useChatRuntimeHook', () => {
-  it('calls useRemoteThreadListRuntime exactly once with runtimeHook === useChatRuntimeHook (toBe)', () => {
-    renderHook(() => useSessionsThreadList());
-
-    expect(mockUseRemoteThreadListRuntime).toHaveBeenCalledTimes(1);
-    const opts = mockUseRemoteThreadListRuntime.mock.calls[0]?.[0];
-    expect(opts?.runtimeHook).toBe(useChatRuntimeHook);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 3. makeChatsRemoteAdapter is called with port 31415

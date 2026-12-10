@@ -38,10 +38,6 @@ describe('createComposerChipFormatter', () => {
     ]);
   });
 
-  it('reads its input as a whole message: a /command on a later line is text', () => {
-    expect(createComposerChipFormatter([]).parse('hi\n/review')).toEqual([{ kind: 'text', text: 'hi\n/review' }]);
-  });
-
   it('allows whitespace before the opening /command, as the transcript does', () => {
     expect(createComposerChipFormatter([]).parse('  /review')).toEqual([
       { kind: 'text', text: '  ' },

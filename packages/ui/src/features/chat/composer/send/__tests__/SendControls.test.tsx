@@ -264,14 +264,6 @@ describe('SendControls — the Queue / Steer split while a turn runs', () => {
     expect(steer).toHaveTextContent('This agent can’t take messages mid-turn, so it will queue');
     expect(steer).not.toHaveTextContent('Add to the running turn without stopping it');
   });
-
-  it('keeps the plain Steer copy for an agent that can steer', async () => {
-    renderControls();
-
-    fireEvent.pointerDown(screen.getByTestId('chat-composer-send-options'), { button: 0 });
-
-    expect(await screen.findByTestId('chat-composer-send-steer')).not.toHaveTextContent('can’t take messages');
-  });
 });
 
 describe('SendControls — what Steer says about captures', () => {

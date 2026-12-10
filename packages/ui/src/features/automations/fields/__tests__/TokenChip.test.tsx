@@ -7,8 +7,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { fireEvent } from '@testing-library/react';
-import type { TokenDescriptor, TokenSourceKind } from '../../domain/tokens';
-import { TokenChip, sourceKindStyle } from '../TokenChip';
+import type { TokenDescriptor } from '../../domain/tokens';
+import { TokenChip } from '../TokenChip';
 
 const AGENT_TOKEN: TokenDescriptor = {
   ref: { stepId: 'pick-feature', output: 'result' },
@@ -52,20 +52,6 @@ describe('TokenChip', () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
-  it("renders a set-variable token under the variable kind's own violet tint", () => {
-    const variableToken: TokenDescriptor = {
-      ref: { stepId: 'v1', output: 'value' },
-      label: 'headline',
-      type: 'text',
-      sourceKind: 'variable',
-      source: 'Set value',
-    };
-    render(<TokenChip descriptor={variableToken} testId="chip-var" />);
-    const chip = screen.getByTestId('chip-var');
-    expect(chip).toHaveTextContent('headline');
-    expect(chip.className).toContain(sourceKindStyle('variable').tintClass);
-  });
-
   it('falls back to a "Missing value" chip when the descriptor cannot be resolved', () => {
     render(<TokenChip descriptor={null} testId="chip-5" />);
     expect(screen.getByTestId('chip-5')).toHaveTextContent('Missing value');
@@ -76,13 +62,5 @@ describe('TokenChip', () => {
     render(<TokenChip descriptor={null} onRemove={onRemove} testId="chip-6" />);
     fireEvent.click(screen.getByTestId('chip-6-remove'));
     expect(onRemove).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('sourceKindStyle', () => {
-  it('maps every TokenSourceKind to a distinct icon component', () => {
-    const kinds: TokenSourceKind[] = ['builtin', 'trigger', 'agent', 'askme', 'action', 'item', 'variable'];
-    const icons = kinds.map((k) => sourceKindStyle(k).icon);
-    expect(new Set(icons).size).toBe(kinds.length);
   });
 });

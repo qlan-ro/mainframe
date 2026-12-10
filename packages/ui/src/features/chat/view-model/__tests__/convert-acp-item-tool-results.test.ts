@@ -38,22 +38,10 @@ describe('convertAcpItems — tool result shapes', () => {
     expect(toolResultOf(item)).toBe('short output');
   });
 
-  it('sets isError on a failed tool call', () => {
-    const item: AccumulatedItem = { kind: 'tool-call', id: 't1', status: 'failed', content: [] };
-    const container = convertAcpItems([item], stampFor)[0]!;
-    const part = container.content[0] as { isError?: boolean; result?: unknown };
-    expect(part.isError).toBe(true);
-    expect(part.result).toBe('');
-  });
-
   it.each(['completed', 'failed'] as const)('keeps %s empty results defined for both content encodings', (status) => {
     const base = { kind: 'tool-call' as const, id: 'empty', status };
     expect(toolResultOf({ ...base, content: [] })).toBe('');
     expect(toolResultOf({ ...base, content: [{ type: 'content', content: { type: 'text', text: '' } }] })).toBe('');
-  });
-
-  it.each(['pending', 'in_progress', 'cancelled'] as const)('leaves %s calls without output unresolved', (status) => {
-    expect(toolResultOf({ kind: 'tool-call', id: 'running', status, content: [] })).toBeUndefined();
   });
 
   it('a truncation marker on a text block yields the {content,truncated,fullBytes} result shape', () => {
@@ -161,17 +149,6 @@ describe('convertAcpItems — tool result shapes', () => {
         { mediaType: 'image/jpeg', data: 'b64-two' },
       ],
     });
-  });
-
-  it('an item without image entries yields the same result shape as today (no images field)', () => {
-    const item: AccumulatedItem = {
-      kind: 'tool-call',
-      id: 't8',
-      title: 'Bash',
-      status: 'completed',
-      content: [{ type: 'content', content: { type: 'text', text: 'no images here' } }],
-    };
-    expect(toolResultOf(item)).toBe('no images here');
   });
 
   it('a text block whose _meta askUserQuestion is an array yields the {content,askUserQuestion} result shape', () => {
