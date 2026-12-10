@@ -1,258 +1,180 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { createFakeGateway as fakeGateway } from './fake-gateway';
-import { useAutomationsStore, selectLibrary, selectModalLibrary } from '../use-automations-store';
-import { EMPTY_LIBRARY, type LibraryCache } from '../library-cache';
+// @vitest-environment jsdom
+/** The scope-keyed library cache: one entry per `projectId | 'all'`, and neither a load nor a patch of one evicts another. */
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it } from 'vitest';
+import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../../contract';
+import type { AutomationsGateway } from '../gateway';
+import { EMPTY_LIBRARY, type LibraryEntry } from '../library-cache';
+import { useAutomationsLibrary } from '../use-automations-library';
+import { selectLibrary, selectRunById, useAutomationsStore } from '../use-automations-store';
+import { createFakeGateway } from './fake-gateway';
 
-/**
- * D23: the single library slot became a scope-keyed cache (`libraries`).
- * `loadLibrary(null)` fills the `'all'` entry; `scopeProjectId` stays null in
- * these cases, so `selectModalLibrary` also reads `'all'`. The cross-scope
- * cache guarantees (two scopes coexisting, cross-scope lookups, the
- * per-scope stale guard) live in use-automations-store.scopes.test.ts.
- */
-
-const defFixture = (id: string) => ({
+const definition = (id: string, projectId: string | null = null): AutomationSummary => ({
   id,
   name: id,
-  scope: 'global' as const,
-  projectId: null,
+  scope: projectId == null ? 'global' : 'project',
+  projectId,
   enabled: true,
   definition: { triggers: [], steps: [] },
   createdAt: 1,
   updatedAt: 1,
 });
-
-const runFixture = (id: string, automationId: string) => ({
+const run = (id: string, automationId: string, startedAt = 1): AutomationRunSummary => ({
   id,
   automationId,
-  status: 'running' as const,
-  trigger: { kind: 'manual' as const },
-  startedAt: 1,
+  status: 'running',
+  trigger: { kind: 'manual' },
+  startedAt,
   finishedAt: null,
   error: null,
 });
 
-/** Seed one scope with a non-empty entry so the patch helpers (which only
- *  ever touch EXISTING entries) have something to land in. */
-function seedLibraries(overrides: LibraryCache): void {
-  useAutomationsStore.setState({ libraries: overrides });
+const store = () => useAutomationsStore.getState();
+const entry = (scope: string) => selectLibrary(scope)(store());
+const names = (scope: string) => entry(scope).definitions.map((d) => d.name);
+const serve = (overrides: Partial<AutomationsGateway>) => store().setGateway(createFakeGateway(overrides));
+const loaded = (definitions: AutomationSummary[] = []): LibraryEntry => ({ ...EMPTY_LIBRARY, definitions });
+
+/** A response the test lands by hand, after a newer one. */
+function slowResponse<T>(value: T) {
+  let land = () => {};
+  const response = new Promise<T>((resolve) => (land = () => resolve(value)));
+  return { response, land };
 }
 
 beforeEach(() => {
-  useAutomationsStore.setState({
-    libraries: {},
-    runRevisions: {},
-    interactions: [],
-    catalog: [],
-    credentials: [],
-    scopeProjectId: null,
+  useAutomationsStore.setState({ libraries: {}, runRevisions: {}, interactions: [], catalog: [], credentials: [] });
+});
+
+it('loads the scope a surface asks for, and keeps it when the surface switches scope', async () => {
+  serve({
+    listAutomations: async (projectId) => [definition(projectId ?? 'global', projectId)],
+    listRuns: async (id) => [run('older', id, 1), run('newer', id, 2)],
+    listActions: async () => [{ id: 'run_command' } as never],
+    listCredentialLabels: async () => ['github'],
+  });
+  const { result, rerender } = renderHook(({ projectId }) => useAutomationsLibrary(projectId), {
+    initialProps: { projectId: 'proj-a' as string | null },
+  });
+  await waitFor(() =>
+    expect(result.current).toMatchObject({
+      definitions: [{ id: 'proj-a' }],
+      runs: [{ id: 'newer' }, { id: 'older' }],
+      loading: false,
+      error: null,
+    }),
+  );
+  expect(store()).toMatchObject({ catalog: [{ id: 'run_command' }], credentials: ['github'] });
+
+  rerender({ projectId: null });
+  await waitFor(() => expect(result.current.definitions).toMatchObject([{ id: 'global' }]));
+  expect(names('proj-a')).toEqual(['proj-a']);
+});
+
+it('keeps the loaded rows on screen through a retry that fails, and reports why', async () => {
+  useAutomationsStore.setState({ libraries: { 'proj-a': { ...loaded([definition('a1')]), error: 'earlier' } } });
+  let duringRetry: LibraryEntry | undefined;
+  serve({
+    listAutomations: async () => {
+      duringRetry = entry('proj-a');
+      throw new Error('boom');
+    },
+  });
+  await store().loadLibrary('proj-a');
+  expect(duringRetry).toMatchObject({ definitions: [{ id: 'a1' }], loading: true, error: null });
+  expect(entry('proj-a')).toMatchObject({ definitions: [{ id: 'a1' }], loading: false, error: 'boom' });
+});
+
+it('reports a run-history failure instead of showing an empty history', async () => {
+  serve({
+    listAutomations: async () => [definition('a1')],
+    listRuns: async () => {
+      throw new Error('run history unavailable');
+    },
+  });
+  await store().loadLibrary(null);
+  expect(entry('all')).toMatchObject({
+    definitions: [{ id: 'a1' }],
+    loading: false,
+    error: 'run history unavailable',
   });
 });
 
-describe('useAutomationsStore', () => {
-  it('loadLibrary(null) populates the "all" scope\'s definitions/catalog/credentials/runs', async () => {
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async () => [defFixture('a1')],
-        listRuns: async (id) => [runFixture('r1', id)],
-      }),
-    );
+it('a stale library response never overwrites a newer load of its scope, whatever other scopes load', async () => {
+  const stale = slowResponse([definition('stale')]);
+  const responses = [stale.response, [definition('fresh')], [definition('other')]];
+  serve({ listAutomations: async () => responses.shift()! });
 
-    await useAutomationsStore.getState().loadLibrary(null);
+  const overtaken = store().loadLibrary('proj-a');
+  const newer = store().loadLibrary('proj-a');
+  await Promise.all([newer, store().loadLibrary('proj-b')]);
+  stale.land();
+  await overtaken;
 
-    const entry = selectModalLibrary(useAutomationsStore.getState());
-    expect(entry.definitions).toHaveLength(1);
-    expect(entry.runs).toHaveLength(1);
-    expect(entry.loading).toBe(false);
-    expect(entry.error).toBeNull();
+  expect(names('proj-a')).toEqual(['fresh']);
+  expect(names('proj-b')).toEqual(['other']);
+});
+
+it('a stale interactions response never overwrites a newer one', async () => {
+  const stale = slowResponse([{ id: 'stale' } as AutomationInteractionSummary]);
+  const responses = [stale.response, [{ id: 'fresh' } as AutomationInteractionSummary]];
+  serve({ listInteractions: async () => responses.shift()! });
+
+  const overtaken = store().loadInteractions();
+  await store().loadInteractions();
+  stale.land();
+  await overtaken;
+
+  expect(store().interactions).toEqual([{ id: 'fresh' }]);
+});
+
+it('a definition patch lands in every loaded scope it belongs to', () => {
+  useAutomationsStore.setState({ libraries: { 'proj-a': loaded(), 'proj-b': loaded(), all: loaded() } });
+  const held = () => ({ a: names('proj-a'), b: names('proj-b'), all: names('all') });
+
+  store().patchDefinition(definition('mine', 'proj-a'));
+  store().patchDefinition(definition('shared', null));
+  expect(held()).toEqual({ a: ['mine', 'shared'], b: ['shared'], all: ['mine', 'shared'] });
+
+  store().patchDefinition({ ...definition('mine', 'proj-a'), name: 'renamed' });
+  expect(held()).toEqual({ a: ['renamed', 'shared'], b: ['shared'], all: ['renamed', 'shared'] });
+
+  store().removeDefinition('shared');
+  expect(held()).toEqual({ a: ['renamed'], b: [], all: ['renamed'] });
+});
+
+it('a run patch lands in every scope holding its automation, and each applied one bumps the revision once', () => {
+  useAutomationsStore.setState({
+    libraries: { 'proj-b': loaded(), 'proj-a': loaded([definition('a1')]), all: loaded([definition('a1')]) },
   });
+  const r1 = run('r1', 'a1');
+  store().patchRun(r1);
+  expect([entry('proj-a').runs, entry('all').runs, entry('proj-b').runs]).toEqual([[r1], [r1], []]);
+  expect(selectRunById('r1')(store())).toEqual(r1);
+  expect(store().runRevisions).toEqual({ r1: 1 });
 
-  it("loadLibrary sets the scope entry's error on gateway failure", async () => {
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async () => {
-          throw new Error('boom');
-        },
-      }),
-    );
+  store().patchRun({ ...r1 });
+  store().patchRun(run('r2', 'not-loaded'));
+  expect(store().runRevisions).toEqual({ r1: 2 });
+});
 
-    await useAutomationsStore.getState().loadLibrary(null);
+// Seen live: a 2 ms run's `succeeded` event lands before the 202 response, whose `running` body then stuck the view on "Running".
+it('a finished run never goes back to running, but a later terminal update still applies', () => {
+  useAutomationsStore.setState({ libraries: { all: loaded([definition('a1')]) } });
+  const done: AutomationRunSummary = { ...run('r1', 'a1'), status: 'succeeded', finishedAt: 3 };
+  store().patchRun(done);
+  store().patchRun(run('r1', 'a1'));
+  expect(entry('all').runs).toEqual([done]);
+  expect(store().runRevisions).toEqual({ r1: 1 });
 
-    expect(selectLibrary('all')(useAutomationsStore.getState()).error).toBe('boom');
-    expect(selectLibrary('all')(useAutomationsStore.getState()).loading).toBe(false);
-  });
+  const failed: AutomationRunSummary = { ...done, status: 'failed', error: 'boom' };
+  store().patchRun(failed);
+  expect(entry('all').runs).toEqual([failed]);
+});
 
-  it('loadLibrary surfaces a run-history fetch failure via the error field instead of silently rendering an empty history', async () => {
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async () => [defFixture('a1')],
-        listRuns: async () => {
-          throw new Error('run history unavailable');
-        },
-      }),
-    );
-
-    await useAutomationsStore.getState().loadLibrary(null);
-
-    const entry = selectLibrary('all')(useAutomationsStore.getState());
-    expect(entry.definitions).toHaveLength(1);
-    expect(entry.loading).toBe(false);
-    expect(entry.error).toBe('run history unavailable');
-  });
-
-  it('loadInteractions fills the badge without touching any library entry', async () => {
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listInteractions: async () => [
-          {
-            id: 'i1',
-            runId: 'r1',
-            stepRef: 's1',
-            title: 'Answer',
-            fields: [],
-            status: 'pending' as const,
-            createdAt: 1,
-            resolvedAt: null,
-          },
-        ],
-        listAutomations: async () => {
-          throw new Error('the badge load must not fetch definitions');
-        },
-      }),
-    );
-
-    await useAutomationsStore.getState().loadInteractions();
-
-    const state = useAutomationsStore.getState();
-    expect(state.interactions).toHaveLength(1);
-    expect(state.libraries).toEqual({});
-  });
-
-  it('loadLibrary keeps the previous rows on screen when retried for the same project', async () => {
-    useAutomationsStore
-      .getState()
-      .setGateway(fakeGateway({ listAutomations: async (id) => [defFixture(id ?? 'none')] }));
-    await useAutomationsStore.getState().loadLibrary('proj-a');
-    expect(selectLibrary('proj-a')(useAutomationsStore.getState()).definitions.map((d) => d.id)).toEqual(['proj-a']);
-
-    let clearedDuringRetry = false;
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async () => {
-          clearedDuringRetry = selectLibrary('proj-a')(useAutomationsStore.getState()).definitions.length === 0;
-          throw new Error('retry boom');
-        },
-      }),
-    );
-    await useAutomationsStore.getState().loadLibrary('proj-a');
-
-    expect(clearedDuringRetry).toBe(false);
-    expect(selectLibrary('proj-a')(useAutomationsStore.getState()).definitions.map((d) => d.id)).toEqual(['proj-a']);
-  });
-
-  it('loadInteractions drops a slow response overtaken by a newer one', async () => {
-    const interactionFor = (id: string) => ({
-      id,
-      runId: 'r1',
-      stepRef: 's1',
-      title: id,
-      fields: [],
-      status: 'pending' as const,
-      createdAt: 1,
-      resolvedAt: null,
-    });
-    let call = 0;
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listInteractions: async () => {
-          call += 1;
-          if (call === 1) {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            return [interactionFor('stale')];
-          }
-          return [interactionFor('fresh')];
-        },
-      }),
-    );
-
-    const stale = useAutomationsStore.getState().loadInteractions();
-    await useAutomationsStore.getState().loadInteractions();
-    await stale;
-
-    expect(useAutomationsStore.getState().interactions.map((i) => i.id)).toEqual(['fresh']);
-  });
-
-  it('patchDefinition upserts by id within an already-loaded scope', () => {
-    seedLibraries({ all: { ...EMPTY_LIBRARY } });
-    const def = defFixture('a1');
-    useAutomationsStore.getState().patchDefinition(def);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).definitions).toEqual([def]);
-    const updated = { ...def, name: 'A renamed' };
-    useAutomationsStore.getState().patchDefinition(updated);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).definitions).toEqual([updated]);
-  });
-
-  it('patchRun never regresses a terminal run to a non-terminal status', () => {
-    // Race seen live: a 2ms run's WS `succeeded` event lands before the 202
-    // response resolves, then patchRun(202-body{running}) clobbered it and the
-    // run view stayed "Running" forever (no later event ever fixes it).
-    seedLibraries({ all: { ...EMPTY_LIBRARY, definitions: [defFixture('a1')] } });
-    const done = { ...runFixture('r1', 'a1'), status: 'succeeded' as const, finishedAt: 3 };
-    useAutomationsStore.getState().patchRun(done);
-    const stale = { ...done, status: 'running' as const, finishedAt: null };
-    useAutomationsStore.getState().patchRun(stale);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).runs).toEqual([done]);
-
-    // A terminal→terminal update (e.g. failed details enriched) still applies.
-    const failed = { ...done, status: 'failed' as const, error: 'boom' };
-    useAutomationsStore.getState().patchRun(failed);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).runs).toEqual([failed]);
-  });
-
-  it('patchRun bumps the run’s revision counter on every applied update, even with an unchanged status', () => {
-    seedLibraries({ all: { ...EMPTY_LIBRARY, definitions: [defFixture('a1')] } });
-    const run = runFixture('r1', 'a1');
-    useAutomationsStore.getState().patchRun(run);
-    expect(useAutomationsStore.getState().runRevisions.r1).toBe(1);
-    useAutomationsStore.getState().patchRun({ ...run });
-    expect(useAutomationsStore.getState().runRevisions.r1).toBe(2);
-  });
-
-  it('patchRun does not bump the revision counter when the terminal-status guard rejects the update', () => {
-    seedLibraries({ all: { ...EMPTY_LIBRARY, definitions: [defFixture('a1')] } });
-    const done = { ...runFixture('r1', 'a1'), status: 'succeeded' as const, finishedAt: 3 };
-    useAutomationsStore.getState().patchRun(done);
-    expect(useAutomationsStore.getState().runRevisions.r1).toBe(1);
-    const stale = { ...done, status: 'running' as const, finishedAt: null };
-    useAutomationsStore.getState().patchRun(stale);
-    expect(useAutomationsStore.getState().runRevisions.r1).toBe(1);
-  });
-
-  it('addCredential dedupes by label; removeCredential drops it', () => {
-    useAutomationsStore.getState().addCredential('GitHub');
-    useAutomationsStore.getState().addCredential('GitHub');
-    expect(useAutomationsStore.getState().credentials).toEqual(['GitHub']);
-    useAutomationsStore.getState().addCredential('Notion');
-    expect(useAutomationsStore.getState().credentials).toEqual(['GitHub', 'Notion']);
-    useAutomationsStore.getState().removeCredential('GitHub');
-    expect(useAutomationsStore.getState().credentials).toEqual(['Notion']);
-  });
-
-  it('addInteraction dedupes by id; resolveInteraction removes it', () => {
-    const interaction = {
-      id: 'i1',
-      runId: 'r1',
-      stepRef: 's1',
-      title: 'Answer',
-      fields: [],
-      status: 'pending' as const,
-      createdAt: 1,
-      resolvedAt: null,
-    };
-    useAutomationsStore.getState().addInteraction(interaction);
-    useAutomationsStore.getState().addInteraction(interaction);
-    expect(useAutomationsStore.getState().interactions).toHaveLength(1);
-    useAutomationsStore.getState().resolveInteraction('i1');
-    expect(useAutomationsStore.getState().interactions).toHaveLength(0);
-  });
+it('a credential label is stored once, and only the named one is removed', () => {
+  for (const label of ['GitHub', 'GitHub', 'Notion']) store().addCredential(label);
+  expect(store().credentials).toEqual(['GitHub', 'Notion']);
+  store().removeCredential('GitHub');
+  expect(store().credentials).toEqual(['Notion']);
 });

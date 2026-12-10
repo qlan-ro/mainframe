@@ -1,270 +1,215 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
-import { CHAT_ID, makeFakeAcpClient } from './acp-test-kit';
+/** What a facade frame becomes for this chat, and what goes back: gate answers, prompts, capabilities. */
+import { expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
+import { attachedRig, chunk, planeRig } from './acp-plane-kit';
+import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 
-type DispatchMock = ReturnType<typeof vi.fn<(event: ChatStateEvent) => void>>;
+const OPTIONS = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' as const }];
+const control = (requestId: string) => ({
+  requestId,
+  toolName: 'Bash',
+  toolUseId: 'tu-1',
+  input: { command: 'ls' },
+  suggestions: [],
+});
+const gate = (sessionId: string, requestId?: string) => ({
+  sessionId,
+  title: 'Run a command',
+  options: OPTIONS,
+  ...(requestId && { _meta: { '_mainframe.dev': { controlRequest: control(requestId) } } }),
+});
+const usage = { sessionUpdate: 'usage_update' as const, used: 50_000, size: 200_000 };
+const queued = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
 
-function makeHost(): AcpSessionPlaneHost & { dispatch: DispatchMock } {
-  return {
-    getChatId: () => CHAT_ID,
-    dispatch: vi.fn<(event: ChatStateEvent) => void>(),
-    isDisposed: () => false,
+it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
+  [
+    'content, which ends a reconnect status',
+    (client, id) => client.emitUpdate(id, chunk('m1')),
+    [{ type: 'retry.cleared' }, { type: 'transcript.updated', messages: [{ role: 'assistant', id: 'm1' }] }],
+  ],
+  [
+    'an overlay removal, which does not',
+    (client, id) => client.emitUpdate(id, { sessionUpdate: 'agent_message', messageId: 'm1', content: [] }),
+    [{ type: 'transcript.updated' }],
+  ],
+  [
+    'a running turn, with its start',
+    (client, id) =>
+      client.emitUpdate(id, {
+        sessionUpdate: 'state_update',
+        state: 'running',
+        _meta: { '_mainframe.dev': { startedAtMs: 1_790_000_000_000 } },
+      }),
+    [{ type: 'run.started', startedAtMs: 1_790_000_000_000 }],
+  ],
+  [
+    'an idle turn: the stop itself waits for the content to settle',
+    (client, id) => client.emitUpdate(id, { sessionUpdate: 'state_update', state: 'idle' }),
+    [{ type: 'retry.cleared' }],
+  ],
+  ['the queue', (client, id) => client.emitQueueState(id, [queued]), [{ type: 'queued.snapshot', refs: [queued] }]],
+  ['an emptied queue', (client, id) => client.emitQueueState(id, []), [{ type: 'queued.snapshot', refs: [] }]],
+  ['a compaction', (client, id) => client.emitCompaction(id, 'started'), [{ type: 'compact.started' }]],
+  ['its end', (client, id) => client.emitCompaction(id, 'done'), [{ type: 'compact.done' }]],
+  ['a cleared transcript', (client, id) => client.emitTranscriptCleared(id), [{ type: 'transcript.cleared' }]],
+  [
+    'a provider retry',
+    (client, id) => client.emitRetryStatus(id, { attempt: 2, maxAttempts: 5 }),
+    [{ type: 'retry.status', attempt: 2, maxAttempts: 5 }],
+  ],
+  [
+    'a provider retry with no known maximum',
+    (client, id) => client.emitRetryStatus(id, { attempt: 3 }),
+    [{ type: 'retry.status', attempt: 3, maxAttempts: undefined }],
+  ],
+  [
+    'context usage, at the CLI’s own percentage',
+    (client, id) => client.emitUpdate(id, { ...usage, _meta: { '_mainframe.dev': { percentage: 1.5 } } }),
+    [{ type: 'context.usage', percentage: 1.5, totalTokens: 50_000, maxTokens: 200_000 }],
+  ],
+  [
+    'context usage without one',
+    (client, id) => client.emitUpdate(id, usage),
+    [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
+  ],
+  [
+    'a gate, with the carried request and the wire’s options',
+    (client, id) => client.emitPermissionRequest('rpc-1', gate(id, 'req-1')),
+    [
+      {
+        type: 'permission.requested',
+        requestId: 'req-1',
+        request: control('req-1'),
+        options: OPTIONS,
+        synthesizedRequest: false,
+      },
+    ],
+  ],
+  [
+    'a gate that carries no request, rendered from its options alone',
+    (client, id) => client.emitPermissionRequest('gate-bare', gate(id)),
+    [
+      {
+        type: 'permission.requested',
+        requestId: 'bare',
+        request: { requestId: 'bare', toolName: '(unknown tool)', toolUseId: 'bare', input: {}, suggestions: [] },
+        options: OPTIONS,
+        synthesizedRequest: true,
+      },
+    ],
+  ],
+  [
+    'a gate resolved elsewhere',
+    (client, id) => client.emitGateResolved(id, 'gate-req-5'),
+    [{ type: 'permission.resolved', requestId: 'req-5' }],
+  ],
+])('dispatches %s, for this chat only', async (_name, emit, expected) => {
+  const { client, events } = await attachedRig({ ids: [], capabilities: null });
+
+  emit(client, 'other-chat');
+  client.emitResync('other-chat');
+  expect(events).toEqual([]);
+  expect(client.resumeCalls).toEqual([]);
+
+  emit(client, CHAT_ID);
+  expect(events).toHaveLength(expected.length);
+  expect(events).toMatchObject(expected);
+});
+
+it.each<[string, string | null, string | undefined, ControlResponse['behavior'], string | undefined, string, string]>([
+  ['under the rpc id the gate came on', 'rpc-42', 'req', 'allow', undefined, 'rpc-42', 'allow-once'],
+  ['with the option clicked, not one guessed', 'rpc-7', 'req', 'allow', 'allow-always', 'rpc-7', 'allow-always'],
+  ['to a gate without a request', 'gate-req', undefined, 'allow', 'allow-once', 'gate-req', 'allow-once'],
+  ['to a gate this plane never saw', null, undefined, 'deny', undefined, 'gate-req', 'reject-once'],
+])('answers %s', async (_name, arrivesOn, carried, behavior, clicked, rpcId, optionId) => {
+  const { client, plane, events } = await attachedRig();
+  if (arrivesOn) client.emitPermissionRequest(arrivesOn, gate(CHAT_ID, carried));
+  const response: ControlResponse = { requestId: 'req', toolUseId: 'tu-1', behavior };
+
+  plane.replyToPermission(response, clicked);
+
+  expect(client.respondCalls).toEqual([
+    {
+      id: rpcId,
+      response: {
+        outcome: { outcome: 'selected', optionId },
+        _meta: { '_mainframe.dev': { controlResponse: response } },
+      },
+    },
+  ]);
+  expect(events).toContainEqual({ type: 'permission.resolved', requestId: 'req' });
+});
+
+it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {
+  const { client, plane } = planeRig();
+  await expect(plane.sendPrompt('text', {})).rejects.toThrow(NotSentError);
+
+  await plane.bindClient(client);
+  expect(await plane.sendPrompt('text', {})).toEqual({ queued: false });
+  vi.spyOn(client, 'prompt').mockResolvedValue({
+    stopReason: 'end_turn',
+    _meta: { '_mainframe.dev': { position: 1, messageId: 'queued-1' } },
+  });
+  expect(await plane.sendPrompt('text', {})).toEqual({ queued: true, queuedMessageId: 'queued-1' });
+});
+
+/** A client whose capabilities can change under it. */
+function observable(flags: MainframeCapabilities | null) {
+  let current = flags;
+  const listeners = new Set<(value: MainframeCapabilities | null) => void>();
+  const everAdded: Array<(value: MainframeCapabilities | null) => void> = [];
+  const client = Object.defineProperty(makeFakeAcpClient(), 'mainframeCapabilities', { get: () => current });
+  client.onCapabilitiesChanged = (listener) => {
+    listeners.add(listener);
+    everAdded.push(listener);
+    return () => listeners.delete(listener);
   };
+  const replace = (value: MainframeCapabilities | null, notify = true) => {
+    current = value;
+    if (notify) listeners.forEach((listener) => listener(value));
+  };
+  return { client, listeners, everAdded, replace };
 }
+const AUTHORITATIVE = { authoritativeItemStreaming: true };
+const support = (authoritativeItemStreaming: boolean) => ({ type: 'capabilities.updated', authoritativeItemStreaming });
 
-function lastOf<T>(arr: readonly T[]): T | undefined {
-  return arr[arr.length - 1];
-}
+it('follows the client’s streaming capability through dormancy, once per change, until disposed', async () => {
+  const { client, listeners, replace } = observable(AUTHORITATIVE);
+  const { plane, events } = planeRig();
+  await plane.attach(client);
+  replace(AUTHORITATIVE);
+  expect(events.filter(({ type }) => type === 'capabilities.updated')).toEqual([support(true)]);
 
-function eventsOf(host: ReturnType<typeof makeHost>): ChatStateEvent[] {
-  return host.dispatch.mock.calls.map((c) => c[0]);
-}
+  plane.detach();
+  replace({ authoritativeItemStreaming: false });
+  expect(events.slice(-1)).toEqual([support(false)]);
+  expect(client.resumeCalls).toHaveLength(1);
 
-describe('AcpSessionPlane.attach', () => {
-  it('resumes with a start cursor and streams a transcript.updated after the first update', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-
-    await plane.attach(client);
-
-    expect(client.resumeCalls).toEqual([{ sessionId: CHAT_ID, cursor: { type: 'start' } }]);
-
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'agent_message_chunk',
-      messageId: 'm1',
-      content: { type: 'text', text: 'hi' },
-    });
-
-    const updated = eventsOf(host).find((e) => e.type === 'transcript.updated');
-    expect(updated).toBeDefined();
-    expect(updated).toMatchObject({ type: 'transcript.updated', messages: [{ role: 'assistant', id: 'm1' }] });
-  });
-
-  it('ignores a session update for a different session id', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    host.dispatch.mockClear();
-
-    client.emitUpdate('other-chat', {
-      sessionUpdate: 'agent_message_chunk',
-      messageId: 'm1',
-      content: { type: 'text', text: 'hi' },
-    });
-
-    expect(host.dispatch).not.toHaveBeenCalled();
-  });
+  // Changed with nobody told: binding the same client again reads it.
+  replace(AUTHORITATIVE, false);
+  await plane.reactivate(client);
+  expect(events).toContainEqual(support(true));
+  expect(events.filter(({ type }) => type === 'capabilities.updated')).toHaveLength(3);
+  expect(listeners.size).toBe(1);
+  plane.dispose();
+  expect(listeners.size).toBe(0);
 });
 
-describe('AcpSessionPlane — state_update → run frames', () => {
-  it('carries the daemon turn start on run.started', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    host.dispatch.mockClear();
+it('starts over on another client, and hears nothing more from one replaced or disposed', () => {
+  const first = observable(AUTHORITATIVE);
+  const last = observable(null);
+  const { plane, events } = planeRig();
+  plane.bindClient(first.client);
+  // An older port: a snapshot only, and the flag absent.
+  plane.bindClient(makeFakeAcpClient({ capabilities: { replayComplete: true, itemCreationMarkers: true } }));
+  expect(events).toEqual([support(true), support(false)]);
+  expect(first.listeners.size).toBe(0);
 
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'state_update',
-      state: 'running',
-      _meta: { '_mainframe.dev': { startedAtMs: 1_790_000_000_000 } },
-    });
-
-    expect(eventsOf(host)).toEqual([{ type: 'run.started', startedAtMs: 1_790_000_000_000 }]);
-  });
-
-  it('dispatches run.started on running and run.stopped on idle, after the 50ms settle delay (D7)', async () => {
-    vi.useFakeTimers();
-    try {
-      const client = makeFakeAcpClient();
-      const host = makeHost();
-      const plane = new AcpSessionPlane(host);
-      await plane.attach(client);
-      host.dispatch.mockClear();
-
-      client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-      client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
-
-      // Not yet — the stop is deferred so a content frame in the same throttle flush can mount
-      // its part first; the idle frame still ends a reconnect status at once (todo #406).
-      expect(eventsOf(host)).toEqual([{ type: 'run.started' }, { type: 'retry.cleared' }]);
-
-      await vi.advanceTimersByTimeAsync(50);
-      expect(eventsOf(host)).toEqual([{ type: 'run.started' }, { type: 'retry.cleared' }, { type: 'run.stopped' }]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-describe('AcpSessionPlane — queue state', () => {
-  it('dispatches queued.snapshot with the pushed refs for this chat only', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    const ref = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
-    client.emitQueueState(CHAT_ID, [ref]);
-    client.emitQueueState('other-chat', []);
-
-    const snapshots = eventsOf(host).filter((e) => e.type === 'queued.snapshot');
-    expect(snapshots).toEqual([{ type: 'queued.snapshot', refs: [ref] }]);
-  });
-
-  it('an empty snapshot replaces the queued set (stale-turn eviction)', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    client.emitQueueState(CHAT_ID, []);
-
-    expect(eventsOf(host)).toContainEqual({ type: 'queued.snapshot', refs: [] });
-  });
-});
-
-describe('AcpSessionPlane — transcript cleared', () => {
-  it('ignores a clear for another session', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    host.dispatch.mockClear();
-
-    client.emitTranscriptCleared('other-chat');
-
-    expect(host.dispatch).not.toHaveBeenCalled();
-  });
-});
-
-describe('AcpSessionPlane — compaction notifications', () => {
-  it('maps started/done phases to compact.started/compact.done for this chat only', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    client.emitCompaction(CHAT_ID, 'started');
-    client.emitCompaction('other-chat', 'done');
-    client.emitCompaction(CHAT_ID, 'done');
-
-    const events = eventsOf(host);
-    expect(events).toContainEqual({ type: 'compact.started' });
-    expect(events.filter((e) => e.type === 'compact.done')).toHaveLength(1);
-  });
-});
-
-describe('AcpSessionPlane — usage_update → context.usage', () => {
-  it('prefers the CLI percentage riding the extension meta', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'usage_update',
-      used: 3000,
-      size: 200_000,
-      _meta: { '_mainframe.dev': { percentage: 1.5 } },
-    });
-
-    expect(eventsOf(host)).toContainEqual({
-      type: 'context.usage',
-      percentage: 1.5,
-      totalTokens: 3000,
-      maxTokens: 200_000,
-    });
-  });
-
-  it('falls back to used/size when no meta rides the update', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    client.emitUpdate(CHAT_ID, { sessionUpdate: 'usage_update', used: 50_000, size: 200_000 });
-
-    expect(eventsOf(host)).toContainEqual({
-      type: 'context.usage',
-      percentage: 25,
-      totalTokens: 50_000,
-      maxTokens: 200_000,
-    });
-  });
-});
-
-describe('AcpSessionPlane — empty full-replay refusal', () => {
-  it('a reattach wipes the transcript even when the daemon reports itemCount 0 — a server-initiated wipe bypasses the guard (R2.2, T24)', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'agent_message',
-      messageId: 'm1',
-      content: [{ type: 'text', text: 'hi' }],
-    });
-    host.dispatch.mockClear();
-
-    client.nextResumeMeta = { itemCount: 0, fullReplay: true };
-    await plane.reattach();
-
-    expect(eventsOf(host)).not.toContainEqual({ type: 'history.refresh.refused' });
-    // The old item is gone — a fresh chunk starts a brand-new item rather
-    // than coalescing into the pre-wipe one (plan-mode clear-context stays wiped).
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'agent_message_chunk',
-      messageId: 'm1',
-      content: { type: 'text', text: 'fresh start' },
-    });
-    const lastUpdate = lastOf(eventsOf(host).filter((e) => e.type === 'transcript.updated'));
-    expect(lastUpdate).toMatchObject({ messages: [{ content: [{ type: 'text', text: 'fresh start' }] }] });
-  });
-
-  it('does not refuse the first attach even when the daemon reports itemCount 0', async () => {
-    const client = makeFakeAcpClient();
-    client.nextResumeMeta = { itemCount: 0 };
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-
-    await plane.attach(client);
-
-    expect(eventsOf(host)).not.toContainEqual({ type: 'history.refresh.refused' });
-  });
-});
-
-describe('AcpSessionPlane — gap resume cursor', () => {
-  it('resumes from start when no item has settled yet', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-
-    client.emitGap();
-    await Promise.resolve();
-
-    expect(lastOf(client.resumeCalls)).toEqual({ sessionId: CHAT_ID, cursor: { type: 'start' } });
-  });
-
-  it('resumes from the last idle-settled item id after a turn completes', async () => {
-    const client = makeFakeAcpClient();
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    await plane.attach(client);
-    client.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'agent_message',
-      messageId: 'm1',
-      content: [{ type: 'text', text: 'done' }],
-    });
-    client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'idle', stopReason: 'end_turn' });
-
-    client.emitGap();
-    await Promise.resolve();
-
-    expect(lastOf(client.resumeCalls)).toEqual({ sessionId: CHAT_ID, cursor: { type: 'item', itemId: 'm1' } });
-  });
+  plane.bindClient(last.client);
+  first.everAdded[0]!(AUTHORITATIVE);
+  plane.dispose();
+  last.replace(AUTHORITATIVE, false);
+  last.everAdded[0]!(AUTHORITATIVE);
+  expect(events).toHaveLength(2);
 });

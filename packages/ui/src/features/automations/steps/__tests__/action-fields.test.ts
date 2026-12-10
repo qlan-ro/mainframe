@@ -1,40 +1,34 @@
-/**
- * action-fields — the UI-local `ActionCatalogEntry.paramsSchema` shape
- * (contract's `unknown`) + defensive narrowing. TDD: test written first,
- * implemented after.
- */
-import { describe, expect, it } from 'vitest';
+/** action-fields — narrowing a catalog entry the daemon (or an MCP tool) sent into field schemas. */
+import { expect, it } from 'vitest';
 import { asActionParamsSchema, singlePart } from '../action-fields';
 
-describe('asActionParamsSchema', () => {
-  it('narrows a well-formed schema, filtering out malformed field entries', () => {
-    const schema = asActionParamsSchema({
+const SCRIPT = { key: 'script', label: 'Script', control: 'code' };
+
+it.each<[string, unknown, ReturnType<typeof asActionParamsSchema>]>([
+  [
+    'keeps well-formed fields and drops malformed ones',
+    {
       fields: [
-        { key: 'script', label: 'Script', control: 'code' },
-        { key: 'bad' }, // missing label/control
-        'not even an object',
+        SCRIPT,
+        { label: 'L', control: 'text' },
+        { key: 'k', control: 'text' },
+        { key: 'k', label: 'L' },
+        'x',
+        null,
       ],
-      hasOutputAs: true,
-    });
-    expect(schema.fields).toEqual([{ key: 'script', label: 'Script', control: 'code' }]);
-    expect(schema.hasOutputAs).toBe(true);
-  });
-
-  it('returns an empty schema for non-object input (a foreign/unknown paramsSchema)', () => {
-    expect(asActionParamsSchema(null)).toEqual({ fields: [] });
-    expect(asActionParamsSchema('nope')).toEqual({ fields: [] });
-    expect(asActionParamsSchema(42)).toEqual({ fields: [] });
-  });
-
-  it('returns an empty fields array when `fields` is missing or not an array', () => {
-    expect(asActionParamsSchema({})).toEqual({ fields: [] });
-    expect(asActionParamsSchema({ fields: 'nope' })).toEqual({ fields: [] });
-  });
+    },
+    { fields: [SCRIPT], hasOutputAs: false } as ReturnType<typeof asActionParamsSchema>,
+  ],
+  ['keeps hasOutputAs', { fields: [], hasOutputAs: true }, { fields: [], hasOutputAs: true }],
+  ['reads no fields from an entry without any', {}, { fields: [] }],
+  ['reads no fields from a non-list', { fields: 'nope' }, { fields: [] }],
+  ['reads no fields from null', null, { fields: [] }],
+  ['reads no fields from a string', 'nope', { fields: [] }],
+])('%s', (_name, entry, expected) => {
+  expect(asActionParamsSchema(entry)).toEqual(expected);
 });
 
-describe('singlePart', () => {
-  it('returns empty string for an empty ChipText or a leading token part', () => {
-    expect(singlePart([])).toBe('');
-    expect(singlePart([{ token: { stepId: 'a', output: 'x' } }])).toBe('');
-  });
+it('singlePart reads an empty value or a leading token as no text', () => {
+  expect(singlePart([])).toBe('');
+  expect(singlePart([{ token: { stepId: 'a', output: 'x' } }])).toBe('');
 });

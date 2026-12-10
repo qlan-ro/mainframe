@@ -22,7 +22,7 @@ beforeEach(() => {
   useUiPrefs.setState({ finishedWork: 'open' });
 });
 
-function show(over: object = {}) {
+const row = (over: object = {}) => {
   const part = tool({
     toolCallId: 'art',
     toolName: 'Artifact',
@@ -30,25 +30,23 @@ function show(over: object = {}) {
     result: `Updated the Artifact at ${ARTIFACT} (Version 2)`,
     ...over,
   });
-  render(<TurnFixture rootId={`art-${roots}`} messages={[user('Hi'), assistant([part, text('Done')])]} />);
-}
+  return <TurnFixture rootId={`art-${roots}`} messages={[user('Hi'), assistant([part, text('Done')])]} />;
+};
 
-it('opens the artifact, and claude.ai from its own action', () => {
-  show();
+it('opens the artifact once while it downloads, and claude.ai from its own action', () => {
+  const { unmount } = render(row());
   fireEvent.click(screen.getByRole('button', { name: 'Open the artifact' }));
-  expect(artifact.open).toHaveBeenCalledWith(ARTIFACT);
+  expect(artifact.open).toHaveBeenCalledExactlyOnceWith(ARTIFACT);
   fireEvent.click(screen.getByRole('button', { name: 'Open on claude.ai' }));
-  expect(openExternal).toHaveBeenCalledWith(ARTIFACT);
-  expect(artifact.open).toHaveBeenCalledOnce();
-});
+  expect(openExternal).toHaveBeenCalledExactlyOnceWith(ARTIFACT);
 
-it('shows the download in progress and takes no second click', () => {
+  unmount();
   artifact.opening = true;
-  show();
+  render(row());
   const action = screen.getByRole('button', { name: 'Opening the artifact…' });
   expect(action).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(action);
-  expect(artifact.open).not.toHaveBeenCalled();
+  expect(artifact.open).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -56,6 +54,6 @@ it.each([
   ['failed', failed],
   ['names no artifact', { args: { action: 'list', scope: 'mine' }, result: 'rows' }],
 ])('offers no actions for a call that %s', (_what, over) => {
-  show(over);
+  render(row(over));
   expect(screen.queryByTestId('artifact-card-open')).toBeNull();
 });

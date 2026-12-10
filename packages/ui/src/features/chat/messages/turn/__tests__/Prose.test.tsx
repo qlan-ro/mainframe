@@ -4,13 +4,6 @@ import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Prose } from '../Prose';
 
-// Unhighlighted lines: the highlighter is not what these tests are about.
-
-const codeLines = () =>
-  [...screen.getByTestId('chat-code-block').querySelectorAll('[data-slot="code-block-line"]')].map(
-    (line) => line.textContent,
-  );
-
 const show = (text: string) =>
   render(
     <TooltipProvider>
@@ -18,23 +11,21 @@ const show = (text: string) =>
     </TooltipProvider>,
   );
 
-it('draws fenced code as a block, with its language, its lines and Copy', async () => {
+it.each([
+  ['ts', 'ts'],
+  ['', 'text'],
+])('draws code fenced as “%s” as a block, with its language, its lines and Copy', async (fence, language) => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-  show('Run:\n\n```ts\nconst a = 1;\nconst b = 2;\n```\n');
+  show(`Run:\n\n\`\`\`${fence}\nconst a = 1;\nconst b = 2;\n\`\`\`\n`);
   const block = screen.getByTestId('chat-code-block');
   expect(block.querySelector('pre')).not.toBeNull();
-  expect(codeLines()).toEqual(['const a = 1;', 'const b = 2;']);
-  expect(screen.getByText('ts')).toBeVisible();
+  const lines = [...block.querySelectorAll('[data-slot="code-block-line"]')].map((line) => line.textContent);
+  expect(lines).toEqual(['const a = 1;', 'const b = 2;']);
+  expect(screen.getByText(language)).toBeVisible();
   expect(block.querySelector('.aui-md-inline-code')).toBeNull();
   fireEvent.click(screen.getByTestId('chat-code-copy'));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('const b = 2;')));
-});
-
-it('draws a fence without a language as a block too', () => {
-  show('```\none\ntwo\n```');
-  expect(codeLines()).toEqual(['one', 'two']);
-  expect(screen.getByText('text')).toBeVisible();
 });
 
 it('keeps inline code inline, and a single line break as one', () => {

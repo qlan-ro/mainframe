@@ -1,146 +1,76 @@
-/**
- * ReviewCommentCard — behavior tests.
- *
- * Strategy:
- *  - Pure props component; no assistant-ui hooks; no context mocking needed.
- *  - All expected values are hardcoded — no component logic is recomputed here.
- *  - react-markdown renders in jsdom (no mocking required for this pure component).
- *
- * Behaviors covered:
- *  RC1 — single comment: card root present; header shows basename; L43 label;
- *         code line present; body text present; no "2 comments" counter.
- *  RC2 — two comments: both section testids present; L51–53 en-dash label;
- *         header shows "2 comments".
- *  RC3 — empty code: no snippet block inside the section; body still shown.
- */
+/** A diff review's card: the file, and each comment with its numbered snippet. */
 import { describe, it, expect } from 'vitest';
-import { render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import type { ReactElement } from 'react';
+import type { ReviewComment } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-review-comment';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ReviewCommentCard } from '../ReviewCommentCard';
-import type { ReviewComment } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-review-comment';
 
-// ReviewCommentCard uses the v2 Hint, which requires the v2 TooltipProvider
-// (an app-root concern; the real app mounts it once at the root).
-const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
+const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n');
+const show = (...comments: ReviewComment['comments']) =>
+  render(<ReviewCommentCard review={{ file: '/Users/x/app/globals.css', comments }} />, { wrapper: TooltipProvider });
 
-// ---------------------------------------------------------------------------
-// RC1 — single comment
-// ---------------------------------------------------------------------------
+describe('ReviewCommentCard', () => {
+  it('names the file and draws a comment’s range, numbered code, language and body', async () => {
+    show({ start: 42, end: 44, code: 'a {\n  top: 0;\n}', body: 'too bright' });
+    expect(screen.queryByText(/ comments$/)).toBeNull();
+    // En dash, not a hyphen.
+    expect(screen.getByText('L42–44')).toHaveAttribute('data-slot', 'code-block-title');
+    const code = screen.getByTestId('chat-user-snippet-scroll-L42-44-0');
+    expect(code).toHaveTextContent('top: 0;');
+    expect(code.style.counterReset).toBe('line 41');
+    expect(screen.getByTestId('chat-user-snippet-language-L42-44-0')).toHaveTextContent('css');
+    expect(screen.getByText('too bright')).toBeInTheDocument();
 
-describe('ReviewCommentCard — single comment', () => {
-  const singleReview: ReviewComment = {
-    file: '/Users/x/app/globals.css',
-    comments: [{ start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'too bright' }],
-  };
+    const wrap = screen.getByTestId('chat-user-snippet-wrap-L42-44-0');
+    expect(code).not.toHaveAttribute('data-wrap');
+    fireEvent.click(wrap);
+    expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    expect(code).toHaveAttribute('data-wrap', 'true');
 
-  it('shows the BASENAME "globals.css" in the header (not the full path)', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByText('globals.css')).toBeTruthy();
+    await userEvent.hover(screen.getByText('globals.css'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/Users/x/app/globals.css');
   });
 
-  it('shows the full path as a tooltip when the filename span is hovered', async () => {
-    const user = userEvent.setup();
-    render(<ReviewCommentCard review={singleReview} />);
-    // The filename span shows the basename; the full path is the Hint tooltip label.
-    await user.hover(screen.getByText('globals.css'));
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent('/Users/x/app/globals.css');
+  it('counts several comments and keeps their snippets apart; one without code has none', () => {
+    show(
+      { start: 1, code: lines(10), body: 'first' },
+      { start: 1, code: lines(10), body: 'second' },
+      { start: 7, code: '', body: 'just a note' },
+    );
+    expect(screen.getByText('3 comments')).toBeInTheDocument();
+    const [first, second, ...rest] = screen.getAllByTestId(/^chat-user-snippet-expand-/);
+    expect(rest).toEqual([]);
+    expect(first!.dataset.testid).not.toBe(second!.dataset.testid);
+    const note = screen.getByTestId('chat-user-review-comment-L7');
+    expect(note.textContent).toBe('L7just a note');
+    expect(note.querySelector('[data-slot=code-block-line]')).toBeNull();
   });
 
-  it('shows the "L43" range label', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByText('L43')).toBeTruthy();
+  it('draws a snippet of up to seven lines whole', () => {
+    show({ start: 1, code: lines(7), body: 'short' });
+    expect(document.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(7);
+    expect(screen.queryByTestId(/^chat-user-snippet-expand-/)).toBeNull();
   });
 
-  it('shows the code line text "--mf-app-bg: #f4f4f2;"', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByText('--mf-app-bg: #f4f4f2;')).toBeTruthy();
-  });
-
-  it('shows the comment body "too bright"', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.getByText('too bright')).toBeTruthy();
-  });
-
-  it('does NOT show a "2 comments" counter for a single comment', () => {
-    render(<ReviewCommentCard review={singleReview} />);
-    expect(screen.queryByText('2 comments')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// RC2 — two comments
-// ---------------------------------------------------------------------------
-
-describe('ReviewCommentCard — two comments', () => {
-  const twoReview: ReviewComment = {
-    file: '/Users/x/app/globals.css',
-    comments: [
-      { start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'too bright' },
-      { start: 51, end: 53, code: '.panel {\n  width: 200px;\n}', body: 'wrong width' },
-    ],
-  };
-
-  it('shows the "L51–53" range label (en-dash U+2013, not a hyphen)', () => {
-    render(<ReviewCommentCard review={twoReview} />);
-    // U+2013 is the en-dash — the same character used by code-snippet.rangeLabel
-    expect(screen.getByText('L51–53')).toBeTruthy();
-  });
-
-  it('shows "2 comments" in the header', () => {
-    render(<ReviewCommentCard review={twoReview} />);
-    expect(screen.getByText('2 comments')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// RC3 — empty code: no snippet block; body still shown
-// ---------------------------------------------------------------------------
-
-describe('ReviewCommentCard — empty code string', () => {
-  const emptyCodeReview: ReviewComment = {
-    file: '/project/a.ts',
-    comments: [{ start: 7, code: '', body: 'just a note' }],
-  };
-
-  it('does not render line-number cells when code is empty', () => {
-    render(<ReviewCommentCard review={emptyCodeReview} />);
-    // When code is '' the lines array is [] and SnippetLines is never rendered,
-    // so there is no element with text "7" (the line number).
-    expect(screen.queryByText('7')).toBeNull();
-  });
-
-  it('still renders the comment body when code is empty', () => {
-    render(<ReviewCommentCard review={emptyCodeReview} />);
-    expect(screen.getByText('just a note')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// RC4 — long snippet (> 7 lines): clamp + "Show all N lines" expander (7.8)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// RC5 — multiple long snippets: unique per-comment testids (7.8 duplicate-id fix)
-// ---------------------------------------------------------------------------
-
-describe('ReviewCommentCard — multiple long snippets: unique testids', () => {
-  const longLines = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n');
-  const multiLongReview: ReviewComment = {
-    file: '/project/big.ts',
-    comments: [
-      { start: 1, code: longLines, body: 'first' },
-      { start: 20, code: longLines, body: 'second' },
-    ],
-  };
-
-  it('renders two distinct expand toggles, not a duplicate testid', () => {
-    render(<ReviewCommentCard review={multiLongReview} />);
-    const toggles = screen.getAllByTestId(/^chat-user-snippet-expand-/);
-    expect(toggles).toHaveLength(2);
-    const ids = toggles.map((el) => el.getAttribute('data-testid'));
-    expect(new Set(ids).size).toBe(2);
+  it.each([8, 12])('clamps a snippet of %i lines to seven, and expands and collapses it', (count) => {
+    show({ start: 1, code: lines(count), body: 'long' });
+    const toggle = screen.getByTestId('chat-user-snippet-expand-L1-1-0');
+    const scroll = screen.getByTestId('chat-user-snippet-scroll-L1-1-0');
+    const drawn = () => scroll.querySelectorAll('[data-slot=code-block-line]').length;
+    const expectClamped = () => {
+      expect(toggle).toHaveTextContent(`Show all ${count} lines`);
+      // One line more than the seven that fit, for the fade.
+      expect(drawn()).toBe(8);
+      expect(scroll).toHaveClass('max-h-[calc(7lh+0.375rem)]', 'overflow-y-hidden', 'scroll-fade-y');
+    };
+    expectClamped();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Show less');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(drawn()).toBe(count);
+    expect(scroll).toHaveClass('max-h-96');
+    fireEvent.click(toggle);
+    expectClamped();
   });
 });

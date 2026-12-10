@@ -1,207 +1,196 @@
-// @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { components, controller, Harness, make } from './plain-messages-fixture';
-import { FIRST_ROWS } from '../use-tail-first-rows';
+/** The plain transcript list, and the shadcn scroller's items over the same rows, on a real external-store runtime. */
+import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  AssistantRuntimeProvider,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useExternalStoreRuntime,
+  type ThreadMessageLike,
+} from '@assistant-ui/react';
+import { MessageScroller } from '@shadcn/react/message-scroller';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
+import { FIRST_ROWS } from '../use-tail-first-rows';
+import { RecordingResizeObserver } from './pin-viewport-fixture';
 
+/** The messages a folded turn draws nothing for. */
+const folded = vi.hoisted(() => ({ ids: new Set<string>() }));
+vi.mock('../use-folded-away-rows', () => ({ useFoldedAwayRows: () => folded.ids }));
 vi.mock('../TimeMarker', () => ({ TimeMarker: ({ index }: { index: number }) => <i data-time-marker={index} /> }));
-vi.mock('../TurnStatusRow', () => ({ TurnStatusRow: () => <b data-testid="status-row" /> }));
 vi.mock('../VirtualMessages', () => ({ VirtualMessages: () => <div data-testid="virtual-list" /> }));
 vi.mock('@/lib/after-first-paint', () => ({ markFirstTranscriptShown: vi.fn() }));
-/** The messages a folded turn draws nothing for (`use-folded-away-rows.ts`), set per test. */
-const foldedAway = vi.hoisted(() => ({ ids: new Set<string>() }));
-vi.mock('../use-folded-away-rows', () => ({ useFoldedAwayRows: () => foldedAway.ids }));
 
-import { PlainMessages } from '../PlainMessages';
-import { TranscriptList } from '../TranscriptList';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { TranscriptList } from '../TranscriptList';
+
+const Row = () => (
+  <MessagePrimitive.Root data-testid="row">
+    <MessagePrimitive.Parts />
+  </MessagePrimitive.Root>
+);
+const components = { UserMessage: Row, AssistantMessage: Row, SystemMessage: Row };
+const user = (id: string, content: string): ThreadMessageLike => ({ id, role: 'user', content });
+/** `count` messages, the user's and the assistant's in turn. */
+const make = (count: number) =>
+  Array.from({ length: count }, (_, i): ThreadMessageLike => {
+    return { ...user(`m${i}`, `text ${i}`), role: i % 2 === 0 ? 'user' : 'assistant' };
+  });
+
+type Scroller = 'plain' | 'virtualized' | 'shadcn';
+function Transcript(props: { messages: ThreadMessageLike[]; isRunning?: boolean; scroller?: Scroller }) {
+  const { messages, isRunning = false, scroller = 'plain' } = props;
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    messages,
+    convertMessage: (message) => message,
+    isRunning,
+    onNew: async () => {},
+  });
+  const shadcn = scroller === 'shadcn';
+  const controller = {
+    owned: scroller !== 'virtualized',
+    shadcn,
+    viewportElement: { current: null },
+    isFollowing: () => true,
+    beginInteraction: () => () => undefined,
+  };
+  const list = (
+    <TranscriptScrollProvider value={controller}>
+      <TranscriptList components={components} />
+    </TranscriptScrollProvider>
+  );
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root>
+        {shadcn ? (
+          <MessageScroller.Provider autoScroll>
+            <MessageScroller.Root>
+              <MessageScroller.Viewport>{list}</MessageScroller.Viewport>
+            </MessageScroller.Root>
+          </MessageScroller.Provider>
+        ) : (
+          list
+        )}
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}
 
 beforeEach(() => {
+  folded.ids = new Set();
   vi.mocked(markFirstTranscriptShown).mockClear();
-  foldedAway.ids = new Set();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const list = () => screen.getByTestId('chat-message-list');
+const rows = () => screen.queryAllByTestId('row');
+const texts = () => rows().map((row) => row.textContent);
+
+it('draws a short window whole, in order, each row with its index from the list', () => {
+  render(<Transcript messages={make(4)} />);
+  expect(texts()).toEqual(['text 0', 'text 1', 'text 2', 'text 3']);
+  const markers = [...list().querySelectorAll('[data-time-marker]')].map((node) =>
+    node.getAttribute('data-time-marker'),
+  );
+  expect(markers).toEqual(['0', '1', '2', '3']);
+  expect(list()).toHaveAttribute('data-loaded-count', '4');
+  expect(list()).toHaveAttribute('data-loaded-user-count', '2');
+  expect(list()).toHaveAttribute('data-virtualized', 'false');
+  expect(markFirstTranscriptShown).toHaveBeenCalledTimes(1);
 });
 
-describe('PlainMessages', () => {
-  it('draws every row of a short window, in order, with its index from the list', () => {
-    render(
-      <Harness messages={make(4)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row').map((row) => row.textContent)).toEqual([
-      'text 0',
-      'text 1',
-      'text 2',
-      'text 3',
-    ]);
-    expect([...document.querySelectorAll('[data-time-marker]')].map((m) => m.getAttribute('data-time-marker'))).toEqual(
-      ['0', '1', '2', '3'],
-    );
-    const list = screen.getByTestId('chat-message-list');
-    expect(list).toHaveAttribute('data-loaded-count', '4');
-    expect(list).toHaveAttribute('data-loaded-user-count', '2');
-    expect(list).toHaveAttribute('data-virtualized', 'false');
-    expect(markFirstTranscriptShown).toHaveBeenCalledTimes(1);
-  });
-
-  it('mounts only the newest rows of a long window at the first commit', () => {
-    render(
-      <Harness messages={make(40)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    const rows = screen.getAllByTestId('row');
-    expect(rows).toHaveLength(FIRST_ROWS);
-    expect(rows[rows.length - 1]).toHaveTextContent('text 39');
-    expect(screen.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '40');
-  });
-
-  it('marks rows still to mount above the newest ones (the boot cover reads it), and clears the mark once all are in', async () => {
-    render(
-      <Harness messages={make(40)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    const list = screen.getByTestId('chat-message-list');
-    expect(list).toHaveAttribute('data-rows-pending', '');
-    await waitFor(() => expect(screen.getAllByTestId('row')).toHaveLength(40));
-    expect(list).not.toHaveAttribute('data-rows-pending');
-    expect(list).not.toHaveAttribute('data-rows-empty');
-  });
-
-  it('says it draws nothing when every loaded message is folded away (a defensive state the app cannot reach)', () => {
-    // Built by hand: the folded set is mocked to hold every message. In the app a folded turn still draws its prompt
-    // and its work row.
-    foldedAway.ids = new Set(['m0', 'm1']);
-    render(
-      <Harness messages={make(2)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    const list = screen.getByTestId('chat-message-list');
-    expect(screen.queryAllByTestId('row')).toHaveLength(0);
-    expect(list).toHaveAttribute('data-rows-empty', '');
-    expect(list).toHaveAttribute('data-loaded-count', '2');
-  });
+it('mounts the newest rows of a long window first, and marks the rest as pending until all are in', async () => {
+  render(<Transcript messages={make(40)} />);
+  expect(rows()).toHaveLength(FIRST_ROWS);
+  expect(texts()[FIRST_ROWS - 1]).toBe('text 39');
+  expect(list()).toHaveAttribute('data-loaded-count', '40');
+  // The boot cover reads the mark.
+  expect(list()).toHaveAttribute('data-rows-pending', '');
+  await waitFor(() => expect(rows()).toHaveLength(40));
+  expect(list()).not.toHaveAttribute('data-rows-pending');
+  expect(list()).not.toHaveAttribute('data-rows-empty');
 });
 
-describe('a folded turn’s messages that draw nothing', () => {
-  it('get no row, while the loaded count still counts them', () => {
-    foldedAway.ids = new Set(['m1', 'm2']);
-    render(
-      <Harness messages={make(4)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row').map((row) => row.textContent)).toEqual(['text 0', 'text 3']);
-    expect(screen.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '4');
-  });
-
-  it('get no row when the newest message is one of them: nothing hangs under it', () => {
-    foldedAway.ids = new Set(['m2', 'm3']);
-    render(
-      <Harness messages={make(4)}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row').map((row) => row.textContent)).toEqual(['text 0', 'text 1']);
-  });
+it.each([
+  ['between drawn ones', ['m1', 'm2'], ['text 0', 'text 3']],
+  ['at the end', ['m2', 'm3'], ['text 0', 'text 1']],
+  ['that is every one (the boot cover reads an empty chat)', ['m0', 'm1', 'm2', 'm3'], []],
+])('leaves out a folded turn’s messages that draw nothing, %s, but counts them', (_, ids, expected) => {
+  folded.ids = new Set(ids);
+  render(<Transcript messages={make(4)} />);
+  expect(texts()).toEqual(expected);
+  expect(list()).toHaveAttribute('data-loaded-count', '4');
+  expect(list().hasAttribute('data-rows-empty')).toBe(expected.length === 0);
 });
 
-describe('a sent message', () => {
-  const pending: ThreadMessageLike = { id: 'local:c1', role: 'user', content: 'sent' };
-
-  it('keeps the row of the pending bubble it replaces: no row leaves the tail', () => {
-    const { rerender } = render(
-      <Harness messages={[...make(2), pending]}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    const last = (back = 1) => {
-      const rows = screen.getAllByTestId('row');
-      return rows[rows.length - back]!;
-    };
-    const bubble = last();
-    expect(bubble).toHaveTextContent('sent');
-    rerender(
-      <Harness messages={[...make(2), { ...pending, id: 'confirmed-1' }]}>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row')).toHaveLength(3);
-    expect(last()).toBe(bubble);
-    // The reply that follows is a row of its own, and the sent message stays where it is.
-    rerender(
-      <Harness
-        messages={[...make(2), { ...pending, id: 'confirmed-1' }, { id: 'a9', role: 'assistant', content: 'reply' }]}
-      >
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(last(2)).toBe(bubble);
-    expect(last()).toHaveTextContent('reply');
-  });
+it('keeps the rows of a sent message and of the coming reply when the message is confirmed', () => {
+  const sent = (id: string) => [...make(2), user(id, 'sent')];
+  const view = render(<Transcript messages={sent('local:c1')} isRunning />);
+  const [, , bubble, standIn] = rows();
+  const standInId = standIn!.dataset.messageId;
+  expect(bubble).toHaveTextContent('sent');
+  view.rerender(<Transcript messages={sent('confirmed-1')} isRunning />);
+  expect(rows()).toHaveLength(4);
+  expect(rows()[2]).toBe(bubble);
+  expect(rows()[3]).toBe(standIn);
+  expect(rows()[3]!.dataset.messageId).not.toBe(standInId);
+  expect(screen.queryByTestId('chat-turn-status'), 'the legacy list’s status row').toBeNull();
+  const reply: ThreadMessageLike = { id: 'a9', role: 'assistant', content: 'reply' };
+  view.rerender(<Transcript messages={[...sent('confirmed-1'), reply]} />);
+  expect(rows()[2]).toBe(bubble);
+  expect(texts()).toEqual(['text 0', 'text 1', 'sent', 'reply']);
 });
 
-describe('the stand-in for the coming reply', () => {
-  it('keeps its row when the sent message is confirmed, though its own id changes with it', () => {
-    const sent = (id: string): ThreadMessageLike[] => [...make(2), { id, role: 'user', content: 'sent' }];
-    const { rerender } = render(
-      <Harness messages={sent('local:1')} isRunning>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    const standIn = () => screen.getAllByTestId('row')[3]!;
-    const before = standIn();
-    const id = before.getAttribute('data-message-id');
-    rerender(
-      <Harness messages={sent('confirmed-1')} isRunning>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row')).toHaveLength(4);
-    expect(standIn().getAttribute('data-message-id')).not.toBe(id);
-    expect(standIn()).toBe(before);
-  });
+it('is the virtualized list without the scroll owner', () => {
+  render(<Transcript messages={make(2)} scroller="virtualized" />);
+  expect(screen.getByTestId('virtual-list')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-message-list')).toBeNull();
 });
 
-describe('the turn status row', () => {
-  it('is not drawn while the thread runs: a row under the newest message is rebuilt on every append', () => {
-    const { rerender } = render(
-      <Harness messages={make(2)} isRunning>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.queryByTestId('status-row')).toBeNull();
-    rerender(
-      <Harness messages={make(4)} isRunning>
-        <PlainMessages components={components} />
-      </Harness>,
-    );
-    expect(screen.getAllByTestId('row')).toHaveLength(4);
-    expect(screen.queryByTestId('status-row')).toBeNull();
-  });
+const item = (id: string) => list().querySelector(`:scope > [data-message-id="${id}"]`);
+
+it('keeps the shadcn items and their turn anchors when history lands above them', () => {
+  const view = render(<Transcript messages={make(12).slice(4)} scroller="shadcn" />);
+  const original = item('m4');
+  expect(original).toHaveAttribute('data-scroll-anchor', 'true');
+  expect(item('m5')).toHaveAttribute('data-scroll-anchor', 'false');
+  view.rerender(<Transcript messages={make(12)} scroller="shadcn" />);
+  expect(list().firstElementChild).toHaveAttribute('data-message-id', 'm0');
+  expect(item('m4')).toBe(original);
 });
 
-describe('TranscriptList', () => {
-  it('draws plain rows under the scroll owner and today’s virtualized list otherwise', () => {
-    const { unmount } = render(
-      <Harness messages={make(2)}>
-        <TranscriptScrollProvider value={controller}>
-          <TranscriptList components={components} />
-        </TranscriptScrollProvider>
-      </Harness>,
-    );
-    expect(screen.queryByTestId('virtual-list')).toBeNull();
-    expect(screen.getByTestId('chat-message-list')).toBeInTheDocument();
-    unmount();
-    render(
-      <Harness messages={make(2)}>
-        <TranscriptList components={components} />
-      </Harness>,
-    );
-    expect(screen.getByTestId('virtual-list')).toBeInTheDocument();
-  });
+it('holds the shadcn list’s last measured height, so a row swap cannot clamp the position', () => {
+  RecordingResizeObserver.instances = [];
+  vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+  render(<Transcript messages={make(4)} isRunning scroller="shadcn" />);
+  const watching = RecordingResizeObserver.instances.filter(({ observe }) =>
+    observe.mock.calls.some(([target]) => target === list()),
+  );
+  for (const blockSize of [3981, 3955]) {
+    const size = [{ blockSize, inlineSize: 800 }];
+    const contentRect = new DOMRect(0, 0, 800, blockSize);
+    const entry = { target: list(), borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size };
+    act(() => watching.forEach((observer) => observer.callback([{ ...entry, contentRect }], observer)));
+    expect(list().parentElement!.style.minHeight).toBe(`${blockSize}px`);
+  }
+});
+
+it('turns the shadcn stand-in into the live reply in place, with the viewport at the tail', async () => {
+  const view = render(<Transcript messages={make(3)} isRunning scroller="shadcn" />);
+  const viewport = screen.getByRole('region', { name: 'Messages' });
+  Object.defineProperties(viewport, { clientHeight: { value: 987 }, scrollHeight: { value: 4250 } });
+  viewport.scrollTo = ((to: ScrollToOptions) => void (viewport.scrollTop = to.top ?? 0)) as typeof viewport.scrollTo;
+  viewport.scrollTop = 3263;
+  const pending = rows()[3]!.closest('[data-scroll-anchor]');
+  vi.spyOn(item('m0')!, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, -viewport.scrollTop, 800, 100),
+  );
+  const mutations = new MutationObserver(() => {});
+  mutations.observe(list(), { childList: true });
+  view.rerender(<Transcript messages={make(4)} isRunning scroller="shadcn" />);
+  expect(mutations.takeRecords()).toEqual([]);
+  mutations.disconnect();
+  await waitFor(() => expect(pending).toHaveTextContent('text 3'));
+  expect(viewport.scrollTop).toBe(3263);
+  expect(item('m3')).toBe(pending);
+  expect(item('m2')).toHaveAttribute('data-scroll-anchor', 'true');
 });

@@ -1,23 +1,11 @@
 /**
- * The composer's field behaviour, run against both fields: the textarea (the
- * chip setting off, today's default) and the Lexical chip field (setting on).
- * Every case mounts the real `Composer` and `ComposerTriggers` on a real
- * external-store runtime and drives the field through `composer-field-driver`,
- * so nothing here depends on which element the field is.
- *
- * Only the card's other children and our data hooks are mocked.
- *
- * Moved here from the textarea-only suites: the Escape cases (#324 S8: an idle
- * Escape must never call the runtime's cancel; #353 S4: Escape on an armed but
- * unmatched token stays in the field) and the thread-switch focus case (#627).
- * And from `focus-composer.test.tsx`, AC 13: Escape is never prevented by
- * the field (the panels' document-level listeners still see it), and an Escape
- * the trigger menu already prevented leaves focus in the field. That second
- * case pins the S4 fix, which reads `defaultPrevented` off the event rather
- * than a render-timed "armed" flag.
+ * The composer's card and field behaviour, run against both fields: the textarea
+ * (the chip setting off) and the Lexical chip field (setting on). Every case drives
+ * the field through `composer-field-driver`, so nothing depends on which element it is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { cyclePermission, Harness, settle, type HarnessProps } from './composer-field-harness';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useComposerSegments } from '../segments/segment-store';
@@ -31,13 +19,17 @@ import {
   typeInto,
 } from './composer-field-driver';
 
-import { cyclePermission, Harness } from './composer-field-harness';
-
-/** Lets any follow-up send land: a `waitFor` on the first call alone would pass with a second one queued behind it. */
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-
 const steerFlag = (message: AppendMessage) =>
   (message.runConfig as { custom?: Record<string, unknown> } | undefined)?.custom?.mainframeSteer;
+
+const holdsFocus = (field: HTMLElement) => field.contains(document.activeElement);
+
+async function mountFocused(props: HarnessProps = {}) {
+  render(<Harness {...props} />);
+  const field = await findField();
+  act(() => field.focus());
+  return field;
+}
 
 describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   beforeEach(() => {
@@ -49,130 +41,102 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   });
   afterEach(() => setFieldMode('textarea'));
 
-  it('mounts the field this mode names', async () => {
-    render(<Harness />);
+  it('shows the field this mode names in the card, with the strip above only in the main variant', async () => {
+    const { rerender } = render(<Harness />);
     const field = await findField();
 
-    if (mode === 'chips') expect(field).toHaveAttribute('contenteditable', 'true');
-    else expect(field.tagName).toBe('TEXTAREA');
-    expect(screen.queryByTestId('composer-prompt-highlight') !== null).toBe(mode === 'textarea');
-  });
-
-  it('is enabled and carries the collapsed combobox ARIA', async () => {
-    render(<Harness />);
-    const field = await findField();
-
+    const overlay = screen.queryAllByTestId('composer-prompt-highlight').length;
+    expect([field.tagName, field.getAttribute('contenteditable'), overlay]).toEqual(
+      mode === 'chips' ? ['DIV', 'true', 0] : ['TEXTAREA', null, 1],
+    );
+    // The overlay paints the textarea's text, so the textarea itself shows only a caret. Chips paint their own text.
+    expect(['text-transparent', 'caret-foreground'].map((name) => field.classList.contains(name))).toEqual(
+      mode === 'chips' ? [false, false] : [true, true],
+    );
     expect(field).not.toHaveAttribute('disabled');
     expect(field).toHaveAttribute('role', 'combobox');
     expect(field).toHaveAttribute('aria-expanded', 'false');
     expect(field).toHaveAttribute('aria-haspopup', 'listbox');
+    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByTestId('send-controls-stub'));
+    expect(screen.getByTestId('top-strip-stub')).toBeInTheDocument();
+
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    expect(toolbar).toHaveAttribute('data-align', 'block-end');
+    document.getSelection()!.removeAllRanges();
+    act(() => screen.getByTestId('sidebar-row').focus());
+    fireEvent.click(toolbar);
+    // Lexical focuses by placing the caret, which moves no DOM focus in jsdom.
+    const caretAt = () => (mode === 'chips' ? document.getSelection()!.anchorNode : document.activeElement);
+    await waitFor(() => expect(field.contains(caretAt())).toBe(true));
+
+    rerender(<Harness variant="side" />);
+    expect(screen.queryByTestId('top-strip-stub')).toBeNull();
+    expect(screen.getByTestId('chat-composer-input')).toBeInTheDocument();
   });
 
-  describe('placeholder', () => {
-    it('invites a first message before the thread has started', async () => {
-      render(<Harness />);
-      expect(placeholderOf(await findField())).toBe('Ask anything, @ to mention, / for actions');
-    });
-
-    it('says "Reply to the agent…" once the thread has messages', async () => {
-      render(<Harness started />);
-      expect(placeholderOf(await findField())).toBe('Reply to the agent…');
-    });
-
-    it('says what Enter will do while a turn runs: queue by default', async () => {
-      render(<Harness started running />);
-      expect(placeholderOf(await findField())).toBe('Queue a message for when the agent finishes…');
-    });
-
-    it('says steer when steer is preferred', async () => {
-      useUiPrefs.setState({ enterWhileRunning: 'steer' });
-      render(<Harness running />);
-      expect(placeholderOf(await findField())).toBe('Steer the agent, ⌥↵ to queue…');
-    });
-
-    it('a pending quote wins', async () => {
+  it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean }, string]>([
+    ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
+    ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
+    ['mid-run', { started: true, running: true }, {}, 'Queue a message for when the agent finishes…'],
+    ['mid-run with steer preferred', { running: true }, { steer: true }, 'Steer the agent, ⌥↵ to queue…'],
+    ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
+  ])('placeholder %s', async (_when, props, { steer, quote }, expected) => {
+    if (steer) useUiPrefs.setState({ enterWhileRunning: 'steer' });
+    if (quote) {
       useComposerSegments.setState({ byThread: { 'thread-1': { committed: [], liveQuote: { id: 'q', text: 'q' } } } });
-      render(<Harness running />);
-      expect(placeholderOf(await findField())).toBe('Add a message…');
-    });
+    }
+    render(<Harness {...props} />);
+    expect(placeholderOf(await findField())).toBe(expected);
   });
 
-  describe('Enter', () => {
-    it('sends the text when idle, and the field clears', async () => {
-      const onNew = vi.fn();
-      render(<Harness onNew={onNew} />);
-      const field = await findField();
-      typeInto(field, 'hello');
+  it('Enter sends the text once when idle, and the field clears', async () => {
+    const onNew = vi.fn();
+    const field = await mountFocused({ onNew });
+    typeInto(field, 'hello');
 
-      pressKey(field, 'Enter');
+    pressKey(field, 'Enter');
 
-      await waitFor(() => expect(onNew).toHaveBeenCalled());
-      await settle();
-      expect(onNew).toHaveBeenCalledTimes(1);
-      expect(onNew.mock.calls[0]![0].content).toEqual([{ type: 'text', text: 'hello' }]);
-      await waitFor(() => expect(fieldText(field)).toBe(''));
-    });
+    await waitFor(() => expect(onNew).toHaveBeenCalled());
+    await settle();
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(onNew.mock.calls[0]![0].content).toEqual([{ type: 'text', text: 'hello' }]);
+    await waitFor(() => expect(fieldText(field)).toBe(''));
+  });
 
-    it('queues mid-run by default, and ⌥↵ steers', async () => {
-      const onNew = vi.fn();
-      render(<Harness running onNew={onNew} />);
-      const field = await findField();
+  it.each([
+    { prefers: 'queue', altKey: false, steers: undefined },
+    { prefers: 'queue', altKey: true, steers: true },
+    { prefers: 'steer', altKey: false, steers: true },
+    { prefers: 'steer', altKey: true, steers: undefined },
+  ] as const)('mid-run Enter: $prefers preferred, ⌥ $altKey', async ({ prefers, altKey, steers }) => {
+    useUiPrefs.setState({ enterWhileRunning: prefers });
+    const onNew = vi.fn();
+    const field = await mountFocused({ running: true, onNew });
+    typeInto(field, 'now');
 
-      typeInto(field, 'one');
-      const event = pressKey(field, 'Enter');
-      await waitFor(() => expect(onNew).toHaveBeenCalled());
-      await settle();
-      expect(onNew).toHaveBeenCalledTimes(1);
-      typeInto(field, 'two');
-      pressKey(field, 'Enter', { altKey: true });
-      await waitFor(() => expect(onNew).toHaveBeenCalledTimes(2));
-      await settle();
-      expect(onNew).toHaveBeenCalledTimes(2);
+    const event = pressKey(field, 'Enter', { altKey });
 
-      expect(event.defaultPrevented).toBe(true);
-      expect(steerFlag(onNew.mock.calls[0]![0])).toBeUndefined();
-      expect(steerFlag(onNew.mock.calls[1]![0])).toBe(true);
-    });
+    await waitFor(() => expect(onNew).toHaveBeenCalled());
+    await settle();
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(steerFlag(onNew.mock.calls[0]![0])).toBe(steers);
+    expect(event.defaultPrevented).toBe(true);
+  });
 
-    it('with Steer preferred, Enter steers mid-run', async () => {
-      useUiPrefs.setState({ enterWhileRunning: 'steer' });
-      const onNew = vi.fn();
-      render(<Harness running onNew={onNew} />);
-      const field = await findField();
-      typeInto(field, 'now');
+  it('neither ⇧↵ nor the Enter that ends an input-method word sends', async () => {
+    const onNew = vi.fn();
+    const field = await mountFocused({ running: true, onNew });
+    typeInto(field, 'ni');
 
-      pressKey(field, 'Enter');
+    pressKey(field, 'Enter', { isComposing: true, keyCode: 229 } as KeyboardEventInit);
+    pressKey(field, 'Enter', { shiftKey: true });
 
-      await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
-      expect(steerFlag(onNew.mock.calls[0]![0])).toBe(true);
-    });
-
-    it('⇧↵ does not send', async () => {
-      const onNew = vi.fn();
-      render(<Harness running onNew={onNew} />);
-      const field = await findField();
-      typeInto(field, 'a');
-
-      pressKey(field, 'Enter', { shiftKey: true });
-
-      expect(onNew).not.toHaveBeenCalled();
-    });
-
-    it('does not send while an input method is composing', async () => {
-      const onNew = vi.fn();
-      render(<Harness running onNew={onNew} />);
-      const field = await findField();
-      typeInto(field, 'ni');
-
-      pressKey(field, 'Enter', { isComposing: true, keyCode: 229 } as KeyboardEventInit);
-
-      expect(onNew).not.toHaveBeenCalled();
-    });
+    await settle();
+    expect(onNew).not.toHaveBeenCalled();
   });
 
   it('⇧⇥ cycles the permission mode and keeps the key from leaving the field; plain ⇥ does not', async () => {
-    render(<Harness />);
-    const field = await findField();
+    const field = await mountFocused();
 
     const event = pressKey(field, 'Tab', { shiftKey: true });
     pressKey(field, 'Tab');
@@ -181,76 +145,50 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(cyclePermission).toHaveBeenCalledTimes(1);
   });
 
-  describe('Escape', () => {
-    it('parks focus on the transcript and never cancels an idle thread', async () => {
-      const onCancel = vi.fn();
-      render(<Harness onCancel={onCancel} />);
-      const field = await findField();
-      act(() => field.focus());
+  it('Escape parks focus on the transcript without cancelling, unless something already took the key', async () => {
+    const onCancel = vi.fn();
+    const field = await mountFocused({ onCancel });
+    const taken = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    taken.preventDefault();
+    act(() => void field.dispatchEvent(taken));
+    expect(holdsFocus(field)).toBe(true);
 
-      pressKey(field, 'Escape');
+    // The panels dismiss themselves on a document-level Escape that nothing prevented.
+    const seen = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    document.addEventListener('keydown', seen);
+    pressKey(field, 'Escape');
+    document.removeEventListener('keydown', seen);
 
-      expect(document.activeElement).toBe(screen.getByTestId('transcript'));
-      expect(onCancel).not.toHaveBeenCalled();
-    });
-
-    it('is not prevented or stopped, so a document-level Escape listener still sees it', async () => {
-      render(<Harness />);
-      const field = await findField();
-      act(() => field.focus());
-      const seen = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
-      document.addEventListener('keydown', seen);
-
-      pressKey(field, 'Escape');
-
-      document.removeEventListener('keydown', seen);
-      expect(seen).toHaveBeenCalledTimes(1);
-      expect(seen.mock.results[0]!.value).toBe(false);
-    });
-
-    it('leaves focus in the field when the trigger menu already prevented the Escape', async () => {
-      render(<Harness />);
-      const field = await findField();
-      act(() => field.focus());
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-      event.preventDefault();
-
-      act(() => {
-        field.dispatchEvent(event);
-      });
-
-      expect(field.contains(document.activeElement) || document.activeElement === field).toBe(true);
-    });
-
-    it('closes an armed trigger first and leaves focus in the field, so a following Enter is not swallowed', async () => {
-      const onNew = vi.fn();
-      render(<Harness onNew={onNew} />);
-      const field = await findField();
-      act(() => field.focus());
-      typeInto(field, '/zzz');
-
-      pressKey(field, 'Escape');
-      expect(field.contains(document.activeElement) || document.activeElement === field).toBe(true);
-
-      const enter = pressKey(field, 'Enter');
-      await waitFor(() => expect(onNew).toHaveBeenCalled());
-      await settle();
-      expect(enter.defaultPrevented).toBe(true);
-      expect(onNew).toHaveBeenCalledTimes(1);
-      expect(onNew.mock.calls[0]![0].content).toEqual([{ type: 'text', text: '/zzz' }]);
-    });
+    expect(document.activeElement).toBe(screen.getByTestId('transcript'));
+    expect(seen.mock.results.map((result) => result.value)).toEqual([false]);
+    // An idle Escape must never reach the runtime's cancel (#324).
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it('a thread switch leaves focus where the user put it', async () => {
+  it('Escape closes an armed trigger first, so the next Enter is not swallowed (#353)', async () => {
+    const onNew = vi.fn();
+    const field = await mountFocused({ onNew });
+    typeInto(field, '/zzz');
+
+    pressKey(field, 'Escape');
+    expect(holdsFocus(field)).toBe(true);
+
+    const enter = pressKey(field, 'Enter');
+    await waitFor(() => expect(onNew).toHaveBeenCalled());
+    await settle();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(onNew.mock.calls[0]![0].content).toEqual([{ type: 'text', text: '/zzz' }]);
+  });
+
+  it('a thread switch leaves focus where the user put it (#627)', async () => {
     const { rerender } = render(<Harness threadId="thread-1" />);
     await findField();
     const row = screen.getByTestId('sidebar-row');
     act(() => row.focus());
 
-    await act(async () => {
-      rerender(<Harness threadId="thread-2" />);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    rerender(<Harness threadId="thread-2" />);
+    await settle();
 
     expect(document.activeElement).toBe(row);
   });

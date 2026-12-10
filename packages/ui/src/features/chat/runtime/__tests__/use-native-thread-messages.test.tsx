@@ -1,102 +1,87 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ExportedMessageRepository } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { normalizeRepository, toAuiLikes } from '../../view-model/aui-bridge';
+import type {
+  TranscriptMessageLike,
+  TranscriptMessageStatus,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   createChatThreadState,
   type ChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { normalizeRepository, toAuiLikes } from '../../view-model/aui-bridge';
 import { projectChatThreadRepository } from '../../controller/project-messages';
 import { useNativeThreadMessages } from '../use-native-thread-messages';
 
-function assistant(id = 'answer'): TranscriptMessageLike {
-  return { id, role: 'assistant', createdAt: new Date(0), content: [{ type: 'text', text: id }] };
-}
-function stateFor(messages: TranscriptMessageLike[], authoritativeItemStreaming = false): ChatThreadState {
-  return { ...createChatThreadState('chat'), messages, authoritativeItemStreaming };
-}
-const ack: TranscriptMessageLike = { id: 'ack', role: 'user', createdAt: new Date(1), content: 'next' };
-it('normalizes legal idle messages exactly like the main repository without mutating source values', () => {
-  const source = assistant();
-  const state = stateFor([source, ack, { id: 'notice', role: 'system', createdAt: new Date(2), content: 'notice' }]);
-  const { result } = renderHook(() => useNativeThreadMessages(state));
-  expect(result.current).toMatchObject(projectChatThreadRepository(state).messages.map(({ message }) => message));
-  expect(result.current[0]).toMatchObject({
-    status: { type: 'complete', reason: 'unknown' },
-    metadata: { custom: {}, steps: [] },
-  });
-  expect(result.current[1]).toMatchObject({ attachments: [], metadata: { custom: {} } });
-  expect(result.current[1]).not.toHaveProperty('status');
-  expect(result.current[2]).not.toHaveProperty('status');
-  expect(source).not.toHaveProperty('status');
-  expect(source).not.toHaveProperty('metadata');
+const assistant = (id = 'answer', over: Partial<TranscriptMessageLike> = {}): TranscriptMessageLike => ({
+  id,
+  role: 'assistant',
+  createdAt: new Date(0),
+  content: [{ type: 'text', text: id }],
+  ...over,
 });
-it.each([false, true])(
-  'keeps running and cancelling acknowledgment behavior aligned with main (authoritative=%s)',
-  (authoritative) => {
-    const base = stateFor([assistant(), ack], authoritative);
-    const { result, rerender } = renderHook(({ state }) => useNativeThreadMessages(state), {
-      initialProps: { state: base },
+const ack: TranscriptMessageLike = { id: 'ack', role: 'user', createdAt: new Date(1), content: 'next' };
+const notice: TranscriptMessageLike = { id: 'notice', role: 'system', createdAt: new Date(2), content: 'notice' };
+const stateFor = (messages: TranscriptMessageLike[], over: Partial<ChatThreadState> = {}): ChatThreadState => ({
+  ...createChatThreadState('chat'),
+  messages,
+  ...over,
+});
+
+const IDLE = { type: 'complete', reason: 'unknown' } as const;
+const RUNNING = { type: 'running' } as const;
+// `authoritative`: the daemon says which item streams, so a run says nothing of the ones it left out.
+it.each<[run: string, authoritative: boolean, own: TranscriptMessageStatus | undefined, TranscriptMessageStatus]>([
+  ['idle', false, undefined, IDLE],
+  ['idle', true, undefined, IDLE],
+  ['running', false, undefined, RUNNING],
+  ['running', true, undefined, IDLE],
+  ['cancelling', false, undefined, RUNNING],
+  ['cancelling', true, undefined, IDLE],
+  ['running', false, RUNNING, RUNNING],
+  ['idle', true, RUNNING, RUNNING],
+  ['idle', true, { type: 'complete', reason: 'stop' }, { type: 'complete', reason: 'stop' }],
+  ['idle', true, { type: 'incomplete', reason: 'cancelled' }, { type: 'incomplete', reason: 'cancelled' }],
+])(
+  'while %s (authoritative: %s), an answer with the status %j has %j, as in the main thread',
+  (run, authoritative, own, status) => {
+    const answer = Object.freeze(assistant('answer', own && { status: own }));
+    const state = stateFor([answer, ack, notice], {
+      runState: { type: run } as ChatThreadState['runState'],
+      authoritativeItemStreaming: authoritative,
     });
-    for (const type of ['running', 'cancelling', 'idle'] as const) {
-      const state = { ...base, runState: { type } } as ChatThreadState;
-      rerender({ state });
-      expect(result.current).toMatchObject(projectChatThreadRepository(state).messages.map(({ message }) => message));
-      expect(result.current[0]!.status?.type).toBe(authoritative || type === 'idle' ? 'complete' : 'running');
-      expect(result.current[1]).not.toHaveProperty('status');
-    }
+    const { result } = renderHook(() => useNativeThreadMessages(state));
+    expect(result.current).toMatchObject(projectChatThreadRepository(state).messages.map(({ message }) => message));
+    const [message, ...others] = result.current;
+    expect(message).toMatchObject({ status, createdAt: answer.createdAt, metadata: { custom: {}, steps: [] } });
+    expect(others.map(({ id }) => id)).toEqual(['ack', 'notice']);
+    expect(others[0]).toMatchObject({ attachments: [], metadata: { custom: {} } });
+    for (const other of others) expect(other).not.toHaveProperty('status');
   },
 );
-it.each([
-  { type: 'running' as const },
-  { type: 'complete' as const, reason: 'stop' as const },
-  { type: 'incomplete' as const, reason: 'cancelled' as const },
-])('retains explicit authoritative status %j and native source metadata', (status) => {
-  const partStatus = { type: 'complete' as const };
-  const mainframe = { partSources: { 0: [{ sourceMessageId: 'source', startUtf16: 0, endUtf16: 6 }] } };
-  const message: TranscriptMessageLike = {
-    ...assistant(),
-    status,
-    content: [{ type: 'text', text: 'answer', status: partStatus }],
-    metadata: { custom: { mainframe } },
-  };
-  const state = stateFor([message, ack], true);
-  const { result } = renderHook(() => useNativeThreadMessages(state));
-  expect(result.current[0]!.status).toBe(status);
-  expect(result.current[0]!.content[0]).toMatchObject({ status: partStatus, text: 'answer' });
-  expect(result.current[0]!.metadata.custom.mainframe).toBe(mainframe);
-  expect(result.current[0]!.createdAt).toBe(message.createdAt);
-  expect(result.current.map((entry) => entry.id)).toEqual(['answer', 'ack']);
-});
-it('preserves explicit legacy running status behind a later acknowledgment', () => {
-  const status = { type: 'running' as const };
-  const state = { ...stateFor([{ ...assistant(), status }, ack]), runState: { type: 'running' as const } };
-  const { result } = renderHook(() => useNativeThreadMessages(state));
-  expect(result.current[0]!.status).toBe(status);
-});
-it('reuses immutable historical native objects across active updates and reorder, and converts replacements', () => {
+
+it('keeps a message’s converted object while its source stands, wherever it moves, and converts a replacement', () => {
   const history = assistant('history');
   const active = assistant('active');
-  const state = stateFor([history, active], true);
-  const { result, rerender } = renderHook(({ state }) => useNativeThreadMessages(state), { initialProps: { state } });
+  const grown = assistant('active', { content: [{ type: 'text', text: 'active grows' }] });
+  const replacement = assistant('history', { content: [{ type: 'text', text: 'replacement' }] });
+  const { result, rerender } = renderHook(
+    ({ messages }) => useNativeThreadMessages(stateFor(messages, { authoritativeItemStreaming: true })),
+    { initialProps: { messages: [history, active] } },
+  );
   const original = result.current[0]!;
-  const grown = { ...active, content: [{ type: 'text' as const, text: 'active grows' }] };
-  rerender({ state: { ...state, messages: [history, grown] } });
+  rerender({ messages: [history, grown] });
   expect(result.current[0]).toBe(original);
-  expect(result.current[0]!.content).toBe(original.content);
-  expect(result.current[0]!.metadata).toBe(original.metadata);
   expect(result.current[1]!.content).toEqual(grown.content);
-  rerender({ state: { ...state, messages: [grown, history] } });
+  rerender({ messages: [grown, history] });
   expect(result.current[1]).toBe(original);
-  rerender({ state: { ...state, messages: [grown] } });
-  expect(result.current.map((message) => message.id)).toEqual(['active']);
-  const replacement = { ...history, content: [{ type: 'text' as const, text: 'replacement' }] };
-  rerender({ state: { ...state, messages: [replacement] } });
-  expect(result.current[0]).not.toBe(original);
+  rerender({ messages: [grown] });
+  expect(result.current.map(({ id }) => id)).toEqual(['active']);
+  rerender({ messages: [replacement] });
   expect(result.current[0]!.content).toEqual(replacement.content);
 });
-it('keeps pending and steered user messages in canonical order without assistant status', () => {
+
+it('lists the steered and the pending user messages after the transcript, in that order', () => {
   const base = stateFor([assistant()]);
   const state: ChatThreadState = {
     ...base,
@@ -118,21 +103,20 @@ it('keeps pending and steered user messages in canonical order without assistant
     },
   };
   const { result } = renderHook(() => useNativeThreadMessages(state));
-  expect(result.current.map((message) => message.id)).toEqual(['answer', 'queued', 'local:pending']);
-  for (const message of result.current.slice(1)) {
-    expect(message.role).toBe('user');
-    expect(message).not.toHaveProperty('status');
-  }
+  expect(result.current.map(({ id, role }) => [id, role])).toEqual([
+    ['answer', 'assistant'],
+    ['queued', 'user'],
+    ['local:pending', 'user'],
+  ]);
+  for (const message of result.current.slice(1)) expect(message).not.toHaveProperty('status');
 });
 
-function mappedMessage(): Omit<TranscriptMessageLike, 'content'> & {
-  content: Exclude<TranscriptMessageLike['content'], string>;
-} {
-  const sources = Object.fromEntries(
-    [0, 1, 2, 3].map((index) => [index, Object.freeze([{ sourceMessageId: `source-${index}` }])]),
+it('normalizes as assistant-ui does, with the sources of the parts it kept, and leaves the source alone', () => {
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const partSources = Object.fromEntries(
+    [0, 1, 2, 3].map((index) => [index, [{ sourceMessageId: `source-${index}` }]]),
   );
-  return {
-    ...assistant(),
+  const source = assistant('answer', {
     status: { type: 'complete', reason: 'stop' },
     content: [
       { type: 'image', image: 'invalid-image' },
@@ -148,36 +132,29 @@ function mappedMessage(): Omit<TranscriptMessageLike, 'content'> & {
       },
       { type: 'text', text: 'Done', status: { type: 'complete' } },
     ],
-    metadata: { custom: { unrelated: 'retained', mainframe: { cost: 0.01, partSources: sources } } },
-  };
-}
-it('remaps retained tool/final sources using canonical filtering without mutating source metadata', () => {
-  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    const source = mappedMessage();
-    const before = JSON.stringify(source);
-    const sourceMeta = source.metadata!.custom!.mainframe as { partSources: Record<number, unknown> };
-    const result = normalizeRepository([source, ack]);
-    const native = ExportedMessageRepository.fromArray(toAuiLikes([source, ack]));
-    const message = result.messages[0]!.message;
-    expect(result.messages.map(({ parentId }) => parentId)).toEqual(native.messages.map(({ parentId }) => parentId));
-    expect(result.headId).toBe(native.headId);
-    expect(message.content).toEqual(native.messages[0]!.message.content);
-    expect(message.status).toBe(source.status);
-    expect(message.content[0]).toMatchObject({
+    metadata: { custom: { unrelated: 'retained', mainframe: { cost: 0.01, partSources } } },
+  });
+  const before = JSON.stringify(source);
+  const result = normalizeRepository([source, ack]);
+  const native = ExportedMessageRepository.fromArray(toAuiLikes([source, ack]));
+  expect(result.messages.map(({ parentId }) => parentId)).toEqual(native.messages.map(({ parentId }) => parentId));
+  expect(result.headId).toBe(native.headId);
+  const { message } = result.messages[0]!;
+  expect(message.content).toEqual(native.messages[0]!.message.content);
+  expect(message.content).toMatchObject([
+    {
       type: 'tool-call',
       toolCallId: 'read',
       result: 'content',
       providerMetadata: { mainframe: { acpStatus: 'completed' } },
-    });
-    expect(message.content[1]).toMatchObject({ type: 'text', text: 'Done', status: { type: 'complete' } });
-    const meta = message.metadata.custom.mainframe as { partSources: Record<number, unknown> };
-    expect(Object.keys(meta.partSources)).toEqual(['0', '1']);
-    expect(meta.partSources[0]).toBe(sourceMeta.partSources[2]);
-    expect(meta.partSources[1]).toBe(sourceMeta.partSources[3]);
-    expect(message.metadata.custom).toMatchObject({ unrelated: 'retained', mainframe: { cost: 0.01 } });
-    expect(JSON.stringify(source)).toBe(before);
-  } finally {
-    warning.mockRestore();
-  }
+    },
+    { type: 'text', text: 'Done', status: { type: 'complete' } },
+  ]);
+  expect(message.status).toBe(source.status);
+  expect(message.metadata.custom).toEqual({
+    unrelated: 'retained',
+    mainframe: { cost: 0.01, partSources: { 0: partSources[2], 1: partSources[3] } },
+  });
+  expect(JSON.stringify(source)).toBe(before);
+  warning.mockRestore();
 });

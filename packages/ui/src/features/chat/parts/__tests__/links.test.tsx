@@ -1,0 +1,171 @@
+/** The links of a reply, web and file: opening, selecting across them (#396), their menus and the file preview (#355). */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { FilePreviewMessage } from '../../links/FilePreview';
+import { MessagePathContextMenu } from '../../messages/MessagePathContextMenu';
+import { NO_CHILDREN } from '../../messages/turn/live-children';
+import { NestedTurnsProvider } from '../../messages/turn/nested-turns';
+import { NestedTranscriptScope } from '../../messages/turn/transcript-scope';
+import { SmartLink } from '../../smart-actions/SmartLink';
+import { ChatFileBasesContext } from '../../tools/chat-file-bases';
+import { normalizeMessages } from '../../view-model/aui-bridge';
+
+const { getProjectFile, emitSurfaceIntent, openExternal } = vi.hoisted(() => ({
+  getProjectFile: vi.fn(),
+  emitSurfaceIntent: vi.fn(),
+  openExternal: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('@/lib/api/files', () => ({ getProjectFile }));
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent }));
+vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal } }) }));
+
+const writeText = vi.fn();
+const TREE = { daemonId: 'test', port: 4321, projectId: 'project', chatId: 'chat' };
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  for (const mock of [getProjectFile, emitSurfaceIntent, writeText]) mock.mockReset();
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  useActiveBasesStore.setState({ bases: { projectPath: '/repo' }, scopeKey: null, tree: TREE });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  window.getSelection()?.removeAllRanges();
+});
+
+/** A press from character `from` to `to`; jsdom has no layout, so x stands for the offset in the link's text. */
+function press(link: HTMLElement, from: number, to: number): boolean {
+  const text = [...link.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+  document.caretRangeFromPoint = (x: number) => {
+    const range = document.createRange();
+    range.setStart(text, x);
+    return range;
+  };
+  fireEvent.mouseDown(link, { button: 0, clientX: from });
+  if (to !== from) fireEvent.mouseMove(document, { clientX: to });
+  fireEvent.mouseUp(link, { clientX: to });
+  return fireEvent.click(link, { clientX: to });
+}
+
+const file = (path: string, line?: number, character?: number) => ({ type: 'open-file', path, line, character });
+it.each([
+  ['https://example.com/a', { type: 'open-url-tab', url: 'https://example.com/a' }],
+  ['/repo/src/a.ts', file('/repo/src/a.ts')],
+  ['src/a.ts', file('src/a.ts')],
+  ['file:///repo/src/a.ts', file('file:///repo/src/a.ts')],
+  ['/repo/src/a.ts:42:7', file('/repo/src/a.ts', 41, 6)],
+])('%s opens in the app on a click, and a drag across it selects its words instead', (href, intent) => {
+  render(
+    <TooltipProvider>
+      <SmartLink href={href}>read this file</SmartLink>
+    </TooltipProvider>,
+  );
+  const link = screen.getByRole('link', { name: 'read this file' });
+  expect(link).toHaveAttribute('draggable', 'false');
+  expect(link).not.toHaveClass('select-none');
+
+  press(link, 5, 9);
+  expect(String(window.getSelection())).toBe('this');
+  expect(emitSurfaceIntent).not.toHaveBeenCalled();
+
+  act(() => void vi.advanceTimersByTime(0));
+  fireEvent.click(link);
+  const followed = press(link, 5, 5);
+  expect(emitSurfaceIntent.mock.calls).toEqual([[intent], [intent]]);
+  expect(followed).toBe(false);
+  expect(openExternal).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Copied', () => Promise.resolve()],
+  ['Copy failed', () => Promise.reject(new Error('document is not focused'))],
+])('a web link opens only its own menu, whose Copy link says "%s" and closes', async (label, write) => {
+  writeText.mockImplementation(write);
+  render(
+    <TooltipProvider>
+      <MessagePathContextMenu>
+        <SmartLink href="https://example.com">site</SmartLink>
+      </MessagePathContextMenu>
+    </TooltipProvider>,
+  );
+  fireEvent.contextMenu(screen.getByRole('link'));
+  expect(screen.queryByTestId('tool-card-path-copy-absolute')).toBeNull();
+  const copy = screen.getByTestId('chat-link-copy');
+  expect(copy).toHaveTextContent('Copy link');
+
+  fireEvent.click(copy);
+  await act(async () => {});
+  expect(writeText).toHaveBeenCalledWith('https://example.com');
+  expect(copy).toHaveTextContent(label);
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(screen.queryByTestId('chat-link-copy')).toBeNull();
+});
+
+it('a file link has a file’s menu, and opens and copies the file of its own chat’s worktree', async () => {
+  render(
+    <ChatFileBasesContext.Provider value={{ worktreePath: '/wt/kid', projectPath: '/repo' }}>
+      <SmartLink href="src/a.ts">a.ts</SmartLink>
+    </ChatFileBasesContext.Provider>,
+  );
+  const link = screen.getByRole('link');
+  fireEvent.click(link);
+  expect(emitSurfaceIntent).toHaveBeenCalledWith(file('/wt/kid/src/a.ts'));
+
+  fireEvent.contextMenu(link);
+  expect(screen.getByTestId('chat-fileref-open-src/a.ts')).toBeInTheDocument();
+  for (const item of ['chat-link-open', 'chat-link-copy', 'chat-link-copy-url']) {
+    expect(screen.queryByTestId(item)).toBeNull();
+  }
+  fireEvent.click(screen.getByTestId('chat-fileref-copy-absolute-src/a.ts'));
+  fireEvent.click(screen.getByTestId('chat-fileref-copy-relative-src/a.ts'));
+  await act(async () => {});
+  expect(writeText.mock.calls).toEqual([['/wt/kid/src/a.ts'], ['src/a.ts']]);
+});
+
+it('reads a file only once its preview opens, and describes the link with it', async () => {
+  getProjectFile.mockResolvedValue('export const port = 5173;');
+  render(<SmartLink href="src/server.ts">server</SmartLink>);
+  expect(getProjectFile).not.toHaveBeenCalled();
+
+  const link = screen.getByRole('link');
+  fireEvent.focus(link);
+  expect(await within(screen.getByRole('tooltip')).findByText('export const port = 5173;')).toBeVisible();
+  expect(getProjectFile.mock.calls).toEqual([[4321, 'project', 'src/server.ts', 'chat']]);
+  expect(link).toHaveAccessibleDescription('export const port = 5173;');
+  expect(document.getElementById(link.getAttribute('aria-describedby')!)).toHaveAttribute('aria-live', 'polite');
+});
+
+it('previews the change an agent’s turn made, and reads any other file once for that turn', async () => {
+  getProjectFile.mockResolvedValue('fallback text');
+  const args = { file_path: '/repo/src/edited.ts', old_string: 'old text', new_string: 'changed text' };
+  const edit = { type: 'tool-call' as const, toolCallId: 'edit', toolName: 'Edit', args, result: 'ok' };
+  const messages = normalizeMessages([
+    { id: 'prompt', role: 'user', content: [{ type: 'text', text: 'Edit a file' }] },
+    { id: 'reply', role: 'assistant', content: [edit, { type: 'text', text: 'See the files' }] },
+  ]);
+  const scope = { rootThreadId: 'parent', ancestors: ['nested'], pendingToolIds: new Set<string>(), isRunning: true };
+  render(
+    <NestedTranscriptScope messageId="parent-message" toolCallId="task" live cancelled={false}>
+      <NestedTurnsProvider model={buildTurns(messages, scope)} liveChildren={NO_CHILDREN}>
+        <FilePreviewMessage.Provider value="reply">
+          <SmartLink href="src/edited.ts">edited</SmartLink>
+          <SmartLink href="src/fallback.ts">fallback</SmartLink>
+        </FilePreviewMessage.Provider>
+      </NestedTurnsProvider>
+    </NestedTranscriptScope>,
+  );
+  const preview = async (name: string, text: string | RegExp) => {
+    const link = screen.getByRole('link', { name });
+    fireEvent.focus(link);
+    expect(await within(screen.getByRole('tooltip')).findByText(text)).toBeVisible();
+    fireEvent.keyDown(link, { key: 'Escape' });
+  };
+  await preview('edited', /\+changed text/);
+  expect(getProjectFile).not.toHaveBeenCalled();
+  await preview('fallback', 'fallback text');
+  await preview('fallback', 'fallback text');
+  expect(getProjectFile).toHaveBeenCalledTimes(1);
+});

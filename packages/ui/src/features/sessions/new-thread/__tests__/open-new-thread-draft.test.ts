@@ -1,209 +1,110 @@
 /**
- * openNewThreadDraft — pure, dependency-injected sequence (spec §2.4 steps 1-5).
- *
- * Every dependency is a fake so the order-sensitive sequence (filter clear →
- * rememberReturn → reset → switch → re-read → initialize → prefill) is pinned
- * without touching zustand stores, assistant-ui, or the daemon. Mirrors the
- * behaviors SessionsNewButton.test.tsx already pins for the picker's `pick()`,
- * plus the new project-filter and prefill behaviors the second call site needs.
+ * The order-sensitive new-thread sequence: clear the filter, remember where to
+ * return, reset the slot, switch, wait for the new draft, initialize, prefill.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { openNewThreadDraft } from '../open-new-thread-draft';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isNewThreadSwitchPending, useNewThreadSwitchPending } from '../new-thread-switch-pending';
+import { openNewThreadDraft, type OpenNewThreadDraftArgs, type OpenNewThreadDraftDeps } from '../open-new-thread-draft';
 
-import { makeDeps } from './open-new-thread-draft-deps';
+type Slot = ReturnType<OpenNewThreadDraftDeps['runtimeThreads']['getState']>;
+const draft = (id: string): Slot => ({ newThreadId: id, mainThreadId: id });
+const IN_CHAT: Slot = { newThreadId: undefined, mainThreadId: 'chat-1' };
+
+let slot: Slot;
+/** What the sequence did, in order; a trailing `…` is a step taken while the switch is claimed. */
+let steps: string[];
+const step = (name: string) => void steps.push(`${name}${isNewThreadSwitchPending() ? '…' : ''}`);
+
+function open(
+  args: Partial<OpenNewThreadDraftArgs> = {},
+  { scope = [], ...deps }: { scope?: string[] } & Partial<OpenNewThreadDraftDeps> = {},
+) {
+  return openNewThreadDraft(
+    { projectId: 'proj-a', ...args },
+    {
+      filterProjectIds: new Set(scope),
+      clearProjectFilter: () => step('clear filter'),
+      runtimeThreads: {
+        getState: () => slot,
+        switchToNewThread: async () => {
+          step('switch');
+          slot = draft('new');
+        },
+      },
+      setReturnTarget: (id) => step(`return to ${id}`),
+      resetNewThreadDraft: (id) => step(`reset ${id}`),
+      initializeDraft: async (init) => step(`initialize ${Object.values(init).join(' ')}`),
+      setText: (text) => step(`text ${text}`),
+      mfToastError: (title, { description }) => step(`error ${title}: ${description}`),
+      ...deps,
+    },
+  );
+}
 
 beforeEach(() => {
+  vi.useFakeTimers();
   useNewThreadSwitchPending.setState({ count: 0 });
+  slot = IN_CHAT;
+  steps = [];
+});
+afterEach(() => {
+  expect(isNewThreadSwitchPending()).toBe(false);
+  vi.useRealTimers();
 });
 
-describe('openNewThreadDraft — new-thread-switch-pending claim (todo #375)', () => {
-  it('holds the claim through switchToNewThread + the activation poll, and releases it before initializeDraft runs', async () => {
-    const pendingDuringSwitch: boolean[] = [];
-    const pendingDuringInitialize: boolean[] = [];
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() => ({ newThreadId: '__LOCALID_1', mainThreadId: '__LOCALID_1' })),
-        switchToNewThread: vi.fn(async () => {
-          pendingDuringSwitch.push(isNewThreadSwitchPending());
-        }),
-      },
-      initializeDraft: vi.fn(async () => {
-        pendingDuringInitialize.push(isNewThreadSwitchPending());
-        return {};
-      }),
-    });
-
-    expect(isNewThreadSwitchPending()).toBe(false);
-    await openNewThreadDraft({ projectId: 'proj-a' }, deps);
-
-    expect(pendingDuringSwitch).toEqual([true]);
-    expect(pendingDuringInitialize).toEqual([false]);
-    expect(isNewThreadSwitchPending()).toBe(false);
-  });
-
-  it('releases the claim when the switched draft never settles (bounded failure still toasts)', async () => {
-    vi.useFakeTimers();
-    try {
-      const deps = makeDeps({
-        runtimeThreads: {
-          getState: vi.fn(() => ({ newThreadId: null, mainThreadId: null })),
-          switchToNewThread: vi.fn(async () => {}),
-        },
-      });
-
-      const promise = openNewThreadDraft({ projectId: 'proj-a' }, deps);
-      expect(isNewThreadSwitchPending()).toBe(true);
-      await vi.advanceTimersByTimeAsync(1100);
-      await promise;
-
-      expect(isNewThreadSwitchPending()).toBe(false);
-      expect(deps.mfToastError).toHaveBeenCalledWith('Couldn’t open a new session', {
-        description: 'The new session never became active. Try again.',
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('releases the claim even when switchToNewThread itself rejects', async () => {
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() => ({ newThreadId: '__LOCALID_1', mainThreadId: '__LOCALID_1' })),
-        switchToNewThread: vi.fn(async () => {
-          throw new Error('switch blew up');
-        }),
-      },
-    });
-
-    await expect(openNewThreadDraft({ projectId: 'proj-a' }, deps)).rejects.toThrow('switch blew up');
-    expect(isNewThreadSwitchPending()).toBe(false);
-  });
+it('switches from a chat under a claim, then initializes the new draft and prefills it', async () => {
+  await open({ adapterId: 'codex', prefill: '> not a marker' });
+  expect(steps).toEqual([
+    'return to chat-1',
+    'reset null',
+    'switch…',
+    'initialize new proj-a codex',
+    'text > not a marker',
+  ]);
 });
 
-describe('openNewThreadDraft — project filter clearing', () => {
-  it('clears the filter when the scope is set and does not contain the target project', async () => {
-    const deps = makeDeps({
-      filterProjectIds: new Set(['proj-old']),
-      runtimeThreads: {
-        getState: vi.fn(() => ({ newThreadId: 'id-1', mainThreadId: 'id-1' })),
-        switchToNewThread: vi.fn(async () => {}),
-      },
-    });
-
-    await openNewThreadDraft({ projectId: 'proj-new' }, deps);
-
-    expect(deps.clearProjectFilter).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not clear the filter when the scope is empty', async () => {
-    const deps = makeDeps({ filterProjectIds: new Set() });
-    await openNewThreadDraft({ projectId: 'proj-new' }, deps);
-    expect(deps.clearProjectFilter).not.toHaveBeenCalled();
-  });
-
-  it('does not clear the filter when the scope already contains the target project', async () => {
-    const deps = makeDeps({ filterProjectIds: new Set(['proj-new']) });
-    await openNewThreadDraft({ projectId: 'proj-new' }, deps);
-    expect(deps.clearProjectFilter).not.toHaveBeenCalled();
-  });
+it('resets an abandoned draft, and keeps the return target it was opened with', async () => {
+  slot = draft('old');
+  await open();
+  expect(steps).toEqual(['reset old', 'switch…', 'initialize new proj-a ']);
 });
 
-describe('openNewThreadDraft — rememberReturn timing', () => {
-  it('keeps the existing return target when triggered from the draft itself (pre-switch mainThreadId === newThreadId)', async () => {
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() => ({ newThreadId: '__LOCALID_1', mainThreadId: '__LOCALID_1' })),
-        switchToNewThread: vi.fn(async () => {}),
-      },
-    });
-
-    await openNewThreadDraft({ projectId: 'proj-a' }, deps);
-
-    expect(deps.setReturnTarget).not.toHaveBeenCalled();
-  });
-
-  it('snapshots mainThreadId as it was BEFORE the switch', async () => {
-    let switched = false;
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() => ({
-          newThreadId: switched ? '__LOCALID_1' : undefined,
-          mainThreadId: switched ? '__LOCALID_1' : 'chat-existing',
-        })),
-        switchToNewThread: vi.fn(async () => {
-          switched = true;
-        }),
-      },
-    });
-
-    await openNewThreadDraft({ projectId: 'proj-a' }, deps);
-
-    expect(deps.setReturnTarget).toHaveBeenCalledWith('chat-existing');
-  });
+it.each([
+  ['clears a scope without the project', ['proj-old'], true],
+  ['keeps a scope with the project', ['proj-a'], false],
+  ['has nothing to clear without a scope', [], false],
+])('%s', async (_what, scope, clears) => {
+  await open({}, { scope });
+  expect(steps.includes('clear filter')).toBe(clears);
 });
 
-describe('openNewThreadDraft — reset + switch + re-read ordering', () => {
-  it('resets the pre-switch slot id, then switches, then re-reads newThreadId', async () => {
-    const calls: string[] = [];
-    let switched = false;
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() => {
-          calls.push('getState');
-          // Pre-switch the slot holds an abandoned draft (id-1), settled
-          // (mainThreadId already equals it) — the post-switch draft (id-2)
-          // is what resetNewThreadDraft below cleared then re-created.
-          return switched
-            ? { newThreadId: '__LOCALID_2', mainThreadId: '__LOCALID_2' }
-            : { newThreadId: '__LOCALID_1', mainThreadId: '__LOCALID_1' };
-        }),
-        switchToNewThread: vi.fn(async () => {
-          calls.push('switchToNewThread');
-          switched = true;
-        }),
-      },
-      resetNewThreadDraft: vi.fn((id: string | null | undefined) => {
-        calls.push(`reset:${id}`);
-      }),
-      initializeDraft: vi.fn(async (args: { localId: string }) => {
-        calls.push(`initialize:${args.localId}`);
-        return {};
-      }),
-    });
+it('waits for a draft that shows up a moment after the switch', async () => {
+  const switchToNewThread = () => {
+    slot = { newThreadId: null, mainThreadId: null };
+    setTimeout(() => (slot = draft('new')), 10);
+  };
+  const opened = open({ prefill: 'hello' }, { runtimeThreads: { getState: () => slot, switchToNewThread } });
+  await vi.advanceTimersByTimeAsync(32);
+  await opened;
+  expect(steps.slice(2)).toEqual(['initialize new proj-a ', 'text hello']);
+});
 
-    await openNewThreadDraft({ projectId: 'proj-a' }, deps);
+it('says so when the draft never shows up', async () => {
+  const opened = open({ prefill: 'hello' }, { runtimeThreads: { getState: () => slot, switchToNewThread: () => {} } });
+  expect(isNewThreadSwitchPending()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1100);
+  await opened;
+  expect(steps.slice(2)).toEqual([
+    'error Couldn’t open a new session: The new session never became active. Try again.',
+  ]);
+});
 
-    // Two pre-switch reads: rememberReturn's mainThreadId snapshot, then the
-    // slot id resetNewThreadDraft clears — both must land before the switch.
-    expect(calls).toEqual([
-      'getState',
-      'getState',
-      'reset:__LOCALID_1',
-      'switchToNewThread',
-      'getState',
-      'initialize:__LOCALID_2',
-      'getState',
-    ]);
-  });
+it('releases the claim when the switch itself fails', async () => {
+  const switchToNewThread = () => Promise.reject(new Error('switch blew up'));
+  await expect(open({}, { runtimeThreads: { getState: () => slot, switchToNewThread } })).rejects.toThrow('blew up');
+});
 
-  it('a fake returning undefined before the switch and a settled id after still initializes the post-switch id', async () => {
-    let switched = false;
-    const deps = makeDeps({
-      runtimeThreads: {
-        getState: vi.fn(() =>
-          switched
-            ? { newThreadId: '__LOCALID_9', mainThreadId: '__LOCALID_9' }
-            : { newThreadId: undefined, mainThreadId: null },
-        ),
-        switchToNewThread: vi.fn(async () => {
-          switched = true;
-        }),
-      },
-    });
-
-    await openNewThreadDraft({ projectId: 'proj-a' }, deps);
-
-    expect(deps.initializeDraft).toHaveBeenCalledWith(expect.objectContaining({ localId: '__LOCALID_9' }));
-  });
+it('says why the draft could not be initialized, and does not prefill it', async () => {
+  await open({ prefill: 'hello' }, { initializeDraft: () => Promise.reject(new Error('boom')) });
+  expect(steps.slice(3)).toEqual(['error Couldn’t initialize session: boom']);
 });

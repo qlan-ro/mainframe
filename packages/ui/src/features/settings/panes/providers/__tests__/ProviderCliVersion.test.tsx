@@ -1,19 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import type { ProviderCliStatus } from '@qlan-ro/mainframe-types';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { CliUpdateRun, ProviderCliStatus } from '@qlan-ro/mainframe-types';
+import { applyProviderCliStatus, resetProviderCliStatuses } from '@/store/cli-update';
 import { ProviderCliVersion } from '../ProviderCliVersion';
-import { useCliUpdateStore, applyProviderCliStatus, resetProviderCliStatuses } from '../../../../../store/cli-update';
 
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { onEvent: () => () => {} } }));
+const api = vi.hoisted(() => ({ checkProviderCliUpdate: vi.fn(), updateProviderCli: vi.fn() }));
+vi.mock('@/lib/api/cli-update', () => api);
 
-const checkProviderCliUpdate = vi.fn();
-const updateProviderCli = vi.fn();
-vi.mock('../../../../../lib/api/cli-update', () => ({
-  checkProviderCliUpdate: (...a: unknown[]) => checkProviderCliUpdate(...a),
-  updateProviderCli: (...a: unknown[]) => updateProviderCli(...a),
-}));
-
-const base = (overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus => ({
+const status = (overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus => ({
   adapterId: 'claude',
   installedVersion: '1.0.0',
   latestVersion: '1.0.0',
@@ -24,135 +18,79 @@ const base = (overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus => 
   checkFailed: false,
   ...overrides,
 });
+const available = { updateAvailable: true, latestVersion: '2.0.0' };
+const byId = (name: string) => screen.queryByTestId(`settings-claude-cli-${name}`);
 
 beforeEach(() => {
   resetProviderCliStatuses();
+  render(<ProviderCliVersion port={31415} adapterId="claude" />);
 });
-afterEach(() => vi.clearAllMocks());
 
-describe('ProviderCliVersion', () => {
-  it('renders nothing when the daemon has no status for this adapter', () => {
-    const { container } = render(<ProviderCliVersion port={31415} adapterId="claude" />);
-    expect(container).toBeEmptyDOMElement();
-  });
+it('appears with the daemon’s status, then checks for an update and starts it', async () => {
+  expect(byId('version')).toBeNull();
+  act(() => applyProviderCliStatus(status({ checkFailed: true })));
+  expect(byId('installed')).toHaveTextContent('Installed 1.0.0');
+  expect(byId('latest')).toHaveTextContent('Up to date');
+  expect(byId('update-button')).toBeNull();
+  expect(screen.getByText('Couldn’t check for updates')).toHaveClass('text-muted-foreground');
 
-  it('shows installed/latest and calls the update API when an update is available and canUpdate', async () => {
-    applyProviderCliStatus(base({ updateAvailable: true, latestVersion: '2.0.0' }));
-    updateProviderCli.mockResolvedValue(base({ updateAvailable: true, latestVersion: '2.0.0' }));
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
+  let found!: (value: ProviderCliStatus) => void;
+  api.checkProviderCliUpdate.mockReturnValue(new Promise((resolve) => (found = resolve)));
+  fireEvent.click(byId('check-button')!);
+  expect(api.checkProviderCliUpdate).toHaveBeenCalledWith('claude', 31415);
+  expect(byId('check-button')).toBeDisabled();
+  await act(async () => found(status(available)));
+  expect(byId('latest')).toHaveTextContent('Latest 2.0.0');
+  expect(byId('update-button')).toHaveTextContent('Update to 2.0.0');
 
-    expect(screen.getByTestId('settings-claude-cli-installed')).toHaveTextContent('Installed 1.0.0');
-    expect(screen.getByTestId('settings-claude-cli-latest')).toHaveTextContent('Latest 2.0.0');
+  api.updateProviderCli.mockResolvedValue(status(available));
+  await act(async () => fireEvent.click(byId('update-button')!));
+  expect(api.updateProviderCli).toHaveBeenCalledWith('claude', 31415);
+});
 
-    const button = screen.getByTestId('settings-claude-cli-update-button');
-    expect(button).toHaveTextContent('Update to 2.0.0');
-    fireEvent.click(button);
-    expect(updateProviderCli).toHaveBeenCalledWith('claude', 31415);
-  });
+const run = (over: Partial<CliUpdateRun>): Partial<ProviderCliStatus> => ({
+  update: { state: 'running', output: 'Fetching…\n', startedAt: 1, permissionDenied: false, ...over },
+});
+const refused = 'The installer exited with an error.';
 
-  it('shows "Up to date" when no update is available and the latest version is known', () => {
-    applyProviderCliStatus(base({ updateAvailable: false, latestVersion: '1.0.0' }));
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-    expect(screen.getByTestId('settings-claude-cli-latest')).toHaveTextContent('Up to date');
-    expect(screen.queryByTestId('settings-claude-cli-update-button')).toBeNull();
-  });
-
-  it('while running: disables the button, shows a spinner, and renders the growing output', () => {
-    applyProviderCliStatus(
-      base({
-        updateAvailable: true,
-        latestVersion: '2.0.0',
-        update: { state: 'running', output: 'Fetching…\n', startedAt: 1, permissionDenied: false },
-      }),
-    );
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-
-    const button = screen.getByTestId('settings-claude-cli-update-button');
-    expect(button).toBeDisabled();
-    expect(button).toHaveTextContent('Updating…');
-    expect(screen.getByTestId('settings-claude-cli-output')).toHaveTextContent('Fetching…');
-  });
-
-  it('on failure with permissionDenied: shows the error and a manual-command snippet, output tail visible', () => {
-    applyProviderCliStatus(
-      base({
-        updateAvailable: true,
-        latestVersion: '2.0.0',
-        update: {
-          state: 'failed',
-          output: 'Permission denied\n',
-          startedAt: 1,
-          finishedAt: 2,
-          error: 'The installer exited with an error.',
-          permissionDenied: true,
-        },
-      }),
-    );
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-
-    expect(screen.getByTestId('settings-claude-cli-update-result')).toHaveTextContent(
-      'The installer exited with an error.',
-    );
-    expect(screen.getByTestId('settings-claude-cli-output')).toHaveTextContent('Permission denied');
-    const manual = screen.getByTestId('settings-claude-cli-manual-command');
-    expect(manual).toHaveTextContent('brew upgrade claude-code');
-    expect(screen.getByText(/administrator rights/)).toBeTruthy();
-  });
-
-  it('on success: shows the updated version and the restart note', () => {
-    applyProviderCliStatus(
-      base({
-        updateAvailable: true,
-        latestVersion: '2.0.0',
-        update: {
-          state: 'succeeded',
-          output: 'done\n',
-          startedAt: 1,
-          finishedAt: 2,
-          permissionDenied: false,
-          versionAfter: '2.0.0',
-        },
-      }),
-    );
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-
-    const result = screen.getByTestId('settings-claude-cli-update-result');
-    expect(result).toHaveTextContent('Updated to 2.0.0');
-    expect(result).toHaveTextContent('Running sessions keep the previous version until they restart');
-    // Output is hidden by default after a successful run.
-    expect(screen.queryByTestId('settings-claude-cli-output')).toBeNull();
-  });
-
-  it('when installMethod is unknown: no update button, shows the manual command instead', () => {
-    applyProviderCliStatus(
-      base({ updateAvailable: true, latestVersion: '2.0.0', installMethod: 'unknown', canUpdate: false }),
-    );
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-
-    expect(screen.queryByTestId('settings-claude-cli-update-button')).toBeNull();
-    expect(screen.getByTestId('settings-claude-cli-manual-command')).toHaveTextContent('brew upgrade claude-code');
-    expect(screen.getByText(/can't tell how this CLI was installed/)).toBeTruthy();
-  });
-
-  it('checkFailed renders a muted line, no error banner', () => {
-    applyProviderCliStatus(base({ checkFailed: true }));
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-    const line = screen.getByText('Couldn’t check for updates');
-    expect(line.className).toContain('text-muted-foreground');
-  });
-
-  it('Check for updates calls the check API and disables itself while pending', async () => {
-    applyProviderCliStatus(base());
-    let resolveCheck!: (v: ProviderCliStatus) => void;
-    checkProviderCliUpdate.mockReturnValue(new Promise((resolve) => (resolveCheck = resolve)));
-    render(<ProviderCliVersion port={31415} adapterId="claude" />);
-
-    const checkButton = screen.getByTestId('settings-claude-cli-check-button');
-    fireEvent.click(checkButton);
-    expect(checkProviderCliUpdate).toHaveBeenCalledWith('claude', 31415);
-    expect(checkButton).toBeDisabled();
-
-    resolveCheck(base({ latestVersion: '3.0.0', updateAvailable: true }));
-    await waitFor(() => expect(useCliUpdateStore.getState().byId.claude!.latestVersion).toBe('3.0.0'));
-  });
+it.each<[string, boolean, Partial<ProviderCliStatus>, Record<string, string | RegExp>, string[]]>([
+  [
+    'running',
+    false,
+    run({}),
+    { 'update-button': 'Updating…', output: 'Fetching…' },
+    ['manual-command', 'update-result'],
+  ],
+  [
+    'refused for lack of rights',
+    true,
+    run({ state: 'failed', error: refused, permissionDenied: true }),
+    {
+      version: /administrator rights/,
+      'update-result': refused,
+      output: 'Fetching…',
+      'manual-command': 'brew upgrade',
+    },
+    [],
+  ],
+  [
+    'done',
+    true,
+    run({ state: 'succeeded', versionAfter: '2.0.0' }),
+    { 'update-result': /Updated to 2\.0\.0.*Running sessions keep the previous version until they restart/ },
+    ['output', 'manual-command'],
+  ],
+  [
+    'impossible for an unknown install',
+    false,
+    { installMethod: 'unknown', canUpdate: false },
+    { version: /can't tell how this CLI was installed/, 'manual-command': 'brew upgrade claude-code' },
+    ['update-button'],
+  ],
+])('when the update is %s, shows its outcome and what to do next', (_name, canStart, over, shown, hidden) => {
+  act(() => applyProviderCliStatus(status({ ...available, ...over })));
+  for (const [name, text] of Object.entries(shown)) expect(byId(name)).toHaveTextContent(text);
+  for (const name of hidden) expect(byId(name)).toBeNull();
+  const start = byId('update-button') as HTMLButtonElement | null;
+  expect(start !== null && !start.disabled).toBe(canStart);
 });

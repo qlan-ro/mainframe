@@ -1,203 +1,181 @@
 /**
- * AgentConfig — the Agent step's composer-shaped card (todo #234 T16): a
- * prompt field with a chip toolbar beneath it (model, permission, worktree)
- * and an advanced disclosure. The chips and the advanced fields are unit
- * tested in `steps/agent/__tests__/`; this suite covers the card itself,
- * the wiring that merges each part's patch into the whole step, and that
- * the prompt field's `/` skills are sourced from the step's own
- * `adapterId` — mocking `@/lib/api/projects`/`skills`/`files` like
- * `fields/__tests__/TriggerTextField.test.tsx` does.
- *
- * No Send button: an automation step is configured, never sent — the card
- * borrows the composer's shape, not its submit affordance.
+ * AgentConfig — the Agent step's composer-shaped card: the prompt, the model / permission /
+ * worktree chips and their menus, and the advanced disclosure (`AdvancedSection.test.tsx`).
  */
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AdapterInfo, Project, Skill } from '@qlan-ro/mainframe-types';
-import type { AskAgentStep } from '../../contract';
+import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import { EXECUTION_MODES, type AskAgentStep } from '../../contract';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { resetAdapters, seedAdapters } from '@/store/adapters';
-import { AgentConfig, type AgentConfigProps } from '../AgentConfig';
+import { AgentConfig } from '../AgentConfig';
 
 vi.mock('@/lib/api/git', () => ({
   getGitBranches: vi.fn(async () => ({ local: [{ name: 'main' }, { name: 'dev' }], current: 'main' })),
 }));
-vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn() }));
-vi.mock('@/lib/api/skills', () => ({ getSkills: vi.fn() }));
-vi.mock('@/lib/api/files', () => ({
-  searchFiles: vi.fn(async () => []),
-  getFileTree: vi.fn(async () => []),
-  browseFilesystem: vi.fn(async () => []),
-}));
+vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => [{ id: 'proj-1', path: '/proj' }]) }));
+vi.mock('@/lib/api/skills', () => ({ getSkills: vi.fn(async () => []) }));
 
-import { getProjects } from '@/lib/api/projects';
 import { getSkills } from '@/lib/api/skills';
 
-const PROJECT_ID = 'proj-1';
-const PROJECT_PATH = '/proj';
-
-const PROJECT_FIXTURE: Project = {
-  id: PROJECT_ID,
-  name: 'P',
-  path: PROJECT_PATH,
-  createdAt: '2026-06-06T00:00:00.000Z',
-  lastOpenedAt: '2026-06-06T00:00:00.000Z',
-};
-
-const SKILL_FIXTURE: Skill = {
-  id: 'skill-1',
-  adapterId: 'codex',
-  name: 'my-skill',
-  displayName: 'My Skill',
-  description: 'Does something useful',
-  scope: 'project',
-  filePath: '/proj/.codex/skills/my-skill.md',
-  content: '# My Skill',
-  invocationName: 'my-skill',
-};
-
-const BASE_STEP: AskAgentStep = { id: 'a', kind: 'ask_agent', prompt: [] };
-
-/** `TriggerTextField` is genuinely controlled — multi-character typing needs the value fed back. */
-function Field(
-  props: Omit<AgentConfigProps, 'onChange' | 'step'> & {
-    initial: AskAgentStep;
-    onChange?: AgentConfigProps['onChange'];
+const ADAPTERS: AdapterInfo[] = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    description: '',
+    installed: true,
+    models: [
+      { id: 'opus-4', label: 'Opus 4' },
+      { id: 'sonnet-5', label: 'Sonnet 5', isDefault: true },
+    ],
+    capabilities: { planMode: true, autoMode: true },
   },
-) {
-  const { initial, onChange, ...rest } = props;
-  const [step, setStep] = useState(initial);
-  return (
-    <AgentConfig
-      {...rest}
-      step={step}
-      onChange={(next) => {
-        setStep(next);
-        onChange?.(next);
-      }}
-    />
-  );
-}
+  {
+    id: 'codex',
+    name: 'Codex',
+    description: '',
+    installed: true,
+    models: [{ id: 'gpt-5', label: 'GPT-5', isDefault: true }],
+    // No `autoMode` key at all: absent means unsupported.
+    capabilities: { planMode: false },
+  },
+];
+const WORKTREE = { baseBranch: 'main', branchName: [] };
 
-function adapter(id: string, name: string, models: AdapterInfo['models']): AdapterInfo {
-  return { id, name, description: '', installed: true, models, capabilities: { planMode: false } };
+function renderCard(overrides: Partial<AskAgentStep> = {}) {
+  const step: AskAgentStep = { id: 'a', kind: 'ask_agent', prompt: [], ...overrides };
+  const onChange = vi.fn();
+  function Host() {
+    const [current, setCurrent] = useState(step);
+    return (
+      <AgentConfig
+        step={current}
+        onChange={(next) => {
+          setCurrent(next);
+          onChange(next);
+        }}
+        tokens={[]}
+        testId="cfg"
+      />
+    );
+  }
+  render(<Host />);
+  return { step, onChange };
 }
-
-const CLAUDE = adapter('claude', 'Claude', [
-  { id: 'sonnet-5', label: 'Sonnet 5', isDefault: true },
-  { id: 'opus-4', label: 'Opus 4' },
-]);
-const CODEX = adapter('codex', 'Codex', [{ id: 'gpt-5', label: 'GPT-5', isDefault: true }]);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAutomationsStore.setState({ scopeProjectId: PROJECT_ID });
+  useAutomationsStore.setState({ scopeProjectId: 'proj-1' });
   resetAdapters();
-  seedAdapters([CLAUDE, CODEX]);
+  seedAdapters(ADAPTERS);
 });
 
-afterEach(() => {
+it("writes the prompt, offers the step's own agent's skills, and has no Send button", async () => {
+  const { step, onChange } = renderCard({ adapterId: 'codex' });
+  await userEvent.type(screen.getByTestId('cfg-prompt'), 'Plan my day');
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, prompt: ['Plan my day'] });
+  await waitFor(() => expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(0, 'codex', '/proj'));
+  expect(screen.queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
+});
+
+const PLAIN = 'text-muted-foreground';
+it.each<[string, string, Partial<AskAgentStep>, string, string]>([
+  ['model', 'Model: Claude · Sonnet 5', {}, 'Sonnet 5', PLAIN],
+  ['model', 'Model: Claude · Opus 4', { adapterId: 'claude', model: 'opus-4' }, 'Opus 4', PLAIN],
+  ['model', 'Model: Codex · GPT-5', { adapterId: 'codex' }, 'GPT-5', PLAIN],
+  ['permission', 'Permission: Interactive', {}, 'Interactive', PLAIN],
+  // `plan` is not an execution mode, so it falls back to the first one.
+  ['permission', 'Permission: Interactive', { permissionMode: 'plan' }, 'Interactive', PLAIN],
+  ['permission', 'Permission: Auto-Edits', { permissionMode: 'acceptEdits' }, 'Auto-Edits', PLAIN],
+  // A stored mode keeps its label even where the provider cannot offer it.
+  ['permission', 'Permission: Auto', { adapterId: 'codex', permissionMode: 'auto' }, 'Auto', 'text-warning'],
+  ['permission', 'Permission: Unattended', { permissionMode: 'yolo' }, 'Unattended', 'text-destructive'],
+  ['worktree', 'Worktree: no worktree', {}, 'no worktree', PLAIN],
+  ['worktree', 'Worktree: new worktree', { worktree: WORKTREE }, 'new worktree', PLAIN],
+  ['worktree', 'Worktree: todo/$id', { worktree: { ...WORKTREE, branchName: ['todo/$id'] } }, 'todo/$id', PLAIN],
+])('the %s chip reads "%s" for %j', (chipId, label, overrides, text, tint) => {
+  renderCard(overrides);
+  const chip = screen.getByTestId(`cfg-${chipId}`);
+  expect(chip).toHaveAttribute('aria-label', label);
+  expect(chip.textContent).toBe(text);
+  expect(chip).toHaveClass(tint);
+});
+
+it('disables the model chip when no agent is installed', () => {
   resetAdapters();
-  useAutomationsStore.setState({ scopeProjectId: null });
+  renderCard();
+  expect(screen.getByTestId('cfg-model')).toHaveTextContent('No agents');
+  expect(screen.getByTestId('cfg-model')).toBeDisabled();
 });
 
-describe('AgentConfig — card', () => {
-  it('offers no Send button — a step is configured, never sent', () => {
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    expect(screen.queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
-  });
+it('the model menu groups models by provider, and a pick sets both provider and model', async () => {
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard();
+  await user.click(screen.getByTestId('cfg-model'));
+  expect(screen.getByTestId('cfg-model-menu').textContent).toBe('ClaudeOpus 4Sonnet 5CodexGPT-5');
+  await user.click(screen.getByTestId('cfg-model-option-codex-gpt-5'));
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, adapterId: 'codex', model: 'gpt-5' });
+  await user.click(screen.getByTestId('cfg-model'));
+  await user.click(screen.getByTestId('cfg-model-option-claude-opus-4'));
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, adapterId: 'claude', model: 'opus-4' });
 });
 
-describe('AgentConfig — prompt', () => {
-  it('writes typed prose into step.prompt as ChipText', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Field initial={BASE_STEP} onChange={onChange} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-prompt'));
-    await user.keyboard('Plan my day');
-    expect(onChange).toHaveBeenLastCalledWith({ ...BASE_STEP, prompt: ['Plan my day'] });
-  });
-
-  it('sources the prompt field\'s "/" skills from the step\'s own adapterId, not the fallback adapter', async () => {
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    render(
-      <AgentConfig
-        step={{ ...BASE_STEP, adapterId: 'codex' }}
-        onChange={vi.fn()}
-        tokens={[]}
-        testId="automations-agent-a"
-      />,
-    );
-    await waitFor(() => expect(vi.mocked(getSkills)).toHaveBeenCalled());
-    expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(0, 'codex', PROJECT_PATH);
-  });
+it.each([
+  ['claude', EXECUTION_MODES],
+  ['codex', EXECUTION_MODES.filter((mode) => mode !== 'auto')],
+])('the permission menu offers %s only the modes it supports, and a pick sets one', async (adapterId, modes) => {
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard({ adapterId });
+  await user.click(screen.getByTestId('cfg-permission'));
+  const offered = within(screen.getByTestId('cfg-permission-menu')).getAllByRole('menuitem');
+  expect(offered.map((item) => item.dataset.testid)).toEqual(modes.map((mode) => `cfg-permission-option-${mode}`));
+  await user.click(screen.getByTestId('cfg-permission-option-acceptEdits'));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, permissionMode: 'acceptEdits' });
 });
 
-describe('AgentConfig — toolbar chips', () => {
-  it('merges the model chip’s patch into the step', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<AgentConfig step={BASE_STEP} onChange={onChange} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-model'));
-    await user.click(screen.getByTestId('automations-agent-a-model-option-codex-gpt-5'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...BASE_STEP, adapterId: 'codex', model: 'gpt-5' });
-  });
+it('the worktree popover turns isolation on, names the branch, picks its base, and turns it off', async () => {
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard();
+  await user.click(screen.getByTestId('cfg-worktree'));
+  expect(screen.queryByTestId('cfg-worktree-branch')).not.toBeInTheDocument();
 
-  it('merges the permission chip’s patch into the step', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<AgentConfig step={BASE_STEP} onChange={onChange} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-permission'));
-    await user.click(screen.getByTestId('automations-agent-a-permission-option-acceptEdits'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...BASE_STEP, permissionMode: 'acceptEdits' });
-  });
+  await user.click(screen.getByTestId('cfg-worktree-toggle'));
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, worktree: WORKTREE });
 
-  it('merges the worktree chip’s patch into the step', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<AgentConfig step={BASE_STEP} onChange={onChange} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-worktree'));
-    await user.click(screen.getByTestId('automations-agent-a-worktree-toggle'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      ...BASE_STEP,
-      worktree: { baseBranch: 'main', branchName: [] },
-    });
-  });
+  // A branch name takes `$` variables only, so "/" stays literal.
+  await user.type(screen.getByTestId('cfg-worktree-branch'), '/');
+  expect(screen.queryByTestId('cfg-worktree-branch-trigger-popover')).not.toBeInTheDocument();
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, worktree: { ...WORKTREE, branchName: ['/'] } });
 
-  it('reflects the step’s own agent on the model chip', () => {
-    render(
-      <AgentConfig
-        step={{ ...BASE_STEP, adapterId: 'codex' }}
-        onChange={vi.fn()}
-        tokens={[]}
-        testId="automations-agent-a"
-      />,
-    );
-    expect(screen.getByTestId('automations-agent-a-model')).toHaveTextContent('GPT-5');
-  });
+  await waitFor(() => expect(screen.getByTestId('cfg-worktree-base')).toHaveTextContent('main (current)'));
+  await user.click(screen.getByTestId('cfg-worktree-base'));
+  await user.click(screen.getByTestId('cfg-worktree-base-option-dev'));
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, worktree: { baseBranch: 'dev', branchName: ['/'] } });
+
+  await user.click(screen.getByTestId('cfg-worktree-toggle'));
+  expect(onChange).toHaveBeenLastCalledWith({ ...step, worktree: undefined });
 });
 
-describe('AgentConfig — advanced disclosure', () => {
-  it('keeps the advanced fields hidden until the toggle is opened', async () => {
-    const user = userEvent.setup();
-    render(<AgentConfig step={BASE_STEP} onChange={vi.fn()} tokens={[]} testId="automations-agent-a" />);
-    expect(screen.queryByTestId('automations-agent-a-timeout')).not.toBeInTheDocument();
-    await user.click(screen.getByTestId('automations-agent-a-advanced-toggle'));
-    expect(screen.getByTestId('automations-agent-a-timeout')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-agent-a-attachments')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-agent-a-keepgoing')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-agent-a-expects-add')).toBeInTheDocument();
-  });
+it('offers no base branches once the automation has no project', async () => {
+  const user = userEvent.setup();
+  renderCard({ worktree: WORKTREE });
+  await user.click(screen.getByTestId('cfg-worktree'));
+  await waitFor(() => expect(screen.getByTestId('cfg-worktree-base')).toHaveTextContent('main (current)'));
 
-  it('merges an advanced-field patch into the step', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<AgentConfig step={BASE_STEP} onChange={onChange} tokens={[]} testId="automations-agent-a" />);
-    await user.click(screen.getByTestId('automations-agent-a-advanced-toggle'));
-    await user.click(screen.getByTestId('automations-agent-a-keepgoing'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...BASE_STEP, keepGoing: true });
-  });
+  act(() => useAutomationsStore.setState({ scopeProjectId: null }));
+  await user.click(screen.getByTestId('cfg-worktree-base'));
+  expect(screen.getByTestId('cfg-worktree-base-list')).toBeInTheDocument();
+  expect(screen.queryAllByTestId(/^cfg-worktree-base-option-/)).toEqual([]);
+});
+
+it('reveals the advanced fields on demand and merges their patches into the step', async () => {
+  const user = userEvent.setup();
+  const { step, onChange } = renderCard();
+  expect(screen.queryByTestId('cfg-timeout')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'More options', expanded: false }));
+  expect(screen.getByTestId('cfg-timeout')).toBeInTheDocument();
+  await user.click(screen.getByTestId('cfg-keepgoing'));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, keepGoing: true });
 });

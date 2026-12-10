@@ -1,283 +1,184 @@
-/**
- * WorkspaceTabs — tab-type glyph + running-config Stop affordance (todo #206,
- * revised per user feedback):
- *
- * The tab's leading glyph is a STATIC type identifier — it never flips with the
- * process's running/stopped state. Each of the three launch/terminal tab kinds
- * carries its own glyph: console (cli) = square-terminal, preview = eye, terminal =
- * terminal. A live launch-config tab additionally shows a red Stop button as a
- * SEPARATE control between the label and the close (×), not in the glyph slot.
- */
-import { fireEvent, render as rtlRender } from '@testing-library/react';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+/** The workspace's tabs, driven through the title bar segment that shows the first pane's. */
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
-import type { RunPane } from '@/store/run-pane';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
+import { useLayoutStore } from '@/store/layout';
+import type { RunTab } from '@/store/run-pane';
+import { onSurfaceIntent } from '@/store/surface-intents';
 
-interface MockLaunch {
-  configs: LaunchConfiguration[];
-  scopeStatuses: Record<string, LaunchProcessStatus>;
-  handleLaunch: ReturnType<typeof vi.fn>;
-  handleStop: ReturnType<typeof vi.fn>;
-}
-
-const launch: MockLaunch = {
-  configs: [],
-  scopeStatuses: {},
+const launch = vi.hoisted(() => ({
+  configs: [] as LaunchConfiguration[],
+  scopeStatuses: {} as Record<string, LaunchProcessStatus>,
   handleLaunch: vi.fn(),
   handleStop: vi.fn(),
-};
-
+}));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: 'proj-1', chatId: 'chat-1' }),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
-  useDaemonPort: () => 31415,
-}));
-vi.mock('@/features/run/use-launch-actions', () => ({
-  useLaunchActions: () => launch,
-}));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => launch }));
 
-import { WorkspaceTabs } from '../WorkspaceTabs';
+import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
-// v2 `Hint` needs the v2 TooltipProvider — the v1 provider satisfies nothing.
-const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
-
-const cfg = (name: string, over: Partial<LaunchConfiguration> = {}): LaunchConfiguration =>
-  ({ name, runtimeExecutable: 'pnpm', runtimeArgs: [], port: null, url: null, ...over }) as LaunchConfiguration;
-
-const consoleTab = { id: 'console-Sleeper-abcd', kind: 'console' as const, title: 'Sleeper', config: 'Sleeper' };
-const previewTab = { id: 'preview-Web-abcd', kind: 'preview' as const, title: 'Web', config: 'Web' };
-const terminalTab = { id: 'term-1', kind: 'terminal' as const, title: 'zsh' };
-const paneWith = (tabs: RunPane['tabs']): RunPane => ({ id: 'pane-1', tabs, active: tabs[0]?.id ?? null });
-
-/** The lucide glyph name(s) inside a single tab pill (scoped, not the surface icon). */
-const pillGlyphs = (root: HTMLElement, tabId: string): string[] =>
-  Array.from(root.querySelector(`[data-testid="workspace-tab-${tabId}"]`)!.querySelectorAll('svg.lucide'))
-    .flatMap((svg) => Array.from(svg.classList))
-    .filter((c) => c.startsWith('lucide-') && c !== 'lucide-square');
+const render = (ui = <TitleBarWorkspace />) => rtlRender(ui, { wrapper: TooltipProvider });
+const config = (name: string, preview = false) => ({ name, preview }) as LaunchConfiguration;
+const SHELL: RunTab = { id: 'shell', kind: 'terminal', title: 'zsh' };
+const WEB: RunTab = { id: 'web', kind: 'preview', title: 'Web', config: 'Web' };
+const openTabs = (...tabs: RunTab[]) =>
+  useLayoutStore.setState({ run: { dir: 'v', flex: [1, 1], panes: [{ id: 'pane-1', tabs, active: tabs[0]!.id }] } });
+const pane = () => useLayoutStore.getState().run!.panes[0]!;
+const tabIds = () => pane().tabs.map((tab) => tab.id);
+const pill = (id: string) => screen.getByTestId(`workspace-tab-${id}`);
+const title = (id: string) => screen.getByTestId(`workspace-tab-title-${id}`);
+// Radix menu triggers open on pointerdown, not click.
+const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: 'Open in workspace' }), { button: 0 });
 
 beforeEach(() => {
-  launch.configs = [];
-  launch.scopeStatuses = {};
-  launch.handleLaunch = vi.fn();
-  launch.handleStop = vi.fn();
-});
-
-afterEach(() => vi.clearAllMocks());
-
-describe('WorkspaceTabs — static type glyph (independent of run state)', () => {
-  it('console (cli) tab keeps its square-terminal glyph whether stopped or running — never Play, never flips to Square', () => {
-    launch.configs = [cfg('Sleeper')];
-
-    launch.scopeStatuses = { Sleeper: 'stopped' };
-    const idle = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    expect(pillGlyphs(idle.container, consoleTab.id)).toContain('lucide-square-terminal');
-    expect(pillGlyphs(idle.container, consoleTab.id)).not.toContain('lucide-play');
-    idle.unmount();
-
-    launch.scopeStatuses = { Sleeper: 'running' };
-    const live = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    // The static glyph stays put while running — it no longer flips into the Stop.
-    expect(pillGlyphs(live.container, consoleTab.id)).toContain('lucide-square-terminal');
-  });
-
-  it('terminal tab shows the static Terminal glyph', () => {
-    const { container } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
-    expect(pillGlyphs(container, terminalTab.id)).toContain('lucide-terminal');
+  vi.clearAllMocks();
+  Object.assign(launch, { configs: [], scopeStatuses: {} });
+  useLayoutStore.setState({
+    layout: { top: ['chat', 'workspace'], topFlex: {} },
+    run: null,
+    sessions: new Map(),
+    activeSessionId: null,
   });
 });
+afterEach(() => vi.restoreAllMocks());
 
-describe('WorkspaceTabs — running-config Stop affordance', () => {
-  it('renders a Stop button ALONGSIDE the static glyph on a running launch-config tab', () => {
-    launch.configs = [cfg('Sleeper')];
-    launch.scopeStatuses = { Sleeper: 'running' };
-    const { queryByTestId, container } = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    expect(queryByTestId(`workspace-tab-stop-${consoleTab.id}`)).not.toBeNull();
-    // The type glyph is NOT displaced by the Stop.
-    expect(pillGlyphs(container, consoleTab.id)).toContain('lucide-square-terminal');
-  });
+it('shows each tab by its type, whatever its process does, and a Stop on live launch tabs only', () => {
+  launch.configs = [config('live'), config('booting'), config('idle')];
+  launch.scopeStatuses = { live: 'running', booting: 'starting', idle: 'stopped' };
+  const logs = (name: string): RunTab => ({ id: name, kind: 'console', title: name, config: name });
+  openTabs(logs('live'), logs('booting'), logs('idle'), { ...SHELL, title: 'live' });
+  render();
 
-  it('treats a "starting" config as live (Stop shown)', () => {
-    launch.configs = [cfg('Sleeper')];
-    launch.scopeStatuses = { Sleeper: 'starting' };
-    const { queryByTestId } = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    expect(queryByTestId(`workspace-tab-stop-${consoleTab.id}`)).not.toBeNull();
-  });
+  for (const [id, glyph, stop] of [
+    ['live', 'lucide-square-terminal', 'Stop live'],
+    ['booting', 'lucide-square-terminal', 'Stop booting'],
+    ['idle', 'lucide-square-terminal', undefined],
+    ['shell', 'lucide-terminal', undefined],
+  ] as const) {
+    expect(pill(id).querySelector('svg'), id).toHaveClass(glyph);
+    expect(within(pill(id)).queryByRole('button', { name: /^Stop/ })?.ariaLabel, id).toBe(stop);
+  }
 
-  it('shows NO Stop button when the config is stopped', () => {
-    launch.configs = [cfg('Sleeper')];
-    launch.scopeStatuses = { Sleeper: 'stopped' };
-    const { queryByTestId } = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    expect(queryByTestId(`workspace-tab-stop-${consoleTab.id}`)).toBeNull();
-  });
-
-  it('clicking Stop calls handleStop with the config and does NOT close the tab', () => {
-    launch.configs = [cfg('Sleeper')];
-    launch.scopeStatuses = { Sleeper: 'running' };
-    const { getByTestId, queryByTestId } = render(<WorkspaceTabs pane={paneWith([consoleTab])} />);
-    fireEvent.click(getByTestId(`workspace-tab-stop-${consoleTab.id}`));
-    expect(launch.handleStop).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
-    // The close control is untouched and still present.
-    expect(queryByTestId(`workspace-tab-close-${consoleTab.id}`)).not.toBeNull();
-  });
-
-  it('a terminal tab never shows a Stop button even if a same-named config is live', () => {
-    launch.configs = [cfg('Sleeper')];
-    launch.scopeStatuses = { Sleeper: 'running' };
-    const term = { id: 'term-1', kind: 'terminal' as const, title: 'zsh' };
-    const { queryByTestId } = render(<WorkspaceTabs pane={paneWith([term])} />);
-    expect(queryByTestId('workspace-tab-stop-term-1')).toBeNull();
-  });
+  fireEvent.click(screen.getByTestId('workspace-tab-stop-booting'));
+  expect(launch.handleStop).toHaveBeenCalledWith(expect.objectContaining({ name: 'booting' }));
+  expect(tabIds()).toEqual(['live', 'booting', 'idle', 'shell']);
+  expect(pane().active).toBe('live');
 });
 
-describe('WorkspaceTabs — add menu (native DropdownMenu)', () => {
-  /** Radix menu triggers open on POINTERDOWN, not click. */
-  const openAddMenu = (getByTestId: (id: string) => HTMLElement) =>
-    fireEvent.pointerDown(getByTestId('workspace-tab-strip-add-pane-1'), { button: 0 });
+it('selects a tab on click, keeps a preview on double-click, and closes a background tab without selecting it', () => {
+  openTabs(
+    { id: 'kept', kind: 'code', title: 'b.ts', path: 'b.ts', mode: 'permanent' },
+    { id: 'peek', kind: 'code', title: 'a.ts', path: 'a.ts', mode: 'preview' },
+    SHELL,
+  );
+  render();
+  expect(title('kept')).not.toHaveClass('italic');
+  expect(title('peek')).toHaveClass('italic');
+  fireEvent.doubleClick(pill('peek'));
+  expect(title('peek')).not.toHaveClass('italic');
 
-  it('offers New terminal and URL rows, and one row per launch config', () => {
-    launch.configs = [cfg('Web', { preview: true }), cfg('Sleeper')];
-    const { getByTestId } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
+  fireEvent.click(pill('shell'));
+  expect(pill('shell')).toHaveAttribute('aria-selected', 'true');
+  expect(claimTerminalFocus('shell')).toBe(true);
+  fireEvent.click(pill('peek'));
+  expect(pill('peek')).toHaveAttribute('aria-selected', 'true');
+  expect(claimTerminalFocus('peek')).toBe(false);
 
-    openAddMenu(getByTestId);
-
-    expect(getByTestId('workspace-pane-new-terminal-pane-1')).toBeInTheDocument();
-    expect(getByTestId('workspace-pane-open-url-pane-1')).toBeInTheDocument();
-    expect(getByTestId('workspace-pane-launch-Web-pane-1')).toBeInTheDocument();
-    expect(getByTestId('workspace-pane-launch-Sleeper-pane-1')).toBeInTheDocument();
-  });
-
-  it('selecting a launch-config row launches that config', () => {
-    launch.configs = [cfg('Sleeper')];
-    const { getByTestId } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
-
-    openAddMenu(getByTestId);
-    fireEvent.click(getByTestId('workspace-pane-launch-Sleeper-pane-1'));
-
-    expect(launch.handleLaunch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
-  });
-
-  it('says so when the project has no launch configs', () => {
-    launch.configs = [];
-    const { getByTestId, queryByTestId } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
-
-    openAddMenu(getByTestId);
-
-    expect(getByTestId('workspace-add-menu-pane-1')).toHaveAccessibleName('New tab');
-    expect(getByTestId('workspace-add-menu-pane-1')).toHaveTextContent('No launch configs found.');
-    expect(queryByTestId('workspace-pane-launch-Sleeper-pane-1')).toBeNull();
-  });
-
-  it('the URL row swaps the pill row for the inline URL entry', () => {
-    const { getByTestId, queryByTestId } = render(<WorkspaceTabs pane={paneWith([terminalTab])} />);
-
-    openAddMenu(getByTestId);
-    fireEvent.click(getByTestId('workspace-pane-open-url-pane-1'));
-
-    expect(getByTestId('workspace-url-entry')).toBeInTheDocument();
-    expect(queryByTestId(`workspace-tab-${terminalTab.id}`)).toBeNull();
-  });
+  fireEvent.click(screen.getByTestId('workspace-tab-close-kept'));
+  expect(tabIds()).toEqual(['peek', 'shell']);
+  expect(pane().active).toBe('peek');
 });
 
-describe('WorkspaceTabs — nothing open', () => {
-  it('offers the + alone, with no tablist', () => {
-    const { getByTestId, queryByRole } = render(<WorkspaceTabs pane={null} />);
-    expect(getByTestId('workspace-tab-strip-add-empty')).toBeInTheDocument();
-    expect(queryByRole('tablist')).toBeNull();
-  });
+it('opens a launch config, a terminal or a typed URL from the +, in its own pane', () => {
+  const receive = vi.fn();
+  const unsubscribe = onSurfaceIntent(receive);
+  launch.configs = [config('Web', true), config('Sleeper')];
+  openTabs(SHELL);
+  render();
+
+  openMenu();
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
+  expect(launch.handleLaunch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
+
+  openMenu();
+  fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
+  expect(receive).toHaveBeenLastCalledWith({ type: 'new-terminal', paneId: 'pane-1' });
+
+  openMenu();
+  fireEvent.click(screen.getByTestId('workspace-pane-open-url-pane-1'));
+  expect(screen.queryByTestId('workspace-tab-shell')).toBeNull();
+  const input = screen.getByTestId('workspace-url-entry-input');
+  fireEvent.change(input, { target: { value: 'localhost:5173' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(receive).toHaveBeenLastCalledWith({ type: 'open-url-tab', url: 'http://localhost:5173/', paneId: 'pane-1' });
+  expect(pill('shell')).toBeInTheDocument();
+  unsubscribe();
 });
 
-describe('WorkspaceTabs — keyboard', () => {
-  it('does not take focus on a mouse press, so a stray key cannot close a tab', () => {
-    const { getAllByRole } = render(<WorkspaceTabs pane={paneWith([terminalTab, previewTab])} />);
-    // fireEvent returns false once the default (focusing the tab) is prevented.
-    expect(fireEvent.mouseDown(getAllByRole('tab')[1]!)).toBe(false);
-  });
-
-  it('takes keyboard focus off a tab when another is pressed, so Backspace cannot close the first one', () => {
-    const { getAllByRole } = render(<WorkspaceTabs pane={paneWith([terminalTab, previewTab])} />);
-    const [first, second] = getAllByRole('tab');
-    first!.focus();
-
-    fireEvent.mouseDown(second!);
-
-    expect(first).not.toHaveFocus();
-    expect(document.body).toHaveFocus();
-  });
-
-  it('takes it off a session tab too', () => {
-    const { getAllByRole, getByTestId } = render(
-      <>
-        <div role="tablist">
-          <div role="tab" tabIndex={0} data-testid="session" />
-        </div>
-        <WorkspaceTabs pane={paneWith([terminalTab])} />
-      </>,
-    );
-    getByTestId('session').focus();
-
-    fireEvent.mouseDown(getAllByRole('tab')[1]!);
-
-    expect(document.body).toHaveFocus();
-  });
-
-  it('keeps focus on the tab that was pressed', () => {
-    const { getAllByRole } = render(<WorkspaceTabs pane={paneWith([terminalTab, previewTab])} />);
-    const [first] = getAllByRole('tab');
-    first!.focus();
-    fireEvent.mouseDown(first!);
-    expect(first).toHaveFocus();
-  });
-
-  it('names the closing keys on every tab', () => {
-    const { getAllByRole } = render(<WorkspaceTabs pane={paneWith([terminalTab, previewTab])} />);
-    for (const tab of getAllByRole('tab')) expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete Backspace');
-  });
-
-  it('moves focus to the Workspace toggle when the last tab closes, since the workspace goes with it', () => {
-    const pane = paneWith([terminalTab]);
-    const { getByRole, getByTestId } = render(
-      <>
-        <WorkspaceTabs pane={pane} />
-        <button type="button" data-tut="workspace" data-testid="toggle" />
-      </>,
-    );
-    getByRole('tab').focus();
-    fireEvent.keyDown(getByRole('tab'), { key: 'Backspace' });
-    expect(getByTestId('toggle')).toHaveFocus();
-  });
-
-  it('is one tab stop on the selected tab, and arrows reach the others', () => {
-    const { getAllByRole } = render(<WorkspaceTabs pane={paneWith([terminalTab, previewTab])} />);
-    const [first, second] = getAllByRole('tab');
-    expect([first!.tabIndex, second!.tabIndex]).toEqual([0, -1]);
-    first!.focus();
-    fireEvent.keyDown(first!, { key: 'ArrowRight' });
-    expect(second).toHaveFocus();
-  });
+it('offers the + alone with nothing open, and says so when the project has no launch configs', () => {
+  render();
+  expect(screen.queryByRole('tablist')).toBeNull();
+  openMenu();
+  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
+  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveTextContent('No launch configs found.');
 });
 
-describe('WorkspaceTabs — selected tab in view', () => {
-  const scrolled: string[] = [];
-  const original = Element.prototype.scrollIntoView;
+it('takes keyboard focus off the tab that had it, in either strip, when another is pressed', () => {
+  openTabs(SHELL, WEB);
+  render(
+    <>
+      <div role="tablist">
+        <div role="tab" tabIndex={0} />
+      </div>
+      <TitleBarWorkspace />
+    </>,
+  );
+  const [session, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
+  for (const [name, focused, pressed, after] of [
+    ['its own strip', first, second, document.body],
+    ['the session strip', session, first, document.body],
+    ['the pressed tab keeps it', first, first, first],
+  ] as const) {
+    focused.focus();
+    // fireEvent returns false once the default (focusing the pressed tab) is prevented.
+    expect(fireEvent.mouseDown(pressed), name).toBe(false);
+    expect(after, name).toHaveFocus();
+  }
+});
 
-  beforeEach(() => {
-    scrolled.length = 0;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this.getAttribute('data-testid') ?? '');
-    };
-  });
-  afterEach(() => {
-    Element.prototype.scrollIntoView = original;
-  });
+it('is one tab stop: arrows move along it, and closing hands focus on, at the end to the Workspace toggle', () => {
+  openTabs(SHELL, WEB);
+  render(
+    <>
+      <TitleBarWorkspace />
+      <button data-tut="workspace">Workspace</button>
+    </>,
+  );
+  expect([pill('shell').tabIndex, pill('web').tabIndex]).toEqual([0, -1]);
+  for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete Backspace');
 
-  it('scrolls to the selected tab, and to the next one when the selection moves', () => {
-    const pane = paneWith([terminalTab, previewTab]);
-    const { rerender } = render(<WorkspaceTabs pane={pane} />);
-    expect(scrolled).toEqual([`workspace-tab-${terminalTab.id}`]);
+  pill('shell').focus();
+  fireEvent.keyDown(pill('shell'), { key: 'ArrowRight' });
+  expect(pill('web')).toHaveFocus();
+  fireEvent.keyDown(pill('web'), { key: 'Backspace' });
+  expect(tabIds()).toEqual(['shell']);
+  expect(pill('shell')).toHaveFocus();
+  fireEvent.keyDown(pill('shell'), { key: 'Backspace' });
+  expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus();
+});
 
-    rerender(<WorkspaceTabs pane={{ ...pane, active: previewTab.id }} />);
-    expect(scrolled).toEqual([`workspace-tab-${terminalTab.id}`, `workspace-tab-${previewTab.id}`]);
-  });
+it('scrolls to the selected tab, and to the next one when the selection moves', () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  const scrolled = () => scroll.mock.contexts.map((tab) => (tab as HTMLElement).dataset.testid);
+  openTabs(SHELL, WEB);
+  render();
+  expect(scrolled()).toEqual(['workspace-tab-shell']);
+  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
+  expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
 });

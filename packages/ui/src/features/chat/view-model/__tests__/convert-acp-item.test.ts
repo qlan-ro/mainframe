@@ -1,241 +1,288 @@
-/**
- * `convertAcpItems` — reaggregation, tool-group echo, cost/timing. Tool
- * result shapes + subagent nesting are in the sibling
- * convert-acp-item-tool-results.test.ts; container mapping (user/system/
- * error/stability) is in convert-acp-item-containers.test.ts (todo #350,
- * plan task 37, R2.13 — split to keep each file under the 300-line cap).
- */
-import { describe, expect, it } from 'vitest';
-import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
-import { convertAcpItems } from '../convert-acp-item';
+/** Accumulated items → messages: which items fold together, each container's role and meta, and what converts again. */
+import { expect, it, onTestFinished, vi } from 'vitest';
+import type { ContentBlock, TurnItemMeta } from '@qlan-ro/mainframe-types';
+import {
+  AcpItemAccumulator,
+  type AccumulatedItem,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { normalizeMessage } from '../aui-bridge';
+import { convertAcpItems, TranscriptConverter } from '../convert-acp-item';
+import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
+import { call, callPart, convert, createdAt, image, message, meta, text, textPart, thought } from './acp-items';
 
-const createdAt = new Date('2026-08-28T00:00:00.000Z');
-const stampFor = () => createdAt;
+const turn = (role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({
+  id: 'turn:u1',
+  part: 0,
+  role,
+  ...more,
+});
+const custom = (mainframe: object) => ({ metadata: { custom: { mainframe } } });
 
-function textBlock(text: string) {
-  return { type: 'text' as const, text };
-}
-
-function itemMeta(fields: Record<string, unknown>) {
-  return { '_mainframe.dev': fields };
-}
-
-describe('convertAcpItems — reaggregation', () => {
-  it('folds a message + two tool-calls + a thought sharing containerId into one assistant message, parts in item order', () => {
-    const items: AccumulatedItem[] = [
-      {
-        kind: 'message',
-        id: 'm1',
-        role: 'agent',
-        content: [textBlock('Hello')],
-        meta: itemMeta({ containerId: 'c1', timestamp: '2026-08-28T00:00:05.000Z' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't1',
-        title: 'Read',
-        status: 'completed',
-        content: [{ type: 'content', content: { type: 'text', text: 'A' } }],
-        rawInput: { file_path: '/a' },
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't2',
-        title: 'Write',
-        status: 'completed',
-        content: [],
-        rawInput: {},
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'thought',
-        id: 'th1',
-        content: [textBlock('thinking')],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-    ];
-
-    const container = convertAcpItems(items, () => new Date('2099-01-01T00:00:00.000Z'))[0]!;
-
-    expect(container).toEqual({
+it('folds the items of each container into one message, parts in item order', () => {
+  const stamps: Record<string, Date> = { m2: new Date(2), solo: new Date(3) };
+  const items = [
+    message('m1', 'first', { containerId: 'c1' }),
+    call(
+      't1',
+      { containerId: 'c1', timestamp: '2026-08-28T00:00:05.000Z' },
+      { title: 'Read', rawInput: { file_path: '/a' } },
+    ),
+    message('m2', 'other', { containerId: 'c2', messageMeta: { cost_usd: 0.42, turnDurationMs: 5120 } }),
+    message('m1-1', 'second', { containerId: 'c1' }),
+    call('t2', { containerId: 'c2' }),
+    thought('th1', 'thinking', { containerId: 'c1' }),
+    call('solo'),
+  ];
+  expect(convertAcpItems(items, (id) => stamps[id]!)).toEqual([
+    {
       role: 'assistant',
       id: 'c1',
       createdAt: new Date('2026-08-28T00:00:05.000Z'),
       content: [
-        { type: 'text', providerMetadata: { mainframe: { itemId: 'm1' } }, text: 'Hello' },
-        {
-          type: 'tool-call',
-          toolCallId: 't1',
-          toolName: 'Read',
-          args: { file_path: '/a' },
-          result: 'A',
-          isError: undefined,
-          providerMetadata: { mainframe: { acpStatus: 'completed' } },
-        },
-        {
-          type: 'tool-call',
-          toolCallId: 't2',
-          toolName: 'Write',
-          args: {},
-          result: '',
-          isError: undefined,
-          providerMetadata: { mainframe: { acpStatus: 'completed' } },
-        },
+        textPart('m1', 'first'),
+        { ...callPart('t1'), toolName: 'Read', args: { file_path: '/a' } },
+        textPart('m1-1', 'second'),
         { type: 'reasoning', text: 'thinking' },
       ],
-    });
-  });
+    },
+    // No cost or duration: the daemon sums them over the whole turn (`turn.facts`, todo #467).
+    { role: 'assistant', id: 'c2', createdAt: stamps.m2, content: [textPart('m2', 'other'), callPart('t2')] },
+    { role: 'assistant', id: 'solo', createdAt: stamps.solo, content: [callPart('solo')] },
+  ]);
+});
 
-  it('items with different containerIds produce separate messages in first-seen order', () => {
-    const items: AccumulatedItem[] = [
-      {
-        kind: 'message',
-        id: 'm1',
-        role: 'agent',
-        content: [textBlock('first')],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'message',
-        id: 'm2',
-        role: 'agent',
-        content: [textBlock('second')],
-        meta: itemMeta({ containerId: 'c2' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't1',
-        title: 'Bash',
-        status: 'completed',
-        content: [],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't2',
-        title: 'Bash',
-        status: 'completed',
-        content: [],
-        meta: itemMeta({ containerId: 'c2' }),
-      },
-    ];
+const complete = { type: 'complete' };
+const pdf = { name: 'doc.pdf', kind: 'file', sizeBytes: 9000, mediaType: 'application/pdf' };
+const shot = { name: 'shot.png', kind: 'image' };
+const file = (name: string, contentType: string) => ({
+  id: name,
+  type: 'file',
+  name,
+  contentType,
+  content: [],
+  status: complete,
+});
+const picture = { type: 'image', image: 'data:image/png;base64,AAAA' };
+const capture = '\n> **Preview captures**\n> - `element1` — selector `nav > .x`\n\nfix the spacing';
 
-    const converted = convertAcpItems(items, stampFor);
-    expect(converted.map((m) => m.id)).toEqual(['c1', 'c2']);
-    expect(converted[0]!.content).toEqual([
-      { type: 'text', providerMetadata: { mainframe: { itemId: 'm1' } }, text: 'first' },
-      {
-        type: 'tool-call',
-        toolCallId: 't1',
-        toolName: 'Bash',
-        args: {},
-        result: '',
-        isError: undefined,
-        providerMetadata: { mainframe: { acpStatus: 'completed' } },
+it.each<[string, ContentBlock[], object, object]>([
+  ['an image', [text('hi'), image('AAAA')], {}, { content: [text('hi'), picture] }],
+  [
+    'a sandbox capture',
+    [text(SANDBOX_CAPTURE_SENTINEL + capture), image('AAAA')],
+    {},
+    {
+      content: [text('fix the spacing')],
+      attachments: [
+        {
+          id: 'element1.png',
+          type: 'image',
+          name: 'element1.png',
+          contentType: 'image/png',
+          content: [picture],
+          status: complete,
+        },
+      ],
+      ...custom({ captures: [{ label: 'element1', imageName: 'element1.png', selector: 'nav > .x' }] }),
+    },
+  ],
+  [
+    'files known from both previews and the replayed text',
+    [text('look')],
+    { messageMeta: { attachments: [pdf, shot], attachedFiles: [{ name: 'doc.pdf' }, { name: 'extra.log' }] } },
+    {
+      content: [text('look')],
+      attachments: [file('doc.pdf', 'application/pdf'), file('extra.log', 'application/octet-stream')],
+      ...custom({ attachmentPreviews: [pdf, shot] }),
+    },
+  ],
+  [
+    'a command, a turn stamp and malformed meta',
+    [text('go')],
+    {
+      turn: turn('prompt', { facts: { end: 'finished' } }),
+      messageMeta: {
+        queued: true,
+        cleanText: 'go',
+        command: { name: 'plan', userText: 'go' },
+        error: 1,
+        pending: 'yes',
       },
+    },
+    {
+      content: [text('go')],
+      ...custom({
+        turn: turn('prompt', { facts: { end: 'finished' } }),
+        cleanText: 'go',
+        command: { name: 'plan', userText: 'go' },
+      }),
+    },
+  ],
+  [
+    'a review comment',
+    [text('Diff of `app/globals.css`\n\nAt line 43:\n```\n--mf-app-bg: #f4f4f2;\n```\ntoo bright')],
+    {},
+    {
+      content: [text('')],
+      ...custom({
+        reviewComment: {
+          file: 'app/globals.css',
+          comments: [{ start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'too bright' }],
+        },
+      }),
+    },
+  ],
+])('converts a prompt with %s', (_name, content, fields, expected) => {
+  expect(convert([message('u1', content, fields, { role: 'user' })])).toEqual([
+    { role: 'user', id: 'u1', createdAt, ...expected },
+  ]);
+});
+
+const skill = {
+  skillLoaded: { skillName: 'x', path: '/y', content: 'z' },
+  turn: turn('marker', { absorbedBy: ['s'] }),
+};
+const uncounted = {
+  isCompacted: true,
+  actionable: false,
+  compaction: {
+    origin: 'idle',
+    requestId: 'idle-compact:chat:run',
+    sessionGeneration: 'session-1',
+    commandUuid: 'internal-command',
+    vendorId: 'vendor-id',
+  },
+};
+const counted = { ...uncounted, compaction: { ...uncounted.compaction, beforeTokens: 197000, afterTokens: 19000 } };
+
+it.each<[string, string, object, TranscriptMessageLike['role'], string, object?]>([
+  ['a skill note', 'note', { kind: 'system', ...skill }, 'system', 'note', skill],
+  ['an idle compaction', '', { kind: 'system', ...counted }, 'system', '', counted],
+  ['an idle compaction without token counts', '', { kind: 'system', ...uncounted }, 'system', '', uncounted],
+  ['a system message with nothing to say', '', { kind: 'system' }, 'system', ''],
+  [
+    'an error that names itself',
+    'raw text',
+    { kind: 'error', errorText: 'CLI died', turn: turn('work') },
+    'assistant',
+    'CLI died',
+    { errorText: 'CLI died', turn: turn('work') },
+  ],
+  ['an error told by its text', 'crashed', { kind: 'error' }, 'assistant', 'crashed', { errorText: 'crashed' }],
+  ['a blank error', '  ', { kind: 'error' }, 'assistant', 'An error occurred', { errorText: 'An error occurred' }],
+  ['an empty error', '', { kind: 'error' }, 'assistant', 'An error occurred', { errorText: 'An error occurred' }],
+  ['an empty reply', '', {}, 'assistant', ''],
+])('converts %s, live or replayed', (_name, content, fields, role, shown, mainframe) => {
+  for (const origin of ['live', 'replay'] as const)
+    expect(convert([message('m', content ? content : [], fields, { origin })]), origin).toEqual([
+      { role, id: 'm', createdAt, content: [text(shown)], ...(mainframe && custom(mainframe)) },
     ]);
-    expect(converted[1]!.content).toEqual([
-      { type: 'text', providerMetadata: { mainframe: { itemId: 'm2' } }, text: 'second' },
-      {
-        type: 'tool-call',
-        toolCallId: 't2',
-        toolName: 'Bash',
-        args: {},
-        result: '',
-        isError: undefined,
-        providerMetadata: { mainframe: { acpStatus: 'completed' } },
-      },
-    ]);
-  });
+});
 
-  it('folds multiple message segments sharing a containerId into one assistant message, parts in item order', () => {
-    const items: AccumulatedItem[] = [
-      {
-        kind: 'message',
-        id: 'c1',
-        role: 'agent',
-        content: [textBlock('first')],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't1',
-        title: 'Bash',
-        status: 'completed',
-        content: [],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'message',
-        id: 'c1-1',
-        role: 'agent',
-        content: [textBlock('second')],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't2',
-        title: 'Bash',
-        status: 'completed',
-        content: [],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-      {
-        kind: 'message',
-        id: 'c1-2',
-        role: 'agent',
-        content: [textBlock('third')],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
+it.each([
+  ['streaming', { streaming: true }, undefined, 'running'],
+  ['replayed', {}, 'replay', 'complete'],
+  ['replayed and still streaming', { streaming: true }, 'replay', 'running'],
+  ['live, settled', {}, 'live', undefined],
+] as const)(
+  'gives only the text of a %s item its status, and the message only a running one',
+  (_, fields, origin, type) => {
+    const inContainer = { containerId: 'c1' };
+    const items = [
+      message('m1', 'before the tool', inContainer),
+      call('t1', inContainer),
+      message('m2', 'after the tool', { ...inContainer, ...fields }, { origin }),
     ];
-
-    expect(convertAcpItems(items, stampFor)).toEqual([
+    expect(convert(items)).toEqual([
       {
         role: 'assistant',
         id: 'c1',
         createdAt,
         content: [
-          { type: 'text', providerMetadata: { mainframe: { itemId: 'c1' } }, text: 'first' },
-          {
-            type: 'tool-call',
-            toolCallId: 't1',
-            toolName: 'Bash',
-            args: {},
-            result: '',
-            isError: undefined,
-            providerMetadata: { mainframe: { acpStatus: 'completed' } },
-          },
-          { type: 'text', providerMetadata: { mainframe: { itemId: 'c1-1' } }, text: 'second' },
-          {
-            type: 'tool-call',
-            toolCallId: 't2',
-            toolName: 'Bash',
-            args: {},
-            result: '',
-            isError: undefined,
-            providerMetadata: { mainframe: { acpStatus: 'completed' } },
-          },
-          { type: 'text', providerMetadata: { mainframe: { itemId: 'c1-2' } }, text: 'third' },
+          textPart('m1', 'before the tool'),
+          callPart('t1'),
+          { ...textPart('m2', 'after the tool'), status: type && { type } },
         ],
+        status: type === 'running' ? { type } : undefined,
       },
     ]);
-  });
+  },
+);
+
+it('stamps a reply with its first item’s turn and each part with its own, also past a dropped blank part', () => {
+  const opens = turn('work', { facts: { durationMs: 900 } });
+  const failed = turn('work', { outcome: 'failed' });
+  const answer = turn('answer');
+  const [reply] = convert([
+    thought('th', ' ', { containerId: 'c1', turn: opens }),
+    call('call', { containerId: 'c1', turn: failed }),
+    message('m', [text('One'), text('Two')], { containerId: 'c1', turn: answer }),
+  ]);
+  expect(reply).toMatchObject(custom({ turn: opens, partTurns: [opens, failed, answer, answer] }));
+  const normalized = normalizeMessage(reply!);
+  expect(normalized.content.map((part) => part.type)).toEqual(['tool-call', 'text', 'text']);
+  expect(normalized).toMatchObject(custom({ turn: opens, partTurns: [failed, answer, answer] }));
 });
 
-describe('convertAcpItems — assistant cost/timing', () => {
-  it('leaves a message’s own cost and duration to the turn’s facts', () => {
-    const items: AccumulatedItem[] = [
-      {
-        kind: 'message',
-        id: 'a1',
-        role: 'agent',
-        content: [textBlock('done')],
-        meta: itemMeta({ containerId: 'c3', messageMeta: { cost_usd: 0.42, turnDurationMs: 5120 } }),
-      },
-    ];
-
-    // The daemon sums them over the whole turn (`turn.facts`, todo #467).
-    expect(convertAcpItems(items, stampFor)[0]!.metadata).toBeUndefined();
-  });
+it('converts again only the containers whose items changed', () => {
+  // assistant-ui stamps a sub-agent's nested transcript with the time of the conversion.
+  vi.useFakeTimers({ now: createdAt });
+  onTestFinished(() => void vi.useRealTimers());
+  const accumulator = new AcpItemAccumulator({ strictCreation: true });
+  const created = { created: true };
+  for (const update of [
+    ...transcriptFrames(1),
+    {
+      sessionUpdate: 'tool_call_update' as const,
+      toolCallId: 'agent',
+      _meta: meta({ ...created, subagent: true }),
+    },
+    {
+      sessionUpdate: 'agent_message' as const,
+      messageId: 'step',
+      content: [text('exploring')],
+      _meta: meta({ ...created, parentToolCallId: 'agent' }),
+    },
+    streamingTailCreate(1),
+  ])
+    accumulator.apply(update);
+  const after = (update: Parameters<typeof accumulator.apply>[0]) => {
+    accumulator.apply(update);
+    return accumulator.itemsInOrder;
+  };
+  const more = { type: 'text' as const, text: ' more' };
+  const steps: [string, () => readonly AccumulatedItem[], string[]][] = [
+    ['a chunk to the tail', () => after(streamingTailChunk(1, 0)), ['a2']],
+    [
+      'a failed call',
+      () => after({ sessionUpdate: 'tool_call_update', toolCallId: 'tc1-read', status: 'failed' }),
+      ['a1'],
+    ],
+    [
+      'a chunk to a sub-agent’s step',
+      () => after({ sessionUpdate: 'agent_message_chunk', messageId: 'step', content: more }),
+      ['agent'],
+    ],
+    ['the tail gone', () => accumulator.itemsInOrder.slice(0, -1), []],
+    [
+      'the tail back as another item',
+      () => [...accumulator.itemsInOrder.slice(0, -1), message('am2', 'again', { containerId: 'a2' })],
+      ['a2'],
+    ],
+  ];
+  const converter = new TranscriptConverter();
+  let before = converter.convert(accumulator.itemsInOrder, () => createdAt);
+  expect(before.map(({ id }) => id)).toEqual(['u1', 'a1', 'agent', 'a2']);
+  for (const [change, next, touched] of steps) {
+    const items = [...next()];
+    const converted = converter.convert(items, () => createdAt);
+    expect(
+      converted.filter((one) => !before.includes(one)).map(({ id }) => id),
+      change,
+    ).toEqual(touched);
+    expect(converted, change).toEqual(convert(items));
+    before = converted;
+  }
 });

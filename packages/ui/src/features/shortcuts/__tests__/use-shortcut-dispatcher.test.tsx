@@ -1,342 +1,183 @@
 /**
- * The dispatcher's own parity + guard-rail suite: chord → id → `preventDefault`,
- * for every entry in the shipped registry at once. This file proves the MATCH
- * half of the todo's "action fires for the chord" acceptance criterion; the
- * id → real-action half is proven by the ported tests in the app-root,
- * zone-shortcut and session-tab suites, and the id spelling by `ShortcutId`
- * (registry.ts).
+ * Keystroke → shortcut id, over the shipped registry. The id → real action half
+ * belongs to the app-root, session-tab and workspace-chat suites.
  */
-import { fireEvent, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// jsdom reports a Linux-ish platform, so `mod` would resolve to Ctrl and every
-// ⌘ assertion below would miss. The dispatcher reads this once at mount.
+// jsdom reports a Linux-ish platform; the dispatcher reads this once at mount.
 let isMac = true;
 vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => isMac }));
 
-import { useShortcutDispatcher } from '../use-shortcut-dispatcher';
 import { useShortcutAction } from '../action-store';
+import { useKeybindingsStore, type Overrides } from '../keybindings-store';
 import { SHORTCUTS, type ShortcutId } from '../registry';
-import type { ShortcutAction } from '../shortcut-types';
+import type { Chord } from '../shortcut-types';
+import { useShortcutDispatcher } from '../use-shortcut-dispatcher';
 
-type Spies = Record<ShortcutId, ReturnType<typeof vi.fn<ShortcutAction>>>;
+const TARGETS = {
+  window: '',
+  div: '<div data-target></div>',
+  input: '<input data-target />',
+  textarea: '<textarea data-target></textarea>',
+  contenteditable: '<div contenteditable="true" data-target></div>',
+  editor: '<div class="cm-editor"><span data-target></span></div>',
+  terminal: '<div class="xterm"><textarea class="xterm-helper-textarea" data-target></textarea></div>',
+};
+type Target = keyof typeof TARGETS;
 
-/** Registers a fresh spy for every registry entry except `exclude`, mounts the
- *  dispatcher alongside them, and hands back the spy map plus an unmounter. */
-function mountAllHandlers(exclude: readonly ShortcutId[] = []) {
-  const spies = Object.fromEntries(SHORTCUTS.map((entry) => [entry.id, vi.fn<ShortcutAction>()])) as Spies;
-  const { unmount } = renderHook(() => {
+const cmd = (code: string, more: KeyboardEventInit = {}): KeyboardEventInit => ({ code, metaKey: true, ...more });
+const cmdShift = (code: string, key?: string) => cmd(code, { shiftKey: true, key });
+const ctrl = (code: string, more: KeyboardEventInit = {}): KeyboardEventInit => ({ code, ctrlKey: true, ...more });
+
+let fired: Array<[id: string, chordIndex: number]> = [];
+
+/** The dispatcher, with every shipped id bound to a handler that records its call. */
+function mountAll() {
+  renderHook(() => {
     useShortcutDispatcher();
-    for (const entry of SHORTCUTS) {
-      // A fixed registry and a per-mount `exclude`: the hook order never changes between renders.
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      if (!exclude.includes(entry.id)) useShortcutAction(entry.id, spies[entry.id]!);
-    }
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- a fixed registry: the hook order never changes
+    for (const { id } of SHORTCUTS) useShortcutAction(id, (chordIndex) => void fired.push([id, chordIndex]));
   });
-  return { spies, unmount };
 }
 
-function press(target: Window | Document | Element, init: KeyboardEventInit): boolean {
-  return fireEvent.keyDown(target, { cancelable: true, ...init });
+/** True when the dispatcher took the keystroke from the browser. */
+function press(where: Target, init: KeyboardEventInit): boolean {
+  document.body.insertAdjacentHTML('beforeend', TARGETS[where]);
+  return !fireEvent.keyDown(document.querySelector('[data-target]') ?? window, init);
 }
 
-function focusedTextarea(): HTMLTextAreaElement {
-  const el = document.createElement('textarea');
-  document.body.appendChild(el);
-  el.focus();
-  return el;
-}
-
-function cmEditorTarget(): HTMLElement {
-  const host = document.createElement('div');
-  host.className = 'cm-editor';
-  const inner = document.createElement('span');
-  host.appendChild(inner);
-  document.body.appendChild(host);
-  return inner;
-}
-
-function terminalTextarea(): HTMLTextAreaElement {
-  const container = document.createElement('div');
-  container.className = 'xterm';
-  const textarea = document.createElement('textarea');
-  textarea.className = 'xterm-helper-textarea';
-  container.appendChild(textarea);
-  document.body.appendChild(container);
-  textarea.focus();
-  return textarea;
-}
+const rebind = (overrides: Overrides) => act(() => useKeybindingsStore.setState({ overrides }));
 
 beforeEach(() => {
   isMac = true;
+  fired = [];
 });
 
 afterEach(() => {
+  rebind({});
   document.body.innerHTML = '';
   vi.unstubAllEnvs();
 });
 
-describe('AC 2 — every shipped chord fires its id exactly once and prevents default', () => {
-  const cases: Array<{ name: string; id: ShortcutId; init: KeyboardEventInit; dev?: boolean }> = [
-    { name: '⌘N', id: 'sessions.new', init: { code: 'KeyN', metaKey: true } },
-    { name: '⌘K', id: 'app.search-palette', init: { code: 'KeyK', metaKey: true } },
-    { name: '⌘⇧R', id: 'app.review', init: { code: 'KeyR', metaKey: true, shiftKey: true } },
-    { name: '⌘F', id: 'chat.find', init: { code: 'KeyF', metaKey: true } },
-    { name: '⌘,', id: 'app.settings', init: { code: 'Comma', metaKey: true } },
-    { name: '⌘⇧C', id: 'workspace.toggle-chat', init: { code: 'KeyC', metaKey: true, shiftKey: true } },
-    { name: '⌘⇧W', id: 'workspace.toggle-workspace', init: { code: 'KeyW', metaKey: true, shiftKey: true } },
-    { name: '⌘J', id: 'workspace.new-terminal', init: { code: 'KeyJ', metaKey: true } },
-    { name: '⌘T', id: 'workspace.new-url-tab', init: { code: 'KeyT', metaKey: true } },
-    { name: '⌘B', id: 'sessions.toggle-sidebar', init: { code: 'KeyB', metaKey: true } },
-    { name: '⌘⇧T', id: 'app.quick-task', init: { code: 'KeyT', metaKey: true, shiftKey: true } },
-    { name: '⌘⇧A in dev', id: 'app.automations', init: { code: 'KeyA', metaKey: true, shiftKey: true }, dev: true },
-    { name: '⌘\\', id: 'sessions.close-beside', init: { code: 'Backslash', metaKey: true } },
-  ];
+it.each<[name: string, where: Target, init: KeyboardEventInit, id: ShortcutId, chordIndex?: number]>([
+  ['⌘N', 'editor', cmd('KeyN'), 'sessions.new'],
+  ['⌘K', 'window', cmd('KeyK'), 'app.search-palette'],
+  ['⌘⇧R', 'window', cmdShift('KeyR'), 'app.review'],
+  ['⌘F', 'terminal', cmd('KeyF'), 'chat.find'],
+  ['⌘L', 'textarea', cmd('KeyL'), 'chat.focus-composer'],
+  ['⌘.', 'textarea', cmd('Period'), 'chat.stop'],
+  ['⌘;', 'textarea', cmd('Semicolon'), 'chat.project-picker'],
+  ['⌘,', 'textarea', cmd('Comma'), 'app.settings'],
+  ['⌘/', 'terminal', cmd('Slash'), 'app.cheat-sheet'],
+  ['⌘⇧C', 'textarea', cmdShift('KeyC'), 'workspace.toggle-chat'],
+  ['⌘⇧W', 'textarea', cmdShift('KeyW'), 'workspace.toggle-workspace'],
+  ['⌘J', 'window', cmd('KeyJ'), 'workspace.new-terminal'],
+  ['⌘T', 'window', cmd('KeyT'), 'workspace.new-url-tab'],
+  ['⌘B', 'textarea', cmd('KeyB'), 'sessions.toggle-sidebar'],
+  ['⌘⇧T, printed as T', 'window', cmdShift('KeyT', 'T'), 'app.quick-task'],
+  ['⌘⇧A in dev', 'window', cmdShift('KeyA'), 'app.automations'],
+  ['⌘\\', 'window', cmd('Backslash'), 'sessions.close-beside'],
+  ['⌘⇧\\, printed as |', 'window', cmdShift('Backslash', '|'), 'sessions.open-beside'],
+  ['⌃⇥', 'textarea', ctrl('Tab'), 'sessions.tab-next'],
+  ['⌃⇥', 'terminal', ctrl('Tab'), 'sessions.tab-next'],
+  ['⌃⇧⇥', 'textarea', ctrl('Tab', { shiftKey: true }), 'sessions.tab-prev'],
+  ['⌘1', 'textarea', cmd('Digit1'), 'sessions.tab-by-index', 0],
+  ['⌘9', 'terminal', cmd('Digit9'), 'sessions.tab-by-index', 8],
+])('%s from the %s is taken from the browser and fires its id', (_name, where, init, id, chordIndex = 0) => {
+  vi.stubEnv('DEV', true);
+  mountAll();
+  expect(press(where, init)).toBe(true);
+  expect(fired).toEqual([[id, chordIndex]]);
+});
 
-  for (const { name, id, init, dev } of cases) {
-    it(`${name} fires ${id}`, () => {
-      if (dev) vi.stubEnv('DEV', true);
-      const { spies, unmount } = mountAllHandlers();
+it.each<[name: string, where: Target, init: KeyboardEventInit]>([
+  ['bare N', 'textarea', { code: 'KeyN' }],
+  ['bare 1', 'textarea', { code: 'Digit1' }],
+  ['⌘⇧N', 'window', cmdShift('KeyN')],
+  ['⌘⇧K', 'window', cmdShift('KeyK')],
+  ['⌘⇧F', 'window', cmdShift('KeyF')],
+  ['⌘⇧,', 'window', cmdShift('Comma')],
+  ['⌘⌥N', 'window', cmd('KeyN', { altKey: true })],
+  ['⌘⌃⇥', 'window', cmd('Tab', { ctrlKey: true })],
+  ['⌘M, which no entry claims', 'window', cmd('KeyM')],
+  ['⌘F, the editor’s own find,', 'editor', cmd('KeyF')],
+  ['⌘/, the editor’s own comment,', 'editor', cmd('Slash')],
+  ['⌥↵, the composer’s own key,', 'textarea', { code: 'Enter', altKey: true }],
+  ['⇧⇥, the composer’s own key,', 'textarea', { code: 'Tab', shiftKey: true }],
+  ['⌘⇧A outside dev', 'window', cmdShift('KeyA')],
+])('%s from the %s stays with the browser', (_name, where, init) => {
+  vi.stubEnv('DEV', false);
+  mountAll();
+  expect(press(where, init)).toBe(false);
+  expect(fired).toEqual([]);
+});
 
-      const event = press(window, init);
+it('off macOS Ctrl stands in for ⌘, and a literal Ctrl chord keeps its key', () => {
+  isMac = false;
+  mountAll();
+  press('window', ctrl('KeyN'));
+  press('window', ctrl('Tab'));
+  press('window', cmd('KeyN'));
+  expect(fired).toEqual([
+    ['sessions.new', 0],
+    ['sessions.tab-next', 0],
+  ]);
+});
 
-      expect(spies[id]).toHaveBeenCalledTimes(1);
-      expect(event).toBe(false); // fireEvent returns false when preventDefault was called
-      unmount();
-    });
+const BARE: Chord = { code: 'KeyY' };
+it.each<[name: string, chord: Chord, where: Target, fires: boolean]>([
+  ['a bare key', BARE, 'input', false],
+  ['a bare key', BARE, 'contenteditable', false],
+  ['a bare key', BARE, 'terminal', false],
+  ['a bare key', BARE, 'div', true],
+  ['a bare key', BARE, 'window', true],
+  ['Shift alone', { ...BARE, shift: true }, 'input', false],
+  ['⌥', { ...BARE, alt: true }, 'textarea', true],
+  ['⌘', { ...BARE, mod: true }, 'contenteditable', true],
+])('a shortcut bound to %s (%o) from the %s: fires %s', (_name, chord, where, fires) => {
+  rebind({ 'app.review': chord });
+  mountAll();
+  const init = { code: chord.code, metaKey: chord.mod, altKey: chord.alt, shiftKey: chord.shift };
+  expect(press(where, init)).toBe(fires);
+  expect(fired).toEqual(fires ? [['app.review', 0]] : []);
+});
+
+it('follows a rebind and an unassignment made while mounted', () => {
+  mountAll();
+  rebind({ 'app.review': { code: 'KeyY', mod: true }, 'sessions.new': null });
+  expect(press('window', cmd('KeyY'))).toBe(true);
+  expect(press('window', cmdShift('KeyR'))).toBe(false);
+  expect(press('window', cmd('KeyN'))).toBe(false);
+  expect(fired).toEqual([['app.review', 0]]);
+});
+
+it('a held chord repeats, except the guarded ones, which still keep the repeat from the browser', () => {
+  mountAll();
+  for (const code of ['KeyN', 'Period', 'KeyK', 'KeyK']) {
+    expect(press('window', cmd(code, { repeat: true })), code).toBe(true);
   }
+  expect(fired.map(([id]) => id)).toEqual(['app.search-palette', 'app.search-palette']);
 });
 
-describe('AC 3 — a bare (unmodified) keystroke in a text field fires nothing', () => {
-  const bare: KeyboardEventInit[] = [
-    { code: 'KeyN' },
-    { code: 'KeyF' },
-    { code: 'KeyK' },
-    { code: 'KeyL' },
-    { code: 'Digit1' },
-    { code: 'Digit2' },
-    { code: 'KeyB' },
-    { code: 'Backslash' },
-  ];
-
-  for (const init of bare) {
-    it(`${init.code} alone is inert from a focused textarea`, () => {
-      const textarea = focusedTextarea();
-      const { spies, unmount } = mountAllHandlers();
-
-      const event = press(textarea, init);
-
-      expect(Object.values(spies).some((spy) => spy.mock.calls.length > 0)).toBe(false);
-      expect(event).toBe(true); // not prevented — the browser keeps the keystroke
-      unmount();
+it('calls the newest mounted owner with its latest callback, then the one left, then nobody', () => {
+  renderHook(() => useShortcutDispatcher());
+  const calls: string[] = [];
+  const owner = (initial: string) =>
+    renderHook(({ tag }) => useShortcutAction('chat.find', () => void calls.push(tag)), {
+      initialProps: { tag: initial },
     });
-  }
-});
+  const left = owner('left');
+  const right = owner('right');
 
-describe('AC 4 — a modifier-carrying app chord fires from a focused text field', () => {
-  const cases: Array<{ id: ShortcutId; init: KeyboardEventInit }> = [
-    { id: 'sessions.new', init: { code: 'KeyN', metaKey: true } },
-    { id: 'app.search-palette', init: { code: 'KeyK', metaKey: true } },
-    { id: 'app.settings', init: { code: 'Comma', metaKey: true } },
-    { id: 'sessions.toggle-sidebar', init: { code: 'KeyB', metaKey: true } },
-    { id: 'workspace.toggle-chat', init: { code: 'KeyC', metaKey: true, shiftKey: true } },
-    { id: 'workspace.toggle-workspace', init: { code: 'KeyW', metaKey: true, shiftKey: true } },
-    { id: 'chat.focus-composer', init: { code: 'KeyL', metaKey: true } },
-  ];
+  press('window', cmd('KeyF'));
+  right.rerender({ tag: 'right, re-rendered' });
+  press('window', cmd('KeyF'));
+  right.unmount();
+  press('window', cmd('KeyF'));
+  expect(calls).toEqual(['right', 'right, re-rendered', 'left']);
 
-  for (const { id, init } of cases) {
-    it(`${id} fires from a focused textarea`, () => {
-      const textarea = focusedTextarea();
-      const { spies, unmount } = mountAllHandlers();
-
-      press(textarea, init);
-
-      expect(spies[id]).toHaveBeenCalledTimes(1);
-      unmount();
-    });
-  }
-});
-
-describe('AC 5 — editor-yielding entries stand down inside .cm-editor', () => {
-  it('⌘F fires nothing from inside the editor', () => {
-    const target = cmEditorTarget();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(target, { code: 'KeyF', metaKey: true });
-
-    expect(spies['chat.find']).not.toHaveBeenCalled();
-    unmount();
-  });
-
-  it('⌘/ fires nothing from inside the editor', () => {
-    const target = cmEditorTarget();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(target, { code: 'Slash', metaKey: true });
-
-    expect(spies['app.cheat-sheet']).not.toHaveBeenCalled();
-    unmount();
-  });
-
-  it('⌘N (non-yielding) still fires from inside the editor', () => {
-    const target = cmEditorTarget();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(target, { code: 'KeyN', metaKey: true });
-
-    expect(spies['sessions.new']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-});
-
-describe('AC 6 — editor-yielding entries still fire from the terminal', () => {
-  it('⌘F fires from the terminal helper textarea', () => {
-    const textarea = terminalTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(textarea, { code: 'KeyF', metaKey: true });
-
-    expect(spies['chat.find']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  it('⌘/ fires from the terminal helper textarea', () => {
-    const textarea = terminalTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(textarea, { code: 'Slash', metaKey: true });
-
-    expect(spies['app.cheat-sheet']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-});
-
-describe('AC 7 — an unshifted chord does not match while Shift is held', () => {
-  const cases: Array<{ id: ShortcutId; init: KeyboardEventInit }> = [
-    { id: 'sessions.new', init: { code: 'KeyN', metaKey: true, shiftKey: true } },
-    { id: 'app.search-palette', init: { code: 'KeyK', metaKey: true, shiftKey: true } },
-    { id: 'chat.find', init: { code: 'KeyF', metaKey: true, shiftKey: true } },
-    { id: 'app.settings', init: { code: 'Comma', metaKey: true, shiftKey: true } },
-  ];
-
-  for (const { id, init } of cases) {
-    it(`⌘⇧${id} does not fire ${id}`, () => {
-      const { spies, unmount } = mountAllHandlers();
-
-      const event = press(window, init);
-
-      expect(spies[id]).not.toHaveBeenCalled();
-      expect(event).toBe(true);
-      unmount();
-    });
-  }
-});
-
-describe('AC 8 — matching is on the physical key, not the printed character', () => {
-  it("code 'Backslash' with key '|' and Shift fires open-in-split", () => {
-    const { spies, unmount } = mountAllHandlers();
-
-    press(window, { code: 'Backslash', key: '|', metaKey: true, shiftKey: true });
-
-    expect(spies['sessions.open-beside']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  it("code 'KeyT' with key 'T' fires quick-task", () => {
-    const { spies, unmount } = mountAllHandlers();
-
-    press(window, { code: 'KeyT', key: 'T', metaKey: true, shiftKey: true });
-
-    expect(spies['app.quick-task']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-});
-
-describe('D7 regression — the session-tab family fires from a focused text field', () => {
-  it('⌃Tab fires sessions.tab-next from a focused textarea and prevents default', () => {
-    const textarea = focusedTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    const event = press(textarea, { code: 'Tab', ctrlKey: true });
-
-    expect(spies['sessions.tab-next']).toHaveBeenCalledTimes(1);
-    expect(event).toBe(false);
-    unmount();
-  });
-
-  it('⌃⇧Tab fires sessions.tab-prev from a focused textarea and prevents default', () => {
-    const textarea = focusedTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    const event = press(textarea, { code: 'Tab', ctrlKey: true, shiftKey: true });
-
-    expect(spies['sessions.tab-prev']).toHaveBeenCalledTimes(1);
-    expect(event).toBe(false);
-    unmount();
-  });
-
-  it('⌘1 fires sessions.tab-by-index with chordIndex 0 from a focused textarea and prevents default', () => {
-    const textarea = focusedTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    const event = press(textarea, { code: 'Digit1', metaKey: true });
-
-    expect(spies['sessions.tab-by-index']).toHaveBeenCalledWith(0);
-    expect(event).toBe(false);
-    unmount();
-  });
-
-  it('⌃Tab fires sessions.tab-next from the terminal helper textarea', () => {
-    const textarea = terminalTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(textarea, { code: 'Tab', ctrlKey: true });
-
-    expect(spies['sessions.tab-next']).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
-  it('⌘1 fires sessions.tab-by-index from the terminal helper textarea', () => {
-    const textarea = terminalTextarea();
-    const { spies, unmount } = mountAllHandlers();
-
-    press(textarea, { code: 'Digit1', metaKey: true });
-
-    expect(spies['sessions.tab-by-index']).toHaveBeenCalledWith(0);
-    unmount();
-  });
-});
-
-describe('todo #365 — auto-repeat ⌘N fires no additional new-session sequence', () => {
-  it('an auto-repeat ⌘N keydown does not call sessions.new but still prevents default', () => {
-    const { spies, unmount } = mountAllHandlers();
-
-    const event = press(window, { code: 'KeyN', metaKey: true, repeat: true });
-
-    expect(spies['sessions.new']).not.toHaveBeenCalled();
-    expect(event).toBe(false); // still prevented, so the OS repeat never reaches the browser default
-    unmount();
-  });
-
-  it('a repeating chord for an entry WITHOUT the repeat guard still fires every time', () => {
-    const { spies, unmount } = mountAllHandlers();
-
-    press(window, { code: 'KeyK', metaKey: true, repeat: true });
-    press(window, { code: 'KeyK', metaKey: true, repeat: true });
-
-    expect(spies['app.search-palette']).toHaveBeenCalledTimes(2);
-    unmount();
-  });
-});
-
-describe('an id with no registered handler stays inert', () => {
-  it('leaves the keystroke unprevented and calls nothing', () => {
-    const { spies, unmount } = mountAllHandlers(['app.search-palette']);
-
-    const event = press(window, { code: 'KeyK', metaKey: true, cancelable: true });
-
-    expect(spies['app.search-palette']).not.toHaveBeenCalled();
-    expect(event).toBe(true);
-    unmount();
-  });
+  left.unmount();
+  expect(press('window', cmd('KeyF'))).toBe(false);
+  expect(calls).toHaveLength(3);
 });

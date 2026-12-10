@@ -2,24 +2,14 @@
 
 /**
  * Render isolation for the session list over the REAL remote thread-list
- * runtime and the real chats adapter (only the REST layer is stubbed):
- *
- *  1. A background chat's `chat.updated` that only moves cost/tokens reloads
- *     the list without re-rendering any row or the identity consumer.
- *  2. A background chat whose own status moves re-renders that row only.
- *  3. A chat switch costs an uninvolved row one render at most: the one aui
- *     forces on every client consumer by handing out a fresh client context
- *     on each switch (selectors cannot avoid it). Nothing row-level adds to it.
- *  4. An unread mark re-renders only the marked row.
- *  5. Main-thread token churn re-renders no row, no list host and no
- *     identity consumer (aui rebuilds `threads.threadItems` per chunk).
+ * runtime and the real chats adapter (only the REST layer is stubbed).
  *
  * Rows are the real `SessionRow`; its body is swapped for a counter, which
  * renders exactly when the row's inner component does.
  */
 import { act, render, waitFor } from '@testing-library/react';
 import { useMemo, useSyncExternalStore, type FC } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import {
   AssistantRuntimeProvider,
   useAui,
@@ -163,92 +153,71 @@ function resetCounts() {
   shell.listRenders = 0;
 }
 
-const rowCounts = () => Object.fromEntries(IDS.map((id) => [id, rowRenders.get(id) ?? 0]));
+async function reloadWith(changed: Partial<Chat> = {}) {
+  listChatsMock.mockResolvedValue(IDS.map((id) => chat(id, id === 'chat-b' ? changed : {})));
+  await act(() => aui!.threads.reload());
+  await flush();
+}
 
-async function reloadWith(chats: Chat[]) {
-  listChatsMock.mockResolvedValue(chats);
+async function stream(text: string) {
+  messages = [{ id: 'm1', role: 'assistant', content: [{ type: 'text', text }] }];
+  act(() => messageListeners.forEach((listener) => listener()));
+  await flush();
+}
+
+async function switchTo(id: string) {
   await act(async () => {
-    await aui!.threads.reload();
+    await aui!.threads.switchToThread(id);
   });
   await flush();
 }
 
-async function mount() {
-  listChatsMock.mockResolvedValue(IDS.map((id) => chat(id)));
+beforeEach(async () => {
+  messages = [];
+  useUnreadStore.setState({ unread: new Set() });
+  listChatsMock.mockReset().mockResolvedValue(IDS.map((id) => chat(id)));
   render(<Harness />);
   await waitFor(() => expect(rowRenders.get('chat-c')).toBeGreaterThan(0));
-  await act(async () => {
-    await aui!.threads.switchToThread('chat-a');
-  });
-  await flush();
+  await switchTo('chat-a');
   resetCounts();
-}
-
-beforeEach(() => {
-  messages = [];
-  aui = null;
-  resetCounts();
-  useUnreadStore.setState({ unread: new Set() });
 });
 
-describe('session list render isolation', () => {
-  it('a cost/token-only chat.updated reload re-renders no row and no identity consumer', async () => {
-    await mount();
-
-    await reloadWith(IDS.map((id) => chat(id, id === 'chat-b' ? { totalCost: 1.25, totalTokensInput: 900 } : {})));
-
-    expect(listChatsMock).toHaveBeenCalledTimes(2);
-    expect(rowCounts()).toEqual({ 'chat-a': 0, 'chat-b': 0, 'chat-c': 0 });
-    expect(shell.identityRenders).toBe(0);
-    expect(shell.listRenders).toBe(0);
-  });
-
-  it('a background chat whose status moved re-renders its own row only', async () => {
-    await mount();
-
-    await reloadWith(IDS.map((id) => chat(id, id === 'chat-b' ? { displayStatus: 'working', isRunning: true } : {})));
-
-    expect(rowCounts()['chat-b']).toBeGreaterThan(0);
-    expect(rowCounts()['chat-a']).toBe(0);
-    expect(rowCounts()['chat-c']).toBe(0);
-    expect(shell.identityRenders).toBe(0);
-  });
-
-  it('a chat switch costs an uninvolved row no more than aui’s client bump', async () => {
-    await mount();
-
-    await act(async () => {
-      await aui!.threads.switchToThread('chat-b');
-    });
-    await flush();
-
-    expect(rowCounts()['chat-c']).toBeLessThanOrEqual(1);
-  });
-
-  it('an unread mark re-renders only the marked row', async () => {
-    await mount();
-
-    act(() => useUnreadStore.getState().markUnread('chat-c'));
-    await flush();
-
-    expect(rowCounts()).toEqual({ 'chat-a': 0, 'chat-b': 0, 'chat-c': 1 });
-  });
-
-  it('main-thread token churn re-renders no row and no identity consumer', async () => {
-    await mount();
-    messages = [{ id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'h' }] }];
-    act(() => messageListeners.forEach((listener) => listener()));
-    await flush();
-    resetCounts();
-
-    for (let i = 2; i <= 6; i++) {
-      messages = [{ id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'h'.repeat(i) }] }];
-      act(() => messageListeners.forEach((listener) => listener()));
+it.each<[string, () => Promise<void>, { rows: Record<string, number>; lists: number }]>([
+  [
+    'a background reload that only moved cost and tokens, for nothing',
+    () => reloadWith({ totalCost: 1.25, totalTokensInput: 900 }),
+    { rows: {}, lists: 0 },
+  ],
+  [
+    'a background chat whose status moved, for its own row',
+    () => reloadWith({ displayStatus: 'working', isRunning: true }),
+    { rows: { 'chat-b': 1 }, lists: 1 },
+  ],
+  [
+    'an unread mark, for the marked row',
+    async () => {
+      act(() => useUnreadStore.getState().markUnread('chat-c'));
       await flush();
-    }
+    },
+    { rows: { 'chat-c': 1 }, lists: 0 },
+  ],
+  [
+    'an answer streaming into the open chat, for nothing',
+    async () => {
+      await stream('h');
+      resetCounts();
+      for (let length = 2; length <= 6; length++) await stream('h'.repeat(length));
+    },
+    { rows: {}, lists: 0 },
+  ],
+])('renders on %s', async (_change, change, { rows, lists }) => {
+  await change();
+  expect(Object.fromEntries(rowRenders)).toEqual(rows);
+  expect(shell.identityRenders).toBe(0);
+  expect(shell.listRenders).toBe(lists);
+});
 
-    expect(rowCounts()).toEqual({ 'chat-a': 0, 'chat-b': 0, 'chat-c': 0 });
-    expect(shell.identityRenders).toBe(0);
-    expect(shell.listRenders).toBe(0);
-  });
+it('renders an uninvolved row at most once on a chat switch, for the client aui hands out anew', async () => {
+  await switchTo('chat-b');
+  expect(rowRenders.get('chat-c') ?? 0).toBeLessThanOrEqual(1);
 });

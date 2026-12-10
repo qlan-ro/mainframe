@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.mocked(revokeExternalMcpClient).mockResolvedValue(undefined);
 });
 
-it('requires a name and project, defaults to read-only, then dismisses the one-time key', async () => {
+it('adds a read-only client by default, shows its key once, and revokes it only after confirming', async () => {
   render(<ExternalClientsPane port={32084} />);
   const add = await screen.findByRole('button', { name: 'Add client' });
   expect(add).toBeDisabled();
@@ -48,6 +48,12 @@ it('requires a name and project, defaults to read-only, then dismisses the one-t
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(screen.queryByLabelText('Client key')).not.toBeInTheDocument();
   expect(screen.getByTestId('external-clients-row-client-one')).toHaveTextContent('Read only');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+  expect(revokeExternalMcpClient).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+  await waitFor(() => expect(screen.queryByTestId('external-clients-row-client-one')).not.toBeInTheDocument());
+  expect(revokeExternalMcpClient).toHaveBeenCalledWith(32084, 'client-one');
 });
 
 it('offers prompt answering only to control clients and sends the choice', async () => {
@@ -76,19 +82,6 @@ it('offers prompt answering only to control clients and sends the choice', async
   expect(screen.getByTestId('external-clients-row-client-one')).toHaveTextContent(
     'Control up to Interactive · answers prompts',
   );
-});
-
-it('revokes the selected client only after confirming', async () => {
-  vi.mocked(getExternalMcpClients).mockResolvedValue({
-    clients: [client],
-    endpoint: 'http://127.0.0.1:32084/mcp/external',
-  });
-  render(<ExternalClientsPane port={32084} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
-  expect(revokeExternalMcpClient).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
-  await waitFor(() => expect(screen.queryByTestId('external-clients-row-client-one')).not.toBeInTheDocument());
-  expect(revokeExternalMcpClient).toHaveBeenCalledWith(32084, 'client-one');
 });
 
 it('offers retry after a load failure', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import type { BackgroundActivityTask, BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import type { TurnChild, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -9,6 +9,7 @@ import {
   liveChildren,
   sameLive,
   type ChildSources,
+  type ChildState,
   type LiveChildren,
 } from '../live-children';
 
@@ -38,150 +39,115 @@ const sources = (overrides: Partial<ChildSources> = {}): ChildSources => ({
 });
 const call = (over: object = {}) => ({ pending: false, open: false, failed: false, cancelled: false, ...over });
 
-describe('a sub-agent', () => {
-  const agent = (over: object = {}) => child({ call: call(over) });
-  const open = agent({ open: true });
-  it('is going while its call is open, and done once it came back', () => {
-    expect(childState(open, sources(), true)).toBe('running');
-    expect(childState(agent(), sources(), true)).toBeUndefined();
-  });
-  it('is not going when its call never came back and its turn, or the session, ended', () => {
-    expect(childState(open, sources(), false)).toBeUndefined();
-    expect(childState(open, sources({ runs: false }), true)).toBeUndefined();
-    expect(childState(open, sources({ listed: [listed('bg', 'call')] }), false)).toBe('running');
-  });
-  it('needs you while a call inside it waits for approval', () => {
-    expect(childState(agent({ pending: true }), sources(), true)).toBe('needs-you');
-  });
-  it('is going while the list says so, after its call returned, as its row and its tab read it', () => {
-    const running = sources({ runs: false, listed: [listed('bg', 'call')] });
-    expect(childState(agent(), running, false)).toBe('running');
-    expect(childState(agent(), { ...running, listLive: false }, false)).toBeUndefined();
-    expect(childState(agent(), { ...running, listed: [listed('bg', 'other')] }, false)).toBeUndefined();
+const agent = (over: object = {}, more: Partial<TurnChild> = {}) => child({ call: call(over), ...more });
+const open = agent({ open: true });
+const kid = child({ taskChatId: 'kid' });
+const flow = child({ kind: 'workflow', workflowTaskId: 'w1' });
+const unreturned = agent({ open: true }, { status: 'unknown' });
+const ended = (status: string) => [{ ...listed('a', 'call'), status } as BackgroundTask];
+const inSession = (status: string, custom: object = {}) => ({ sessions: [session(status, custom)] });
+
+it.each<[string, TurnChild, Partial<ChildSources>, boolean, ChildState | undefined]>([
+  ['an agent whose call is open', open, {}, true, 'running'],
+  ['an agent whose call came back', agent(), {}, true, undefined],
+  ['an open agent of a turn that ended', open, {}, false, undefined],
+  ['an open agent of a session that ended', open, { runs: false }, true, undefined],
+  ['an open agent of an ended turn the list still runs', open, { listed: [listed('bg', 'call')] }, false, 'running'],
+  ['an agent with a call that waits for approval', agent({ pending: true }), {}, true, 'needs-you'],
+  ['a returned agent the list still runs', agent(), { runs: false, listed: [listed('bg', 'call')] }, false, 'running'],
+  ['the same, by a list out of date', agent(), { listed: [listed('bg', 'call')], listLive: false }, false, undefined],
+  ['a returned agent beside another call’s task', agent(), { listed: [listed('bg', 'other')] }, false, undefined],
+  ['a queued task', kid, inSession('queued'), false, 'queued'],
+  ['a running task', kid, inSession('running'), false, 'running'],
+  ['a waiting task', kid, inSession('waiting'), false, 'needs-you'],
+  ['a task with a request', kid, inSession('running', { hasPending: true }), false, 'needs-you'],
+  ['a task that waits on its own', kid, inSession('running', { delegatedWaiting: true }), false, 'needs-you'],
+  ['a completed task', kid, inSession('completed'), false, undefined],
+  ['a failed task', kid, inSession('failed'), false, undefined],
+  ['a completed task whose chat was resumed', kid, inSession('completed', { isRunning: true }), false, 'running'],
+  ['a cancelled task whose chat winds down', kid, inSession('cancelled', { isRunning: true }), false, undefined],
+  ['a failed task whose chat winds down', kid, inSession('failed', { isRunning: true }), false, undefined],
+  [
+    'a listed task whose result came back',
+    { ...kid, taskId: 't' },
+    { ...inSession('running'), results: new Map([['t', 'failed']]) },
+    true,
+    undefined,
+  ],
+  ['a task whose chat is not listed', kid, {}, false, undefined],
+  ['a workflow that runs', flow, { live: { w1: task('w1', 'workflow') } }, false, 'running'],
+  ['a workflow that does not', flow, {}, false, undefined],
+])('%s', (_what, given, known, turnLive, expected) =>
+  expect(childState(given, sources(known), turnLive)).toBe(expected),
+);
+
+const model = (children: TurnChild[], taskResults: [string, string][] = []) =>
+  ({
+    turns: new Map([['t', { children, live: false, settledSteps: [] }]]),
+    taskResults: new Map(taskResults),
+  }) as unknown as TurnModel;
+const delivered = model([{ ...kid, taskId: 't' }], [['t', 'failed']]);
+const waited = model([child({ taskChatId: 'gone', taskStatus: 'failed' })]);
+
+it.each<[string, TurnModel, Partial<ChildSources>, { failed?: boolean; unknown?: boolean; unplaced?: boolean }]>([
+  ['a delegated task the list says failed', model([kid]), inSession('failed'), { failed: true }],
+  ['a delegated task the list says completed', model([kid]), inSession('completed'), {}],
+  ['a delivered failure over the list', delivered, inSession('completed'), { failed: true }],
+  ['a failure the call waited for', waited, {}, { failed: true }],
+  ['an agent whose task failed', model([agent()]), { listed: ended('failed') }, { failed: true }],
+  ['the same, whose call says so itself', model([agent({ failed: true })]), { listed: ended('failed') }, {}],
+  ['an agent whose task stopped', model([agent()]), { listed: ended('stopped') }, {}],
+  ['an agent whose task completed', model([agent()]), { listed: ended('completed') }, {}],
+  ['a call that never came back', model([unreturned]), { runs: false }, { unknown: true }],
+  ['the same, with a task that stopped', model([unreturned]), { runs: false, listed: ended('stopped') }, {}],
+  [
+    'the same, with a task that failed',
+    model([unreturned]),
+    { runs: false, listed: ended('failed') },
+    { failed: true },
+  ],
+  ['the same, with a task that runs', model([unreturned]), { runs: false, listed: ended('running') }, {}],
+  ['the same, cancelled', model([agent({ open: true, cancelled: true }, { status: 'unknown' })]), { runs: false }, {}],
+  ['a child that is no agent', model([child({ status: 'unknown' })]), { runs: false }, {}],
+  ['an agent no call is known for yet', model([]), { live: { a: task('a') } }, { unplaced: true }],
+  ['the same, before the list answered', model([]), { live: { a: task('a') }, listed: null }, { unplaced: true }],
+  ['an agent the list places', model([]), { live: { a: task('a') }, listed: [listed('a', 'x')] }, {}],
+  ['an agent on a list out of date', model([]), { listed: [listed('a', 'x')], listLive: false }, { unplaced: true }],
+  ['a command on a list out of date', model([]), { listed: [listed('b', 'x', 'bash')], listLive: false }, {}],
+])('%s: failed, of unknown end, or unplaced', (_what, turns, known, is) => {
+  const { failed, unknown, unplacedAgents } = liveChildren(turns, sources(known));
+  expect({ failed: [...failed], unknown: [...unknown], unplacedAgents }).toEqual({
+    failed: is.failed ? ['call'] : [],
+    unknown: is.unknown ? ['call'] : [],
+    unplacedAgents: is.unplaced ?? false,
   });
 });
 
-describe('a delegated task', () => {
-  const kid = child({ taskChatId: 'kid' });
-  it.each([
-    ['queued', {}, 'queued'],
-    ['running', {}, 'running'],
-    ['waiting', {}, 'needs-you'],
-    ['running', { hasPending: true }, 'needs-you'],
-    ['running', { delegatedWaiting: true }, 'needs-you'],
-    ['completed', {}, undefined],
-    ['failed', {}, undefined],
-    ['completed', { isRunning: true }, 'running'],
-    ['cancelled', { isRunning: true }, undefined],
-    ['failed', { isRunning: true }, undefined],
-  ] as const)('%s %o → %s', (status, custom, expected) =>
-    expect(childState(kid, sources({ sessions: [session(status, custom)] }), false)).toBe(expected),
-  );
-  it('is done once its result came back, whatever the list still says', () => {
-    const results = new Map([['t', 'failed' as const]]);
-    const sessions = [session('running')];
-    expect(childState({ ...kid, taskId: 't' }, sources({ sessions, results }), true)).toBeUndefined();
-  });
-  it('holds nothing open when its chat is not in the list', () => {
-    expect(childState(kid, sources(), false)).toBeUndefined();
-  });
+it('maps running background commands to the call that started them', () => {
+  const known = sources({ live: { b: task('b', 'bash') }, listed: [listed('b', 'shell-call', 'bash')] });
+  const live = liveChildren(model([]), known);
+  expect([...live.background]).toEqual([['shell-call', 1000]]);
+  expect(live.byCall.size).toBe(0);
 });
 
-it('a workflow is going while its run is', () => {
-  const flow = child({ kind: 'workflow', workflowTaskId: 'w1' });
-  expect(childState(flow, sources({ live: { w1: task('w1', 'workflow') } }), false)).toBe('running');
-  expect(childState(flow, sources(), false)).toBeUndefined();
-});
-
-describe('liveChildren', () => {
-  const model = (children: TurnChild[]) =>
-    ({
-      turns: new Map([['t', { children, live: false, settledSteps: [] }]]),
-      taskResults: new Map(),
-    }) as unknown as TurnModel;
-
-  it('maps running background commands to the call that started them', () => {
-    const live = liveChildren(
-      model([]),
-      sources({ live: { b: task('b', 'bash') }, listed: [listed('b', 'shell-call', 'bash')] }),
-    );
-    expect(live.background.get('shell-call')).toBe(1000);
-    expect(live.byCall.size).toBe(0);
-  });
-
-  it('names the delegated tasks that failed', () => {
-    const kid = child({ taskChatId: 'kid' });
-    expect([...liveChildren(model([kid]), sources({ sessions: [session('failed')] })).failed]).toEqual(['call']);
-    expect(liveChildren(model([kid]), sources({ sessions: [session('completed')] })).failed.size).toBe(0);
-  });
-
-  it('counts a task as failed by its delivered result, or by what a call that waited returned', () => {
-    const delivered = child({ taskChatId: 'kid', taskId: 't' });
-    const results = { ...model([delivered]), taskResults: new Map([['t', 'failed']]) } as unknown as TurnModel;
-    expect([...liveChildren(results, sources({ sessions: [session('completed')] })).failed]).toEqual(['call']);
-    const waited = model([child({ taskChatId: 'gone', taskStatus: 'failed' })]);
-    expect([...liveChildren(waited, sources()).failed]).toEqual(['call']);
-  });
-
-  it('counts an agent whose task failed, once: a call that says so itself is a failed step', () => {
-    const how = (status: string, over = {}) => {
-      const ended = { ...listed('a', 'call'), status } as BackgroundTask;
-      return liveChildren(model([child({ call: call(over) })]), sources({ listed: [ended] })).failed.size;
-    };
-    expect(how('failed')).toBe(1);
-    expect(how('failed', { failed: true })).toBe(0);
-    expect(how('stopped')).toBe(0);
-    expect(how('completed')).toBe(0);
-  });
-
-  it('names the agents nothing says the end of: not their call, nor the list', () => {
-    const open = child({ status: 'unknown', call: call({ open: true }) });
-    const unknown = (kid: TurnChild, status?: string) =>
-      liveChildren(
-        model([kid]),
-        sources({ runs: false, listed: status ? [{ ...listed('a', 'call'), status } as BackgroundTask] : [] }),
-      ).unknown.size;
-    expect(unknown(open)).toBe(1);
-    expect(unknown(open, 'stopped')).toBe(0);
-    expect(unknown(open, 'failed')).toBe(0);
-    expect(unknown(open, 'running')).toBe(0);
-    expect(unknown({ ...open, call: call({ open: true, cancelled: true }) })).toBe(0);
-    expect(unknown(child({ status: 'success', call: call() }))).toBe(0);
-    expect(unknown(child({ status: 'unknown' }))).toBe(0);
-  });
-
-  it('is another object once what is known of an end moved', () => {
-    const a = { ...NO_CHILDREN, unknown: new Set(['a']) };
-    expect(sameLive(a, { ...NO_CHILDREN, unknown: new Set(['a']) })).toBe(true);
-    expect(sameLive(a, { ...NO_CHILDREN, unknown: new Set(['b']) })).toBe(false);
-    expect(sameLive(a, NO_CHILDREN)).toBe(false);
-  });
-
-  it('holds every turn open while an agent’s call is not known yet', () => {
-    expect(liveChildren(model([]), sources({ live: { a: task('a') } })).unplacedAgents).toBe(true);
-    const placed = sources({ live: { a: task('a') }, listed: [listed('a', 'x')] });
-    expect(liveChildren(model([]), placed).unplacedAgents).toBe(false);
-    expect(liveChildren(model([]), sources({ live: { a: task('a') }, listed: null })).unplacedAgents).toBe(true);
-  });
-
-  it('and while the list that says an agent runs has stopped counting', () => {
-    const stale = sources({ listed: [listed('a', 'x')], listLive: false });
-    expect(liveChildren(model([]), stale).unplacedAgents).toBe(true);
-    expect(liveChildren(model([]), { ...stale, listed: [listed('b', 'x', 'bash')] }).unplacedAgents).toBe(false);
-  });
+it('is another object once what is known of an end moved', () => {
+  const knows = (...ids: string[]): LiveChildren => ({ ...NO_CHILDREN, unknown: new Set(ids) });
+  expect([knows('a'), knows('b'), NO_CHILDREN].map((other) => sameLive(knows('a'), other))).toEqual([
+    true,
+    false,
+    false,
+  ]);
 });
 
 it('counts child work and the ones that wait on you, never the ones that run', () => {
-  const live: LiveChildren = {
-    ...NO_CHILDREN,
-    byCall: new Map([
-      ['a', 'running'],
-      ['b', 'needs-you'],
-      ['c', 'queued'],
-    ]),
-  };
+  const byCall = new Map<string, ChildState>([
+    ['a', 'running'],
+    ['b', 'needs-you'],
+    ['c', 'queued'],
+  ]);
   const children = ['a', 'b', 'c', 'd'].map((toolCallId) => child({ toolCallId }));
-  expect(childCounts([...children, child({ toolCallId: 'w', kind: 'workflow' })], live)).toEqual({
+  const live = { ...NO_CHILDREN, byCall };
+  expect(childCounts([...children, { ...flow, toolCallId: 'w' }], live)).toEqual({
     who: '4 agents, 1 workflow',
     needsYou: 1,
   });

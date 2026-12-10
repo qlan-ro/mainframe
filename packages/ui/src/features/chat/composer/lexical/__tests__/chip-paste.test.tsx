@@ -5,7 +5,7 @@
  * plain-text paste.
  */
 import { useEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import {
   AssistantRuntimeProvider,
@@ -22,7 +22,7 @@ import { ChipPastePlugin, TypedChipsPlugin } from '../chip-plugins';
 import { AttachmentPastePlugin } from '../composer-lexical-plugins';
 import { createComposerChipFormatter } from '../composer-chip-formatter';
 
-const formatter = createComposerChipFormatter([]);
+const formatter = createComposerChipFormatter(['Fix login bug']);
 
 /** jsdom has no clipboard events; Lexical and the plugins check the class by name. */
 class ClipboardEvent extends Event {
@@ -52,6 +52,8 @@ function Field({ onRuntime }: { onRuntime(runtime: AssistantRuntime): void }) {
   );
 }
 
+const editorOf = (field: HTMLElement) => (field as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+
 async function mount() {
   let runtime: AssistantRuntime | null = null;
   const { container } = render(<Field onRuntime={(r) => (runtime = r)} />);
@@ -62,8 +64,7 @@ async function mount() {
   });
   await waitFor(() => expect(runtime).not.toBeNull());
   // A paste lands at the caret; jsdom never places one on its own.
-  const editor = (field as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
-  act(() => editor.update(() => $getRoot().selectEnd(), { discrete: true }));
+  act(() => editorOf(field).update(() => $getRoot().selectEnd(), { discrete: true }));
   return { field, container, runtime: runtime! };
 }
 
@@ -79,52 +80,50 @@ function paste(field: HTMLElement, { text = '', files = [] }: { text?: string; f
   return event;
 }
 
-describe('paste into the chip field', () => {
-  beforeEach(() => vi.stubGlobal('ClipboardEvent', ClipboardEvent));
-  afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => vi.stubGlobal('ClipboardEvent', ClipboardEvent));
+afterEach(() => vi.unstubAllGlobals());
 
-  it('pastes plain text as text', async () => {
-    const { field, container } = await mount();
-    typeInto(field, 'see ');
+// A paste is read together with the text around it: it chips exactly what the sent message would show as a token.
+it.each([
+  ['plain words', 'see ', 'plain words', []],
+  ['copied tokens', '', '/review look at @src/app.ts and /later', ['/review', '@src/app.ts']],
+  ['a /command after other text', 'please ', '/review', []],
+  ['a /command on a later line', 'see ', '@a.ts\n/review', ['@a.ts']],
+  ['an @ right after a word', 'mail', '@x.com', []],
+  ['an @ after a space', 'mail ', '@x.com', ['@x.com']],
+])('pastes %s', async (_name, before, text, chips) => {
+  const { field, container } = await mount();
+  typeInto(field, before);
 
-    paste(field, { text: 'plain words' });
+  const event = paste(field, { text });
 
-    await waitFor(() => expect(fieldText(field)).toBe('see plain words'));
-    expect(chipsIn(container)).toEqual([]);
+  expect(event.defaultPrevented).toBe(true);
+  await waitFor(() => expect(fieldText(field)).toBe(before + text));
+  expect(chipsIn(container)).toEqual(chips);
+});
+
+it('does not chip a pasted token that the text after the caret continues', async () => {
+  const { field, container } = await mount();
+  typeInto(field, '/a.ts');
+  act(() => editorOf(field).update(() => $getRoot().selectStart(), { discrete: true }));
+
+  paste(field, { text: '@src' });
+
+  await waitFor(() => expect(fieldText(field)).toBe('@src/a.ts'));
+  expect(chipsIn(container)).toEqual([]);
+});
+
+it('adds a pasted file as an attachment and leaves the text alone', async () => {
+  const { field, runtime } = await mount();
+  typeInto(field, 'shot ');
+
+  const event = paste(field, {
+    files: [new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })],
   });
 
-  it('brings copied tokens back as chips, by the message grammar', async () => {
-    const { field, container } = await mount();
-
-    const event = paste(field, { text: '/review look at @src/app.ts and /later' });
-
-    expect(event.defaultPrevented).toBe(true);
-    await waitFor(() => expect(fieldText(field)).toBe('/review look at @src/app.ts and /later'));
-    expect(chipsIn(container)).toEqual(['/review', '@src/app.ts']);
-  });
-
-  it('keeps a /command pasted after other text as text', async () => {
-    const { field, container } = await mount();
-    typeInto(field, 'please ');
-
-    paste(field, { text: '/review' });
-
-    await waitFor(() => expect(fieldText(field)).toBe('please /review'));
-    expect(chipsIn(container)).toEqual([]);
-  });
-
-  it('adds a pasted file as an attachment and leaves the text alone', async () => {
-    const { field, runtime } = await mount();
-    typeInto(field, 'shot ');
-
-    const event = paste(field, {
-      files: [new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })],
-    });
-
-    expect(event.defaultPrevented).toBe(true);
-    await waitFor(() =>
-      expect(runtime.thread.composer.getState().attachments.map((attachment) => attachment.name)).toEqual(['shot.png']),
-    );
-    expect(fieldText(field)).toBe('shot ');
-  });
+  expect(event.defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(runtime.thread.composer.getState().attachments.map((attachment) => attachment.name)).toEqual(['shot.png']),
+  );
+  expect(fieldText(field)).toBe('shot ');
 });

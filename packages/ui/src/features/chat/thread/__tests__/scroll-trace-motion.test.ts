@@ -1,225 +1,158 @@
 // @vitest-environment jsdom
 import { fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { HostBridge } from '@qlan-ro/mainframe-types';
-import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { HISTORY_PREPEND_EVENT } from '../history-prepend-event';
 import { createOwnerState } from '../scroll-owner-state';
-import { setTraceEnabled, startTrace } from '../scroll-owner-trace';
 import { LAND_FRAMES, QUIET_MS, watchMotion } from '../scroll-trace-motion';
 
+/** The reader's block, `row` down a viewport over content `height` high. */
+const layout = { row: 300, height: 5000 };
 let viewport: HTMLElement;
-let row: HTMLElement;
-let rowTop = 300;
-let scrollHeight = 5000;
-let notes: [string, unknown[]][] = [];
-const note = (kind: string, detail: string) => void notes.push([kind, JSON.parse(detail)]);
+let state: ReturnType<typeof createOwnerState>;
+let motion: ReturnType<typeof watchMotion>;
+let notes: [string, unknown[]][];
+let jumped: ReturnType<typeof vi.fn<() => void>>;
+
 const of = (kind: string) => notes.filter(([name]) => name === kind).map(([, values]) => values);
-const lastLand = () => of('land')[of('land').length - 1];
 const announce = (chat: string) => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: chat }));
+const wheel = (deltaY: number) => fireEvent.wheel(viewport, { deltaY });
 
 beforeEach(() => {
-  notes = [];
-  rowTop = 300;
-  scrollHeight = 5000;
-  viewport = document.createElement('div');
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+  Object.assign(layout, { row: 300, height: 5000 });
+  viewport = document.body.appendChild(document.createElement('div'));
   viewport.dataset.mfChatId = 'chat';
   viewport.innerHTML = '<p>Read</p>';
-  row = viewport.firstElementChild as HTMLElement;
-  Object.defineProperty(viewport, 'clientHeight', { value: 900 });
-  Object.defineProperty(viewport, 'scrollHeight', { get: () => scrollHeight });
-  viewport.getBoundingClientRect = () => ({ top: 0, left: 0, width: 800, height: 900 }) as DOMRect;
-  row.getBoundingClientRect = () => ({ top: rowTop }) as DOMRect;
+  const row = viewport.firstElementChild!;
+  Object.defineProperties(viewport, { clientHeight: { value: 900 }, scrollHeight: { get: () => layout.height } });
+  viewport.getBoundingClientRect = () => new DOMRect(0, 0, 800, 900);
+  row.getBoundingClientRect = () => new DOMRect(0, layout.row, 0, 0);
   document.elementFromPoint = () => row;
-  document.body.append(viewport);
+  notes = [];
+  jumped = vi.fn();
+  state = createOwnerState(false, false);
+  viewport.scrollTop = 1000;
+  motion = watchMotion(viewport, state, (kind, detail) => void notes.push([kind, JSON.parse(detail)]), jumped);
 });
 afterEach(() => {
+  motion.stop();
   viewport.remove();
   vi.useRealTimers();
-  vi.restoreAllMocks();
 });
 
-it('writes every wheel event with its delta, up and down', () => {
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, vi.fn());
-  fireEvent.wheel(viewport, { deltaY: -120.4 });
-  fireEvent.wheel(viewport, { deltaY: 36 });
-  motion.stop();
-  fireEvent.wheel(viewport, { deltaY: 36 });
-  expect(of('wheel').map(([delta]) => delta)).toEqual([-120, 36]);
+/** A frame `ms` after the last one. */
+const frameAfter = (ms: number) => {
+  vi.advanceTimersByTime(ms);
+  motion.frame();
+};
+it.each<[string, () => void, number[]]>([
+  [
+    'under the wheel, unless it came on time or the window was away',
+    () => {
+      wheel(-40);
+      frameAfter(16);
+      frameAfter(16);
+      frameAfter(180);
+      wheel(-40);
+      frameAfter(7804);
+    },
+    [180],
+  ],
+  [
+    'after a scroll of the reader’s own',
+    () => {
+      motion.frame();
+      motion.sample('scroll');
+      frameAfter(100);
+      frameAfter(100);
+    },
+    [100, 100],
+  ],
+  [
+    'while a page lands',
+    () => {
+      motion.frame();
+      announce('chat');
+      frameAfter(140);
+      frameAfter(80);
+    },
+    [140, 80],
+  ],
+  [
+    'but none while a busy page only follows its tail',
+    () => {
+      state.following = true;
+      for (let frame = 0; frame < 10; frame++) {
+        motion.sample('resize');
+        motion.sample('scroll');
+        frameAfter(100);
+      }
+    },
+    [],
+  ],
+  [
+    'but none long after the reader’s last input',
+    () => {
+      wheel(-40);
+      for (let frame = 0; frame < 25; frame++) frameAfter(16);
+      frameAfter(100);
+    },
+    [],
+  ],
+])('writes late frames %s', (_, run, waits) => {
+  run();
+  expect(of('stall').map(([wait]) => wait)).toEqual(waits);
 });
 
-it('writes a late frame under a moving list, and not one on time or one after the window was away', () => {
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, vi.fn());
-  fireEvent.wheel(viewport, { deltaY: -40 });
-  motion.frame();
-  clock.mockReturnValue(1016);
-  motion.frame();
-  expect(of('stall')).toEqual([]);
-  clock.mockReturnValue(1196);
-  motion.frame();
-  clock.mockReturnValue(9000);
-  fireEvent.wheel(viewport, { deltaY: -40 });
-  motion.frame();
-  motion.stop();
-  expect(of('stall')).toHaveLength(1);
-  expect(of('stall')[0]![0]).toBe(180);
-});
-
-it('writes no late frame while the list is still, however many there are', () => {
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  const state = createOwnerState(true, false);
-  const motion = watchMotion(viewport, state, note, vi.fn());
-  motion.frame();
-  // Typing, or a turn streaming under a reader who follows it: the page is busy, the reader moves nothing.
-  for (let at = 1100; at < 2000; at += 100) {
-    clock.mockReturnValue(at);
-    motion.sample('resize');
-    motion.sample('scroll');
-    motion.frame();
-  }
-  expect(of('stall')).toEqual([]);
-  // The reader's last input was long ago by the time a frame is late.
-  state.following = false;
-  fireEvent.wheel(viewport, { deltaY: -40 });
-  for (let at = 1916; at < 2300; at += 16) {
-    clock.mockReturnValue(at);
-    motion.frame();
-  }
-  clock.mockReturnValue(2400);
-  motion.frame();
-  expect(of('stall')).toEqual([]);
-  // A scroll of their own, then two late frames.
-  motion.sample('scroll');
-  clock.mockReturnValue(2500);
-  motion.frame();
-  clock.mockReturnValue(2600);
-  motion.frame();
-  motion.stop();
-  expect(of('stall').map(([wait]) => wait)).toEqual([100, 100]);
-});
-
-it('follows the reader’s block from the page’s announcement, with the wheel input since', () => {
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, vi.fn());
+it('follows the reader’s block from its page’s announcement, with the wheel input since', () => {
   announce('another-chat');
   motion.sample('resize');
   expect(of('land')).toEqual([]);
   announce('chat');
-  fireEvent.wheel(viewport, { deltaY: -50 });
+  wheel(-50.4);
   // The page pushed the block down by 800 and nothing put the position back.
-  rowTop += 800;
+  layout.row += 800;
   motion.sample('resize');
+  for (let frame = 0; frame <= LAND_FRAMES; frame++) motion.frame();
   expect(of('land')).toEqual([
     ['start', 300, 0],
     ['resize', 800, -50],
+    ...Array.from({ length: LAND_FRAMES }, () => ['frame', 800, -50]),
+    ['end'],
   ]);
-  for (let frame = 0; frame < LAND_FRAMES; frame++) motion.frame();
-  expect(lastLand()).toEqual(['end']);
-  motion.frame();
-  expect(of('land').filter(([where]) => where === 'frame')).toHaveLength(LAND_FRAMES);
   motion.stop();
-});
-
-it('writes the late frames of a landing page', () => {
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, vi.fn());
-  motion.frame();
-  announce('chat');
-  clock.mockReturnValue(1140);
-  motion.frame();
-  clock.mockReturnValue(1220);
-  motion.frame();
-  motion.stop();
-  expect(of('stall').map(([wait]) => wait)).toEqual([140, 80]);
+  wheel(36);
+  expect(of('wheel').map(([delta]) => delta)).toEqual([-50]);
 });
 
 it('watches no landing while following, and ends one whose block left the document', () => {
-  const state = createOwnerState(true, false);
-  const motion = watchMotion(viewport, state, note, vi.fn());
+  state.following = true;
   announce('chat');
   expect(of('land')).toEqual([]);
   state.following = false;
   announce('chat');
-  row.remove();
+  viewport.replaceChildren();
   motion.sample('scroll');
-  expect(lastLand()).toEqual(['lost']);
-  motion.stop();
+  expect(of('land')).toEqual([['start', 300, 0], ['lost']]);
 });
 
-it('writes a jump when the wheel finds the list moved against it, and reports once the wheel rests', () => {
-  vi.useFakeTimers();
-  const jumped = vi.fn();
-  viewport.scrollTop = 8405;
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, jumped);
-  // The page never saw the list move: the next wheel tick, 4 px up, arrives 655 px further down.
-  viewport.scrollTop = 9060;
-  fireEvent.wheel(viewport, { deltaY: -4 });
-  expect(of('jump')).toEqual([[655, -4]]);
+it.each<[string, number, number, () => void, number[][]]>([
+  ['moved far against the wheel', 1655, -4, () => {}, [[655, -4]]],
+  ['moved far with the wheel', 400, -200, () => {}, []],
+  ['moved a little against the wheel', 1040, -4, () => {}, []],
+  ['moved where the page has seen it', 4440, -4, () => motion.seen(), []],
+  ['kept the reader’s place as content grew above', 3000, -4, () => void (layout.height = 7000), []],
+])('takes a list that %s for a jump only if nothing explains it, and reports it once the wheel rests', (...row) => {
+  const [, top, deltaY, explain, jumps] = row;
+  viewport.scrollTop = top;
+  explain();
+  wheel(deltaY);
   vi.advanceTimersByTime(QUIET_MS - 1);
-  viewport.scrollTop = 9056;
-  fireEvent.wheel(viewport, { deltaY: -4 });
+  viewport.scrollTop += Math.sign(deltaY);
+  wheel(deltaY);
   vi.advanceTimersByTime(QUIET_MS - 1);
   expect(jumped).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
-  expect(jumped).toHaveBeenCalledTimes(1);
-  expect(of('jump')).toHaveLength(1);
-  motion.stop();
-});
-
-it('takes no move the page explains for a jump', () => {
-  vi.useFakeTimers();
-  const jumped = vi.fn();
-  viewport.scrollTop = 1000;
-  const motion = watchMotion(viewport, createOwnerState(false, false), note, jumped);
-  // With the wheel, however far.
-  viewport.scrollTop = 400;
-  fireEvent.wheel(viewport, { deltaY: -200 });
-  // Against it, by less than a reader would notice.
-  viewport.scrollTop = 440;
-  fireEvent.wheel(viewport, { deltaY: -4 });
-  // The page saw the position since: the owner put it back after a page landed.
-  viewport.scrollTop = 4440;
-  motion.seen();
-  fireEvent.wheel(viewport, { deltaY: -4 });
-  // Rows landed above and the browser kept the reader's place: the content grew with the move.
-  viewport.scrollTop = 6440;
-  scrollHeight = 7000;
-  fireEvent.wheel(viewport, { deltaY: -4 });
-  vi.advanceTimersByTime(QUIET_MS * 2);
-  motion.stop();
-  expect(of('jump')).toEqual([]);
-  expect(jumped).not.toHaveBeenCalled();
-});
-
-it('writes the trace by itself for a jump and not for a landing', () => {
-  vi.useFakeTimers();
-  const log = vi.fn();
-  let tick: FrameRequestCallback = () => undefined;
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    tick = callback;
-    return 1;
-  });
-  setHostForTesting({ log } as unknown as HostBridge);
-  setTraceEnabled(true);
-  const trace = startTrace(viewport, createOwnerState(false, false))!;
-  try {
-    announce('chat');
-    for (let frame = 0; frame < LAND_FRAMES; frame++) tick(0);
-    vi.advanceTimersByTime(QUIET_MS);
-    expect(log).not.toHaveBeenCalled();
-    // The owner's entry marks the position as seen, so the move to 700 is a jump and the one before is not.
-    viewport.scrollTop = 100;
-    trace.note('scroll');
-    viewport.scrollTop = 700;
-    fireEvent.wheel(viewport, { deltaY: -4 });
-    expect(log).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(QUIET_MS);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0]![3]).toMatchObject({ reason: 'jump', counts: { jump: 1, land: LAND_FRAMES + 2 } });
-  } finally {
-    trace.stop();
-    vi.unstubAllGlobals();
-    setTraceEnabled(false);
-    resetHostForTesting();
-  }
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(of('jump')).toEqual(jumps);
+  expect(jumped).toHaveBeenCalledTimes(jumps.length);
 });

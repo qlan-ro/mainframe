@@ -1,0 +1,99 @@
+/** Which tab bodies the workspace mounts, with what, and what its second pane adds. */
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useLayoutStore } from '@/store/layout';
+import type { RunTab } from '@/store/run-pane';
+import { useSandboxStore } from '@/store/sandbox';
+
+const PATH = '/work/feat-x';
+const SCOPE = `proj-A:${PATH}`;
+const { identity, stub } = vi.hoisted(() => ({
+  identity: { projectId: 'proj-A', chatId: 'chat-1', worktreePath: undefined as string | undefined },
+  stub: (name: string) => (props: object) => <div data-testid={`${name}-body`} data-props={JSON.stringify(props)} />,
+}));
+vi.mock('@/features/preview/PreviewInstance', () => ({ PreviewInstance: stub('preview') }));
+vi.mock('@/features/url-tab/UrlTabInstance', () => ({ UrlTabInstance: stub('url') }));
+vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: stub('terminal') }));
+vi.mock('@/features/run/ConsolePane', () => ({ ConsolePane: stub('console') }));
+vi.mock('@/features/editor/EditorTab', () => ({ EditorTab: stub('editor') }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/run/use-launch-actions', () => ({
+  useLaunchActions: () => ({ configs: [], scopeStatuses: {}, handleLaunch: vi.fn(), handleStop: vi.fn() }),
+}));
+
+import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
+
+const render = () => rtlRender(<WorkspaceSurface />, { wrapper: TooltipProvider });
+const bodies = (kind: string) =>
+  screen.queryAllByTestId(`${kind}-body`).map((body) => JSON.parse(body.dataset.props!) as unknown);
+const openPanes = (...panes: RunTab[][]) =>
+  useLayoutStore.setState({
+    run: {
+      dir: 'v',
+      flex: [1, 1],
+      panes: panes.map((tabs, i) => ({ id: `pane-${i + 1}`, tabs, active: tabs[0]!.id })),
+    },
+  });
+
+beforeEach(() => {
+  identity.worktreePath = PATH;
+  useLayoutStore.setState({
+    layout: { top: ['chat', 'workspace'], topFlex: {} },
+    sessions: new Map(),
+    activeSessionId: null,
+  });
+  useSandboxStore.setState({ processStatuses: { 'proj-B:/other': { dev: 'running' }, [SCOPE]: { dev: 'running' } } });
+});
+
+it("mounts each tab of the session's scope in the body for its kind, and no tab of another scope", async () => {
+  const url = 'http://localhost:5173/';
+  openPanes([
+    { id: 'web', kind: 'preview', title: 'dev', config: 'dev', scopeKey: SCOPE },
+    { id: 'leak', kind: 'preview', title: 'dev', config: 'dev', scopeKey: 'proj-B:/other' },
+    { id: 'logs', kind: 'console', title: 'dev', config: 'dev', scopeKey: SCOPE },
+    { id: 'shell', kind: 'terminal', title: 'zsh', scopeKey: SCOPE },
+    { id: 'site', kind: 'url', title: 'localhost:5173', url, scopeKey: SCOPE },
+    { id: 'file', kind: 'code', title: 'index.ts', path: 'src/index.ts', scopeKey: SCOPE },
+  ]);
+  render();
+  const scope = { scopeKey: SCOPE, projectId: 'proj-A' };
+  expect(bodies('preview')).toEqual([{ tabId: 'web', config: 'dev', visible: true, port: null, ...scope }]);
+  expect(bodies('console')).toEqual([{ scopeKey: SCOPE, processName: 'dev', variant: 'full' }]);
+  expect(bodies('terminal')).toEqual([{ terminalId: 'shell', visible: false }]);
+  expect(bodies('url')).toEqual([{ tabId: 'site', url, visible: false, ...scope }]);
+  expect(bodies('editor')).toEqual([]);
+
+  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'site'));
+  expect(bodies('url')).toEqual([{ tabId: 'site', url, visible: true, ...scope }]);
+  expect(bodies('preview')).toEqual([expect.objectContaining({ tabId: 'web', visible: false })]);
+
+  act(() => useLayoutStore.getState().activateRunTab('pane-1', 'file'));
+  await screen.findByTestId('editor-body');
+  expect(bodies('editor')).toEqual([{ tabId: 'file', path: 'src/index.ts' }]);
+});
+
+it("gives a tab from before per-tab scopes the project's first running scope", () => {
+  identity.worktreePath = undefined;
+  openPanes([{ id: 'web', kind: 'preview', title: 'dev', config: 'dev' }]);
+  render();
+  expect(bodies('preview')).toEqual([expect.objectContaining({ scopeKey: SCOPE, projectId: 'proj-A' })]);
+});
+
+it('gives a second pane its own tabs, + and un-split, which closes that pane alone', () => {
+  const shell = (id: string): RunTab => ({ id, kind: 'terminal', title: id, scopeKey: SCOPE });
+  openPanes([shell('one')], [shell('two')]);
+  render();
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['two']);
+  const second = within(screen.getByTestId('workspace-pane-pane-2'));
+  expect(second.getAllByRole('button').map((button) => button.ariaLabel)).toEqual([
+    'Close two',
+    'Open in workspace',
+    'Close pane',
+  ]);
+
+  fireEvent.click(second.getByRole('button', { name: 'Close pane' }));
+  expect(useLayoutStore.getState().run!.panes.map((pane) => pane.id)).toEqual(['pane-1']);
+  expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
+});

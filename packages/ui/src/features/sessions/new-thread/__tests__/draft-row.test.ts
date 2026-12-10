@@ -1,35 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { draftRowVisible, type DraftRowModel } from '../draft-row';
+import { expect, it } from 'vitest';
+import { draftRowVisible } from '../draft-row';
 
-const model: DraftRowModel = { newThreadId: '__LOCALID_1', projectId: 'proj-a' };
-
-describe('draftRowVisible', () => {
-  it('is false when there is no draft', () => {
-    expect(draftRowVisible(null, new Set())).toBe(false);
-    expect(draftRowVisible(null, new Set(['proj-a']))).toBe(false);
-  });
-
-  it('is true in All view (empty scope)', () => {
-    expect(draftRowVisible(model, new Set())).toBe(true);
-  });
-
-  it('is true when the scope contains the draft project', () => {
-    expect(draftRowVisible(model, new Set(['proj-a']))).toBe(true);
-  });
-
-  it('is false when the scope names only a different project', () => {
-    expect(draftRowVisible(model, new Set(['proj-b']))).toBe(false);
-  });
-});
-
-describe('draftRowVisible — a "No project" draft (todo #346)', () => {
-  const noProjectModel: DraftRowModel = { newThreadId: '__LOCALID_1', projectId: null };
-
-  it('is true in All view (empty scope)', () => {
-    expect(draftRowVisible(noProjectModel, new Set())).toBe(true);
-  });
-
-  it('stays visible under an active project filter', () => {
-    expect(draftRowVisible(noProjectModel, new Set(['proj-a']))).toBe(true);
-  });
+it.each<[boolean, string, string | null | undefined, string[]]>([
+  [false, 'no draft', undefined, []],
+  [false, 'no draft, in a scope', undefined, ['proj-a']],
+  [true, 'a draft with every project in view', 'proj-a', []],
+  [true, 'a draft of a project in scope', 'proj-a', ['proj-a']],
+  [false, 'a draft of a project outside the scope', 'proj-a', ['proj-b']],
+  [true, 'a "No project" draft with every project in view', null, []],
+  [true, 'a "No project" draft in any scope (todo #346)', null, ['proj-a']],
+])('is %s for %s', (visible, _draft, projectId, scope) => {
+  const model = projectId === undefined ? null : { newThreadId: '__LOCALID_1', projectId };
+  expect(draftRowVisible(model, new Set(scope))).toBe(visible);
 });

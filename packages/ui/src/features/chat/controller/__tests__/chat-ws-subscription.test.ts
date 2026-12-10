@@ -1,269 +1,178 @@
 /**
- * Behavior tests for ChatWsSubscription (desktop-cutover pass).
- *
- * The module shrank from a full reconnect/ack orchestrator (subscribe:ack
- * gating with a 2s fallback timer, restorePendingPermission,
- * getRecentlyReplied/hasUnreconciledPendings) to the side-band attachment
- * only: subscribe + warm immediately, swallow the chat's own subscribe:ack,
- * forward every other event, and re-subscribe+warm on reconnect. The
- * retired mechanisms' behaviors (permission redelivery, reconcile-on-reseed)
- * are covered where they now live: AcpSessionPlane (resume redelivery) and
- * AcpChatController's reconcile suite (dispatchFromPlane).
+ * The side-band WS subscription: when it subscribes and warms the transcript, which events pass, and
+ * how the controller's session resume waits for that warm-up.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
-import type { DaemonWsClient } from '../../../../lib/daemon/ws-client';
 
 vi.mock('../../../../lib/api/chats', () => ({
-  resumeChat: vi.fn().mockResolvedValue(undefined),
+  getChat: vi.fn().mockResolvedValue(null),
+  getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
+  resumeChat: vi.fn(),
+  trustWorkspace: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), permission: vi.fn() } }));
 
-import { resumeChat } from '../../../../lib/api/chats';
-import { ChatWsSubscription, type ChatWsHost } from '../chat-ws-subscription';
+import { mfToast } from '@/lib/toast';
+import { resumeChat, trustWorkspace } from '../../../../lib/api/chats';
+import { ChatWsSubscription } from '../chat-ws-subscription';
+import { CHAT_ID, PORT, makeController, makeFakeWs } from './acp-test-kit';
 
-interface FakeWs {
-  fakeClient: DaemonWsClient;
-  pushEvent: (event: DaemonEvent) => void;
-  fireConnectionListener: () => void;
-  fireDisconnect: () => void;
-  subscribeCalls: string[];
-  snapshotCalls: string[];
-  unsubscribeCalls: string[];
-}
-
-function makeFakeWs(initiallyConnected = true): FakeWs {
-  let eventHandler: ((event: DaemonEvent) => void) | null = null;
-  let connListener: (() => void) | null = null;
-  let isConnected = initiallyConnected;
-  const subscribeCalls: string[] = [];
-  const unsubscribeCalls: string[] = [];
-  const snapshotCalls: string[] = [];
-
-  const fakeClient: DaemonWsClient = {
-    get connected() {
-      return isConnected;
-    },
-    send: () => {},
-    onEvent(handler: (event: DaemonEvent) => void) {
-      eventHandler = handler;
-      return () => {
-        eventHandler = null;
-      };
-    },
-    subscribe(chatId: string, snapshotOnly?: boolean) {
-      if (snapshotOnly) snapshotCalls.push(chatId);
-      else subscribeCalls.push(chatId);
-    },
-    unsubscribe(chatId: string) {
-      unsubscribeCalls.push(chatId);
-    },
-    subscribeConnection(listener: () => void) {
-      connListener = listener;
-      return () => {
-        connListener = null;
-      };
-    },
-    setPort: () => {},
-    connect: () => {},
-    disconnect: () => {},
-  } as unknown as DaemonWsClient;
-
-  return {
-    fakeClient,
-    subscribeCalls,
-    snapshotCalls,
-    unsubscribeCalls,
-    pushEvent(event) {
-      // No-op once torn down (post-detach) — matches a real WS client, which
-      // simply has no listener left to call.
-      eventHandler?.(event);
-    },
-    fireConnectionListener() {
-      isConnected = true;
-      if (!connListener) throw new Error('connection listener not registered — call attach() first');
-      connListener();
-    },
-    fireDisconnect() {
-      isConnected = false;
-      if (!connListener) throw new Error('connection listener not registered — call attach() first');
-      connListener();
-    },
-  };
-}
-
-const CHAT_ID = 'chat-ws-sub';
-const PORT = 9999;
-
-function makeHost(ws: FakeWs, overrides: Partial<ChatWsHost> = {}): ChatWsHost & { events: DaemonEvent[] } {
-  const events: DaemonEvent[] = [];
-  return {
-    chatId: CHAT_ID,
-    port: PORT,
-    ws: ws.fakeClient,
-    onEvent: (e) => events.push(e),
-    isDisposed: () => false,
-    events,
-    ...overrides,
-  };
-}
+const WARM_UP = [PORT, CHAT_ID, { waitFor: 'transcript', initialWindow: true }];
+const trustRequired = (chatId: string): DaemonEvent => ({ type: 'chat.trustRequired', chatId, projectPath: '/p' });
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(resumeChat).mockReset().mockResolvedValue(undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-describe('ChatWsSubscription.attach — subscribes and warms immediately', () => {
-  it('calls ws.subscribe(chatId) and resumeChat(port, chatId) with no ack wait', () => {
-    const ws = makeFakeWs();
-    const sub = new ChatWsSubscription(makeHost(ws));
+describe('ChatWsSubscription', () => {
+  function setup(connected = true) {
+    const socket = { connected };
+    const ws = makeFakeWs(socket);
+    const subscribe = vi.spyOn(ws.fakeClient, 'subscribe');
+    const unsubscribe = vi.spyOn(ws.fakeClient, 'unsubscribe');
+    const events: DaemonEvent[] = [];
+    const host = { disposed: false };
+    const sub = new ChatWsSubscription({
+      chatId: CHAT_ID,
+      port: PORT,
+      ws: ws.fakeClient,
+      onEvent: (event) => events.push(event),
+      isDisposed: () => host.disposed,
+    });
+    const setConnected = (value: boolean) => {
+      socket.connected = value;
+      ws.connectionListeners.forEach((listener) => listener());
+    };
+    return { sub, ws, host, events, subscribe, unsubscribe, setConnected };
+  }
 
+  it('subscribes and warms once, and passes events on until disposed or detached', () => {
+    const { sub, ws, host, events, subscribe, unsubscribe } = setup();
     sub.attach();
-
-    expect(ws.subscribeCalls).toEqual([CHAT_ID]);
-    expect(resumeChat).toHaveBeenCalledWith(PORT, CHAT_ID, { waitFor: 'transcript', initialWindow: true });
-  });
-
-  it('is idempotent — a second attach() does not re-subscribe', () => {
-    const ws = makeFakeWs();
-    const sub = new ChatWsSubscription(makeHost(ws));
-
     sub.attach();
-    sub.attach();
-
-    expect(ws.subscribeCalls).toEqual([CHAT_ID]);
-  });
-});
-
-describe('ChatWsSubscription — event routing', () => {
-  it('swallows this chat’s own subscribe:ack', () => {
-    const ws = makeFakeWs();
-    const host = makeHost(ws);
-    new ChatWsSubscription(host).attach();
+    expect(subscribe.mock.calls).toEqual([[CHAT_ID]]);
+    expect(vi.mocked(resumeChat).mock.calls).toEqual([WARM_UP]);
 
     ws.pushEvent({ type: 'subscribe:ack', chatId: CHAT_ID });
-
-    expect(host.events).toEqual([]);
-  });
-
-  it('forwards a subscribe:ack for a different chat', () => {
-    const ws = makeFakeWs();
-    const host = makeHost(ws);
-    new ChatWsSubscription(host).attach();
-
+    expect(events).toEqual([]);
     ws.pushEvent({ type: 'subscribe:ack', chatId: 'other-chat' });
+    expect(events).toEqual([{ type: 'subscribe:ack', chatId: 'other-chat' }]);
 
-    expect(host.events).toEqual([{ type: 'subscribe:ack', chatId: 'other-chat' }]);
+    host.disposed = true;
+    ws.pushEvent(trustRequired(CHAT_ID));
+    expect(events).toHaveLength(1);
+
+    sub.detach();
+    expect(unsubscribe.mock.calls).toEqual([[CHAT_ID]]);
+    expect(() => ws.pushEvent(trustRequired(CHAT_ID))).toThrow('handler not yet registered');
   });
 
-  it('drops events once the host reports disposed', () => {
-    const ws = makeFakeWs();
-    let disposed = false;
-    const host = makeHost(ws, { isDisposed: () => disposed });
-    new ChatWsSubscription(host).attach();
-
-    disposed = true;
-    ws.pushEvent({ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' });
-
-    expect(host.events).toEqual([]);
-  });
-});
-
-describe('ChatWsSubscription — reconnect', () => {
-  it('re-subscribes and re-warms when the socket opens again after a drop', () => {
-    const ws = makeFakeWs();
-    const sub = new ChatWsSubscription(makeHost(ws));
-    sub.attach();
-    vi.mocked(resumeChat).mockClear();
-    ws.subscribeCalls.length = 0;
-
-    ws.fireDisconnect();
-    expect(ws.subscribeCalls).toEqual([]);
-    ws.fireConnectionListener();
-
-    expect(ws.subscribeCalls).toEqual([CHAT_ID]);
-    expect(resumeChat).toHaveBeenCalledWith(PORT, CHAT_ID, { waitFor: 'transcript', initialWindow: true });
-  });
-
-  it('does nothing on the first open of a socket it subscribed before', async () => {
-    const ws = makeFakeWs(false);
-    const sub = new ChatWsSubscription(makeHost(ws));
+  it.each([
+    ['after a drop, again', { connected: true, warmUp: 'done' }, 1],
+    ['for the first time, not again', { connected: false, warmUp: 'done' }, 0],
+    ['for the first time, again if the warm-up had failed', { connected: false, warmUp: 'failed' }, 1],
+  ])('subscribes and warms when the socket opens %s', async (_case, { connected, warmUp }, times) => {
+    if (warmUp === 'failed') vi.mocked(resumeChat).mockRejectedValueOnce(new Error('daemon not up yet'));
+    const { sub, subscribe, setConnected } = setup(connected);
     sub.attach();
     await sub.whenTranscriptReady();
     vi.mocked(resumeChat).mockClear();
-    ws.subscribeCalls.length = 0;
+    subscribe.mockClear();
 
-    ws.fireConnectionListener();
+    if (connected) setConnected(false);
+    expect(subscribe).not.toHaveBeenCalled();
+    setConnected(true);
 
-    expect(ws.subscribeCalls).toEqual([]);
+    expect(subscribe.mock.calls).toEqual(Array(times).fill([CHAT_ID]));
+    expect(vi.mocked(resumeChat).mock.calls).toEqual(Array(times).fill(WARM_UP));
+  });
+
+  it('retries a warm-up that fails on an open socket once, and stops after that', async () => {
+    vi.mocked(resumeChat).mockRejectedValue(new Error('daemon busy'));
+    const { sub } = setup();
+    sub.attach();
+    await sub.whenTranscriptReady();
+    await nextTask();
+    expect(resumeChat).toHaveBeenCalledTimes(2);
+  });
+
+  it('only observes offers while idle, is a full viewer while active, and observes again on reconnect', () => {
+    const { sub, ws, events, subscribe, unsubscribe, setConnected } = setup();
+    sub.attach(false);
     expect(resumeChat).not.toHaveBeenCalled();
-  });
+    const offers: DaemonEvent = { type: 'worktree.offer.snapshot', chatId: CHAT_ID, offers: [] };
+    ws.pushEvent(offers);
+    ws.pushEvent({ type: 'error', error: 'unrelated' });
+    expect(events).toEqual([offers]);
 
-  it('asks again on that first open if the warm-up request failed', async () => {
-    vi.mocked(resumeChat).mockRejectedValueOnce(new Error('daemon not up yet'));
-    const ws = makeFakeWs(false);
-    const sub = new ChatWsSubscription(makeHost(ws));
-    sub.attach();
-    await sub.whenTranscriptReady();
-    vi.mocked(resumeChat).mockClear();
-    ws.subscribeCalls.length = 0;
+    sub.setTranscriptWarmup(true);
+    expect(resumeChat).toHaveBeenCalledTimes(1);
+    sub.setTranscriptWarmup(false);
+    setConnected(false);
+    setConnected(true);
+    sub.detach();
 
-    ws.fireConnectionListener();
-
-    expect(ws.subscribeCalls).toEqual([CHAT_ID]);
+    expect(subscribe.mock.calls).toEqual([[CHAT_ID, true], [CHAT_ID], [CHAT_ID, true]]);
+    expect(unsubscribe.mock.calls).toEqual([[CHAT_ID]]);
     expect(resumeChat).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('ChatWsSubscription — warm-up failure on an open socket', () => {
-  it('retries once, and stops after that', async () => {
-    vi.mocked(resumeChat).mockReset().mockRejectedValue(new Error('daemon busy'));
-    const ws = makeFakeWs(true);
-    const sub = new ChatWsSubscription(makeHost(ws));
-    sub.attach();
-    await sub.whenTranscriptReady();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(resumeChat).toHaveBeenCalledTimes(2);
-    vi.mocked(resumeChat).mockReset().mockResolvedValue(undefined);
+describe('the controller', () => {
+  it.each([
+    ['a chat opened', false, true],
+    ['a chat opened and left meanwhile', false, false],
+    ['a loaded chat switched to', true, true],
+    ['a loaded chat switched to and left meanwhile', true, false],
+  ])('resumes %s once the transcript is warm, if still active', async (_case, preloaded, stillActive) => {
+    const { ctrl, acpClient } = makeController(CHAT_ID, { active: false });
+    if (preloaded) await ctrl.load();
+    let warmed!: () => void;
+    vi.mocked(resumeChat).mockReturnValueOnce(new Promise<void>((resolve) => (warmed = resolve)));
+    ctrl.subscribeLive();
+    ctrl.setActive(true);
+    const loaded = ctrl.load();
+    await nextTask();
+    expect(acpClient.resumeCalls).toHaveLength(0);
+
+    if (!stillActive) ctrl.setActive(false);
+    warmed();
+    await loaded;
+    await nextTask();
+    expect(acpClient.resumeCalls).toHaveLength(stillActive ? 1 : 0);
+    expect(ctrl.getState().loadState.type).toBe('ready');
+    ctrl.dispose();
   });
-});
 
-describe('ChatWsSubscription.detach', () => {
-  it('unsubscribes and stops forwarding further events', () => {
-    const ws = makeFakeWs();
-    const host = makeHost(ws);
-    const sub = new ChatWsSubscription(host);
-    sub.attach();
-
-    sub.detach();
-
-    expect(ws.unsubscribeCalls).toEqual([CHAT_ID]);
-    ws.pushEvent({ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' });
-    expect(host.events).toEqual([]);
+  it('still reads the history when the warm-up fails', async () => {
+    vi.mocked(resumeChat).mockRejectedValueOnce(new Error('warm-up failed'));
+    const { ctrl, acpClient } = makeController();
+    ctrl.subscribeLive();
+    await ctrl.load();
+    expect(acpClient.resumeCalls).toHaveLength(1);
+    expect(ctrl.getState().loadState.type).toBe('ready');
+    expect(console.warn).toHaveBeenCalled();
+    ctrl.dispose();
   });
-});
 
-it('takes snapshots while idle, switches to a viewer while active, and resumes observation on reconnect', () => {
-  const ws = makeFakeWs();
-  const host = makeHost(ws);
-  const subscription = new ChatWsSubscription(host);
-  subscription.attach(false);
+  it('asks to trust this chat’s untrusted workspace, without calling it a failure', () => {
+    const { ctrl, ws } = makeController();
+    ctrl.subscribeLive();
+    const { runState } = ctrl.getState();
+    ws.pushEvent(trustRequired('other-chat'));
+    expect(mfToast.permission).not.toHaveBeenCalled();
 
-  expect(ws.snapshotCalls).toEqual([CHAT_ID]);
-  expect(ws.subscribeCalls).toEqual([]);
-  expect(resumeChat).not.toHaveBeenCalled();
-  const snapshot: DaemonEvent = { type: 'worktree.offer.snapshot', chatId: CHAT_ID, offers: [] };
-  ws.pushEvent(snapshot);
-  ws.pushEvent({ type: 'error', error: 'unrelated' });
-  expect(host.events).toEqual([snapshot]);
+    ws.pushEvent(trustRequired(CHAT_ID));
+    expect(mfToast.permission).toHaveBeenCalledOnce();
+    expect(mfToast.error).not.toHaveBeenCalled();
+    expect(ctrl.getState().runState).toBe(runState);
 
-  subscription.setTranscriptWarmup(true);
-  expect(ws.subscribeCalls).toEqual([CHAT_ID]);
-  expect(resumeChat).toHaveBeenCalledTimes(1);
-
-  subscription.setTranscriptWarmup(false);
-  ws.fireDisconnect();
-  ws.fireConnectionListener();
-  subscription.detach();
-  expect(ws.unsubscribeCalls).toEqual([CHAT_ID]);
-  expect(ws.snapshotCalls).toEqual([CHAT_ID, CHAT_ID]);
-  expect(resumeChat).toHaveBeenCalledTimes(1);
+    const { action } = vi.mocked(mfToast.permission).mock.calls[0]![1] as { action: { onClick: () => void } };
+    action.onClick();
+    expect(trustWorkspace).toHaveBeenCalledExactlyOnceWith(0, CHAT_ID);
+  });
 });

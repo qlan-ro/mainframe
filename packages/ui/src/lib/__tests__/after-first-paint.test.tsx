@@ -8,6 +8,8 @@ import {
   useAfterFirstPaint,
 } from '../after-first-paint';
 
+const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
 beforeEach(() => {
   vi.useFakeTimers();
   resetAfterFirstPaint();
@@ -18,40 +20,22 @@ afterEach(() => {
   openAfterFirstPaintForTests();
 });
 
-it('opens two frames after the first transcript is shown', () => {
-  const { result } = renderHook(() => useAfterFirstPaint());
+it('opens for every reader two frames after the first transcript, and stays open for later mounts', () => {
+  const first = renderHook(() => useAfterFirstPaint());
+  const second = renderHook(() => useAfterFirstPaint());
   act(() => markFirstTranscriptShown());
-  expect(result.current).toBe(false);
-  act(() => {
-    vi.advanceTimersByTime(16);
-  });
-  expect(result.current).toBe(false);
-  act(() => {
-    vi.advanceTimersByTime(40);
-  });
-  expect(result.current).toBe(true);
+  expect(first.result.current).toBe(false);
+  advance(16);
+  expect(first.result.current).toBe(false);
+  advance(40);
+  expect([first.result.current, second.result.current]).toEqual([true, true]);
+  expect(renderHook(() => useAfterFirstPaint()).result.current).toBe(true);
 });
 
 it('opens by itself when there is no transcript to show', () => {
   const { result } = renderHook(() => useAfterFirstPaint());
-  act(() => {
-    vi.advanceTimersByTime(FALLBACK_MS - 1);
-  });
+  advance(FALLBACK_MS - 1);
   expect(result.current).toBe(false);
-  act(() => {
-    vi.advanceTimersByTime(1);
-  });
+  advance(1);
   expect(result.current).toBe(true);
-});
-
-it('opens every reader at once and stays open for later mounts', () => {
-  const first = renderHook(() => useAfterFirstPaint());
-  const second = renderHook(() => useAfterFirstPaint());
-  act(() => markFirstTranscriptShown());
-  act(() => {
-    vi.advanceTimersByTime(60);
-  });
-  expect(first.result.current && second.result.current).toBe(true);
-  const later = renderHook(() => useAfterFirstPaint());
-  expect(later.result.current).toBe(true);
 });

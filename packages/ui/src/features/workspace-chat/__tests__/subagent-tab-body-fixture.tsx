@@ -1,37 +1,9 @@
-export const state = {
-  cached: { call: null, list: [] } as { call: Call | null; list: ThreadMessage[] },
-};
-
-import {
-  bash,
-  failed,
-  assistant as turnAssistant,
-  TurnFixture,
-  user,
-} from '@/features/chat/messages/turn/__tests__/fixtures';
-import { restoreConversations } from '@/store/conversation-tabs-persist';
-/**
- * SubagentTabBody — a sub-agent in a workspace tab (W8): title, kind, status,
- * Stop while live, brief, steps and result, read from the parent's transcript.
- */
-import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { useActiveBasesStore } from '@/store/active-bases-store';
-import { onSurfaceIntent } from '@/store/surface-intents';
+/** What surrounds SubagentTabBody: the parent chat's state, window, task list and saved history, as each test sets them. */
 import type { ThreadMessage } from '@assistant-ui/react';
-import type { BackgroundTask, HistoryAroundResult, HistoryPageResult } from '@qlan-ro/mainframe-types';
+import type { BackgroundTask, HistoryAroundResult, HistoryPageResult, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-
-interface Call {
-  toolName?: string;
-  args: Record<string, unknown>;
-  result?: unknown;
-  isError?: boolean;
-  messages?: Partial<ThreadMessage>[];
-  providerMetadata?: { mainframe: { acpStatus?: string; subagentFact?: { status: string } } };
-}
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 const { controller, world } = vi.hoisted(() => ({
   controller: {
@@ -48,39 +20,30 @@ const { controller, world } = vi.hoisted(() => ({
     holdActive: vi.fn(() => vi.fn()),
   },
   world: {
-    call: null as Call | null,
-    running: false,
-    runState: undefined as string | undefined,
-    permissions: {} as Record<string, { request: { toolUseId: string } }>,
+    /** The parent's controller state, and its loaded window. */
+    state: {} as Record<string, unknown>,
+    messages: [] as unknown[],
     tasks: [] as Partial<BackgroundTask>[],
     /** Whether the daemon answers the task list, refuses it, or hasn't answered yet. */
     listing: 'answered' as 'answered' | 'refused' | 'pending',
-    hasMore: false,
-    adapterId: 'claude',
-    /** A new object per background event, as the reducer's. */
-    backgroundTasks: undefined as object | undefined,
     list: vi.fn(),
-    stop: vi.fn(async () => undefined),
+    stop: vi.fn(async (..._args: string[]) => undefined),
+    /** Draws the steps as the app does, inside a real thread. */
+    realSteps: false,
   },
 }));
 
 vi.mock('@assistant-ui/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@assistant-ui/react')>();
+  // The chat column's thread, which is another chat's.
+  const threadItems = ['column', 'parent'].map((id) => ({
+    id,
+    custom: { projectId: 'p1', worktreePath: `/wt/${id}` },
+  }));
   return {
     ...actual,
-    // The chat column's thread, which is another chat's.
     useAuiState: (select: (s: unknown) => unknown) =>
-      world.call?.messages?.some((step) => step.role === 'user')
-        ? actual.useAuiState(select)
-        : select({
-            thread: {},
-            threads: {
-              threadItems: [
-                { id: 'column', custom: { projectId: 'p1', worktreePath: '/wt/column' } },
-                { id: 'parent', custom: { projectId: 'p1', worktreePath: '/wt/parent' } },
-              ],
-            },
-          }),
+      world.realSteps ? actual.useAuiState(select) : select({ thread: {}, threads: { threadItems } }),
   };
 });
 vi.mock('@/features/sessions/use-projects', () => ({
@@ -100,85 +63,113 @@ vi.mock('@/lib/api/background-tasks', () => ({
     if (world.listing === 'pending') await new Promise(() => undefined);
     return world.tasks;
   },
-  stopBackgroundTask: (chatId: string, taskId: string) => {
-    (world.stop as (...args: string[]) => Promise<void>)(chatId, taskId);
-    return Promise.resolve();
-  },
+  stopBackgroundTask: (...args: string[]) => world.stop(...args),
 }));
 vi.mock('@/features/chat/runtime/use-chat-thread-runtime', () => ({
-  useControllerState: () => ({
-    loadState: { type: 'ready' },
-    runState: { type: world.runState ?? (world.running ? 'running' : 'idle') },
-    historyWindow: { hasMore: world.hasMore },
-    run: null,
-    interactions: { permissions: world.permissions },
-    backgroundTasks: world.backgroundTasks,
-    chatConfig: { adapterId: world.adapterId },
-  }),
+  useControllerState: () => world.state,
   CHAT_ATTACHMENT_ADAPTER: {},
 }));
 vi.mock('@/features/chat/runtime/use-native-thread-messages', () => ({
-  useNativeThreadMessages: () => messages(),
+  useNativeThreadMessages: () => world.messages,
 }));
 vi.mock('@/features/chat/messages/turn/AgentSteps', async (original) => {
   const { AgentSteps } = await original<typeof import('@/features/chat/messages/turn/AgentSteps')>();
   return {
     AgentSteps: (props: React.ComponentProps<typeof AgentSteps>) =>
-      props.messages.some((step) => step.role === 'user') ? (
-        <AgentSteps {...props} />
-      ) : (
-        <StubSteps messages={props.messages} />
-      ),
+      world.realSteps ? <AgentSteps {...props} /> : <StubSteps messages={props.messages} />,
   };
 });
 
-function StubSteps({ messages: steps }: { messages: readonly TranscriptMessage[] }) {
+/** Names the steps it is given, the prompt aside: their tool calls, or the message itself. */
+function StubSteps({ messages }: { messages: readonly TranscriptMessage[] }) {
   const { openFile } = useOpenFile();
+  const scroll = useTranscriptScroll();
+  const named = messages.flatMap(({ id, role, content }) => {
+    if (role === 'user') return [];
+    const calls = content.flatMap((part) => (part.type === 'tool-call' ? [part.toolCallId] : []));
+    return calls.length > 0 ? calls : [id];
+  });
   return (
-    <button type="button" data-testid="steps" data-chat={useChatId()} onClick={() => openFile('src/step.ts')}>
-      {steps.map((step) => step.id).join(',')}
+    <button
+      type="button"
+      data-testid="steps"
+      data-chat={useChatId()}
+      data-scroll={scroll?.owned ? `owned, following: ${scroll.isFollowing()}` : 'none'}
+      onClick={() => openFile('src/step.ts')}
+    >
+      {named.join(',')}
     </button>
   );
 }
 
-const assistant = (id: string, content: ThreadMessage['content']) =>
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useSubagentHistoryStore } from '@/features/chat/messages/turn/subagent-history-store';
+import { useTranscriptScroll } from '@/features/chat/thread/transcript-scroll-context';
+import { useChatId, useOpenFile } from '@/features/chat/tools/chat-tool-context';
+import { resetStops } from '@/features/session-panel/use-stop';
+import { __resetSideChatRegistryForTests } from '@/features/side-chat/side-chat-ids';
+import { SubagentTabBody } from '../SubagentTabBody';
+
+// The plain scroller hit-tests the reader's anchor when saved steps land; jsdom has no layout to hit.
+document.elementFromPoint ??= () => null;
+
+export { controller, world };
+
+interface Call {
+  toolName?: string;
+  args: Record<string, unknown>;
+  result?: unknown;
+  isError?: boolean;
+  messages?: Partial<ThreadMessage>[];
+  providerMetadata?: { mainframe: { acpStatus?: string; subagentFact?: { status: string } } };
+}
+
+export const ARGS = {
+  subagent_type: 'code-reviewer',
+  model: 'sonnet',
+  run_in_background: false,
+  description: 'Review the diff',
+  prompt: 'Look for **races**.',
+};
+export const RESULT = 'workspace-agent-result-call-1';
+export const REPORT = 'workspace-agent-report-call-1';
+export const STOP = 'workspace-agent-stop-call-1';
+
+export function set(over: Record<string, unknown>): void {
+  world.state = { ...world.state, ...over };
+}
+/** The parent's window, holding the call. */
+export const windowWith = (call: Call) => [
+  {
+    id: 'm-1',
+    role: 'assistant',
+    content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'Task', ...call }],
+    status: { type: 'complete', reason: 'stop' },
+    metadata: { custom: {} },
+  },
+];
+export const step = (id: string, toolCallId: string) =>
   ({
     id,
     role: 'assistant',
-    content,
-    status: { type: 'complete', reason: 'stop' },
-    metadata: { custom: {} },
+    content: [{ type: 'tool-call', toolCallId, toolName: 'Bash' }],
   }) as unknown as ThreadMessage;
+export const bg = (overrides: Partial<BackgroundTask> = {}): Partial<BackgroundTask> => ({
+  id: 'bg-1',
+  toolUseId: 'call-1',
+  status: 'running',
+  startedAt: 1,
+  ...overrides,
+});
+/** A page of saved history that holds one message. */
+export const pageOf = (messageId: string): HistoryPageResult => ({
+  hasMore: false,
+  updates: [
+    { sessionUpdate: 'agent_message', messageId, content: [{ type: 'text', text: messageId }] },
+  ] as SessionUpdate[],
+});
 
-/** Identity-stable per call, like the projector. */
-function messages(): ThreadMessage[] {
-  if (state.cached.call !== world.call) {
-    const part = world.call && { type: 'tool-call', toolCallId: 'call-1', toolName: 'Task', ...world.call };
-    state.cached = {
-      call: world.call,
-      list: part ? [assistant('m-1', [part as never])] : [],
-    };
-  }
-  return state.cached.list;
-}
-
-import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';
-import {
-  historyKey,
-  loadSubagentPage,
-  useSubagentHistoryStore,
-} from '@/features/chat/messages/turn/subagent-history-store';
-import { useChatId, useOpenFile } from '@/features/chat/tools/chat-tool-context';
-import { resetStops } from '@/features/session-panel/use-stop';
-import { shortcutAction, useShortcutAction } from '@/features/shortcuts/action-store';
-import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/side-chat/side-chat-ids';
-import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
-import { useLayoutStore } from '@/store/layout';
-import type { RunPane, RunTab } from '@/store/run-pane';
-import { useMountedConversations } from '../mounted-conversations';
-import { SubagentTabBody } from '../SubagentTabBody';
-
-const body = (active = true, chatId = 'parent') => (
+export const body = (active = true, chatId = 'parent') => (
   <TooltipProvider>
     <SubagentTabBody
       tabId="agent-tab"
@@ -190,107 +181,47 @@ const body = (active = true, chatId = 'parent') => (
     />
   </TooltipProvider>
 );
-async function show(call: Call | null, active = true, chatId = 'parent') {
-  world.call = call;
+export const settle = () => act(async () => undefined);
+/** The tab over a window that holds the call, or (null) over what `world` already says. */
+export async function show(call: Call | null, active = true, chatId = 'parent') {
+  if (call) world.messages = windowWith(call);
   const view = render(body(active, chatId));
-  await act(async () => undefined);
+  await settle();
   return view;
 }
-
-const ARGS = {
-  subagent_type: 'code-reviewer',
-  model: 'sonnet',
-  run_in_background: false,
-  description: 'Review the diff',
-  prompt: 'Look for **races**.',
-};
-const RECEIPT = 'Async agent launched successfully.\nagentId: a1';
-const STATUS = 'workspace-agent-status-call-1';
-const RESULT = 'workspace-agent-result-call-1';
-const REPORT = 'workspace-agent-report-call-1';
-const STOP = 'workspace-agent-stop-call-1';
-/** What the header reads, or null. */
-const status = () => screen.queryByTestId(STATUS)?.textContent ?? null;
-const bg = (overrides: Partial<BackgroundTask> = {}): Partial<BackgroundTask> => ({
-  id: 'bg-1',
-  toolUseId: 'call-1',
-  status: 'running',
-  startedAt: 1,
-  ...overrides,
-});
-/** A background event reaches the open tab. */
-async function event(view: { rerender: (ui: React.ReactElement) => void }) {
-  world.backgroundTasks = {};
+/** A background event reaches the open tab: a new object, as the reducer's. */
+export async function event(view: { rerender: (ui: React.ReactElement) => void }) {
+  set({ backgroundTasks: {} });
   view.rerender(body());
-  await act(async () => undefined);
+  await settle();
 }
-const step = (id: string, toolCallId: string) =>
-  ({
-    id,
-    role: 'assistant',
-    content: [{ type: 'tool-call', toolCallId, toolName: 'Bash' }],
-  }) as unknown as ThreadMessage;
+/** What the header reads, or null. */
+export const status = () => screen.queryByTestId('workspace-agent-status-call-1')?.textContent ?? null;
+export const steps = () => screen.queryByTestId('steps')?.textContent ?? null;
 
 beforeEach(() => {
   resetStops();
-  Object.assign(world, {
-    call: null,
-    running: false,
-    runState: undefined,
-    permissions: {},
-    tasks: [],
-    listing: 'answered',
-    hasMore: false,
-    adapterId: 'claude',
-    backgroundTasks: undefined,
-  });
+  __resetSideChatRegistryForTests();
+  useSubagentHistoryStore.setState({ entries: new Map() });
+  Object.assign(world, { messages: [], tasks: [], listing: 'answered', realSteps: false });
+  world.state = {
+    loadState: { type: 'ready' },
+    runState: { type: 'idle' },
+    historyWindow: { hasMore: true },
+    run: null,
+    compacting: false,
+    interactions: { permissions: {} },
+    chatConfig: { adapterId: 'claude' },
+  };
   world.stop.mockClear();
   world.list.mockClear();
-  __resetSideChatRegistryForTests();
-  controller.loadEarlierLive.mockClear().mockResolvedValue(true);
+  controller.historyGeneration = 0;
+  controller.isHistoryContext.mockReturnValue(false);
+  controller.loadEarlierLive.mockReset().mockResolvedValue(true);
+  controller.subagentHistory.page.mockReset().mockResolvedValue({ hasMore: false, updates: [] });
+  controller.subagentHistory.around.mockReset().mockResolvedValue(null);
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-export {
-  ARGS,
-  bash,
-  bg,
-  body,
-  ConnectionStatusProvider,
-  controller,
-  event,
-  failed,
-  HistoricalAgentSteps,
-  historyKey,
-  loadSubagentPage,
-  onSurfaceIntent,
-  RECEIPT,
-  registerSideChat,
-  REPORT,
-  restoreConversations,
-  RESULT,
-  RunPane,
-  RunTab,
-  shortcutAction,
-  show,
-  status,
-  step,
-  STOP,
-  SubagentTabBody,
-  ThreadMessage,
-  TooltipProvider,
-  turnAssistant,
-  TurnFixture,
-  useActiveBasesStore,
-  useLayoutStore,
-  useMountedConversations,
-  user,
-  useShortcutAction,
-  useSubagentHistoryStore,
-  WorkspaceTabPill,
-  world,
-};

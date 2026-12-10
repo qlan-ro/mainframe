@@ -1,185 +1,232 @@
-import type { Chat } from '@qlan-ro/mainframe-types';
+/** The context gauge (C2), its card, what fills the window, and Compact from 95 %. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { Chat, ContextBreakdown } from '@qlan-ro/mainframe-types';
 import {
   createChatThreadState,
   reduceChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { publishCommands } from '../../../commands/command-registry';
+// What the daemon serves for a `get_context_usage` response recorded from
+// Claude Code 2.1.318 after one turn (the adapter test pins the two together).
+import recorded from '../__fixtures__/context-breakdown-claude.json';
+
+interface Usage {
+  percentage: number;
+  totalTokens: number;
+  maxTokens: number;
+}
+interface Scene {
+  id: string;
+  /** The daemon's chat; null while a local draft has none. */
+  saved: Partial<Chat> | null;
+  usage: Usage | null;
+  empty: boolean;
+}
 
 const append = vi.fn();
-let chatId: string;
-let hasChat: boolean;
-let empty = true;
+let scene: Scene;
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ thread: { append } }),
-  useAuiState: () => empty,
+  useAuiState: () => scene.empty,
 }));
-
-let mockPercent: number | null = null;
-let mockUsage: { totalTokens: number; maxTokens: number } | undefined;
-let savedTokens: Partial<Chat> | undefined;
 vi.mock('../../../runtime/chat-extras', () => ({
   useChatExtras: () => {
-    let state = createChatThreadState(chatId);
-    if (hasChat) {
-      state = reduceChatThreadState(state, {
-        type: 'chat.config.updated',
-        chat: { id: chatId, ...savedTokens } as Chat,
-      });
-    }
-    if (mockPercent != null) {
-      state = reduceChatThreadState(state, {
-        type: 'context.usage',
-        totalTokens: 0,
-        maxTokens: 200_000,
-        ...mockUsage,
-        percentage: mockPercent,
-      });
-    }
+    const { id, saved, usage } = scene;
+    let state = createChatThreadState(id);
+    if (saved) state = reduceChatThreadState(state, { type: 'chat.config.updated', chat: { id, ...saved } as Chat });
+    if (usage) state = reduceChatThreadState(state, { type: 'context.usage', ...usage });
     return { state };
   },
 }));
+const getContextBreakdown = vi.fn<(port: number, chatId: string) => Promise<ContextBreakdown | null>>();
+vi.mock('@/lib/api/context', () => ({
+  getContextBreakdown: (port: number, id: string) => getContextBreakdown(port, id),
+}));
 
 import { ComposerContext } from '../ComposerContext';
+import { resetContextBreakdownCache } from '../use-context-breakdown';
 
-const renderContext = () => render(<ComposerContext />);
+const ui = () => (
+  <DaemonPortProvider port={31999}>
+    <ComposerContext />
+  </DaemonPortProvider>
+);
+function show(next: Partial<Scene>) {
+  scene = { id: 'chat-1', saved: {}, usage: null, empty: true, ...next };
+  return render(ui());
+}
+const at = (percentage: number): Partial<Scene> => ({
+  usage: { percentage, totalTokens: percentage * 2000, maxTokens: 200_000 },
+});
+
 const button = () => screen.getByTestId('composer-context-percent');
+const card = () => screen.queryByRole('dialog', { name: 'Context usage' });
+const used = () => screen.getByRole('progressbar', { name: 'Context used' }).getAttribute('aria-valuenow');
+const breakdownRows = () =>
+  within(screen.queryByRole('list', { name: 'Context breakdown' }) ?? document.createElement('ul'))
+    .queryAllByRole('listitem')
+    .map((row) => row.textContent);
+
+const open = () => act(async () => button().focus());
+/** Escape leaves focus on the button, so the card comes back by click. */
+const reopen = () => act(async () => void fireEvent.click(button()));
+const close = () => fireEvent.keyDown(button(), { key: 'Escape' });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  chatId = 'existing';
-  hasChat = true;
-  mockPercent = 40;
-  mockUsage = undefined;
-  savedTokens = undefined;
+  resetContextBreakdownCache();
+  getContextBreakdown.mockResolvedValue(null);
   publishCommands([{ name: 'compact', description: 'Compact', source: 'claude' }]);
 });
 
-describe('ComposerContext (C2)', () => {
-  it('shows 0% for a local draft without a daemon chat', () => {
-    mockPercent = null;
-    chatId = '__LOCALID_draft';
-    hasChat = false;
-    renderContext();
-    expect(button()).toHaveTextContent('0%');
+it.each<[string, Partial<Scene>, string | null]>([
+  ['an empty local draft', { id: '__LOCALID_draft', saved: null }, '0% context'],
+  ['a draft whose first send is creating the chat', { id: '__LOCALID_sending', saved: null, empty: false }, null],
+  ['an empty draft the daemon already knows', { id: '__LOCALID_adopting' }, null],
+  ['an empty chat without a report', { id: 'side-chat' }, null],
+  ['saved tokens without a window', { saved: { lastContextTokensInput: 380_000 } }, null],
+  [
+    'a reopened chat with saved totals',
+    { saved: { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 } },
+    '95% context',
+  ],
+])('reads the gauge for %s', async (_case, next, name) => {
+  show(next);
+
+  expect(screen.queryAllByRole('button').map((el) => el.textContent)).toEqual(name ? [name] : []);
+  expect(getContextBreakdown).not.toHaveBeenCalled();
+});
+
+it.each([
+  [79, '79% context', 'text-muted-foreground!', false],
+  [80, '80% context', 'text-warning!', false],
+  [94, '94% context', 'text-warning!', false],
+  // The label rounds up; Compact waits for a real 95.
+  [94.6, '95% context', 'text-warning!', false],
+  [95, '95% context', 'text-crit!', true],
+])('at %s %% reads "%s" in %s, and offers Compact: %s', async (percent, name, ink, compact) => {
+  show(at(percent));
+  await open();
+
+  expect(button()).toHaveAccessibleName(name);
+  const inks = ['text-muted-foreground!', 'text-warning!', 'text-crit!'];
+  expect(inks.filter((tone) => button().classList.contains(tone))).toEqual([ink]);
+  expect(screen.queryAllByRole('button', { name: 'Compact conversation' })).toHaveLength(compact ? 1 : 0);
+});
+
+it('opens the labelled card on focus and closes it on Escape', async () => {
+  show(at(84));
+  expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
+
+  await open();
+  expect(button()).toHaveFocus();
+  expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
+  expect(card()).toHaveTextContent('168K / 200K tokens');
+  expect(used()).toBe('84');
+
+  close();
+  expect(card()).toBeNull();
+});
+
+it('⇥ from the gauge reaches Compact, which sends /compact and closes the card', async () => {
+  show(at(95));
+  await open();
+  fireEvent.keyDown(button(), { key: 'Tab' });
+  const compact = screen.getByTestId('composer-context-compact');
+  expect(compact).toHaveFocus();
+
+  fireEvent.click(compact);
+
+  expect(append).toHaveBeenCalledExactlyOnceWith({ role: 'user', content: [{ type: 'text', text: '/compact' }] });
+  expect(card()).toBeNull();
+});
+
+it('disables Compact, and says why, for an agent with no compact command', async () => {
+  publishCommands([]);
+  show(at(97));
+  await open();
+
+  expect(screen.getByTestId('composer-context-compact')).toBeDisabled();
+  expect(screen.getByText('This agent has no compact command')).toBeVisible();
+});
+
+describe('what fills the window', () => {
+  const breakdown = recorded as ContextBreakdown;
+  const turn = { usage: { percentage: 4.4449, totalTokens: 44_449, maxTokens: 1_000_000 } };
+
+  it('is fetched when the card opens, and drawn as a row and a slice each', async () => {
+    getContextBreakdown.mockResolvedValue(breakdown);
+    show(turn);
+    expect(getContextBreakdown).not.toHaveBeenCalled();
+
+    await open();
+
+    expect(getContextBreakdown).toHaveBeenCalledExactlyOnceWith(31999, 'chat-1');
+    expect(breakdownRows()).toEqual([
+      'System prompt2.7K0.3%',
+      'System tools13.2K1.3%',
+      'Custom agents3.2K0.3%',
+      'Memory files1.6K0.2%',
+      'Skills10K1.0%',
+      'Messages13.8K1.4%',
+      'Autocompact buffer33K3.3%',
+      'Free space922.6K92.3%',
+    ]);
+    // Used slices from the left, then the free track, then the buffer at the right end.
+    const slices = [...screen.getByTestId('composer-context-breakdown-bar').children] as HTMLElement[];
+    expect(slices.map((slice) => slice.style.width)).toEqual([
+      '0.2733%',
+      '1.3225%',
+      '0.3176%',
+      '0.1592%',
+      '0.9966%',
+      '1.3757%',
+      '',
+      '3.3%',
+    ]);
+    expect(card()).toHaveTextContent('44.4K / 1M tokens');
+    expect(used()).toBe('4');
   });
 
-  it('hides the trigger while the first send is creating the daemon chat', () => {
-    mockPercent = null;
-    chatId = '__LOCALID_sending';
-    hasChat = false;
-    empty = false;
-    try {
-      expect(renderContext().container).toBeEmptyDOMElement();
-    } finally {
-      empty = true;
-    }
+  it.each([
+    ['an agent that reports none', null],
+    ['one measured at other totals than those on screen', { ...breakdown, totalTokens: 40_000 }],
+  ])('stays a plain bar for %s', async (_case, answer) => {
+    getContextBreakdown.mockResolvedValue(answer);
+    show(turn);
+    await open();
+
+    expect(breakdownRows()).toEqual([]);
+    expect(card()).toHaveTextContent('44.4K / 1M tokens');
+    expect(used()).toBe('4');
   });
 
-  it.each(['existing', 'side-chat', 'fork', '__LOCALID_adopting'])(
-    'renders no trigger for an existing empty chat without a usage report (%s)',
-    (id) => {
-      mockPercent = null;
-      chatId = id;
-      const { container } = renderContext();
-      expect(container).toBeEmptyDOMElement();
-    },
-  );
+  it.each([
+    ['a breakdown', breakdown, 8],
+    ['none', null, 0],
+  ])('is asked for once a turn, when the answer is %s', async (_answer, answer, rows) => {
+    getContextBreakdown.mockResolvedValue(answer);
+    const { rerender } = show(turn);
+    await open();
+    close();
+    await reopen();
+    expect(getContextBreakdown).toHaveBeenCalledTimes(1);
+    expect(breakdownRows()).toHaveLength(rows);
 
-  it('renders 95% for a reopened chat with 380000 / 400000 saved tokens', () => {
-    mockPercent = null;
-    savedTokens = { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 };
-    renderContext();
-    expect(button()).toHaveAccessibleName('95% context');
-    act(() => button().focus());
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '95');
+    close();
+    scene = { ...scene, usage: { percentage: 5, totalTokens: 50_000, maxTokens: 1_000_000 } };
+    rerender(ui());
+    await reopen();
+    expect(getContextBreakdown).toHaveBeenCalledTimes(2);
   });
 
-  it('hides the gauge for saved input tokens without a reported window', () => {
-    mockPercent = null;
-    savedTokens = { lastContextTokensInput: 380_000 };
-    expect(renderContext().container).toBeEmptyDOMElement();
-  });
+  it('is never asked for a local draft', async () => {
+    show({ id: '__LOCALID_draft', saved: null });
+    await open();
 
-  it('shows the percentage in the button name', () => {
-    mockPercent = 40;
-    mockUsage = { totalTokens: 80_000, maxTokens: 200_000 };
-
-    renderContext();
-
-    expect(button()).toHaveTextContent('40%');
-    expect(button()).toHaveAccessibleName('40% context');
-  });
-
-  it('turns to warning ink at 80%', () => {
-    mockPercent = 80;
-    renderContext();
-
-    expect(button()).toHaveClass('text-warning!');
-    expect(button()).not.toHaveClass('text-muted-foreground!');
-  });
-
-  it('stays warning at 94%, and is signal red at 95%', () => {
-    mockPercent = 94;
-    const { unmount } = renderContext();
-    expect(button()).toHaveClass('text-warning!');
-    unmount();
-
-    mockPercent = 95;
-    renderContext();
-    expect(button()).toHaveClass('text-crit!');
-    expect(button()).not.toHaveClass('text-warning!');
-  });
-
-  it('opens the labeled card on focus and closes it on Escape', () => {
-    mockPercent = 84;
-    mockUsage = { totalTokens: 168_000, maxTokens: 200_000 };
-    renderContext();
-
-    expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
-    act(() => button().focus());
-    expect(button()).toHaveFocus();
-    expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
-
-    const card = screen.getByRole('dialog', { name: 'Context usage' });
-    expect(card).toHaveTextContent('168K / 200K tokens');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '84');
-    expect(screen.queryByTestId('composer-context-compact')).toBeNull();
-
-    fireEvent.keyDown(button(), { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('withholds Compact conversation below 95% even when the label rounds up', () => {
-    mockPercent = 94.6;
-    renderContext();
-    act(() => button().focus());
-
-    expect(button()).toHaveAccessibleName('95% context');
-    expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
-  });
-
-  it('opens "Compact conversation" at 95% and sends /compact', () => {
-    mockPercent = 95;
-    renderContext();
-    fireEvent.focus(button());
-    fireEvent.keyDown(button(), { key: 'Tab' });
-    const compact = screen.getByTestId('composer-context-compact');
-    expect(compact).toHaveFocus();
-    fireEvent.click(compact);
-
-    expect(append).toHaveBeenCalledExactlyOnceWith({ role: 'user', content: [{ type: 'text', text: '/compact' }] });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('disables compact, and says why, for an agent with no compact command', () => {
-    publishCommands([]);
-    mockPercent = 97;
-    renderContext();
-    fireEvent.focus(button());
-
-    expect(screen.getByTestId('composer-context-compact')).toBeDisabled();
-    expect(screen.getByText('This agent has no compact command')).toBeVisible();
+    expect(card()).not.toBeNull();
+    expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

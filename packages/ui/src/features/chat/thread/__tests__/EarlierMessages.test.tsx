@@ -1,128 +1,54 @@
-import { act, fireEvent, render } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+/**
+ * The top of the transcript: loading an older page, and keeping the reader's place when it lands. The plain list's
+ * owner does the second part itself (use-scroll-owner-prepend.test.tsx), so under it this component only shows state.
+ */
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOADING_MIN_VISIBLE_MS } from '@/lib/use-delayed-visible';
+import { emitUserSent } from '../../controller/user-sent';
 import { EarlierMessages, HISTORY_PREPEND_EVENT } from '../EarlierMessages';
-import { TranscriptScrollProvider } from '../transcript-scroll-context';
+import { TranscriptScrollProvider, type TranscriptScrollController } from '../transcript-scroll-context';
 
-const f = vi.hoisted(() => ({ first: 'old', floor: 'old-item', hasMore: true, load: vi.fn() }));
+const chat = vi.hoisted(() => {
+  const fresh = () => ({ id: 'chat', first: 'old', floor: 'old-item', hasMore: true, loading: false, error: '' });
+  return { now: fresh(), reset: () => void (chat.now = fresh()), load: vi.fn() };
+});
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (select: (state: unknown) => unknown) => select({ thread: { messages: [{ id: f.first }] } }),
+  useAuiState: (select: (state: unknown) => unknown) => select({ thread: { messages: [{ id: chat.now.first }] } }),
 }));
 vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({
-    state: { chatId: 'chat', historyWindow: { hasMore: f.hasMore, loading: false, floorItemId: f.floor } },
-    loadEarlier: f.load,
-  }),
+  useChatExtras: () => {
+    const { id, floor, hasMore, loading, error } = chat.now;
+    return {
+      state: { chatId: id, historyWindow: { hasMore, loading, error, floorItemId: floor } },
+      loadEarlier: chat.load,
+    };
+  },
 }));
 
+/** A viewport 500 px high at 100 px, whose reader sees the message 20 px below its top. */
+const layout = { height: 2000, top: 100, message: 120 };
 let viewport: HTMLDivElement;
+let message: HTMLElement;
+let frames: FrameRequestCallback[];
+let resize: () => void;
+const boundary = () => screen.getByTestId('chat-history-boundary');
+
 beforeEach(() => {
-  f.first = 'old';
-  f.floor = 'old-item';
-  f.hasMore = true;
-  f.load.mockReset().mockResolvedValue(true);
+  chat.reset();
+  chat.load.mockReset().mockResolvedValue(true);
+  Object.assign(layout, { height: 2000, top: 100, message: 120 });
   viewport = document.createElement('div');
-  viewport.style.overflowAnchor = 'none';
   viewport.innerHTML = '<div data-message-id="old">Reading anchor</div>';
+  message = viewport.firstElementChild as HTMLElement;
+  message.getBoundingClientRect = () => new DOMRect(0, layout.message - layout.top, 0, 40);
   Object.defineProperties(viewport, {
     clientHeight: { value: 500 },
-    scrollHeight: { value: 2000, configurable: true },
-    scrollTop: { value: 100, writable: true },
+    scrollHeight: { get: () => layout.height },
+    scrollTop: { get: () => layout.top, set: (top: number) => (layout.top = top) },
   });
   document.body.append(viewport);
-});
-afterEach(() => viewport.remove());
-
-function harness(pinned = false) {
-  const release = vi.fn();
-  const beginInteraction = vi.fn(() => release);
-  const controller = { viewportElement: { current: viewport }, isFollowing: () => pinned, beginInteraction };
-  const view = render(
-    <TranscriptScrollProvider value={controller}>
-      <EarlierMessages />
-    </TranscriptScrollProvider>,
-  );
-  return {
-    ...view,
-    release,
-    prepend: (sameContainer = false) => {
-      if (!sameContainer) f.first = 'earlier';
-      f.floor = 'earlier-item';
-      view.rerender(
-        <TranscriptScrollProvider value={controller}>
-          <EarlierMessages />
-        </TranscriptScrollProvider>,
-      );
-    },
-  };
-}
-
-it('keeps the reading anchor in place with native anchoring disabled', () => {
-  let top = 20;
-  viewport.querySelector<HTMLElement>('[data-message-id]')!.getBoundingClientRect = () =>
-    ({ top, bottom: top + 40 }) as DOMRect;
-  const view = harness();
-  act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
-  top = 320;
-  view.prepend();
-  expect(viewport.scrollTop).toBe(400);
-  expect(view.release).toHaveBeenCalledTimes(1);
-});
-
-it('says where the conversation begins, once there is nothing earlier', () => {
-  expect(harness().queryByText('Beginning of conversation')).toBeNull();
-  f.hasMore = false;
-  expect(harness().getByText('Beginning of conversation')).toBeVisible();
-});
-
-it('keeps the bottom pin after an explicit page load', () => {
-  const view = harness(true);
-  act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
-  view.prepend();
-  expect(viewport.scrollTop).toBe(viewport.scrollHeight);
-});
-
-it('loads once per upward gesture and ignores content clicks and programmatic scrolling', () => {
-  const view = harness();
-  fireEvent.pointerDown(viewport.querySelector('[data-message-id]')!);
-  fireEvent.scroll(viewport);
-  expect(f.load).not.toHaveBeenCalled();
-  fireEvent.wheel(viewport, { deltaY: -100 });
-  fireEvent.scroll(viewport);
-  expect(f.load).toHaveBeenCalledTimes(1);
-  fireEvent.click(view.getByTestId('chat-load-earlier'));
-  expect(f.load).toHaveBeenCalledTimes(2);
-});
-
-it('does not load another page while a landed page still waits for its position', () => {
-  let landing = true;
-  const controller = {
-    viewportElement: { current: viewport },
-    isFollowing: () => false,
-    beginInteraction: () => () => undefined,
-    landing: () => landing,
-  };
-  render(
-    <TranscriptScrollProvider value={controller}>
-      <EarlierMessages />
-    </TranscriptScrollProvider>,
-  );
-  // The rows are in and the position is still the old one: the top of the new page.
-  viewport.scrollTop = 0;
-  fireEvent.wheel(viewport, { deltaY: -100 });
-  fireEvent.scroll(viewport);
-  expect(f.load).not.toHaveBeenCalled();
-  landing = false;
-  fireEvent.scroll(viewport);
-  expect(f.load).toHaveBeenCalledTimes(1);
-});
-
-it.each([false, true])('finishes virtual prepend anchoring while the tail grows (pinned=%s)', (pinned) => {
-  const list = document.createElement('div');
-  list.dataset.testid = 'chat-message-list';
-  list.dataset.virtualized = 'true';
-  viewport.append(list);
-  const frames: FrameRequestCallback[] = [];
-  let resize = () => {};
+  frames = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('cancelAnimationFrame', () => {});
   vi.stubGlobal(
@@ -130,9 +56,7 @@ it.each([false, true])('finishes virtual prepend anchoring while the tail grows 
     class {
       private active = true;
       constructor(callback: () => void) {
-        resize = () => {
-          if (this.active) callback();
-        };
+        resize = () => this.active && callback();
       }
       observe() {}
       disconnect() {
@@ -140,79 +64,192 @@ it.each([false, true])('finishes virtual prepend anchoring while the tail grows 
       }
     },
   );
-  try {
-    let height = 2000;
-    Object.defineProperty(viewport, 'scrollHeight', { get: () => height });
-    const view = harness(pinned);
-    act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
+});
+afterEach(() => {
+  viewport.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function show(scroll: Partial<TranscriptScrollController> = {}) {
+  const release = vi.fn();
+  const value = {
+    viewportElement: { current: viewport },
+    isFollowing: () => false,
+    beginInteraction: vi.fn(() => release),
+    ...scroll,
+  };
+  const ui = () => (
+    <TranscriptScrollProvider value={value}>
+      <EarlierMessages />
+    </TranscriptScrollProvider>
+  );
+  const view = render(ui());
+  const update = (next: Partial<typeof chat.now>) => (Object.assign(chat.now, next), view.rerender(ui()));
+  return {
+    release,
+    beginInteraction: value.beginInteraction,
+    update,
+    /** 300 px of older history lands above, as a new first message or as more items of the same one. */
+    prepend: (first = 'earlier') => {
+      act(() => void window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
+      layout.height += 300;
+      layout.message += 300;
+      update({ first, floor: 'earlier-item' });
+    },
+  };
+}
+const virtualList = () => {
+  const list = viewport.appendChild(document.createElement('div'));
+  Object.assign(list.dataset, { testid: 'chat-message-list', virtualized: 'true' });
+  return list;
+};
+
+describe('the place of a reader when an older page lands', () => {
+  it.each<[string, boolean, number, () => string | void]>([
+    ['the message being read where it was', false, 400, () => {}],
+    [
+      'the item being read where it was, when the page extends its message',
+      false,
+      400,
+      () => {
+        message.getBoundingClientRect = () => new DOMRect(0, -200, 0, 1100);
+        const item = message.appendChild(document.createElement('div'));
+        item.dataset.historyItemId = 'held-tool';
+        item.getBoundingClientRect = () => new DOMRect(0, layout.message - layout.top, 0, 40);
+        return 'old';
+      },
+    ],
+    ['a pinned reader at the bottom', true, 2300, () => {}],
+  ])('keeps %s', (_, pinned, top, setUp) => {
+    const first = setUp();
+    const view = show({ isFollowing: () => pinned });
+    view.prepend(first ?? undefined);
+    expect(layout.top).toBe(top);
+    expect(view.release).toHaveBeenCalledTimes(1);
+    expect(boundary()).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it.each([false, true])('lets go once the virtual list settles, though its tail still grows (pinned=%s)', (pinned) => {
+    virtualList();
+    const view = show({ isFollowing: () => pinned });
     view.prepend();
     for (let frame = 0; frame < 10; frame++)
       act(() => {
-        height += 20;
+        layout.height += 20;
         resize();
         frames.shift()?.(frame * 16);
       });
     expect(view.release).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'false');
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
+    expect(boundary()).toHaveAttribute('aria-busy', 'false');
+  });
 
-it('holds a visible item when an earlier page extends the same container', () => {
-  let itemTop = 20;
-  const container = viewport.querySelector<HTMLElement>('[data-message-id]')!;
-  container.getBoundingClientRect = () => ({ top: -200, bottom: 900 }) as DOMRect;
-  container.innerHTML = '<div data-history-item-id="held-tool">Reading tool</div>';
-  const item = container.firstElementChild as HTMLElement;
-  item.getBoundingClientRect = () => ({ top: itemTop, bottom: itemTop + 40, height: 40 }) as DOMRect;
-  const view = harness();
-  act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
-  itemTop += 300;
-  view.prepend(true);
-  expect(viewport.scrollTop).toBe(400);
-  expect(view.release).toHaveBeenCalledTimes(1);
-  expect(view.getByTestId('chat-history-boundary')).toHaveAttribute('aria-busy', 'false');
-});
-
-it.each([
-  ['wheel', 1],
-  ['wheel', 20],
-  ['touchmove', 20],
-  ['keydown', 20],
-] as const)('preserves %s input moving %s pixels while a prepended page settles', (input, distance) => {
-  const list = document.createElement('div');
-  list.dataset.testid = 'chat-message-list';
-  list.dataset.virtualized = 'true';
-  viewport.append(list);
-  const frames: FrameRequestCallback[] = [];
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
-  vi.stubGlobal('cancelAnimationFrame', () => {});
-  try {
-    let contentTop = 120;
-    viewport.querySelector<HTMLElement>('[data-message-id]')!.getBoundingClientRect = () => {
-      const top = contentTop - viewport.scrollTop;
-      return { top, bottom: top + 40, height: 40 } as DOMRect;
-    };
-    const view = harness();
-    act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
-    contentTop += 300;
+  it.each<[string, number, () => void]>([
+    ['a wheel of 1 px', 399, () => fireEvent.wheel(viewport, { deltaY: -1 })],
+    ['a touch', 380, () => fireEvent.touchMove(viewport)],
+    [
+      'a scroll key another listener took',
+      380,
+      () => {
+        const event = new KeyboardEvent('keydown', { key: 'Home', cancelable: true });
+        event.preventDefault();
+        viewport.dispatchEvent(event);
+      },
+    ],
+    ['the user’s own send', 1800, () => act(() => emitUserSent(['chat']))],
+  ])('stops restoring at %s while the page settles', async (_, top, input) => {
+    const list = virtualList();
+    const view = show();
     view.prepend();
-    expect(viewport.scrollTop).toBe(400);
-    if (input === 'wheel') fireEvent.wheel(viewport, { deltaY: -distance });
-    else if (input === 'touchmove') fireEvent.touchMove(viewport);
-    else {
-      const event = new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true });
-      event.preventDefault();
-      fireEvent(viewport, event);
-    }
-    viewport.scrollTop -= distance;
-    fireEvent.scroll(viewport);
-    act(() => frames.shift()?.(16));
-    expect(viewport.scrollTop).toBe(400 - distance);
+    expect(layout.top).toBe(400);
+    expect(boundary()).toHaveAttribute('aria-busy', 'true');
+    input();
+    layout.top = top;
+    // The list keeps mutating as it measures.
+    await act(async () => void list.append(document.createElement('div')));
+    act(() => frames.splice(0).forEach((frame) => frame(16)));
+    expect(layout.top).toBe(top);
     expect(view.release).toHaveBeenCalledTimes(1);
-    view.unmount();
-  } finally {
-    vi.unstubAllGlobals();
-  }
+  });
+
+  it('is left to the plain list’s owner: no write, no lock', () => {
+    const view = show({ owned: true });
+    view.prepend();
+    expect(layout.top).toBe(100);
+    expect(view.beginInteraction).not.toHaveBeenCalled();
+  });
+});
+
+it('loads a page once per upward gesture near the top, not while a landed page waits for its position', () => {
+  let landing = true;
+  show({ landing: () => landing });
+  fireEvent.pointerDown(message);
+  fireEvent.scroll(viewport);
+  fireEvent.wheel(viewport, { deltaY: -100 });
+  expect(chat.load).not.toHaveBeenCalled();
+  landing = false;
+  fireEvent.scroll(viewport);
+  fireEvent.scroll(viewport);
+  expect(chat.load).toHaveBeenCalledTimes(1);
+});
+
+describe('the row above the first message', () => {
+  const pending = { get: () => true, subscribe: () => () => undefined, set: () => undefined };
+  it.each<[string, Partial<typeof chat.now>, Partial<TranscriptScrollController>, string]>([
+    ['more', {}, {}, 'Earlier messages'],
+    ['loading', { loading: true }, {}, 'Loading earlier messages'],
+    ['error', { error: 'Could not load' }, {}, 'Could not loadRetry'],
+    ['start', { hasMore: false }, {}, 'Beginning of conversation'],
+    ['pending', { hasMore: false }, { tailPending: pending }, ''],
+  ])('says what is above the plain list (%s), at one height and with no alert in the live region', (...row) => {
+    const [state, now, scroll, text] = row;
+    Object.assign(chat.now, now);
+    show({ owned: true, ...scroll });
+    expect(boundary()).toHaveAttribute('data-state', state);
+    expect(boundary()).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(boundary()).toHaveClass('h-12');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const spinner = screen.queryByTestId('chat-history-spinner');
+    expect(spinner?.getAttribute('aria-hidden')).toBe(state === 'loading' ? 'true' : undefined);
+  });
+
+  it('holds the spinner for a minimum time, but not into another chat', () => {
+    vi.useFakeTimers();
+    chat.now.loading = true;
+    const { update } = show({ owned: true });
+    act(() => void vi.advanceTimersByTime(100));
+    update({ loading: false });
+    act(() => void vi.advanceTimersByTime(LOADING_MIN_VISIBLE_MS - 101));
+    expect(boundary()).toHaveAttribute('data-state', 'loading');
+    act(() => void vi.advanceTimersByTime(2));
+    expect(boundary()).toHaveAttribute('data-state', 'more');
+    update({ loading: true });
+    update({ loading: false, id: 'other' });
+    expect(boundary()).toHaveAttribute('data-state', 'more');
+  });
+
+  it.each([
+    ['chat-load-earlier', ''],
+    ['chat-load-earlier-retry', 'Could not load'],
+  ])('loads from its %s button, and keeps focus when that button goes away', (button, error) => {
+    chat.now.error = error;
+    const { update } = show({ owned: true });
+    screen.getByTestId(button).focus();
+    fireEvent.click(screen.getByTestId(button));
+    expect(chat.load).toHaveBeenCalledTimes(1);
+    update({ loading: true });
+    expect(boundary()).toHaveFocus();
+  });
+
+  it('is plain text with a button over the virtualized list', () => {
+    const { update } = show();
+    fireEvent.click(screen.getByTestId('chat-load-earlier'));
+    expect(chat.load).toHaveBeenCalledTimes(1);
+    update({ loading: true });
+    expect(boundary()).toHaveTextContent('Loading earlier messages...');
+    expect(boundary()).not.toHaveAttribute('data-state');
+    expect(screen.queryByTestId('chat-history-spinner')).toBeNull();
+    update({ loading: false, hasMore: false });
+    expect(boundary()).toHaveTextContent('Beginning of conversation');
+  });
 });

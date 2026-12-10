@@ -4,37 +4,29 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { onSurfaceIntent } from '@/store/surface-intents';
 import { ShowSidebar, TitleBar } from '../TitleBar';
 
-it('puts Chat and Workspace before Search after the traffic lights', () => {
+it('leads with Chat, Workspace and Search after the traffic lights, or with Show sidebar once collapsed', () => {
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
-  try {
-    render(
-      <SidebarProvider open>
-        <TitleBar />
-      </SidebarProvider>,
-    );
-    const header = screen.getByTestId('title-bar');
-    const buttons = within(header).getAllByRole('button');
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Chat', 'Workspace', 'Search']);
-    expect(screen.getByTestId('title-bar-actions').parentElement).toHaveStyle({ paddingLeft: '80px' });
-    fireEvent.click(within(header).getByRole('button', { name: 'Search' }));
-    expect(receive).toHaveBeenCalledWith({ type: 'open-search-palette' });
-  } finally {
-    unsubscribe();
-  }
-});
-
-it('hides title controls and lets the pane reopen the collapsed list', () => {
   const change = vi.fn();
-  render(
-    <SidebarProvider open={false} onOpenChange={change}>
+  const bar = (open: boolean) => (
+    <SidebarProvider open={open} onOpenChange={change}>
       <TitleBar />
       <ShowSidebar />
-    </SidebarProvider>,
+    </SidebarProvider>
   );
+  const { rerender } = render(bar(true));
+  const buttons = within(screen.getByTestId('title-bar')).getAllByRole('button');
+  expect(buttons.map((button) => button.ariaLabel)).toEqual(['Chat', 'Workspace', 'Search']);
+  expect(screen.getByTestId('title-bar-actions').parentElement).toHaveStyle({ paddingLeft: '80px' });
+  expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(receive).toHaveBeenCalledWith({ type: 'open-search-palette' });
+  unsubscribe();
+
+  rerender(bar(false));
   expect(screen.queryByTestId('title-bar-actions')).toBeNull();
-  const button = screen.getByRole('button', { name: 'Show sidebar' });
-  expect(button.parentElement).toHaveStyle({ paddingLeft: '25px' });
-  fireEvent.click(button);
+  const show = screen.getByRole('button', { name: 'Show sidebar' });
+  expect(show.parentElement).toHaveStyle({ paddingLeft: '25px' });
+  fireEvent.click(show);
   expect(change).toHaveBeenCalledWith(true);
 });

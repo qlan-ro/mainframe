@@ -1,563 +1,223 @@
+/** What the Activity section lists, and what a click on one of its rows does. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ActivityEntry } from '../activity-model';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import {
+  NOW,
+  button,
+  clickRow,
+  delegated,
+  earlier,
+  floats,
+  renderSection,
+  row,
+  rowOf,
+  source,
+  state,
+  task,
+} from './activity-section-harness';
 import { usePanelControl } from '../panel-control-store';
-import { resetStops } from '../use-stop';
-
-const state = vi.hoisted(() => ({
-  entries: [] as ActivityEntry[],
-  adapterId: 'claude' as string | undefined,
-  chatId: 'chat-1',
-  history: undefined as { hasMore: boolean; loading: boolean; error?: string } | undefined,
-  loadEarlier: vi.fn(),
-  jump: vi.fn(),
-  cancelJump: vi.fn(),
-  focusRequest: vi.fn(),
-  stop: vi.fn(),
-  cancel: vi.fn(),
-  output: vi.fn(),
-  threads: {},
-  openTask: vi.fn(),
-  openSubagent: vi.fn(),
-  toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
-}));
-vi.mock('../use-activity-entries', () => ({
-  useActivityEntries: () => ({
-    entries: state.entries,
-    chatId: state.chatId,
-    adapterId: state.adapterId,
-    now: 600_000,
-    loadError: null,
-  }),
-}));
-vi.mock('../activity-source', () => ({
-  jumpToActivitySource: state.jump,
-  cancelActivityJump: state.cancelJump,
-  focusPendingRequest: state.focusRequest,
-}));
-vi.mock('@/lib/api/background-tasks', () => ({
-  stopBackgroundTask: state.stop,
-  cancelDelegatedTask: state.cancel,
-  readBackgroundTaskOutput: state.output,
-}));
-vi.mock('@/lib/toast', () => ({ mfToast: state.toast }));
-vi.mock('@/features/chat/runtime/chat-extras', () => ({
-  useChatExtras: () => ({ state: { historyWindow: state.history }, loadEarlier: state.loadEarlier }),
-}));
-vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads: state.threads }) }));
-vi.mock('@/features/chat/workflow/use-workflow-run', () => ({ useWorkflowRun: () => undefined }));
-vi.mock('@/features/workspace-chat/open-session', () => ({ openTaskTab: state.openTask }));
-vi.mock('@/features/workspace-chat/conversation-tabs', () => ({ openSubagentTab: state.openSubagent }));
-// The run's detail panel reaches for the chat runtime; no workflow here has a run.
-vi.mock('../WorkflowPhases', () => ({ WorkflowPhases: () => null }));
-
-const { ActivitySection } = await import('../ActivitySection');
-
-const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
-const row = (id: string, overrides: Partial<ActivityEntry> = {}): ActivityEntry => ({
-  id,
-  kind: 'subagent',
-  title: id,
-  detail: 'explorer',
-  state: 'running',
-  startedAt: 300_000,
-  ...overrides,
-});
-const source = { messageId: 'message-1', toolCallId: 'call-1' };
-const task = { id: 'bg-1', toolUseId: 'call-1' } as BackgroundTask;
-const clickRow = (id: string) => fireEvent.click(screen.getByTestId(`session-panel-activity-${id}`));
-
-beforeEach(() => {
-  resetStops();
-  vi.clearAllMocks();
-  state.entries = [];
-  state.adapterId = 'claude';
-  state.history = undefined;
-  state.chatId = 'chat-1';
-  state.jump.mockImplementation((_chatId: string, _source: unknown, onLocated: () => void) => {
-    onLocated();
-    return Promise.resolve('shown');
-  });
-  state.focusRequest.mockReturnValue(true);
-  state.stop.mockResolvedValue(undefined);
-  state.cancel.mockResolvedValue(undefined);
-  usePanelControl.setState({ overlayOpen: { main: true } });
-});
 
 describe('ActivitySection', () => {
-  it('says there is no background activity, under a label that is only the name', () => {
-    render(<ActivitySection columnId="main" />);
-    expect(screen.getByTestId('session-panel-activity-empty')).toHaveTextContent('No background activity');
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
-    expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
-  });
-
-  it('collapses finished work under Earlier with its failed count', () => {
-    state.entries = [
-      row('done', { state: 'completed', endedAt: 1 }),
-      row('broken', { state: 'failed', endedAt: 2 }),
-      row('live'),
+  it('lists ongoing work, needs-you first, and folds finished work under Earlier, the latest first', () => {
+    const schedule = { kind: 'scheduled', state: 'scheduled' } as const;
+    renderSection(
+      row('gone', { kind: 'scheduled', state: 'removed', endedAt: 2 }),
+      row('soon', { ...schedule, nextAt: NOW + 20 * 60_000 }),
+      row('overdue', { ...schedule, nextAt: NOW - 60_000 }),
+      row('nightly', { ...schedule, nextAt: NOW + 60_000, recurring: true }),
+      row('someday', schedule),
+      row('broken', { state: 'failed', endedAt: 4 }),
+      row('line', { kind: 'delegated', state: 'queued' }),
+      row('done', { state: 'completed', endedAt: new Date(2026, 10, 24, 9, 31).getTime() }),
+      row('build', { kind: 'command' }),
+      row('quit', { state: 'stopped', endedAt: 3 }),
+      row('asking', { state: 'needs-you' }),
+    );
+    const names = () =>
+      [...document.querySelectorAll('[data-activity-row]')].map((el) => el.getAttribute('aria-label'));
+    const ongoing = [
+      'Agent: asking, needs you',
+      'Background command: build, running, 5m',
+      'Delegated task: line, queued',
+      'Scheduled: soon, in 20m',
+      'Scheduled: overdue, due',
+      'Scheduled: nightly, recurring',
+      'Scheduled: someday, scheduled',
     ];
-    render(<ActivitySection columnId="main" />);
-    const earlier = screen.getByRole('button', { name: 'Earlier, 2 items, 1 failed' });
-    expect(earlier).toHaveAttribute('aria-expanded', 'false');
-    expect(earlier).toHaveTextContent('1 failed');
-    expect(screen.getByTestId('session-panel-activity-live')).toBeInTheDocument();
-    expect(screen.queryByTestId('session-panel-activity-done')).toBeNull();
-    fireEvent.click(earlier);
-    expect(screen.getByTestId('session-panel-activity-done')).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-activity-broken')).toHaveTextContent('failed');
-    fireEvent.click(earlier);
-    expect(screen.queryByTestId('session-panel-activity-done')).toBeNull();
+    expect(names()).toEqual(ongoing);
+    expect(within(rowOf('asking')).getByText('needs you')).toHaveClass('text-warning');
+
+    expect(button('Earlier, 4 items, 1 failed')).toHaveTextContent('1 failed');
+    expect(earlier()).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(earlier());
+    expect(names()).toEqual([
+      ...ongoing,
+      expect.stringMatching(/^Agent: done, 0?9:31/),
+      'Agent: broken, failed',
+      'Agent: quit, stopped',
+      'Scheduled: gone, removed',
+    ]);
+    expect(within(rowOf('broken')).getByText('failed')).toHaveClass('text-fail');
+    fireEvent.click(earlier());
+    expect(names()).toEqual(ongoing);
   });
 
-  it('marks an open-ended history and loads more of it from Earlier', () => {
+  it('says when nothing runs, scrolls into view when asked for, and loads an open-ended history from Earlier', () => {
+    const show = renderSection();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    for (const times of [1, 2]) {
+      act(() => usePanelControl.getState().revealActivity('main'));
+      expect(scrolled.mock.instances).toEqual(Array(times).fill(screen.getByTestId('session-panel-card-activity')));
+    }
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
+    expect(screen.getByTestId('session-panel-activity-empty')).toHaveTextContent('No background activity');
+    expect(screen.queryByTestId('session-panel-activity-earlier')).toBeNull();
+
     state.history = { hasMore: true, loading: false };
-    state.entries = [row('done', { state: 'completed', endedAt: 1 })];
     state.loadEarlier.mockResolvedValue(undefined);
-    render(<ActivitySection columnId="main" />);
-    const earlier = screen.getByRole('button', { name: 'Earlier, 1 item or more' });
-    expect(earlier).toHaveTextContent('1+');
-    fireEvent.click(earlier);
+    show(row('done', { state: 'completed', endedAt: 1 }));
+    expect(button('Earlier, 1 item or more')).toHaveTextContent('1+');
+    fireEvent.click(earlier());
     fireEvent.click(screen.getByTestId('session-panel-load-earlier'));
     expect(state.loadEarlier).toHaveBeenCalledOnce();
   });
 });
 
 describe('ActivitySection — row clicks', () => {
-  it.each(['monitor', 'command', 'scheduled'] as const)('a %s goes to its transcript row', (kind) => {
-    state.entries = [row('r', { kind, source })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('r');
-    expect(state.jump).toHaveBeenCalledWith('chat-1', source, expect.any(Function));
-    // The floating panel would cover the row it went to.
-    expect(usePanelControl.getState().overlayOpen.main).toBe(false);
+  it('goes to the transcript row of work that shows nowhere else, a workflow without its run included', () => {
+    const kinds = ['monitor', 'command', 'scheduled', 'workflow'] as const;
+    renderSection(...kinds.map((kind) => row(kind, { kind, source, task })));
+    for (const kind of kinds) {
+      usePanelControl.setState({ overlayOpen: { main: true } });
+      expect(rowOf(kind)).not.toHaveAttribute('aria-expanded');
+      clickRow(kind);
+      // The floating panel would cover the row it went to.
+      expect(floats(), kind).toBe(false);
+    }
+    expect(state.jump.mock.calls).toEqual(kinds.map(() => ['chat-1', source, expect.any(Function)]));
   });
 
-  it('says so when the row is not in the loaded history', async () => {
-    state.jump.mockResolvedValue('missing');
-    state.entries = [row('r', { kind: 'monitor', source })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('r');
-    await waitFor(() => expect(state.toast.info).toHaveBeenCalledWith('“r” started before the history shown here'));
-  });
-
-  it('opens a sub-agent’s work in the workspace', () => {
-    state.entries = [row('agent', { source, task })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('agent');
-    expect(state.openSubagent).toHaveBeenCalledWith(
-      { chatId: 'chat-1', toolCallId: 'call-1', messageId: 'message-1', title: 'agent' },
-      { focus: true },
+  it('opens a sub-agent’s work and a delegated task’s chat in the workspace', () => {
+    renderSection(
+      row('agent', { source, task }),
+      row('early', { source: { toolCallId: 'call-0' }, task }),
+      row('child', { kind: 'delegated', delegated }),
     );
-    expect(usePanelControl.getState().overlayOpen.main).toBe(false);
-    expect(state.jump).not.toHaveBeenCalled();
-  });
-
-  it('opens the work of a sub-agent that started before the loaded history', () => {
-    state.entries = [row('agent', { source: { toolCallId: 'call-0' }, task })];
-    render(<ActivitySection columnId="main" />);
     clickRow('agent');
-    expect(state.openSubagent).toHaveBeenCalledWith(
-      { chatId: 'chat-1', toolCallId: 'call-0', messageId: undefined, title: 'agent' },
-      { focus: true },
-    );
+    expect(floats()).toBe(false);
+    clickRow('early');
+    const focus = { focus: true };
+    expect(state.openSubagent.mock.calls).toEqual([
+      [{ chatId: 'chat-1', toolCallId: 'call-1', messageId: 'message-1', title: 'agent' }, focus],
+      // Its call is in a part of the history that isn't loaded.
+      [{ chatId: 'chat-1', toolCallId: 'call-0', messageId: undefined, title: 'early' }, focus],
+    ]);
+
+    usePanelControl.setState({ overlayOpen: { main: true } });
+    clickRow('child');
+    expect(state.openTask).toHaveBeenCalledExactlyOnceWith(state.threads, 'child', focus);
+    expect(floats()).toBe(false);
     expect(state.jump).not.toHaveBeenCalled();
   });
 
-  it('says so when nothing in the loaded history stands for the row', () => {
-    state.entries = [row('r', { kind: 'background' })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('r');
-    expect(state.toast.info).toHaveBeenCalledWith('“r” started before the history shown here');
-    expect(state.jump).not.toHaveBeenCalled();
-    expect(usePanelControl.getState().overlayOpen.main).toBe(true);
-  });
-
-  it('opens a delegated task’s chat', () => {
-    state.entries = [row('task', { kind: 'delegated', delegated: { taskId: 't-1', itemId: 'child' } as never })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('task');
-    expect(state.openTask).toHaveBeenCalledWith(state.threads, 'child', { focus: true });
-    expect(usePanelControl.getState().overlayOpen.main).toBe(false);
-  });
-
-  it('a sub-agent that needs you takes focus to its request', () => {
-    state.entries = [row('agent', { state: 'needs-you', source, task })];
-    render(<ActivitySection columnId="main" />);
+  it('takes focus to the request of a sub-agent that needs you', () => {
+    renderSection(row('agent', { state: 'needs-you', source, task }));
     clickRow('agent');
     expect(state.focusRequest).toHaveBeenCalledWith('chat-1');
     expect(state.openSubagent).not.toHaveBeenCalled();
+  });
+
+  it('says so when nothing in the loaded history stands for the row', () => {
+    renderSection(row('r', { kind: 'background' }));
+    clickRow('r');
+    expect(state.toast.info).toHaveBeenCalledWith('“r” started before the history shown here');
+    expect(state.jump).not.toHaveBeenCalled();
+    expect(floats()).toBe(true);
   });
 });
 
 describe('ActivitySection — a jump that waits for history', () => {
   /** Jumps answered by hand, in the order they were asked for. */
-  function heldJumps() {
-    const held: { located: () => void; settle: (outcome: string) => void; fail: (error: unknown) => void }[] = [];
+  let held: { located: () => void; settle: (outcome: string) => void; fail: (error: unknown) => void }[];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    held = [];
     state.jump.mockImplementation(
       (_chatId: string, _source: unknown, located: () => void) =>
         new Promise((settle, fail) => held.push({ located, settle, fail })),
     );
-    return held;
-  }
-  const loading = (id: string) => screen.queryByRole('button', { name: new RegExp(`${id}, loading$`) });
-  beforeEach(() => void vi.useFakeTimers());
+  });
   afterEach(() => void vi.useRealTimers());
+  const slow = (id = 'slow') => row(id, { kind: 'monitor', source });
+  const loading = (id = 'slow') => screen.queryByRole('button', { name: `Monitor: ${id}, loading` }) !== null;
   const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-  it('shows it on the row, in the open panel, until the message is there', async () => {
-    const held = heldJumps();
-    state.entries = [row('slow', { kind: 'monitor', source })];
-    render(<ActivitySection columnId="main" />);
+  it('shows it on the row, in the open panel of its own session, until the message is there', async () => {
+    const show = renderSection(slow());
     clickRow('slow');
     await wait(100);
-    expect(loading('slow')).toBeNull();
+    expect(loading()).toBe(false);
     await wait(100);
-    expect(loading('slow')).not.toBeNull();
-    expect(usePanelControl.getState().overlayOpen.main).toBe(true);
+    expect(loading()).toBe(true);
+    state.chatId = 'chat-2';
+    show(slow());
+    expect(loading()).toBe(false);
+    state.chatId = 'chat-1';
+    show(slow());
+    expect(loading()).toBe(true);
+    expect(floats()).toBe(true);
     act(() => held[0]!.located());
-    expect(loading('slow')).toBeNull();
-    expect(usePanelControl.getState().overlayOpen.main).toBe(false);
+    expect(loading()).toBe(false);
+    expect(floats()).toBe(false);
   });
 
-  it('moves to the row clicked last, and the first one’s end leaves it there', async () => {
-    const held = heldJumps();
-    state.entries = [row('one', { kind: 'monitor', source }), row('two', { kind: 'monitor', source })];
-    render(<ActivitySection columnId="main" />);
+  it('moves to the row clicked last, and the first one’s end says nothing and leaves it there', async () => {
+    renderSection(slow('one'), slow('two'));
     clickRow('one');
     await wait(200);
     clickRow('two');
     await wait(200);
-    expect(loading('one')).toBeNull();
-    expect(loading('two')).not.toBeNull();
+    expect([loading('one'), loading('two')]).toEqual([false, true]);
     await act(async () => held[0]!.settle('superseded'));
-    expect(loading('two')).not.toBeNull();
-    await act(async () => held[1]!.settle('missing'));
-    expect(loading('two')).toBeNull();
-    expect(state.toast.info).toHaveBeenCalledExactlyOnceWith('“two” started before the history shown here');
-  });
-
-  it('says nothing about a jump that something else replaced', async () => {
-    const held = heldJumps();
-    state.entries = [row('slow', { kind: 'monitor', source })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('slow');
-    await act(async () => held[0]!.settle('superseded'));
+    expect(loading('two')).toBe(true);
     expect(state.toast.info).not.toHaveBeenCalled();
+    await act(async () => held[1]!.settle('missing'));
+    expect(loading('two')).toBe(false);
+    expect(state.toast.info).toHaveBeenCalledExactlyOnceWith('“two” started before the history shown here');
     expect(state.toast.error).not.toHaveBeenCalled();
   });
 
-  it('is not shown on another session’s rows', async () => {
-    heldJumps();
-    state.entries = [row('slow', { kind: 'monitor', source })];
-    const view = render(<ActivitySection columnId="main" />);
-    clickRow('slow');
-    await wait(200);
-    state.chatId = 'chat-2';
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(loading('slow')).toBeNull();
-  });
-
-  it.each([
-    ['an agent’s transcript', row('other', { source, task })],
-    ['a delegated task’s chat', row('other', { kind: 'delegated', delegated: { itemId: 'child' } as never })],
-    ['a request', row('other', { state: 'needs-you', source, task })],
-  ])('gives way to %s', async (_case, other) => {
-    heldJumps();
-    state.entries = [row('slow', { kind: 'monitor', source }), other];
-    render(<ActivitySection columnId="main" />);
-    clickRow('slow');
-    await wait(200);
-    state.cancelJump.mockClear();
-    clickRow('other');
-    expect(state.cancelJump).toHaveBeenCalled();
-    expect(loading('slow')).toBeNull();
-  });
-
-  it.each([
-    ['an Error', new Error('offline'), 'offline'],
-    ['a JSON-RPC error', { code: -32000, message: 'request timed out' }, 'request timed out'],
-    ['nothing readable', { code: 1 }, 'Unknown error'],
-  ])('says why it failed when the rejection is %s', async (_case, rejection, description) => {
-    const held = heldJumps();
-    state.entries = [row('slow', { kind: 'monitor', source })];
-    render(<ActivitySection columnId="main" />);
-    clickRow('slow');
-    await wait(200);
-    await act(async () => held[0]!.fail(rejection));
-    expect(state.toast.error).toHaveBeenCalledWith('Could not load the message', { description });
-    expect(loading('slow')).toBeNull();
-  });
-});
-
-describe('ActivitySection — focus', () => {
-  const ended = (id: string) => row(id, { state: 'stopped', endedAt: 1, source });
-  const focusStop = (id: string) => screen.getByRole('button', { name: `Stop ${id}` }).focus();
-  const rowOf = (id: string) => screen.getByTestId(`session-panel-activity-${id}`);
-
-  it('goes to Earlier when a stopped row moves into it, and to the row where Earlier is open', () => {
-    state.entries = [row('a', { task, source }), row('b', { task, source }), ended('old')];
-    const view = render(<ActivitySection columnId="main" />);
-    focusStop('a');
-    state.entries = [ended('a'), row('b', { task, source }), ended('old')];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(screen.getByTestId('session-panel-activity-earlier')).toHaveFocus();
-
-    fireEvent.click(screen.getByTestId('session-panel-activity-earlier'));
-    focusStop('b');
-    state.entries = [ended('a'), ended('b'), ended('old')];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(rowOf('b')).toHaveFocus();
-  });
-
-  it('goes to the nearest row when the row is gone, then to the section', () => {
-    state.entries = ['a', 'b', 'c'].map((id) => row(id, { task, source }));
-    const view = render(<ActivitySection columnId="main" />);
-    focusStop('b');
-    state.entries = ['a', 'c'].map((id) => row(id, { task, source }));
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(rowOf('c')).toHaveFocus();
-    state.entries = [row('a', { task, source })];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(rowOf('a')).toHaveFocus();
-    state.entries = [];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(screen.getByTestId('session-panel-card-activity')).toHaveFocus();
-  });
-
-  it('follows a row that comes back out of Earlier', () => {
-    const delegated = { taskId: 't-1', itemId: 'child' };
-    const live = row('task', { kind: 'delegated', delegated: delegated as never });
-    state.entries = [live];
-    const view = render(<ActivitySection columnId="main" />);
-    focusStop('task');
-    state.entries = [{ ...live, state: 'stopped', endedAt: 1 }];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(screen.getByTestId('session-panel-activity-earlier')).toHaveFocus();
-    // Its child's chat went on.
-    state.entries = [{ ...live, delegated: { ...delegated, resumedState: 'running' } as never }];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(rowOf('task')).toHaveFocus();
-  });
-
-  it('is not taken from elsewhere, nor for another session’s rows', () => {
-    state.entries = [row('a', { task, source }), row('b', { task, source })];
-    const view = render(<ActivitySection columnId="main" />);
-    state.entries = [row('b', { task, source })];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(document.body).toHaveFocus();
-
-    focusStop('b');
-    state.chatId = 'chat-2';
-    state.entries = [row('z', { task, source })];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(document.body).toHaveFocus();
-  });
-});
-
-describe('ActivitySection — a background command’s output', () => {
-  const command = (overrides: Partial<ActivityEntry> = {}) =>
-    row('Build', { kind: 'command', command: 'pnpm build', task, source, ...overrides });
-  const open = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Full output of Build' }));
-    return within(await screen.findByRole('dialog', { name: 'Build' }));
-  };
-
-  it('is read when it opens, whole, and gives focus back to the row', async () => {
-    state.output.mockResolvedValue({ text: '✓ built in 42s', truncated: false });
-    state.entries = [command()];
-    render(<ActivitySection columnId="main" />);
-    expect(state.output).not.toHaveBeenCalled();
-    const dialog = await open();
-    expect(await dialog.findByText('✓ built in 42s')).toBeInTheDocument();
-    expect(dialog.getByText('pnpm build')).toBeInTheDocument();
-    expect(dialog.queryByTestId('session-panel-output-truncated')).toBeNull();
-    expect(state.output).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.getByTestId('session-panel-activity-Build')).toHaveFocus());
-  });
-
-  it('says when its start is left out', async () => {
-    state.output.mockResolvedValue({ text: 'the end', truncated: true });
-    state.entries = [command()];
-    render(<ActivitySection columnId="main" />);
-    const dialog = await open();
-    expect(await dialog.findByTestId('session-panel-output-truncated')).toHaveTextContent(
-      'The start is left out. This is the last 1 MB.',
-    );
-  });
-
-  it('says when there is none, and when it could not be read', async () => {
-    state.output
-      .mockResolvedValueOnce({ text: '', truncated: false })
-      .mockRejectedValueOnce(new Error('Output request failed (500)'));
-    state.entries = [command()];
-    render(<ActivitySection columnId="main" />);
-    expect(await (await open()).findByText('No output')).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
-    expect(await (await open()).findByRole('alert')).toHaveTextContent('Output request failed (500)');
-  });
-
-  it('stays open when its command ends, reads the rest, and gives focus to where the row went', async () => {
-    state.output
-      .mockResolvedValueOnce({ text: 'building', truncated: false })
-      .mockResolvedValueOnce({ text: 'building, built', truncated: false });
-    state.entries = [command()];
-    const view = render(<ActivitySection columnId="main" />);
-    const dialog = await open();
-    await dialog.findByText('building');
-    state.entries = [command({ state: 'completed', endedAt: 1 })];
-    view.rerender(<ActivitySection columnId="main" />);
-    expect(screen.queryByTestId('session-panel-activity-Build')).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Build' })).toBeInTheDocument();
-    expect(await dialog.findByText('building, built')).toBeInTheDocument();
-    expect(state.output).toHaveBeenCalledTimes(2);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.getByTestId('session-panel-activity-earlier')).toHaveFocus());
-  });
-
-  it('closes with its session', async () => {
-    state.output.mockResolvedValue({ text: 'building', truncated: false });
-    state.entries = [command()];
-    const view = render(<ActivitySection columnId="main" />);
-    await open();
-    state.chatId = 'chat-2';
-    state.entries = [];
-    view.rerender(<ActivitySection columnId="main" />);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-});
-
-describe('ActivitySection — Stop', () => {
-  const openMenu = (id: string) => fireEvent.contextMenu(screen.getByTestId(`session-panel-activity-${id}`));
-
-  it('stops a Claude task by its id and says so', async () => {
-    state.entries = [row('agent', { task, source })];
-    render(<ActivitySection columnId="main" />);
-    openMenu('agent');
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop' }));
-    expect(state.stop).toHaveBeenCalledWith('chat-1', 'bg-1');
-    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('Stopped “agent”'));
-  });
-
-  it('cancels a delegated task, and not one whose finished chat was resumed', async () => {
-    const delegated = { taskId: 't-1', itemId: 'child' };
-    state.entries = [row('task', { kind: 'delegated', delegated: delegated as never, source })];
-    const view = render(<ActivitySection columnId="main" />);
-    openMenu('task');
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop' }));
-    expect(state.cancel).toHaveBeenCalledWith('chat-1', 't-1');
-
-    state.entries = [
-      row('task', { kind: 'delegated', delegated: { ...delegated, resumedState: 'running' } as never, source }),
+  it('gives way to an agent’s transcript, a delegated task’s chat and a request', async () => {
+    const others = [
+      row('agent', { source, task }),
+      row('child', { kind: 'delegated', delegated }),
+      row('asking', { state: 'needs-you', source, task }),
     ];
-    view.rerender(<ActivitySection columnId="main" />);
-    openMenu('task');
-    await screen.findByRole('menuitem', { name: 'Show in transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Stop' })).toBeNull();
-  });
-
-  it.each(['codex', 'mock-cli', undefined])(
-    'offers no Stop to a %s task, and one to its delegated task',
-    (adapterId) => {
-      state.adapterId = adapterId;
-      state.entries = [
-        row('agent', { task, source }),
-        row('task', { kind: 'delegated', delegated: { taskId: 't-1', itemId: 'child' } as never }),
-      ];
-      render(<ActivitySection columnId="main" />);
-      expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Stop task' })).toBeInTheDocument();
-    },
-  );
-
-  it('can be asked again when the work is still there ten seconds after it went through', async () => {
-    vi.useFakeTimers();
-    try {
-      state.entries = [row('agent', { task, source })];
-      const view = render(<ActivitySection columnId="main" />);
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop agent' })));
-      await act(() => vi.advanceTimersByTimeAsync(9_900));
-      fireEvent.click(screen.getByRole('button', { name: 'Stopping agent' }));
-      expect(state.stop).toHaveBeenCalledOnce();
-      await act(() => vi.advanceTimersByTimeAsync(200));
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop agent' })));
-      expect(state.stop).toHaveBeenCalledTimes(2);
-      // On its way wherever the task shows, so closing the panel and opening it again doesn't ask twice.
-      view.unmount();
-      render(<ActivitySection columnId="main" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Stopping agent' }));
-      expect(state.stop).toHaveBeenCalledTimes(2);
-      await act(() => vi.advanceTimersByTimeAsync(10_000));
-      expect(screen.getByRole('button', { name: 'Stop agent' })).toBeVisible();
-    } finally {
-      vi.useRealTimers();
+    renderSection(slow(), ...others);
+    for (const { id } of others) {
+      clickRow('slow');
+      await wait(200);
+      expect(loading(), id).toBe(true);
+      state.cancelJump.mockClear();
+      clickRow(id);
+      expect(state.cancelJump, id).toHaveBeenCalled();
+      expect(loading(), id).toBe(false);
     }
   });
 
-  it('offers no Stop where the adapter cannot stop a task, or once it ended', async () => {
-    state.adapterId = 'codex';
-    state.entries = [row('agent', { task, source })];
-    const view = render(<ActivitySection columnId="main" />);
-    openMenu('agent');
-    await screen.findByRole('menuitem', { name: 'Show in transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Stop' })).toBeNull();
-    view.unmount();
-
-    state.adapterId = 'claude';
-    state.entries = [row('agent', { task, source, state: 'completed', endedAt: 1 })];
-    render(<ActivitySection columnId="main" />);
-    fireEvent.click(screen.getByTestId('session-panel-activity-earlier'));
-    openMenu('agent');
-    await screen.findByRole('menuitem', { name: 'Show in transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Stop' })).toBeNull();
-  });
-
-  it('sends one request however often Stop is pressed, and again after it failed', async () => {
-    let fail: (error: Error) => void = () => {};
-    state.stop.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
-    state.entries = [row('agent', { task, source })];
-    render(<ActivitySection columnId="main" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Stopping agent' }));
-    expect(state.stop).toHaveBeenCalledOnce();
-    expect(screen.getByTestId('session-panel-activity-agent')).toHaveTextContent('stopping');
-
-    fail(new Error('gone'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
-    expect(state.stop).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('Stopped “agent”'));
-    // Still running until the daemon says otherwise; not a second request.
-    fireEvent.click(screen.getByRole('button', { name: 'Stopping agent' }));
-    expect(state.stop).toHaveBeenCalledTimes(2);
-  });
-
-  it('reads a background command’s output, and no other row’s', async () => {
-    state.output.mockResolvedValue({ text: 'all green', truncated: false });
-    state.entries = [row('cmd', { kind: 'command', task, source }), row('agent', { task, source })];
-    render(<ActivitySection columnId="main" />);
-    openMenu('cmd');
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Full output' }));
-    expect(await screen.findByText('all green')).toBeInTheDocument();
-    expect(state.output).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    openMenu('agent');
-    await screen.findByRole('menuitem', { name: 'Show in transcript' });
-    expect(screen.queryByRole('menuitem', { name: 'Full output' })).toBeNull();
-  });
-
-  it('reports a Stop that failed', async () => {
-    state.stop.mockRejectedValue(new Error('gone'));
-    state.entries = [row('agent', { task, source })];
-    render(<ActivitySection columnId="main" />);
-    openMenu('agent');
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop' }));
-    await waitFor(() =>
-      expect(state.toast.error).toHaveBeenCalledWith('Could not stop “agent”', { description: 'gone' }),
-    );
+  it('says why it failed, whatever the rejection is', async () => {
+    renderSection(slow());
+    const rejections: [unknown, string][] = [
+      [new Error('offline'), 'offline'],
+      [{ code: -32000, message: 'request timed out' }, 'request timed out'],
+      [{ code: 1 }, 'Unknown error'],
+    ];
+    for (const [rejection, description] of rejections) {
+      clickRow('slow');
+      await wait(200);
+      await act(async () => held.pop()!.fail(rejection));
+      expect(state.toast.error).toHaveBeenLastCalledWith('Could not load the message', { description });
+      expect(loading()).toBe(false);
+    }
   });
 });

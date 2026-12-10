@@ -1,29 +1,89 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+/** The zero-projects hero, next to another reader of the same real project list. */
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-const addProject = vi.fn();
-const selectProject = vi.fn();
-vi.mock('../../use-projects', () => ({ useProjects: () => ({ reloadProjects: vi.fn() }) }));
-vi.mock('../../use-add-project', () => ({ useAddProject: () => addProject }));
+const { api, pickDirectory, selectProject, toast } = vi.hoisted(() => ({
+  api: { getProjects: vi.fn(), createProject: vi.fn() },
+  pickDirectory: vi.fn(),
+  selectProject: vi.fn(),
+  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+}));
+vi.mock('@/lib/api/projects', () => api);
+vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+vi.mock('@/features/files/use-directory-picker', () => ({
+  useDirectoryPicker: (select: (s: unknown) => unknown) => select({ pickDirectory }),
+}));
 vi.mock('../use-select-draft-project', () => ({ useSelectDraftProject: () => selectProject }));
 
+import { resetProjectsStore } from '@/store/projects';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
+import { useProjects } from '../../use-projects';
 import { FirstRunState } from '../FirstRunState';
 
-describe('FirstRunState', () => {
-  it('renders the welcome hero and the Add project CTA', () => {
-    render(<FirstRunState />);
-    expect(screen.getByTestId('sessions-firstrun')).toHaveTextContent('Welcome to Mainframe');
-    expect(screen.getByTestId('sessions-firstrun-add-project')).toHaveTextContent('Add project');
-  });
+function Sidebar() {
+  return <div data-testid="sidebar">{useProjects().projects.map((project) => project.name)}</div>;
+}
+async function show() {
+  render(
+    <DaemonPortProvider port={31415}>
+      <FirstRunState />
+      <Sidebar />
+    </DaemonPortProvider>,
+  );
+  await act(async () => {});
+}
 
-  it('renders the "Start with no project" CTA next to Add project (todo #346)', () => {
-    render(<FirstRunState />);
-    expect(screen.getByTestId('sessions-firstrun-no-project')).toHaveTextContent('Start with no project');
-  });
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  resetProjectsStore();
+  api.getProjects.mockResolvedValue([]);
+});
 
-  it('scopes the draft to "No project" on click', () => {
-    render(<FirstRunState />);
-    fireEvent.click(screen.getByTestId('sessions-firstrun-no-project'));
-    expect(selectProject).toHaveBeenCalledExactlyOnceWith(null);
-  });
+const ATLAS = { id: 'p1', name: 'atlas' };
+
+it.each<[string, string | null, () => unknown, string, unknown[][]]>([
+  [
+    'adds the folder picked, for every reader of the list',
+    '/r/atlas',
+    async () => ({ project: ATLAS, alreadyExists: false }),
+    'atlas',
+    [['success', 'Project added', { description: '/r/atlas' }]],
+  ],
+  [
+    'says a folder is a project already',
+    '/r/atlas',
+    async () => ({ project: ATLAS, alreadyExists: true }),
+    'atlas',
+    [['info', 'Project already added', { description: '/r/atlas' }]],
+  ],
+  [
+    'says why a folder could not be added',
+    'atlas',
+    () => Promise.reject(new Error('path must be absolute')),
+    '',
+    [['error', 'Failed to add project', { description: 'path must be absolute' }]],
+  ],
+  ['does nothing when no folder is picked', null, () => undefined, '', []],
+])('%s', async (_what, path, create, listed, toasts) => {
+  await show();
+  expect(screen.getByTestId('sidebar').textContent).toBe('');
+  pickDirectory.mockResolvedValue(path);
+  api.createProject.mockImplementation(create);
+  api.getProjects.mockResolvedValue([ATLAS]);
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add project…' })));
+
+  expect(pickDirectory).toHaveBeenCalledExactlyOnceWith({ mode: 'directory' });
+  expect(api.createProject.mock.calls).toEqual(path == null ? [] : [[31415, path]]);
+  expect(screen.getByTestId('sidebar').textContent).toBe(listed);
+  const said = Object.entries(toast).flatMap(([kind, say]) => say.mock.calls.map((call: unknown[]) => [kind, ...call]));
+  expect(said).toEqual(toasts);
+});
+
+it('welcomes, and starts without a project', async () => {
+  await show();
+  expect(screen.getByRole('heading')).toHaveTextContent('Welcome to Mainframe');
+  fireEvent.click(screen.getByRole('button', { name: 'Start with no project' }));
+  expect(selectProject).toHaveBeenCalledExactlyOnceWith(null);
 });

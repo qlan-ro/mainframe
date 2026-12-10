@@ -39,28 +39,18 @@ beforeEach(() => {
   document.head.innerHTML = '';
 });
 
-it('loads the boards of the page it opens on, and no others', () => {
-  open();
-  expect(loaded()).toEqual(['A.dc.html', 'B.dc.html']);
-});
-
 it('opens on the launch board’s page', () => {
   open({ view: 'focused', file: 'C.dc.html' });
   expect(loaded()).toEqual(['C.dc.html']);
 });
 
-it('unloads the page it leaves and loads it again on return', () => {
+it('loads only the shown page’s boards, and reloads them under a shield so a drag over them still pans', () => {
   open();
+  expect(loaded()).toEqual(['A.dc.html', 'B.dc.html']);
   showPage('two');
   expect(loaded()).toEqual(['C.dc.html']);
   showPage('one');
   expect(loaded()).toEqual(['A.dc.html', 'B.dc.html']);
-});
-
-it('keeps a reloaded board under its shield, so a drag over it still pans', () => {
-  open();
-  showPage('two');
-  showPage('one');
   for (const frame of document.querySelectorAll('iframe')) {
     expect(frame.nextElementSibling?.className).toBe('shield');
   }

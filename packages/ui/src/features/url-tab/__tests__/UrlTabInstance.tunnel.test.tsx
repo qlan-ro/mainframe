@@ -1,270 +1,154 @@
 /**
- * UrlTabInstance — tunnel adoption, ownership, retry, DNS reload (#281, Task 3).
- *
- * Every case runs on a remote daemon against `http://localhost:5173/app?x=1`
- * unless noted, exercising `useUrlTabTunnel` through the mounted component so
- * the ownership registration and the mount seam are proven together.
+ * UrlTabInstance on a remote daemon: what a localhost tab asks the daemon for, and what it shows
+ * until its own start is acknowledged, refused, or overtaken (#281, #438).
  */
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
-import type { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { HostProvider, resetHostForTesting } from '@/lib/host';
-import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
+import { act, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import {
+  clickRetry,
+  closeTab,
+  daemonSays,
+  handle,
+  mount,
+  ORIGIN,
+  renderTab,
+  settle,
+  shownUrls,
+} from './url-tab-tunnel-harness';
+import { listPortTunnels, releasePortTunnel, startPortTunnel } from '@/lib/api/tunnel-ports';
 import { usePortTunnelsStore } from '@/store/port-tunnels';
-import { startPortTunnel } from '@/lib/api/tunnel-ports';
-import { registerUrlTunnelConsumer } from '@/features/url-tab/tunnel-consumers';
-import { clearStoredClaims } from '@/features/url-tab/tunnel-claim-registry';
-import { installFakeHost, seedStores, setPortEntry, renderTab as renderUrlTab } from './url-tab-tunnel-harness';
+import { PORT_TUNNEL_SEED_TIMEOUT_MS, seedPortTunnels } from '@/store/port-tunnels-seed';
 
-vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({
-    projectId: 'proj-A',
+const APP = 'http://localhost:5173/app?x=1#top';
+const TUNNELLED = `${ORIGIN}/app?x=1#top`;
+
+it('asks for nothing until it is first shown, then stays loaded while hidden', async () => {
+  const tab = renderTab(APP, { visible: false });
+  await closeTab();
+  expect(releasePortTunnel).not.toHaveBeenCalled();
+  expect(startPortTunnel).not.toHaveBeenCalled();
+  expect(mount).not.toHaveBeenCalled();
+
+  await tab.show(APP);
+  expect(startPortTunnel).toHaveBeenCalledWith(31415, {
+    port: 5173,
     chatId: 'chat-1',
-    consumerId: expect.stringMatching(/:t1$/),
+    consumerId: expect.stringMatching(/^.+:t1$/),
     scheme: 'http',
-  }),
-}));
+  });
+  expect(shownUrls()).toEqual([TUNNELLED]);
 
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
-  useDaemonPort: () => 31415,
-}));
-
-vi.mock('@/lib/daemon/use-daemon-is-local', () => ({
-  useDaemonIsLocal: vi.fn(),
-}));
-
-vi.mock('@/lib/api/tunnel-ports', () => ({
-  startPortTunnel: vi.fn(),
-  stopPortTunnel: vi.fn(),
-  releasePortTunnel: vi.fn().mockResolvedValue({ released: true, stopped: false }),
-}));
-
-vi.mock('@/features/url-tab/tunnel-consumers', () => ({
-  registerUrlTunnelConsumer: vi.fn(),
-  releaseUrlTunnelConsumers: vi.fn(),
-  clearUrlTunnelConsumers: vi.fn(),
-  settleLateTunnelClaim: vi.fn(),
-}));
-
-import { UrlTabInstance } from '../UrlTabInstance';
-
-const URL = 'http://localhost:5173/app?x=1';
-const TUNNEL_URL = 'https://abc.trycloudflare.com/app?x=1';
-
-let fakeHost: FakeHostBridge;
-let fakeHandle: PreviewHandle;
-
-function renderTab(url = URL) {
-  return renderUrlTab(url);
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  // `tunnel-consumers` is mocked wholesale above, so its own `clearUrlTunnelConsumers`
-  // never reaches the real claim registry every case here re-seeds under 't1' —
-  // clear it directly or a claim a prior case earned leaks into the next one.
-  clearStoredClaims();
-  ({ fakeHost, fakeHandle } = installFakeHost());
-  seedStores();
-
-  vi.mocked(useDaemonIsLocal).mockReturnValue(false);
-  vi.mocked(startPortTunnel).mockResolvedValue({ url: TUNNEL_URL.replace('/app?x=1', '') });
+  await tab.show(APP, false);
+  expect(handle.destroy).not.toHaveBeenCalled();
+  expect(startPortTunnel).toHaveBeenCalledTimes(1);
 });
 
-afterEach(() => {
-  resetHostForTesting();
+it('keeps a tunnel that is already up pending until the daemon acknowledges the join (#438)', async () => {
+  daemonSays('ready', { url: ORIGIN });
+  renderTab(APP);
+
+  expect(screen.getByTestId('url-tab-body-pending')).toHaveTextContent('port 5173');
+  expect(screen.queryByTestId('url-tab-retry')).toBeNull();
+  expect(mount).not.toHaveBeenCalled();
+
+  await settle();
+  expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
+  expect(startPortTunnel).toHaveBeenCalledTimes(1);
+  expect(shownUrls()).toEqual([TUNNELLED]);
 });
 
-describe('UrlTabInstance — rehydrated tabs stay unmounted until first activation', () => {
-  it('requests no tunnel and mounts no webview while never visible, then does both on first activation', async () => {
-    const { rerender } = render(<UrlTabInstance tabId="t1" url={URL} visible={false} />, {
-      // The url-tab toolbar is full of v2 `Hint`s — the v2 TooltipProvider is part of the stack.
-      wrapper: ({ children }) => (
-        <HostProvider host={fakeHost}>
-          <TooltipProvider>{children}</TooltipProvider>
-        </HostProvider>
-      ),
-    });
+it('shows a refused join as a failure, never as a working preview (#438)', async () => {
+  daemonSays('ready', { url: ORIGIN });
+  vi.mocked(startPortTunnel).mockRejectedValueOnce(new Error('Chat not found'));
+  renderTab(APP);
+  await settle();
 
-    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
-    expect(startPortTunnel).not.toHaveBeenCalled();
-    expect(registerUrlTunnelConsumer).not.toHaveBeenCalled();
-
-    await act(async () => {
-      rerender(<UrlTabInstance tabId="t1" url={URL} visible />);
-    });
-
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-    expect(registerUrlTunnelConsumer).toHaveBeenCalled();
-    expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
-  });
-
-  it('stays mounted once activated even after switching to another tab (visible false again)', async () => {
-    const { rerender } = renderTab();
-    await act(async () => {});
-    expect(fakeHost.preview.mount).toHaveBeenCalledTimes(1);
-
-    rerender(<UrlTabInstance tabId="t1" url={URL} visible={false} />);
-
-    expect(fakeHandle.destroy).not.toHaveBeenCalled();
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-  });
+  expect(screen.getByTestId('url-tab-body-failed')).toHaveTextContent('Chat not found');
+  expect(mount).not.toHaveBeenCalled();
 });
 
-describe('UrlTabInstance — tunnel adoption and ownership', () => {
-  it('a fresh start owns the tunnel (D10, AC12)', () => {
-    renderTab();
+it('asks the daemon to keep an HTTPS dev server’s scheme and loads through that tunnel (#438)', async () => {
+  usePortTunnelsStore.setState({ httpsOrigins: true });
+  renderTab('https://localhost:8443/app');
 
-    expect(screen.getByTestId('url-tab-body-pending')).toBeInTheDocument();
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
-      port: 5173,
-      chatId: 'chat-1',
-      consumerId: expect.stringMatching(/:t1$/),
-      scheme: 'http',
-    });
-    expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
-      port: 5173,
-      started: true,
-      daemonHttpPort: 31415,
-    });
-  });
+  expect(startPortTunnel).toHaveBeenCalledWith(31415, expect.objectContaining({ port: 8443, scheme: 'https' }));
+  daemonSays('ready', { port: 8443, url: ORIGIN, scheme: 'https' });
+  await settle();
+  expect(shownUrls()).toEqual([`${ORIGIN}/app`]);
+});
 
-  it('adopting a mid-start tunnel issues its own start but does not own it', () => {
-    setPortEntry(5173, { state: 'starting' });
+it.each([
+  ['http://localhost:22/', 'Port must be 1024 or higher'],
+  ['http://localhost:31415/', "Cannot tunnel the daemon's own port"],
+  ['https://localhost:8443/app', 'can’t tunnel HTTPS dev servers'],
+])('rejects %s before requesting a tunnel (AC10, #438)', async (url, reason) => {
+  renderTab(url);
+  await settle();
 
-    renderTab();
+  expect(screen.getByTestId('url-tab-body-rejected')).toHaveTextContent(reason);
+  expect(screen.queryByTestId('url-tab-retry')).toBeNull();
+  expect(startPortTunnel).not.toHaveBeenCalled();
+  expect(mount).not.toHaveBeenCalled();
+});
 
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-    expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
-      port: 5173,
-      started: false,
-      daemonHttpPort: 31415,
-    });
-  });
+it.each<[body: string, text: string, starts: number, play: () => Promise<void>]>([
+  [
+    'failed',
+    'boom',
+    0,
+    async () => {
+      daemonSays('error', { error: 'boom' });
+      renderTab(APP);
+    },
+  ],
+  [
+    'stopped',
+    'port 5173 was stopped',
+    1,
+    async () => {
+      renderTab(APP);
+      await settle();
+      daemonSays('ready', { url: ORIGIN });
+      daemonSays('stopped');
+    },
+  ],
+])('leaves a %s tunnel alone until Retry starts it again (AC9, D14)', async (body, text, starts, play) => {
+  await play();
+  await settle();
+  expect(screen.getByTestId(`url-tab-body-${body}`)).toHaveTextContent(text);
+  expect(startPortTunnel).toHaveBeenCalledTimes(starts);
 
-  it('a ready tunnel loads once this tab’s join is acknowledged, carrying the original path/query (D12, AC8, #438)', async () => {
-    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
+  await clickRetry();
+  expect(startPortTunnel).toHaveBeenCalledTimes(starts + 1);
+  expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
+});
 
-    renderTab();
-    // Until the daemon answers, this tab holds nothing: the preview must not
-    // look usable, or closing the opener could stop it under this tab.
-    expect(screen.getByTestId('url-tab-body-pending')).toBeInTheDocument();
-    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
+it('recovers through Retry from a tunnel-list fetch that hung, then failed (#438)', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  usePortTunnelsStore.setState({ daemonPort: null });
+  vi.mocked(listPortTunnels).mockImplementationOnce(
+    (_port, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      }),
+  );
+  seedPortTunnels(31415);
+  renderTab(APP);
+  expect(screen.getByTestId('url-tab-body-pending')).toBeInTheDocument();
 
-    await act(async () => {});
-    expect(screen.queryByTestId('url-tab-body-pending')).toBeNull();
-    expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
-  });
+  await act(async () => vi.advanceTimersByTimeAsync(PORT_TUNNEL_SEED_TIMEOUT_MS));
+  expect(screen.getByTestId('url-tab-body-failed')).toHaveTextContent(
+    'Couldn’t load the daemon’s tunnel settings: no answer after 10 seconds',
+  );
 
-  it('a refused join is shown as a failure, never as a working preview (#438)', async () => {
-    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
-    vi.mocked(startPortTunnel).mockRejectedValue(new Error('Chat not found'));
+  vi.mocked(listPortTunnels).mockRejectedValueOnce(new Error('Network request failed'));
+  await clickRetry();
+  expect(screen.getByTestId('url-tab-body-failed')).toHaveTextContent('Network request failed');
+  expect(startPortTunnel).not.toHaveBeenCalled();
 
-    renderTab();
-    await act(async () => {});
-
-    expect(screen.getByTestId('url-tab-body-failed').textContent).toContain('Chat not found');
-    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
-  });
-
-  it('adopting a ready tunnel joins it as a consumer, so its opener leaving cannot stop it (#438)', async () => {
-    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
-
-    renderTab();
-    await act(async () => {});
-
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
-      port: 5173,
-      chatId: 'chat-1',
-      consumerId: expect.stringMatching(/:t1$/),
-      scheme: 'http',
-    });
-    // The join moves no claim: this tab did not start the tunnel.
-    expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
-      port: 5173,
-      started: false,
-      daemonHttpPort: 31415,
-    });
-    expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-  });
-
-  it('reloads exactly once when DNS verifies after the tab already loaded (D11)', async () => {
-    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: false });
-
-    renderTab();
-    await act(async () => {});
-    expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
-    expect(fakeHandle.navigate).not.toHaveBeenCalled();
-
-    act(() => {
-      setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
-    });
-    expect(fakeHandle.navigate).toHaveBeenCalledTimes(1);
-    expect(fakeHandle.navigate).toHaveBeenCalledWith(TUNNEL_URL);
-
-    // A later, unrelated re-set of the same ready+verified entry adds no further reload.
-    act(() => {
-      setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
-    });
-    expect(fakeHandle.navigate).toHaveBeenCalledTimes(1);
-  });
-
-  it('asks the daemon to keep an HTTPS dev server’s scheme (#438)', () => {
-    usePortTunnelsStore.setState({ httpsOrigins: true });
-
-    renderTab('https://localhost:8443/app');
-
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
-      port: 8443,
-      chatId: 'chat-1',
-      consumerId: expect.stringMatching(/:t1$/),
-      scheme: 'https',
-    });
-  });
-
-  it('refuses an HTTPS dev server before launch on a daemon that would downgrade it (#438)', () => {
-    usePortTunnelsStore.setState({ httpsOrigins: false });
-
-    renderTab('https://localhost:8443/app');
-
-    expect(screen.getByTestId('url-tab-body-rejected').textContent).toContain('can’t tunnel HTTPS dev servers');
-    expect(startPortTunnel).not.toHaveBeenCalled();
-    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
-  });
-
-  it('short-circuits a rejected port below 1024 without requesting a tunnel (AC10)', () => {
-    renderTab('http://localhost:22/');
-
-    const body = screen.getByTestId('url-tab-body-rejected');
-    expect(body.textContent).toContain('Port must be 1024 or higher');
-    expect(startPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it("short-circuits a rejected daemon's-own-port without requesting a tunnel (AC10)", () => {
-    renderTab('http://localhost:31415/');
-
-    const body = screen.getByTestId('url-tab-body-rejected');
-    expect(body.textContent).toContain("Cannot tunnel the daemon's own port");
-    expect(startPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it('retry re-requests after clearing the stale error entry (PD1, AC9)', () => {
-    setPortEntry(5173, { state: 'error', error: 'boom' });
-
-    renderTab();
-    expect(screen.getByTestId('url-tab-body-failed')).toBeInTheDocument();
-    expect(startPortTunnel).not.toHaveBeenCalled();
-
-    act(() => {
-      fireEvent.click(screen.getByTestId('url-tab-retry'));
-    });
-
-    expect(usePortTunnelsStore.getState().byPort[5173]).toBeUndefined();
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
-  });
+  vi.mocked(listPortTunnels).mockResolvedValueOnce({ tunnels: [], daemonPort: 31415 });
+  await clickRetry();
+  expect(startPortTunnel).toHaveBeenCalledTimes(1);
+  expect(shownUrls()).toEqual([TUNNELLED]);
 });

@@ -1,403 +1,133 @@
-/**
- * Behavior tests for SkillsProvider + useChatSkills + useChatAgents.
- *
- * What we verify:
- *   - Happy path: resolves the project path from getProjects, fetches skills
- *     AND agents with (port, adapterId, path), returns { skills, agents, loading:false }.
- *   - getProjects rejects → { skills:[], agents:[], loading:false }, no throw (warn logged).
- *   - extras undefined → { skills:[], agents:[], loading:false }, no fetch at all.
- *
- * Mocking strategy:
- *   1. `@/lib/api/projects`  → vi.fn() stub for getProjects
- *   2. `@/lib/api/skills`    → vi.fn() stub for getSkills
- *   3. `@/lib/api/agents`    → vi.fn() stub for getAgents
- *   4. `../chat/runtime/chat-extras` → stub useChatExtras (selectors read it)
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+/** The skills, agents and commands the composer's pickers offer for the chat (or draft) on screen. */
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { AgentConfig, CustomCommand, Project, Skill } from '@qlan-ro/mainframe-types';
 
-// ---------------------------------------------------------------------------
-// Module mocks (hoisted)
-// ---------------------------------------------------------------------------
-
-vi.mock('@/lib/api/projects', () => ({
-  getProjects: vi.fn(),
+vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn() }));
+vi.mock('@/lib/api/skills', () => ({ getSkills: vi.fn() }));
+vi.mock('@/lib/api/agents', () => ({ getAgents: vi.fn() }));
+vi.mock('@/lib/api/commands', () => ({ getCommands: vi.fn() }));
+let extras: object | undefined;
+vi.mock('../../chat/runtime/chat-extras', () => ({
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(extras),
 }));
 
-vi.mock('@/lib/api/skills', () => ({
-  getSkills: vi.fn(),
-}));
-
-vi.mock('@/lib/api/agents', () => ({
-  getAgents: vi.fn(),
-}));
-
-vi.mock('../../chat/runtime/chat-extras', () => {
-  const useChatExtras = vi.fn();
-  // The provider reads field selectors; route them through the stubbed extras.
-  return { useChatExtras, useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()) };
-});
-
-// ---------------------------------------------------------------------------
-// Imports after mocks
-// ---------------------------------------------------------------------------
-
-import { SkillsProvider, useChatSkills, useChatAgents } from '../use-chat-skills';
+import { setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
+import { getAgents } from '@/lib/api/agents';
+import { getCommands } from '@/lib/api/commands';
 import { getProjects } from '@/lib/api/projects';
 import { getSkills } from '@/lib/api/skills';
-import { getAgents } from '@/lib/api/agents';
-import { useChatExtras } from '../../chat/runtime/chat-extras';
-import { setDraftConfig, useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
-import type { Skill, Project, AgentConfig } from '@qlan-ro/mainframe-types';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
+import { SkillsProvider, useChatAgents, useChatSkills } from '../use-chat-skills';
+import { bumpSkillsRevalidation } from '../use-skills-revalidation';
 
 const PORT = 1234;
-const ADAPTER_ID = 'claude';
-const PROJECT_ID = 'p1';
-const PROJECT_PATH = '/proj';
+const SKILL = { name: 'my-skill' } as Skill;
+const AGENT = { name: 'design-conformance' } as AgentConfig;
+const COMMAND = { name: 'launch' } as CustomCommand;
+const project = (id: string) => ({ id, path: `/${id}` }) as Project;
+const chatOf = (projectId: string) => ({
+  port: PORT,
+  state: { chatId: 'c1', chatConfig: { adapterId: 'claude', projectId } },
+});
 
-const PROJECT_FIXTURE: Project = {
-  id: PROJECT_ID,
-  name: 'P',
-  path: PROJECT_PATH,
-  createdAt: '2026-06-06T00:00:00.000Z',
-  lastOpenedAt: '2026-06-06T00:00:00.000Z',
-};
+const warn = vi.spyOn(console, 'warn');
 
-const SKILL_FIXTURE: Skill = {
-  id: 'skill-1',
-  adapterId: ADAPTER_ID,
-  name: 'my-skill',
-  displayName: 'My Skill',
-  description: 'Does something useful',
-  scope: 'project',
-  filePath: '/proj/.claude/skills/my-skill.md',
-  content: '# My Skill',
-  invocationName: 'my-skill',
-};
-
-const AGENT_FIXTURE: AgentConfig = {
-  id: 'claude:project:agent:design-conformance',
-  adapterId: ADAPTER_ID,
-  name: 'design-conformance',
-  description: 'Reviews components',
-  scope: 'project',
-  filePath: '/proj/.claude/agents/design-conformance.md',
-  content: '# Design Conformance\n',
-};
-
-/** Standard extras with a chat config that has adapterId + projectId. */
-function makeFakeExtras() {
-  return {
-    port: PORT,
-    state: {
-      chatId: 'c1',
-      chatConfig: {
-        adapterId: ADAPTER_ID,
-        projectId: PROJECT_ID,
-      },
-    },
-    permissions: {},
-    queued: {},
-    cancel: vi.fn(),
-    replyToPermission: vi.fn(),
-    cancelQueued: vi.fn(),
-    editQueued: vi.fn(),
-  };
-}
-
-/** Wrapper that mounts SkillsProvider around the hook. */
-function wrapper({ children }: { children: ReactNode }) {
-  return <SkillsProvider>{children}</SkillsProvider>;
+async function mount() {
+  const view = renderHook(() => ({ ...useChatSkills(), viaHook: useChatAgents() }), { wrapper: SkillsProvider });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  return view;
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  warn.mockReset().mockImplementation(() => {});
   useDraftConfigStore.setState({ drafts: new Map() });
+  extras = chatOf('p1');
+  vi.mocked(getProjects)
+    .mockReset()
+    .mockResolvedValue([project('p1'), project('p2')]);
+  vi.mocked(getSkills).mockReset().mockResolvedValue([SKILL]);
+  vi.mocked(getAgents).mockReset().mockResolvedValue([AGENT]);
+  vi.mocked(getCommands).mockReset().mockResolvedValue([COMMAND]);
 });
 
-// ---------------------------------------------------------------------------
-// 1. Happy path
-// ---------------------------------------------------------------------------
+it.each([
+  ['a chat', () => chatOf('p1')],
+  [
+    'a draft the daemon does not know yet',
+    () => {
+      setDraftConfig('__LOCALID_9', { projectId: 'p1', adapterId: 'claude' });
+      return { port: PORT, state: { chatId: '__LOCALID_9', chatConfig: undefined } };
+    },
+  ],
+])('loads the project’s skills and agents for %s once, and again after a revalidation', async (_name, arrange) => {
+  extras = arrange();
+  const { result, rerender } = await mount();
+  expect(result.current).toMatchObject({ skills: [SKILL], agents: [AGENT], viaHook: [AGENT], commands: [COMMAND] });
+  rerender();
+  expect(getSkills).toHaveBeenCalledExactlyOnceWith(PORT, 'claude', '/p1');
+  expect(getAgents).toHaveBeenCalledExactlyOnceWith(PORT, 'claude', '/p1');
 
-describe('useChatSkills — happy path', () => {
-  it('eventually returns skills after loading the project path', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.skills).toEqual([SKILL_FIXTURE]);
-  });
+  act(() => bumpSkillsRevalidation());
+  await waitFor(() => expect(getSkills).toHaveBeenCalledTimes(2));
+  expect(getSkills).toHaveBeenLastCalledWith(PORT, 'claude', '/p1');
 });
 
-// ---------------------------------------------------------------------------
-// 1b. Draft thread (no daemon chat yet) — skills load from the in-memory draft's
-//     project + adapter, so the pickers populate BEFORE the first send.
-// ---------------------------------------------------------------------------
+const fail = (call: typeof getProjects | typeof getSkills | typeof getAgents) =>
+  vi.mocked(call as typeof getProjects).mockRejectedValue(new Error('offline'));
+it.each<[name: string, arrange: () => void, loaded: object, warnings: string[]]>([
+  [
+    'the project list fails',
+    () => fail(getProjects),
+    { skills: [], agents: [] },
+    ['[skills] failed to resolve the project path'],
+  ],
+  ['skills fail', () => fail(getSkills), { skills: [], agents: [AGENT] }, ['[skills] failed to load skills']],
+  ['agents fail', () => fail(getAgents), { skills: [SKILL], agents: [] }, ['[skills] failed to load agents']],
+  [
+    'both fail',
+    () => [fail(getSkills), fail(getAgents)],
+    { skills: [], agents: [] },
+    ['[skills] failed to load skills', '[skills] failed to load agents'],
+  ],
+])('keeps what did load when %s, and recovers on a revalidation', async (_name, arrange, loaded, warnings) => {
+  arrange();
+  const { result } = await mount();
+  expect(result.current).toMatchObject(loaded);
+  expect(warn.mock.calls.map(([message]) => message)).toEqual(warnings);
 
-describe('useChatSkills — new-thread draft (no daemon chatConfig)', () => {
-  it('loads skills from the draft project + adapter for a __LOCALID_* thread', async () => {
-    setDraftConfig('__LOCALID_9', { projectId: PROJECT_ID, adapterId: ADAPTER_ID });
-    const draftExtras = {
-      ...makeFakeExtras(),
-      state: { chatId: '__LOCALID_9', chatConfig: undefined },
-    };
-    vi.mocked(useChatExtras).mockReturnValue(draftExtras as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.skills).toEqual([SKILL_FIXTURE]);
-    expect(vi.mocked(getSkills)).toHaveBeenCalledExactlyOnceWith(PORT, ADAPTER_ID, PROJECT_PATH);
-  });
+  vi.mocked(getProjects).mockResolvedValue([project('p1')]);
+  vi.mocked(getSkills).mockResolvedValue([SKILL]);
+  vi.mocked(getAgents).mockResolvedValue([AGENT]);
+  act(() => bumpSkillsRevalidation());
+  await waitFor(() => expect(result.current).toMatchObject({ skills: [SKILL], agents: [AGENT], loading: false }));
 });
 
-// ---------------------------------------------------------------------------
-// 2. getProjects rejects → empty skills + agents, no throw
-// ---------------------------------------------------------------------------
+it('fetches nothing outside a chat runtime, nor lists for a project the daemon does not know', async () => {
+  const empty = { skills: [], agents: [], loading: false };
+  extras = undefined;
+  expect((await mount()).result.current).toMatchObject(empty);
+  expect(getProjects).not.toHaveBeenCalled();
 
-describe('useChatSkills — getProjects rejects', () => {
-  it('returns { skills:[], agents:[], loading:false } and does not throw', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockRejectedValue(new Error('network error'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(result.current.skills).toEqual([]);
-    expect(result.current.agents).toEqual([]);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[skills]'), expect.any(Error));
-    warnSpy.mockRestore();
-  });
+  extras = chatOf('gone');
+  expect((await mount()).result.current).toMatchObject(empty);
+  expect(getProjects).toHaveBeenCalled();
+  expect(getSkills).not.toHaveBeenCalled();
+  expect(getAgents).not.toHaveBeenCalled();
 });
 
-// ---------------------------------------------------------------------------
-// 3. extras undefined → no fetch, stable empty state
-// ---------------------------------------------------------------------------
+it('clears the old project’s lists while the new one’s are in flight', async () => {
+  const { result, rerender } = await mount();
+  expect(result.current.skills).toEqual([SKILL]);
 
-describe('useChatSkills — extras undefined', () => {
-  it('returns { skills:[], agents:[], loading:false } and never calls getProjects, getSkills, or getAgents', () => {
-    vi.mocked(useChatExtras).mockReturnValue(undefined);
+  const next = { name: 'p2-skill' } as Skill;
+  let settle!: (skills: Skill[]) => void;
+  vi.mocked(getSkills).mockReturnValue(new Promise((resolve) => (settle = resolve)));
+  vi.mocked(getAgents).mockReturnValue(new Promise(() => {}));
+  extras = chatOf('p2');
+  rerender();
+  expect(result.current).toMatchObject({ skills: [], agents: [], loading: true });
 
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    expect(result.current.skills).toEqual([]);
-    expect(result.current.agents).toEqual([]);
-    expect(result.current.loading).toBe(false);
-    expect(vi.mocked(getProjects)).not.toHaveBeenCalled();
-    expect(vi.mocked(getSkills)).not.toHaveBeenCalled();
-    expect(vi.mocked(getAgents)).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. Project id not in returned list → getSkills + getAgents not called
-// ---------------------------------------------------------------------------
-
-describe('useChatSkills — projectId not in getProjects result', () => {
-  it('returns { skills:[], agents:[], loading:false } and never calls getSkills or getAgents', async () => {
-    const otherProject: Project = {
-      id: 'other',
-      name: 'X',
-      path: '/x',
-      createdAt: '2026-06-06T00:00:00.000Z',
-      lastOpenedAt: '2026-06-06T00:00:00.000Z',
-    };
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([otherProject]);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.skills).toEqual([]);
-    expect(result.current.agents).toEqual([]);
-    expect(vi.mocked(getSkills)).not.toHaveBeenCalled();
-    expect(vi.mocked(getAgents)).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. getSkills rejects → empty skills + agents, no throw, console.warn called
-// ---------------------------------------------------------------------------
-
-describe('useChatSkills — getSkills rejects', () => {
-  it('keeps the fetched agents when the skills fetch rejects, and logs a warning', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockRejectedValue(new Error('skills fetch failed'));
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.skills).toEqual([]);
-    expect(result.current.agents).toEqual([AGENT_FIXTURE]);
-    expect(warnSpy).toHaveBeenCalledWith('[skills] failed to load skills', expect.any(Error));
-    warnSpy.mockRestore();
-  });
-});
-
-describe('useChatSkills — both fetches reject', () => {
-  it('empties both lists when both fetches reject', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockRejectedValue(new Error('skills fetch failed'));
-    vi.mocked(getAgents).mockRejectedValue(new Error('agents fetch failed'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.skills).toEqual([]);
-    expect(result.current.agents).toEqual([]);
-    expect(warnSpy).toHaveBeenCalledWith('[skills] failed to load skills', expect.any(Error));
-    expect(warnSpy).toHaveBeenCalledWith('[skills] failed to load agents', expect.any(Error));
-    warnSpy.mockRestore();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Stale-clear on dependency change — old skills + agents are not retained
-// ---------------------------------------------------------------------------
-
-describe('useChatSkills — stale-clear on projectId change', () => {
-  it('does not retain p1 skills after switching to p2', async () => {
-    // ---- p1 fixtures ----
-    const PROJECT_P2_PATH = '/proj-two';
-    const PROJECT_P2: Project = {
-      id: 'p2',
-      name: 'P2',
-      path: PROJECT_P2_PATH,
-      createdAt: '2026-06-06T00:00:00.000Z',
-      lastOpenedAt: '2026-06-06T00:00:00.000Z',
-    };
-    const SKILL_P2: Skill = {
-      id: 'skill-p2',
-      adapterId: ADAPTER_ID,
-      name: 'p2-skill',
-      displayName: 'P2 Skill',
-      description: 'Belongs to project 2',
-      scope: 'project',
-      filePath: '/proj-two/.claude/skills/p2-skill.md',
-      content: '# P2 Skill',
-      invocationName: 'p2-skill',
-    };
-
-    // p1: resolves immediately
-    const extrasP1 = makeFakeExtras();
-    vi.mocked(useChatExtras).mockReturnValue(extrasP1 as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result, rerender } = renderHook(() => useChatSkills(), { wrapper });
-
-    // Wait for p1 skills to settle
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-    expect(result.current.skills).toEqual([SKILL_FIXTURE]);
-
-    // ---- switch to p2 ----
-    let resolveP2Skills!: (v: Skill[]) => void;
-    const p2SkillsPromise = new Promise<Skill[]>((res) => {
-      resolveP2Skills = res;
-    });
-
-    const extrasP2 = {
-      ...makeFakeExtras(),
-      state: {
-        chatId: 'c1',
-        chatConfig: { adapterId: ADAPTER_ID, projectId: 'p2' },
-      },
-    };
-    vi.mocked(useChatExtras).mockReturnValue(extrasP2 as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_P2]);
-    vi.mocked(getSkills).mockReturnValue(p2SkillsPromise);
-    vi.mocked(getAgents).mockResolvedValue([]);
-
-    rerender();
-
-    // The provider calls setSkills([]) and setAgents([]) synchronously before
-    // the async refetch; both must be cleared while p2 is in-flight.
-    await waitFor(() => {
-      expect(result.current.skills).toEqual([]);
-    });
-
-    // Now let p2 resolve and confirm the final state shows p2 skills only
-    resolveP2Skills([SKILL_P2]);
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-    expect(result.current.skills).toEqual([SKILL_P2]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. Agents are fetched and exposed via useChatAgents
-// ---------------------------------------------------------------------------
-
-describe('useChatAgents', () => {
-  it('fetches agents in the same effect as skills and exposes them via useChatAgents', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockResolvedValue([AGENT_FIXTURE]);
-
-    const { result } = renderHook(() => useChatAgents(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current).toEqual([AGENT_FIXTURE]);
-    });
-
-    expect(vi.mocked(getAgents)).toHaveBeenCalledExactlyOnceWith(PORT, ADAPTER_ID, PROJECT_PATH);
-  });
-
-  it('empties only agents when getAgents rejects, leaving skills rendered', async () => {
-    vi.mocked(useChatExtras).mockReturnValue(makeFakeExtras() as unknown as ReturnType<typeof useChatExtras>);
-    vi.mocked(getProjects).mockResolvedValue([PROJECT_FIXTURE]);
-    vi.mocked(getSkills).mockResolvedValue([SKILL_FIXTURE]);
-    vi.mocked(getAgents).mockRejectedValue(new Error('agents fetch failed'));
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-    const { result } = renderHook(() => useChatSkills(), { wrapper });
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.agents).toEqual([]);
-    expect(result.current.skills).toEqual([SKILL_FIXTURE]);
-    expect(warnSpy).toHaveBeenCalledWith('[skills] failed to load agents', expect.any(Error));
-
-    warnSpy.mockRestore();
-  });
+  await waitFor(() => expect(getSkills).toHaveBeenLastCalledWith(PORT, 'claude', '/p2'));
+  await act(async () => settle([next]));
+  expect(result.current.skills).toEqual([next]);
 });

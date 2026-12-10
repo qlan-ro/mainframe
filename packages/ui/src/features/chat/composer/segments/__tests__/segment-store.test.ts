@@ -1,52 +1,49 @@
-/**
- * useComposerSegments — per-thread segment store (280-A7 store half).
- *
- * In-memory only, keyed by the aui thread item id. No persistence, no
- * daemon-scoped storage — cleared entirely on daemon switch by
- * resetDaemonScopedStores (separate test file).
- */
-import { describe, it, expect, beforeEach } from 'vitest';
+/** The quotes and prose a draft stacks above the live field, per thread. */
+import { beforeEach, expect, it } from 'vitest';
 import { useComposerSegments } from '../segment-store';
 
-const EMPTY = { committed: [], liveQuote: null };
+const store = () => useComposerSegments.getState();
+const composition = (threadId: string) => store().byThread[threadId];
 
-beforeEach(() => {
-  useComposerSegments.setState({ byThread: {} });
-});
+beforeEach(() => useComposerSegments.setState({ byThread: {} }));
 
-describe('useComposerSegments — clear', () => {
-  it('empties only its own thread', () => {
-    useComposerSegments.getState().append('thread-a', { quote: 'Q1', liveText: '' });
-    useComposerSegments.getState().append('thread-b', { quote: 'Q2', liveText: '' });
+it('a new quote commits what was typed under the last one, in order, and a dismissed one keeps its prose', () => {
+  store().append('t1', { quote: 'Q1', liveText: 'intro' });
+  const q1 = composition('t1')!.liveQuote!;
+  store().append('t1', { quote: 'Q2', liveText: '  ' });
+  const q2 = composition('t1')!.liveQuote!;
+  store().append('t1', { quote: 'Q3', liveText: 'about Q2' });
+  const [intro] = composition('t1')!.committed;
+  expect(composition('t1')).toEqual({
+    committed: [
+      { id: expect.any(String), quote: null, text: 'intro' },
+      { id: q1.id, quote: 'Q1', text: '  ' },
+      { id: q2.id, quote: 'Q2', text: 'about Q2' },
+    ],
+    liveQuote: { id: expect.any(String), text: 'Q3' },
+  });
 
-    useComposerSegments.getState().clear('thread-a');
-
-    expect(useComposerSegments.getState().byThread['thread-a']).toEqual(EMPTY);
-    expect(useComposerSegments.getState().byThread['thread-b']?.liveQuote?.text).toBe('Q2');
+  // Nothing is left of a segment whose prose is blank; the others keep their ids.
+  store().dismiss('t1', q1.id);
+  expect(composition('t1')!.committed).toEqual([intro, { id: q2.id, quote: 'Q2', text: 'about Q2' }]);
+  store().dismiss('t1', q2.id);
+  store().dismiss('t1', composition('t1')!.liveQuote!.id);
+  expect(composition('t1')).toEqual({
+    committed: [intro, { id: q2.id, quote: null, text: 'about Q2' }],
+    liveQuote: null,
   });
 });
 
-describe('useComposerSegments — switch-away-and-back cycle', () => {
-  it("a composition survives another thread's whole append/dismiss/clear cycle", () => {
-    useComposerSegments.getState().append('thread-a', { quote: 'Q1', liveText: 'intro' });
-    const afterAppend = useComposerSegments.getState().byThread['thread-a'];
+it('a composition survives everything another thread does', () => {
+  store().append('a', { quote: 'Q1', liveText: '' });
+  const before = composition('a');
+  expect(before).toEqual({ committed: [], liveQuote: { id: expect.any(String), text: 'Q1' } });
 
-    useComposerSegments.getState().append('thread-b', { quote: 'Q2', liveText: '' });
-    const liveB = useComposerSegments.getState().byThread['thread-b']!.liveQuote!.id;
-    useComposerSegments.getState().dismiss('thread-b', liveB);
-    useComposerSegments.getState().clear('thread-b');
-
-    expect(useComposerSegments.getState().byThread['thread-a']).toBe(afterAppend);
-    expect(useComposerSegments.getState().byThread['thread-a']).toEqual({
-      committed: [{ id: expect.any(String), quote: null, text: 'intro' }],
-      liveQuote: { id: expect.any(String), text: 'Q1' },
-    });
-  });
-});
-
-describe('useComposerSegments — dismiss', () => {
-  it('dismissing on an unknown thread is a no-op (no entry created)', () => {
-    useComposerSegments.getState().dismiss('never-seen', 'some-id');
-    expect(useComposerSegments.getState().byThread['never-seen']).toBeUndefined();
-  });
+  store().append('b', { quote: 'Q2', liveText: 'x' });
+  store().dismiss('b', composition('b')!.liveQuote!.id);
+  store().clear('b');
+  store().dismiss('never-seen', 'some-id');
+  expect(composition('a')).toBe(before);
+  expect(composition('b')).toEqual({ committed: [], liveQuote: null });
+  expect(composition('never-seen')).toBeUndefined();
 });

@@ -1,19 +1,11 @@
-// @vitest-environment jsdom
-
 /**
- * AppShell render isolation: the shell's subscribing hooks (the session-list
- * router, the active identity, the switch watchers) churn on every thread-list
- * reload, chat switch and active-chat update. They live in a leaf that renders
- * nothing, so that churn must never re-render the chrome — the title bar, the
- * rail, the sidebar, the surface host and the app-wide modal hosts.
- *
- * Every chrome module is a render-counting stub; the hooks are stubs that
- * subscribe to one test store, which the test bumps to stand in for a reload,
- * a switch or a background `chat.updated`.
+ * The shell's subscribing hooks churn on every thread-list reload and chat switch. They live in a
+ * leaf that renders nothing, so that churn must never re-render the chrome around it. Every chrome
+ * module here is a render-counting stub, and the hooks subscribe to one store the test bumps.
  */
 import { act, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const { renders, churn, counted } = vi.hoisted(() => {
   const renders = new Map<string, number>();
@@ -124,18 +116,16 @@ const CHROME = [
   'ShortcutsCheatSheet',
 ];
 
-describe('AppShell render isolation', () => {
-  it('shell hook churn re-renders the hook leaf, never the chrome', () => {
-    render(<AppShell port={31415} />);
-    for (const name of CHROME) expect(renders.get(name), name).toBeGreaterThan(0);
-    const before = new Map(renders);
+it('shell hook churn re-renders the hook leaf, never the chrome', () => {
+  render(<AppShell port={31415} />);
+  for (const name of CHROME) expect(renders.get(name), name).toBeGreaterThan(0);
+  const before = new Map(renders);
 
-    for (let i = 0; i < 5; i++) act(() => churn.bump());
+  for (let i = 0; i < 5; i++) act(() => churn.bump());
 
-    for (const name of CHROME) expect(renders.get(name), name).toBe(before.get(name));
-    expect(renders.get('useSessionListRouter')).toBe(before.get('useSessionListRouter')! + 5);
-    expect(renders.get('useActiveIdentity')).toBe(before.get('useActiveIdentity')! + 5);
-  });
+  for (const name of CHROME) expect(renders.get(name), name).toBe(before.get(name));
+  expect(renders.get('useSessionListRouter')).toBe(before.get('useSessionListRouter')! + 5);
+  expect(renders.get('useActiveIdentity')).toBe(before.get('useActiveIdentity')! + 5);
 });
 
 it('follows the focus out of a conversation, for ⌘.', () => {

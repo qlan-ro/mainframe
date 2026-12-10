@@ -1,558 +1,168 @@
-/**
- * UserMessage — behavior tests for H5 (send-failure visibility), H6
- * (message id + content), T10 (skill chip), and the metadata-dispatch
- * tests for captures / attachments.
- *
- * Strategy:
- *  - Mock `@assistant-ui/react` so `useAuiState` receives a synthetic
- *    MessageState-shaped object we control per test. The selector is called
- *    with `{ message: <fixture> }` and returns whatever the selector picks.
- *  - `MessagePrimitive.Root` is stubbed to a plain `<div>` so the component
- *    tree renders without a full AssistantRuntime.
- *  - `ReadMoreBubble` renders its children unchanged.
- *  - Child component `UserAttachments` is mocked to a simple marker div so
- *    these tests verify dispatch (conditional rendering) only — not the
- *    child's internals.
- *  - All assertions are against hardcoded values; no component logic is
- *    recomputed here.
- *
- * Behaviors covered:
- *  H5 — a message whose `metadata.custom.mainframe.error` is set renders
- *        `[data-testid="chat-user-message-send-failed"]` with "Failed to send".
- *  H5 — a normal message (no error) does NOT render that element.
- *  H6 — message id and content are read correctly (renders expected text).
- *  MD — captures array (length > 0) → capture context renders; no crash.
- *  MD — plain message (no captures) → no capture row; UserAttachments always
- *       present.
- *  PB — a clear-context "Implement the following plan:" message renders the
- *       approved plan's marker instead of the plain bubble.
- *  WB — the bubble shell (`chat-user-bubble`) and the send-failure detail
- *       (`chat-user-message-send-error`) both carry `wrap-break-word`, so a
- *       token longer than the card wraps instead of painting past the
- *       border (todo #298).
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-
-const retryMessageSpy = vi.hoisted(() => vi.fn());
-vi.mock('../MessageFooter', () => ({ MessageFooter: () => <div data-testid="footer-stub" /> }));
-vi.mock('../PlanApprovedMarker', () => ({
-  PlanApprovedMarker: ({ plan }: { plan: string }) => <div data-testid="plan-stub">{plan}</div>,
-}));
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ retryMessage: retryMessageSpy }),
-}));
-
-// ---------------------------------------------------------------------------
-// Mock @assistant-ui/react
-// ---------------------------------------------------------------------------
-
-// `useAuiState` in UserMessage is called with three different selectors for
-// the same render:
-//   1. useMainframeMeta:    (s) => s.message.metadata?.custom?.mainframe ?? {}
-//   2. messageId:           (s) => s.message.id
-//   3. rawText:             (s) => first text-part text or ''
-//   4. content (images):    (s) => s.message.content
-//
-// We store a mutable `__messageFixture` so each test can set its own shape
-// before rendering.
-
-interface SyntheticMainframeMeta {
-  pending?: boolean;
-  clientId?: string;
-  error?: string;
-  queued?: boolean;
-  steered?: boolean;
-  cleanText?: string;
-  command?: {
-    name: string;
-    userText?: string;
-    source?: 'commands' | (string & {});
-  };
-  captures?: Array<{
-    label: string;
-    imageName: string;
-    selector?: string;
-    annotation?: string;
-  }>;
-  attachmentPreviews?: Array<{
-    name: string;
-    kind: 'image' | 'file';
-    sizeBytes?: number;
-  }>;
-  reviewComment?: {
-    file: string;
-    comments: Array<{ start: number; end?: number; code: string; body: string }>;
-  };
-}
-
-interface SyntheticMessageState {
-  id: string;
-  content: Array<{ type: string; text?: string; image?: string }>;
-  metadata: {
-    custom: {
-      mainframe?: SyntheticMainframeMeta;
-    };
-  };
-}
-
-let __messageFixture: SyntheticMessageState = {
-  id: 'msg-1',
-  content: [{ type: 'text', text: 'Hello world' }],
-  metadata: { custom: {} },
-};
-
-vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: { message: SyntheticMessageState }) => unknown) =>
-    selector({ message: __messageFixture }),
-  MessagePrimitive: {
-    Root: ({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) => <div {...rest}>{children}</div>,
-  },
-}));
-
-// ---------------------------------------------------------------------------
-// Mock child components — verify dispatch only, not their internals.
-// The test file is in messages/__tests__/, so paths are ../ComponentName.
-// ---------------------------------------------------------------------------
-
-// The fork bar reads thread-list and runtime scopes this harness doesn't build;
-vi.mock('../UserAttachments', () => ({
-  UserAttachments: () => <div data-testid="chat-user-attachments" />,
-}));
-
-// ---------------------------------------------------------------------------
-// Mock @/features/skills/use-chat-skills
-// ---------------------------------------------------------------------------
-
-// Mutable so tests can swap skills per scenario.
-let __skillsFixture: import('@qlan-ro/mainframe-types').Skill[] = [];
-
-vi.mock('@/features/skills/use-chat-skills', async (importActual) => {
-  // Keep resolveSkillName from the real implementation (it's pure).
-  const actual = await importActual<typeof import('@/features/skills/use-chat-skills')>();
-  return {
-    ...actual,
-    useChatSkills: () => ({ skills: __skillsFixture, loading: false }),
-  };
-});
-
-// ReadMoreBubble doesn't need mocking — it renders its children.
-
+/** The user's turn: what its text, chips, metadata and a failed send draw. The runtime, footer and attachments are stubs. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { HTMLAttributes } from 'react';
+import type { Skill } from '@qlan-ro/mainframe-types';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { UserMessage } from '../UserMessage';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const state = vi.hoisted(() => ({ message: {}, skills: [] as object[], retry: vi.fn() }));
+vi.mock('@assistant-ui/react', () => ({
+  useAuiState: (selector: (s: unknown) => unknown) => selector({ message: state.message }),
+  MessagePrimitive: { Root: (props: HTMLAttributes<HTMLDivElement>) => <div {...props} /> },
+}));
+vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtras: () => ({ retryMessage: state.retry }),
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
+    select({ state: { chatConfig: { permissionMode: 'yolo' } } }),
+}));
+vi.mock('../MessageFooter', () => ({ MessageFooter: () => <div data-testid="footer-stub" /> }));
+vi.mock('../UserAttachments', () => ({ UserAttachments: () => <div data-testid="attachments-stub" /> }));
+vi.mock('@/features/skills/use-chat-skills', async (original) => ({
+  ...(await original<object>()),
+  useChatSkills: () => ({ skills: state.skills, loading: false }),
+}));
 
-function renderUserMessage() {
-  return render(<UserMessage />);
-}
+const REFERENCED = 'Referenced session @session[Fix foo]: /repo/a\n\nlook at @session[Fix foo] please';
 
-function makeFixture(
-  overrides: Partial<SyntheticMessageState> & {
-    mainframe?: SyntheticMessageState['metadata']['custom']['mainframe'];
-  } = {},
-): SyntheticMessageState {
-  const { mainframe, ...rest } = overrides;
-  return {
+function show(content: string | object[], mainframe?: MainframeMessageMeta) {
+  state.message = {
     id: 'msg-test',
-    content: [{ type: 'text', text: 'Hello' }],
+    content: typeof content === 'string' ? [{ type: 'text', text: content }] : content,
     metadata: { custom: { mainframe } },
-    ...rest,
   };
+  return render(
+    <TooltipProvider>
+      <UserMessage />
+    </TooltipProvider>,
+  );
 }
+const bubble = () => screen.getByTestId('chat-user-bubble');
 
-// ---------------------------------------------------------------------------
-// Tests — H5: send failure visibility
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — H5: send failure state', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('does NOT render a Retry button for a normal (non-error) message', () => {
-    __messageFixture = makeFixture({ mainframe: undefined });
-    renderUserMessage();
-    expect(screen.queryByTestId('chat-user-message-retry')).not.toBeInTheDocument();
-  });
-
-  it('does NOT render the send-failed indicator when meta.pending is true but no error', () => {
-    __messageFixture = makeFixture({ mainframe: { pending: true, clientId: 'c-2' } });
-    renderUserMessage();
-    expect(screen.queryByTestId('chat-user-message-send-failed')).not.toBeInTheDocument();
-  });
+beforeEach(() => {
+  state.skills = [];
+  state.retry.mockClear();
 });
 
-// ---------------------------------------------------------------------------
-// Tests — H6: id and content read correctly via the typed path
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — H6: message id and content rendering', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('renders the message text content', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'Check this out' }],
-    });
-    renderUserMessage();
-    expect(screen.getByText('Check this out')).toBeInTheDocument();
-  });
-
-  it('renders cleanText from metadata when present, ignoring raw text', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'raw text here' }],
-      mainframe: { cleanText: 'cleaned text here' },
-    });
-    renderUserMessage();
-    // cleanText takes priority over the raw content part
-    expect(screen.getByText('cleaned text here')).toBeInTheDocument();
-    expect(screen.queryByText('raw text here')).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — MT: @mention renders as plain accent text, no boxed chip (7.1)
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — MT: @mention renders as plain text, not a chip', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('renders the @mention token with no directive-text-chip wrapper', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'see @Layout.tsx here' }],
-    });
-    renderUserMessage();
-    const mention = screen.getByText('@Layout.tsx');
-    expect(mention.closest('[data-slot="directive-text-chip"]')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — SP: SlashPill is a v2 Badge whose glyph (not a tint token) carries
-// command-vs-skill (the hand-rolled pill + its two `mf-directive-*` tint
-// tokens are gone: one Badge variant + a distinguishing glyph replaces both).
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — SP: SlashPill renders as a secondary Badge', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __skillsFixture = [];
-  });
-
-  it('renders a Wrench glyph for a command-sourced turn', () => {
-    __messageFixture = makeFixture({
-      mainframe: { command: { name: 'debug', source: 'commands', userText: 'run this' } },
-    });
-    renderUserMessage();
-    const badge = screen.getByText('/debug').closest('[data-slot="badge"]');
-    expect(badge?.querySelector('.lucide-wrench')).toBeInTheDocument();
-    expect(badge?.querySelector('.lucide-zap')).not.toBeInTheDocument();
-  });
-
-  it('renders a Zap glyph (not the command Wrench) for a skill-sourced turn', () => {
-    __messageFixture = makeFixture({
-      mainframe: { command: { name: 'my-skill', source: 'skills', userText: 'do the thing' } },
-    });
-    renderUserMessage();
-    const badge = screen.getByText('/my-skill').closest('[data-slot="badge"]');
-    expect(badge?.querySelector('.lucide-zap')).toBeInTheDocument();
-    expect(badge?.querySelector('.lucide-wrench')).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — T10: skill chip name resolution
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — T10: skill chip name resolution', () => {
-  const SKILL_FIXTURE: import('@qlan-ro/mainframe-types').Skill = {
-    id: 'skill-1',
-    adapterId: 'claude',
-    name: 'my-skill',
-    displayName: 'My Skill',
-    invocationName: 'plugin:my-skill',
-    description: 'A test skill',
-    scope: 'plugin',
-    filePath: '/path/to/my-skill.md',
-    content: '# My Skill',
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('resolves skill chip to invocationName when skills are loaded', () => {
-    // resolveSkillName('my-skill', [SKILL_FIXTURE]):
-    //   exact match via s.name === 'my-skill' → returns s.invocationName = 'plugin:my-skill'
-    __skillsFixture = [SKILL_FIXTURE];
-    __messageFixture = makeFixture({
-      mainframe: {
-        command: { name: 'my-skill', source: 'skills', userText: 'do the thing' },
-      },
-    });
-    renderUserMessage();
-    // The SlashPill renders "/<name>" so expect "/plugin:my-skill" in the DOM.
-    expect(screen.getByText('/plugin:my-skill')).toBeInTheDocument();
-  });
-
-  it('falls back to raw name when skills list is empty', () => {
-    __skillsFixture = [];
-    __messageFixture = makeFixture({
-      mainframe: {
-        command: { name: 'my-skill', source: 'skills', userText: 'do the thing' },
-      },
-    });
-    renderUserMessage();
-    // resolveSkillName('my-skill', []) → 'my-skill' (no match, returns raw name)
-    expect(screen.getByText('/my-skill')).toBeInTheDocument();
-  });
-
-  it('keeps raw name for custom commands (source === commands), no resolution', () => {
-    __skillsFixture = [SKILL_FIXTURE];
-    __messageFixture = makeFixture({
-      mainframe: {
-        command: { name: 'my-skill', source: 'commands', userText: 'do the thing' },
-      },
-    });
-    renderUserMessage();
-    // Custom commands skip resolveSkillName — the raw name is used as-is.
-    expect(screen.getByText('/my-skill')).toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — MD: metadata-driven child dispatch
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — MD: metadata-driven child dispatch', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __skillsFixture = [];
-  });
-
-  it('renders the bubble text of a capture message (captures themselves ride the attachment row)', () => {
-    // Captures now project into message.attachments + render via UserAttachments
-    // (mocked here to a marker); the bubble carries only the rest text.
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'fix it' }],
-      mainframe: {
-        captures: [{ label: 'element1', imageName: 'element1.png', selector: '.x' }],
-      },
-    });
-    renderUserMessage();
-    expect(screen.getByText('fix it')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-attachments')).toBeInTheDocument();
-  });
-
-  it('renders a capture message with no bubble text without crashing', () => {
-    __messageFixture = makeFixture({
-      content: [],
-      mainframe: {
-        captures: [{ label: 'element1', imageName: 'element1.png' }],
-      },
-    });
-    renderUserMessage();
-    expect(screen.getByTestId('chat-user-attachments')).toBeInTheDocument();
-  });
-
-  it('renders an image-only message with its extras and no bubble', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'image', image: 'data:image/png;base64,AAAA' }],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-    expect(screen.getByTestId('chat-user-attachments')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-user-bubble')).not.toBeInTheDocument();
-  });
-
-  // -------------------------------------------------------------------------
-  // Steered (C9): a line under the bubble, nothing else changes
-  // -------------------------------------------------------------------------
-});
-
-// ---------------------------------------------------------------------------
-// Tests — WB: word-breaking containment (todo #298)
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — WB: word-breaking containment', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('the user bubble opts into word breaking, capped at 85% of the column (T1)', () => {
-    __messageFixture = makeFixture();
-    renderUserMessage();
-    const bubbleContent = screen.getByTestId('chat-user-bubble');
-    expect(bubbleContent).toHaveClass('wrap-anywhere');
-    const bubble = bubbleContent.closest('[data-slot="bubble"]');
-    expect(bubble).not.toBeNull();
-    expect(bubble).toHaveClass('max-w-[85%]');
-  });
-});
-
-describe('UserMessage — find DOM hook', () => {
-  it('sets data-message-id on the message root', () => {
-    __messageFixture = makeFixture({ mainframe: undefined });
-    renderUserMessage();
+describe('UserMessage', () => {
+  it('draws its markdown in a bubble Find can locate, with its attachments and a footer', () => {
+    const { container } = show('Just **regular** markdown');
     expect(screen.getByTestId('chat-user-message')).toHaveAttribute('data-message-id', 'msg-test');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — PB: clear-context plan message renders the approved plan's marker
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — PB: clear-context plan message', () => {
-  const plan = () =>
-    makeFixture({
-      content: [{ type: 'text', text: 'Implement the following plan:\n\n# Dummy Plan\nSome body' }],
-      mainframe: undefined,
-    });
-
-  it('renders the marker over the plan alone, across the full column', () => {
-    __messageFixture = plan();
-    renderUserMessage();
-    expect(screen.getByTestId('plan-stub').textContent).toBe('# Dummy Plan\nSome body');
-    expect(screen.queryByTestId('chat-user-bubble')).not.toBeInTheDocument();
-    // MessageContent end-aligns its children, so the marker needs the full width to centre in.
-    expect(screen.getByTestId('plan-stub').parentElement).toHaveClass('w-full');
-  });
-
-  it('has no footer, unlike a message the user wrote', () => {
-    __messageFixture = plan();
-    renderUserMessage();
-    expect(screen.queryByTestId('footer-stub')).not.toBeInTheDocument();
-  });
-
-  it('renders the bubble and its footer for a normal message', () => {
-    __messageFixture = makeFixture({ content: [{ type: 'text', text: 'Just a message' }], mainframe: undefined });
-    renderUserMessage();
-    expect(screen.getByText('Just a message')).toBeInTheDocument();
-    expect(screen.queryByTestId('plan-stub')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-text-part]')).toHaveTextContent('Just regular markdown');
+    expect(bubble().querySelector('strong')).toHaveTextContent('regular');
+    // A token longer than the card wraps instead of painting past its border (todo #298).
+    expect(bubble()).toHaveClass('wrap-anywhere');
+    expect(bubble().closest('[data-slot="bubble"]')).toHaveClass('max-w-[85%]');
+    expect(screen.queryByTestId('chat-user-readmore-toggle')).toBeNull();
+    expect(screen.getByTestId('attachments-stub')).toBeInTheDocument();
     expect(screen.getByTestId('footer-stub')).toBeInTheDocument();
   });
 
-  it('has no footer while queued: the queue owns its actions', () => {
-    __messageFixture = makeFixture({ mainframe: { queued: true } });
-    renderUserMessage();
-    expect(screen.queryByTestId('footer-stub')).not.toBeInTheDocument();
+  it.each<[string, string, MainframeMessageMeta | undefined, string]>([
+    ['the cleaned text over the raw one', 'raw', { cleanText: 'cleaned' }, 'cleaned'],
+    ['a file mention as text', 'see @Layout.tsx here', undefined, 'see @Layout.tsx here'],
+    ['a slash word that does not lead as text', '**note** /not-a-command', undefined, 'note /not-a-command'],
+    ['an optimistic echo without its reference lines', REFERENCED, undefined, 'look at Fix foo please'],
+    ['a confirmed echo without them', REFERENCED, { cleanText: REFERENCED }, 'look at Fix foo please'],
+    [
+      'a command’s text without them',
+      '/review',
+      { command: { name: 'review', source: 'commands', userText: `\n${REFERENCED}` } },
+      '/review\nlook at @session[Fix foo] please',
+    ],
+  ])('draws %s', (_what, text, meta, shown) => {
+    const { container } = show(text, meta);
+    expect(bubble().textContent).toBe(shown);
+    expect(container.querySelector('[data-slot="directive-text-chip"], [data-directive-type="command"]')).toBeNull();
+  });
+
+  it.each([
+    ['after formatted text', '**check** this against @session[Fix foo] ok', 'fix-foo', ['Fix foo']],
+    ['once per token', '@session[Foo] and again @session[Foo]', 'foo', ['Foo', 'Foo']],
+    ['with a suffixed label', 'see @session[Foo Bar (2)] please', 'foo-bar-2', ['Foo Bar (2)']],
+  ])('draws a session token as a chip of its label %s', (_where, text, slug, labels) => {
+    show(text);
+    const chips = screen.getAllByTestId(`chat-message-session-chip-${slug}`);
+    expect(chips.map((chip) => [chip.tagName, chip.textContent])).toEqual(labels.map((label) => ['SPAN', label]));
+    expect(bubble()).not.toHaveTextContent('@session[');
+  });
+
+  it('draws a leading slash token as a command chip without command metadata (todo #353)', () => {
+    const { container } = show('/zzz do the thing');
+    expect(container.querySelector('[data-directive-type="command"]')).toHaveTextContent('/zzz');
+    expect(bubble()).toHaveTextContent('do the thing');
+  });
+
+  const SKILL = { id: 's', name: 'my-skill', invocationName: 'plugin:my-skill' } as Skill;
+  it.each([
+    ['commands', [SKILL], '/my-skill', 'lucide-wrench'],
+    ['skills', [SKILL], '/plugin:my-skill', 'lucide-zap'],
+    ['skills', [], '/my-skill', 'lucide-zap'],
+  ])('badges a turn from %s with skills %o as %s', (source, skills, name, glyph) => {
+    state.skills = skills;
+    show('', { command: { name: 'my-skill', source, userText: 'do the thing' } });
+    const badge = screen.getByText(name).closest('[data-slot="badge"]')!;
+    expect([...badge.querySelectorAll('svg')].map((icon) => icon.classList.contains(glyph))).toEqual([true]);
+  });
+
+  it.each([
+    ['an image', [{ type: 'image', image: 'data:image/png;base64,AAAA' }], undefined],
+    ['a capture', [], { captures: [{ label: 'element1', imageName: 'element1.png' }] }],
+  ])('draws %s without text as its extras alone', (_what, content, meta) => {
+    show(content, meta);
+    expect(screen.getByTestId('attachments-stub')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
+  });
+
+  it('draws a clear-context plan as its full-width marker, which opens on the plan', () => {
+    show('Implement the following plan:\n\n# Dummy Plan\nSome body');
+    const pill = screen.getByTestId('chat-plan-approved');
+    expect(pill).toHaveTextContent('Plan approved implementing with Unattended·context cleared');
+    expect(pill.closest('.w-full')).not.toBeNull();
+    expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
+    expect(screen.queryByTestId('footer-stub')).toBeNull();
+    fireEvent.click(pill);
+    expect(screen.getByRole('heading', { name: 'Dummy Plan' })).toBeVisible();
+    expect(screen.getByText('Some body')).toBeVisible();
+  });
+
+  it('end-aligns a review comment’s card itself (todo #362)', () => {
+    show('raw', {
+      reviewComment: { file: 'docs/x.md', comments: [{ start: 13, code: 'code', body: 'comment here' }] },
+    });
+    // MessageContent end-aligns only children with the kit's `data-slot`, which the card has not.
+    expect(screen.getByTestId('chat-user-review-comment')).toHaveClass('self-end');
   });
 });
 
-// ---------------------------------------------------------------------------
-// Tests — SR: session references (todo #240)
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — SR: session reference lines and chips', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __skillsFixture = [];
+describe('a failed send', () => {
+  const remedy = 'unarchive_native_session';
+  it.each<[string, MainframeMessageMeta, string[]]>([
+    ['offers Retry', { error: 'Not authorized' }, ['Retry']],
+    // A text-only retry would drop the attachments that are back in the composer.
+    ['offers nothing once its attachments were restored', { error: 'x', attachmentsRestored: true }, []],
+    ['offers Unarchive for an archived thread', { error: 'Archived', remedy }, ['Unarchive', 'Retry']],
+    ['drops Unarchive with restored attachments', { error: 'x', remedy, attachmentsRestored: true }, []],
+  ])('%s', (_what, meta, actions) => {
+    show('Hello', { pending: true, clientId: 'c1', ...meta });
+    expect(screen.getByTestId('chat-user-message-send-failed')).toHaveTextContent('Failed to send');
+    expect(screen.getByTestId('chat-user-message-send-error')).toHaveTextContent(meta.error!);
+    expect(screen.queryAllByRole('button').map((button) => button.textContent)).toEqual(actions);
   });
 
-  it('strips the reference lines from the rendered body', () => {
-    __messageFixture = makeFixture({
-      content: [
-        { type: 'text', text: 'Referenced session @session[Fix foo]: /repo/a\n\nlook at @session[Fix foo] please' },
-      ],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-    expect(screen.queryByText(/Referenced session/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/\/repo\/a/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-message')).toHaveTextContent('look at');
+  it('retries by client id, with the remedy from Unarchive', () => {
+    show('Hello', { clientId: 'c1', error: 'Archived', remedy });
+    fireEvent.click(screen.getByTestId('chat-user-message-retry'));
+    expect(state.retry).toHaveBeenLastCalledWith('c1');
+    fireEvent.click(screen.getByTestId('chat-user-message-unarchive'));
+    expect(state.retry).toHaveBeenLastCalledWith('c1', remedy);
   });
 
-  it('renders an @session token as a chip carrying the label only', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'compare with @session[Fix foo] now' }],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-    const chip = screen.getByTestId('chat-message-session-chip-fix-foo');
-    expect(chip).toHaveTextContent('Fix foo');
-    expect(chip).not.toHaveTextContent('@session[');
-    expect(chip.tagName).toBe('SPAN');
-  });
-
-  it('strips reference lines from the command-path body too (D1)', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: '/review\nReferenced session @session[Fix foo]: /repo/a\n\ndo it' }],
-      mainframe: {
-        command: {
-          name: 'review',
-          source: 'commands',
-          userText: '\nReferenced session @session[Fix foo]: /repo/a\n\ndo it',
-        },
-      },
-    });
-    renderUserMessage();
-    expect(screen.getByText('/review')).toBeInTheDocument();
-    expect(screen.queryByText(/Referenced session/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-message')).toHaveTextContent('do it');
-  });
-
-  it('chips an @session token that follows formatted markdown in the same paragraph', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: '**check** this against @session[Fix foo] ok' }],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-    expect(screen.getByTestId('chat-message-session-chip-fix-foo')).toBeInTheDocument();
-  });
-
-  it('does not treat a slash word in a non-leading paragraph child as a command chip', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: '**note** /not-a-command here' }],
-      mainframe: undefined,
-    });
-    const { container } = renderUserMessage();
-    expect(container.querySelector('[data-directive-type="command"]')).toBeNull();
-    expect(screen.getByTestId('chat-user-message')).toHaveTextContent('/not-a-command here');
-  });
-
-  it('renders a leading unmatched slash token as a command chip with no command metadata (todo #353)', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: '/zzz do the thing' }],
-      mainframe: undefined,
-    });
-    const { container } = renderUserMessage();
-    const chip = container.querySelector('[data-directive-type="command"]');
-    expect(chip).not.toBeNull();
-    expect(chip).toHaveTextContent('/zzz');
-    expect(screen.getByTestId('chat-user-message')).toHaveTextContent('do the thing');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Tests — RC: review-comment user turn end-alignment (todo #362)
-// ---------------------------------------------------------------------------
-
-describe('UserMessage — RC: review-comment card end-alignment', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('renders the review-comment card taking part in the end-aligned user-turn layout', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'File: `docs/x.md`\n\nAt lines 13-15:\n```\ncode\n```\ncomment here' }],
-      mainframe: {
-        reviewComment: {
-          file: 'docs/x.md',
-          comments: [{ start: 13, end: 15, code: 'code', body: 'comment here' }],
-        },
-      },
-    });
-    renderUserMessage();
-    const card = screen.getByTestId('chat-user-review-comment');
-    // The card must declare its own end alignment (self-end), the same way
-    // UserAttachments declares its own with `ml-auto` — MessageContent only
-    // end-aligns children carrying the kit's `data-slot` marker, and the card
-    // has none, so it needs an explicit alignment class of its own.
-    expect(card.className).toContain('self-end');
+  it('is not claimed for a send still pending, which has no footer: the queue owns its actions', () => {
+    show('Hello', { pending: true, queued: true, clientId: 'c1' });
+    expect(screen.queryByTestId('chat-user-message-send-failed')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByTestId('footer-stub')).toBeNull();
   });
 });

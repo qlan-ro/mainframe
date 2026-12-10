@@ -1,38 +1,39 @@
 /**
- * RunTrace — the step timeline ported off the old full-page `RunView`
- * (2026-10 redesign: `details/RunsColumn` replaced its header/back-button
- * shell). Self-sufficient: resolves `run`/`automation`/`interactions`/
- * `catalog`/`gateway` off the `runId` prop.
+ * RunTrace — a run's step timeline with its Cancel / Run again actions. Resolves everything off
+ * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
+import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { RunTrace } from '../RunTrace';
 
-function seedLibrary(definitions: AutomationSummary[], runs: AutomationRunSummary[]) {
-  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions, runs } } });
-}
-
-vi.mock('@/lib/session-nav', () => ({
-  openSessionById: vi.fn(),
-}));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn() }));
 
 const AUTOMATION: AutomationSummary = {
   id: 'auto-1',
-  name: 'Ship work',
+  name: 'PR sweep',
   scope: 'project',
   projectId: 'proj-1',
   enabled: true,
   definition: {
     triggers: [],
     steps: [
-      { id: 'q', kind: 'ask_me', title: 'Link an ADO item?', fields: [] },
-      { id: 'create-pr', kind: 'run_action', actionId: 'github.create_pr', params: {} },
+      { id: 'list-prs', kind: 'run_action', actionId: 'github.list_prs', params: {} },
+      {
+        id: 'repeat-prs',
+        kind: 'repeat',
+        items: { stepId: 'list-prs', output: 'prs' },
+        steps: [
+          { id: 'review', kind: 'ask_agent', prompt: [] },
+          { id: 'comment', kind: 'notify', message: [] },
+        ],
+      },
     ],
   },
   createdAt: 1,
@@ -45,27 +46,22 @@ function run(overrides: Partial<AutomationRunSummary> = {}): AutomationRunSummar
     automationId: 'auto-1',
     status: 'succeeded',
     trigger: { kind: 'manual' },
-    startedAt: Date.now() - 60_000,
-    finishedAt: Date.now() - 55_000,
+    startedAt: 1000,
+    finishedAt: 6000,
     error: null,
     ...overrides,
   };
 }
 
-function setup(overrides: {
-  run: AutomationRunSummary;
-  timeline: AutomationTimelineEntry[];
-  definitions?: AutomationSummary[];
-  gatewayOverrides?: Parameters<typeof createFakeGateway>[0];
-}) {
-  const getRunTimeline = vi.fn().mockResolvedValue(overrides.timeline);
-  seedLibrary(overrides.definitions ?? [AUTOMATION], [overrides.run]);
+function entry(stepRef: string, overrides: Partial<AutomationTimelineEntry> = {}): AutomationTimelineEntry {
+  return { stepRef, stepId: stepRef.split('#')[0]!, kind: 'ask_agent', status: 'succeeded', ...overrides };
+}
+
+function seed(runs: AutomationRunSummary[], gateway: Partial<AutomationsGateway> = {}) {
   useAutomationsStore.setState({
-    interactions: [],
-    catalog: [],
-    gateway: createFakeGateway({ getRunTimeline, ...overrides.gatewayOverrides }),
+    libraries: { all: { ...EMPTY_LIBRARY, definitions: [AUTOMATION], runs } },
+    gateway: createFakeGateway(gateway),
   });
-  return { getRunTimeline };
 }
 
 beforeEach(() => {
@@ -73,126 +69,80 @@ beforeEach(() => {
   useAutomationsStore.setState({ libraries: {}, interactions: [], catalog: [] });
 });
 
-describe('RunTrace — actions', () => {
-  it('shows Cancel only while running or waiting', async () => {
-    setup({ run: run({ status: 'running', finishedAt: null }), timeline: [] });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-timeline');
-    expect(screen.getByTestId('automations-run-cancel')).toBeInTheDocument();
-  });
+it.each(['running', 'waiting'] as const)('a %s run can be cancelled, which refreshes its status', async (status) => {
+  const cancelRun = vi.fn(async () => {});
+  seed([run({ status, finishedAt: null })], { cancelRun, getRun: async () => run({ status: 'cancelled' }) });
+  render(<RunTrace runId="run-1" />);
 
-  it('hides Cancel once the run has finished', async () => {
-    setup({ run: run({ status: 'succeeded' }), timeline: [] });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-timeline');
-    expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument();
-  });
+  await userEvent.click(screen.getByTestId('automations-run-cancel'));
 
-  it('Run again starts a fresh run and selects it in the nav store', async () => {
-    const user = userEvent.setup();
-    const newRun = run({ id: 'run-2', status: 'running', finishedAt: null });
-    const startRun = vi.fn().mockResolvedValue(newRun);
-    setup({ run: run({ status: 'succeeded' }), timeline: [], gatewayOverrides: { startRun } });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-timeline');
-
-    await user.click(screen.getByTestId('automations-run-again'));
-    expect(startRun).toHaveBeenCalledWith('auto-1');
-    await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('run-2'));
-  });
-
-  it('Cancel calls gateway.cancelRun and refreshes the run status', async () => {
-    const user = userEvent.setup();
-    const cancelRun = vi.fn().mockResolvedValue(undefined);
-    const getRun = vi.fn().mockResolvedValue(run({ status: 'cancelled', finishedAt: Date.now() }));
-    setup({ run: run({ status: 'running', finishedAt: null }), timeline: [], gatewayOverrides: { cancelRun, getRun } });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-timeline');
-
-    await user.click(screen.getByTestId('automations-run-cancel'));
-    expect(cancelRun).toHaveBeenCalledWith('run-1');
-    await waitFor(() => expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument());
-  });
+  expect(cancelRun).toHaveBeenCalledWith('run-1');
+  await waitFor(() => expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument());
 });
 
-describe('RunTrace — live updates', () => {
-  it('refetches the timeline when the open run is patched with a new status (e.g. a live automation.run.updated WS event)', async () => {
-    const { getRunTimeline } = setup({ run: run({ status: 'running', finishedAt: null }), timeline: [] });
-    render(<RunTrace runId="run-1" />);
-    await screen.findByTestId('automations-run-timeline');
-    expect(getRunTimeline).toHaveBeenCalledTimes(1);
+it('a finished run offers no Cancel, and Run again starts a fresh run and selects it', async () => {
+  const startRun = vi.fn(async () => run({ id: 'run-2', status: 'running', finishedAt: null }));
+  const getRunTimeline = async () => [entry('list-prs', { kind: 'run_action', outputPreview: '2 PRs' })];
+  seed([run()], { startRun, getRunTimeline });
+  render(<RunTrace runId="run-1" forceOpenDefault />);
 
-    useAutomationsStore.getState().patchRun(run({ status: 'succeeded', finishedAt: Date.now() }));
+  // forceOpenDefault (the automation's most recent run) opens even a succeeded step.
+  expect(await screen.findByTestId('automations-run-step-list-prs-output')).toHaveTextContent('2 PRs');
+  expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument();
 
-    await waitFor(() => expect(getRunTimeline).toHaveBeenCalledTimes(2));
-  });
+  await userEvent.click(screen.getByTestId('automations-run-again'));
+  expect(startRun).toHaveBeenCalledWith('auto-1');
+  await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('run-2'));
 });
 
-describe('RunTrace — not found', () => {
-  it('renders a not-found state instead of crashing when the run id is unknown', () => {
-    seedLibrary([AUTOMATION], []);
-    useAutomationsStore.setState({ interactions: [], catalog: [] });
-    render(<RunTrace runId="missing-run" />);
-    expect(screen.getByTestId('automations-run-not-found')).toBeInTheDocument();
-  });
+it('refetches the timeline when a live update patches the open run', async () => {
+  const getRunTimeline = vi.fn<AutomationsGateway['getRunTimeline']>().mockResolvedValueOnce([]);
+  getRunTimeline.mockResolvedValue([entry('list-prs', { kind: 'run_action' })]);
+  seed([run({ status: 'running', finishedAt: null })], { getRunTimeline });
+  render(<RunTrace runId="run-1" />);
+  await waitFor(() => expect(getRunTimeline).toHaveBeenCalledExactlyOnceWith('run-1'));
+  expect(screen.getByText('No steps have run yet.')).toBeInTheDocument();
+
+  useAutomationsStore.getState().patchRun(run({ status: 'running', finishedAt: null }));
+
+  expect(await screen.findByTestId('automations-run-step-list-prs')).toBeInTheDocument();
+  expect(getRunTimeline).toHaveBeenCalledTimes(2);
 });
 
-describe('RunTrace — timeline states', () => {
-  it('renders a top-level row per timeline entry, across every status', async () => {
-    const timeline: AutomationTimelineEntry[] = [
-      { stepRef: 'q', stepId: 'q', kind: 'ask_me', status: 'succeeded', outputPreview: 'Create new' },
-      { stepRef: 'create-pr', stepId: 'create-pr', kind: 'run_action', status: 'skipped' },
-    ];
-    setup({ run: run({ status: 'succeeded' }), timeline });
-    render(<RunTrace runId="run-1" />);
-    expect(await screen.findByTestId('automations-run-step-q')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-step-create-pr')).toBeInTheDocument();
-  });
-
-  it("forceOpenDefault starts every step expanded, even a succeeded one — the automation's most recent run", async () => {
-    const timeline: AutomationTimelineEntry[] = [
-      { stepRef: 'q', stepId: 'q', kind: 'ask_me', status: 'succeeded', outputPreview: 'Create new' },
-    ];
-    setup({ run: run({ status: 'succeeded' }), timeline });
-    render(<RunTrace runId="run-1" forceOpenDefault />);
-    await screen.findByTestId('automations-run-step-q');
-    expect(screen.getByTestId('automations-run-step-q-output')).toBeInTheDocument();
-  });
+it('says so when the run id is unknown', () => {
+  seed([]);
+  render(<RunTrace runId="missing-run" />);
+  expect(screen.getByTestId('automations-run-not-found')).toBeInTheDocument();
 });
 
-describe('RunTrace — repeat fan-out', () => {
-  it('nests fan-out rows under the top-level repeat entry', async () => {
-    const sweepAutomation: AutomationSummary = {
-      ...AUTOMATION,
-      id: 'auto-sweep',
-      definition: {
-        triggers: [],
-        steps: [
-          { id: 'list-open-prs', kind: 'run_action', actionId: 'github.list_prs', params: {} },
-          {
-            id: 'repeat-prs',
-            kind: 'repeat',
-            items: { stepId: 'list-open-prs', output: 'prs' },
-            steps: [{ id: 'ask-review-pr', kind: 'ask_agent', prompt: [] }],
-          },
-        ],
-      },
-    };
-    const timeline: AutomationTimelineEntry[] = [
-      { stepRef: 'list-open-prs', stepId: 'list-open-prs', kind: 'run_action', status: 'succeeded' },
-      { stepRef: 'repeat-prs', stepId: 'repeat-prs', kind: 'repeat', status: 'running' },
-      { stepRef: 'ask-review-pr#1', stepId: 'ask-review-pr', kind: 'ask_agent', status: 'succeeded' },
-      { stepRef: 'ask-review-pr#2', stepId: 'ask-review-pr', kind: 'ask_agent', status: 'running' },
-    ];
-    setup({
-      run: run({ id: 'run-sweep', automationId: 'auto-sweep', status: 'running', finishedAt: null }),
-      timeline,
-      definitions: [sweepAutomation],
-    });
-    render(<RunTrace runId="run-sweep" />);
-
-    expect(await screen.findByTestId('automations-run-step-repeat-prs')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#1')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#2')).toBeInTheDocument();
+it('renders a row per top-level entry and nests repeat fan-out under it, by iteration in ascending order', async () => {
+  seed([run({ status: 'running', finishedAt: null })], {
+    getRunTimeline: async () => [
+      entry('list-prs', { kind: 'run_action', status: 'skipped' }),
+      entry('repeat-prs', { kind: 'repeat', status: 'running' }),
+      entry('review#2', { status: 'running' }),
+      entry('review#1'),
+      entry('comment#1', { kind: 'notify' }),
+      entry('other-repeat-step#1'),
+    ],
   });
+  render(<RunTrace runId="run-1" />);
+
+  const repeatRow = await screen.findByTestId('automations-run-step-repeat-prs');
+  const stepIds = (root: HTMLElement) =>
+    within(root)
+      .queryAllByTestId(/^automations-run-step-/)
+      .map((row) => row.dataset.testid!.replace('automations-run-step-', ''));
+  const iterations = within(repeatRow).getAllByTestId(/^automations-run-repeat-repeat-prs-iteration-/);
+  expect(iterations.map((group) => [group.dataset.testid!.slice(-1), stepIds(group)])).toEqual([
+    ['1', ['review#1', 'comment#1']],
+    ['2', ['review#2']],
+  ]);
+  expect(stepIds(screen.getByTestId('automations-run-timeline'))).toEqual([
+    'list-prs',
+    'repeat-prs',
+    'review#1',
+    'comment#1',
+    'review#2',
+  ]);
 });

@@ -37,16 +37,11 @@ async function quote(index: number): Promise<void> {
   await userEvent.click(await screen.findByTestId('chat-message-quote'));
 }
 
-it('says which reply it is from, and quotes the turn’s whole answer', async () => {
-  render(<TurnFixture rootId="quote-reply" messages={messages} />);
+it('quotes the turn’s whole answer or the viewer’s own message, and says which', async () => {
+  render(<TurnFixture rootId="quote" messages={messages} />);
   await quote(1);
   expect(liveQuote()).toMatchObject({ text: 'The reset broke.', source: quoteSource(messages[2]!) });
-  expect(liveQuote()!.source).toMatch(/^From the reply/);
-  expect(liveQuote()!.source).toMatch(/\d/);
-});
-
-it('says when it is the viewer’s own message', async () => {
-  render(<TurnFixture rootId="quote-own" messages={messages} />);
+  expect(liveQuote()!.source).toMatch(/^From the reply.*\d/);
   await quote(0);
   expect(liveQuote()).toMatchObject({ text: 'What broke?', source: quoteSource(messages[0]!) });
   expect(liveQuote()!.source).toMatch(/^From your message/);

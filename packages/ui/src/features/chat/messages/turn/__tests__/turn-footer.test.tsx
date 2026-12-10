@@ -1,10 +1,10 @@
-/** The footer sits on the message with the answer; what it offers is the turn's (T1b). */
-import { act, render, screen, within } from '@testing-library/react';
+/** The footer sits on the message with the answer; what it offers is the turn's: Copy, Fork, its time (T1b). */
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useAdaptersStore } from '@/store/adapters';
-import { TurnFixture, assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
+import { assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
+import { show } from './transcript-harness';
 
 const { fork, session, item } = vi.hoisted(() => ({
   fork: vi.fn(),
@@ -35,9 +35,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   readBackgroundTaskOutput: vi.fn().mockResolvedValue({ text: '', truncated: false }),
 }));
 
-let roots = 0;
 beforeEach(() => {
-  roots++;
   fork.mockReset();
   useUiPrefs.setState({ finishedWork: 'fold' });
   useAdaptersStore.setState({
@@ -45,30 +43,57 @@ beforeEach(() => {
   } as never);
 });
 
-const show = (messages: ThreadMessage[]) => render(<TurnFixture rootId={`footer-${roots}`} messages={messages} />);
 const footerOf = (id: string) =>
   within(document.querySelector<HTMLElement>(`[data-testid="chat-assistant-message"][data-message-id="${id}"]`)!);
+const compacted = system('compacted', { isCompacted: true, turn: stamp('u1', 'marker') });
 /** The agent answered, then still ran something. */
 const ended = [
   prompt('Go', 'u1', { facts: { durationMs: 134_000, costUsd: 0.25 } }),
   assistant([bash('a', 'ls'), text('All done')], 'a1', { stamps: stamps('u1', ['work', 'answer']) }),
-  system('compacted', { isCompacted: true, turn: stamp('u1', 'marker') }),
+  compacted,
   assistant([bash('b', 'git status')], 'a2', { stamps: stamps('u1', ['work']) }),
 ];
 
-it('offers Fork on a turn that ends with a tool message', () => {
-  show(ended);
-  footerOf('a1').getByTestId('chat-assistant-message-fork').click();
-  expect(fork).toHaveBeenCalledWith('chat', undefined);
+it('copies the whole answer of a finished turn, without its steps, and the viewer’s message as it is', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const turn = (running: boolean) => [
+    prompt('Hi there', 'u1'),
+    assistant([text('Looking'), bash('b', 'ls'), text('First 🛠️ half.')], 'a1', {
+      stamps: stamps('u1', ['work', 'work', 'answer']),
+    }),
+    compacted,
+    assistant([text('Second half é.')], 'a2', { running, stamps: stamps('u1', ['answer']) }),
+  ];
+  const copies = () => screen.getAllByTestId('chat-message-copy');
+  const view = show(turn(true));
+  expect(copies()).toHaveLength(1);
+
+  view.update(turn(false));
+  // One footer and one time each, for the prompt and for the whole turn.
+  expect(screen.getAllByTestId('chat-message-footer')).toHaveLength(2);
+  expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
+  const [own, reply] = copies();
+  fireEvent.click(reply!);
+  await waitFor(() => expect(reply).toHaveAttribute('data-copied', 'true'));
+  fireEvent.click(own!);
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+  expect(writeText.mock.calls).toEqual([['First 🛠️ half.\n\nSecond half é.'], ['Hi there']]);
 });
 
-it('forks an earlier one before the message that follows the whole turn', () => {
-  show([...ended, user('More', 'u2'), assistant([text('Ok')], 'a3')]);
-  footerOf('a1').getByTestId('chat-assistant-message-fork').click();
-  expect(fork).toHaveBeenCalledWith('chat', { fromMessageId: 'u2' });
+it('forks at the end of a turn, though it ends with a tool message, or before the message after all of it', () => {
+  const view = show(ended);
+  const forkTurn = () => footerOf('a1').getByTestId('chat-assistant-message-fork').click();
+  forkTurn();
+  view.update([...ended, user('More', 'u2'), assistant([text('Ok')], 'a3')]);
+  forkTurn();
+  expect(fork.mock.calls).toEqual([
+    ['chat', undefined],
+    ['chat', { fromMessageId: 'u2' }],
+  ]);
 });
 
-it('offers none between two turns the agent took on its own', () => {
+it('offers no Fork between two turns the agent took on its own', () => {
   const own = (turnId: string) => ({ presentation: { turnId } });
   show([user('Go', 'u1'), assistant([text('Waiting')], 'a1', own('t1')), assistant([text('Back')], 'a2', own('t2'))]);
   expect(footerOf('a1').queryByTestId('chat-assistant-message-fork')).toBeNull();
@@ -81,9 +106,6 @@ it('says what the turn took and cost, on focus, wherever in the turn it was reco
   expect(time).toHaveProperty('tabIndex', 0);
   expect(screen.queryByTestId('chat-message-time-detail')).toBeNull();
   act(() => time.focus());
-  const details = await screen.findAllByText(/Took 2m 14s/);
-  expect(details.length).toBeGreaterThan(0);
-  expect(footerOf('a1').getByTestId('chat-message-timestamp')).toBe(time);
-  expect(document.activeElement).toBe(time);
-  expect(screen.getAllByText(/Cost \$0\.250/).length).toBeGreaterThan(0);
+  expect(await screen.findByTestId('chat-message-time-detail')).toHaveTextContent(/Took 2m 14s.*Cost \$0\.250/);
+  expect(time).toHaveFocus();
 });

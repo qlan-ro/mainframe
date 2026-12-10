@@ -1,491 +1,190 @@
 /**
- * WorktreePopover — unit tests for the composer worktree isolator.
- *
- * Strategy:
- *  - Mock @/lib/api/git so network calls never hit the wire.
- *  - Mock useDaemonPort to return a known port.
- *  - Render inside the **v2** TooltipProvider (the trigger is Hint-wrapped and
- *    the v2 Hint carries no provider of its own; the v1 one satisfies nothing).
- *  - Open the popover by clicking the trigger (composer-worktree-trigger).
- *  - Radix Popover renders into a portal under document.body — all
- *    screen.getByTestId / screen.findByText queries work across the portal.
- *
- * Behaviors covered:
- *  1. Active-info state: when chat.worktreePath is set, popover shows the branch name
- *  2. Setup state — New tab: branch-name input + base-branch select + Enable button
- *  3. enableWorktree is called with the correct (port, chatId, baseBranch, branchName)
- *  4. Invalid branch name (contains "..") prevents the Enable call
- *  5. Existing tab: shows worktree attach rows when worktrees are present
- *  6. attachWorktree is called when an existing worktree row is clicked
- *  7. Mid-session warning appears when hasMessages=true
- *  8. Cancel button closes the popover (Enable button disappears)
- *  9. The caller owns open/onOpenChange and the trigger (live chats only; a
- *     draft picks its worktree in DraftBranchPicker)
+ * WorktreePopover — isolates a live chat into a new or existing worktree, or moves it to another.
+ * Its open state and trigger belong to the caller (the bottom strip, K8).
  */
 import { useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { Chat } from '@qlan-ro/mainframe-types';
 
-// ---------------------------------------------------------------------------
-// Module mocks — hoisted before component import
-// ---------------------------------------------------------------------------
-
-const enableWorktreeMock = vi.fn().mockResolvedValue(undefined);
-const attachWorktreeMock = vi.fn().mockResolvedValue(undefined);
-const getGitBranchesMock = vi.fn().mockResolvedValue({
-  current: 'main',
-  local: [
-    { name: 'main', current: true },
-    { name: 'dev', current: false },
-  ],
-  remote: [],
-  worktrees: [],
-});
-const getProjectWorktreesMock = vi.fn().mockResolvedValue([{ path: '/wt/feat-a', branch: 'refs/heads/feat-a' }]);
-
-vi.mock('@/lib/api/git', () => ({
-  enableWorktree: (...a: unknown[]) => enableWorktreeMock(...a),
-  attachWorktree: (...a: unknown[]) => attachWorktreeMock(...a),
-  getGitBranches: (...a: unknown[]) => getGitBranchesMock(...a),
-  getProjectWorktrees: (...a: unknown[]) => getProjectWorktreesMock(...a),
+const git = vi.hoisted(() => ({
+  enableWorktree: vi.fn().mockResolvedValue(undefined),
+  attachWorktree: vi.fn().mockResolvedValue(undefined),
+  getGitBranches: vi.fn().mockResolvedValue({
+    current: 'main',
+    local: [
+      { name: 'main', current: true },
+      { name: 'dev', current: false },
+    ],
+    remote: [],
+    worktrees: [],
+  }),
+  getProjectWorktrees: vi.fn().mockResolvedValue([
+    { path: '/wt/c1', branch: 'refs/heads/feat/c1' },
+    { path: '/wt/feat-a', branch: 'refs/heads/feat-a' },
+  ]),
 }));
-
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
-  useDaemonPort: () => 31415,
-}));
+vi.mock('@/lib/api/git', () => git);
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
 let daemonIsLocal = false;
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemonIsLocal }));
-const openPathMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('@/lib/host', () => ({ useHost: () => ({ fs: { openPath: openPathMock } }) }));
+const openPath = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/lib/host', () => ({ useHost: () => ({ fs: { openPath } }) }));
 
-// Import component AFTER mocks are in place
-import { WorktreePopover } from '../WorktreePopover';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { WorktreePopover, type WorktreePopoverProps } from '../WorktreePopover';
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
+const CHAT = { id: 'c1', projectId: 'p1' } as Chat;
+const ISOLATED = { ...CHAT, worktreePath: '/wt/c1', branchName: 'feat/c1' };
+const onOpenChange = vi.fn();
 
-function makeChat(overrides?: Partial<Chat>): Chat {
-  return {
-    id: 'c1',
-    projectId: 'p1',
-    adapterId: 'claude',
-    status: 'active',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    totalCost: 0,
-    totalTokensInput: 0,
-    totalTokensOutput: 0,
-    lastContextTokensInput: 0,
-    temporary: false,
-    noProject: false,
-    ...overrides,
-  };
-}
+type Props = Partial<Pick<WorktreePopoverProps, 'chat' | 'branch' | 'baseBranch' | 'hasMessages' | 'busy'>>;
 
-// ---------------------------------------------------------------------------
-// Render helper
-// ---------------------------------------------------------------------------
-
-function Harness({
-  chat,
-  hasMessages,
-  busy,
-  branch,
-  baseBranch,
-}: {
-  chat: Chat;
-  hasMessages: boolean;
-  busy: boolean;
-  branch?: string;
-  baseBranch?: string;
-}) {
+function Host(props: Props) {
   const [open, setOpen] = useState(false);
+  const change = (next: boolean) => {
+    onOpenChange(next);
+    setOpen(next);
+  };
   return (
-    <WorktreePopover
-      chat={chat}
-      branch={branch}
-      baseBranch={baseBranch}
-      hasMessages={hasMessages}
-      busy={busy}
-      open={open}
-      onOpenChange={setOpen}
-    >
-      <button type="button" data-testid="composer-worktree-trigger" />
-    </WorktreePopover>
-  );
-}
-
-function renderPopover(chat: Chat, hasMessages = false, busy = false) {
-  return render(
     <TooltipProvider>
-      <Harness chat={chat} hasMessages={hasMessages} busy={busy} />
-    </TooltipProvider>,
+      <WorktreePopover chat={CHAT} hasMessages={false} busy={false} {...props} open={open} onOpenChange={change}>
+        <button type="button" data-testid="trigger" />
+      </WorktreePopover>
+    </TooltipProvider>
   );
 }
 
-function openPopover() {
-  fireEvent.click(screen.getByTestId('composer-worktree-trigger'));
-}
+const part = (id: string) => screen.queryByTestId(`composer-worktree-${id}`);
+const find = (id: string) => screen.findByTestId(`composer-worktree-${id}`);
 
-// ---------------------------------------------------------------------------
-// Reset mocks between tests
-// ---------------------------------------------------------------------------
+function open(props: Props = {}) {
+  const view = render(<Host {...props} />);
+  fireEvent.click(screen.getByTestId('trigger'));
+  return view;
+}
 
 beforeEach(() => {
-  enableWorktreeMock.mockClear();
-  attachWorktreeMock.mockClear();
-  getGitBranchesMock.mockClear();
-  getProjectWorktreesMock.mockClear();
-  openPathMock.mockClear();
+  vi.clearAllMocks();
   daemonIsLocal = false;
 });
 
-// ---------------------------------------------------------------------------
-// 1. Active-info state — chat already has a worktree
-// ---------------------------------------------------------------------------
+it('fetches nothing until the caller opens it, and Cancel asks the caller to close', async () => {
+  render(<Host />);
+  expect(part('popover')).toBeNull();
+  expect(git.getGitBranches).not.toHaveBeenCalled();
 
-describe('WorktreePopover — active-info state', () => {
-  it('shows the active-info panel when the chat already has a worktree', async () => {
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-    renderPopover(chat);
+  fireEvent.click(screen.getByTestId('trigger'));
+  expect(onOpenChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(await find('cancel'));
 
-    openPopover();
+  expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  expect(part('enable')).toBeNull();
+});
 
-    // findAllByText because the branch name also appears on the trigger button
-    const matches = await screen.findAllByText('feat/c1');
-    expect(matches.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByTestId('composer-worktree-active-info')).toBeInTheDocument();
-    expect(screen.queryByText('From')).not.toBeInTheDocument();
+describe('a new worktree', () => {
+  it.each([
+    ['the current branch', null, 'main'],
+    ['a branch picked from the list', 'dev', 'dev'],
+  ])('starts from %s', async (_base, pick, base) => {
+    open();
+    const name = await find('branch-name');
+    expect(part('mid-session-warning')).toBeNull();
+    fireEvent.click(part('base-branch')!);
+    expect(await find('base-branch-option-main')).toBeInTheDocument();
+    fireEvent.click(part(`base-branch-option-${pick ?? 'main'}`)!);
+
+    fireEvent.change(name, { target: { value: 'feat/new' } });
+    fireEvent.click(part('enable')!);
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+    expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', base, 'feat/new');
   });
 
-  it('shows From while on the recorded branch and drops it after a checkout', async () => {
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1', baseBranch: 'release/stable' });
-    const show = (branch: string, baseBranch?: string) => (
-      <TooltipProvider>
-        <Harness chat={chat} hasMessages={false} busy={false} branch={branch} baseBranch={baseBranch} />
-      </TooltipProvider>
-    );
-    const view = render(show('feat/c1', 'release/stable'));
-    openPopover();
-    expect(await screen.findByText('From')).toBeVisible();
-    expect(screen.getByText('release/stable')).toBeVisible();
-    view.rerender(show('feat/other'));
-    expect(screen.getByText('feat/other')).toBeVisible();
-    expect(screen.queryByText('From')).not.toBeInTheDocument();
-  });
-
-  it('does NOT show a branch-name input in the active-info state', async () => {
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-    renderPopover(chat);
-
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-active-info')).toBeInTheDocument();
-    expect(screen.queryByTestId('composer-worktree-branch-name')).not.toBeInTheDocument();
-  });
-
-  it('lists the other worktrees the isolated session can move to, excluding its own', async () => {
-    getProjectWorktreesMock.mockResolvedValueOnce([
-      { path: '/wt/c1', branch: 'refs/heads/feat/c1' },
-      { path: '/wt/feat-a', branch: 'refs/heads/feat-a' },
-    ]);
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-    renderPopover(chat);
-
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-attach-/wt/feat-a')).toBeInTheDocument();
-    expect(screen.queryByTestId('composer-worktree-attach-/wt/c1')).not.toBeInTheDocument();
-    // The New tab stays hidden for an already-isolated session.
-    expect(screen.queryByTestId('composer-worktree-tab-new')).not.toBeInTheDocument();
-  });
-
-  it('attaches the isolated session to the worktree row that was clicked', async () => {
-    getProjectWorktreesMock.mockResolvedValueOnce([
-      { path: '/wt/c1', branch: 'refs/heads/feat/c1' },
-      { path: '/wt/feat-a', branch: 'refs/heads/feat-a' },
-    ]);
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-    renderPopover(chat);
-
-    openPopover();
-
-    fireEvent.click(await screen.findByTestId('composer-worktree-attach-/wt/feat-a'));
-
-    await waitFor(() => {
-      expect(attachWorktreeMock).toHaveBeenCalledWith(31415, 'c1', '/wt/feat-a', 'feat-a');
-    });
+  it('is not made without a valid branch name', async () => {
+    open();
+    const name = await find('branch-name');
+    for (const value of ['', 'bad..name']) {
+      fireEvent.change(name, { target: { value } });
+      fireEvent.click(part('enable')!);
+    }
+    expect(git.enableWorktree).not.toHaveBeenCalled();
   });
 });
 
-// ---------------------------------------------------------------------------
-// 2. Setup state — New tab inputs are rendered
-// ---------------------------------------------------------------------------
+describe('an existing worktree', () => {
+  it('takes the session from the Existing tab', async () => {
+    open();
+    fireEvent.mouseDown(await find('tab-existing'));
 
-describe('WorktreePopover — setup state (New tab)', () => {
-  it('renders a per-branch testid on each base-branch option row', async () => {
-    renderPopover(makeChat());
+    fireEvent.click(await find('attach-/wt/feat-a'));
 
-    openPopover();
-
-    fireEvent.click(await screen.findByTestId('composer-worktree-base-branch'));
-
-    expect(await screen.findByTestId('composer-worktree-base-branch-option-main')).toBeInTheDocument();
-    expect(screen.getByTestId('composer-worktree-base-branch-option-dev')).toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 3. enableWorktree is called with correct args
-// ---------------------------------------------------------------------------
-
-describe('WorktreePopover — enableWorktree call', () => {
-  it('calls enableWorktree(port, chatId, baseBranch, branchName) on Enable click', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    const input = await screen.findByTestId('composer-worktree-branch-name');
-    fireEvent.change(input, { target: { value: 'feat/new' } });
-    fireEvent.click(screen.getByTestId('composer-worktree-enable'));
-
-    await waitFor(() => expect(enableWorktreeMock).toHaveBeenCalledWith(31415, 'c1', 'main', 'feat/new'));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. Branch name validation blocks invalid names
-// ---------------------------------------------------------------------------
-
-describe('WorktreePopover — branch name validation', () => {
-  it('does NOT call enableWorktree when the branch name contains ".."', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    const input = await screen.findByTestId('composer-worktree-branch-name');
-    fireEvent.change(input, { target: { value: 'bad..name' } });
-    fireEvent.click(screen.getByTestId('composer-worktree-enable'));
-
-    expect(enableWorktreeMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(false));
+    expect(git.attachWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', '/wt/feat-a', 'feat-a');
   });
 
-  it('does NOT call enableWorktree when the branch name is empty', async () => {
-    renderPopover(makeChat());
+  it('is offered to an isolated session too, instead of the setup form and without its own', async () => {
+    open({ chat: ISOLATED });
+    const row = await find('attach-/wt/feat-a');
+    expect(part('active-info')).toHaveTextContent('feat/c1');
+    expect(part('active-info')).not.toHaveTextContent('From');
+    expect(part('attach-/wt/c1')).toBeNull();
+    expect(part('tab-new')).toBeNull();
+    expect(part('branch-name')).toBeNull();
 
-    openPopover();
-
-    // Enable button with empty input
-    const btn = await screen.findByTestId('composer-worktree-enable');
-    fireEvent.click(btn);
-
-    expect(enableWorktreeMock).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. Existing tab — worktree rows are rendered
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// 6. attachWorktree is called when a worktree row is clicked
-// ---------------------------------------------------------------------------
-
-describe('WorktreePopover — attachWorktree call', () => {
-  it('calls attachWorktree with the correct args when a row is clicked', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    const existingTab = await screen.findByTestId('composer-worktree-tab-existing');
-    fireEvent.mouseDown(existingTab);
-
-    const row = await screen.findByTestId('composer-worktree-attach-/wt/feat-a');
     fireEvent.click(row);
 
-    await waitFor(() => expect(attachWorktreeMock).toHaveBeenCalledWith(31415, 'c1', '/wt/feat-a', 'feat-a'));
+    await waitFor(() => expect(git.attachWorktree).toHaveBeenCalledWith(31415, 'c1', '/wt/feat-a', 'feat-a'));
   });
 });
 
-// ---------------------------------------------------------------------------
-// 7. Mid-session warning appears when hasMessages=true
-// ---------------------------------------------------------------------------
+it('names the base while on the recorded branch, and drops it after a checkout', async () => {
+  const { rerender } = open({ chat: ISOLATED, branch: 'feat/c1', baseBranch: 'release/stable' });
+  expect(await find('active-info')).toHaveTextContent('Branchfeat/c1Fromrelease/stablePath/wt/c1');
 
-describe('WorktreePopover — mid-session warning', () => {
-  it('shows a warning when hasMessages=true', async () => {
-    renderPopover(makeChat(), /* hasMessages= */ true);
+  rerender(<Host chat={ISOLATED} branch="feat/other" />);
 
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-mid-session-warning')).toBeInTheDocument();
-  });
-
-  it('does NOT show a warning when hasMessages=false', async () => {
-    renderPopover(makeChat(), /* hasMessages= */ false);
-
-    openPopover();
-
-    await screen.findByTestId('composer-worktree-branch-name');
-    expect(screen.queryByTestId('composer-worktree-mid-session-warning')).not.toBeInTheDocument();
-  });
+  expect(part('active-info')).toHaveTextContent('Branchfeat/otherPath/wt/c1');
 });
 
-// ---------------------------------------------------------------------------
-// 7b. A turn in flight — every rebind restarts the CLI, so the popover explains
-//     itself and withholds all of them (the daemon refuses these with 409 too).
-// ---------------------------------------------------------------------------
+// Every rebind restarts the CLI, and the daemon refuses these mid-turn with a 409 too.
+describe('while a turn is in flight', () => {
+  it('shows the setup disabled and says when it returns, then says the session will pause', async () => {
+    const { rerender } = open({ hasMessages: true, busy: true });
 
-describe('WorktreePopover — a turn in flight', () => {
-  it('shows the setup form disabled, and says when it will be available', async () => {
-    renderPopover(makeChat(), /* hasMessages= */ true, /* busy= */ true);
-
-    openPopover();
-
-    expect((await screen.findByTestId('composer-worktree-busy')).textContent).toBe(
+    expect((await find('busy')).textContent).toBe(
       'Available once the current response finishes — rebinding now would cut it off.',
     );
-    expect(screen.getByTestId('composer-worktree-branch-name')).toBeDisabled();
-    expect(screen.getByTestId('composer-worktree-base-branch')).toBeDisabled();
-    expect(screen.getByTestId('composer-worktree-enable')).toBeDisabled();
+    expect(part('mid-session-warning')).toBeNull();
+    for (const id of ['branch-name', 'base-branch', 'enable']) expect(part(id)).toBeDisabled();
+    fireEvent.mouseDown(part('tab-existing')!);
+    expect(await find('attach-/wt/feat-a')).toBeDisabled();
+    fireEvent.mouseDown(part('tab-new')!);
+
+    rerender(<Host hasMessages />);
+
+    expect(await find('mid-session-warning')).toBeInTheDocument();
+    expect(part('busy')).toBeNull();
+    expect(part('branch-name')).toBeEnabled();
   });
 
-  it('lists the existing worktrees, disabled', async () => {
-    renderPopover(makeChat(), /* hasMessages= */ false, /* busy= */ true);
+  it('an isolated session cannot move either', async () => {
+    open({ chat: ISOLATED, hasMessages: true, busy: true });
 
-    openPopover();
-    await screen.findByTestId('composer-worktree-busy');
-
-    fireEvent.mouseDown(screen.getByTestId('composer-worktree-tab-existing'));
-
-    const row = await screen.findByTestId('composer-worktree-attach-/wt/feat-a');
-    expect(row).toBeDisabled();
-
-    fireEvent.click(row);
-    expect(attachWorktreeMock).not.toHaveBeenCalled();
-  });
-
-  it('lists the move-to worktrees of an isolated session, disabled', async () => {
-    const chat = makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-    renderPopover(chat, /* hasMessages= */ true, /* busy= */ true);
-
-    openPopover();
-
-    expect(await screen.findByTestId('composer-worktree-active-info')).toBeInTheDocument();
-    expect(screen.getByTestId('composer-worktree-busy')).toBeInTheDocument();
-    expect(await screen.findByTestId('composer-worktree-attach-/wt/feat-a')).toBeDisabled();
-  });
-
-  it('restores the setup form once the response finishes', async () => {
-    const { rerender } = renderPopover(makeChat(), /* hasMessages= */ false, /* busy= */ true);
-
-    openPopover();
-    await screen.findByTestId('composer-worktree-busy');
-
-    rerender(
-      <TooltipProvider>
-        <Harness chat={makeChat()} hasMessages={false} busy={false} />
-      </TooltipProvider>,
-    );
-
-    expect(await screen.findByTestId('composer-worktree-enable')).toBeInTheDocument();
-    expect(screen.queryByTestId('composer-worktree-busy')).not.toBeInTheDocument();
+    expect(await find('attach-/wt/feat-a')).toBeDisabled();
+    expect(part('active-info')).toBeInTheDocument();
+    expect(part('busy')).toBeInTheDocument();
   });
 });
 
-// ---------------------------------------------------------------------------
-// 8. Cancel button closes the popover
-// ---------------------------------------------------------------------------
+it.each([true, false])('opens the folder only on the machine the daemon runs on (local: %s)', async (local) => {
+  daemonIsLocal = local;
+  open({ chat: ISOLATED });
+  await find('active-info');
 
-describe('WorktreePopover — cancel closes the popover', () => {
-  it('removes the Enable button from the DOM after clicking Cancel', async () => {
-    renderPopover(makeChat());
-
-    openPopover();
-
-    await screen.findByTestId('composer-worktree-enable');
-
-    fireEvent.click(screen.getByTestId('composer-worktree-cancel'));
-
-    await waitFor(() => expect(screen.queryByTestId('composer-worktree-enable')).not.toBeInTheDocument());
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 9. Open state belongs to the caller (the bottom strip, K8)
-// ---------------------------------------------------------------------------
-
-describe('WorktreePopover — controlled open state', () => {
-  it('stays closed, and fetches nothing, until the caller opens it', () => {
-    render(
-      <TooltipProvider>
-        <WorktreePopover chat={makeChat()} hasMessages={false} busy={false} open={false} onOpenChange={vi.fn()}>
-          <button data-testid="composer-worktree-trigger" />
-        </WorktreePopover>
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByTestId('composer-worktree-popover')).not.toBeInTheDocument();
-    expect(getGitBranchesMock).not.toHaveBeenCalled();
-  });
-
-  it('asks the caller to open when its trigger is clicked', () => {
-    const onOpenChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <WorktreePopover chat={makeChat()} hasMessages={false} busy={false} open={false} onOpenChange={onOpenChange}>
-          <button data-testid="composer-worktree-trigger" />
-        </WorktreePopover>
-      </TooltipProvider>,
-    );
-
-    fireEvent.click(screen.getByTestId('composer-worktree-trigger'));
-
-    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(true);
-  });
-
-  it('asks the caller to close after enabling a worktree', async () => {
-    const onOpenChange = vi.fn();
-    render(
-      <TooltipProvider>
-        <WorktreePopover chat={makeChat()} hasMessages={false} busy={false} open onOpenChange={onOpenChange}>
-          <button data-testid="composer-worktree-trigger" />
-        </WorktreePopover>
-      </TooltipProvider>,
-    );
-    fireEvent.change(await screen.findByTestId('composer-worktree-branch-name'), { target: { value: 'feat/x' } });
-
-    fireEvent.click(screen.getByTestId('composer-worktree-enable'));
-
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 10. Open folder — only when the daemon shares this machine's filesystem
-// ---------------------------------------------------------------------------
-
-describe('WorktreePopover — Open folder', () => {
-  const isolated = () => makeChat({ worktreePath: '/wt/c1', branchName: 'feat/c1' });
-
-  it('opens the worktree folder through the host when the daemon is local', async () => {
-    daemonIsLocal = true;
-    renderPopover(isolated());
-    openPopover();
-
-    fireEvent.click(await screen.findByTestId('composer-worktree-open-folder'));
-
-    expect(openPathMock).toHaveBeenCalledExactlyOnceWith('/wt/c1');
-  });
-
-  it('offers no Open folder for a remote daemon', async () => {
-    renderPopover(isolated());
-    openPopover();
-    await screen.findByTestId('composer-worktree-active-info');
-
-    expect(screen.queryByTestId('composer-worktree-open-folder')).not.toBeInTheDocument();
-  });
+  const buttons = screen.queryAllByTestId('composer-worktree-open-folder');
+  expect(buttons).toHaveLength(local ? 1 : 0);
+  buttons.forEach((button) => fireEvent.click(button));
+  expect(openPath.mock.calls).toEqual(local ? [['/wt/c1']] : []);
 });
