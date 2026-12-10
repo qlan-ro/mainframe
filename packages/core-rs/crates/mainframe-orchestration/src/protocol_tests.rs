@@ -9,6 +9,15 @@ fn version_negotiation_echoes_supported_and_falls_back_to_newest() {
 }
 
 #[test]
+fn header_check_accepts_only_listed_versions_and_initialize_downgrades_newer_ones() {
+    assert!(is_supported_version("2025-11-25"));
+    assert!(!is_supported_version("1999-01-01"));
+    assert!(!is_supported_version("2026-07-28"));
+    let result = initialize_result(&json!({ "protocolVersion": "2026-07-28" }), "1.2.3");
+    assert_eq!(result["protocolVersion"], "2025-11-25");
+}
+
+#[test]
 fn initialize_reports_tools_capability_and_short_instructions() {
     let result = initialize_result(&json!({ "protocolVersion": "2025-03-26" }), "1.2.3");
     assert_eq!(result["protocolVersion"], "2025-03-26");
