@@ -1,4 +1,4 @@
-/** Most gateway methods delegate 1:1 (covered by `api-automations.test.ts`); these are the ones that transform. */
+/** Most gateway methods delegate 1:1; these are the ones that transform. */
 import { expect, it, vi } from 'vitest';
 import type { DaemonEvent } from '../../contract';
 
