@@ -40,3 +40,33 @@ async fn a_terminal_notification_reconciles_the_on_disk_record() {
     assert_eq!(run.agents.len(), 1);
     assert_eq!(run.status, ClaudeWorkflowRunStatus::Completed);
 }
+
+#[test]
+fn a_paused_workflow_stays_open_and_ends_with_its_resumed_status() {
+    use mainframe_types::background_task::BackgroundTaskStatus;
+
+    let tracker = Arc::new(BackgroundTaskTracker::new());
+    let store = Arc::new(ClaudeWorkflowStore::new());
+    let session = session_with_store(tracker.clone(), store.clone());
+    feed(
+        &session,
+        json!({ "type": "system", "subtype": "task_started", "task_id": "w3", "task_type": "local_workflow", "description": "todo lane" }),
+    );
+    let update = |status: &str| {
+        json!({ "type": "system", "subtype": "task_updated", "task_id": "w3", "patch": { "status": status } })
+    };
+    let run_status = || store.runs_for_chat(CHAT).into_iter().find(|r| r.task_id == "w3").unwrap().status;
+
+    feed(&session, update("running"));
+    feed(&session, update("paused"));
+    assert_eq!(tracker.get(CHAT, "w3").unwrap().status, BackgroundTaskStatus::Running);
+    assert_eq!(run_status(), ClaudeWorkflowRunStatus::Paused);
+
+    feed(&session, update("running"));
+    assert_eq!(tracker.get(CHAT, "w3").unwrap().status, BackgroundTaskStatus::Running);
+    assert_eq!(run_status(), ClaudeWorkflowRunStatus::Running);
+
+    feed(&session, update("completed"));
+    assert_eq!(tracker.get(CHAT, "w3").unwrap().status, BackgroundTaskStatus::Completed);
+    assert_eq!(run_status(), ClaudeWorkflowRunStatus::Completed);
+}
