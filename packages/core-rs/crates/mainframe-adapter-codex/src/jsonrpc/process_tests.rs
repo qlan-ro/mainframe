@@ -69,58 +69,33 @@ async fn leader_only_group_is_swept_before_the_leader_is_reaped() {
 }
 
 #[tokio::test]
-async fn failed_exit_observer_still_honors_a_later_close() {
-    let mut child = sleeping_leader();
-    let close = Notify::new();
-    let failed = Notify::new();
-    let (code, ()) = tokio::time::timeout(Duration::from_secs(4), async {
-        tokio::join!(
-            wait_for_group(
-                &mut child,
-                &close,
-                |_| {
-                    failed.notify_one();
-                    Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
-                },
-                |_| panic!("failed probe must never sweep a numeric group"),
-            ),
-            async {
-                failed.notified().await;
+async fn a_failed_exit_observer_still_honors_a_close_before_or_after_it() {
+    for close_first in [true, false] {
+        let mut child = tokio::process::Command::new("/bin/sleep")
+            .arg("60")
+            .process_group(0)
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let close = Notify::new();
+        if close_first {
+            close.notify_one();
+        }
+        let probe = |_| {
+            if !close_first {
                 close.notify_one();
             }
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        let code = tokio::time::timeout(
+            Duration::from_secs(4),
+            wait_for_group(&mut child, &close, probe, |_| {
+                panic!("failed probe must never sweep a numeric group")
+            }),
         )
-    })
-    .await
-    .unwrap();
-    assert_eq!(code, None);
-    assert!(child.id().is_none());
-}
-
-#[tokio::test]
-async fn failed_close_probe_does_not_consume_the_shutdown_request() {
-    let mut child = sleeping_leader();
-    let close = Notify::new();
-    close.notify_one();
-    let code = tokio::time::timeout(
-        Duration::from_secs(4),
-        wait_for_group(
-            &mut child,
-            &close,
-            |_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-            |_| panic!("failed probe must never sweep a numeric group"),
-        ),
-    )
-    .await
-    .unwrap();
-    assert_eq!(code, None);
-    assert!(child.id().is_none());
-}
-
-fn sleeping_leader() -> Child {
-    tokio::process::Command::new("/bin/sleep")
-        .arg("60")
-        .process_group(0)
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+        .await
+        .unwrap();
+        assert_eq!(code, None, "close first: {close_first}");
+        assert!(child.id().is_none(), "close first: {close_first}");
+    }
 }

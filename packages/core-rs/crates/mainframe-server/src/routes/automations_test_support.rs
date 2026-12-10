@@ -1,6 +1,6 @@
 //! Shared harness for the automation route tests: a real `AutomationsEngine`
-//! over a tempdir (fake agent/notifier ports, broadcast-backed sink) inside
-//! an `AppCtx`.
+//! over a tempdir (fake agent/notifier ports, broadcast-backed sink) behind
+//! the mounted app.
 
 use std::sync::Arc;
 
@@ -8,14 +8,15 @@ use mainframe_automations::credentials::FileCredentialStore;
 use mainframe_automations::ports::SystemClock;
 use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
-use serde_json::json;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::automations_deps::DaemonEventSink;
 use crate::ctx::AppCtx;
+use crate::routes::route_test_support::RouteClient;
 
 pub(crate) struct AutomationsHarness {
-    pub ctx: Arc<AppCtx>,
+    pub client: RouteClient,
     pub engine: Arc<AutomationsEngine>,
     pub _dir: TempDir,
 }
@@ -48,37 +49,30 @@ pub(crate) async fn automations_ctx() -> AutomationsHarness {
     let mut ctx = base;
     Arc::get_mut(&mut ctx).unwrap().services.automations = Some(engine.clone());
     AutomationsHarness {
-        ctx,
+        client: RouteClient::start(ctx).await,
         engine,
         _dir: dir,
     }
 }
 
-/// A minimal valid create body: one notify step, no triggers.
-pub(crate) fn notify_body(name: &str) -> serde_json::Value {
+/// A global automation with one notify step.
+pub(crate) fn notify_body(name: &str, triggers: Value) -> Value {
+    let step = json!({ "id": "n1", "kind": "notify", "message": ["done"] });
     json!({
         "name": name,
         "scope": "global",
-        "definition": {
-            "triggers": [],
-            "steps": [ { "id": "n1", "kind": "notify", "message": ["done"] } ]
-        }
+        "definition": { "triggers": triggers, "steps": [step] }
     })
 }
 
-/// One ask_me step — parks the run `waiting` with a pending interaction.
-pub(crate) fn ask_me_body(name: &str) -> serde_json::Value {
-    json!({
-        "name": name,
-        "scope": "global",
-        "definition": {
-            "triggers": [],
-            "steps": [ {
-                "id": "form",
-                "kind": "ask_me",
-                "title": "Check-in",
-                "fields": [ { "key": "mood", "type": "text", "required": false } ]
-            } ]
-        }
-    })
+impl AutomationsHarness {
+    pub(crate) async fn create(&self, body: Value) -> String {
+        let created = self.client.data("POST /api/automations", body).await;
+        created["id"].as_str().unwrap().to_string()
+    }
+
+    pub(crate) async fn runs(&self, automation_id: &str) -> Value {
+        let runs = format!("GET /api/automations/{automation_id}/runs");
+        self.client.data(&runs, "").await
+    }
 }

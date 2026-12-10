@@ -192,6 +192,12 @@ impl Handoff {
         self.ctx.chat.orchestration.on_event(&event).await;
     }
 
+    /// Waits until the daemon has taken in the end of `chat_id`'s turn.
+    pub(super) async fn until_idle(&self, chat_id: &str) {
+        let chats = &self.ctx.chat.chat_manager;
+        until(|| chats.get_chat(chat_id).unwrap().is_running != Some(true)).await;
+    }
+
     /// The parent's maintenance claim, once no other flight holds the chat
     /// (as the idle compactor's next sweep would take it).
     pub(super) async fn hold_maintenance(&self) -> Box<dyn Send> {

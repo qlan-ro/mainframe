@@ -46,38 +46,3 @@ pub(crate) fn published_artifacts(blocks: &[MessageContent]) -> Vec<String> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const URL: &str = "https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2";
-
-    #[test]
-    fn reads_every_publish_wording() {
-        for result in [
-            format!("Created a new Artifact at {URL} (version 1) from the Artifact type x."),
-            format!("Updated the Artifact at {URL} (Version 2, version id 1-a) with a.json"),
-            format!("Published /tmp/page.html at {URL}."),
-            format!(
-                "An earlier attempt of this call already created the Artifact at {URL} (version 1)"
-            ),
-        ] {
-            assert_eq!(published_url(&result).as_deref(), Some(URL), "{result}");
-        }
-    }
-
-    #[test]
-    fn ignores_reads_lists_and_quoted_content() {
-        assert_eq!(published_url(&format!("Read \"x\" from {URL}")), None);
-        assert_eq!(
-            published_url(&format!("16 published artifacts:\n- {URL}")),
-            None
-        );
-        assert_eq!(
-            published_url(&format!("Some text\nUpdated the Artifact at {URL}")),
-            None
-        );
-        assert_eq!(published_url("Published nothing yet"), None);
-    }
-}

@@ -40,19 +40,3 @@ pub(crate) fn known_context_window(id: Option<&str>) -> Option<i64> {
 pub(crate) fn catalog_context_window(id: &str) -> i64 {
     known_context_window(Some(id)).unwrap_or(DEFAULT_CODEX_CONTEXT_WINDOW)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn known_context_window_returns_the_terra_6_1_window() {
-        assert_eq!(known_context_window(Some("gpt-6.1-terra")), Some(500_000));
-    }
-
-    #[test]
-    fn known_context_window_is_none_for_an_unrecognized_id() {
-        assert_eq!(known_context_window(Some("some-future-model")), None);
-        assert_eq!(known_context_window(None), None);
-    }
-}

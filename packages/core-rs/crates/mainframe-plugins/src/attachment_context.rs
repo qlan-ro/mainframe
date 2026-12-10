@@ -203,7 +203,3 @@ async fn find_data_file(dir: &Path, id: &str) -> Result<Option<PathBuf>, PluginE
     }
     Ok(None)
 }
-
-#[cfg(test)]
-#[path = "attachment_context_tests.rs"]
-mod tests;

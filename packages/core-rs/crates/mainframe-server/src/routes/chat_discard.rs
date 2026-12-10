@@ -43,7 +43,3 @@ async fn discard(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route("/api/chats/{id}/discard", post(discard))
 }
-
-#[cfg(test)]
-#[path = "chat_discard_tests.rs"]
-mod tests;

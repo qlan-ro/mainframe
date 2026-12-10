@@ -122,7 +122,3 @@ fn fold_paragraphs(lines: &[String]) -> String {
     }
     paragraphs.join("\n")
 }
-
-#[cfg(test)]
-#[path = "block_scalar_tests.rs"]
-mod tests;

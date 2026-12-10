@@ -1,118 +1,73 @@
 use super::*;
 use crate::test_support::{FakeDeps, test_chat};
 use mainframe_types::chat::ChatStatus;
-use mainframe_types::settings_kv::MemorySettings;
+use mainframe_types::settings_kv::SettingsKv as _;
 
-#[tokio::test]
-async fn reconciles_every_non_archived_chat_with_a_cli_session_id() {
-    let mut active = test_chat("with-session");
-    active.vendor_session_id = Some("sess-a".into());
-    let mut archived = test_chat("archived");
-    archived.vendor_session_id = Some("sess-b".into());
-    archived.status = ChatStatus::Archived;
-    let deps = FakeDeps::with_chats(vec![active, archived, test_chat("draft")]);
-    *deps.adapters.transcript_present.lock().unwrap() = Some(false);
-    let shared = ChatShared::new(deps.clone());
-    let service = ExternalSessionService::new(deps.clone(), shared);
-    service.sweep_transcript_presence("p1").await;
-    assert_eq!(
-        *deps.adapters.locate_calls.lock().unwrap(),
-        [("claude".into(), "sess-a".into())]
-    );
-    assert_eq!(deps.events().len(), 1);
+fn service(deps: &Arc<FakeDeps>) -> ExternalSessionService<FakeDeps> {
+    ExternalSessionService::new(deps.clone(), ChatShared::new(deps.clone()))
 }
 
 #[tokio::test]
-async fn unknown_transcript_location_leaves_the_chat_unchanged() {
-    let mut chat = test_chat("with-session");
-    chat.vendor_session_id = Some("sess-a".into());
-    let deps = FakeDeps::with_chats(vec![chat]);
-    let shared = ChatShared::new(deps.clone());
-    ExternalSessionService::new(deps.clone(), shared)
-        .sweep_transcript_presence("p1")
-        .await;
-    assert!(deps.store.updates.lock().unwrap().is_empty());
-    assert!(deps.events().is_empty());
-}
+async fn a_sweep_marks_only_open_chats_whose_transcript_is_known_to_be_gone() {
+    for (present, changes) in [(Some(false), 1), (None, 0)] {
+        let mut active = test_chat("with-session");
+        active.vendor_session_id = Some("sess-a".into());
+        let mut archived = test_chat("archived");
+        archived.vendor_session_id = Some("sess-b".into());
+        archived.status = ChatStatus::Archived;
+        let deps = FakeDeps::with_chats(vec![active, archived, test_chat("draft")]);
+        *deps.adapters.transcript_present.lock().unwrap() = present;
 
-fn assert_title_untouched(deps: &FakeDeps) {
-    assert!(deps.store.updates.lock_recover().is_empty());
-    assert!(
-        !deps
-            .emitter
-            .events
-            .lock_recover()
-            .iter()
-            .any(|e| matches!(e, DaemonEvent::ChatUpdated { .. }))
-    );
-}
+        service(&deps).sweep_transcript_presence("p1").await;
 
-#[tokio::test]
-async fn import_with_title_generation_disabled_logs_and_keeps_the_title() {
-    let deps = Arc::new(FakeDeps {
-        settings: MemorySettings::default().with("general", "titleGeneration.disabled", "true"),
-        ..Default::default()
-    });
-    let mut chat = test_chat("c1");
-    chat.title = Some("Fallback Title".to_string());
-
-    generate_import_title(
-        deps.as_ref(),
-        &ChatShared::new(deps.clone()),
-        &mut chat,
-        "first message",
-        "claude",
-    )
-    .await;
-
-    assert_title_untouched(&deps);
-    assert!(
-        deps.adapters
-            .generate_title_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(chat.title.as_deref(), Some("Fallback Title"));
+        assert_eq!(
+            *deps.adapters.locate_calls.lock().unwrap(),
+            [("claude".into(), "sess-a".into())]
+        );
+        let updates = deps.store.updates.lock().unwrap().len();
+        assert_eq!(updates, changes, "updates, present: {present:?}");
+        assert_eq!(deps.events().len(), changes, "events, present: {present:?}");
+    }
 }
 
 #[tokio::test]
-async fn import_with_no_title_logs_no_title_and_keeps_the_title() {
-    let deps = Arc::new(FakeDeps::default());
-    let mut chat = test_chat("c1");
-    chat.title = Some("Fallback Title".to_string());
+async fn an_import_keeps_its_title_when_generation_is_off_or_finds_none() {
+    for (disabled, generated, calls) in [("true", Some("Generated"), 0), ("false", None, 1)] {
+        let deps = FakeDeps::arc();
+        deps.settings
+            .set("general", "titleGeneration.disabled", disabled)
+            .await
+            .unwrap();
+        *deps.adapters.generated_title.lock().unwrap() = generated.map(str::to_string);
+        let mut chat = test_chat("c1");
+        chat.title = Some("Fallback Title".to_string());
+        let shared = ChatShared::new(deps.clone());
 
-    generate_import_title(
-        deps.as_ref(),
-        &ChatShared::new(deps.clone()),
-        &mut chat,
-        "first message",
-        "claude",
-    )
-    .await;
+        generate_import_title(deps.as_ref(), &shared, &mut chat, "first message", "claude").await;
 
-    assert_title_untouched(&deps);
-    assert_eq!(
-        *deps.adapters.generate_title_calls.lock().unwrap(),
-        ["first message"]
-    );
-    assert_eq!(chat.title.as_deref(), Some("Fallback Title"));
+        assert_eq!(
+            *deps.adapters.generate_title_calls.lock().unwrap(),
+            vec!["first message"; calls],
+            "disabled: {disabled}"
+        );
+        assert_eq!(chat.title.as_deref(), Some("Fallback Title"));
+        assert!(deps.store.updates.lock().unwrap().is_empty());
+        assert!(deps.events().is_empty());
+    }
 }
 
 #[tokio::test]
 async fn imported_creation_and_generated_title_share_enrichment() {
     let deps = FakeDeps::arc();
     *deps.adapters.generated_title.lock().unwrap() = Some("Generated title".into());
-    let shared = ChatShared::new(deps.clone());
-    let service = ExternalSessionService::new(deps.clone(), shared);
-    service
+    service(&deps)
         .import_session("p1", "native", "claude", Some("hello"), None, None)
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(
         std::time::Duration::from_secs(1),
         std::time::Duration::from_millis(5),
-        async || !(deps.events().len() < 2),
+        async || deps.events().len() >= 2,
     )
     .await
     .unwrap();
@@ -128,4 +83,14 @@ async fn imported_creation_and_generated_title_share_enrichment() {
         assert!(!wire[0]["chat"][field].is_null());
         assert_eq!(wire[0]["chat"][field], wire[1]["chat"][field]);
     }
+}
+
+#[tokio::test]
+async fn stop_auto_scan_cancels_the_initial_pass() {
+    let deps = FakeDeps::arc();
+    let service = service(&deps);
+    service.start_auto_scan("p1");
+    service.stop_auto_scan("p1");
+    tokio::task::yield_now().await;
+    assert!(deps.events().is_empty());
 }

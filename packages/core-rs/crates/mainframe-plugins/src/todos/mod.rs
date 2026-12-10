@@ -16,14 +16,9 @@ pub(crate) mod routes;
 pub(crate) mod types;
 
 #[cfg(test)]
-#[path = "../todos_tests.rs"]
-pub(crate) mod tests;
+mod activation_tests;
 #[cfg(test)]
-mod tests_mutations;
-#[cfg(test)]
-mod tests_sessions;
-#[cfg(test)]
-mod tests_support;
+mod todo_tests;
 
 use std::sync::Arc;
 

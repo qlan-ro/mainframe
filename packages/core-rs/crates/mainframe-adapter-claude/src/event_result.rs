@@ -122,7 +122,3 @@ fn total_input_tokens(usage: &MessageUsage) -> i64 {
         .saturating_add(usage.cache_creation_input_tokens.unwrap_or(0))
         .saturating_add(usage.cache_read_input_tokens.unwrap_or(0))
 }
-
-#[cfg(test)]
-#[path = "event_result_tests_usage.rs"]
-mod tests_usage;

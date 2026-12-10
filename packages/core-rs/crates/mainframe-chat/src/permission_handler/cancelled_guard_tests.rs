@@ -13,6 +13,7 @@ use crate::test_support::{FakeDeps, FakeSession, test_chat};
 /// A permission handler over the shared fake with "chat-1" stored but not
 /// yet active, so an answer that starts the chat is visible as its cell.
 struct Harness {
+    deps: Arc<FakeDeps>,
     shared: Arc<ChatShared>,
     handler: ChatPermissionHandler,
 }
@@ -23,9 +24,10 @@ impl Harness {
         deps.set_project_path("/tmp");
         deps.set_spawn_ok(true);
         deps.set_history(Vec::new());
-        let shared = ChatShared::new(deps);
+        let shared = ChatShared::new(deps.clone());
         let collab = Collaborators::build(&shared, &Arc::new(OnceLock::new()));
         Self {
+            deps,
             shared,
             handler: collab.permission_handler,
         }
@@ -81,32 +83,41 @@ fn allow(request_id: &str) -> ControlResponse {
 }
 
 #[tokio::test]
-async fn an_answer_naming_a_cancelled_request_is_dropped() {
-    let h = Harness::new();
-    h.enqueue("r1");
-    h.enqueue("r2");
-    h.cancel("r1");
+async fn only_an_answer_to_a_live_request_starts_the_chat() {
+    for (case, cancelled, cleared, pending) in [
+        ("cancelled", true, false, Some(request("r2"))),
+        ("cancelled, then cleared", true, true, None),
+        ("live", false, false, None),
+    ] {
+        let h = Harness::new();
+        h.enqueue("r1");
+        h.enqueue("r2");
+        if cancelled {
+            h.cancel("r1");
+        }
+        if cleared {
+            h.shared.permissions.lock_recover().clear("chat-1");
+        }
 
-    let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
+        let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
 
-    assert!(result.is_ok());
-    assert!(!h.chat_started());
-    assert_eq!(
-        h.handler.get_pending_permission("chat-1").await,
-        Some(request("r2"))
-    );
+        assert!(result.is_ok(), "{case}");
+        assert_eq!(h.chat_started(), !cancelled, "{case}");
+        let left = h.handler.get_pending_permission("chat-1").await;
+        assert_eq!(left, pending, "{case}");
+    }
 }
 
 #[tokio::test]
-async fn an_answer_for_a_live_request_still_reaches_the_no_session_path() {
+async fn failed_restart_rejects_recovered_permission_answer() {
     let h = Harness::new();
+    h.deps.set_session_to_return(Arc::new(FakeSession {
+        spawn_errno: Some(24),
+        ..FakeSession::default()
+    }));
     h.enqueue("r1");
-    h.enqueue("r2");
-
     let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
-
-    assert!(result.is_ok());
-    assert!(h.chat_started());
+    assert!(matches!(result, Err(PermissionError::Restart(_))));
 }
 
 /// Pins the interleaving from #284's review: queue [r1, r2, r3]; the client
@@ -146,7 +157,7 @@ async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
         permissions.lock().unwrap().get_pending("chat-1"),
         Some(&request("r2"))
     );
-    let promoted = surface.raised();
+    let promoted = surface.0.lock().unwrap().clone();
     assert!(promoted.is_empty(), "unexpected promotion: {promoted:?}");
 }
 
@@ -154,36 +165,12 @@ async fn a_cancel_landing_mid_response_does_not_promote_past_the_new_front() {
 /// place a promotion is announced now that the legacy `permission.requested`
 /// frame is retired.
 #[derive(Default)]
-struct GateCapture {
-    raised: Mutex<Vec<String>>,
-}
-
-impl GateCapture {
-    fn raised(&self) -> Vec<String> {
-        self.raised.lock_recover().clone()
-    }
-}
+struct GateCapture(Mutex<Vec<String>>);
 
 impl crate::chat_surface::ChatSurface for GateCapture {
     fn on_chat_surface_event(&self, event: crate::chat_surface::ChatSurfaceEvent) {
         if let crate::chat_surface::ChatSurfaceEvent::GateRaised { request, .. } = event {
-            self.raised.lock_recover().push(request.request_id);
+            self.0.lock_recover().push(request.request_id);
         }
     }
 }
-
-#[tokio::test]
-async fn an_answer_arriving_after_the_queue_was_cleared_is_still_dropped() {
-    let h = Harness::new();
-    h.enqueue("r1");
-    h.cancel("r1");
-    h.shared.permissions.lock_recover().clear("chat-1");
-
-    let result = h.handler.respond_to_permission("chat-1", allow("r1")).await;
-
-    assert!(result.is_ok());
-    assert!(!h.chat_started());
-}
-
-#[path = "restart_failure_tests.rs"]
-mod restart_failure_tests;
