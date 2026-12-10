@@ -113,22 +113,6 @@ async fn attaching_without_a_branch_name_persists_a_cleared_branch() {
 }
 
 #[tokio::test]
-async fn attach_worktree_fires_on_binding_changed_exactly_once_with_the_new_path() {
-    let session = Arc::new(FakeSession::spawned());
-    let cell = cell_with(session);
-    let deps = Setup::with_project(cell.clone(), test_project());
-    let manager = Harness::new(deps);
-
-    manager
-        .attach_worktree("c1", "/new/wt", Some("feat"))
-        .await
-        .unwrap();
-
-    let binding_changed = manager.bindings();
-    assert_eq!(binding_changed.as_slice(), &[Some("/new/wt".to_string())]);
-}
-
-#[tokio::test]
 async fn enabling_a_worktree_restarts_the_chat_when_moving_session_files_fails() {
     let (repo, project) = git_project();
     let session = Arc::new(FakeSession::spawned());

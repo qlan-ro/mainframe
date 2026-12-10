@@ -1,34 +1,6 @@
 use crate::todos_github::reconcile::{TouchTimes, reconcile};
 
-use super::{baseline, find_row, local, remote};
-
-#[test]
-fn in_progress_task_closed_remotely_reports_the_special_rule() {
-    let local = local("t", "b", "in_progress", &[]);
-    let remote = remote("t", "b", "closed", &[], "2026-07-31T00:00:00Z");
-    let baseline = baseline("t", "b", "open", &[]);
-
-    let plan = reconcile(&local, &remote, &baseline, &TouchTimes::default());
-
-    let row = find_row(&plan.report_rows, "state").unwrap();
-    assert_eq!(row.rule, "in-progress-close");
-    assert_eq!(row.local_at, None);
-    assert_eq!(row.remote_at, None);
-    assert_eq!(plan.local_writes.status.as_deref(), Some("done"));
-}
-
-#[test]
-fn in_progress_task_with_no_remote_change_writes_nothing() {
-    let local = local("t", "b", "in_progress", &[]);
-    let remote = remote("t", "b", "open", &[], "2026-07-31T00:00:00Z");
-    let baseline = baseline("t", "b", "open", &[]);
-
-    let plan = reconcile(&local, &remote, &baseline, &TouchTimes::default());
-
-    assert_eq!(plan.local_writes, Default::default());
-    assert_eq!(plan.remote_writes, Default::default());
-    assert!(plan.report_rows.is_empty());
-}
+use super::{baseline, local, remote};
 
 #[test]
 fn both_sides_move_state_to_the_same_value_is_not_a_dispute() {

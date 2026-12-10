@@ -1,44 +1,13 @@
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::domain::{AskAgentStep, AskMeStep, NotifyStep, RunActionStep};
-use crate::error::StoreError;
 use crate::store::{InteractionStatus, RunStatus, RunStore, StepStatus, TerminalStatus};
 
-use super::advance::{AgentWaitRegistry, Interpreter};
 use super::test_support::{
     FakePorts, ask_agent_step, ask_me_step, completed, definition, empty_outputs, harness, manual,
     notify_step, text,
 };
 use super::{BoxFuture, StepOutcome, VerbContext, VerbPorts};
-
-#[derive(Default)]
-struct StubWaits {
-    /// chatId -> (runId, stepRef), the shape the real registry keys on.
-    waits: Mutex<HashMap<String, (String, String)>>,
-    cleared: Mutex<Vec<String>>,
-}
-
-impl StubWaits {
-    fn find_by_run(&self, run_id: &str) -> Option<String> {
-        self.waits
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(_, (rid, _))| rid == run_id)
-            .map(|(chat_id, _)| chat_id.clone())
-    }
-}
-
-impl AgentWaitRegistry for StubWaits {
-    fn clear_for_run(&self, run_id: &str) {
-        self.waits
-            .lock()
-            .unwrap()
-            .retain(|_, (rid, _)| rid != run_id);
-        self.cleared.lock().unwrap().push(run_id.to_string());
-    }
-}
 
 #[tokio::test]
 async fn cancel_run_finalizes_cancelled_and_cancels_pending_interactions() {

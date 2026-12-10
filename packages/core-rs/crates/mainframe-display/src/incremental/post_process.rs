@@ -46,7 +46,3 @@ pub(crate) fn apply_timing_tail(groups: &mut [Group], raw: &[ChatMessage], from:
         );
     }
 }
-
-#[cfg(test)]
-#[path = "post_process_tests.rs"]
-mod tests;

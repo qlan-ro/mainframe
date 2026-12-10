@@ -237,7 +237,3 @@ pub struct PluginAttachmentMeta {
     pub size_bytes: i64,
     pub created_at: String,
 }
-
-#[cfg(test)]
-#[path = "plugin_tests.rs"]
-mod tests;

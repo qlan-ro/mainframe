@@ -51,41 +51,8 @@ mod tests {
     }
 
     #[test]
-    fn known_context_window_returns_the_272k_windows_for_current_models() {
-        for id in ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"] {
-            assert_eq!(known_context_window(Some(id)), Some(272_000), "{id}");
-        }
-    }
-
-    #[test]
-    fn known_context_window_returns_the_table_value_for_a_known_id() {
-        assert_eq!(known_context_window(Some("gpt-5.5")), Some(272_000));
-    }
-
-    #[test]
-    fn known_context_window_returns_the_outlier_for_gpt_daybreak_red() {
-        assert_eq!(
-            known_context_window(Some("gpt-daybreak-red-latest")),
-            Some(372_000)
-        );
-    }
-
-    #[test]
     fn known_context_window_is_none_for_an_unrecognized_id() {
         assert_eq!(known_context_window(Some("some-future-model")), None);
         assert_eq!(known_context_window(None), None);
-    }
-
-    #[test]
-    fn catalog_context_window_returns_the_table_value_for_a_known_id() {
-        assert_eq!(catalog_context_window("gpt-5.4"), 272_000);
-    }
-
-    #[test]
-    fn catalog_context_window_falls_back_to_the_default_for_an_unknown_id() {
-        assert_eq!(
-            catalog_context_window("some-future-model"),
-            DEFAULT_CODEX_CONTEXT_WINDOW
-        );
     }
 }

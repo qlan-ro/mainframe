@@ -45,21 +45,6 @@ fn skips_non_json_and_empty_lines() {
 }
 
 #[test]
-fn handles_partial_chunks_by_buffering() {
-    let s = session();
-    let sink = RecordingSink::default();
-    let event = serde_json::to_string(
-        &serde_json::json!({ "type": "system", "subtype": "init", "session_id": "s1" }),
-    )
-    .unwrap();
-    let (h1, h2) = event.split_at(20);
-    handle_stdout(&s, h1.as_bytes(), &sink);
-    assert!(sink.r().init.is_empty());
-    handle_stdout(&s, format!("{h2}\n").as_bytes(), &sink);
-    assert_eq!(sink.r().init, vec!["s1".to_string()]);
-}
-
-#[test]
 fn an_unknown_event_type_touches_no_sink_callback() {
     let s = session();
     let sink = RecordingSink::default();

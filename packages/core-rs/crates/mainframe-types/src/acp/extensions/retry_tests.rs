@@ -2,46 +2,22 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn reads_the_fraction_from_codex_reconnect_text() {
-    assert_eq!(attempt_fraction("Reconnecting... 2/5"), Some((2, 5)));
-    assert_eq!(
-        attempt_fraction("Reconnecting... 10/12 (x)"),
-        Some((10, 12))
-    );
-}
-
-#[test]
-fn takes_the_first_fraction() {
-    assert_eq!(attempt_fraction("retry 1/5 then 3/9"), Some((1, 5)));
-}
-
-#[test]
-fn skips_slashes_that_are_not_fractions() {
-    assert_eq!(
-        attempt_fraction("see https://x.test/a then 4/6"),
-        Some((4, 6))
-    );
-    assert_eq!(attempt_fraction("a/b 7/ 8"), None);
-}
-
-#[test]
-fn skips_dates_and_path_segments() {
-    assert_eq!(
-        attempt_fraction("since 2026/12/04 at /v2/3: retrying 2/5"),
-        Some((2, 5))
-    );
-    assert_eq!(attempt_fraction("api/v1/2"), None);
-    assert_eq!(attempt_fraction("(3/4)."), Some((3, 4)));
-}
-
-#[test]
-fn no_fraction_yields_none() {
-    assert_eq!(
-        attempt_fraction("Reconnecting... waiting for network"),
-        None
-    );
-    assert_eq!(attempt_fraction(""), None);
-    assert_eq!(attempt_fraction("99999999999999999999/5"), None);
+fn attempt_fraction_reads_the_first_real_fraction() {
+    for (text, expected) in [
+        ("Reconnecting... 2/5", Some((2, 5))),
+        ("Reconnecting... 10/12 (x)", Some((10, 12))),
+        ("retry 1/5 then 3/9", Some((1, 5))),
+        ("see https://x.test/a then 4/6", Some((4, 6))),
+        ("a/b 7/ 8", None),
+        ("since 2026/12/04 at /v2/3: retrying 2/5", Some((2, 5))),
+        ("api/v1/2", None),
+        ("(3/4).", Some((3, 4))),
+        ("Reconnecting... waiting for network", None),
+        ("", None),
+        ("99999999999999999999/5", None),
+    ] {
+        assert_eq!(attempt_fraction(text), expected, "{text}");
+    }
 }
 
 #[test]

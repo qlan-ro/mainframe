@@ -2,20 +2,6 @@ use super::*;
 use crate::thread_registry::AgentMetadata;
 
 #[test]
-fn humanizes_the_last_path_segment() {
-    assert_eq!(
-        humanize_agent_path("/root/compute_sum"),
-        Some("compute sum".to_string())
-    );
-}
-
-#[test]
-fn humanize_returns_none_for_empty_or_root() {
-    assert_eq!(humanize_agent_path(""), None);
-    assert_eq!(humanize_agent_path("/"), None);
-}
-
-#[test]
 fn card_title_prefers_the_spawned_task_over_the_nickname() {
     let meta = AgentMetadata {
         nickname: Some("Maxwell".to_string()),

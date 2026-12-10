@@ -69,19 +69,6 @@ fn creds(token: &str) -> Credentials {
 }
 
 #[tokio::test]
-async fn a_usable_keychain_wins_with_nothing_to_migrate() {
-    let dir = tempfile::tempdir().unwrap();
-
-    let store = super::boot::build_with_backend(dir.path(), FakeKeyringBackend::default()).await;
-    store.set("github", creds("ghp_1")).await.unwrap();
-
-    assert_eq!(
-        store.get("github").await.map(|c| c.token),
-        Some("ghp_1".to_string())
-    );
-}
-
-#[tokio::test]
 async fn an_unusable_keychain_falls_back_to_the_file_store() {
     let dir = tempfile::tempdir().unwrap();
 

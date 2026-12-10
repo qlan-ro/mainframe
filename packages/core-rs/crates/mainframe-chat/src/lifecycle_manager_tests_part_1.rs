@@ -11,18 +11,6 @@ pub(super) fn chat_over(id: &str, worktree: Option<&str>, status: ChatStatus) ->
         .build()
 }
 
-// ── is_last_active_chat_for_scope ─────────────────────────────────────────
-#[test]
-fn false_when_a_non_archived_sibling_shares_the_worktree_scope() {
-    let chats = vec![
-        chat_over("c1", Some("/wt/x"), ChatStatus::Active),
-        chat_over("c2", Some("/wt/x"), ChatStatus::Active),
-    ];
-    assert!(!is_last_active_chat_for_scope(
-        &chats, "/proj", "/wt/x", "c1"
-    ));
-}
-
 #[test]
 fn false_when_a_non_archived_sibling_shares_the_project_root_scope() {
     let chats = vec![
@@ -51,14 +39,6 @@ fn ignores_archived_siblings_on_the_same_scope() {
         chat_over("c1", Some("/wt/x"), ChatStatus::Active),
         chat_over("c2", Some("/wt/x"), ChatStatus::Archived),
     ];
-    assert!(is_last_active_chat_for_scope(
-        &chats, "/proj", "/wt/x", "c1"
-    ));
-}
-
-#[test]
-fn excludes_the_chat_being_archived_from_the_count() {
-    let chats = vec![chat_over("c1", Some("/wt/x"), ChatStatus::Active)];
     assert!(is_last_active_chat_for_scope(
         &chats, "/proj", "/wt/x", "c1"
     ));

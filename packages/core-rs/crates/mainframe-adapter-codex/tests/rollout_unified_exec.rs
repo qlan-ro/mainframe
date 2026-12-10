@@ -105,44 +105,6 @@ fn custom_tool_call_output_line(call_id: &str, output: &str) -> String {
 }
 
 #[tokio::test]
-async fn unified_exec_reconstructs_command_execution_with_the_pr_url() {
-    let root = tempfile::tempdir().unwrap();
-    let lines = vec![
-        unified_exec_call_line(
-            "call_exec_1",
-            &json!("gh pr create --title x"),
-            "/tmp/mf339",
-        ),
-        unified_exec_output_line(
-            "call_exec_1",
-            &[
-                "Script completed\nOutput:\n",
-                "https://github.com/acme/repo/pull/7\n",
-            ],
-        ),
-    ];
-    let path = write_rollout(&root, "thread_unified_1", &lines);
-    let items = read_rollout_items(&path, Some("thread_unified_1"), Some(&deps(&root))).await;
-
-    assert_eq!(
-        items.len(),
-        1,
-        "expected one CommandExecution, got {items:?}"
-    );
-    let ThreadItem::CommandExecution(c) = &items[0] else {
-        panic!("expected CommandExecution, got {:?}", items[0])
-    };
-    assert_eq!(c.id, "call_exec_1");
-    assert_eq!(c.command, "gh pr create --title x");
-    assert!(
-        c.aggregated_output
-            .contains("https://github.com/acme/repo/pull/7"),
-        "expected the PR URL in the aggregated output, got {:?}",
-        c.aggregated_output
-    );
-}
-
-#[tokio::test]
 async fn unified_exec_cmd_given_as_an_array_is_joined_with_spaces() {
     let root = tempfile::tempdir().unwrap();
     let lines = vec![
@@ -191,6 +153,44 @@ async fn unified_exec_malformed_input_is_skipped_without_panicking_and_neighbour
     assert!(matches!(&items[0], ThreadItem::AgentMessage(m) if m.text == "before the bad call"));
     assert!(
         matches!(items.last(), Some(ThreadItem::AgentMessage(m)) if m.text == "after the bad call")
+    );
+}
+
+#[tokio::test]
+async fn unified_exec_reconstructs_command_execution_with_the_pr_url() {
+    let root = tempfile::tempdir().unwrap();
+    let lines = vec![
+        unified_exec_call_line(
+            "call_exec_1",
+            &json!("gh pr create --title x"),
+            "/tmp/mf339",
+        ),
+        unified_exec_output_line(
+            "call_exec_1",
+            &[
+                "Script completed\nOutput:\n",
+                "https://github.com/acme/repo/pull/7\n",
+            ],
+        ),
+    ];
+    let path = write_rollout(&root, "thread_unified_1", &lines);
+    let items = read_rollout_items(&path, Some("thread_unified_1"), Some(&deps(&root))).await;
+
+    assert_eq!(
+        items.len(),
+        1,
+        "expected one CommandExecution, got {items:?}"
+    );
+    let ThreadItem::CommandExecution(c) = &items[0] else {
+        panic!("expected CommandExecution, got {:?}", items[0])
+    };
+    assert_eq!(c.id, "call_exec_1");
+    assert_eq!(c.command, "gh pr create --title x");
+    assert!(
+        c.aggregated_output
+            .contains("https://github.com/acme/repo/pull/7"),
+        "expected the PR URL in the aggregated output, got {:?}",
+        c.aggregated_output
     );
 }
 

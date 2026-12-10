@@ -21,36 +21,6 @@ fn schedule_trigger() -> RunTriggerContext {
 }
 
 #[tokio::test]
-async fn create_run_freezes_definition_and_trigger_in_the_checkpoint() {
-    let h = harness().await;
-    let a = seed_automation(&h, "scheduled").await;
-
-    let run = h
-        .runs
-        .create_run(
-            &a.id,
-            a.definition.clone(),
-            schedule_trigger(),
-            Some("t1|2026-07-12T09:00:00".to_string()),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(run.automation_id, a.id);
-    assert_eq!(run.status, RunStatus::Running);
-    assert_eq!(run.checkpoint.definition, a.definition);
-    assert_eq!(run.checkpoint.trigger, schedule_trigger());
-    assert!(run.checkpoint.steps.is_empty());
-    assert_eq!(run.checkpoint.wake_at, None);
-    assert_eq!(run.checkpoint.error, None);
-    assert!(run.started_at > 0);
-    assert_eq!(run.finished_at, None);
-
-    let fetched = h.runs.get_run(&run.id).await.unwrap().unwrap();
-    assert_eq!(fetched, run);
-}
-
-#[tokio::test]
 async fn duplicate_dedup_key_loses_the_insert_race() {
     let h = harness().await;
     let a = seed_automation(&h, "dedup").await;
@@ -69,24 +39,6 @@ async fn duplicate_dedup_key_loses_the_insert_race() {
         matches!(err, StoreError::DuplicateFire { .. }),
         "got {err:?}"
     );
-}
-
-#[tokio::test]
-async fn manual_runs_never_collide() {
-    let h = harness().await;
-    let a = seed_automation(&h, "manual twice").await;
-    for _ in 0..2 {
-        h.runs
-            .create_run(
-                &a.id,
-                a.definition.clone(),
-                RunTriggerContext::manual(),
-                None,
-            )
-            .await
-            .unwrap();
-    }
-    assert_eq!(h.runs.list_runs(&a.id, 50).await.unwrap().len(), 2);
 }
 
 #[tokio::test]

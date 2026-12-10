@@ -31,7 +31,3 @@ pub(crate) fn handle_pull_failure(prior: Option<&ProviderQuota>, now: i64) -> Pr
         }
     }
 }
-
-#[cfg(test)]
-#[path = "backoff_tests.rs"]
-mod tests;

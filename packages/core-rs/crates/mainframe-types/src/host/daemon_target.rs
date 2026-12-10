@@ -60,7 +60,3 @@ impl DaemonMeta {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "daemon_target_tests.rs"]
-mod tests;

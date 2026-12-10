@@ -112,34 +112,15 @@ mod tests {
     use super::*;
     use tokio::io::AsyncWriteExt;
 
-    #[test]
-    fn an_https_quick_tunnel_keeps_certificate_checks_on() {
-        assert_eq!(
-            quick_tunnel_args(8443, OriginScheme::Https),
-            vec!["tunnel", "--url", "https://localhost:8443"]
-        );
-    }
-
-    #[tokio::test]
-    async fn a_port_with_nothing_listening_is_refused() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
-
-        let reason = check_https_origin(port).await.unwrap_err();
-
-        assert!(
-            reason.starts_with("Nothing is serving HTTPS on port"),
-            "{reason}"
-        );
-    }
-
     /// A plain-text server fails the handshake the same way an untrusted
     /// certificate does: the check never gets a verified answer.
     #[tokio::test]
-    async fn a_server_without_a_trusted_certificate_is_refused() {
+    async fn refuses_a_closed_port_and_a_server_without_a_trusted_certificate() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = closed.local_addr().unwrap().port();
+        drop(closed);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let plain_port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let _ = socket
@@ -148,12 +129,17 @@ mod tests {
             }
         });
 
-        let reason = check_https_origin(port).await.unwrap_err();
-
-        assert!(
-            reason.contains("doesn’t present an HTTPS certificate this machine trusts"),
-            "{reason}"
-        );
+        let cases = [
+            (closed_port, "Nothing is serving HTTPS on port"),
+            (
+                plain_port,
+                "doesn’t present an HTTPS certificate this machine trusts",
+            ),
+        ];
+        for (port, expected) in cases {
+            let reason = check_https_origin(port).await.unwrap_err();
+            assert!(reason.contains(expected), "port {port}: {reason}");
+        }
         server.abort();
     }
 }

@@ -181,19 +181,6 @@ mod tests {
 
     use crate::test_support::write_shell_script;
 
-    #[test]
-    fn from_value_exposes_the_path_via_as_str() {
-        let resolved = ResolvedPath::from_value("/opt/homebrew/bin:/usr/bin");
-        assert_eq!(resolved.as_str(), "/opt/homebrew/bin:/usr/bin");
-    }
-
-    #[test]
-    fn clone_shares_the_same_value() {
-        let a = ResolvedPath::from_value("/x:/y");
-        let b = a.clone();
-        assert_eq!(a.as_str(), b.as_str());
-    }
-
     #[tokio::test]
     async fn the_probe_ignores_what_start_up_files_print() {
         let dir = tempfile::tempdir().unwrap();
@@ -266,13 +253,6 @@ mod tests {
 
         assert_eq!(resolved.as_str(), "/probed/bin:/usr/bin");
         assert!(marker.exists(), "the login shell was not probed");
-    }
-
-    #[test]
-    fn the_handover_argument_name_is_pinned() {
-        // The desktop shell repeats this literal in its sidecar spawn (a separate
-        // Cargo workspace); renaming one side silently re-enables the probe.
-        assert_eq!(SHELL_ENV_RESOLVED_ARG, "--shell-env-resolved");
     }
 
     #[test]

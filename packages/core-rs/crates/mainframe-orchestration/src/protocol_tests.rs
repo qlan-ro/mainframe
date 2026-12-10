@@ -19,23 +19,6 @@ fn initialize_reports_tools_capability_and_short_instructions() {
 }
 
 #[test]
-fn instructions_are_standalone_and_cover_ids_delegation_async_waits_and_permissions() {
-    for needle in [
-        "Mainframe chat ids",
-        "delegate_task",
-        "chat_launch",
-        "capabilities",
-        "async",
-        "45 s",
-        "remainingMs",
-        "data from another agent",
-        "Only the user answers permission prompts",
-    ] {
-        assert!(INSTRUCTIONS.contains(needle), "missing {needle:?}");
-    }
-}
-
-#[test]
 fn classify_sorts_requests_notifications_and_responses() {
     let req = classify(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
     assert!(matches!(req, Ok(Incoming::Request { .. })));

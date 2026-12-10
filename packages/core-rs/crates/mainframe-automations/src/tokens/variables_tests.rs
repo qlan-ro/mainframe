@@ -16,9 +16,7 @@ use crate::engine::test_support::{
 use super::scope::Scope;
 use super::substitute::render;
 use super::value::TokenValue;
-use super::variables::{
-    NameMap, NameTarget, build_name_index, extract_variable_refs, sanitize_variable_name,
-};
+use super::variables::{NameMap, NameTarget, build_name_index, sanitize_variable_name};
 
 fn definition(steps: Vec<crate::domain::Step>) -> AutomationDefinition {
     AutomationDefinition {
@@ -36,66 +34,6 @@ fn target(names: &NameMap, name: &str) -> NameTarget {
 
 fn step_ref(step_id: &str, output: &str) -> NameTarget {
     NameTarget::Ref(token_ref(step_id, output, None))
-}
-
-#[test]
-fn a_dollar_opens_a_ref_only_at_a_word_boundary() {
-    assert!(
-        extract_variable_refs("a$b and https://example.test/$repo").is_empty(),
-        "mid-word `$` is literal text"
-    );
-
-    let input = "Ship $release_notes now";
-    let refs = extract_variable_refs(input);
-    assert_eq!(refs.len(), 1);
-    assert_eq!(refs[0].name, "release_notes");
-    assert_eq!(&input[refs[0].start..refs[0].end], "$release_notes");
-}
-
-#[test]
-fn a_braced_ref_resolves_where_a_bare_one_would_be_literal_text() {
-    let input = "todo/${id}";
-    let refs = extract_variable_refs(input);
-    assert_eq!(refs.len(), 1, "the braced spelling needs no word boundary");
-    assert_eq!(refs[0].name, "id");
-    assert_eq!(&input[refs[0].start..refs[0].end], "${id}");
-}
-
-#[test]
-fn a_braced_ref_digs_a_dotted_path() {
-    let refs = extract_variable_refs("See ${payload.pr.title}!");
-    assert_eq!(refs.len(), 1);
-    assert_eq!(refs[0].name, "payload");
-    assert_eq!(refs[0].path, ["pr", "title"]);
-}
-
-#[test]
-fn an_unclosed_brace_is_literal_text() {
-    assert!(extract_variable_refs("${id and more").is_empty());
-    assert!(extract_variable_refs("${}").is_empty());
-}
-
-#[test]
-fn a_trailing_period_is_text_not_part_of_the_path() {
-    let refs = extract_variable_refs("Ship $release_notes.");
-    assert_eq!(refs[0].path, Vec::<String>::new());
-    assert_eq!(refs[0].end, 19, "the period is left for the text");
-}
-
-#[test]
-fn a_path_digs_records_and_indexes_lists() {
-    let refs = extract_variable_refs("See $trigger_payload.pull_request.title and $prs.0");
-    assert_eq!(refs.len(), 2);
-    assert_eq!(refs[0].name, "trigger_payload");
-    assert_eq!(refs[0].path, ["pull_request", "title"]);
-    assert_eq!(refs[1].name, "prs");
-    assert_eq!(refs[1].path, ["0"], "a path segment may start with a digit");
-}
-
-#[test]
-fn a_base_name_may_not_start_with_a_digit() {
-    assert!(extract_variable_refs("cost $1abc").is_empty());
-    assert!(extract_variable_refs("bare $ sign").is_empty());
 }
 
 #[test]

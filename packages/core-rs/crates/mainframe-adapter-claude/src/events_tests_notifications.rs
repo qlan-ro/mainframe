@@ -201,40 +201,6 @@ fn non_todo_write_does_not_fire_todo_update() {
 }
 
 #[test]
-fn task_started_lands_in_tracker_under_mainframe_chat_id() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    let s = Arc::new(ClaudeSession::new(
-        SessionOptions {
-            project_path: "/tmp".to_string(),
-            chat_id: None,
-            mainframe_chat_id: "mf-chat-42".to_string(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        tracker.clone(),
-        Arc::new(ClaudeWorkflowStore::new()),
-        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
-    ));
-    s.init_weak();
-    let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({ "type": "system", "subtype": "init", "session_id": "claude-session-abc" }),
-    );
-    assert_eq!(s.chat_id(), "claude-session-abc");
-    assert_eq!(s.mainframe_chat_id(), "mf-chat-42");
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({ "type": "system", "subtype": "task_started", "task_id": "task-1", "tool_use_id": "tu-1", "description": "sleep 5" }),
-    );
-    assert_eq!(tracker.list("mf-chat-42").len(), 1);
-    assert!(tracker.list("claude-session-abc").is_empty());
-}
-
-#[test]
 fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallback() {
     let session = session();
     session.reset_permission_report("auto", false);
@@ -283,4 +249,38 @@ fn matching_init_consumes_spawn_request() {
         session.permission_report.lock_recover().effective,
         Some(mainframe_types::settings::PermissionMode::Default)
     );
+}
+
+#[test]
+fn task_started_lands_in_tracker_under_mainframe_chat_id() {
+    let tracker = Arc::new(BackgroundTaskTracker::new());
+    let s = Arc::new(ClaudeSession::new(
+        SessionOptions {
+            project_path: "/tmp".to_string(),
+            chat_id: None,
+            mainframe_chat_id: "mf-chat-42".to_string(),
+            session_file_path: None,
+            fork_source: None,
+        },
+        None,
+        tracker.clone(),
+        Arc::new(ClaudeWorkflowStore::new()),
+        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
+    ));
+    s.init_weak();
+    let sink = RecordingSink::default();
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({ "type": "system", "subtype": "init", "session_id": "claude-session-abc" }),
+    );
+    assert_eq!(s.chat_id(), "claude-session-abc");
+    assert_eq!(s.mainframe_chat_id(), "mf-chat-42");
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({ "type": "system", "subtype": "task_started", "task_id": "task-1", "tool_use_id": "tu-1", "description": "sleep 5" }),
+    );
+    assert_eq!(tracker.list("mf-chat-42").len(), 1);
+    assert!(tracker.list("claude-session-abc").is_empty());
 }

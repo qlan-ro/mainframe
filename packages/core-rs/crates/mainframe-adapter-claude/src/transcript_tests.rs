@@ -1,49 +1,6 @@
 use super::*;
 use std::io::Write;
 
-#[test]
-fn encode_keeps_dashes_replaces_other_metachars() {
-    assert_eq!(
-        mainframe_types::paths::encode_claude_project_path("/Users/x/my_proj.v2"),
-        "-Users-x-my-proj-v2"
-    );
-    // existing dashes are preserved
-    assert_eq!(
-        mainframe_types::paths::encode_claude_project_path("a-b/c"),
-        "a-b-c"
-    );
-}
-
-#[tokio::test]
-async fn returns_true_when_the_stored_session_file_path_exists() {
-    let dir = tempfile::tempdir().unwrap();
-    let existing = dir.path().join("session-1.jsonl");
-    let mut f = std::fs::File::create(&existing).unwrap();
-    f.write_all(b"{\"type\":\"user\"}\n").unwrap();
-    assert!(
-        is_claude_transcript_present(
-            "session-1",
-            "/nonexistent/project",
-            Some(existing.to_str().unwrap()),
-        )
-        .await
-    );
-}
-
-#[tokio::test]
-async fn returns_false_when_neither_stored_nor_derived_path_exists() {
-    let dir = tempfile::tempdir().unwrap();
-    let gone = dir.path().join("gone.jsonl");
-    assert!(
-        !is_claude_transcript_present(
-            "no-such-session",
-            "/nonexistent/project",
-            Some(gone.to_str().unwrap()),
-        )
-        .await
-    );
-}
-
 #[tokio::test]
 async fn returns_false_with_no_stored_path_and_missing_derived_path() {
     assert!(!is_claude_transcript_present("no-such-session", "/nonexistent/project", None).await);
@@ -146,5 +103,34 @@ async fn locate_returns_missing_when_neither_path_exists() {
         )
         .await,
         Some(TranscriptLocation::Missing)
+    );
+}
+
+#[test]
+fn encode_keeps_dashes_replaces_other_metachars() {
+    assert_eq!(
+        mainframe_types::paths::encode_claude_project_path("/Users/x/my_proj.v2"),
+        "-Users-x-my-proj-v2"
+    );
+    // existing dashes are preserved
+    assert_eq!(
+        mainframe_types::paths::encode_claude_project_path("a-b/c"),
+        "a-b-c"
+    );
+}
+
+#[tokio::test]
+async fn returns_true_when_the_stored_session_file_path_exists() {
+    let dir = tempfile::tempdir().unwrap();
+    let existing = dir.path().join("session-1.jsonl");
+    let mut f = std::fs::File::create(&existing).unwrap();
+    f.write_all(b"{\"type\":\"user\"}\n").unwrap();
+    assert!(
+        is_claude_transcript_present(
+            "session-1",
+            "/nonexistent/project",
+            Some(existing.to_str().unwrap()),
+        )
+        .await
     );
 }

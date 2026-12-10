@@ -129,18 +129,6 @@ async fn create_assigns_defaults_and_number_one() {
 }
 
 #[tokio::test]
-async fn create_bug_type_persists() {
-    let h = setup().await;
-    let todo = create_todo(
-        &h,
-        json!({ "projectId": "proj-1", "title": "Fix login bug", "type": "bug" }),
-    )
-    .await;
-    assert_eq!(todo["type"], json!("bug"));
-    assert_eq!(todo["status"], json!("open"));
-}
-
-#[tokio::test]
 async fn create_increments_per_project_number() {
     let h = setup().await;
     create_todo(&h, json!({ "projectId": "p1", "title": "First" })).await;

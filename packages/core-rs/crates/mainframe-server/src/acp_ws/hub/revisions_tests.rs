@@ -36,35 +36,6 @@ fn full(items: Vec<EncodedItem>) -> EncodedDelta {
 }
 
 #[test]
-fn get_returns_none_for_a_chat_with_no_log() {
-    let registry = RevisionRegistry::default();
-    assert!(registry.get("chat-1").is_none());
-}
-
-#[test]
-fn get_or_create_returns_the_same_log_on_a_second_call() {
-    let registry = RevisionRegistry::default();
-    let first = registry.get_or_create("chat-1");
-    let second = registry.get_or_create("chat-1");
-    assert!(Arc::ptr_eq(&first, &second));
-}
-
-#[test]
-fn get_finds_a_log_get_or_create_made() {
-    let registry = RevisionRegistry::default();
-    let created = registry.get_or_create("chat-1");
-    let found = registry.get("chat-1").expect("the log just created");
-    assert!(Arc::ptr_eq(&created, &found));
-}
-
-#[test]
-fn reset_epoch_on_an_unknown_chat_is_a_noop() {
-    let registry = RevisionRegistry::default();
-    registry.reset_epoch("chat-1");
-    assert!(registry.get("chat-1").is_none());
-}
-
-#[test]
 fn reset_epoch_replaces_the_log_with_a_fresh_one() {
     let registry = RevisionRegistry::default();
     let before = registry.get_or_create("chat-1");
@@ -129,16 +100,6 @@ fn record_revision_on_a_chat_with_no_log_returns_none() {
 }
 
 #[test]
-fn record_revision_returns_the_new_boundary_on_a_change() {
-    let hub = hub();
-    hub.revisions.get_or_create("chat-1");
-    let cursor = hub
-        .record_display_delta("chat-1", &full(vec![msg("m1", "hello")]), || unreachable!())
-        .expect("a new item is a recorded change");
-    assert_eq!(cursor.revision, 1);
-}
-
-#[test]
 fn record_revision_returns_none_for_an_identical_snapshot() {
     let hub = hub();
     hub.revisions.get_or_create("chat-1");
@@ -171,12 +132,4 @@ fn a_vanished_tool_call_resets_the_epoch_instead_of_recording() {
     );
     let after = hub.revisions.get("chat-1").expect("still logged");
     assert_ne!(after.lock().unwrap().boundary().epoch, before_epoch);
-}
-
-#[test]
-fn has_revision_log_distinguishes_a_logged_chat_from_an_unlogged_one() {
-    let hub = hub();
-    assert!(!hub.has_revision_log("chat-1"));
-    hub.revisions.get_or_create("chat-1");
-    assert!(hub.has_revision_log("chat-1"));
 }

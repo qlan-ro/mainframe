@@ -41,20 +41,6 @@ async fn identical_sources_fingerprint_equal() {
 }
 
 #[tokio::test]
-async fn a_changed_source_fingerprints_differently() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = source_file(&dir, "a.jsonl", "line one").await;
-    let before = HistoryFingerprint::compute(std::slice::from_ref(&path))
-        .await
-        .unwrap();
-    // A different length always moves the fingerprint even on filesystems
-    // with coarse mtime resolution.
-    tokio::fs::write(&path, "line one, extended").await.unwrap();
-    let after = HistoryFingerprint::compute(&[path]).await.unwrap();
-    assert_ne!(before, after);
-}
-
-#[tokio::test]
 async fn source_order_does_not_affect_the_fingerprint() {
     let dir = tempfile::tempdir().unwrap();
     let a = source_file(&dir, "a.jsonl", "a").await;

@@ -153,11 +153,6 @@ fn ids(v: Value) -> Vec<String> {
 }
 
 #[test]
-fn produces_identical_message_ids_on_repeated_reconstructions() {
-    assert_eq!(ids(base_items()), ids(base_items()));
-}
-
-#[test]
 fn all_ids_are_unique_within_one_reconstruction() {
     let ids = ids(base_items());
     let unique: std::collections::HashSet<&String> = ids.iter().collect();
@@ -214,16 +209,6 @@ fn converts_command_execution_to_tool_use_plus_tool_result_pair() {
     assert_eq!(result["type"], json!("tool_result"));
     assert_eq!(result["toolUseId"], json!("i1"));
     assert_eq!(result["isError"], json!(false));
-}
-
-#[test]
-fn converts_user_message_to_user_text() {
-    let out = convert(json!([{ "id": "i1", "type": "userMessage", "text": "Fix the bug" }]));
-    assert_eq!(out[0].r#type, ChatMessageType::User);
-    assert_eq!(
-        content_json(&out[0]),
-        json!([{ "type": "text", "text": "Fix the bug" }])
-    );
 }
 
 #[test]

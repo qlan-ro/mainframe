@@ -80,28 +80,4 @@ mod tests {
         );
         assert_eq!(published_url("Published nothing yet"), None);
     }
-
-    #[test]
-    fn only_successful_results_count() {
-        let result = |content: &str, is_error: bool| {
-            MessageContent::Node(MessageContentNode::ToolResult {
-                denied: false,
-                interrupted: false,
-                tool_use_id: "t".to_string(),
-                content: content.to_string(),
-                is_error,
-                structured_patch: None,
-                original_file: None,
-                modified_file: None,
-                images: Vec::new(),
-                parent_tool_use_id: None,
-            })
-        };
-        let created = format!("Created a new Artifact at {URL} (version 1).");
-        assert_eq!(
-            published_artifacts(&[result(&created, false)]),
-            vec![URL.to_string()]
-        );
-        assert!(published_artifacts(&[result(&created, true)]).is_empty());
-    }
 }

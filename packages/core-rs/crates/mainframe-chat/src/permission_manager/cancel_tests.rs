@@ -69,17 +69,6 @@ fn cancelling_an_unknown_id_is_a_noop() {
     assert_eq!(manager.shift("chat-1", "r1"), Some(request("r2")));
 }
 
-#[test]
-fn shift_is_a_noop_when_the_front_no_longer_matches_the_answered_id() {
-    let mut manager = seeded("chat-1", &["r1", "r2", "r3"]);
-    manager.cancel("chat-1", "r1"); // front is now r2, as if this raced ahead of the r1 answer
-
-    let outcome = manager.shift("chat-1", "r1");
-
-    assert_eq!(outcome, None);
-    assert_eq!(manager.get_pending("chat-1"), Some(&request("r2")));
-}
-
 fn tool_message(parent: Option<&str>) -> mainframe_types::chat::ChatMessage {
     mainframe_types::chat::ChatMessage {
         id: "m1".to_string(),

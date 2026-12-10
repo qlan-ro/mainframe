@@ -1,7 +1,8 @@
-//! CHARACTERIZATION TESTS for `apply_tool_grouping`: pins the current
-//! interleaving / grouping / progress-accumulation / task-group-nesting /
-//! hidden-suppression behavior. Assertions compare whole serde_json Values.
+//! The public `apply_tool_grouping` contract: positional interleaving, the
+//! two-call grouping threshold, progress accumulation, task-group nesting and
+//! hidden suppression. Each case compares the whole serialized output.
 #![allow(
+    clippy::too_many_lines,
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "Test assertions and scenarios"
@@ -16,387 +17,263 @@ use serde_json::{Value, json};
 fn cat() -> ToolCategories {
     serde_json::from_value(json!({
         "explore": ["Read", "Grep", "Glob", "LS"],
-        "hidden": ["HiddenTool", "TodoWrite"],
+        "hidden": ["HiddenTool", "TodoWrite", "AskUserQuestion"],
         "progress": ["TodoWrite"],
         "subagent": ["Task", "Agent"],
     }))
     .unwrap()
 }
 
-fn run(input: Value) -> Vec<Value> {
+fn run(input: Value) -> Value {
     let content: Vec<DisplayContent> = serde_json::from_value(input).unwrap();
-    let out = apply_tool_grouping(content, &cat());
-    out.iter()
-        .map(|c| serde_json::to_value(c).unwrap())
-        .collect()
+    serde_json::to_value(apply_tool_grouping(content, &cat())).unwrap()
 }
 
-// ── 1. positional interleaving ─────────────────────────────────────────────
-#[test]
-fn text_explore_thinking_explore_text_each_element_stays_in_slot() {
-    let out = run(json!([
-        { "type": "text", "text": "First text" },
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "thinking", "thinking": "some thought" },
-        { "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" },
-        { "type": "text", "text": "Last text" },
-    ]));
-    assert_eq!(out.len(), 5);
-    assert_eq!(out[0], json!({ "type": "text", "text": "First text" }));
-    assert_eq!(
-        out[1],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(
-        out[2],
-        json!({ "type": "thinking", "thinking": "some thought" })
-    );
-    assert_eq!(
-        out[3],
-        json!({ "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" })
-    );
-    assert_eq!(out[4], json!({ "type": "text", "text": "Last text" }));
+fn text(t: &str) -> Value {
+    json!({ "type": "text", "text": t })
 }
 
-#[test]
-fn explore_image_explore_text_image_stays_between_solo_explores() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "image", "mediaType": "image/png", "data": "base64data" },
-        { "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" },
-        { "type": "text", "text": "End" },
-    ]));
-    assert_eq!(out.len(), 4);
-    assert_eq!(
-        out[0],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(
-        out[1],
-        json!({ "type": "image", "mediaType": "image/png", "data": "base64data" })
-    );
-    assert_eq!(
-        out[2],
-        json!({ "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" })
-    );
-    assert_eq!(out[3], json!({ "type": "text", "text": "End" }));
+fn thinking(t: &str, parent: Option<&str>) -> Value {
+    let mut v = json!({ "type": "thinking", "thinking": t });
+    if let Some(parent) = parent {
+        v["parentToolUseId"] = json!(parent);
+    }
+    v
 }
 
-#[test]
-fn explore_explore_thinking_explore_first_pair_groups_thinking_stays_last_solo() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore" },
-        { "type": "thinking", "thinking": "mid-thought" },
-        { "type": "tool_call", "id": "e3", "name": "LS", "input": { "path": "/" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(out[0]["type"], "tool_group");
-    assert_eq!(out[0]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[0]["calls"][0]["id"], "e1");
-    assert_eq!(out[0]["calls"][1]["id"], "e2");
-    assert_eq!(
-        out[1],
-        json!({ "type": "thinking", "thinking": "mid-thought" })
-    );
-    assert_eq!(
-        out[2],
-        json!({ "type": "tool_call", "id": "e3", "name": "LS", "input": { "path": "/" }, "category": "explore" })
-    );
+/// A tool call whose input is unique per id, so whole-value comparison also
+/// proves args survive grouping.
+fn call(id: &str, name: &str, category: &str) -> Value {
+    json!({ "type": "tool_call", "id": id, "name": name, "input": { "for": id }, "category": category })
 }
 
-// ── 2. non-groupable sandwiched inside an explore run ───────────────────────
-#[test]
-fn explore_thinking_explore_explore_thinking_breaks_first_into_solo() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "thinking", "thinking": "interruption" },
-        { "type": "tool_call", "id": "tc2", "name": "Grep", "input": { "pattern": "foo" }, "category": "explore" },
-        { "type": "tool_call", "id": "tc3", "name": "LS", "input": { "path": "/" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(
-        out[0],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(
-        out[1],
-        json!({ "type": "thinking", "thinking": "interruption" })
-    );
-    assert_eq!(out[2]["type"], "tool_group");
-    assert_eq!(out[2]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[2]["calls"][0]["id"], "tc2");
-    assert_eq!(out[2]["calls"][1]["id"], "tc3");
+fn child(id: &str, name: &str, category: &str, parent: &str) -> Value {
+    let mut v = call(id, name, category);
+    v["parentToolUseId"] = json!(parent);
+    v
 }
 
-#[test]
-fn explore_pair_thinking_explore_pair_two_groups_separated_by_thinking() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore" },
-        { "type": "thinking", "thinking": "between groups" },
-        { "type": "tool_call", "id": "e3", "name": "Glob", "input": { "pattern": "*.ts" }, "category": "explore" },
-        { "type": "tool_call", "id": "e4", "name": "LS", "input": { "path": "/" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(out[0]["type"], "tool_group");
-    assert_eq!(
-        out[1],
-        json!({ "type": "thinking", "thinking": "between groups" })
-    );
-    assert_eq!(out[2]["type"], "tool_group");
-    assert_eq!(out[0]["calls"][0]["id"], "e1");
-    assert_eq!(out[0]["calls"][1]["id"], "e2");
-    assert_eq!(out[2]["calls"][0]["id"], "e3");
-    assert_eq!(out[2]["calls"][1]["id"], "e4");
+fn group(calls: Vec<Value>) -> Value {
+    json!({ "type": "tool_group", "calls": calls })
 }
 
-// ── 3. single lone explore tool ─────────────────────────────────────────────
-#[test]
-fn a_single_explore_tool_is_not_wrapped() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "tool_call");
-    assert_eq!(
-        out[0],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
+/// Progress items serialize without the tool-call `type` and parent tags.
+fn progress(mut items: Vec<Value>) -> Value {
+    for item in &mut items {
+        let item = item.as_object_mut().unwrap();
+        item.remove("type");
+        item.remove("parentToolUseId");
+    }
+    json!({ "type": "task_progress", "items": items })
 }
 
-#[test]
-fn exactly_two_consecutive_explore_tools_are_wrapped() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "tool_group");
-    assert_eq!(out[0]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[0]["calls"][0]["id"], "e1");
-    assert_eq!(out[0]["calls"][1]["id"], "e2");
+fn task(id: &str, calls: Vec<Value>) -> Value {
+    json!({ "type": "task_group", "agentId": id, "taskArgs": { "for": id }, "calls": calls })
 }
 
-#[test]
-fn two_explore_runs_separated_by_default_each_form_own_group() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore" },
-        { "type": "tool_call", "id": "w1", "name": "Write", "input": { "path": "/b", "content": "x" }, "category": "default" },
-        { "type": "tool_call", "id": "e3", "name": "Read", "input": { "path": "/c" }, "category": "explore" },
-        { "type": "tool_call", "id": "e4", "name": "LS", "input": { "path": "/" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(out[0]["type"], "tool_group");
-    assert_eq!(
-        out[1],
-        json!({ "type": "tool_call", "id": "w1", "name": "Write", "input": { "path": "/b", "content": "x" }, "category": "default" })
-    );
-    assert_eq!(out[2]["type"], "tool_group");
-    assert_eq!(out[0]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[2]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[0]["calls"][0]["id"], "e1");
-    assert_eq!(out[0]["calls"][1]["id"], "e2");
-    assert_eq!(out[2]["calls"][0]["id"], "e3");
-    assert_eq!(out[2]["calls"][1]["id"], "e4");
-}
-
-// ── 4. _TaskProgress accumulation + insertion position ──────────────────────
-#[test]
-fn consecutive_progress_tools_accumulated_at_first_seen_position() {
-    let out = run(json!([
-        { "type": "text", "text": "Before" },
-        { "type": "tool_call", "id": "tp1", "name": "TodoWrite", "input": { "task": "a" }, "category": "progress" },
-        { "type": "tool_call", "id": "tp2", "name": "TodoWrite", "input": { "task": "b" }, "category": "progress" },
-        { "type": "text", "text": "After" },
-    ]));
-    assert_eq!(out.len(), 3);
-    assert_eq!(out[0], json!({ "type": "text", "text": "Before" }));
-    assert_eq!(out[1]["type"], "task_progress");
-    assert_eq!(out[1]["items"].as_array().unwrap().len(), 2);
-    assert_eq!(out[1]["items"][0]["id"], "tp1");
-    assert_eq!(out[1]["items"][0]["category"], "progress");
-    assert_eq!(out[1]["items"][1]["id"], "tp2");
-    assert_eq!(out[2], json!({ "type": "text", "text": "After" }));
-}
-
-#[test]
-fn scattered_progress_tools_both_accumulated_none_dropped() {
-    let out = run(json!([
-        { "type": "text", "text": "Before" },
-        { "type": "tool_call", "id": "tp1", "name": "TodoWrite", "input": { "task": "a" }, "category": "progress" },
-        { "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "tp2", "name": "TodoWrite", "input": { "task": "b" }, "category": "progress" },
-        { "type": "text", "text": "After" },
-    ]));
-    assert_eq!(out.len(), 4);
-    assert_eq!(out[0], json!({ "type": "text", "text": "Before" }));
-    assert_eq!(out[1]["type"], "task_progress");
-    assert_eq!(out[1]["items"].as_array().unwrap().len(), 2);
-    assert_eq!(out[1]["items"][0]["id"], "tp1");
-    assert_eq!(out[1]["items"][1]["id"], "tp2");
-    assert_eq!(
-        out[2],
-        json!({ "type": "tool_call", "id": "tc1", "name": "Read", "input": { "path": "/a" }, "category": "explore" })
-    );
-    assert_eq!(out[3], json!({ "type": "text", "text": "After" }));
-}
-
-#[test]
-fn progress_insert_position_at_slot_of_first_progress_tool() {
-    let out = run(json!([
-        { "type": "text", "text": "A" },
-        { "type": "text", "text": "B" },
-        { "type": "tool_call", "id": "tp1", "name": "TodoWrite", "input": { "task": "x" }, "category": "progress" },
-        { "type": "tool_call", "id": "tp2", "name": "TodoWrite", "input": { "task": "y" }, "category": "progress" },
-        { "type": "text", "text": "C" },
-    ]));
-    assert_eq!(out.len(), 4);
-    assert_eq!(out[0], json!({ "type": "text", "text": "A" }));
-    assert_eq!(out[1], json!({ "type": "text", "text": "B" }));
-    assert_eq!(out[2]["type"], "task_progress");
-    assert_eq!(out[3], json!({ "type": "text", "text": "C" }));
-}
-
-// ── 5. task_group nesting ───────────────────────────────────────────────────
-#[test]
-fn task_group_children_explore_pair_nested_group_thinking_after_in_position() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "agent1", "name": "Task", "input": { "description": "do work" }, "category": "subagent" },
-        { "type": "tool_call", "id": "c1", "name": "Read", "input": { "path": "/a" }, "category": "explore", "parentToolUseId": "agent1" },
-        { "type": "tool_call", "id": "c2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore", "parentToolUseId": "agent1" },
-        { "type": "thinking", "thinking": "child thought", "parentToolUseId": "agent1" },
-        { "type": "tool_call", "id": "c3", "name": "LS", "input": { "path": "/" }, "category": "explore", "parentToolUseId": "agent1" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "task_group");
-    assert_eq!(out[0]["agentId"], "agent1");
-    assert_eq!(out[0]["taskArgs"], json!({ "description": "do work" }));
-    let calls = out[0]["calls"].as_array().unwrap();
-    assert_eq!(calls.len(), 3);
-    assert_eq!(calls[0]["type"], "tool_group");
-    assert_eq!(calls[0]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(calls[0]["calls"][0]["id"], "c1");
-    assert_eq!(calls[0]["calls"][0]["name"], "Read");
-    assert_eq!(calls[0]["calls"][1]["id"], "c2");
-    assert_eq!(calls[0]["calls"][1]["name"], "Grep");
-    assert_eq!(
-        calls[1],
-        json!({ "type": "thinking", "thinking": "child thought", "parentToolUseId": "agent1" })
-    );
-    assert_eq!(
-        calls[2],
-        json!({ "type": "tool_call", "id": "c3", "name": "LS", "input": { "path": "/" }, "category": "explore", "parentToolUseId": "agent1" })
-    );
+fn cases() -> Vec<(&'static str, Vec<Value>, Vec<Value>)> {
+    let read = |id: &str| call(id, "Read", "explore");
+    let todo = |id: &str| call(id, "TodoWrite", "progress");
+    let same_input = |mut v: Value, key: &str| {
+        v[key] = json!({ "description": "same" });
+        v
+    };
+    vec![
+        (
+            "a lone explore between items stays in its slot",
+            vec![
+                text("first"),
+                read("e1"),
+                thinking("t", None),
+                read("e2"),
+                text("last"),
+            ],
+            vec![
+                text("first"),
+                read("e1"),
+                thinking("t", None),
+                read("e2"),
+                text("last"),
+            ],
+        ),
+        (
+            "an explore pair groups, thinking and the lone explore after it stay",
+            vec![read("e1"), read("e2"), thinking("t", None), read("e3")],
+            vec![
+                group(vec![read("e1"), read("e2")]),
+                thinking("t", None),
+                read("e3"),
+            ],
+        ),
+        (
+            "explore runs separated by a default call form their own groups",
+            vec![
+                read("e1"),
+                read("e2"),
+                read("e3"),
+                call("w1", "Write", "default"),
+                read("e4"),
+                read("e5"),
+            ],
+            vec![
+                group(vec![read("e1"), read("e2"), read("e3")]),
+                call("w1", "Write", "default"),
+                group(vec![read("e4"), read("e5")]),
+            ],
+        ),
+        (
+            "hidden and progress calls inside an explore run neither split it nor render",
+            vec![
+                text("start"),
+                read("e1"),
+                call("h1", "HiddenTool", "hidden"),
+                todo("p1"),
+                read("e2"),
+                call("b1", "Bash", "default"),
+                text("done"),
+            ],
+            vec![
+                text("start"),
+                progress(vec![todo("p1")]),
+                group(vec![read("e1"), read("e2")]),
+                call("b1", "Bash", "default"),
+                text("done"),
+            ],
+        ),
+        (
+            "scattered progress calls accumulate at the first one's position",
+            vec![
+                text("before"),
+                todo("p1"),
+                read("e1"),
+                todo("p2"),
+                text("after"),
+            ],
+            vec![
+                text("before"),
+                progress(vec![todo("p1"), todo("p2")]),
+                read("e1"),
+                text("after"),
+            ],
+        ),
+        (
+            "task children nest with their own explore group and in-position thinking",
+            vec![
+                call("t1", "Task", "subagent"),
+                thinking("first thought", Some("t1")),
+                child("c1", "Read", "explore", "t1"),
+                child("c2", "Grep", "explore", "t1"),
+                thinking("child thought", Some("t1")),
+                child("c3", "LS", "explore", "t1"),
+            ],
+            vec![task(
+                "t1",
+                vec![
+                    thinking("first thought", Some("t1")),
+                    group(vec![
+                        child("c1", "Read", "explore", "t1"),
+                        child("c2", "Grep", "explore", "t1"),
+                    ]),
+                    thinking("child thought", Some("t1")),
+                    child("c3", "LS", "explore", "t1"),
+                ],
+            )],
+        ),
+        (
+            // #507: a childless Task keeps its group so the live TaskCard renders early.
+            "a subagent without children emits an empty task group",
+            vec![call("t1", "Task", "subagent")],
+            vec![task("t1", vec![])],
+        ),
+        (
+            "a parent change ends an explore run; late children join; unknown parents drop",
+            vec![
+                call("t1", "Task", "subagent"),
+                call("m1", "Bash", "default"),
+                child("r1", "Read", "explore", "t1"),
+                child("g1", "Grep", "explore", "t1"),
+                call("g2", "Grep", "explore"),
+                child("x1", "Bash", "default", "toolu_unknown"),
+            ],
+            vec![
+                task(
+                    "t1",
+                    vec![group(vec![
+                        child("r1", "Read", "explore", "t1"),
+                        child("g1", "Grep", "explore", "t1"),
+                    ])],
+                ),
+                call("m1", "Bash", "default"),
+                call("g2", "Grep", "explore"),
+            ],
+        ),
+        (
+            "progress accumulates per parent, one tagged and one untagged",
+            vec![
+                call("t1", "Task", "subagent"),
+                child("p1", "TodoWrite", "progress", "t1"),
+                todo("p0"),
+                child("p3", "TodoWrite", "progress", "t1"),
+                todo("p2"),
+            ],
+            vec![
+                task(
+                    "t1",
+                    vec![progress(vec![
+                        child("p1", "TodoWrite", "progress", "t1"),
+                        child("p3", "TodoWrite", "progress", "t1"),
+                    ])],
+                ),
+                progress(vec![todo("p0"), todo("p2")]),
+            ],
+        ),
+        (
+            // #184: the unique tool-use id is the agentId even when inputs repeat.
+            "parallel tasks keep their own children and a repeated task id renders once",
+            vec![
+                same_input(call("tA", "Agent", "subagent"), "input"),
+                same_input(call("tB", "Agent", "subagent"), "input"),
+                child("a1", "Bash", "default", "tA"),
+                child("b1", "Bash", "default", "tB"),
+                child("a2", "Read", "explore", "tA"),
+                same_input(call("tA", "Agent", "subagent"), "input"),
+            ],
+            vec![
+                same_input(
+                    task(
+                        "tA",
+                        vec![
+                            child("a1", "Bash", "default", "tA"),
+                            child("a2", "Read", "explore", "tA"),
+                        ],
+                    ),
+                    "taskArgs",
+                ),
+                same_input(
+                    task("tB", vec![child("b1", "Bash", "default", "tB")]),
+                    "taskArgs",
+                ),
+            ],
+        ),
+        (
+            "an answered AskUserQuestion shows and a pending one is hidden",
+            vec![
+                call("q1", "AskUserQuestion", "default"),
+                call("q2", "AskUserQuestion", "hidden"),
+            ],
+            vec![call("q1", "AskUserQuestion", "default")],
+        ),
+        (
+            "adjacent text with no hidden call is unmodified",
+            vec![text("first"), text("second")],
+            vec![text("first"), text("second")],
+        ),
+    ]
 }
 
 #[test]
-fn task_group_children_thinking_before_explore_pair_stays_at_index_0() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "agent1", "name": "Task", "input": { "description": "work" }, "category": "subagent" },
-        { "type": "thinking", "thinking": "before explore", "parentToolUseId": "agent1" },
-        { "type": "tool_call", "id": "c1", "name": "Read", "input": { "path": "/a" }, "category": "explore", "parentToolUseId": "agent1" },
-        { "type": "tool_call", "id": "c2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore", "parentToolUseId": "agent1" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "task_group");
-    let calls = out[0]["calls"].as_array().unwrap();
-    assert_eq!(calls.len(), 2);
-    assert_eq!(
-        calls[0],
-        json!({ "type": "thinking", "thinking": "before explore", "parentToolUseId": "agent1" })
-    );
-    assert_eq!(calls[1]["type"], "tool_group");
-    assert_eq!(calls[1]["calls"][0]["id"], "c1");
-    assert_eq!(calls[1]["calls"][1]["id"], "c2");
-}
-
-#[test]
-fn subagent_without_children_emits_an_empty_task_group() {
-    // Intentional (#507): a childless Task keeps the empty `_task_group` instead
-    // of collapsing back to a bare tool_call, so the live TaskCard renders before
-    // children stream in.
-    let out = run(json!([
-        { "type": "tool_call", "id": "agent1", "name": "Task", "input": { "description": "solo agent" }, "category": "subagent" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "task_group");
-    assert_eq!(out[0]["agentId"], "agent1");
-    assert!(out[0]["calls"].as_array().unwrap().is_empty());
-}
-
-#[test]
-fn task_group_agent_id_comes_from_tool_use_id_not_description() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "toolu_unique_001", "name": "Task", "input": { "description": "same label", "prompt": "p1" }, "category": "subagent" },
-        { "type": "tool_call", "id": "child_001", "name": "Bash", "input": { "command": "echo a" }, "category": "default", "parentToolUseId": "toolu_unique_001" },
-    ]));
-    assert_eq!(out[0]["type"], "task_group");
-    assert_eq!(out[0]["agentId"], "toolu_unique_001");
-    assert_ne!(out[0]["agentId"], "same label");
-}
-
-// ── 6. hidden tool suppression ──────────────────────────────────────────────
-#[test]
-fn hidden_tool_between_two_explore_tools_is_suppressed_and_explores_grouped() {
-    let out = run(json!([
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a" }, "category": "explore" },
-        { "type": "tool_call", "id": "h1", "name": "HiddenTool", "input": {}, "category": "hidden" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "x" }, "category": "explore" },
-    ]));
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0]["type"], "tool_group");
-    assert_eq!(out[0]["calls"].as_array().unwrap().len(), 2);
-    assert_eq!(out[0]["calls"][0]["id"], "e1");
-    assert_eq!(out[0]["calls"][1]["id"], "e2");
-}
-
-// ── 7. realistic mixed sequence ─────────────────────────────────────────────
-#[test]
-fn text_thinking_explore_x3_default_text_output_order_matches_input() {
-    let out = run(json!([
-        { "type": "text", "text": "I will analyze the codebase." },
-        { "type": "thinking", "thinking": "plan: read 3 files" },
-        { "type": "tool_call", "id": "e1", "name": "Read", "input": { "path": "/a.ts" }, "category": "explore" },
-        { "type": "tool_call", "id": "e2", "name": "Grep", "input": { "pattern": "import" }, "category": "explore" },
-        { "type": "tool_call", "id": "e3", "name": "LS", "input": { "path": "/src" }, "category": "explore" },
-        { "type": "tool_call", "id": "d1", "name": "Bash", "input": { "command": "pwd" }, "category": "default" },
-        { "type": "text", "text": "Done." },
-    ]));
-    assert_eq!(out.len(), 5);
-    assert_eq!(
-        out[0],
-        json!({ "type": "text", "text": "I will analyze the codebase." })
-    );
-    assert_eq!(
-        out[1],
-        json!({ "type": "thinking", "thinking": "plan: read 3 files" })
-    );
-    assert_eq!(out[2]["type"], "tool_group");
-    assert_eq!(out[2]["calls"].as_array().unwrap().len(), 3);
-    assert_eq!(out[2]["calls"][0]["id"], "e1");
-    assert_eq!(out[2]["calls"][1]["id"], "e2");
-    assert_eq!(out[2]["calls"][2]["id"], "e3");
-    assert_eq!(
-        out[3],
-        json!({ "type": "tool_call", "id": "d1", "name": "Bash", "input": { "command": "pwd" }, "category": "default" })
-    );
-    assert_eq!(out[4], json!({ "type": "text", "text": "Done." }));
-}
-
-#[test]
-fn empty_input_returns_empty_output() {
-    assert!(run(json!([])).is_empty());
-}
-
-#[test]
-fn input_with_no_tool_calls_passes_through_unchanged() {
-    let input = json!([
-        { "type": "text", "text": "Hello" },
-        { "type": "thinking", "thinking": "think" },
-        { "type": "text", "text": "World" },
-    ]);
-    let out = run(input.clone());
-    assert_eq!(Value::Array(out), input);
+fn apply_tool_grouping_cases() {
+    for (name, input, expected) in cases() {
+        assert_eq!(run(Value::Array(input)), Value::Array(expected), "{name}");
+    }
 }

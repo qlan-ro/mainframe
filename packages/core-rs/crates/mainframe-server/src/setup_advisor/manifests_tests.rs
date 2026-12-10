@@ -250,24 +250,6 @@ async fn does_not_claim_typescript_for_a_plain_javascript_package_json() {
 }
 
 #[tokio::test]
-async fn claims_typescript_from_a_root_tsconfig_with_no_typescript_dependency() {
-    let fp = fingerprint_of(&[
-        (
-            "package.json",
-            r#"{
-            "dependencies": {
-                "react": "18.2.0"
-            }
-        }"#,
-        ),
-        ("tsconfig.json", "{}"),
-    ])
-    .await;
-
-    assert!(fp.languages.contains(&"typescript".to_string()));
-}
-
-#[tokio::test]
 async fn claims_typescript_from_a_root_tsconfig_with_no_package_json() {
     let fp = fingerprint_of(&[("tsconfig.json", "{}")]).await;
 

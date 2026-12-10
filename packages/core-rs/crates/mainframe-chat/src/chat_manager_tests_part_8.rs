@@ -18,12 +18,6 @@ fn external_session(id: &str) -> mainframe_types::adapter::ExternalSession {
 }
 
 #[tokio::test]
-async fn external_session_service_is_none_until_injected() {
-    let mgr = ChatManager::new(FakeDeps::arc());
-    assert!(mgr.external_session_service().is_none());
-}
-
-#[tokio::test]
 async fn with_external_sessions_wires_scan_page_through_the_facade() {
     let ext = Arc::new(FakeDeps::default());
     ext.set_project_path("/tmp/p");

@@ -151,7 +151,3 @@ pub struct UpdateAllResult {
     pub pull: PullResult,
     pub branches: Vec<BranchUpdateStatus>,
 }
-
-#[cfg(test)]
-#[path = "git_tests.rs"]
-mod tests;

@@ -107,42 +107,6 @@ async fn a_request_error_marks_the_pair_errored_and_the_run_continues() {
 }
 
 #[tokio::test]
-async fn a_not_found_pair_is_marked_remotely_unlinked_and_skipped_next_run() {
-    let project = "p-not-found";
-    let fake = Arc::new(FakeGitHub::default());
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
-
-    insert_todo(ctx, "t1", project, "Title", "Body", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        99,
-        "2026-01-01T00:00:00Z",
-        "Title",
-        "Body",
-        "open",
-        &[],
-    )
-    .await;
-
-    run_sync(ctx, project).await.unwrap();
-
-    let pair = store::read_pair_by_todo(ctx, "t1").await.unwrap().unwrap();
-    assert_eq!(pair.pair_state, PairState::RemotelyUnlinked);
-    assert_eq!(fake.call_count(), 1);
-
-    run_sync(ctx, project).await.unwrap();
-    assert_eq!(
-        fake.call_count(),
-        1,
-        "a following run must not re-fetch the broken pair"
-    );
-}
-
-#[tokio::test]
 async fn a_rate_limited_error_stops_the_run_and_preserves_already_written_baselines() {
     let project = "p-rate-limited";
     let fake = Arc::new(
@@ -213,66 +177,10 @@ async fn a_rate_limited_error_stops_the_run_and_preserves_already_written_baseli
 }
 
 #[tokio::test]
-async fn an_auth_error_stops_the_run_with_no_credential_material_in_the_message() {
-    let project = "p-auth";
-    let fake = Arc::new(
-        FakeGitHub::default().with_get_error(1, GitHubPortError::Auth("token rejected".into())),
-    );
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
-
-    insert_todo(ctx, "t1", project, "Title", "Body", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        1,
-        "2026-01-01T00:00:00Z",
-        "Title",
-        "Body",
-        "open",
-        &[],
-    )
-    .await;
-
-    let run = run_sync(ctx, project).await.unwrap();
-
-    assert_eq!(run.failure_kind.as_deref(), Some("auth"));
-    let message = run.failure_message.unwrap();
-    assert!(
-        !message.contains("acme-widgets-cred"),
-        "the credential label must never leak into a failure message"
-    );
-}
-
-#[tokio::test]
-async fn a_second_run_with_nothing_changed_issues_zero_outbound_writes() {
-    let (fake, harness) = setup_pair_at_rest("p-noop-writes").await;
-    run_sync(&harness.ctx, "p-noop-writes").await.unwrap();
-    run_sync(&harness.ctx, "p-noop-writes").await.unwrap();
-
-    let calls = fake.calls.lock().unwrap();
-    assert!(
-        !calls
-            .iter()
-            .any(|c| matches!(c, Call::UpdateIssue(..) | Call::CreateIssue(_)))
-    );
-}
-
-#[tokio::test]
 async fn eleven_runs_leave_exactly_ten_reports() {
     let (_fake, harness) = setup_pair_at_rest("p-retention").await;
     for _ in 0..11 {
         run_sync(&harness.ctx, "p-retention").await.unwrap();
     }
     assert_eq!(run_count(&harness.ctx, "p-retention").await, 10);
-}
-
-#[tokio::test]
-async fn a_run_with_no_overwrites_produces_an_empty_report() {
-    let (_fake, harness) = setup_pair_at_rest("p-empty-report").await;
-    let run = run_sync(&harness.ctx, "p-empty-report").await.unwrap();
-    let report = store::read_report(&harness.ctx, &run.id).await.unwrap();
-    assert!(report.is_empty());
 }

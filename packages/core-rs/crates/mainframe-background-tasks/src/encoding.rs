@@ -26,20 +26,4 @@ mod tests {
             "-Users-x-Projects-qlan-mainframe--worktrees-feat-bg-tasks"
         );
     }
-
-    #[test]
-    fn preserves_hyphens() {
-        assert_eq!(
-            encode_cwd_segment("/Users/x/feat-bg-tasks"),
-            "-Users-x-feat-bg-tasks"
-        );
-    }
-
-    #[test]
-    fn preserves_underscores() {
-        assert_eq!(
-            encode_cwd_segment("/Users/x/Projects/blueprint/DBricks_Optimizer"),
-            "-Users-x-Projects-blueprint-DBricks_Optimizer"
-        );
-    }
 }

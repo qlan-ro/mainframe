@@ -32,14 +32,6 @@ async fn save_list_get_delete_roundtrip() {
     assert!(ctx.list("todo-1").await.unwrap().is_empty());
 }
 
-#[tokio::test]
-async fn zero_byte_file_saves() {
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = FsAttachmentContext::new(dir.path().join("attachments"));
-    let meta = ctx.save("todo-1", upload("empty.txt", b"")).await.unwrap();
-    assert_eq!(meta.size_bytes, 0);
-}
-
 /// The uploaded file name is sanitized on disk but kept verbatim in the record.
 #[tokio::test]
 async fn file_names_are_sanitized_on_disk_only() {

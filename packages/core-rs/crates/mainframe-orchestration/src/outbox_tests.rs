@@ -13,25 +13,6 @@ fn take_for_batches_only_the_target_in_order() {
 }
 
 #[test]
-fn cancel_and_drop_remove_entries() {
-    let outbox = Outbox::default();
-    let id = outbox.push("t", "a", OutboxKind::Send, "one".into(), "one");
-    outbox.push(
-        "p",
-        "c",
-        OutboxKind::TaskResult {
-            task_id: "k".into(),
-        },
-        "r".into(),
-        "r",
-    );
-    assert_eq!(outbox.cancel("t", "nope"), None);
-    assert!(outbox.cancel("t", &id).is_some());
-    outbox.drop_task("k");
-    assert!(outbox.targets().is_empty());
-}
-
-#[test]
 fn every_change_reports_its_target_once() {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let outbox = {

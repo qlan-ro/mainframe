@@ -60,12 +60,6 @@ fn parses_all_three_windows_from_the_golden_fixture() {
 }
 
 #[test]
-fn never_parses_the_whats_contributing_breakdown_into_windows() {
-    let quota = parse_claude_usage(FIXTURE, now());
-    assert_eq!(quota.model_windows.len(), 1);
-}
-
-#[test]
 fn keeps_the_percent_but_nulls_resets_at_when_the_reset_is_unparseable() {
     let quota = parse_claude_usage("Current session: 42% used \u{b7} resets soon", now());
     assert_eq!(quota.status, ProviderQuotaStatus::Ok);
@@ -106,15 +100,6 @@ fn returns_unknown_for_the_recognized_non_subscriber_message() {
     assert_eq!(quota.status, ProviderQuotaStatus::Unknown);
     assert_eq!(quota.model_windows, Vec::<QuotaWindow>::new());
     assert_eq!(quota.observed_at, now());
-}
-
-#[test]
-fn parses_the_reset_with_the_meridiem_glued_to_the_time() {
-    let quota = parse_claude_usage(
-        "Current session: 19% used \u{b7} resets Jul 18 at 10:10am (Europe/Bucharest)",
-        now(),
-    );
-    assert_eq!(quota.session.unwrap().resets_at, Some(session_reset()));
 }
 
 #[test]

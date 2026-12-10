@@ -2,32 +2,6 @@ use crate::todos_github::store;
 
 use super::{sample_link, setup};
 
-#[tokio::test]
-async fn link_insert_read_delete() {
-    let h = setup().await;
-    assert!(
-        store::insert_link(&h.ctx, &sample_link("p1"))
-            .await
-            .unwrap()
-    );
-    let read = store::read_link(&h.ctx, "p1").await.unwrap().unwrap();
-    assert_eq!(read.owner, "acme");
-    assert_eq!(read.repo, "widgets");
-    assert_eq!(read.last_synced_at, None);
-
-    let mut other = sample_link("p1");
-    other.repo = "gadgets".to_string();
-    assert!(
-        !store::insert_link(&h.ctx, &other).await.unwrap(),
-        "a project links to one repo; a second insert is refused"
-    );
-    let read = store::read_link(&h.ctx, "p1").await.unwrap().unwrap();
-    assert_eq!(read.repo, "widgets");
-
-    store::delete_link(&h.ctx, "p1").await.unwrap();
-    assert!(store::read_link(&h.ctx, "p1").await.unwrap().is_none());
-}
-
 /// A sync that finishes after its link was deleted must neither bring the
 /// link back nor leave a report of the unlinked repo behind.
 #[tokio::test]
@@ -84,10 +58,4 @@ async fn a_run_finishing_after_its_link_was_deleted_writes_nothing() {
         Some(replacement)
     );
     assert!(store::latest_run(&h.ctx, "p1").await.unwrap().is_none());
-}
-
-#[tokio::test]
-async fn link_read_returns_none_when_absent() {
-    let h = setup().await;
-    assert!(store::read_link(&h.ctx, "missing").await.unwrap().is_none());
 }

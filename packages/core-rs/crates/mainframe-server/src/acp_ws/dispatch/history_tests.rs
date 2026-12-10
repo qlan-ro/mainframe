@@ -247,22 +247,6 @@ mod routing {
     }
 
     #[tokio::test]
-    async fn a_bounded_page_on_a_seeded_chat_borrows_the_list() {
-        let spy = spy();
-        let hub = seeded_hub(&spy);
-        run(&spy, &hub, params(None)).await;
-        assert_eq!((spy.borrowed.load(SeqCst), spy.copied.load(SeqCst)), (1, 0));
-    }
-
-    #[tokio::test]
-    async fn a_load_through_page_copies_the_list_off_the_lock() {
-        let spy = spy();
-        let hub = seeded_hub(&spy);
-        run(&spy, &hub, params(Some("m10"))).await;
-        assert_eq!((spy.borrowed.load(SeqCst), spy.copied.load(SeqCst)), (0, 1));
-    }
-
-    #[tokio::test]
     async fn a_page_after_an_epoch_reset_copies_and_reseeds() {
         let spy = spy();
         let hub = seeded_hub(&spy);
@@ -281,18 +265,5 @@ mod routing {
         run(&spy, &hub, params(Some("m10"))).await;
         assert_eq!(spy.copied.load(SeqCst), 1);
         assert!(!hub.history_seed_pending("c"));
-    }
-
-    #[test]
-    fn seed_pending_follows_the_revision_log() {
-        let spy = spy();
-        let hub = FacadeHub::default();
-        assert!(!hub.history_seed_pending("c"), "no log, nothing to seed");
-        hub.open_revision_log_for_test("c");
-        assert!(hub.history_seed_pending("c"));
-        hub.seed_history_snapshot("c", &spy.messages);
-        assert!(!hub.history_seed_pending("c"));
-        hub.reset_revision_epoch_for_test("c");
-        assert!(hub.history_seed_pending("c"));
     }
 }

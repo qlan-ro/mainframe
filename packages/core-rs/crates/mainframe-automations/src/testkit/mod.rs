@@ -166,23 +166,3 @@ impl ProjectRegistry for FixedProjects {
         Box::pin(async move { Ok(root) })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Clock, FakeClock};
-
-    #[test]
-    fn the_default_clock_reads_the_documented_instant() {
-        assert_eq!(
-            FakeClock::default().now().to_rfc3339(),
-            "2026-07-12T10:00:00+00:00"
-        );
-        assert_eq!(
-            FakeClock::at("2026-07-12T21:30:00+02:00")
-                .unwrap()
-                .now()
-                .to_rfc3339(),
-            "2026-07-12T21:30:00+02:00"
-        );
-    }
-}

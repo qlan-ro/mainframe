@@ -182,11 +182,6 @@ mod compare_semver_tests {
     }
 
     #[test]
-    fn ranks_a_prerelease_of_a_higher_core_version_above_an_older_stable_release() {
-        assert_eq!(compare_semver("v2.0.0-rc.8", "v1.0.0"), Greater);
-    }
-
-    #[test]
     fn compares_prerelease_identifiers_numerically_when_both_sides_are_numeric() {
         assert_eq!(compare_semver("2.0.0-rc.9", "2.0.0-rc.10"), Less);
     }

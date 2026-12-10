@@ -22,68 +22,52 @@ fn delta(full: bool, changes: Vec<(usize, &str)>, len: usize) -> DisplayDelta {
     }
 }
 
-fn ids(delta: &DisplayDelta) -> Vec<(usize, String)> {
-    delta
-        .changes
-        .iter()
-        .map(|(o, m)| (*o, m.id.clone()))
-        .collect()
+fn shape(delta: &DisplayDelta) -> (bool, usize, Vec<(usize, &str)>) {
+    let ids = delta.changes.iter().map(|(o, m)| (*o, m.id.as_str()));
+    (delta.full, delta.len, ids.collect())
 }
 
 #[test]
-fn a_later_full_delta_wins_outright() {
-    let base = delta(false, vec![(0, "a")], 1);
-    let later = delta(true, vec![], 3);
-    let merged = base.merge(later);
-    assert!(merged.full);
-    assert_eq!(merged.len, 3);
-}
-
-#[test]
-fn a_full_base_stays_full() {
-    let base = delta(true, vec![], 5);
-    let later = delta(false, vec![(0, "x")], 2);
-    let merged = base.merge(later);
-    assert!(merged.full);
-    assert_eq!(merged.len, 2);
-    assert!(merged.changes.is_empty());
-}
-
-#[test]
-fn a_shrink_then_regrow_keeps_the_later_content() {
-    let base = delta(false, vec![(0, "a"), (1, "b"), (2, "c")], 3);
-    let shrink = delta(false, vec![], 1); // drops ordinals 1 and 2
-    let regrow = delta(false, vec![(1, "b2"), (2, "c2")], 3);
-
-    let merged = base.merge(shrink).merge(regrow);
-    assert!(!merged.full);
-    assert_eq!(merged.len, 3);
-    assert_eq!(
-        ids(&merged),
-        vec![
-            (0, "a".to_string()),
-            (1, "b2".to_string()),
-            (2, "c2".to_string())
-        ]
-    );
-}
-
-#[test]
-fn the_union_keeps_later_entries_on_conflicting_ordinals() {
-    let base = delta(false, vec![(0, "a"), (1, "b")], 2);
-    let later = delta(false, vec![(1, "b2")], 2);
-    let merged = base.merge(later);
-    assert_eq!(
-        ids(&merged),
-        vec![(0, "a".to_string()), (1, "b2".to_string())]
-    );
-}
-
-#[test]
-fn ordinals_at_or_above_the_later_len_are_dropped() {
-    let base = delta(false, vec![(0, "a"), (1, "b"), (2, "c")], 3);
-    let later = delta(false, vec![(0, "a2")], 1);
-    let merged = base.merge(later);
-    assert_eq!(merged.len, 1);
-    assert_eq!(ids(&merged), vec![(0, "a2".to_string())]);
+fn merge_folds_deltas_like_applying_them_in_order() {
+    let cases = [
+        (
+            "a later full delta wins outright",
+            vec![delta(false, vec![(0, "a")], 1), delta(true, vec![], 3)],
+            (true, 3, vec![]),
+        ),
+        (
+            "a full base stays full",
+            vec![delta(true, vec![], 5), delta(false, vec![(0, "x")], 2)],
+            (true, 2, vec![]),
+        ),
+        (
+            "a shrink then regrow keeps the later content",
+            vec![
+                delta(false, vec![(0, "a"), (1, "b"), (2, "c")], 3),
+                delta(false, vec![], 1),
+                delta(false, vec![(1, "b2"), (2, "c2")], 3),
+            ],
+            (false, 3, vec![(0, "a"), (1, "b2"), (2, "c2")]),
+        ),
+        (
+            "the union keeps later entries on conflicting ordinals",
+            vec![
+                delta(false, vec![(0, "a"), (1, "b")], 2),
+                delta(false, vec![(1, "b2")], 2),
+            ],
+            (false, 2, vec![(0, "a"), (1, "b2")]),
+        ),
+        (
+            "ordinals at or above the later len are dropped",
+            vec![
+                delta(false, vec![(0, "a"), (1, "b"), (2, "c")], 3),
+                delta(false, vec![(0, "a2")], 1),
+            ],
+            (false, 1, vec![(0, "a2")]),
+        ),
+    ];
+    for (name, deltas, expected) in cases {
+        let merged = deltas.into_iter().reduce(DisplayDelta::merge).unwrap();
+        assert_eq!(shape(&merged), expected, "{name}");
+    }
 }

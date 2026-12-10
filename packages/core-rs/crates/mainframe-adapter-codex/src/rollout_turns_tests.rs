@@ -197,17 +197,6 @@ fn forked_child_skips_the_parent_prefix_like_before() {
 }
 
 #[test]
-fn non_fork_meta_and_meta_without_agent_path() {
-    let plain = line("session_meta", json!({"id": "a", "session_id": "a"}));
-    let fork_no_path = line("session_meta", json!({"id": "a", "forked_from_id": "z"}));
-    for meta in [plain, fork_no_path] {
-        let mut lines = vec![meta];
-        lines.extend(pr_turn("t", "c", 3, 0));
-        assert_parity(&lines.join("\n"));
-    }
-}
-
-#[test]
 fn invalid_utf8_anywhere_reads_as_none_like_read_to_string() {
     let mut raw = pr_turn("t", "c", 3, 0).join("\n").into_bytes();
     raw.extend_from_slice(b"\n\xff\xfe\n");

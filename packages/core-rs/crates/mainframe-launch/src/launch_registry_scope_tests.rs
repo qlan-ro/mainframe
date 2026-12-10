@@ -58,6 +58,19 @@ async fn wait_for_tunnel_events(events: &Arc<std::sync::Mutex<Vec<DaemonEvent>>>
     .expect("the preview tunnels should come up");
 }
 
+#[test]
+fn preview_labels_never_collide_across_scopes() {
+    let pairs = [
+        ("separator in path", ("p", "/a:b", "c"), ("p", "/a", "b:c")),
+        ("project", ("p1", "/w", "web"), ("p2", "/w", "web")),
+    ];
+    for (name, (p1, w1, c1), (p2, w2, c2)) in pairs {
+        let label = preview_tunnel_label(p1, w1, c1);
+        assert_ne!(label, preview_tunnel_label(p2, w2, c2), "{name}");
+        assert!(label.starts_with("preview:"), "{name}");
+    }
+}
+
 #[tokio::test]
 async fn same_named_previews_in_two_scopes_keep_their_own_tunnels() {
     let dir = tempfile::tempdir().unwrap();
@@ -124,17 +137,4 @@ async fn same_named_previews_in_two_scopes_keep_their_own_tunnels() {
 
     registry.stop_all().await;
     tunnels.stop_all().await;
-}
-
-#[test]
-fn preview_labels_never_collide_across_scopes() {
-    assert_ne!(
-        preview_tunnel_label("p", "/a:b", "c"),
-        preview_tunnel_label("p", "/a", "b:c")
-    );
-    assert_ne!(
-        preview_tunnel_label("p1", "/w", "web"),
-        preview_tunnel_label("p2", "/w", "web")
-    );
-    assert!(preview_tunnel_label("p", "/w", "web").starts_with("preview:"));
 }

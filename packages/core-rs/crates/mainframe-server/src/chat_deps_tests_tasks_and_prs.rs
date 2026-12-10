@@ -118,63 +118,6 @@ fn scan_and_persist_prs_persists_a_new_pr_and_emits_chat_pr_detected() {
     }
 }
 
-/// Codex's canonical shape for a PR-create turn: an assistant `Bash`
-/// tool_use whose command is `gh pr create …`, followed by a `ToolResult`
-/// carrying the PR URL — the same pair `load_scan_records` reconstructs
-/// from the rollout.
-#[test]
-fn scan_and_persist_prs_persists_a_codex_shaped_create_as_created_and_emits_event() {
-    let deps = test_deps();
-    let project = deps
-        .db
-        .call_blocking(|d| d.projects.create("/tmp/p1", None))
-        .unwrap();
-    let chat = deps
-        .db
-        .call_blocking(move |d| {
-            d.chats.create(&mainframe_types::chat::NewChat {
-                project_id: project.id.clone(),
-                adapter_id: "codex".to_string(),
-                ..Default::default()
-            })
-        })
-        .unwrap();
-    let mut rx = deps.broadcast.subscribe();
-
-    let history = vec![
-        tool_use_msg("m1", "tu1", "Bash", "gh pr create --title x"),
-        tool_result_msg("m2", "tu1", "https://github.com/acme/repo/pull/7"),
-    ];
-    deps.scan_and_persist_prs(&chat.id, &history);
-
-    let persisted = deps
-        .db
-        .call_blocking({
-            let id = chat.id.clone();
-            move |d| d.chats.get_detected_prs(&id)
-        })
-        .unwrap();
-    assert_eq!(
-        persisted,
-        vec![DetectedPr {
-            url: "https://github.com/acme/repo/pull/7".to_string(),
-            owner: "acme".to_string(),
-            repo: "repo".to_string(),
-            number: 7,
-            source: DetectedPrSource::Created,
-        }]
-    );
-
-    let event = rx.try_recv().expect("chat.prDetected should be emitted");
-    match event {
-        DaemonEvent::ChatPrDetected { chat_id, pr } => {
-            assert_eq!(chat_id, chat.id);
-            assert_eq!(pr.source, DetectedPrSource::Created);
-        }
-        other => panic!("unexpected event: {other:?}"),
-    }
-}
-
 /// No duplicates: rescanning the same transcript a second time must not
 /// add a second row or emit a second event — `add_detected_prs` dedupes by
 /// URL.

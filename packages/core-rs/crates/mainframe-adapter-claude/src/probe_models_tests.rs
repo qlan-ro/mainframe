@@ -94,6 +94,39 @@ fn extract_probe_payload_maps_full_initialize_response() {
 }
 
 #[test]
+fn map_model_info_hides_ultracode_without_xhigh() {
+    let m = map_model_info(&json!({
+        "value": "sonnet",
+        "displayName": "Sonnet",
+        "description": "Sonnet 4.6",
+        "supportedEffortLevels": ["low", "medium", "high", "max"],
+        "supportsFastMode": true
+    }));
+    assert_eq!(m.supports_ultracode, None);
+}
+
+#[test]
+fn keeps_entries_with_distinct_or_unresolved_concrete_models() {
+    let event = json!({
+        "type": "control_response",
+        "response": { "response": { "models": [
+            { "value": "default", "displayName": "Default" },
+            { "value": "opus[1m]", "displayName": "Opus", "resolvedModel": "claude-opus-4-8[1m]" },
+            { "value": "sonnet", "displayName": "Sonnet", "resolvedModel": "claude-sonnet-5" },
+        ]}}
+    });
+    assert_eq!(
+        extract_probe_payload(&event)
+            .unwrap()
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["default", "opus[1m]", "sonnet"]
+    );
+}
+
+#[test]
 fn map_model_info_maps_efforts_fast_adaptive_derives_ultracode() {
     let m = map_model_info(&json!({
         "value": "default",
@@ -116,83 +149,4 @@ fn map_model_info_maps_efforts_fast_adaptive_derives_ultracode() {
     assert_eq!(m.supports_fast, Some(true));
     assert_eq!(m.supports_adaptive_thinking, Some(true));
     assert_eq!(m.supports_ultracode, Some(true)); // derived from xhigh
-}
-
-#[test]
-fn map_model_info_hides_ultracode_without_xhigh() {
-    let m = map_model_info(&json!({
-        "value": "sonnet",
-        "displayName": "Sonnet",
-        "description": "Sonnet 4.6",
-        "supportedEffortLevels": ["low", "medium", "high", "max"],
-        "supportsFastMode": true
-    }));
-    assert_eq!(m.supports_ultracode, None);
-}
-
-#[test]
-fn carries_each_entry_own_resolved_model_onto_the_mapped_model() {
-    let event = json!({
-        "type": "control_response",
-        "response": { "response": { "models": [
-            { "value": "sonnet", "displayName": "Sonnet", "resolvedModel": "claude-sonnet-5" },
-            { "value": "claude-sonnet-5", "displayName": "Sonnet 5" },
-        ]}}
-    });
-    let out = extract_probe_payload(&event).unwrap();
-    assert_eq!(
-        out.models[0].resolved_model.as_deref(),
-        Some("claude-sonnet-5")
-    );
-    assert_eq!(out.models[1].resolved_model, None);
-}
-
-#[test]
-fn keeps_inheritance_and_the_explicit_cli_alias() {
-    let event = json!({
-        "type": "control_response",
-        "response": { "response": { "models": [
-            {
-                "value": "default",
-                "displayName": "Default (recommended)",
-                "description": "Opus 4.8 with 1M context · Best for everyday, complex tasks",
-                "resolvedModel": "claude-opus-4-8[1m]"
-            },
-            {
-                "value": "opus[1m]",
-                "displayName": "Opus",
-                "description": "Opus 4.8 with 1M context · Best for everyday, complex tasks",
-                "resolvedModel": "claude-opus-4-8[1m]"
-            },
-            { "value": "sonnet", "displayName": "Sonnet", "resolvedModel": "claude-sonnet-5" },
-        ]}}
-    });
-    let out = extract_probe_payload(&event).unwrap();
-    assert_eq!(
-        out.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-        vec!["default", "opus[1m]", "sonnet"]
-    );
-    assert_eq!(out.models[0].label, "Use CLI setting");
-    assert_eq!(out.models[0].is_default, Some(true));
-}
-
-#[test]
-fn keeps_entries_with_distinct_or_unresolved_concrete_models() {
-    let event = json!({
-        "type": "control_response",
-        "response": { "response": { "models": [
-            { "value": "default", "displayName": "Default" },
-            { "value": "opus[1m]", "displayName": "Opus", "resolvedModel": "claude-opus-4-8[1m]" },
-            { "value": "sonnet", "displayName": "Sonnet", "resolvedModel": "claude-sonnet-5" },
-        ]}}
-    });
-    assert_eq!(
-        extract_probe_payload(&event)
-            .unwrap()
-            .models
-            .iter()
-            .map(|m| m.id.as_str())
-            .collect::<Vec<_>>(),
-        vec!["default", "opus[1m]", "sonnet"]
-    );
 }

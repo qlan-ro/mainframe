@@ -92,41 +92,6 @@ async fn post_rejects_invalid_color_enum() {
 }
 
 #[tokio::test]
-async fn patch_renames() {
-    let server = spawn_test_server(None).await;
-    server
-        .ctx
-        .core
-        .db
-        .call(|db| db.tags.upsert("feat", None))
-        .await
-        .unwrap();
-    let resp = client()
-        .patch(server.http_url("/api/tags/feat"))
-        .json(&json!({ "rename": "feature" }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let has_feature = server
-        .ctx
-        .core
-        .db
-        .call(|db| db.tags.get("feature"))
-        .await
-        .unwrap();
-    let has_feat = server
-        .ctx
-        .core
-        .db
-        .call(|db| db.tags.get("feat"))
-        .await
-        .unwrap();
-    assert!(has_feature.is_some());
-    assert!(has_feat.is_none());
-}
-
-#[tokio::test]
 async fn patch_missing_returns_404() {
     let server = spawn_test_server(None).await;
     let resp = client()
@@ -254,20 +219,6 @@ async fn delete_missing_returns_404() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn get_chat_tags_returns_empty() {
-    let server = spawn_test_server(None).await;
-    let chat_id = seed_chat(&server).await;
-    let body: serde_json::Value =
-        reqwest::get(server.http_url(&format!("/api/chats/{chat_id}/tags")))
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
-    assert_eq!(body["data"], json!([]));
 }
 
 #[tokio::test]

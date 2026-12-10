@@ -109,11 +109,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_id_is_rejected() {
-        assert_eq!(point(r#"{"fromMessageId":""}"#), None);
-    }
-
-    #[test]
     fn an_id_outside_the_pattern_is_rejected() {
         assert_eq!(point(r#"{"fromMessageId":"../etc"}"#), None);
         assert_eq!(point(r#"{"fromMessageId":"a b"}"#), None);

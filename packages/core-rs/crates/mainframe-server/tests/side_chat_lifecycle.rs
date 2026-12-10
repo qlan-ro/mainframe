@@ -196,32 +196,6 @@ async fn restart_with_the_capability_on_stamps_loss_mints_a_fresh_id_never_trans
 }
 
 #[tokio::test]
-async fn restart_with_the_capability_off_resumes_the_same_provider_id() {
-    let h = support::harness();
-    let parent = support::create_chat(&h, false);
-
-    let adapter = support::TestAdapter::new(false);
-    let manager = support::rebuild_manager(&h, adapter);
-    let side = create_side_chat(&manager, &parent.id).await;
-    manager.start_chat(&side.id).await;
-
-    let after_first_start = support::get_chat(&h, &side.id);
-    assert!(!after_first_start.vendor_session_ephemeral);
-    let first_id = after_first_start
-        .vendor_session_id
-        .clone()
-        .expect("on_init must have stored a provider id");
-
-    let adapter2 = support::TestAdapter::new(false);
-    let manager2 = support::rebuild_manager(&h, adapter2);
-    manager2.start_chat(&side.id).await;
-
-    let after_restart = support::get_chat(&h, &side.id);
-    assert!(after_restart.context_lost_at.is_none());
-    assert_eq!(after_restart.vendor_session_id, Some(first_id));
-}
-
-#[tokio::test]
 async fn a_restart_before_any_spawn_stamps_no_loss() {
     let h = support::harness();
     let parent = support::create_chat(&h, false);

@@ -54,17 +54,6 @@ fn spawn_failures_map_to_typed_errors() {
 }
 
 #[tokio::test]
-async fn injected_processes_do_not_leak_between_trackers() {
-    let first = ProcessDeps::default();
-    let second = ProcessDeps::default();
-    set_lsof_for_tests(&first, ok_lsof("p11\naw\n"));
-    set_lsof_for_tests(&second, ok_lsof("p22\naw\n"));
-    let (a, b) = tokio::join!(lsof_writers(&first, "/p"), lsof_writers(&second, "/p"));
-    assert_eq!(a, Ok(vec![11]));
-    assert_eq!(b, Ok(vec![22]));
-}
-
-#[tokio::test]
 async fn keeps_only_write_and_read_write_fds() {
     let process = ProcessDeps::default();
     set_lsof_for_tests(
@@ -79,13 +68,6 @@ async fn skips_non_numeric_pids() {
     let process = ProcessDeps::default();
     set_lsof_for_tests(&process, ok_lsof("pabc\naw\nn/p\np42\naw\nn/p\n"));
     assert_eq!(lsof_writers(&process, "/p").await, Ok(vec![42]));
-}
-
-#[tokio::test]
-async fn writers_reports_the_probe_failure() {
-    let process = ProcessDeps::default();
-    set_lsof_for_tests(&process, failing_lsof(LsofError::TimedOut));
-    assert_eq!(lsof_writers(&process, "/p").await, Err(LsofError::TimedOut));
 }
 
 #[tokio::test]

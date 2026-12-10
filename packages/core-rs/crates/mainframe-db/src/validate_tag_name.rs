@@ -42,19 +42,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_valid_names() {
+    fn normalizes_valid_names_and_rejects_invalid_ones() {
         for (input, expected) in [
             ("feature", "feature"),
             ("  Feature  ", "feature"),
             ("ui-bug", "ui-bug"),
             ("perf-2", "perf-2"),
         ] {
-            assert_eq!(validate_tag_name(input).unwrap(), expected);
+            assert_eq!(validate_tag_name(input).unwrap(), expected, "{input:?}");
         }
-    }
-
-    #[test]
-    fn rejects_invalid_names() {
         for input in [
             "",
             "a",
@@ -64,7 +60,10 @@ mod tests {
             "feature!",
             "white space",
         ] {
-            assert!(matches!(validate_tag_name(input), Err(DbError::Invalid(_))));
+            assert!(
+                matches!(validate_tag_name(input), Err(DbError::Invalid(_))),
+                "{input:?}"
+            );
         }
     }
 }

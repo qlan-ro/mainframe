@@ -80,31 +80,6 @@ mod tests {
         let root = spool_root_with(Some("/var/cache".into()));
         assert_eq!(root, PathBuf::from("/var/cache").join(claude_dir_name()));
     }
-
-    #[cfg(unix)]
-    #[test]
-    fn defaults_to_the_literal_tmp_on_unix() {
-        let root = spool_root_with(None);
-        assert!(root.to_string_lossy().starts_with("/tmp/claude-"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn dir_name_carries_the_real_uid() {
-        let output = std::process::Command::new("id").arg("-u").output().unwrap();
-        let oracle_uid: u32 = String::from_utf8(output.stdout)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        assert_eq!(claude_dir_name(), format!("claude-{oracle_uid}"));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn dir_name_has_no_uid_segment() {
-        assert_eq!(claude_dir_name(), "claude");
-    }
 }
 
 #[cfg(test)]

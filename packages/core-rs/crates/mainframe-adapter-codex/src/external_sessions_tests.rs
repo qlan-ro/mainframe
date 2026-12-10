@@ -10,22 +10,3 @@ fn parses_rollout_filename_uuid() {
     assert_eq!(parse_rollout_uuid("notes.txt"), None);
     assert_eq!(parse_rollout_uuid("rollout-nope.jsonl"), None);
 }
-
-#[test]
-fn cwd_nesting() {
-    assert!(mainframe_types::paths::cwd_belongs_to_project(
-        Some("/a/b"),
-        "/a/b"
-    ));
-    assert!(mainframe_types::paths::cwd_belongs_to_project(
-        Some("/a/b/c"),
-        "/a/b"
-    ));
-    assert!(!mainframe_types::paths::cwd_belongs_to_project(
-        Some("/a/bc"),
-        "/a/b"
-    ));
-    assert!(!mainframe_types::paths::cwd_belongs_to_project(
-        None, "/a/b"
-    ));
-}

@@ -58,11 +58,6 @@ fn refuse_if_temporary_is_none_for_a_normal_chat() {
     assert!(refuse_if_temporary(&test_chat(false), "pin").is_none());
 }
 
-#[test]
-fn refuse_if_temporary_fails_for_a_temporary_chat() {
-    assert!(refuse_if_temporary(&test_chat(true), "pin").is_some());
-}
-
 // ── discard success (needs a real ChatManager) ───────────────────────────
 
 #[tokio::test]

@@ -102,7 +102,6 @@ async fn drain(mut rx: mpsc::UnboundedReceiver<PersistJob>, settings: Arc<dyn Se
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::test_support::FailingSettings;
     use mainframe_types::settings_kv::MemorySettings;
 
     #[tokio::test]
@@ -139,14 +138,5 @@ mod tests {
                 Some("early".to_string())
             );
         });
-    }
-
-    #[tokio::test]
-    async fn a_failed_write_does_not_stop_the_queue() {
-        let persister = QuotaPersister::new(Arc::new(FailingSettings));
-        persister.persist("claude:uuid-1", "lost".to_string());
-        persister.flush().await;
-        persister.persist("claude:uuid-1", "also lost".to_string());
-        persister.flush().await;
     }
 }

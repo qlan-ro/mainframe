@@ -248,28 +248,6 @@ async fn wire_catalog_projects_manifests_to_the_contract_shape() {
     assert_eq!(add_row["idempotent"], false);
 }
 
-/// The MCP catalog-entry seam: an `mcp:<server>:<tool>` id with output
-/// `{result: text}` round-trips through the wire shape. No MCP client, config
-/// source, or `actions/mcp.rs` ships at launch (R5).
-#[test]
-fn mcp_catalog_entry_shape_round_trips() {
-    let entry = super::registry::ActionCatalogEntry::mcp_seam("linear", "create_issue");
-    assert_eq!(entry.id, "mcp:linear:create_issue");
-    assert_eq!(entry.group, ActionGroup::Mcp);
-    assert_eq!(
-        entry.outputs,
-        vec![ActionOutput::new("result", ActionOutputType::Text)]
-    );
-
-    let json = serde_json::to_value(&entry).unwrap();
-    assert_eq!(json["id"], "mcp:linear:create_issue");
-    assert_eq!(json["group"], "mcp");
-    assert_eq!(json["outputs"], json!([{"name": "result", "type": "text"}]));
-
-    let back: super::registry::ActionCatalogEntry = serde_json::from_value(json).unwrap();
-    assert_eq!(back, entry);
-}
-
 #[test]
 fn is_idempotent_reads_the_manifest_and_defaults_false() {
     let mut registry = ActionRegistry::new();

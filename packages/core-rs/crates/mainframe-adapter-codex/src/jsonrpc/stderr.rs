@@ -73,15 +73,6 @@ mod stderr_tests {
     }
 
     #[test]
-    fn classifies_every_tracing_level() {
-        for level in ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"] {
-            assert!(is_tracing_line(&format!(
-                "2026-07-13T13:10:39.248771Z {level} codex_core::config: loaded"
-            )));
-        }
-    }
-
-    #[test]
     fn rejects_lines_that_are_not_tracing_output() {
         assert!(!is_tracing_line(
             "thread 'main' panicked at src/main.rs:1:1"

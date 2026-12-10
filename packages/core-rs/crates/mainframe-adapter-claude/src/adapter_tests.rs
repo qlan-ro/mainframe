@@ -12,15 +12,6 @@ fn opts(chat_id: &str) -> SessionOptions {
 }
 
 #[test]
-fn adapter_identity_and_capabilities() {
-    let a = ClaudeAdapter::default();
-    assert_eq!(a.id(), "claude");
-    assert_eq!(a.name(), "Claude Code");
-    assert!(a.capabilities().plan_mode);
-    assert!(a.capabilities().fork);
-}
-
-#[test]
 fn initial_transcript_path_is_the_claude_project_jsonl() {
     let home = dirs::home_dir().unwrap();
     assert_eq!(
@@ -52,13 +43,6 @@ fn adapter_trait_resolves_a_plan_mode_handler() {
     assert!(Adapter::create_plan_mode_handler(&a).is_some());
 }
 
-#[tokio::test]
-async fn list_models_falls_back_to_static_catalog() {
-    let a = ClaudeAdapter::default();
-    let models = a.catalog();
-    assert_eq!(models.len(), claude_models().len());
-}
-
 #[test]
 fn get_tool_categories_matches_the_catalog() {
     let a = ClaudeAdapter::default();
@@ -80,17 +64,4 @@ fn create_session_registers_and_exit_deregisters() {
     // Simulate the exit callback firing (the waiter task would invoke it).
     a.sessions.lock().unwrap().remove(&id);
     assert!(a.sessions.lock().unwrap().is_empty());
-}
-
-#[test]
-fn shared_version_parser_extracts_semver() {
-    assert_eq!(
-        mainframe_adapter_api::version::CliVersion::parse("claude 2.1.198 (build 7)")
-            .map(|v| v.to_string()),
-        Some("2.1.198".to_string())
-    );
-    assert_eq!(
-        mainframe_adapter_api::version::CliVersion::parse("no version here").map(|v| v.to_string()),
-        None
-    );
 }

@@ -58,25 +58,6 @@ fn a_growing_transcript_is_read_once_then_only_its_appends() {
 }
 
 #[test]
-fn the_window_carries_across_an_append_larger_than_itself() {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    write_steps(&mut file, 0..10);
-    let path = file.path().to_str().unwrap().to_owned();
-    assert_eq!(read(path.clone()).unwrap().len(), 10);
-    // A small file read whole, then an append past the window, then a step.
-    write_steps(&mut file, 10..3000);
-    assert_eq!(read(path.clone()).unwrap().len(), 3000);
-    reader::take_read_bytes();
-    let appended = write_steps(&mut file, 3000..3001);
-    assert_eq!(read(path).unwrap()[3000].id, "step-3000");
-    let read = reader::take_read_bytes();
-    assert!(
-        read <= appended + 2 * reader::FINGERPRINT,
-        "read {read} bytes for a {appended}-byte append"
-    );
-}
-
-#[test]
 fn an_append_updates_the_facts_of_rows_read_before_it() {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     writeln!(

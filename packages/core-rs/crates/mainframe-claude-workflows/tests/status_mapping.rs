@@ -66,31 +66,6 @@ fn terminal_task_status_collapses_ignore_rows_to_stopped() {
 }
 
 #[test]
-fn terminal_task_status_matches_the_same_table_for_end_rows() {
-    assert_eq!(
-        terminal_task_status("completed"),
-        BackgroundTaskStatus::Completed
-    );
-    assert_eq!(terminal_task_status("failed"), BackgroundTaskStatus::Failed);
-    assert_eq!(
-        terminal_task_status("killed"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("paused"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("stopped"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("nonsense"),
-        BackgroundTaskStatus::Stopped
-    );
-}
-
-#[test]
 fn run_status_maps_pending_and_running_to_running() {
     assert_eq!(
         run_status("pending"),

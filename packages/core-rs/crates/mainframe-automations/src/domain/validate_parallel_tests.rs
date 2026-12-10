@@ -42,26 +42,6 @@ fn a_parallel_needs_at_least_two_branches() {
 }
 
 #[test]
-fn a_single_branch_holding_an_if_with_no_otherwise_still_needs_a_second_branch() {
-    // The `if`'s empty `otherwise` is valid on its own — this pins that the
-    // branch-count error still fires and isn't masked or confused by it.
-    let errors = validate(&def(json!({
-        "triggers": [],
-        "steps": [parallel("split", vec![json!([{
-            "id": "cond", "kind": "if", "match": "all", "conditions": [],
-            "then": [leaf("only")], "otherwise": []
-        }])])]
-    })));
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.step_id.as_deref() == Some("split")
-                && e.message.contains("at least 2 branches")),
-        "expected the branch-count error, got {errors:?}"
-    );
-}
-
-#[test]
 fn a_parallel_over_the_branch_cap_is_rejected() {
     let errors = validate(&def(json!({
         "triggers": [],

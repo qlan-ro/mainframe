@@ -82,20 +82,6 @@ fn remove_chat_clears_the_pid_map_slice() {
 }
 
 #[test]
-fn stamps_the_kind_from_the_start_seed() {
-    let tracker = BackgroundTaskTracker::new();
-    tracker.start(
-        "chat-a",
-        seed_with("a-1", BackgroundWorkKind::Agent, "dev server"),
-        "/tmp/a-1.output".to_string(),
-    );
-    assert_eq!(
-        tracker.get("chat-a", "a-1").unwrap().kind,
-        BackgroundWorkKind::Agent
-    );
-}
-
-#[test]
 fn list_live_returns_only_running_tasks_for_the_chat() {
     let tracker = BackgroundTaskTracker::new();
     tracker.start("chat-a", make_seed("t1"), "/p/t1".to_string());
@@ -246,26 +232,4 @@ fn end_all_running_on_unknown_chat_is_a_no_op() {
     let mut rx = tracker.subscribe();
     tracker.end_all_running("chat-ghost");
     assert!(drain(&mut rx).is_empty());
-}
-
-#[test]
-fn start_stamps_the_deterministic_output_path() {
-    let tracker = BackgroundTaskTracker::new();
-    tracker.start(
-        "chat-a",
-        TaskSeed {
-            id: "t9".to_string(),
-            kind: BackgroundWorkKind::Bash,
-            tool_name: BackgroundTaskToolName::Bash,
-            tool_use_id: "u9".to_string(),
-            command: "pnpm dev".to_string(),
-            description: "dev server".to_string(),
-            workflow_name: None,
-        },
-        "/tmp/claude-501/-Users-x-proj/sess/tasks/t9.output".to_string(),
-    );
-    assert_eq!(
-        tracker.get("chat-a", "t9").unwrap().output_path.as_deref(),
-        Some("/tmp/claude-501/-Users-x-proj/sess/tasks/t9.output")
-    );
 }

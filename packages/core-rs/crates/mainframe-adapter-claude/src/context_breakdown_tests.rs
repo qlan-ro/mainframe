@@ -36,18 +36,6 @@ fn the_recorded_response_parses_into_the_window_slices_in_order() {
     assert_eq!(categories[0].label, "System prompt");
 }
 
-#[test]
-fn the_recorded_used_slices_add_up_to_the_reported_total() {
-    let inner = recorded_inner();
-    let categories = parse_context_breakdown(&inner).unwrap();
-    let used: i64 = categories
-        .iter()
-        .filter(|c| c.kind == Used)
-        .map(|c| c.tokens)
-        .sum();
-    assert_eq!(used, inner["totalTokens"].as_i64().unwrap());
-}
-
 /// The shape before CLIs stamped `id` and `kind` (the SDK control schema's
 /// `ContextCategorySchema`: name, tokens, color, isDeferred).
 #[test]

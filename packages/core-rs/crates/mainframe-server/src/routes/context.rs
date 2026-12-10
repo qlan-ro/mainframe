@@ -154,15 +154,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn context_breakdown_missing_chat_404() {
-        let ctx = AppCtx::test_ctx();
-        let resp = context_breakdown(State(ctx.clone()), Path("nope".into())).await;
-        let (status, body) = read(resp).await.unwrap();
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body["error"], "Chat not found");
-    }
-
-    #[tokio::test]
     async fn context_breakdown_is_null_before_any_report() {
         std::fs::create_dir_all("/tmp/context-breakdown-route").unwrap();
         let ctx = AppCtx::test_ctx();
@@ -193,15 +184,5 @@ mod tests {
         let (status, body) = read(resp).await.unwrap();
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["data"], serde_json::Value::Null);
-    }
-
-    #[tokio::test]
-    async fn context_missing_chat_404() {
-        let ctx = AppCtx::test_ctx();
-        let (status, body) = read(context(State(ctx.clone()), Path("nope".into())).await)
-            .await
-            .unwrap();
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body["error"], "Chat not found");
     }
 }

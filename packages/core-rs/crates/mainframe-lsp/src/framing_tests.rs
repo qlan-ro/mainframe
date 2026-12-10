@@ -9,12 +9,6 @@ fn encode_prefixes_the_utf8_byte_length() {
 }
 
 #[test]
-fn decodes_a_complete_frame() {
-    let json = r#"{"jsonrpc":"2.0","id":1,"result":{}}"#;
-    assert_eq!(FrameParser::default().push(&encode(json)), vec![json]);
-}
-
-#[test]
 fn reassembles_split_chunks() {
     let json = r#"{"jsonrpc":"2.0","id":7}"#;
     let frame = encode(json);

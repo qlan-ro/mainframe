@@ -101,13 +101,11 @@ async fn a_recheck_leaves_a_replacement_unchecked_and_unannounced() {
     );
 }
 
-/// The outcome is published while the tunnel's entry is still held, so a
-/// replacement (which must take that entry to register) can only publish
-/// after it: a client never sees a stale check after a replacement's state.
+// Publishing under the entry lock means a replacement can only publish after this check.
 #[tokio::test]
 async fn a_recheck_publishes_before_a_replacement_can_register() {
     let manager = Arc::new(std::sync::OnceLock::<Arc<TunnelManager>>::new());
-    let held_at_publish = Arc::new(StdMutex::new(Vec::new()));
+    let held_at_publish = Arc::new(Mutex::new(Vec::new()));
     let (seen, probe) = (held_at_publish.clone(), manager.clone());
     let broadcast: BroadcastFn = Arc::new(move |event| {
         if let DaemonEvent::TunnelStatus {

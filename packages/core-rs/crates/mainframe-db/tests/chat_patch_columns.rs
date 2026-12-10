@@ -5,32 +5,19 @@
 )]
 
 //! `ChatsRepository::update` writes every `ChatPatch` field to its column,
-//! and an explicit null clears the nullable ones.
+//! an explicit null clears the nullable ones, and stored skill files read back.
 
-use std::rc::Rc;
-
-use mainframe_db::schema::initialize_schema;
-use mainframe_db::{ChatsRepository, ProjectsRepository};
-use mainframe_types::chat::NewChat;
+use mainframe_db::{ChatsRepository, DatabaseManager};
 use mainframe_types::chat_patch::ChatPatch;
-use rusqlite::Connection;
+use mainframe_types::context::SkillFileEntry;
 use serde_json::{Value, json};
 
-fn setup() -> (ChatsRepository, String) {
-    let conn = Connection::open_in_memory().unwrap();
-    initialize_schema(&conn).unwrap();
-    let conn = Rc::new(conn);
-    let project = ProjectsRepository::new(Rc::clone(&conn))
-        .create("/project/patch", None)
-        .unwrap();
-    let chats = ChatsRepository::new(conn);
-    let new_chat = NewChat {
-        project_id: project.id,
-        adapter_id: "claude".to_string(),
-        ..Default::default()
-    };
-    let id = chats.create(&new_chat).unwrap().id;
-    (chats, id)
+use crate::support::{memory_db, new_chat};
+
+fn setup() -> (DatabaseManager, String) {
+    let (db, p) = memory_db();
+    let id = db.chats.create(&new_chat(&p)).unwrap().id;
+    (db, id)
 }
 
 fn update(chats: &ChatsRepository, id: &str, patch: &Value) {
@@ -40,7 +27,8 @@ fn update(chats: &ChatsRepository, id: &str, patch: &Value) {
 
 #[test]
 fn every_patch_field_round_trips_through_its_column() {
-    let (chats, id) = setup();
+    let (db, id) = setup();
+    let chats = &db.chats;
     // Every `ChatPatch` key except the daemon-internal
     // `vendorSessionEphemeral`, which the wire `Chat` never carries.
     let patch = json!({
@@ -60,8 +48,8 @@ fn every_patch_field_round_trips_through_its_column() {
         "contextLostAt": "2026-11-03T00:00:00.000Z",
         "effort": "high", "fast": true, "ultracode": false, "adaptiveThinking": true
     });
-    update(&chats, &id, &patch);
-    update(&chats, &id, &json!({ "vendorSessionEphemeral": true }));
+    update(chats, &id, &patch);
+    update(chats, &id, &json!({ "vendorSessionEphemeral": true }));
 
     let stored = chats.get(&id).unwrap().unwrap();
     assert!(stored.vendor_session_ephemeral);
@@ -73,9 +61,10 @@ fn every_patch_field_round_trips_through_its_column() {
 
 #[test]
 fn explicit_nulls_clear_the_nullable_columns() {
-    let (chats, id) = setup();
+    let (db, id) = setup();
+    let chats = &db.chats;
     update(
-        &chats,
+        chats,
         &id,
         &json!({
             "worktreePath": "/wt", "branchName": "b", "processState": "working",
@@ -83,7 +72,7 @@ fn explicit_nulls_clear_the_nullable_columns() {
         }),
     );
     update(
-        &chats,
+        chats,
         &id,
         &json!({
             "worktreePath": null, "branchName": null, "processState": null,
@@ -99,4 +88,33 @@ fn explicit_nulls_clear_the_nullable_columns() {
     assert_eq!(chat.tuning.fast, Some(None));
     assert_eq!(chat.tuning.ultracode, Some(None));
     assert_eq!(chat.tuning.adaptive_thinking, Some(None));
+}
+
+#[test]
+fn skill_files_of_either_stored_shape_read_back_with_names_from_their_paths() {
+    let (db, id) = setup();
+    // Older rows store bare paths; newer ones store objects whose
+    // `displayName` is ignored on read.
+    db.connection()
+        .execute(
+            "UPDATE chats SET skill_files = ?1 WHERE id = ?2",
+            rusqlite::params![
+                r#"["/skills/deploy/SKILL.md", {"path": "/skills/notes.md", "displayName": "stale"}, "SKILL.md", {"name": "no path"}]"#,
+                id
+            ],
+        )
+        .unwrap();
+    let entry = |path: &str, display_name: &str| SkillFileEntry {
+        path: path.to_string(),
+        display_name: display_name.to_string(),
+    };
+    assert_eq!(
+        db.chats.get_skill_files(&id).unwrap(),
+        vec![
+            entry("/skills/deploy/SKILL.md", "deploy"),
+            entry("/skills/notes.md", "notes.md"),
+            entry("SKILL.md", "SKILL.md"),
+            entry("", ""),
+        ]
+    );
 }

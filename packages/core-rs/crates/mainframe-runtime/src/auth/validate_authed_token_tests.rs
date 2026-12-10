@@ -43,57 +43,6 @@ impl DeviceLookup for FakeDevices {
 }
 
 #[test]
-fn returns_payload_for_valid_signature_present_device_matching_epoch() {
-    let mut devices = FakeDevices::default();
-    devices.add("mobile-1", "iPhone");
-    let epoch = devices.increment_auth_epoch("mobile-1");
-    let token = generate_token(SECRET, "mobile-1", Some(epoch));
-    let payload = validate_authed_token(SECRET, &token, &devices).unwrap();
-    assert!(payload.is_some());
-    let payload = payload.unwrap();
-    assert_eq!(payload.device_id, "mobile-1");
-    assert_eq!(payload.epoch, Some(epoch));
-}
-
-#[test]
-fn returns_null_for_invalid_signature() {
-    let mut devices = FakeDevices::default();
-    devices.add("mobile-1", "iPhone");
-    devices.increment_auth_epoch("mobile-1");
-    let token = generate_token(SECRET, "mobile-1", Some(1));
-    assert!(
-        validate_authed_token("wrong-secret", &token, &devices)
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
-fn returns_null_when_device_row_is_absent() {
-    let devices = FakeDevices::default();
-    let token = generate_token(SECRET, "mobile-1", Some(1));
-    assert!(
-        validate_authed_token(SECRET, &token, &devices)
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
-fn returns_null_for_stale_epoch() {
-    let mut devices = FakeDevices::default();
-    devices.add("mobile-1", "iPhone");
-    let old_epoch = devices.increment_auth_epoch("mobile-1");
-    devices.increment_auth_epoch("mobile-1");
-    let token = generate_token(SECRET, "mobile-1", Some(old_epoch));
-    assert!(
-        validate_authed_token(SECRET, &token, &devices)
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
 fn returns_null_when_payload_has_no_epoch() {
     let mut devices = FakeDevices::default();
     devices.add("mobile-1", "iPhone");

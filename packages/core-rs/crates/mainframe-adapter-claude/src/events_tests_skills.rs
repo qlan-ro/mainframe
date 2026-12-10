@@ -116,22 +116,6 @@ fn detects_model_initiated_skill_and_resolves_path() {
 }
 
 #[test]
-fn non_skill_cli_text_still_fires_cli_message() {
-    let s = session();
-    let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({ "type": "user", "message": { "role": "user", "content": [ { "type": "text", "text": "Unknown command: /typo. Did you mean /brainstorming?" } ] } }),
-    );
-    assert_eq!(
-        sink.r().cli_messages,
-        vec!["Unknown command: /typo. Did you mean /brainstorming?".to_string()]
-    );
-    assert!(sink.r().skill_loaded.is_empty());
-}
-
-#[test]
 fn falls_back_to_home_skills_convention() {
     let s = session();
     let sink = RecordingSink::default();

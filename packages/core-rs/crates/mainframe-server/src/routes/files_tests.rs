@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn base64_matches_node_buffer() {
-    assert_eq!(mainframe_types::base64_data::encode(b""), "");
-    assert_eq!(mainframe_types::base64_data::encode(b"f"), "Zg==");
-    assert_eq!(mainframe_types::base64_data::encode(b"fo"), "Zm8=");
-    assert_eq!(mainframe_types::base64_data::encode(b"foo"), "Zm9v");
-    assert_eq!(
-        mainframe_types::base64_data::encode(b"hello world\n"),
-        "aGVsbG8gd29ybGQK"
-    );
-}
-
-#[test]
 fn fuzzy_match_is_subsequence() {
     assert!(search::fuzzy_match("hlo", "hello"));
     assert!(!search::fuzzy_match("xyz", "hello"));

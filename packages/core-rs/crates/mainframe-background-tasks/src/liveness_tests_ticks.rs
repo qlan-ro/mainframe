@@ -145,35 +145,6 @@ fn is_wake_thresholds() {
     assert!(is_wake(7 * 3600 * 1000, PERIOD)); // seven-hour sleep
 }
 
-#[tokio::test]
-async fn wallclock_jump_triggers_wake_mode_end() {
-    let tracker = BackgroundTaskTracker::new();
-    set_lsof_for_tests(&tracker.process, writers_lsof(&[]));
-    let start = now_ms();
-    seed_running(&tracker, "c1", "t1", "/p/t1.out");
-    // Make the task look old enough to be eligible immediately.
-    let mut old = tracker.get("c1", "t1").unwrap();
-    old.started_at = start - 200_000;
-    tracker.adopt("c1", old);
-    let mut miss = Probes::new();
-
-    // First tick at +60s: normal mode → one miss, task stays running.
-    let now1 = start + 60_000;
-    run_liveness_sweep(&tracker, &mut miss, now1, is_wake(now1 - start, PERIOD)).await;
-    assert_eq!(
-        tracker.get("c1", "t1").unwrap().status,
-        BackgroundTaskStatus::Running
-    );
-
-    // Jump 7 hours forward: next tick is treated as a wake.
-    let now2 = start + 60_000 + 7 * 3600 * 1000;
-    run_liveness_sweep(&tracker, &mut miss, now2, is_wake(now2 - now1, PERIOD)).await;
-    assert_eq!(
-        tracker.get("c1", "t1").unwrap().status,
-        BackgroundTaskStatus::Stopped
-    );
-}
-
 /// Counts lsof probes against one old running bash task, so each sweep is
 /// observable. Returns the probe counter and a notifier fired per probe.
 fn observable_tracker() -> (

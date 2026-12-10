@@ -56,14 +56,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encode_path_replaces_every_non_alphanumeric() {
-        assert_eq!(
-            mainframe_types::paths::encode_claude_project_path("/Users/x/my_proj.v2"),
-            "-Users-x-my-proj-v2"
-        );
-    }
-
-    #[test]
     fn is_uuid_jsonl_accepts_uuid() {
         assert!(is_uuid_jsonl("3f2504e0-4f89-41d3-9a0c-0305e82c3301.jsonl"));
     }
@@ -80,21 +72,10 @@ mod tests {
     }
 
     #[test]
-    fn cwd_belongs_to_project_cases() {
-        assert!(mainframe_types::paths::cwd_belongs_to_project(
-            Some("/a/proj"),
-            "/a/proj"
-        ));
-        assert!(mainframe_types::paths::cwd_belongs_to_project(
-            Some("/a/proj/sub"),
-            "/a/proj"
-        ));
-        assert!(!mainframe_types::paths::cwd_belongs_to_project(
-            Some("/a/proj-web"),
-            "/a/proj"
-        ));
-        assert!(!mainframe_types::paths::cwd_belongs_to_project(
-            None, "/a/proj"
-        ));
+    fn encode_path_replaces_every_non_alphanumeric() {
+        assert_eq!(
+            mainframe_types::paths::encode_claude_project_path("/Users/x/my_proj.v2"),
+            "-Users-x-my-proj-v2"
+        );
     }
 }

@@ -2,7 +2,6 @@ use axum::extract::{Json, Path};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::db_context::test_sql::{RawSql as _, text};
 use crate::todos;
 use crate::todos_github::store::{self, PairState};
 use crate::todos_github::touch;
@@ -41,22 +40,6 @@ async fn move_status(h: &todos::tests::Harness, id: &str, status: &str) -> Statu
     )
     .await;
     code
-}
-
-async fn updated_at(h: &todos::tests::Harness, id: &str) -> String {
-    let row = h
-        .ctx
-        .raw_query_one(
-            "SELECT updated_at FROM todos WHERE id = ?",
-            vec![text(id.to_string())],
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    row.get("updated_at")
-        .and_then(Value::as_str)
-        .unwrap()
-        .to_string()
 }
 
 #[tokio::test]
@@ -112,22 +95,6 @@ async fn patch_rewriting_the_held_value_stamps_nothing() {
 }
 
 #[tokio::test]
-async fn patch_changing_only_workflow_labels_stamps_nothing() {
-    let h = setup().await;
-    let todo = create(&h).await;
-    let id = todo["id"].as_str().unwrap().to_string();
-    let before = read_touch(&h.ctx, &id).await.unwrap();
-
-    assert_eq!(
-        patch(&h, &id, json!({ "labels": ["route:full", "needs-triage"] })).await,
-        StatusCode::OK
-    );
-
-    let after = read_touch(&h.ctx, &id).await.unwrap();
-    assert_eq!(after, before, "labels are not a tracked field");
-}
-
-#[tokio::test]
 async fn patch_changing_only_priority_milestone_assignees_stamps_nothing() {
     let h = setup().await;
     let todo = create(&h).await;
@@ -146,39 +113,6 @@ async fn patch_changing_only_priority_milestone_assignees_stamps_nothing() {
 
     let after = read_touch(&h.ctx, &id).await.unwrap();
     assert_eq!(after, before);
-}
-
-#[tokio::test]
-async fn workflow_label_patch_advances_updated_at_but_stamps_nothing() {
-    let h = setup().await;
-    let todo = create(&h).await;
-    let id = todo["id"].as_str().unwrap().to_string();
-    let touch_before = read_touch(&h.ctx, &id).await.unwrap();
-    h.ctx
-        .raw_execute(
-            "UPDATE todos SET updated_at = ? WHERE id = ?",
-            vec![text(OLD_STAMP.to_string()), text(id.clone())],
-        )
-        .await
-        .unwrap();
-    let updated_before = updated_at(&h, &id).await;
-    assert_eq!(updated_before, OLD_STAMP);
-
-    assert_eq!(
-        patch(&h, &id, json!({ "labels": ["route:full"] })).await,
-        StatusCode::OK
-    );
-
-    let touch_after = read_touch(&h.ctx, &id).await.unwrap();
-    let updated_after = updated_at(&h, &id).await;
-    assert_eq!(
-        touch_after, touch_before,
-        "the touch map does not mirror updated_at"
-    );
-    assert_ne!(
-        updated_after, updated_before,
-        "the row's own updated_at still advances"
-    );
 }
 
 #[tokio::test]

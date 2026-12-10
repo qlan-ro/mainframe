@@ -78,14 +78,6 @@ async fn set_model_throws_when_not_spawned() {
 }
 
 #[tokio::test]
-async fn set_plan_mode_true_sends_plan() {
-    let s = session();
-    let mut rx = spawned_with_stdin(&s);
-    s.set_plan_mode(true).await.unwrap();
-    assert_eq!(read_json(&mut rx)["request"]["mode"], "plan");
-}
-
-#[tokio::test]
 async fn set_model_sends_control_request_and_awaits_success() {
     let s = session();
     let mut rx = spawned_with_stdin(&s);

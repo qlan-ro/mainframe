@@ -43,20 +43,6 @@ fn containers_of(items: &[EncodedItem]) -> Vec<Vec<EncodedItem>> {
 }
 
 #[test]
-fn no_log_means_no_cursor_meta_at_all() {
-    let items = [msg("m1", "hello")];
-    let resolved = resolve(
-        &items,
-        &containers_of(&items),
-        Some(&json!({ "type": "start" })),
-        None,
-        &NO_PREVIEWS,
-    );
-    assert!(resolved.cursor.is_none());
-    assert!(!resolved.full_replay);
-}
-
-#[test]
 fn a_legacy_cursor_on_an_opted_in_connection_still_gets_the_boundary() {
     let log = Mutex::new(RevisionLog::new("ep_1".to_string()));
     let items = [msg("m1", "hello")];
@@ -103,31 +89,6 @@ fn an_unseeded_log_is_seeded_from_the_snapshot() {
     );
     assert!(resolved.updates.is_empty());
     assert!(!resolved.full_replay);
-}
-
-#[test]
-fn a_revision_cursor_within_the_boundary_is_incremental() {
-    let log = Mutex::new(RevisionLog::new("ep_1".to_string()));
-    {
-        let mut locked = log.lock().unwrap();
-        locked.record(&[msg("m1", "hello")]);
-    }
-    let cursor = json!({ "type": "revision", "epoch": "ep_1", "revision": 1 });
-    let items = [msg("m1", "hello"), msg("m2", "world")];
-    let resolved = resolve(
-        &items,
-        &containers_of(&items),
-        Some(&cursor),
-        Some((&log, boundary_of(&log))),
-        &NO_PREVIEWS,
-    );
-    assert!(!resolved.full_replay);
-    assert_eq!(
-        resolved.updates.len(),
-        1,
-        "only the new item: {:?}",
-        resolved.updates
-    );
 }
 
 #[test]

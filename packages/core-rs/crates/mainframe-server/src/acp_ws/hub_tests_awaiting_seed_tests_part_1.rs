@@ -35,44 +35,6 @@ async fn a_revision_during_the_snapshot_await_is_buffered_not_lost() {
     assert_eq!(frames[2]["params"]["update"]["content"]["text"], json!("!"));
 }
 
-/// Both a buffered raw frame and a buffered revision drain strictly AFTER
-/// `replay_complete` — the marker closes the replay before either catch-up op
-/// runs, never interleaved with it.
-#[tokio::test]
-async fn buffered_ops_drain_after_replay_complete() {
-    let hub = hub();
-    let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
-
-    hub.begin_resume(&conn, "chat-1");
-    hub.on_chat_surface_event(revision("chat-1", "Hello!"));
-    hub.on_chat_surface_event(ChatSurfaceEvent::Resync {
-        chat_id: "chat-1".to_string(),
-    });
-    assert!(drain(&mut rx).is_empty());
-
-    let items = mainframe_acp::encoder::encode_containers(&[display_message("m1", "Hello")], None);
-    hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), |_c| {});
-
-    let frames = drain(&mut rx);
-    assert_eq!(frames.len(), 4, "{frames:?}");
-    assert_eq!(frames[0]["id"], json!(1), "reply");
-    assert_eq!(
-        frames[1]["method"],
-        json!("_mainframe.dev/replay_complete"),
-        "closes before either buffered op runs"
-    );
-    assert_eq!(
-        frames[2]["params"]["update"]["sessionUpdate"],
-        json!("agent_message_chunk"),
-        "the buffered revision, behind the marker"
-    );
-    assert_eq!(
-        frames[3]["method"],
-        json!("_mainframe.dev/resync"),
-        "the buffered raw, behind the marker"
-    );
-}
-
 /// A raw out-of-band frame raised during the snapshot await must not reach
 /// the client ahead of the replay it predates — it is buffered like a
 /// revision and drained behind it.

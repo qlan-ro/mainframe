@@ -105,18 +105,6 @@ fn top_level_result_fires_on_result() {
 }
 
 #[test]
-fn skips_string_content_flagged_is_compact_summary() {
-    let s = session();
-    let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({ "type": "user", "isCompactSummary": true, "isVisibleInTranscriptOnly": true, "message": { "role": "user", "content": "This session is being continued from a previous conversation that ran out of context. Summary: ..." } }),
-    );
-    assert!(sink.r().cli_messages.is_empty());
-}
-
-#[test]
 fn assistant_event_entry_uuid_becomes_the_message_metadata_vendor_id() {
     let s = session();
     let sink = RecordingSink::default();

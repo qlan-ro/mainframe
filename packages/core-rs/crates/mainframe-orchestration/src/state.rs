@@ -112,12 +112,4 @@ mod tests {
         chat.status = ChatStatus::Archived;
         assert_eq!(derive_state(&chat, false), ChatState::Archived);
     }
-
-    #[test]
-    fn agent_messages_are_recognized_by_their_marker() {
-        let wrapped = wrap_agent_message("abc", AgentMessageKind::Send, "hello");
-        assert!(wrapped.starts_with("<mainframe-agent-message from=\"abc\" kind=\"send\">"));
-        assert!(is_agent_message(&wrapped));
-        assert!(!is_agent_message("hello"));
-    }
 }

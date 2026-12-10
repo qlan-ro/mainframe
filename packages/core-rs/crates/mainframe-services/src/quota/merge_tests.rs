@@ -18,236 +18,116 @@ fn win(
     }
 }
 
+fn model(label: &str, used_percent: f64) -> QuotaWindow {
+    win(
+        QuotaWindowKind::WeeklyModel,
+        used_percent,
+        NOW + 10_000,
+        Some(label),
+    )
+}
+
+fn blob(
+    status: ProviderQuotaStatus,
+    session: Option<QuotaWindow>,
+    weekly: Option<QuotaWindow>,
+    model_windows: Vec<QuotaWindow>,
+    account_identity: Option<&str>,
+) -> ProviderQuota {
+    ProviderQuota {
+        status,
+        session,
+        weekly,
+        model_windows,
+        observed_at: NOW,
+        account_identity: account_identity.map(str::to_string),
+    }
+}
+
+/// Sparse merge: every omitted field keeps the prior value, model windows
+/// upsert by label, and status is re-derived from the merged windows.
 #[test]
-fn keeps_prior_session_when_update_omits_it() {
+fn sparse_merge_keeps_omitted_fields_and_upserts_model_windows_by_label() {
+    use ProviderQuotaStatus::{Ok, Unknown};
     let session = win(QuotaWindowKind::Session, 10.0, NOW + 10_000, None);
     let weekly = win(QuotaWindowKind::Weekly, 20.0, NOW + 10_000, None);
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: Some(session.clone()),
-        weekly: Some(weekly),
-        model_windows: vec![],
-        observed_at: NOW - 1_000,
-        account_identity: None,
-    };
     let new_weekly = win(QuotaWindowKind::Weekly, 25.0, NOW + 20_000, None);
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            weekly: Some(new_weekly.clone()),
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.session, Some(session));
-    assert_eq!(merged.weekly, Some(new_weekly));
-}
-
-#[test]
-fn keeps_prior_model_windows_when_update_omits_them() {
-    let model = win(
-        QuotaWindowKind::WeeklyModel,
-        30.0,
-        NOW + 10_000,
-        Some("opus"),
+    let expired = win(QuotaWindowKind::Session, 10.0, NOW - 1, None);
+    let current = blob(
+        Ok,
+        Some(session.clone()),
+        Some(weekly),
+        vec![model("opus", 30.0), model("sonnet", 40.0)],
+        Some("user-a"),
     );
     let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![model.clone()],
         observed_at: NOW - 1_000,
-        account_identity: None,
+        ..current.clone()
     };
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.model_windows, vec![model]);
-}
-
-#[test]
-fn upserts_incoming_model_window_by_label_and_keeps_untouched_labels() {
-    let opus = win(
-        QuotaWindowKind::WeeklyModel,
-        30.0,
-        NOW + 10_000,
-        Some("opus"),
-    );
-    let sonnet = win(
-        QuotaWindowKind::WeeklyModel,
-        40.0,
-        NOW + 10_000,
-        Some("sonnet"),
-    );
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![opus.clone(), sonnet.clone()],
-        observed_at: NOW - 1_000,
-        account_identity: None,
+    let at_now = |update: ProviderQuotaUpdate| ProviderQuotaUpdate {
+        observed_at: NOW,
+        ..update
     };
-    let new_opus = win(
-        QuotaWindowKind::WeeklyModel,
-        88.0,
-        NOW + 20_000,
-        Some("opus"),
-    );
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            model_windows: Some(vec![new_opus.clone()]),
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    // opus is updated in place; sonnet (absent from the incoming set) is kept.
-    assert_eq!(merged.model_windows, vec![new_opus, sonnet]);
-}
-
-#[test]
-fn appends_a_new_label_while_keeping_prior_model_windows() {
-    let opus = win(
-        QuotaWindowKind::WeeklyModel,
-        30.0,
-        NOW + 10_000,
-        Some("opus"),
-    );
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![opus.clone()],
-        observed_at: NOW - 1_000,
-        account_identity: None,
-    };
-    let sonnet = win(
-        QuotaWindowKind::WeeklyModel,
-        40.0,
-        NOW + 10_000,
-        Some("sonnet"),
-    );
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            model_windows: Some(vec![sonnet.clone()]),
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.model_windows, vec![opus, sonnet]);
-}
-
-#[test]
-fn starts_from_empty_blob_when_no_prior_state() {
-    let session = win(QuotaWindowKind::Session, 5.0, NOW + 10_000, None);
-
-    let merged = merge_provider_quota(
-        None,
-        ProviderQuotaUpdate {
-            session: Some(session.clone()),
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(
-        merged,
-        ProviderQuota {
-            status: ProviderQuotaStatus::Ok,
-            session: Some(session),
-            weekly: None,
-            model_windows: vec![],
-            observed_at: NOW,
-            account_identity: None,
-        }
-    );
-}
-
-#[test]
-fn keeps_prior_account_identity_when_update_omits_it() {
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![],
-        observed_at: NOW - 1_000,
-        account_identity: Some("user-a".into()),
-    };
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.account_identity, Some("user-a".into()));
-}
-
-#[test]
-fn overwrites_account_identity_when_update_provides_new_one() {
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: None,
-        weekly: None,
-        model_windows: vec![],
-        observed_at: NOW - 1_000,
-        account_identity: Some("user-a".into()),
-    };
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            account_identity: Some("user-b".into()),
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.account_identity, Some("user-b".into()));
-}
-
-#[test]
-fn recomputes_status_unknown_when_merged_windows_all_expired() {
-    let session = win(QuotaWindowKind::Session, 10.0, NOW - 1, None);
-    let prior = ProviderQuota {
-        status: ProviderQuotaStatus::Ok,
-        session: Some(session),
-        weekly: None,
-        model_windows: vec![],
-        observed_at: NOW - 1_000,
-        account_identity: None,
-    };
-
-    let merged = merge_provider_quota(
-        Some(&prior),
-        ProviderQuotaUpdate {
-            observed_at: NOW,
-            ..Default::default()
-        },
-        NOW,
-    );
-
-    assert_eq!(merged.status, ProviderQuotaStatus::Unknown);
+    let cases = [
+        (
+            "empty update keeps everything",
+            Some(prior.clone()),
+            at_now(ProviderQuotaUpdate::default()),
+            current.clone(),
+        ),
+        (
+            "upsert, append and replace weekly",
+            Some(prior.clone()),
+            at_now(ProviderQuotaUpdate {
+                weekly: Some(new_weekly.clone()),
+                model_windows: Some(vec![model("opus", 88.0), model("haiku", 5.0)]),
+                ..Default::default()
+            }),
+            blob(
+                Ok,
+                Some(session.clone()),
+                Some(new_weekly),
+                vec![
+                    model("opus", 88.0),
+                    model("sonnet", 40.0),
+                    model("haiku", 5.0),
+                ],
+                Some("user-a"),
+            ),
+        ),
+        (
+            "new identity overwrites",
+            Some(prior.clone()),
+            at_now(ProviderQuotaUpdate {
+                account_identity: Some("user-b".into()),
+                ..Default::default()
+            }),
+            ProviderQuota {
+                account_identity: Some("user-b".into()),
+                ..current
+            },
+        ),
+        (
+            "no prior state",
+            None,
+            at_now(ProviderQuotaUpdate {
+                session: Some(session.clone()),
+                ..Default::default()
+            }),
+            blob(Ok, Some(session), None, vec![], None),
+        ),
+        (
+            "all merged windows expired",
+            Some(blob(Ok, Some(expired.clone()), None, vec![], None)),
+            at_now(ProviderQuotaUpdate::default()),
+            blob(Unknown, Some(expired), None, vec![], None),
+        ),
+    ];
+    for (name, prior, update, expected) in cases {
+        assert_eq!(
+            merge_provider_quota(prior.as_ref(), update, NOW),
+            expected,
+            "{name}"
+        );
+    }
 }

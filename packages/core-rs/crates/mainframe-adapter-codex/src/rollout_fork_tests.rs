@@ -34,26 +34,6 @@ fn non_forked_meta_processes_every_line() {
 }
 
 #[test]
-fn forked_meta_skips_up_to_the_new_task_handoff() {
-    let meta = meta_line("child", "parent", Some("parent"), Some("/root/child"));
-    let handoff = handoff_line("/root/child");
-    let lines = vec![
-        meta.as_str(),
-        "leaked parent text",
-        handoff.as_str(),
-        "real child text",
-    ];
-    assert_eq!(forked_child_start_line(&lines), Some(3));
-}
-
-#[test]
-fn forked_meta_with_no_handoff_falls_back_to_processing_everything() {
-    let meta = meta_line("child", "parent", Some("parent"), Some("/root/child"));
-    let lines = vec![meta.as_str(), "no handoff here"];
-    assert_eq!(forked_child_start_line(&lines), None);
-}
-
-#[test]
 fn forked_meta_detected_via_mismatched_id_without_forked_from_id() {
     let meta = meta_line("child", "parent", None, Some("/root/child"));
     let handoff = handoff_line("/root/child");

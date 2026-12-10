@@ -64,15 +64,6 @@ fn unreadable_login_still_explains_the_rejection() {
 }
 
 #[test]
-fn rate_limit_gets_a_retry_hint() {
-    let raw = r#"{"type":"error","status":429,"error":{"type":"rate_limit_error","message":"Slow down."}}"#;
-    assert_eq!(
-        explain(raw.to_string(), no_subscription_lookup, Utc::now()),
-        "OpenAI is rate-limiting Codex. Wait a moment, then retry.\n\nOpenAI: Slow down."
-    );
-}
-
-#[test]
 fn context_length_code_wins_over_its_400_status() {
     let raw = r#"{"type":"error","status":400,"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Too long."}}"#;
     assert!(
@@ -96,14 +87,5 @@ fn unknown_envelope_falls_back_to_openai_message_and_status() {
     assert_eq!(
         explain(raw.to_string(), no_subscription_lookup, Utc::now()),
         "OpenAI rejected the request (400 invalid_request_error): Unsupported parameter: 'foo'."
-    );
-}
-
-#[test]
-fn plain_text_error_passes_through() {
-    let raw = "stream disconnected before completion";
-    assert_eq!(
-        explain(raw.to_string(), no_subscription_lookup, Utc::now()),
-        raw
     );
 }

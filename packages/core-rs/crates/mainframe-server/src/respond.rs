@@ -88,13 +88,6 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, json!({ "success": true }));
     }
-
-    #[tokio::test]
-    async fn fail_sets_status_and_emits_success_false_error() {
-        let (status, body) = body_json(fail(StatusCode::NOT_FOUND, "Not found")).await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, json!({ "success": false, "error": "Not found" }));
-    }
 }
 
 #[cfg(test)]

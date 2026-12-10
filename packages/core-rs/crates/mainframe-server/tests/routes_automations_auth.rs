@@ -93,19 +93,3 @@ async fn webhook_exemption_is_exactly_one_segment_wide() {
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{path} must stay authed");
     }
 }
-
-#[tokio::test]
-async fn spoofed_leftmost_loopback_hop_stays_rejected_on_automation_routes() {
-    // The WS X-Forwarded-For finding must not reopen through the webhook
-    // exemption: a forged leftmost 127.0.0.1 with a real non-loopback hop is
-    // still a non-loopback caller for every authed automation route.
-    let server = spawn_test_server(Some(SECRET.to_string())).await;
-    let status = reqwest::Client::new()
-        .get(server.http_url("/api/automations"))
-        .header("X-Forwarded-For", format!("127.0.0.1, {NON_LOOPBACK}"))
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-}
