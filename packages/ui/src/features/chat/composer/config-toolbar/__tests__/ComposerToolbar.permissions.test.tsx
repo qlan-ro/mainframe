@@ -1,0 +1,147 @@
+/** The composer's permissions control and its stand-in in the combined chip, through the real toolbar. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api, CLAUDE, openPermissions, PORT, renderToolbar, seedCatalog } from './toolbar-rig';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
+import { useSettingsStore } from '@/store/settings';
+
+const trigger = () => screen.getByTestId('composer-permission-mode-select');
+const chip = () => screen.getByTestId('composer-model-permission-select');
+const option = (mode: string) => screen.getByTestId(`composer-permission-mode-select-option-${mode}`);
+const PLAN_NOTE = 'Plan mode is active. Your choice applies once the plan is approved.';
+const withAuto = (autoMode: boolean): AdapterInfo => ({ ...CLAUDE, capabilities: { planMode: true, autoMode } });
+
+it('renders nothing until the chat has loaded', () => {
+  expect(renderToolbar(null).container).toBeEmptyDOMElement();
+});
+
+describe('what the controls say', () => {
+  it.each<[string, Partial<Chat>, ProviderConfig, string, string?]>([
+    ['Interactive when nothing is set', {}, {}, 'Interactive'],
+    ['the provider default (#235)', {}, { defaultMode: 'yolo' }, 'Unattended'],
+    ['the chat over the provider default', { permissionMode: 'acceptEdits' }, { defaultMode: 'yolo' }, 'Auto-Edits'],
+    ['a stored Auto the adapter cannot offer', { permissionMode: 'auto' }, {}, 'Auto'],
+    ['a mode this client does not know, as it is', { permissionMode: 'later' as ExecutionMode }, {}, 'later'],
+    ['the mode after the plan', { permissionMode: 'acceptEdits', planMode: true }, {}, 'Planning · then Auto-Edits'],
+    [
+      'a reported Interactive',
+      { permissionMode: 'auto', effectivePermissionMode: 'default' },
+      {},
+      'Interactive',
+      'Auto',
+    ],
+    [
+      'a reported Auto-Edits',
+      { permissionMode: 'auto', effectivePermissionMode: 'acceptEdits' },
+      {},
+      'Auto-Edits',
+      'Auto',
+    ],
+    [
+      'a reported plan',
+      { permissionMode: 'auto', effectivePermissionMode: 'plan' },
+      {},
+      'Planning · then Auto',
+      'Auto',
+    ],
+  ])('%s', (_case, chat, provider, status, requested) => {
+    useSettingsStore.getState().loadProviders({ claude: provider });
+    renderToolbar(chat);
+
+    const full = requested ? `${status} · Requested: ${requested}` : status;
+    expect(trigger()).toHaveAccessibleName(`Permission mode: ${full}`);
+    expect(trigger()).toHaveAttribute('title', full);
+    expect(trigger()).toHaveTextContent(status);
+    expect(chip()).toHaveAccessibleName(`Model and permissions: Sonnet 4.5 High · ${full}`);
+    expect(screen.queryAllByTestId('permission-mode-mismatch')).toHaveLength(requested ? 2 : 0);
+  });
+
+  it('tints an Unattended control, and lets only the model name truncate', () => {
+    renderToolbar({ permissionMode: 'yolo' });
+
+    expect(trigger()).toHaveClass('shrink-0', 'border', 'text-warning', 'border-warning-border', 'bg-warning-surface');
+    expect(trigger().querySelector('.truncate')).toBeNull();
+    expect(within(chip()).getByText('Unattended')).toHaveClass('shrink-0');
+    expect(within(chip()).getByText(/Sonnet 4.5/)).toHaveClass('truncate');
+  });
+});
+
+describe('the menu', () => {
+  it.each([
+    ['the adapter advertises it (#325)', [withAuto(true)], ['Interactive', 'Auto-Edits', 'Auto', 'Unattended']],
+    ['the adapter does not', [withAuto(false)], ['Interactive', 'Auto-Edits', 'Unattended']],
+    ['no adapter is resolved yet', [], ['Interactive', 'Auto-Edits', 'Unattended']],
+  ])('offers Auto by capability: %s', async (_case, adapters, labels) => {
+    seedCatalog(...adapters);
+    renderToolbar();
+    await openPermissions();
+
+    expect(screen.getAllByRole('menuitemradio').map((row) => row.querySelector('.font-medium')?.textContent)).toEqual(
+      labels,
+    );
+    expect(option('yolo')).toHaveTextContent('Runs without prompts');
+    expect(screen.queryByText(PLAN_NOTE)).toBeNull();
+  });
+
+  it('keeps the requested mode checked and pickable while another is in effect, and notes a pending plan', async () => {
+    seedCatalog(withAuto(true));
+    renderToolbar({ permissionMode: 'auto', effectivePermissionMode: 'default', planMode: true });
+    await openPermissions();
+
+    expect(option('auto')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(PLAN_NOTE).previousElementSibling).toHaveAttribute('role', 'separator');
+    fireEvent.click(option('auto'));
+
+    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: 'auto' });
+  });
+});
+
+it.each([
+  ['default', 'acceptEdits', 'Auto-Edits'],
+  ['acceptEdits', 'default', 'Interactive'],
+  ['auto', 'default', 'Interactive'],
+  ['yolo', 'default', 'Interactive'],
+] as const)('⇧⇥ takes %s to %s without asking, and announces it (C12)', (permissionMode, next, label) => {
+  const { cyclePermission } = renderToolbar({ permissionMode });
+  const announcement = screen.getByTestId('composer-permission-announcement');
+  expect(announcement).toBeEmptyDOMElement();
+
+  cyclePermission();
+
+  expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: next });
+  // The mode asked for, though the chat still carries the old one.
+  expect(announcement).toHaveTextContent(`Permissions: ${label} · ⇧⇥ to switch`);
+});
+
+describe('turning Unattended on', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** jsdom lays nothing out: the container query's choice is made here. */
+  function showOnly(testId: string) {
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === testId ? document.body : null;
+    });
+  }
+
+  it.each([
+    ['the permissions control in a wide composer', 'composer-permission-mode-select'],
+    ['the chip that stands in for it in a narrow one', 'composer-model-permission-select'],
+  ])('asks first; Cancel returns focus to %s, and only the confirmation applies it', async (_what, testId) => {
+    // The question is asked once per session, so each row has a session of its own.
+    renderToolbar({ id: `asked-from-${testId}` });
+    showOnly(testId);
+    await openPermissions();
+    fireEvent.click(option('yolo'));
+    expect(await screen.findByText('Run this session unattended?')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('composer-unattended-confirm-cancel'));
+    await waitFor(() => expect(screen.getByTestId(testId)).toHaveFocus());
+
+    await openPermissions();
+    fireEvent.click(option('yolo'));
+    const confirm = await screen.findByTestId('composer-unattended-confirm-confirm');
+    expect(api.setChatConfig).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+
+    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, `asked-from-${testId}`, { permissionMode: 'yolo' });
+  });
+});

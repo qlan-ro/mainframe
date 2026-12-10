@@ -3,12 +3,11 @@
  * agent. The aui file dialog is stubbed to a spy on its trigger's click.
  */
 import { cloneElement, useRef, type ReactElement } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-let mockComposerText = '';
-const setTextSpy = vi.fn();
+let draft = '';
 const openFileDialog = vi.fn();
 
 vi.mock('@assistant-ui/react', () => ({
@@ -17,78 +16,53 @@ vi.mock('@assistant-ui/react', () => ({
     AddAttachment: ({ children }: { children: ReactElement<{ onClick?: () => void }> }) =>
       cloneElement(children, { onClick: openFileDialog }),
   },
-  useAui: () => ({
-    composer: {
-      setText: setTextSpy,
-      __internal_getRuntime: () => ({ getState: () => ({ text: mockComposerText }) }),
-    },
-  }),
+  useAui: () => ({ composer: { __internal_getRuntime: () => ({ getState: () => ({ text: draft }) }) } }),
 }));
 
 import { ComposerAddMenu } from '../ComposerAddMenu';
 
-function Host({ initialText }: { initialText: string }) {
+function Host() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   return (
     <TooltipProvider>
-      <form onSubmit={(e) => e.preventDefault()}>
-        <textarea ref={textareaRef} defaultValue={initialText} data-testid="host-textarea" />
-        <ComposerAddMenu textareaRef={textareaRef} />
-      </form>
+      <textarea ref={textareaRef} defaultValue={draft} data-testid="host-textarea" />
+      <ComposerAddMenu textareaRef={textareaRef} />
     </TooltipProvider>
   );
 }
 
-async function openMenu() {
+async function openMenu(text: string) {
+  draft = text;
+  render(<Host />);
   fireEvent.pointerDown(screen.getByTestId('composer-add-menu'), { button: 0 });
   await screen.findByTestId('composer-add-attachment');
 }
 
-beforeEach(() => {
-  mockComposerText = '';
-  setTextSpy.mockClear();
-  openFileDialog.mockClear();
+beforeEach(() => openFileDialog.mockClear());
+
+it('is a labelled button that never submits the form, and opens the file dialog once its menu closes', async () => {
+  await openMenu('');
+  const trigger = screen.getByTestId('composer-add-menu');
+  expect(trigger).toHaveAttribute('type', 'button');
+  expect(trigger).toHaveAttribute('aria-label', 'Attach or mention');
+  expect(screen.getByTestId('composer-add-mention')).toHaveTextContent('Mention a file or agent…');
+  const attach = screen.getByTestId('composer-add-attachment');
+  expect(attach).toHaveTextContent('Attach files…');
+
+  fireEvent.click(attach);
+
+  await waitFor(() => expect(openFileDialog).toHaveBeenCalledTimes(1));
 });
 
-describe('ComposerAddMenu', () => {
-  it('is a labelled type="button" trigger, so it never submits the composer form', () => {
-    render(<Host initialText="" />);
+it.each([
+  ['an empty draft gets a bare @', '', '@'],
+  ['a draft with no trailing whitespace gets a leading space', 'hello', 'hello @'],
+  ['a draft already ending in a space gets none added', 'hello ', 'hello @'],
+  ['a draft ending in a newline gets none added', 'hello\n', 'hello\n@'],
+])('mention: %s', async (_label, initial, expected) => {
+  await openMenu(initial);
 
-    const trigger = screen.getByTestId('composer-add-menu');
-    expect(trigger).toHaveAttribute('type', 'button');
-    expect(trigger).toHaveAttribute('aria-label', 'Attach or mention');
-  });
+  fireEvent.click(screen.getByTestId('composer-add-mention'));
 
-  it('offers "Attach files" and "Mention a file or agent…"', async () => {
-    render(<Host initialText="" />);
-
-    await openMenu();
-
-    expect(screen.getByTestId('composer-add-attachment')).toHaveTextContent('Attach files…');
-    expect(screen.getByTestId('composer-add-mention')).toHaveTextContent('Mention a file or agent…');
-  });
-
-  it('opens the file dialog after the menu closes when "Attach files" is picked', async () => {
-    render(<Host initialText="" />);
-    await openMenu();
-
-    fireEvent.click(screen.getByTestId('composer-add-attachment'));
-
-    await waitFor(() => expect(openFileDialog).toHaveBeenCalledTimes(1));
-  });
-
-  it.each([
-    ['an empty draft gets a bare @', '', '@'],
-    ['a draft with no trailing whitespace gets a leading space', 'hello', 'hello @'],
-    ['a draft already ending in a space gets none added', 'hello ', 'hello @'],
-    ['a draft ending in a newline gets none added', 'hello\n', 'hello\n@'],
-  ])('mention: %s', async (_label, initial, expected) => {
-    mockComposerText = initial;
-    render(<Host initialText={initial} />);
-    await openMenu();
-
-    fireEvent.click(screen.getByTestId('composer-add-mention'));
-
-    await waitFor(() => expect(screen.getByTestId('host-textarea')).toHaveValue(expected));
-  });
+  await waitFor(() => expect(screen.getByTestId('host-textarea')).toHaveValue(expected));
 });

@@ -1,26 +1,7 @@
-/**
- * useActiveIdentity — draft-aware identity resolution (todo #223).
- *
- * Behaviors covered:
- *  1. Live session: fields resolve from the remoteId-keyed custom (unchanged).
- *  2. Draft (`__LOCALID_*`, no custom): projectId/adapterId/projectPath resolve
- *     from the seeded draft config, so project-scoped surfaces light up while
- *     composing; chatId stays undefined (no daemon chat yet).
- *  3. Draft worktree attach: worktreePath/branchName surface from the draft.
- *  4. First-send gap: the draft is consumed before threads.reload lands — the
- *     SAME item keeps its resolved identity (no dark flicker mid-handoff).
- *  5. No leak: a different custom-less item never inherits the cached identity.
- *  6. noProject (todo #346): a live chat's `noProject` comes off its Chat
- *     object, and a draft's comes off the picker's "No project" choice; either
- *     way `projectId` is nulled to `undefined` so no consumer sees the daemon's
- *     hidden scratch project id.
- */
+/** What the project-scoped surfaces see as the active session: a live chat, a draft before its first send, or a side chat. */
 import type { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { Chat, Project } from '@qlan-ro/mainframe-types';
-import { useDraftConfigStore, setDraftConfig } from '../runtime/draft-config';
-import { useDiscardedDraftStore, markDraftDiscarded } from '../new-thread/discarded-drafts';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 interface FakeItem {
   id: string;
@@ -28,286 +9,117 @@ interface FakeItem {
   status: string;
   custom?: Record<string, unknown>;
 }
-interface FakeAuiState {
-  threadListItem: FakeItem | undefined;
-  threads: { threadItems: FakeItem[] };
-  // Optional: useChatExtras is mocked separately below (via fakeChatConfig), so
-  // nothing in this file actually reads `s.thread` through the real selector.
-  thread?: { extras: unknown };
-}
-
-let fakeChatConfig: Partial<Chat> | null = null;
-let fakeAuiState: FakeAuiState = {
-  threadListItem: undefined,
-  threads: { threadItems: [] },
-  thread: { extras: undefined },
-};
-
+const fake = vi.hoisted(() => ({ active: undefined as unknown, items: [] as unknown[], extras: undefined as unknown }));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: FakeAuiState) => unknown) => selector(fakeAuiState),
+  useAuiState: (select: (s: unknown) => unknown) =>
+    select({ threadListItem: fake.active, threads: { threadItems: fake.items } }),
 }));
-
-// useChatExtras() itself reads `s.thread.extras` through the same mocked
-// useAuiState above and brand-checks the result — a plain object never passes
-// that check, so chatConfig is stubbed here directly instead.
-vi.mock('@/features/chat/runtime/chat-extras', () => {
-  const useChatExtras = () => (fakeChatConfig === null ? undefined : { state: { chatConfig: fakeChatConfig } });
-  return { useChatExtras, useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()) };
+vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(fake.extras),
+}));
+vi.mock('../use-projects', () => {
+  const projects = [
+    { id: 'proj-a', name: 'Alpha', path: '/repos/alpha' },
+    { id: 'proj-b', name: 'Beta', path: '/repos/beta' },
+  ];
+  return { useProjects: () => ({ projects }) };
 });
 
-const PROJECTS: Project[] = [
-  { id: 'proj-a', name: 'Alpha', path: '/repos/alpha' } as Project,
-  { id: 'proj-b', name: 'Beta', path: '/repos/beta' } as Project,
-];
-
-vi.mock('../use-projects', () => ({
-  useProjects: () => ({ projects: PROJECTS, loading: false }),
-}));
-
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
+import { markDraftDiscarded, useDiscardedDraftStore } from '../new-thread/discarded-drafts';
+import { setDraftConfig, useDraftConfigStore, type DraftCfg } from '../runtime/draft-config';
 import { useActiveIdentity } from '../use-active-identity';
 
-const LIVE_CUSTOM = {
+const LIVE = { projectId: 'proj-a', adapterId: 'claude', branchName: 'main', worktreeMissing: false, updatedAt: 0 };
+const NOTHING = { projectName: 'Mainframe', isWorktree: false, noProject: false };
+const ALPHA = {
+  ...NOTHING,
   projectId: 'proj-a',
+  projectName: 'Alpha',
+  projectPath: '/repos/alpha',
   adapterId: 'claude',
-  tags: [],
-  pinned: false,
-  status: 'active',
-  displayStatus: 'idle',
-  hasPending: false,
-  detectedPrs: [],
-  worktreeMissing: false,
-  temporary: false,
-  noProject: false,
-  transcriptMissing: false,
-  branchName: 'main',
-  updatedAt: 0,
 };
+const BETA = { ...NOTHING, projectId: 'proj-b', projectName: 'Beta', projectPath: '/repos/beta', adapterId: 'codex' };
+
+/** The active item has no custom of its own: the list entry keyed by its remote id carries the fresh one. */
+function openChat(custom: Record<string, unknown> = LIVE) {
+  fake.active = { id: '__LOCALID_1', remoteId: 'chat-9', status: 'regular' } satisfies FakeItem;
+  fake.items = [fake.active, { id: 'chat-9', remoteId: 'chat-9', status: 'regular', custom }];
+}
+function openDraft(config?: Partial<DraftCfg>, id = '__LOCALID_d') {
+  fake.active = { id, status: 'new' } satisfies FakeItem;
+  fake.items = [fake.active];
+  if (config) setDraftConfig(id, { projectId: 'proj-a', adapterId: 'claude', ...config });
+}
+const inSideChat = ({ children }: { children: ReactNode }) => (
+  <SideChatScopeProvider value={{ parentChatId: 'chat-9', sideChatId: 'side-3' }}>{children}</SideChatScopeProvider>
+);
 
 beforeEach(() => {
   useDraftConfigStore.setState({ drafts: new Map() });
   useDiscardedDraftStore.setState({ ids: new Set() });
-  fakeAuiState = { threadListItem: undefined, threads: { threadItems: [] }, thread: { extras: undefined } };
-  fakeChatConfig = null;
+  fake.extras = undefined;
 });
 
-describe('useActiveIdentity — live session (unchanged behavior)', () => {
-  it('resolves project/branch/chatId from the remoteId-keyed custom', () => {
-    const item: FakeItem = { id: '__LOCALID_1', remoteId: 'chat-9', status: 'regular' };
-    fakeAuiState = {
-      threadListItem: item,
-      threads: { threadItems: [item, { id: 'chat-9', remoteId: 'chat-9', status: 'regular', custom: LIVE_CUSTOM }] },
-    };
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.projectId).toBe('proj-a');
-    expect(result.current.projectName).toBe('Alpha');
-    expect(result.current.branchName).toBe('main');
-    expect(result.current.chatId).toBe('chat-9');
-    expect(result.current.projectPath).toBe('/repos/alpha');
-  });
-
-  it('returns the same object across renders while no field moved', () => {
-    const item: FakeItem = { id: 'chat-9', remoteId: 'chat-9', status: 'regular' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [{ ...item, custom: LIVE_CUSTOM }] } };
-
-    const { result, rerender } = renderHook(() => useActiveIdentity());
-    const first = result.current;
-    // A reload that re-derives an equal custom (cost/token churn).
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [{ ...item, custom: { ...LIVE_CUSTOM } }] } };
-    rerender();
-
-    expect(result.current).toBe(first);
-  });
+it.each<[string, () => void, Record<string, unknown>, typeof inSideChat?]>([
+  ['a live chat', () => openChat(), { ...ALPHA, branchName: 'main', chatId: 'chat-9' }],
+  [
+    'a side chat, in its parent’s project',
+    () => openChat(),
+    { ...ALPHA, branchName: 'main', chatId: 'side-3' },
+    inSideChat,
+  ],
+  [
+    'a live chat without a project, never the daemon’s scratch one',
+    () => {
+      openChat({ ...LIVE, projectId: 'mainframe-no-project', branchName: undefined });
+      fake.extras = { state: { chatConfig: { noProject: true } } };
+    },
+    { ...NOTHING, noProject: true, adapterId: 'claude', chatId: 'chat-9' },
+  ],
+  ['a draft', () => openDraft({ projectId: 'proj-b', adapterId: 'codex' }), BETA],
+  [
+    'a draft set to "No project"',
+    () => openDraft({ projectId: null }),
+    { ...NOTHING, noProject: true, adapterId: 'claude' },
+  ],
+  ['a draft whose project is not chosen yet', () => openDraft(), NOTHING],
+  [
+    'a draft in a worktree',
+    () => openDraft({ worktreePath: '/wt/feat', branchName: 'feat/x' }),
+    { ...ALPHA, worktreePath: '/wt/feat', branchName: 'feat/x', isWorktree: true },
+  ],
+  [
+    'a draft that will create a worktree',
+    () => openDraft({ pendingWorktree: { baseBranch: 'main', branchName: 'feat/pending' } }),
+    { ...ALPHA, branchName: 'feat/pending', isWorktree: true },
+  ],
+])('resolves %s', (_session, open, identity, wrapper) => {
+  open();
+  expect(renderHook(() => useActiveIdentity(), { wrapper }).result.current).toEqual(identity);
 });
 
-describe('useActiveIdentity — seeded draft resolves the project scope pre-send', () => {
-  it('resolves projectId/adapterId/projectName/projectPath from the draft config', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', { projectId: 'proj-b', adapterId: 'codex' });
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.projectId).toBe('proj-b');
-    expect(result.current.adapterId).toBe('codex');
-    expect(result.current.projectName).toBe('Beta');
-    expect(result.current.projectPath).toBe('/repos/beta');
-    expect(result.current.chatId).toBeUndefined();
-  });
-
-  it('surfaces a pre-send worktree attach from the draft', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', {
-      projectId: 'proj-a',
-      adapterId: 'claude',
-      worktreePath: '/wt/feat',
-      branchName: 'feat/x',
-    });
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.worktreePath).toBe('/wt/feat');
-    expect(result.current.branchName).toBe('feat/x');
-    expect(result.current.isWorktree).toBe(true);
-  });
-
-  it('surfaces a pending NEW worktree as branch + isWorktree, with no worktreePath', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', {
-      projectId: 'proj-a',
-      adapterId: 'claude',
-      pendingWorktree: { baseBranch: 'main', branchName: 'feat/pending' },
-    });
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.branchName).toBe('feat/pending');
-    expect(result.current.isWorktree).toBe(true);
-    expect(result.current.worktreePath).toBeUndefined();
-  });
-
-  it('stays empty for a custom-less draft with NO seeded config (picker not resolved yet)', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.projectId).toBeUndefined();
-    expect(result.current.projectName).toBe('Mainframe');
-  });
+it('is the same object while no field moved', () => {
+  openChat();
+  const { result, rerender } = renderHook(() => useActiveIdentity());
+  const first = result.current;
+  openChat({ ...LIVE, updatedAt: 1 });
+  rerender();
+  expect(result.current).toBe(first);
 });
 
-describe('useActiveIdentity — first-send gap continuity', () => {
-  it('keeps the resolved identity on the SAME item after the draft is consumed', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', { projectId: 'proj-b', adapterId: 'codex' });
+it.each([
+  ['keeps the project while the first send has used the draft up and the list has not caught up', () => {}, 'proj-b'],
+  ['forgets it on another draft', () => openDraft(undefined, '__LOCALID_other'), undefined],
+  ['forgets it on a draft discarded in place', () => markDraftDiscarded('__LOCALID_d'), undefined],
+])('%s', (_what, then, projectId) => {
+  openDraft({ projectId: 'proj-b', adapterId: 'codex' });
+  const { result, rerender } = renderHook(() => useActiveIdentity());
+  expect(result.current.projectId).toBe('proj-b');
 
-    const { result, rerender } = renderHook(() => useActiveIdentity());
-    expect(result.current.projectId).toBe('proj-b');
-
-    // First send: the coordinator clears the draft; threads.reload has not
-    // landed yet, so the item still has no custom.
-    useDraftConfigStore.setState({ drafts: new Map() });
-    rerender();
-
-    expect(result.current.projectId).toBe('proj-b');
-    expect(result.current.projectName).toBe('Beta');
-  });
-
-  it('does NOT leak the cached identity to a different custom-less item', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', { projectId: 'proj-b', adapterId: 'codex' });
-
-    const { result, rerender } = renderHook(() => useActiveIdentity());
-    expect(result.current.projectId).toBe('proj-b');
-
-    useDraftConfigStore.setState({ drafts: new Map() });
-    const other: FakeItem = { id: '__LOCALID_other', status: 'new' };
-    fakeAuiState = { threadListItem: other, threads: { threadItems: [other] } };
-    rerender();
-
-    expect(result.current.projectId).toBeUndefined();
-  });
-
-  it('drops the bridged identity when the parked slot was explicitly discarded', () => {
-    // ✕ discard clears the draft and marks the slot discarded, but the user can
-    // stay parked on it (returnThreadId pointed at the slot itself, or there
-    // are zero sessions to switch to). The first-send bridge must not keep the
-    // discarded project's scope alive on that slot.
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] } };
-    setDraftConfig('__LOCALID_d', { projectId: 'proj-b', adapterId: 'codex' });
-
-    const { result, rerender } = renderHook(() => useActiveIdentity());
-    expect(result.current.projectId).toBe('proj-b');
-
-    useDraftConfigStore.setState({ drafts: new Map() });
-    markDraftDiscarded('__LOCALID_d');
-    rerender();
-
-    expect(result.current.projectId).toBeUndefined();
-    expect(result.current.projectName).toBe('Mainframe');
-  });
-});
-
-describe('useActiveIdentity — noProject (todo #346)', () => {
-  it('is false for an ordinary project-backed live chat', () => {
-    const item: FakeItem = { id: '__LOCALID_1', remoteId: 'chat-9', status: 'regular' };
-    fakeAuiState = {
-      threadListItem: item,
-      threads: { threadItems: [item, { id: 'chat-9', remoteId: 'chat-9', status: 'regular', custom: LIVE_CUSTOM }] },
-      thread: { extras: undefined },
-    };
-    fakeChatConfig = { id: 'chat-9', noProject: false };
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.noProject).toBe(false);
-    expect(result.current.projectId).toBe('proj-a');
-  });
-
-  it('is true for a live chat whose Chat carries noProject, and nulls the sentinel projectId', () => {
-    const item: FakeItem = { id: '__LOCALID_1', remoteId: 'chat-9', status: 'regular' };
-    const noProjectCustom = { ...LIVE_CUSTOM, projectId: 'mainframe-no-project' };
-    fakeAuiState = {
-      threadListItem: item,
-      threads: {
-        threadItems: [item, { id: 'chat-9', remoteId: 'chat-9', status: 'regular', custom: noProjectCustom }],
-      },
-      thread: { extras: undefined },
-    };
-    fakeChatConfig = { id: 'chat-9', noProject: true };
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.noProject).toBe(true);
-    expect(result.current.projectId).toBeUndefined();
-  });
-
-  it('is true for a draft explicitly set to "No project"', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] }, thread: { extras: undefined } };
-    setDraftConfig('__LOCALID_d', { projectId: null, adapterId: 'claude' });
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.noProject).toBe(true);
-    expect(result.current.projectId).toBeUndefined();
-  });
-
-  it('is false for a draft with a real project chosen', () => {
-    const item: FakeItem = { id: '__LOCALID_d', status: 'new' };
-    fakeAuiState = { threadListItem: item, threads: { threadItems: [item] }, thread: { extras: undefined } };
-    setDraftConfig('__LOCALID_d', { projectId: 'proj-a', adapterId: 'claude' });
-
-    const { result } = renderHook(() => useActiveIdentity());
-
-    expect(result.current.noProject).toBe(false);
-    expect(result.current.projectId).toBe('proj-a');
-  });
-});
-
-describe('useActiveIdentity — inside a side chat (todo #344)', () => {
-  it("keys on the side chat's id while keeping the parent's project scope", () => {
-    const item: FakeItem = { id: 'chat-9', remoteId: 'chat-9', status: 'regular' };
-    fakeAuiState = {
-      threadListItem: item,
-      threads: { threadItems: [{ ...item, custom: LIVE_CUSTOM }] },
-    };
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <SideChatScopeProvider value={{ parentChatId: 'chat-9', sideChatId: 'side-3' }}>{children}</SideChatScopeProvider>
-    );
-
-    const { result } = renderHook(() => useActiveIdentity(), { wrapper });
-
-    expect(result.current.chatId).toBe('side-3');
-    expect(result.current.projectId).toBe('proj-a');
-    expect(result.current.branchName).toBe('main');
-  });
+  useDraftConfigStore.setState({ drafts: new Map() });
+  then();
+  rerender();
+  expect(result.current.projectId).toBe(projectId);
+  expect(result.current.projectName).toBe(projectId ? 'Beta' : 'Mainframe');
 });
