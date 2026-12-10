@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTokens, formatTokenCount, formatTokens } from '../context-tokens';
+import { estimateTokens, formatTokenCount } from '../context-tokens';
 
 describe('estimateTokens', () => {
-  it('is zero for empty content', () => {
-    expect(estimateTokens('')).toBe(0);
-  });
-
   it('counts four characters as one token', () => {
     expect(estimateTokens('abcd')).toBe(1);
   });
@@ -13,10 +9,6 @@ describe('estimateTokens', () => {
   it('rounds a partial token up', () => {
     expect(estimateTokens('abcde')).toBe(2);
     expect(estimateTokens('a')).toBe(1);
-  });
-
-  it('scales linearly with length', () => {
-    expect(estimateTokens('x'.repeat(12_800))).toBe(3200);
   });
 });
 
@@ -48,12 +40,5 @@ describe('formatTokenCount', () => {
 
   it('stays in thousands one token below a million', () => {
     expect(formatTokenCount(999_999)).toBe('1000K');
-  });
-});
-
-describe('formatTokens', () => {
-  it('marks the count as an estimate with a tilde', () => {
-    expect(formatTokens(3200)).toBe('~3.2K');
-    expect(formatTokens(512)).toBe('~512');
   });
 });

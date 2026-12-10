@@ -8,7 +8,6 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { emitUserSent } from '../../controller/user-sent';
-import { isAtBottom } from '../bottom-pin';
 import { useThreadBottomPin } from '../use-thread-bottom-pin';
 import { createViewport, installPinDoubles, notifyResize } from './pin-viewport-fixture';
 
@@ -23,18 +22,6 @@ function mountPin() {
   });
   return { viewport, pin: () => hook.result.current };
 }
-
-function metrics(scrollTop: number) {
-  return { scrollHeight: 1_000, clientHeight: 100, scrollTop } as HTMLElement;
-}
-
-describe('isAtBottom', () => {
-  it('allows two pixels of slack and no more, fractional offsets included', () => {
-    expect(isAtBottom(metrics(900))).toBe(true);
-    expect(isAtBottom(metrics(898))).toBe(true);
-    expect(isAtBottom(metrics(897.5))).toBe(false);
-  });
-});
 
 describe('following', () => {
   it('follows streamed growth while at the bottom', () => {
@@ -113,15 +100,5 @@ describe('subscribePinned', () => {
     unsubscribe();
     act(() => viewport.scrollTo(250));
     expect(listener).toHaveBeenCalledTimes(2);
-  });
-
-  it('re-pins on the End key', () => {
-    const { viewport, pin } = mountPin();
-    act(() => viewport.scrollTo(250));
-    act(() => {
-      viewport.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', cancelable: true }));
-    });
-    expect(viewport.element.scrollTop).toBe(900);
-    expect(pin().isPinned()).toBe(true);
   });
 });

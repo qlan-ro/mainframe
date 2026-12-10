@@ -28,9 +28,6 @@ function chatId(ctrl: unknown): string {
 function disposeSpyOf(ctrl: unknown): ReturnType<typeof vi.fn> {
   return (ctrl as { dispose: ReturnType<typeof vi.fn> }).dispose;
 }
-function setRemoteIdSpyOf(ctrl: unknown): ReturnType<typeof vi.fn> {
-  return (ctrl as { setRemoteId: ReturnType<typeof vi.fn> }).setRemoteId;
-}
 
 // The registry only accepts real AcpChatControllers; the mock factory returns
 // a structural stand-in, so adopt() takes it through an unknown cast.
@@ -56,13 +53,6 @@ describe('chatControllerRegistry', () => {
       expect(MockCtor).toHaveBeenCalledTimes(1);
     },
   );
-
-  it('creates a separate instance for a different id and bumps the construction count', () => {
-    const ctrl1 = chatControllerRegistry.getOrCreate('chat-1', 31415);
-    const ctrl2 = chatControllerRegistry.getOrCreate('chat-2', 31415);
-    expect(ctrl2).not.toBe(ctrl1);
-    expect(MockCtor).toHaveBeenCalledTimes(2);
-  });
 
   it('dispose calls the controller dispose method and evicts the entry so a later getOrCreate constructs fresh', () => {
     const ctrl = chatControllerRegistry.getOrCreate('chat-2', 31415);
@@ -90,10 +80,6 @@ describe('chatControllerRegistry', () => {
     const freshA = chatControllerRegistry.getOrCreate('a', 1);
     expect(freshA).not.toBe(ctrlA);
   });
-
-  it('disposeAll on an already-empty registry is a no-op', () => {
-    expect(() => chatControllerRegistry.disposeAll()).not.toThrow();
-  });
 });
 
 // #275 — the first-send handoff. The draft controller holds the optimistic user
@@ -114,14 +100,6 @@ describe('chatControllerRegistry.adopt — the first-send handoff', () => {
     adopt(draft, 'chat-9');
 
     expect(chatControllerRegistry.getOrCreate('__LOCALID_a', 31415)).toBe(draft);
-  });
-
-  it('stamps the daemon id onto the controller exactly once', () => {
-    const draft = chatControllerRegistry.getOrCreate('__LOCALID_a', 31415);
-    adopt(draft, 'chat-9');
-
-    expect(setRemoteIdSpyOf(draft)).toHaveBeenCalledTimes(1);
-    expect(setRemoteIdSpyOf(draft)).toHaveBeenCalledWith('chat-9');
   });
 
   it('disposes a stale controller already parked under the remote id', () => {

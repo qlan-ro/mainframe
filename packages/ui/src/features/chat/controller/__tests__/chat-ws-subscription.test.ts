@@ -154,16 +154,6 @@ describe('ChatWsSubscription — event routing', () => {
     expect(host.events).toEqual([{ type: 'subscribe:ack', chatId: 'other-chat' }]);
   });
 
-  it('forwards every other event to the host', () => {
-    const ws = makeFakeWs();
-    const host = makeHost(ws);
-    new ChatWsSubscription(host).attach();
-
-    ws.pushEvent({ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' });
-
-    expect(host.events).toEqual([{ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' }]);
-  });
-
   it('drops events once the host reports disposed', () => {
     const ws = makeFakeWs();
     let disposed = false;

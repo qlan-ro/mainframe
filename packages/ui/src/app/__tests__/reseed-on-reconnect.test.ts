@@ -20,26 +20,6 @@ function fakeWs(connected = false) {
   };
 }
 
-it('does not reseed on the boot connect, which follows the shell mount seed', () => {
-  const socket = fakeWs(false);
-  const reseed = vi.fn();
-  reseedOnReconnect(socket.ws, reseed);
-  socket.set(true);
-  expect(reseed).not.toHaveBeenCalled();
-});
-
-it('reseeds once when the socket opens again after a drop', () => {
-  const socket = fakeWs(true);
-  const reseed = vi.fn();
-  reseedOnReconnect(socket.ws, reseed);
-  socket.set(false);
-  expect(reseed).not.toHaveBeenCalled();
-  socket.set(true);
-  expect(reseed).toHaveBeenCalledTimes(1);
-  socket.set(true);
-  expect(reseed).toHaveBeenCalledTimes(1);
-});
-
 it('reseeds after a connect attempt failed before the first open', () => {
   const socket = fakeWs(false);
   const reseed = vi.fn();

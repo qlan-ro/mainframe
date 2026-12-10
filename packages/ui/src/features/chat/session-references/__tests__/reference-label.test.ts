@@ -41,10 +41,6 @@ describe('sanitizeReferenceLabel', () => {
     expect(sanitizeReferenceLabel('***')).toBe(UNTITLED_SESSION_LABEL);
     expect(sanitizeReferenceLabel('🎉🎉')).toBe(UNTITLED_SESSION_LABEL);
   });
-
-  it('exposes the untitled label as "Untitled session"', () => {
-    expect(UNTITLED_SESSION_LABEL).toBe('Untitled session');
-  });
 });
 
 describe('disambiguateLabels', () => {

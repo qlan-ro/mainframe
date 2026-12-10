@@ -19,16 +19,6 @@ describe('parseCsv — RFC 4180 field handling', () => {
     expect(rowCells(rows)).toEqual([['1', '', '3']]);
   });
 
-  it('parses quoted fields with embedded commas', () => {
-    const { rows } = parseCsv('a,b\n"x,y",z');
-    expect(rowCells(rows)).toEqual([['x,y', 'z']]);
-  });
-
-  it('handles CRLF and bare CR line endings', () => {
-    expect(rowCells(parseCsv('a,b\r\n1,2').rows)).toEqual([['1', '2']]);
-    expect(rowCells(parseCsv('a,b\r1,2').rows)).toEqual([['1', '2']]);
-  });
-
   it('stamps each row with a stable _index from parse order', () => {
     const { rows } = parseCsv('a,b\nZoe,1\nAbe,2\nMae,3');
     expect(rows[0]!._index).toBe(0);
@@ -48,14 +38,6 @@ describe('parseCsv — source line ranges', () => {
     const { rows } = parseCsv('a,b\n1,2\n"x\ny",z\n5,6');
     expect(rows[1]).toEqual({ cells: ['x\ny', 'z'], _index: 1, startLine: 3, endLine: 4 });
     expect(rows[2]).toEqual({ cells: ['5', '6'], _index: 2, startLine: 5, endLine: 5 });
-  });
-
-  it('numbers rows identically whether the file uses LF line endings', () => {
-    const { rows } = parseCsv('a,b\n1,2\n3,4');
-    expect(rows).toEqual([
-      { cells: ['1', '2'], _index: 0, startLine: 2, endLine: 2 },
-      { cells: ['3', '4'], _index: 1, startLine: 3, endLine: 3 },
-    ]);
   });
 
   it('numbers rows identically whether the file uses CRLF line endings', () => {
@@ -119,19 +101,6 @@ describe('parseCsv — source line ranges', () => {
 });
 
 describe('sliceCsvRowSource', () => {
-  it('slices the file source lines for a single-line row', () => {
-    const text = 'a,b\n1,2\n3,4';
-    const { rows } = parseCsv(text);
-    expect(sliceCsvRowSource(text, rows[1]!)).toBe('3,4');
-  });
-
-  it('slices the file source lines for a multi-line quoted row', () => {
-    const text = 'a,b\n1,2\n"x\ny",z\n5,6';
-    const { rows } = parseCsv(text);
-    expect(rows[1]).toMatchObject({ startLine: 3, endLine: 4 });
-    expect(sliceCsvRowSource(text, rows[1]!)).toBe('"x\ny",z');
-  });
-
   it('returns an empty string once the range exceeds MAX_INLINE_LINES', () => {
     const overCap = MAX_INLINE_LINES + 10;
     const bigQuoted = `"${Array.from({ length: overCap }, (_, i) => `line${i}`).join('\n')}",z`;

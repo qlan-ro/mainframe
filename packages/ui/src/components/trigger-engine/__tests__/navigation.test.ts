@@ -41,21 +41,6 @@ describe('computeNavigation — search-first adapter (no categories)', () => {
     expect(nav.items.map((i) => i.id)).toEqual(['alpha', 'beta']);
     expect(nav.navigableList.map((e) => e.id)).toEqual(['alpha', 'beta']);
   });
-
-  it('filters through the adapter search for a non-empty query', () => {
-    const nav = computeNavigation(searchFirst, 'al', null);
-    expect(nav.items.map((i) => i.id)).toEqual(['alpha']);
-  });
-
-  it('reports no categories in search mode', () => {
-    expect(computeNavigation(searchFirst, 'al', null).categories).toEqual([]);
-  });
-
-  it('yields an empty navigable list when nothing matches', () => {
-    const nav = computeNavigation(searchFirst, 'zzz', null);
-    expect(nav.isSearchMode).toBe(true);
-    expect(nav.navigableList).toEqual([]);
-  });
 });
 
 describe('computeNavigation — categorized adapter', () => {

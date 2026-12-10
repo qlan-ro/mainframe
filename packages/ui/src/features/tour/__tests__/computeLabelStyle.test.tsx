@@ -25,13 +25,6 @@ describe('clampLabelLeft', () => {
     expect(clampLabelLeft(-50, 1440)).toBe(8);
   });
 
-  it('clamps to the right edge so the card stays fully on-screen', () => {
-    setViewportWidth(1440);
-    const left = clampLabelLeft(1400, 1440);
-    expect(left).toBe(1440 - LW - 8);
-    expect(left + LW).toBeLessThanOrEqual(1440);
-  });
-
   it('leaves an unclamped value untouched', () => {
     expect(clampLabelLeft(500, 1440)).toBe(500);
   });

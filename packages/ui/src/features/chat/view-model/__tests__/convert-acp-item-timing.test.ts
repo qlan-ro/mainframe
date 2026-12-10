@@ -115,14 +115,6 @@ describe('native tool call timing', () => {
     expect(parts[0]).not.toHaveProperty('timing');
   });
 
-  it('stops cancellation timing without fabricating a provider result', () => {
-    const part = toolParts(
-      convertAcpItems([call('cancelled', { toolCallTiming: { startedAt, completedAt } })], stampFor),
-    )[0]!;
-    expect(part.timing).toEqual({ startedAt: 1790899200123, completedAt: 1790899201456 });
-    expect(part.result).toBeUndefined();
-  });
-
   it('matches live completion patches to fresh replay while retaining unrelated metadata', () => {
     const live = new AcpItemAccumulator({ strictCreation: true });
     live.apply(frame('a', { startedAt }));

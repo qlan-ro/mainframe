@@ -31,16 +31,6 @@ describe('SessionMetaCard — fork lineage lines', () => {
     expect(screen.getByTestId('sessions-meta-card-forked-from')).toHaveTextContent('"Parent Chat"');
   });
 
-  it('carries the archived/deleted wording', () => {
-    const { rerender } = render(
-      <SessionMetaCard {...BASE_PROPS} parentState={{ kind: 'archived', title: 'Parent Chat' }} />,
-    );
-    expect(screen.getByTestId('sessions-meta-card-forked-from')).toHaveTextContent('"Parent Chat" (archived)');
-
-    rerender(<SessionMetaCard {...BASE_PROPS} parentState={{ kind: 'deleted' }} />);
-    expect(screen.getByTestId('sessions-meta-card-forked-from')).toHaveTextContent('a deleted chat');
-  });
-
   it('shows "2x" for a parent with two listed forks', () => {
     render(<SessionMetaCard {...BASE_PROPS} forkCount={2} />);
 

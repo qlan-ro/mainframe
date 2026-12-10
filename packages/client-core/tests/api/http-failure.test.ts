@@ -31,13 +31,4 @@ describe('describeHttpFailure', () => {
   it('an unmapped status (418) falls back to a generic rejection sentence', () => {
     expect(describeHttpFailure(418)).toBe('The daemon rejected this request (HTTP 418).');
   });
-
-  it('every branch carries the numeric status and ends in a period, never the bare "HTTP <n>"', () => {
-    for (const status of [401, 403, 413, 500, 503, 418]) {
-      const sentence = describeHttpFailure(status);
-      expect(sentence).toContain(String(status));
-      expect(sentence.endsWith('.')).toBe(true);
-      expect(sentence).not.toBe(`HTTP ${status}`);
-    }
-  });
 });

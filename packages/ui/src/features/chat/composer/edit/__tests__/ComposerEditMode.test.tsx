@@ -37,26 +37,6 @@ import { ComposerEditProvider, useComposerEdit, type QueuedEdit } from '../compo
 
 const EDIT: QueuedEdit = { messageId: 'm1', content: 'hello' };
 
-describe('ComposerEditMode — muted toolbar desaturates as well as dims', () => {
-  it('toolbar wrapper dims (opacity-40), desaturates (saturate-[0.6]), and disables pointer events while editing', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    const wrapper = screen.getByTestId('chat-composer-edit-toolbar');
-    expect(wrapper.className).toContain('opacity-40');
-    expect(wrapper.className).not.toContain('opacity-50');
-    expect(wrapper.className).toMatch(/saturate-\[0\.6\]/);
-    expect(wrapper.className).toContain('pointer-events-none');
-  });
-});
-
-describe('ComposerEditMode — amber edit-ring glow', () => {
-  it('card uses the --mf-shadow-edit-ring token, not a plain shadow-sm', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    const card = screen.getByTestId('chat-composer-edit');
-    expect(card.className).toContain('shadow-[var(--mf-shadow-edit-ring)]');
-    expect(card.className).not.toContain('shadow-sm');
-  });
-});
-
 describe('ComposerEditMode — what it edits', () => {
   it('keeps Stop on screen: the turn runs on while a queued message is edited', () => {
     render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);

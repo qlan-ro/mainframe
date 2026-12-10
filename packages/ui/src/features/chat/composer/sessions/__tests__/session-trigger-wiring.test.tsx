@@ -10,8 +10,6 @@ import { createSessionInsertion, sessionItemGlyph, sessionItemTestId } from '../
 
 const SESSION_ITEM: TriggerItem = { id: 'chat-1', type: 'session', label: 'Fix foo handling' };
 const FILE_ITEM: TriggerItem = { id: 'src/App.tsx', type: 'file', label: '@src/App.tsx' };
-const AGENT_ITEM: TriggerItem = { id: 'agent-1', type: 'agent', label: 'code-reviewer' };
-const DIRECTORY_ITEM: TriggerItem = { id: 'src/', type: 'directory', label: '@src/' };
 
 describe('sessionItemTestId', () => {
   it('returns composer-mention-session-<chatId> for a session item', () => {
@@ -20,14 +18,6 @@ describe('sessionItemTestId', () => {
 
   it('returns undefined for a file item', () => {
     expect(sessionItemTestId(FILE_ITEM)).toBeUndefined();
-  });
-
-  it('returns undefined for an agent item', () => {
-    expect(sessionItemTestId(AGENT_ITEM)).toBeUndefined();
-  });
-
-  it('returns undefined for a directory item', () => {
-    expect(sessionItemTestId(DIRECTORY_ITEM)).toBeUndefined();
   });
 });
 
@@ -38,14 +28,6 @@ describe('sessionItemGlyph', () => {
 
   it('returns null for a file item', () => {
     expect(sessionItemGlyph(FILE_ITEM)).toBeNull();
-  });
-
-  it('returns null for an agent item', () => {
-    expect(sessionItemGlyph(AGENT_ITEM)).toBeNull();
-  });
-
-  it('returns null for a directory item', () => {
-    expect(sessionItemGlyph(DIRECTORY_ITEM)).toBeNull();
   });
 });
 

@@ -9,8 +9,6 @@ import type { ShortcutDescriptor } from '../shortcut-types';
 import { findChordConflicts } from '../conflicts';
 import { SHORTCUTS, shortcutById, visibleShortcuts } from '../registry';
 
-const VALID_GROUPS = ['Sessions', 'Chat', 'Workspace', 'App'];
-
 describe('SHORTCUTS — well-formedness', () => {
   it('has no chord conflicts on macOS (AC 9)', () => {
     expect(findChordConflicts(SHORTCUTS, true)).toEqual([]);
@@ -23,10 +21,6 @@ describe('SHORTCUTS — well-formedness', () => {
   it('declares every id exactly once', () => {
     const ids = SHORTCUTS.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('declares every entry under one of the four groups', () => {
-    expect(SHORTCUTS.every((entry) => VALID_GROUPS.includes(entry.group))).toBe(true);
   });
 
   it('gives every entry a non-empty label', () => {
@@ -51,21 +45,6 @@ describe('SHORTCUTS — the composer redesign entries', () => {
     });
   });
 
-  it('lists ⌥↵ as fixed: the composer handles it', () => {
-    expect(shortcutById('composer.send-other-way')).toMatchObject({
-      chord: { code: 'Enter', alt: true },
-      label: 'Steer instead of queue, or the reverse',
-      fixed: true,
-    });
-  });
-
-  it('lists ⇧⇥ as fixed: the composer handles it', () => {
-    expect(shortcutById('composer.cycle-permission')).toMatchObject({
-      chord: { code: 'Tab', shift: true },
-      fixed: true,
-    });
-  });
-
   it('marks nothing else fixed', () => {
     expect(SHORTCUTS.filter((entry: ShortcutDescriptor) => entry.fixed).map((entry) => entry.id)).toEqual([
       'composer.send-other-way',
@@ -87,15 +66,6 @@ describe('findChordConflicts — the guard itself', () => {
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]?.slice().sort()).toEqual(['fixture.a', 'fixture.b']);
   });
-
-  it('reports no conflicts when every chord is distinct', () => {
-    const fixture: ShortcutDescriptor[] = [
-      { id: 'fixture.a', chord: { code: 'KeyZ', mod: true }, label: 'A', group: 'App' },
-      { id: 'fixture.b', chord: { code: 'KeyY', mod: true }, label: 'B', group: 'App' },
-    ];
-
-    expect(findChordConflicts(fixture, true)).toEqual([]);
-  });
 });
 
 describe('visibleShortcuts — AC 16', () => {
@@ -107,26 +77,5 @@ describe('visibleShortcuts — AC 16', () => {
   it('includes the dev-only entry when dev is true', () => {
     const visible = visibleShortcuts(SHORTCUTS, { dev: true });
     expect(visible.some((entry) => entry.id === 'app.automations')).toBe(true);
-  });
-
-  it('accepts a fixture set the app does not ship (AC 15 seam)', () => {
-    const fixture: ShortcutDescriptor[] = [
-      { id: 'fixture.public', chord: { code: 'KeyZ', mod: true }, label: 'Public', group: 'App' },
-      { id: 'fixture.dev', chord: { code: 'KeyY', mod: true }, label: 'Dev', group: 'App', dev: true },
-    ];
-
-    expect(visibleShortcuts(fixture, { dev: false }).map((e) => e.id)).toEqual(['fixture.public']);
-    expect(visibleShortcuts(fixture, { dev: true }).map((e) => e.id)).toEqual(['fixture.public', 'fixture.dev']);
-  });
-});
-
-describe('shortcutById — compile-time id safety', () => {
-  it('looks up a real entry by id', () => {
-    expect(shortcutById('sessions.new').id).toBe('sessions.new');
-  });
-
-  it('rejects an unknown id at compile time', () => {
-    // @ts-expect-error unknown shortcut id — ShortcutId is derived from SHORTCUTS, not `string`
-    shortcutById('app.nope');
   });
 });

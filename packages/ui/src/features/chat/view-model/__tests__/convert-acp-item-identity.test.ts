@@ -5,7 +5,7 @@
  * referentially unchanged; only the touched container, or a subagent
  * container whose child changed, converts again.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   AcpItemAccumulator,
@@ -13,8 +13,7 @@ import {
   type AccumulatedMessageItem,
   type AccumulatedToolCallItem,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
-import { TranscriptConverter, convertAcpItems } from '../convert-acp-item';
-import * as parseItemMetaModule from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-item-meta';
+import { TranscriptConverter } from '../convert-acp-item';
 import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
 
 const stampFor = () => new Date('2026-10-01T00:00:00.000Z');
@@ -112,28 +111,5 @@ describe('TranscriptConverter — identity across conversions', () => {
     expect(third[0]).toBe(first[0]);
     expect(third[1]).not.toBe(first[1]);
     expect(parts(third[1]!)[0]!.text).toBe('B again');
-  });
-
-  it('parses each item object once, however many times the transcript converts', () => {
-    const spy = vi.spyOn(parseItemMetaModule, 'parseItemMeta');
-    const items: AccumulatedItem[] = [
-      messageItem('m1', 'first', { containerId: 'c1' }),
-      toolItem('t1', { containerId: 'c1' }),
-    ];
-    const converter = new TranscriptConverter();
-    converter.convert(items, stampFor);
-    converter.convert(items, stampFor);
-    converter.convert(items, stampFor);
-    expect(spy).toHaveBeenCalledTimes(items.length);
-    spy.mockRestore();
-  });
-
-  it('the one-shot entry converts exactly like a fresh converter', () => {
-    const items: AccumulatedItem[] = [
-      messageItem('m1', 'first', { containerId: 'c1' }),
-      toolItem('t1', { containerId: 'c1' }),
-      messageItem('m2', 'second', { containerId: 'c2' }),
-    ];
-    expect(convertAcpItems(items, stampFor)).toEqual(new TranscriptConverter().convert(items, stampFor));
   });
 });

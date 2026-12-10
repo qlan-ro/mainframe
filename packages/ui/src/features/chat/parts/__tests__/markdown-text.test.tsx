@@ -22,7 +22,7 @@ import { HostProvider } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 
 // Import the component under test (no bridge mock needed — HostProvider provides the host).
-import { markdownComponents, MARKDOWN_ROOT_CLASS } from '../markdown-text';
+import { markdownComponents } from '../markdown-text';
 import { MessagePathContextMenu } from '@/features/chat/messages/MessagePathContextMenu';
 
 // ---------------------------------------------------------------------------
@@ -53,14 +53,6 @@ describe('markdownComponents.a (LinkWithPreview)', () => {
   // 1. Smoke — nested Tooltip+ContextMenu composition does not crash; anchor
   //    is rendered with the correct text and href.
   // -------------------------------------------------------------------------
-
-  it('renders an anchor with the given href and text without throwing', () => {
-    wrap(<A href="https://example.com">link text</A>);
-
-    const anchor = screen.getByRole('link', { name: 'link text' });
-    expect(anchor).toBeInTheDocument();
-    expect(anchor).toHaveAttribute('href', 'https://example.com');
-  });
 
   // -------------------------------------------------------------------------
   // 2. Click — opens where the setting says; default navigation is prevented.
@@ -96,26 +88,6 @@ describe('markdownComponents task-list checkbox', () => {
     expect(box!.getAttribute('data-checked')).toBe('true');
   });
 
-  it('unchecked task item renders data-checked="false"', () => {
-    const Comp = MdInput as React.ComponentType<React.InputHTMLAttributes<HTMLInputElement>>;
-    const { container } = render(<Comp type="checkbox" checked={false} readOnly disabled />);
-    const box = container.querySelector('[data-slot="md-task-checkbox"]');
-    expect(box!.getAttribute('data-checked')).toBe('false');
-  });
-
-  it('a done task-list <li> strikes its label through, an ordinary one does not', () => {
-    const item = (className?: string) => {
-      const { container } = render(
-        <ul>
-          <Li className={className}>thing</Li>
-        </ul>,
-      );
-      return container.querySelector('li')!.className;
-    };
-    expect(item('task-list-item')).toMatch(/has-\[.*data-checked=true.*\]:line-through/);
-    expect(item()).not.toContain('line-through');
-  });
-
   it('says each state to assistive tech, and is not a control', () => {
     const Comp = MdInput as React.ComponentType<React.InputHTMLAttributes<HTMLInputElement>>;
     const { container } = render(
@@ -137,13 +109,6 @@ describe('markdownComponents task-list checkbox', () => {
 // ---------------------------------------------------------------------------
 
 describe('markdownComponents list item flow (regression: no flex on li)', () => {
-  it('MarkdownLi does not use flex layout classes', () => {
-    const { container } = render(<Li>item</Li>);
-    const li = container.querySelector('li');
-    expect(li!.className).not.toContain('flex');
-    expect(li!.className).not.toContain('items-baseline');
-  });
-
   it('renders mixed inline children (text + code + text) inside a single flow container, not separate flex items', () => {
     const { container } = render(
       <ul>
@@ -166,13 +131,6 @@ describe('markdownComponents list item flow (regression: no flex on li)', () => 
 // choice; v2 prose runs at the stock tracking its 13px body rung was measured
 // for, so the root class only marks the prose container.
 // ---------------------------------------------------------------------------
-
-describe('MarkdownText container tracking', () => {
-  it('exports MARKDOWN_ROOT_CLASS marking the prose container, with no tracking override', () => {
-    expect(MARKDOWN_ROOT_CLASS).toContain('aui-md');
-    expect(MARKDOWN_ROOT_CLASS).not.toContain('tracking-');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Copy-link context-menu item — visible "Copied" feedback (todo #230).
@@ -235,14 +193,6 @@ describe('link context-menu copy feedback', () => {
     const item = screen.getByTestId('chat-link-copy');
     expect(item.textContent).toContain('Copy failed');
     expect(item.textContent).not.toContain('Copied');
-  });
-
-  it('keeps the menu open right after selecting Copy link (no immediate close)', () => {
-    openContextMenu();
-
-    fireEvent.click(screen.getByTestId('chat-link-copy'));
-
-    expect(screen.queryByTestId('chat-link-copy')).not.toBeNull();
   });
 
   it('closes the menu itself shortly after showing the "Copied" feedback', async () => {

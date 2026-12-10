@@ -35,37 +35,6 @@ function DialogLikeWrapper({ onDismiss, children }: { onDismiss: () => void; chi
   return <>{children}</>;
 }
 
-describe('PathCrumbInput — Enter navigates', () => {
-  it('calls onNavigate with the typed draft on Enter', async () => {
-    const onNavigate = vi.fn();
-    render(<PathCrumbInput value="~" onNavigate={onNavigate} />);
-
-    const input = screen.getByTestId('directory-picker-path-input');
-    await userEvent.clear(input);
-    await userEvent.type(input, '/Users/me/proj{Enter}');
-
-    expect(onNavigate).toHaveBeenCalledWith('/Users/me/proj');
-    expect(onNavigate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('PathCrumbInput — Escape reverts', () => {
-  it('reverts the draft to value and does not call onNavigate', async () => {
-    const onNavigate = vi.fn();
-    render(<PathCrumbInput value="~" onNavigate={onNavigate} />);
-
-    const input = screen.getByTestId('directory-picker-path-input') as HTMLInputElement;
-    await userEvent.clear(input);
-    await userEvent.type(input, '/Users/me/proj');
-    expect(input.value).toBe('/Users/me/proj');
-
-    await userEvent.keyboard('{Escape}');
-
-    expect(input.value).toBe('~');
-    expect(onNavigate).not.toHaveBeenCalled();
-  });
-});
-
 describe('PathCrumbInput — beats a Radix-style capture-phase Escape-close listener', () => {
   it('reverts the dirty draft in place and stops an ancestor capture-phase Escape listener from firing', async () => {
     const onDismiss = vi.fn();

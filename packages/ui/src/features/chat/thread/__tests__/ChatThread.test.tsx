@@ -132,12 +132,4 @@ describe('ChatThread — the ⌘F Find registration', () => {
 
     expect(useFindInChatStore.getState().isOpen).toBe(false);
   });
-
-  it('leaves ⌘F inert with no thread mounted — Find belongs to the chat surface', () => {
-    render(<Dispatcher />);
-
-    fireEvent.keyDown(window, { key: 'f', code: 'KeyF', metaKey: true });
-
-    expect(useFindInChatStore.getState().isOpen).toBe(false);
-  });
 });

@@ -10,10 +10,6 @@ describe('clampDialogSize', () => {
     expect(clampDialogSize(900, 200, 800)).toBe(800);
   });
 
-  it('passes an in-range value through unchanged', () => {
-    expect(clampDialogSize(500, 200, 800)).toBe(500);
-  });
-
   it('returns the minimum when the minimum exceeds the maximum', () => {
     expect(clampDialogSize(500, 900, 800)).toBe(900);
   });

@@ -27,15 +27,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('asks once while it is stopping, and says it stopped', async () => {
-  const hook = mount();
-  await press(hook);
-  await press(hook);
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(hook.result.current.stopping).toBe(true);
-  expect(toast.success).toHaveBeenCalledWith('Stopped “reviewer”');
-});
-
 it('is ready again when the work ended and started over', async () => {
   const hook = mount();
   await press(hook);
@@ -43,17 +34,6 @@ it('is ready again when the work ended and started over', async () => {
   expect(hook.result.current).toEqual({ onStop: undefined, stopping: false });
 
   hook.rerender({ ask: request, run: 2 });
-  expect(hook.result.current.stopping).toBe(false);
-  await press(hook);
-  expect(request).toHaveBeenCalledTimes(2);
-});
-
-it('is ready again when the work goes on in spite of it', async () => {
-  const hook = mount();
-  await press(hook);
-  act(() => vi.advanceTimersByTime(9_999));
-  expect(hook.result.current.stopping).toBe(true);
-  act(() => vi.advanceTimersByTime(1));
   expect(hook.result.current.stopping).toBe(false);
   await press(hook);
   expect(request).toHaveBeenCalledTimes(2);

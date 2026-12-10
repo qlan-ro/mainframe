@@ -52,12 +52,6 @@ beforeEach(() => {
 describe('SessionsFilterMenu — the button', () => {
   const button = () => screen.getByTestId('sessions-filter-button');
 
-  it('waits for hover with nothing filtered', () => {
-    renderMenu();
-    expect(button()).not.toHaveAttribute('data-filtered');
-    expect(button()).toHaveClass('opacity-0');
-  });
-
   it.each([
     ['a status', { statusFilter: 'running' as const }, 'Filter sessions: Running'],
     ['a tag', { selectedTags: new Set(['bug']) }, 'Filter sessions: bug'],

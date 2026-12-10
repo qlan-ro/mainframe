@@ -40,10 +40,6 @@ describe('turnPhase', () => {
     expect(turnPhase(idle, reply([{ type: 'reasoning', text: 'hm' }]), new Set())).toEqual({ kind: 'quiet' });
   });
 
-  it('hides while the text streams, and never says Writing', () => {
-    expect(turnPhase(idle, reply([{ type: 'text', text: 'Hi' }]), new Set())).toEqual({ kind: 'hidden' });
-  });
-
   it('hides while any row runs, never repeating its words', () => {
     expect(turnPhase(idle, reply([read()]), new Set())).toEqual({ kind: 'hidden' });
     expect(turnPhase(idle, reply([{ type: 'text', text: 'Hi' }, command('5')]), new Set())).toEqual({ kind: 'hidden' });

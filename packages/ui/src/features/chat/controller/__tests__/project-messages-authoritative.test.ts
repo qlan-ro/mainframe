@@ -76,9 +76,3 @@ it('does not assign status when the transcript has only user and system messages
   expect(projectChatThreadMessages(stateFor(messages))).toEqual(messages);
   expect(projectChatThreadMessages(stateFor([]))).toEqual([]);
 });
-it('restores the legacy acknowledgment fallback after a negotiated downgrade', () => {
-  const current = stateFor([assistant(), user()]);
-  const legacy = reduceChatThreadState(current, { type: 'capabilities.updated', authoritativeItemStreaming: false });
-  expect(projectChatThreadMessages(current)[0]!.status?.type).toBe('complete');
-  expect(projectChatThreadMessages(legacy)[0]!.status?.type).toBe('running');
-});

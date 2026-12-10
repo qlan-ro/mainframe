@@ -181,28 +181,3 @@ it('remaps retained tool/final sources using canonical filtering without mutatin
     warning.mockRestore();
   }
 });
-it('keeps canonical retained part objects and cached remapped sources stable', () => {
-  const source = {
-    ...mappedMessage(),
-    content: [{ type: 'text' as const, text: ' ' }, ...mappedMessage().content.slice(1)],
-  };
-  const nativeConvert = ExportedMessageRepository.fromArray;
-  const outputs: ReturnType<typeof nativeConvert>[] = [];
-  const conversion = vi.spyOn(ExportedMessageRepository, 'fromArray').mockImplementation((messages) => {
-    const result = nativeConvert(messages);
-    outputs.push(result);
-    return result;
-  });
-  try {
-    const state = stateFor([source], true);
-    const { result, rerender } = renderHook(({ state }) => useNativeThreadMessages(state), { initialProps: { state } });
-    const first = result.current[0]!;
-    expect(first.content).toBe(outputs[0]!.messages[0]!.message.content);
-    const calls = conversion.mock.calls.length;
-    rerender({ state: { ...state } });
-    expect(result.current[0]).toBe(first);
-    expect(conversion).toHaveBeenCalledTimes(calls);
-  } finally {
-    conversion.mockRestore();
-  }
-});

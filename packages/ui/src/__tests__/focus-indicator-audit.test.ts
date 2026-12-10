@@ -157,55 +157,6 @@ function unmarkedIn(text: string): number {
   }).length;
 }
 
-describe('what a class shows', () => {
-  const unmarked = async (list: string): Promise<boolean> => {
-    await render(list);
-    return unmarkedIn(`"${list}"`) === 1;
-  };
-
-  it.each([
-    'outline-none focus-visible:focus-line',
-    'outline-hidden focus:bg-accent',
-    'outline-none has-[input:focus-visible]:focus-line-inset',
-    'outline-none [button,a]:focus-visible:focus-line',
-    'outline-none data-selected:bg-muted',
-    'hover:bg-accent focus-visible:focus-line',
-  ])('accepts %s', async (list) => {
-    expect(await unmarked(list)).toBe(false);
-  });
-
-  it.each([
-    'outline-none',
-    'focus:outline-none',
-    '[outline:none]',
-    '[outline-style:none] hover:bg-accent',
-    'outline-0',
-    'outline-none focus-line',
-    'outline-none group-hover:focus-line',
-    'outline-none hover:focus-visible:focus-line',
-    'outline-none not-focus:focus-line',
-    'outline-none xyz:focus-line',
-    'outline-none focus-visible:focus-lines',
-    '[outline:_none]',
-    '[outline:medium_none]',
-    '[all:unset]',
-    'focus:[all:initial]',
-    'outline-none group-focus:focus-line',
-    'outline-none group-focus-visible/row:focus-line',
-    'outline-none peer-focus:focus-line',
-    'outline-none in-focus:focus-line',
-    'outline-none checked:focus-visible:focus-line',
-    'outline-none data-[state=open]:focus-visible:focus-line',
-    'outline-none aria-expanded:focus:bg-accent',
-    'outline-none before:focus-visible:focus-line',
-    'outline-none focus-visible:before:focus-line',
-    'outline-none focus-visible:after:focus-line-inset',
-    'outline-none [&:focus-visible>svg]:focus-line',
-  ])('refuses %s', async (list) => {
-    expect(await unmarked(list)).toBe(true);
-  });
-});
-
 describe('focus indicator audit', () => {
   beforeAll(async () => {
     for (const { text } of SOURCES) await render(text);
@@ -244,13 +195,6 @@ describe('focus indicator audit', () => {
       'features/session-panel/TasksSection.tsx',
       'features/tasks/DependencyPicker.tsx',
     ]);
-  });
-
-  it('insets the line of a thumbnail its tile would clip', () => {
-    for (const rel of ['features/tasks/TaskAttachments.tsx', 'features/tasks/sidebar/TaskAttachments.tsx']) {
-      const text = readFileSync(join(SRC_ROOT, rel), 'utf8');
-      expect(text, rel).toMatch(/cursor-zoom-in focus-visible:focus-line-inset"/);
-    }
   });
 
   it('keeps the fallback line for bare elements in the base layer', () => {

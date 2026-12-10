@@ -53,11 +53,6 @@ describe('ProviderConfigForm', () => {
     expect(updateProviderSettings).toHaveBeenLastCalledWith(31415, 'claude', { defaultModel: '' });
     expect(screen.getByTestId('settings-claude-model-dropdown-trigger')).toHaveTextContent('Use CLI setting');
   });
-  it('the executable path input uses the v2 compact input height (h-8)', () => {
-    render(<ProviderConfigForm port={31415} adapterId="claude" label="Claude" adapter={adapter} />);
-    const input = screen.getByTestId('settings-claude-executable-path-input');
-    expect(input.className).toContain('h-8');
-  });
 
   it('editing the executable path commits one PUT on blur (not per keystroke)', () => {
     render(<ProviderConfigForm port={31415} adapterId="claude" label="Claude" adapter={adapter} />);
@@ -118,15 +113,6 @@ describe('ProviderConfigForm', () => {
     fireEvent.click(screen.getByTestId('settings-claude-default-effort'));
     fireEvent.click(screen.getByTestId('settings-claude-default-effort-option-high'));
     expect(updateProviderSettings).toHaveBeenCalledWith(31415, 'claude', { defaultEffort: 'high' });
-  });
-  it('choosing a default model PUTs defaultModel (dropdown-menu primitive)', () => {
-    render(<ProviderConfigForm port={31415} adapterId="claude" label="Claude" adapter={adapter} />);
-    // Radix DropdownMenu opens on pointer events (a real mouse click fires these too).
-    const trigger = screen.getByTestId('settings-claude-model-dropdown-trigger');
-    fireEvent.pointerDown(trigger, { button: 0 });
-    fireEvent.pointerUp(trigger);
-    fireEvent.click(screen.getByTestId('settings-claude-model-option-sonnet'));
-    expect(updateProviderSettings).toHaveBeenCalledWith(31415, 'claude', { defaultModel: 'sonnet' });
   });
 
   it("the default-effort select offers a labelled 'Ultra' option when the default model advertises it (red today: empty label)", async () => {

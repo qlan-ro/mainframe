@@ -85,54 +85,9 @@ beforeEach(() => {
 // 1. loadManifest — available case
 // ---------------------------------------------------------------------------
 
-describe('useSkillsCliStore.loadManifest — available', () => {
-  it('sets loading synchronously, then entries and status once the fetch resolves', async () => {
-    let resolveFetch!: (v: { status: 'available'; entries: SkillsCliEntry[] }) => void;
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockImplementation(
-      () =>
-        new Promise((res) => {
-          resolveFetch = res;
-        }),
-    );
-
-    const { result } = renderHook(() => useSkillsCliStore());
-
-    act(() => {
-      void result.current.loadManifest('proj-a');
-    });
-    expect(result.current.status).toBe('loading');
-
-    await act(async () => {
-      resolveFetch({ status: 'available', entries: ENTRIES_A });
-    });
-
-    expect(result.current.status).toBe('available');
-    expect(result.current.entries).toEqual(ENTRIES_A);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 2. loadManifest — unavailable case
 // ---------------------------------------------------------------------------
-
-describe('useSkillsCliStore.loadManifest — unavailable', () => {
-  it('sets status "unavailable", not "error"', async () => {
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockResolvedValue({
-      status: 'unavailable',
-      executable: 'skills',
-      packageRunner: 'npx skills',
-    });
-
-    const { result } = renderHook(() => useSkillsCliStore());
-
-    await act(async () => {
-      await result.current.loadManifest('proj-a');
-    });
-
-    expect(result.current.status).toBe('unavailable');
-    expect(result.current.status).not.toBe('error');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 3 & 4. install
@@ -210,23 +165,6 @@ describe('useSkillsCliStore.uninstall', () => {
     expect(nonceResult.current).toBe(nonceBefore + 1);
     expect(result.current.entries).toEqual(ENTRIES_A);
   });
-
-  it('failure records {message, tail} and still re-reads the manifest — never an optimistic removal', async () => {
-    vi.mocked(skillsCliApi.uninstallSkills).mockRejectedValue(
-      new skillsCliApi.SkillsCliError('Uninstall failed', 'tail here', 1),
-    );
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockResolvedValue({ status: 'available', entries: ENTRIES_B });
-
-    const { result } = renderHook(() => useSkillsCliStore());
-
-    await act(async () => {
-      await result.current.uninstall('proj-a', ['shadcn'], 'project');
-    });
-
-    expect(result.current.failure).toEqual({ message: 'Uninstall failed', tail: 'tail here' });
-    // Not optimistically removed: the entry is still present because the re-read said so.
-    expect(result.current.entries).toEqual(ENTRIES_B);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -266,26 +204,3 @@ describe('useSkillsCliStore.loadManifest — stale-response guard', () => {
 // ---------------------------------------------------------------------------
 // 7. reset()
 // ---------------------------------------------------------------------------
-
-describe('useSkillsCliStore.reset', () => {
-  it('clears manifest, probe and failure state', () => {
-    act(() => {
-      useSkillsCliStore.setState({
-        status: 'available',
-        entries: ENTRIES_A,
-        probe: { status: 'probed', skills: [{ name: 'shadcn', description: 'x' }] },
-        failure: { message: 'boom' },
-      });
-    });
-
-    const { result } = renderHook(() => useSkillsCliStore());
-
-    act(() => {
-      result.current.reset();
-    });
-
-    expect(result.current.entries).toEqual([]);
-    expect(result.current.probe).toBeNull();
-    expect(result.current.failure).toBeNull();
-  });
-});

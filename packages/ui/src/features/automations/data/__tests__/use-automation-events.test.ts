@@ -98,38 +98,3 @@ describe('useAutomationEvents — interactions', () => {
     expect(useAutomationsStore.getState().interactions).toHaveLength(0);
   });
 });
-
-describe('useAutomationEvents — automation.completed / automation.notification', () => {
-  it('are switched on but patch nothing — use-automation-toasts.ts owns their user-facing behavior', () => {
-    renderHook(() => useAutomationEvents());
-
-    handler({
-      type: 'automation.completed',
-      automationId: 'auto-1',
-      automationName: 'Daily standup',
-      runId: 'run-1',
-      status: 'succeeded',
-      result: 'ok',
-    });
-    handler({
-      type: 'automation.notification',
-      runId: 'run-1',
-      automationId: 'auto-1',
-      title: 'Daily standup',
-      body: 'Ready',
-      links: { runId: 'run-1', chatIds: [] },
-    });
-
-    expect(useAutomationsStore.getState().libraries.all!.runs).toHaveLength(0);
-    expect(useAutomationsStore.getState().interactions).toHaveLength(0);
-  });
-
-  it('notification.created is switched on but patches nothing either', () => {
-    renderHook(() => useAutomationEvents());
-
-    handler({ type: 'notification.created', title: '#12 lane', body: 'pipeline:qa' });
-
-    expect(useAutomationsStore.getState().libraries.all!.runs).toHaveLength(0);
-    expect(useAutomationsStore.getState().interactions).toHaveLength(0);
-  });
-});

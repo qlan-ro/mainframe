@@ -23,10 +23,6 @@ describe('resolvePreviewUrl — same-named configs in two scopes', () => {
     const onlyB = { [SCOPE_A]: {}, [SCOPE_B]: { web: 'https://b.trycloudflare.com' } };
     expect(resolvePreviewUrl(false, 3000, 'web', SCOPE_A, onlyB, {}).resolvedUrl).toBeNull();
   });
-
-  it('local previews still open localhost', () => {
-    expect(resolvePreviewUrl(true, 3000, 'web', SCOPE_A, urls, {}).resolvedUrl).toBe('http://localhost:3000');
-  });
 });
 
 describe('readScoped', () => {

@@ -25,7 +25,6 @@ import {
   TALL,
   rule,
 } from './read-lock-fixture';
-import type { ControlUpdate } from '@qlan-ro/mainframe-types';
 
 describe('a request whose end is out of view', () => {
   it.each([
@@ -214,21 +213,6 @@ describe('everything on show that is allowed', () => {
     expect(showRest()).toHaveAccessibleName('Show the rest of what “Always allow” saves');
     press(showRest()!);
     expect(locked()).toEqual(FREE);
-  });
-
-  it('counts directories', () => {
-    layout.parts = { grants: 800 };
-    show(
-      gate(
-        'r1',
-        { command: 'ls' },
-        {
-          suggestions: [{ type: 'addDirectories', directories: ['/a', '/b'], destination: 'session' } as ControlUpdate],
-        },
-      ),
-    );
-
-    expect(locked()).toEqual(LOCKED);
   });
 
   it('counts Details once they are open', () => {

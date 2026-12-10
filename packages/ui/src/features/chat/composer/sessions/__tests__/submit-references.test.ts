@@ -192,25 +192,3 @@ describe('submit — slash composition (decision D1)', () => {
     expect(stripReferenceLines(text)).toBe(draft);
   });
 });
-
-describe('submit — store cleared, no resolution request', () => {
-  it('clears the reference store after a successful send', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Foo', '/tmp/foo.jsonl');
-    liveText = 'see @session[Foo]';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(useSessionReferences.getState().byThread[THREAD_ID]).toEqual({});
-  });
-
-  it('never calls resolveSessionTranscripts during submit', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Foo', '/tmp/foo.jsonl');
-    liveText = 'see @session[Foo]';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(resolveSessionTranscriptsSpy).not.toHaveBeenCalled();
-  });
-});

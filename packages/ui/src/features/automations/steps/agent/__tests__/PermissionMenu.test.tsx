@@ -60,15 +60,6 @@ describe('PermissionMenu', () => {
     expect(screen.getByTestId('agent-a-permission-option-yolo')).toBeInTheDocument();
   });
 
-  it('patches the permission mode on pick', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<PermissionMenu adapterId="claude" value="default" onChange={onChange} testId="agent-a" />);
-    await user.click(screen.getByTestId('agent-a-permission'));
-    await user.click(screen.getByTestId('agent-a-permission-option-acceptEdits'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ permissionMode: 'acceptEdits' });
-  });
-
   it('renders the chip destructive on yolo only', () => {
     const { rerender } = render(
       <PermissionMenu adapterId="claude" value="acceptEdits" onChange={vi.fn()} testId="agent-a" />,

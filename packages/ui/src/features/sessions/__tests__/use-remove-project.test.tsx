@@ -93,19 +93,6 @@ describe('useRemoveProject — confirm drops the removed project from a multi-pr
 
     expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['other-project']));
   });
-
-  it('leaves an empty scope empty', async () => {
-    requestConfirm.mockResolvedValue(true);
-    removeProject.mockResolvedValue(undefined);
-    const removeProjectFromList = vi.fn();
-
-    const { result } = renderHook(() => useRemoveProject(removeProjectFromList, chatIdsOf));
-    await act(async () => {
-      await result.current(PROJECT);
-    });
-
-    expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set());
-  });
 });
 
 describe('useRemoveProject — cancel', () => {

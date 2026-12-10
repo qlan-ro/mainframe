@@ -72,11 +72,6 @@ beforeEach(() => {
 });
 
 describe('UnsupportedViewer', () => {
-  it('renders with data-testid="viewer-unsupported"', () => {
-    renderUnsupported('/archive.zip');
-    expect(screen.getByTestId('viewer-unsupported')).toBeInTheDocument();
-  });
-
   it('shows "No preview available" heading', () => {
     renderUnsupported('/archive.zip');
     expect(screen.getByText('No preview available')).toBeInTheDocument();
@@ -87,18 +82,6 @@ describe('UnsupportedViewer', () => {
     // Copy is split across text + a <code> filename node (also shown in the breadcrumb).
     expect(screen.getByText('archive.zip', { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText(/can't render/i)).toBeInTheDocument();
-  });
-
-  it('renders "Open externally" button with data-testid="viewer-unsupported-open"', () => {
-    renderUnsupported('/archive.zip');
-    expect(screen.getByTestId('viewer-unsupported-open')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-unsupported-open')).toHaveTextContent('Open externally');
-  });
-
-  it('renders "Reveal in tree" button with data-testid="viewer-unsupported-reveal"', () => {
-    renderUnsupported('/archive.zip');
-    expect(screen.getByTestId('viewer-unsupported-reveal')).toBeInTheDocument();
-    expect(screen.getByTestId('viewer-unsupported-reveal')).toHaveTextContent('Reveal in tree');
   });
 
   it('emits reveal-file intent with the file path when "Reveal in tree" is clicked', async () => {
@@ -115,11 +98,6 @@ describe('UnsupportedViewer', () => {
     await user.click(screen.getByTestId('viewer-unsupported-open'));
     expect(fakeHost.fs.openPath).toHaveBeenCalledOnce();
     expect(fakeHost.fs.openPath).toHaveBeenCalledWith('/archive.zip');
-  });
-
-  it('renders inside ViewerShell (viewer-shell present)', () => {
-    renderUnsupported('/archive.zip');
-    expect(screen.getByTestId('viewer-shell')).toBeInTheDocument();
   });
 
   describe('path resolution', () => {
@@ -175,16 +153,6 @@ describe('UnsupportedViewer', () => {
       // Attempt click on a disabled button — userEvent skips the handler
       await user.click(btn);
       expect(fakeHost.fs.openPath).not.toHaveBeenCalled();
-    });
-
-    it('opens the file normally when daemon is local', async () => {
-      daemonIsLocal = true;
-      setBases({ projectPath: '/home/user/proj' });
-      const user = userEvent.setup();
-      renderUnsupported('/archive.zip');
-      await user.click(screen.getByTestId('viewer-unsupported-open'));
-      expect(fakeHost.fs.openPath).toHaveBeenCalledOnce();
-      expect(fakeHost.fs.openPath).toHaveBeenCalledWith('/archive.zip');
     });
   });
 });

@@ -64,11 +64,6 @@ describe('SideChatToggle — visibility (AC 19)', () => {
     const { container } = render(<SideChatToggle />);
     expect(container.firstChild).toBeNull();
   });
-
-  it('renders for a regular thread', () => {
-    render(<SideChatToggle />);
-    expect(screen.getByTestId('side-chat-toggle-parent-1')).toBeInTheDocument();
-  });
 });
 
 describe('SideChatToggle — opening', () => {

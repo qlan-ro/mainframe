@@ -11,15 +11,6 @@ it('joins projectId and effectivePath with a colon', () => {
   expect(buildLaunchScope('proj-1', '/Users/x/repo')).toBe('proj-1:/Users/x/repo');
 });
 
-it('works with empty effectivePath', () => {
-  expect(buildLaunchScope('proj-2', '')).toBe('proj-2:');
-});
-
-it('works with paths that contain colons', () => {
-  // Windows-style paths could contain colons; the separator is always the first colon
-  expect(buildLaunchScope('proj-3', 'C:/Users/x')).toBe('proj-3:C:/Users/x');
-});
-
 // ---------------------------------------------------------------------------
 // activeLaunchScope — resolves to worktreePath when present, projectPath as
 // fallback, and null when either projectId or the effective path is missing.

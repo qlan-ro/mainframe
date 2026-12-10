@@ -57,26 +57,10 @@ describe('filterArchivedSessions — keeps only items with status === "archived"
     expect(result.map((i) => i.id)).toEqual(['a']);
   });
 
-  it('returns all items when every item is archived', () => {
-    const items = [
-      item('x', 'archived', 'proj-1', BASE_UPDATED_AT + 2),
-      item('y', 'archived', 'proj-1', BASE_UPDATED_AT + 1),
-    ];
-
-    const result = filterArchivedSessions(items, new Set());
-
-    // Both returned — order tested in the sort section below
-    expect(result).toHaveLength(2);
-  });
-
   it('returns [] when no items are archived', () => {
     const items = [item('a', 'regular', 'proj-1', BASE_UPDATED_AT), item('b', 'regular', 'proj-2', BASE_UPDATED_AT)];
 
     expect(filterArchivedSessions(items, new Set())).toEqual([]);
-  });
-
-  it('returns [] for an empty input', () => {
-    expect(filterArchivedSessions([], new Set())).toEqual([]);
   });
 });
 

@@ -60,14 +60,6 @@ it('mounts nothing for a tab that was never shown', () => {
 });
 
 it.each([
-  [{ ...fork, role: 'side' } as RunTab, 'side'],
-  [{ id: 'agent-c', kind: 'agent', title: 'Agent', chatId: 'p', toolCallId: 'c' } as RunTab, 'agent-c'],
-])('shows what the tab is', (tab, testId) => {
-  render(<ConversationTabBody tab={tab} active />);
-  expect(screen.getByTestId(testId)).toBeInTheDocument();
-});
-
-it.each([
   [{ ...fork, chatId: undefined }, 'Fork: no chat to show'],
   [{ id: 'agent-c', kind: 'agent', title: 'Agent', chatId: 'p' } as RunTab, 'Agent: no agent to show'],
 ])('says so for a corrupt remembered tab', (tab, text) => {

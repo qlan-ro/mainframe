@@ -48,15 +48,6 @@ describe('launch.output', () => {
     expect(store.appendLog).toHaveBeenCalledWith('p:/r', 'dev', 'hi', 'stdout');
     expect(store.setProcessStatus).not.toHaveBeenCalled();
   });
-
-  it('passes stderr stream through unchanged', () => {
-    const store = makeStore();
-    routeLaunchEvent(
-      { type: 'launch.output', projectId: 'p', effectivePath: '/r', name: 'api', data: 'err', stream: 'stderr' },
-      store,
-    );
-    expect(store.appendLog).toHaveBeenCalledWith('p:/r', 'api', 'err', 'stderr');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -112,15 +103,24 @@ describe('launch.tunnel.failed', () => {
 describe('launch.status clears tunnel on stop', () => {
   it('clears tunnel entries when status leaves running/starting', () => {
     const store = makeStore();
-    routeLaunchEvent({ type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'stopped' }, store);
+    routeLaunchEvent(
+      { type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'stopped' },
+      store,
+    );
     expect(store.setProcessStatus).toHaveBeenCalledWith('p:/r', 'dev', 'stopped');
     expect(store.clearTunnel).toHaveBeenCalledWith('p:/r', 'dev');
   });
 
   it('does NOT clear tunnel while running or starting', () => {
     const store = makeStore();
-    routeLaunchEvent({ type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'running' }, store);
-    routeLaunchEvent({ type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'starting' }, store);
+    routeLaunchEvent(
+      { type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'running' },
+      store,
+    );
+    routeLaunchEvent(
+      { type: 'launch.status', projectId: 'p', effectivePath: '/r', name: 'dev', status: 'starting' },
+      store,
+    );
     expect(store.clearTunnel).not.toHaveBeenCalled();
   });
 });
@@ -158,13 +158,6 @@ describe('non-launch events', () => {
   it('ignores message.added without calling either store method', () => {
     const store = makeStore();
     routeLaunchEvent({ type: 'message.added' } as never, store);
-    expect(store.appendLog).not.toHaveBeenCalled();
-    expect(store.setProcessStatus).not.toHaveBeenCalled();
-  });
-
-  it('ignores chat.updated without calling either store method', () => {
-    const store = makeStore();
-    routeLaunchEvent({ type: 'chat.updated' } as never, store);
     expect(store.appendLog).not.toHaveBeenCalled();
     expect(store.setProcessStatus).not.toHaveBeenCalled();
   });

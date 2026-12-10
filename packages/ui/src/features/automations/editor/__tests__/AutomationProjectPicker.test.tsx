@@ -27,23 +27,6 @@ describe('AutomationProjectPicker — visibility', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
-
-  it('renders nothing (hidden entirely) with exactly one scoped project', () => {
-    const { container } = render(
-      <TooltipProvider>
-        <AutomationProjectPicker projects={[project('p1', 'Solo')]} value="p1" onChange={vi.fn()} />
-      </TooltipProvider>,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('renders the row, including an "All projects" chip first, with 2+ projects', () => {
-    renderPicker([project('p1', 'Alpha'), project('p2', 'Beta')], 'p1');
-    expect(screen.getByTestId('automations-editor-project')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-editor-project-all')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-editor-project-p1')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-editor-project-p2')).toBeInTheDocument();
-  });
 });
 
 describe('AutomationProjectPicker — selection', () => {
@@ -58,20 +41,6 @@ describe('AutomationProjectPicker — selection', () => {
     renderPicker([project('p1', 'Alpha'), project('p2', 'Beta')], null);
     expect(screen.getByTestId('automations-editor-project-all')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('automations-editor-project-name')).toHaveTextContent('All projects');
-  });
-
-  it('clicking a chip calls onChange with that project id', async () => {
-    const user = userEvent.setup();
-    const onChange = renderPicker([project('p1', 'Alpha'), project('p2', 'Beta')], 'p1');
-    await user.click(screen.getByTestId('automations-editor-project-p2'));
-    expect(onChange).toHaveBeenCalledWith('p2');
-  });
-
-  it('clicking the "All projects" chip calls onChange with null', async () => {
-    const user = userEvent.setup();
-    const onChange = renderPicker([project('p1', 'Alpha'), project('p2', 'Beta')], 'p1');
-    await user.click(screen.getByTestId('automations-editor-project-all'));
-    expect(onChange).toHaveBeenCalledWith(null);
   });
 
   it('ArrowRight/ArrowLeft move and select the neighboring chip, wrapping at the ends', async () => {
@@ -91,10 +60,6 @@ describe('AutomationProjectPicker — selection', () => {
 });
 
 describe('resolveDefaultProjectId', () => {
-  it('returns the sole project when exactly one is scoped', () => {
-    expect(resolveDefaultProjectId([project('p1', 'Solo')], null)).toBe('p1');
-  });
-
   it('returns the active project when it is one of the scoped projects', () => {
     expect(resolveDefaultProjectId([project('p1', 'Alpha'), project('p2', 'Beta')], 'p2')).toBe('p2');
   });

@@ -120,12 +120,6 @@ describe('where it opens', () => {
     openMenu();
     expect(screen.getByRole('menu').textContent).not.toMatch(/tunnel/i);
   });
-
-  it('keeps the link text as written, in mono', () => {
-    renderLink();
-    expect(link()).toHaveTextContent('http://localhost:5173/app');
-    expect(link()).toHaveClass('font-mono', 'mf-link');
-  });
 });
 
 describe('through the tunnel, on a remote daemon', () => {

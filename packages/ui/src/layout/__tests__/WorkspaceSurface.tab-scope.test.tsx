@@ -118,14 +118,6 @@ describe('WorkspaceSurface — scope-coupled tab visibility', () => {
     consoleProps.length = 0;
   });
 
-  // Test 1 — matching preview tab is rendered and receives its scopeKey
-  it('renders a preview tab whose scopeKey matches the active scope', () => {
-    seedRunTabs([{ id: 'tab-match', kind: 'preview', config: 'dev', scopeKey: TAB_SCOPE }]);
-    render(<WorkspaceSurface />);
-    expect(previewProps[0]).toBeDefined();
-    expect(previewProps[0]!['scopeKey']).toBe(TAB_SCOPE);
-  });
-
   // Test 2 — matching console tab is rendered and receives its scopeKey
   it('renders a console tab whose scopeKey matches the active scope', () => {
     seedRunTabs([{ id: 'tab-c', kind: 'console', config: 'dev', scopeKey: TAB_SCOPE }]);

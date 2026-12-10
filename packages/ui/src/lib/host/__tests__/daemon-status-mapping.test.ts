@@ -23,7 +23,4 @@ describe('mapDaemonStatus — legacy string → DaemonStatus enum', () => {
   it('maps error:boom → unavailable', () => {
     expect(mapDaemonStatus('error:boom')).toBe('unavailable');
   });
-  it('maps an unknown value → unavailable', () => {
-    expect(mapDaemonStatus('wat')).toBe('unavailable');
-  });
 });

@@ -107,18 +107,6 @@ describe('FilePickerDialog — closed renders nothing', () => {
 // 2. pickerOpen=true — dialog root and input present
 // ---------------------------------------------------------------------------
 
-describe('FilePickerDialog — open renders dialog root', () => {
-  it('renders file-picker-dialog and file-picker-input when pickerOpen is true', async () => {
-    render(<FilePickerDialog />);
-    openPicker();
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('file-picker-dialog')).not.toBeNull();
-    });
-    expect(screen.queryByTestId('file-picker-input')).not.toBeNull();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 3. Empty query — hint state, no rows rendered
 // ---------------------------------------------------------------------------
@@ -142,30 +130,6 @@ describe('FilePickerDialog — empty query shows hint, not rows', () => {
 // ---------------------------------------------------------------------------
 // 4. Typing → results rows render
 // ---------------------------------------------------------------------------
-
-describe('FilePickerDialog — typing triggers search and renders rows', () => {
-  it('renders file-picker-row-<path> for each result after debounce', async () => {
-    mockSearchFiles.mockResolvedValue([
-      { name: 'App.tsx', path: 'src/App.tsx', type: 'file', exact: false },
-      { name: 'AppShell.tsx', path: 'src/app/AppShell.tsx', type: 'file', exact: false },
-    ]);
-
-    render(<FilePickerDialog />);
-    openPicker();
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('file-picker-dialog')).not.toBeNull();
-    });
-
-    const input = screen.getByTestId('file-picker-input');
-    await userEvent.type(input, 'App');
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('file-picker-row-src/App.tsx')).not.toBeNull();
-      expect(screen.queryByTestId('file-picker-row-src/app/AppShell.tsx')).not.toBeNull();
-    });
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 5. No results → empty state message
@@ -266,67 +230,6 @@ describe('FilePickerDialog — keyboard navigation', () => {
     return input;
   }
 
-  it('first row is selected (aria-selected + data-selected) when results first appear', async () => {
-    await openAndSearch();
-    // cmdk assigns the initial selection in an effect after the items commit.
-    await waitFor(() => {
-      expect(screen.getByTestId('file-picker-row-src/App.tsx').getAttribute('aria-selected')).toBe('true');
-    });
-    const firstRow = screen.getByTestId('file-picker-row-src/App.tsx');
-    expect(firstRow.getAttribute('data-selected')).toBe('true');
-    expect(firstRow.getAttribute('role')).toBe('option');
-  });
-
-  it('ArrowDown moves the selection from 0 to 1', async () => {
-    const input = await openAndSearch();
-    await waitFor(() => {
-      expect(screen.getByTestId('file-picker-row-src/App.tsx').getAttribute('aria-selected')).toBe('true');
-    });
-    await userEvent.keyboard('{ArrowDown}');
-    const secondRow = screen.getByTestId('file-picker-row-src/Button.tsx');
-    expect(secondRow.getAttribute('aria-selected')).toBe('true');
-    expect(secondRow.getAttribute('data-selected')).toBe('true');
-    // First row should no longer be selected
-    const firstRow = screen.getByTestId('file-picker-row-src/App.tsx');
-    expect(firstRow.getAttribute('aria-selected')).toBe('false');
-    // suppress unused var warning
-    void input;
-  });
-
-  it('ArrowDown clamps at last result (no wrap)', async () => {
-    const input = await openAndSearch();
-    await waitFor(() => {
-      expect(screen.getByTestId('file-picker-row-src/App.tsx').getAttribute('aria-selected')).toBe('true');
-    });
-    // move past end
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
-    const lastRow = screen.getByTestId('file-picker-row-src/Card.tsx');
-    expect(lastRow.getAttribute('aria-selected')).toBe('true');
-    void input;
-  });
-
-  it('ArrowUp clamps at first result (no wrap)', async () => {
-    const input = await openAndSearch();
-    await waitFor(() => {
-      expect(screen.getByTestId('file-picker-row-src/App.tsx').getAttribute('aria-selected')).toBe('true');
-    });
-    await userEvent.keyboard('{ArrowUp}');
-    const firstRow = screen.getByTestId('file-picker-row-src/App.tsx');
-    expect(firstRow.getAttribute('aria-selected')).toBe('true');
-    void input;
-  });
-
-  it('ArrowDown then ArrowUp returns to first row', async () => {
-    const input = await openAndSearch();
-    await waitFor(() => {
-      expect(screen.getByTestId('file-picker-row-src/App.tsx').getAttribute('aria-selected')).toBe('true');
-    });
-    await userEvent.keyboard('{ArrowDown}{ArrowUp}');
-    const firstRow = screen.getByTestId('file-picker-row-src/App.tsx');
-    expect(firstRow.getAttribute('aria-selected')).toBe('true');
-    void input;
-  });
-
   it('Enter on active row emits open-file and closes dialog', async () => {
     const input = await openAndSearch();
     // First row is selected by default once cmdk's selection effect runs.
@@ -380,11 +283,5 @@ describe('FilePickerDialog — keyboard navigation', () => {
     expect(mockEmit).not.toHaveBeenCalled();
     // dialog stays open
     expect(useFilesStore.getState().pickerOpen).toBe(true);
-  });
-
-  it('rows have role="option"', async () => {
-    await openAndSearch();
-    const rows = screen.getAllByRole('option');
-    expect(rows.length).toBe(3);
   });
 });

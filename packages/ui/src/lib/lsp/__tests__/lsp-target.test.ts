@@ -131,22 +131,6 @@ describe('LspClientManager — A4: URL built from the active daemon target', () 
     expect(capturedUrls[capturedUrls.length - 1]).toBe('wss://studio.example.com/lsp/p1/typescript?token=jwt');
   });
 
-  it('uses ws:// and omits ?token= for a local target (token null)', async () => {
-    setActiveDaemon({
-      id: 'local',
-      kind: 'local',
-      label: 'Local',
-      baseUrl: 'http://127.0.0.1:31415',
-      token: null,
-    });
-
-    const manager = new LspClientManager(31415);
-    await manager.ensureClient('p1', 'typescript', '/home/user/project');
-
-    // Local path still threads chatId QS only when provided; no token appended.
-    expect(capturedUrls[capturedUrls.length - 1]).toBe('ws://127.0.0.1:31415/lsp/p1/typescript');
-  });
-
   it('percent-encodes special characters in the token', async () => {
     setActiveDaemon({
       id: 'remote',

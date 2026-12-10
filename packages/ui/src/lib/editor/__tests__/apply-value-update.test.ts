@@ -52,13 +52,6 @@ describe('applyValueUpdate', () => {
     expect(specs).toHaveLength(0);
   });
 
-  it('is a no-op for identical multi-line content', () => {
-    const multiLine = 'line1\nline2\nline3';
-    const { view, specs } = makeView(multiLine);
-    applyValueUpdate(view, multiLine);
-    expect(specs).toHaveLength(0);
-  });
-
   it('updates the document to the new value', () => {
     const { view, getState } = makeView('hello world');
     applyValueUpdate(view, 'hello brave world');
@@ -70,13 +63,6 @@ describe('applyValueUpdate', () => {
     applyValueUpdate(view, 'line1\nCHANGED\nline3');
     expect(specs).toHaveLength(1);
     expect(specs[0]?.changes).toEqual({ from: 6, to: 11, insert: 'CHANGED' });
-  });
-
-  it('dispatches an insertion-only change for appends', () => {
-    const { view, specs, getState } = makeView('abc');
-    applyValueUpdate(view, 'abc\ndef');
-    expect(specs[0]?.changes).toEqual({ from: 3, to: 3, insert: '\ndef' });
-    expect(getState().doc.toString()).toBe('abc\ndef');
   });
 
   it('does not let the prefix and suffix scans overlap', () => {

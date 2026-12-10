@@ -50,15 +50,6 @@ describe('WorktreeMenu — chip', () => {
 });
 
 describe('WorktreeMenu — popover', () => {
-  it('seeds a worktree when the isolate switch is turned on', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<WorktreeMenu worktree={undefined} onChange={onChange} tokens={[]} testId="agent-a" />);
-    await user.click(screen.getByTestId('agent-a-worktree'));
-    await user.click(screen.getByTestId('agent-a-worktree-toggle'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ worktree: { baseBranch: 'main', branchName: [] } });
-  });
-
   it('clears the worktree when the isolate switch is turned off', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

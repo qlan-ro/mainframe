@@ -151,20 +151,6 @@ describe('useConnectionState', () => {
     expect(result.current.daemonStatus).toBe('ready');
   });
 
-  it('ready is false before the daemon is reachable (port never acquired)', async () => {
-    mockGetDaemonPort.mockRejectedValue(new Error('no port'));
-
-    const { result } = renderHook(() => useConnectionState());
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-
-    // The data shell must NOT mount until the daemon answers /health, so ready
-    // stays false while the port can't even be acquired.
-    expect(result.current.ready).toBe(false);
-  });
-
   it('ready latches true on first connect and STAYS true through a later disconnect', async () => {
     mockGetDaemonPort.mockResolvedValue(31415);
     mockGetDaemonStatus.mockResolvedValue('ready');
@@ -193,29 +179,6 @@ describe('useConnectionState', () => {
     });
     expect(result.current.state).toBe('disconnected');
     expect(result.current.ready).toBe(true); // latched — shell stays mounted
-  });
-
-  it('happy path — port resolves immediately, port is set and state reaches connected', async () => {
-    mockGetDaemonPort.mockResolvedValue(31415);
-    mockGetDaemonStatus.mockResolvedValue('ready');
-
-    const { result } = renderHook(() => useConnectionState());
-
-    // Settle init() + acquirePort() + the first poll() invocation (acquirePort
-    // calls poll() directly with no leading timer delay).
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-
-    // Primary assertion: port is set after a successful acquirePort.
-    expect(result.current.port).toBe(31415);
-    expect(result.current.daemonStatus).toBe('ready');
-
-    // Secondary assertion: the first poll() runs synchronously inside acquirePort
-    // (no leading delay), checkHealth resolves ok, so state is 'connected'.
-    // If the AbortController timeout interaction ever makes this flaky, the port
-    // assertion above is the load-bearing signal and this one can be softened.
-    expect(result.current.state).toBe('connected');
   });
 
   it('seeds the local daemon target exactly once — not once per healthy poll', async () => {

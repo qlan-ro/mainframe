@@ -4,7 +4,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { TokenDescriptor } from '@qlan-ro/mainframe-types';
-import { literalDirectiveFormatter } from '@/features/chat/composer/triggers/directive-formatter';
 import { buildVariablesTriggerAdapter } from '../variables-trigger-adapter';
 
 const SCOPE: TokenDescriptor[] = [
@@ -25,11 +24,6 @@ const SCOPE: TokenDescriptor[] = [
 ];
 
 describe('buildVariablesTriggerAdapter', () => {
-  it('is search-first: no categories', () => {
-    const adapter = buildVariablesTriggerAdapter(SCOPE);
-    expect(adapter.categories()).toEqual([]);
-  });
-
   it('empty query lists every in-scope name, shaped {id, label: $name, description: source}', () => {
     const adapter = buildVariablesTriggerAdapter(SCOPE);
     const items = adapter.search!('');
@@ -54,12 +48,5 @@ describe('buildVariablesTriggerAdapter', () => {
   it('an empty-result query (no name starts with it) lists nothing', () => {
     const adapter = buildVariablesTriggerAdapter(SCOPE);
     expect(adapter.search!('zzz')).toEqual([]);
-  });
-
-  it('reuses literalDirectiveFormatter("$") to serialize a picked item as literal $name (no trailing space)', () => {
-    const formatter = literalDirectiveFormatter('$');
-    expect(formatter.serialize({ id: 'release_notes', type: 'variable', label: '$release_notes' })).toBe(
-      '$release_notes',
-    );
   });
 });

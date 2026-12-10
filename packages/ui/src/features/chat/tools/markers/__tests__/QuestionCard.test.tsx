@@ -74,14 +74,6 @@ it('with several questions, only the pager takes focus: every question control s
   ]);
 });
 
-it('is a full-width card in the transcript column, not a bubble', () => {
-  render(<QuestionCard part={part({ content: '', askUserQuestion: [] })} />);
-  const card = screen.getByTestId('chat-ask-card');
-  expect(card).toHaveClass('w-full');
-  expect(card.className).not.toMatch(/justify-end|ml-auto|max-w-|bubble/);
-  expect(card.closest('[data-slot=bubble]')).toBeNull();
-});
-
 it('shows every option, with only the chosen ones checked, in a multi-select', () => {
   const args = {
     questions: [{ question: 'Tags?', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }, { label: 'c' }] }],

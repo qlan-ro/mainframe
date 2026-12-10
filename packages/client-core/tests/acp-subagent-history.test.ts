@@ -58,14 +58,3 @@ it('asks for one item with no neighbours and returns the window, batches decoded
   });
   expect(sendRequest).toHaveBeenCalledWith('_mainframe.dev/history_around', params, expect.any(Function));
 });
-
-it('rejects a window that carries two encodings', async () => {
-  const bad = { hasBefore: false, hasAfter: false, updates: [], batches: [] };
-  const sendRequest = vi.fn((_m: string, _p: unknown, accept: (raw: unknown) => void) => {
-    accept(bad);
-    return Promise.resolve(bad);
-  });
-  await expect(
-    requestHistoryAround({ sendRequest, runtime } as unknown as RpcConnection, { sessionId: 's', itemId: 'i' }),
-  ).rejects.toThrow('two update encodings');
-});

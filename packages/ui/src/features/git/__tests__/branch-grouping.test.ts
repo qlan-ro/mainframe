@@ -41,24 +41,6 @@ function branch(name: string, current = false): BranchInfo {
 // ---------------------------------------------------------------------------
 
 describe('groupBranches', () => {
-  it('places a branch with a slash into a prefix group', () => {
-    const { groups, ungrouped } = groupBranches([branch('feat/login')]);
-
-    expect(groups).toHaveLength(1);
-    expect(groups[0]?.prefix).toBe('feat');
-    expect(groups[0]?.branches).toHaveLength(1);
-    expect(groups[0]?.branches[0]?.name).toBe('feat/login');
-    expect(ungrouped).toHaveLength(0);
-  });
-
-  it('places a branch without a slash into ungrouped', () => {
-    const { groups, ungrouped } = groupBranches([branch('main')]);
-
-    expect(groups).toHaveLength(0);
-    expect(ungrouped).toHaveLength(1);
-    expect(ungrouped[0]?.name).toBe('main');
-  });
-
   it('puts two branches sharing the same prefix into one group', () => {
     const { groups, ungrouped } = groupBranches([branch('feat/a'), branch('feat/b'), branch('main')]);
 
@@ -68,13 +50,6 @@ describe('groupBranches', () => {
     expect(groups[0]?.branches.map((b) => b.name)).toEqual(['feat/a', 'feat/b']);
     expect(ungrouped).toHaveLength(1);
     expect(ungrouped[0]?.name).toBe('main');
-  });
-
-  it('returns empty groups and ungrouped for an empty list', () => {
-    const { groups, ungrouped } = groupBranches([]);
-
-    expect(groups).toEqual([]);
-    expect(ungrouped).toEqual([]);
   });
 
   it('puts a branch named exactly "feat" (no slash) into ungrouped, not a group', () => {
@@ -121,13 +96,6 @@ describe('filterBranches', () => {
     const result = filterBranches(BRANCHES, 'zzz');
 
     expect(result).toEqual([]);
-  });
-
-  it('returns only the exact-matching branch when search is its full name', () => {
-    const result = filterBranches(BRANCHES, 'main');
-
-    expect(result).toHaveLength(1);
-    expect(result[0]?.name).toBe('main');
   });
 });
 

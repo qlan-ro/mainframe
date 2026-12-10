@@ -102,17 +102,6 @@ describe('SessionPanel — mode rendering', () => {
     expect(screen.queryByTestId('session-panel-scrim')).toBeNull();
   });
 
-  it('D20: docks as a 300px flex sibling inline; overlays — instead of floating stacked cards — otherwise', () => {
-    const { rerender } = render(<SessionPanel state={panelState('inline')} />);
-    expect(screen.getByTestId('session-panel-root')).toHaveAttribute('data-mode', 'inline');
-
-    rerender(<SessionPanel state={panelState('overlay')} />);
-    const root = screen.getByTestId('session-panel-root');
-    expect(root).toHaveAttribute('data-mode', 'overlay');
-    expect(screen.getByTestId('session-panel-scrim')).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-overlay')).toBeInTheDocument();
-  });
-
   it('renders the overlay as a dialog, scrim, and no inline column', () => {
     render(<SessionPanel state={panelState('overlay')} />);
     expect(screen.getByTestId('session-panel-root')).toHaveAttribute('data-mode', 'overlay');

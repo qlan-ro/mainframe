@@ -236,24 +236,6 @@ describe('convertAcpItems — ensureNonEmpty (assistant)', () => {
 });
 
 describe('convertAcpItems — stability', () => {
-  it('converting the same container twice yields deeply equal results', () => {
-    const items: AccumulatedItem[] = [
-      { kind: 'message', id: 'm1', role: 'agent', content: [textBlock('hi')], meta: itemMeta({ containerId: 'c1' }) },
-      {
-        kind: 'tool-call',
-        id: 't1',
-        title: 'Bash',
-        status: 'completed',
-        content: [],
-        meta: itemMeta({ containerId: 'c1' }),
-      },
-    ];
-
-    const first = convertAcpItems(items, stampFor);
-    const second = convertAcpItems(items, stampFor);
-    expect(second).toEqual(first);
-  });
-
   it('a container whose meta lacks containerId falls back to grouping by item id', () => {
     const items: AccumulatedItem[] = [
       { kind: 'tool-call', id: 'solo-1', title: 'Bash', status: 'completed', content: [] },

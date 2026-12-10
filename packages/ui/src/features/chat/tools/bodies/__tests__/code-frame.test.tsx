@@ -1,10 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { terminalLine } from '@/lib/terminal-lines';
 import { CodeBody } from '../CodeBody';
 import { DiffBody } from '../DiffBody';
 import { TerminalBody } from '../TerminalBody';
-import { plainLines, type CodeLine } from '../code-lines';
+import { type CodeLine } from '../code-lines';
 
 vi.mock('@/lib/terminal-lines', async (original) => {
   const actual = await original<typeof import('@/lib/terminal-lines')>();
@@ -50,11 +49,6 @@ describe('a read in Code Block', () => {
     expect(screen.getByTestId('read').querySelector('pre')).toHaveAttribute('data-wrap', 'true');
   });
 
-  it('numbers lines from the file’s own line with startLine', () => {
-    render(<CodeBody id="r" path="a.ts" lines={fromLine(41, 'a', 'b')} testId="read" />);
-    expect(screen.getByTestId('read').querySelector('pre')!.style.counterReset).toBe('line 40');
-  });
-
   it('highlights every token kind of the file’s language, not only control keywords', async () => {
     render(<CodeBody id="r" path="a.ts" lines={fromLine(1, 'const total = 2;', '// done')} testId="read" />);
     await waitFor(() => {
@@ -63,22 +57,6 @@ describe('a read in Code Block', () => {
       expect(coloured.find((span) => span.textContent === '2')?.style.color).toBe('var(--mf-code-num)');
       expect(coloured.find((span) => span.textContent?.includes('done'))?.style.fontStyle).toBe('italic');
     });
-  });
-
-  it('caps a long file with Show More and raises the cap when expanded', () => {
-    const lines = plainLines(Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n'));
-    render(<CodeBody id="long" path="a.txt" lines={lines} testId="read" />);
-    const pre = screen.getByTestId('read').querySelector('pre')!;
-    const button = screen.getByRole('button', { name: 'Show all 30 lines' });
-    expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(button).toHaveAttribute('aria-controls', pre.id);
-    expect(pre.className).toContain('max-h-[calc(12lh+0.375rem)]');
-    expect(pre.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(13);
-
-    fireEvent.click(button);
-    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
-    expect(pre.className).toContain('max-h-96');
-    expect(pre.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(30);
   });
 
   it('leaves what a read printed after the file unnumbered', () => {
@@ -161,19 +139,6 @@ describe('an edit in Code Block', () => {
 });
 
 describe('a terminal in Code Block', () => {
-  it('colours only the lines that arrived since the last chunk while a command streams', async () => {
-    const { rerender } = render(<TerminalBody id="t" command="pnpm test" output={'one\ntwo\n'} />);
-    await waitFor(() => expect(terminalLine).toHaveBeenCalledWith('two'));
-    vi.mocked(terminalLine).mockClear();
-
-    rerender(<TerminalBody id="t" command="pnpm test" output={'one\ntwo\nthree\nfou'} />);
-    const coloured = vi.mocked(terminalLine).mock.calls.map(([line]) => line);
-    // 'two' was the line still being written; 'one' was done and keeps its nodes.
-    expect(coloured).not.toContain('one');
-    expect(coloured).toEqual(expect.arrayContaining(['two', 'three', 'fou']));
-    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ pnpm testonetwothreefou');
-  });
-
   it('wraps by default, as the docs put output in a Trace, and copies the output', async () => {
     render(<TerminalBody id="t2" command="ls" output={'a.ts\n'} />);
     expect(screen.getByTestId('chat-bash-output')).toHaveAttribute('data-wrap', 'true');

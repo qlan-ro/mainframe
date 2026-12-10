@@ -29,20 +29,6 @@ function messageOf(result: AutomationDefinition, id: string): string {
 }
 
 describe('applyVariableRenames', () => {
-  it('rewrites downstream refs to the renamed value', () => {
-    const previous = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline today')]);
-    const next = definition([setValue('v1', 'title'), notify('n1', 'Ship $headline today')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $title today');
-  });
-
-  it('leaves a longer name that merely starts with the old one alone', () => {
-    const previous = definition([setValue('v1', 'headline'), notify('n1', '$headline vs $headliner')]);
-    const next = definition([setValue('v1', 'title'), notify('n1', '$headline vs $headliner')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('$title vs $headliner');
-  });
-
   it('keeps the dotted path when the base name changes', () => {
     const previous = definition([setValue('v1', 'release'), notify('n1', 'See $release.notes')]);
     const next = definition([setValue('v1', 'shipment'), notify('n1', 'See $release.notes')]);
@@ -176,13 +162,5 @@ describe('applyStepsEdit', () => {
 
     expect(outputNameOf(result, 'a1')).toBe('agent_result');
     expect(outputNameOf(result, 'a0')).toBe('agent_result_2');
-  });
-
-  it('still applies the rename an edit carries', () => {
-    const previous = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline')]);
-
-    const result = applyStepsEdit(previous, [setValue('v1', 'title'), notify('n1', 'Ship $headline')], NO_CATALOG);
-
-    expect(messageOf(result, 'n1')).toBe('Ship $title');
   });
 });

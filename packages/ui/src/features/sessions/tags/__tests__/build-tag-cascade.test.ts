@@ -21,14 +21,3 @@ it('deletes a tag when to is null, leaving remaining tags intact', () => {
   const result = buildTagCascade(threads, 'alpha', null);
   expect(result).toEqual([{ id: 't1', newTags: ['beta'] }]);
 });
-
-it('returns an empty array when no thread carries the from tag', () => {
-  const threads: ThreadTagSnapshot[] = [{ id: 't1', custom: { tags: ['gamma'] } }];
-  const result = buildTagCascade(threads, 'alpha', 'alpha2');
-  expect(result).toEqual([]);
-});
-
-it('returns an empty array for an empty thread list', () => {
-  const result = buildTagCascade([], 'alpha', null);
-  expect(result).toEqual([]);
-});

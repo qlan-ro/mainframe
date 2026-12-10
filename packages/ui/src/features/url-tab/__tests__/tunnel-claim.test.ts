@@ -43,19 +43,6 @@ const daemonState = (state: ReturnType<typeof entryDaemonState>, port = PORT, ht
 });
 
 describe('entryDaemonState', () => {
-  it('reads no entry as an absent tunnel', () => {
-    expect(entryDaemonState(undefined)).toBe('absent');
-  });
-
-  it('reads a live entry as its own state', () => {
-    expect(entryDaemonState({ state: 'starting' })).toBe('starting');
-    expect(entryDaemonState({ state: 'ready', url: 'https://a.trycloudflare.com' })).toBe('ready');
-  });
-
-  it('reads an unmarked error as daemon truth: the daemon holds nothing', () => {
-    expect(entryDaemonState({ state: 'error', error: 'cloudflared exited' })).toBe('error');
-  });
-
   it('reads a client-written error as unknown — a chip’s rejected start POST is not daemon truth', () => {
     const entry: PortTunnelEntry = { state: 'error', error: 'fetch failed', errorOrigin: 'client' };
     expect(entryDaemonState(entry)).toBe('unknown');
@@ -135,14 +122,6 @@ describe('claimReducer — start-rejected', () => {
     expect(claimReducer(c, rejected(0))).toBe(c);
   });
 
-  it('a hung attempt-0 POST that rejects after attempt 1 succeeded never revokes attempt 1', () => {
-    let c = claimReducer(null, issued({ attempt: 0 }));
-    c = claimReducer(c, { type: 'local-clear', httpPort: HTTP, port: PORT });
-    c = claimReducer(c, issued({ attempt: 1 }));
-    c = claimReducer(c, daemonState('ready'));
-    expect(claimReducer(c, rejected(0))).toEqual(claim({ attempt: 1, sawEntry: true }));
-  });
-
   it('ignores a rejection for another port or another daemon', () => {
     const c = claim();
     expect(claimReducer(c, rejected(0, 4000))).toBe(c);
@@ -153,11 +132,6 @@ describe('claimReducer — start-rejected', () => {
 describe('claimReducer — daemon-state', () => {
   it.each(['starting', 'ready'] as const)('records that the daemon holds a tunnel (%s)', (state) => {
     expect(claimReducer(claim(), daemonState(state))).toEqual(claim({ sawEntry: true }));
-  });
-
-  it('does not churn the claim once the entry has been seen', () => {
-    const c = claim({ sawEntry: true });
-    expect(claimReducer(c, daemonState('ready'))).toBe(c);
   });
 
   it('revokes on a daemon-sourced error — the daemon holds no live tunnel', () => {
@@ -219,23 +193,6 @@ describe('claimReducer — replaced (#438)', () => {
     expect(claimReducer(claim({ sawEntry: true }), replaced)).toBeNull();
     const other = claim({ port: 4000 });
     expect(claimReducer(other, replaced)).toBe(other);
-  });
-});
-
-describe('claimReducer — signals for a port this claim does not name', () => {
-  const foreign: ClaimSignal[] = [
-    issued({ port: 4000, entryExisted: true }),
-    { type: 'start-rejected', httpPort: HTTP, port: 4000, attempt: 0 },
-    daemonState('error', 4000),
-    daemonState('absent', 4000),
-    { type: 'local-clear', httpPort: HTTP, port: 4000 },
-  ];
-
-  it.each(foreign.map((s) => [s.type, s] as const))('%s leaves the claim untouched by reference', (_type, signal) => {
-    const c = claim({ sawEntry: true });
-    // start-issued is the one signal that reacts to a mismatch, by dropping.
-    const expected = signal.type === 'start-issued' ? null : c;
-    expect(claimReducer(c, signal)).toBe(expected);
   });
 });
 

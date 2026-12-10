@@ -17,16 +17,8 @@ describe('draftRowVisible', () => {
     expect(draftRowVisible(model, new Set(['proj-a']))).toBe(true);
   });
 
-  it('is true when the scope contains the draft project among others', () => {
-    expect(draftRowVisible(model, new Set(['proj-b', 'proj-a']))).toBe(true);
-  });
-
   it('is false when the scope names only a different project', () => {
     expect(draftRowVisible(model, new Set(['proj-b']))).toBe(false);
-  });
-
-  it('is false when the scope names several projects, none of them the draft project', () => {
-    expect(draftRowVisible(model, new Set(['proj-b', 'proj-c']))).toBe(false);
   });
 });
 

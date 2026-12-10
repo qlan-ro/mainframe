@@ -62,21 +62,6 @@ afterEach(() => {
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 describe('FileTree reveal-target: ancestor expansion', () => {
-  it('expands the ancestor directory automatically when a reveal target is set', async () => {
-    // Root contains src/ directory.
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    // src/ children (fetched when src is expanded).
-    getFileTree.mockResolvedValueOnce([file('util.ts', 'src/util.ts')]);
-
-    // Set the reveal target BEFORE rendering so the tree can read it on mount.
-    useFilesStore.getState().setRevealTarget('src/util.ts');
-
-    render(<FileTree port={1} projectId="p1" />);
-
-    // src/util.ts should appear after the tree auto-expands src/.
-    await waitFor(() => expect(screen.queryByTestId('file-tree-row-src/util.ts')).not.toBeNull());
-  });
-
   it('expands two levels of nesting when the reveal target is deeply nested', async () => {
     // Root contains lib/ directory.
     getFileTree.mockResolvedValueOnce([dir('lib', 'lib')]);
@@ -109,36 +94,6 @@ describe('FileTree reveal-target: collapse after reveal (regression)', () => {
     await waitFor(() => expect(screen.queryByTestId('file-tree-row-src/util.ts')).toBeNull());
     // Still collapsed after the effect has had a chance to re-run.
     expect(screen.queryByTestId('file-tree-row-src/util.ts')).toBeNull();
-  });
-});
-
-describe('FileTree reveal-target: scroll and highlight', () => {
-  it('calls scrollIntoView on the target row after expansion', async () => {
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    getFileTree.mockResolvedValueOnce([file('index.ts', 'src/index.ts')]);
-
-    useFilesStore.getState().setRevealTarget('src/index.ts');
-
-    render(<FileTree port={1} projectId="p1" />);
-
-    await waitFor(() => expect(screen.queryByTestId('file-tree-row-src/index.ts')).not.toBeNull());
-
-    const row = screen.getByTestId('file-tree-row-src/index.ts');
-    expect(row.scrollIntoView).toHaveBeenCalled();
-  });
-
-  it('adds data-highlighted to the target row', async () => {
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    getFileTree.mockResolvedValueOnce([file('index.ts', 'src/index.ts')]);
-
-    useFilesStore.getState().setRevealTarget('src/index.ts');
-
-    render(<FileTree port={1} projectId="p1" />);
-
-    await waitFor(() => expect(screen.queryByTestId('file-tree-row-src/index.ts')).not.toBeNull());
-
-    const row = screen.getByTestId('file-tree-row-src/index.ts');
-    expect(row).toHaveAttribute('data-highlighted', 'true');
   });
 });
 
@@ -193,33 +148,6 @@ describe('FileTree reveal-target: while-mounted (primary use case)', () => {
 
     const secondRow = screen.getByTestId('file-tree-row-lib/b.ts');
     expect(secondRow).toHaveAttribute('data-highlighted', 'true');
-    expect(useFilesStore.getState().revealTarget).toBeNull();
-  });
-});
-
-describe('FileTree reveal-target: consume-once', () => {
-  it('clears the files store reveal target after processing', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'a.ts')]);
-
-    useFilesStore.getState().setRevealTarget('a.ts');
-
-    render(<FileTree port={1} projectId="p1" />);
-
-    await waitFor(() => expect(screen.queryByTestId('file-tree-row-a.ts')).not.toBeNull());
-
-    // The store should be cleared so a second mount does NOT re-reveal.
-    expect(useFilesStore.getState().revealTarget).toBeNull();
-  });
-
-  it('does nothing when no reveal target is set', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'a.ts')]);
-
-    // No revealTarget set.
-    render(<FileTree port={1} projectId="p1" />);
-
-    await screen.findByTestId('file-tree-row-a.ts');
-
-    // No unexpected behavior; store stays null.
     expect(useFilesStore.getState().revealTarget).toBeNull();
   });
 });

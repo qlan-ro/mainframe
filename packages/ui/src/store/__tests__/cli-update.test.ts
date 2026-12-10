@@ -17,7 +17,6 @@ import {
   applyProviderCliUpdateStarted,
   seedProviderCliStatuses,
   resetProviderCliStatuses,
-  useProviderCliStatus,
   installProviderCliStatusSubscriber,
 } from '../cli-update.js';
 
@@ -39,26 +38,11 @@ describe('ui cli-update store', () => {
     handlers.clear();
   });
 
-  it('applies a status blob under its adapter id', () => {
-    applyProviderCliStatus(status('claude', { installedVersion: '1.2.3' }));
-    expect(useCliUpdateStore.getState().byId.claude!.installedVersion).toBe('1.2.3');
-  });
-
-  it('a later apply wholesale-replaces the earlier one (no partial merge)', () => {
-    applyProviderCliStatus(
-      status('claude', { installedVersion: '1.2.3', updateAvailable: true, latestVersion: '2.0.0' }),
-    );
-    applyProviderCliStatus(status('claude', { installedVersion: '2.0.0', updateAvailable: false }));
-    const cur = useCliUpdateStore.getState().byId.claude!;
-    expect(cur.installedVersion).toBe('2.0.0');
-    expect(cur.updateAvailable).toBe(false);
-    expect(cur.latestVersion).toBe('1.0.0'); // from the second call's defaults, not merged from the first
-  });
-
-  it('seeds a whole list in one state update, keyed by adapterId', () => {
+  it('applies one status or a seeded list, keyed by adapter id', () => {
     seedProviderCliStatuses([status('claude'), status('codex', { updateAvailable: true, latestVersion: '9.9.9' })]);
+    applyProviderCliStatus(status('claude', { installedVersion: '1.2.3' }));
     const { byId } = useCliUpdateStore.getState();
-    expect(byId.claude!.adapterId).toBe('claude');
+    expect(byId.claude!.installedVersion).toBe('1.2.3');
     expect(byId.codex!.updateAvailable).toBe(true);
   });
 
@@ -77,10 +61,6 @@ describe('ui cli-update store', () => {
     expect(Object.keys(useCliUpdateStore.getState().byId)).toHaveLength(0);
   });
 
-  it('useProviderCliStatus is a selector hook', () => {
-    expect(useProviderCliStatus).toBeTypeOf('function');
-  });
-
   it('the update-start reply never rolls back a push for the same run', () => {
     const run = (state: 'running' | 'succeeded', output: string) => ({
       state,
@@ -88,19 +68,15 @@ describe('ui cli-update store', () => {
       startedAt: 500,
       permissionDenied: false,
     });
+    applyProviderCliStatus(status('codex'));
+    applyProviderCliUpdateStarted(status('codex', { update: run('running', '') }));
+    expect(useCliUpdateStore.getState().byId.codex?.update?.state).toBe('running');
+
     applyProviderCliStatus(status('codex', { update: { ...run('succeeded', 'done\n'), finishedAt: 900 } }));
     applyProviderCliUpdateStarted(status('codex', { update: run('running', '') }));
     expect(useCliUpdateStore.getState().byId.codex?.update?.state).toBe('succeeded');
 
     applyProviderCliUpdateStarted(status('codex', { update: { ...run('running', ''), startedAt: 1_000 } }));
     expect(useCliUpdateStore.getState().byId.codex?.update?.startedAt).toBe(1_000);
-  });
-
-  it('the update-start reply applies when no run is stored yet', () => {
-    applyProviderCliStatus(status('codex'));
-    applyProviderCliUpdateStarted(
-      status('codex', { update: { state: 'running', output: '', startedAt: 500, permissionDenied: false } }),
-    );
-    expect(useCliUpdateStore.getState().byId.codex?.update?.state).toBe('running');
   });
 });

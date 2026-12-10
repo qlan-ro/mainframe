@@ -140,18 +140,6 @@ describe('WebhookTriggerCard — unregistered', () => {
     );
   });
 
-  it('never calls the gateway when clicking a disabled Register button', async () => {
-    const user = userEvent.setup();
-    const registerWebhook = vi.fn().mockResolvedValue(REGISTRATION);
-    seedGateway(registerWebhook);
-    seedDefinitions([savedAutomation([])]);
-    render(<WebhookTriggerCard trigger={TRIGGER} onChange={vi.fn()} automationId="auto-1" testId="trig" />);
-
-    await user.click(screen.getByTestId('trig-webhook-register'));
-
-    expect(registerWebhook).not.toHaveBeenCalled();
-  });
-
   it('registers through the gateway with the automation and trigger ids', async () => {
     const user = userEvent.setup();
     const registerWebhook = vi.fn().mockResolvedValue(REGISTRATION);

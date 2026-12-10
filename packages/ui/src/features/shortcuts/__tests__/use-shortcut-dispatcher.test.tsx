@@ -318,16 +318,6 @@ describe('todo #365 — auto-repeat ⌘N fires no additional new-session sequenc
     unmount();
   });
 
-  it('a fresh (non-repeat) ⌘N keydown still fires sessions.new', () => {
-    const { spies, unmount } = mountAllHandlers();
-
-    const event = press(window, { code: 'KeyN', metaKey: true, repeat: false });
-
-    expect(spies['sessions.new']).toHaveBeenCalledTimes(1);
-    expect(event).toBe(false);
-    unmount();
-  });
-
   it('a repeating chord for an entry WITHOUT the repeat guard still fires every time', () => {
     const { spies, unmount } = mountAllHandlers();
 

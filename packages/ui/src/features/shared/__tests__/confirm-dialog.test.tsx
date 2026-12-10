@@ -57,20 +57,6 @@ describe('ConfirmDialog suppress row', () => {
     expect(onChange).toHaveBeenCalledWith(false);
   });
 
-  it('prefixes the suppress testid with a custom testid prop', () => {
-    render(
-      <ConfirmDialog
-        open
-        title="Change effort?"
-        onConfirm={vi.fn()}
-        onCancel={vi.fn()}
-        testid="x"
-        suppress={{ label: "Don't warn again", checked: false, onChange: vi.fn() }}
-      />,
-    );
-    expect(screen.getByTestId('x-suppress')).toBeInTheDocument();
-  });
-
   it('routes confirm and cancel clicks to their own handlers only', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

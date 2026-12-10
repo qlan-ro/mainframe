@@ -34,17 +34,6 @@ beforeEach(() => {
   mockCatalogUnavailable();
 });
 
-describe('SkillsSection — loading', () => {
-  it('stands the list in as skeleton rows rather than an empty panel', () => {
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockImplementation(() => new Promise(() => {}));
-    vi.mocked(skillsCliApi.getSkillsCatalog).mockImplementation(() => new Promise(() => {}));
-
-    render(<SkillsSection projectId="proj-a" />);
-
-    expect(screen.getAllByTestId('skills-browse-skeleton').length).toBeGreaterThan(0);
-  });
-});
-
 describe('SkillsSection — installed rows', () => {
   it('renders one row per skill, keyed by source and id, showing both', async () => {
     mockManifest([
@@ -61,15 +50,6 @@ describe('SkillsSection — installed rows', () => {
     expect(projectRow).toHaveTextContent('shadcn/ui');
     expect(globalRow).toHaveTextContent('my skill');
     expect(globalRow).toHaveTextContent('acme/skills');
-  });
-
-  it('collapses one skill installed in both scopes into a single row', async () => {
-    mockManifest([makeEntry({ name: 'shadcn', scope: 'project' }), makeEntry({ name: 'shadcn', scope: 'global' })]);
-
-    render(<SkillsSection projectId="proj-a" />);
-
-    await screen.findByTestId('skills-row-shadcn/ui/shadcn');
-    expect(screen.getAllByTestId('skills-row-shadcn/ui/shadcn')).toHaveLength(1);
   });
 
   it('keeps a source-less local skill under its own key, with no source and still removable', async () => {
@@ -132,15 +112,6 @@ describe('SkillsSection — adapter note', () => {
     mockManifest([]);
 
     render(<SkillsSection projectId="proj-a" adapterId="claude" />);
-
-    await screen.findByTestId('skills-browse-catalog-unavailable');
-    expect(screen.queryByTestId('skills-section-adapter-note')).not.toBeInTheDocument();
-  });
-
-  it('is absent when adapterId is undefined', async () => {
-    mockManifest([]);
-
-    render(<SkillsSection projectId="proj-a" />);
 
     await screen.findByTestId('skills-browse-catalog-unavailable');
     expect(screen.queryByTestId('skills-section-adapter-note')).not.toBeInTheDocument();

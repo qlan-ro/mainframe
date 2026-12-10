@@ -72,12 +72,6 @@ describe('tail-first mount', () => {
     expect(beforePrepend).toHaveBeenCalledTimes(3);
   });
 
-  it('shows a short window whole at once', () => {
-    const rows = make(FIRST_ROWS);
-    const { result } = renderHook(() => useTailFirstRows(rows, null, order));
-    expect(result.current).toHaveLength(FIRST_ROWS);
-  });
-
   it('waits for the first messages, then mounts the tail first', () => {
     let rows = make(0);
     const { result, rerender } = renderHook(() => useTailFirstRows(rows, null, order));

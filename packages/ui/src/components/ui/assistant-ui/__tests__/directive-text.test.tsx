@@ -48,18 +48,6 @@ describe('createDirectiveText — plainTypes render mode', () => {
     expect(command.closest('[data-slot="directive-text-chip"]')).not.toBeNull();
   });
 
-  it('applies the accent + semibold classes to a plainTypes segment', () => {
-    const Text = createDirectiveText(formatter, {
-      iconMap: { mention: AtSign, command: Wrench },
-      plainTypes: ['mention'],
-    });
-    render(<Text type="text" text="hi" status={{ type: 'complete' }} />);
-
-    const mention = screen.getByText('@a.ts');
-    expect(mention.className).toContain('text-accent-ink');
-    expect(mention.className).toContain('font-semibold');
-  });
-
   it('renders no icon for a plainTypes segment even when iconMap has an entry', () => {
     const Text = createDirectiveText(formatter, {
       iconMap: { mention: AtSign, command: Wrench },

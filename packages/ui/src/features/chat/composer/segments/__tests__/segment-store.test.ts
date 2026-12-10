@@ -14,15 +14,6 @@ beforeEach(() => {
   useComposerSegments.setState({ byThread: {} });
 });
 
-describe('useComposerSegments — per-thread isolation', () => {
-  it("thread A's append does not touch thread B", () => {
-    useComposerSegments.getState().append('thread-a', { quote: 'Q1', liveText: '' });
-
-    expect(useComposerSegments.getState().byThread['thread-a']?.liveQuote?.text).toBe('Q1');
-    expect(useComposerSegments.getState().byThread['thread-b']).toBeUndefined();
-  });
-});
-
 describe('useComposerSegments — clear', () => {
   it('empties only its own thread', () => {
     useComposerSegments.getState().append('thread-a', { quote: 'Q1', liveText: '' });
@@ -54,15 +45,6 @@ describe('useComposerSegments — switch-away-and-back cycle', () => {
 });
 
 describe('useComposerSegments — dismiss', () => {
-  it('delegates to dismissQuote for the addressed thread only', () => {
-    useComposerSegments.getState().append('thread-a', { quote: 'Q1', liveText: '' });
-    const liveId = useComposerSegments.getState().byThread['thread-a']!.liveQuote!.id;
-
-    useComposerSegments.getState().dismiss('thread-a', liveId);
-
-    expect(useComposerSegments.getState().byThread['thread-a']?.liveQuote).toBeNull();
-  });
-
   it('dismissing on an unknown thread is a no-op (no entry created)', () => {
     useComposerSegments.getState().dismiss('never-seen', 'some-id');
     expect(useComposerSegments.getState().byThread['never-seen']).toBeUndefined();

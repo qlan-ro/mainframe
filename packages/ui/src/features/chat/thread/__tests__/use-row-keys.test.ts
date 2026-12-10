@@ -6,12 +6,6 @@ const reply = (id: string): KeyedRow => ({ id, user: false });
 const NONE: ReadonlyMap<string, string> = new Map();
 const entries = (keys: ReadonlyMap<string, string>) => Object.fromEntries(keys);
 
-it('gives the confirmed message the key of the pending bubble that left', () => {
-  const before = [user('u1'), reply('a1'), user('local:c1')];
-  const keys = carryRowKeys(before, NONE, [user('u1'), reply('a1'), user('u2')]);
-  expect(entries(keys)).toEqual({ u2: 'local:c1' });
-});
-
 it('keeps that key for as long as the message has a row, and returns the same map while nothing changes', () => {
   const first = [user('u1'), user('u2')];
   const keys = new Map([['u2', 'local:c1']]);

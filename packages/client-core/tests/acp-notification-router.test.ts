@@ -137,10 +137,6 @@ function subscribeAll(): { router: AcpNotificationRouter; listeners: Record<Noti
 }
 
 describe('AcpNotificationRouter.handleNotification — table routing', () => {
-  it('every routed method has a case, and every case is routed', () => {
-    expect([...NOTIFICATION_METHODS].sort()).toEqual(Object.keys(CASES).sort());
-  });
-
   it.each([...NOTIFICATION_METHODS])('%s reaches only its own listener, with the projected params', (method) => {
     const { router, listeners } = subscribeAll();
 

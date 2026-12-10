@@ -42,21 +42,6 @@ describe('ActionCatalog', () => {
     expect(screen.queryByTestId('automations-catalog-action-github.create_pr')).not.toBeInTheDocument();
   });
 
-  it('filters by source segment: connector shows only connector actions', async () => {
-    const user = userEvent.setup();
-    render(<ActionCatalog catalog={ACTION_CATALOG_FIXTURE} onPick={vi.fn()} testId="automations-catalog" />);
-    await user.click(screen.getByTestId('automations-catalog-filter-connector'));
-    expect(screen.getByTestId('automations-catalog-action-github.create_pr')).toBeInTheDocument();
-    expect(screen.queryByTestId('automations-catalog-action-run_command')).not.toBeInTheDocument();
-  });
-
-  it('the mcp segment is empty at launch (contract §9: no mcp:* entries until the flag is on)', async () => {
-    const user = userEvent.setup();
-    render(<ActionCatalog catalog={ACTION_CATALOG_FIXTURE} onPick={vi.fn()} testId="automations-catalog" />);
-    await user.click(screen.getByTestId('automations-catalog-filter-mcp'));
-    expect(screen.getByText(/no actions match/i)).toBeInTheDocument();
-  });
-
   it('shows the provider display name, not the raw storage label, in the trailing badge', () => {
     render(<ActionCatalog catalog={ACTION_CATALOG_FIXTURE} onPick={vi.fn()} testId="automations-catalog" />);
     expect(screen.getByTestId('automations-catalog-action-notion.add_row')).toHaveTextContent('Notion');

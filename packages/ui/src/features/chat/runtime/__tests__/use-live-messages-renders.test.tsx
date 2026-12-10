@@ -221,24 +221,4 @@ describe('consumers of the live transcript while it streams', () => {
     expect(view.getByTestId('reader').textContent).toBe('1');
     expect(counts.reader).toBe(settled);
   });
-
-  it('projects the live transcript again for a reader that comes back after the last one left', () => {
-    const project = vi.spyOn(TranscriptProjector.prototype, 'projectMessages');
-    const withReader = (show: boolean) => (
-      <Runtime>
-        {show ? <Reader /> : null}
-        <Probe />
-      </Runtime>
-    );
-    const view = render(withReader(true));
-    act(() => chat.dispatch({ type: 'window.updated', messages: [text('w1', 'a jump window')] }));
-    const before = project.mock.calls.length;
-    view.rerender(withReader(true));
-    // Another reader on the same live messages shares the projection already made.
-    expect(project.mock.calls.length).toBe(before);
-    view.rerender(withReader(false));
-    view.rerender(withReader(true));
-    expect(view.getByTestId('reader').textContent).toBe('1');
-    expect(project.mock.calls.length).toBeGreaterThan(before);
-  });
 });

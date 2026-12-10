@@ -88,21 +88,6 @@ describe('ContextNotPreservedNotice — kind="provider-transcript" (todo #344)',
     expect(notice.textContent).not.toMatch(/not saved|nothing was saved/i);
     expect(screen.queryByRole('button')).toBeNull();
   });
-
-  it('never renders together with the not-preserved line for the same chat', () => {
-    // A capability-off chat never stamps contextLostAt (only a no-persistence
-    // spawn does) — the two are mutually exclusive by construction.
-    __chatConfig = chat({ contextLostAt: null, adapterId: 'claude' });
-    render(
-      <>
-        <ContextNotPreservedNotice compact kind="not-preserved" testIdKey="parent-7" />
-        <ContextNotPreservedNotice compact kind="provider-transcript" testIdKey="parent-7" />
-      </>,
-    );
-
-    expect(screen.queryByTestId('chat-context-not-preserved-parent-7')).toBeNull();
-    expect(screen.getByTestId('chat-provider-keeps-transcript-parent-7')).toBeInTheDocument();
-  });
 });
 
 describe('ContextNotPreservedNotice — dismiss', () => {

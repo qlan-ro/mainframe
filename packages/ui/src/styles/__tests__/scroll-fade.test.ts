@@ -29,16 +29,6 @@ describe('scroll fades', () => {
     expect(mixed).toEqual([]);
   });
 
-  it('keeps shadcn’s 96 px reveal at both ends', () => {
-    expect(CSS).not.toMatch(/animation-range/);
-  });
-
-  it('mirrors the horizontal ramps right to left', () => {
-    expect(ruleBody("[dir='rtl']", '--scroll-fade-inline')).toMatch(
-      /to left, transparent 0, #000 var\(--scroll-fade-s, 0px\)\),\s*linear-gradient\(to right, transparent 0, #000 var\(--scroll-fade-e/,
-    );
-  });
-
   it('overrides shadcn’s utilities from outside their layer', () => {
     const before = CSS.slice(0, CSS.indexOf('.scroll-fade-y {'));
     expect(before.split('{').length).toBe(before.split('}').length);

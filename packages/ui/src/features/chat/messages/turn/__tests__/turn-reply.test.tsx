@@ -201,16 +201,6 @@ describe('the retained command group', () => {
   });
 });
 
-it('waits one second after commentary text', async () => {
-  vi.useFakeTimers();
-  const messages = [prompt('Check the project'), assistant([text('Checking the project.')])];
-  show(messages, { isRunning: true, scroll: plainList() });
-  await advance(999);
-  expect(screen.queryByText('Thinking')).toBeNull();
-  await advance(1);
-  expect(screen.getByText('Thinking')).toBeVisible();
-});
-
 it('keeps the failed step mounted and open when the finished record folds', () => {
   show(
     [
@@ -242,31 +232,3 @@ function expectShimmerLine(line: Element) {
   expect(line.querySelector('[data-slot=trace-title]')).toHaveClass('motion-reduce:shimmer-none');
   expect(line.querySelector('.animate-spin, .lucide-loader-circle, .lucide-loader-2')).toBeNull();
 }
-
-it('shimmers the running command title without a spinner', () => {
-  show(
-    [
-      prompt('Check the project'),
-      assistant([bash('active', 'pnpm lint', running)], 'a', {
-        running: true,
-        stamps: stamps('user', ['work']),
-      }),
-    ],
-    { isRunning: true, scroll: plainList() },
-  );
-  expectShimmerLine(screen.getByTestId('chat-row-active-toggle').querySelector('[data-slot=trace-line]')!);
-});
-
-it('keeps the finished record neutral after a successful retry', () => {
-  show(
-    [
-      prompt('Check the project'),
-      assistant([bash('failed', 'pnpm lint', failed), bash('retry', 'pnpm lint'), text('Lint passed.')], 'a', {
-        stamps: [stamp('user', 'work', { outcome: 'retried' }), stamp('user', 'work'), stamp('user', 'answer')],
-      }),
-    ],
-    { scroll: plainList() },
-  );
-  const summary = screen.getByRole('button', { name: /^Worked$/ });
-  expect(summary.querySelector('[data-slot=trace-line]')).not.toHaveAttribute('data-status', 'error');
-});

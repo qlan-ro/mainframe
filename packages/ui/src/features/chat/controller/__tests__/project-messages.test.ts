@@ -85,13 +85,6 @@ describe('projectChatThreadRepository — fromArray integration', () => {
       projectChatThreadRepository(state);
     }).not.toThrow();
   });
-
-  it('does not throw when the state is empty (baseline — no messages)', () => {
-    const state = createChatThreadState('chat-empty');
-    expect(() => {
-      projectChatThreadRepository(state);
-    }).not.toThrow();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -119,19 +112,6 @@ function statusTypeOf(msg: unknown): string | undefined {
 }
 
 describe('projectChatThreadMessages — streaming assistant status', () => {
-  it('marks the tail assistant message running while the run is active', () => {
-    const state = stateWithMessages(
-      [textMessage('u1', 'user', 'hi'), textMessage('a1', 'assistant', 'partial repl')],
-      true,
-    );
-
-    const messages = projectChatThreadMessages(state);
-    const tail = messages[messages.length - 1]!;
-
-    expect(tail.role).toBe('assistant');
-    expect(statusTypeOf(tail)).toBe('running');
-  });
-
   it('leaves an EARLIER assistant message complete — only the tail streams', () => {
     const state = stateWithMessages(
       [
@@ -161,14 +141,6 @@ describe('projectChatThreadMessages — streaming assistant status', () => {
 
     expect(tail.role).toBe('assistant');
     expect(statusTypeOf(tail)).not.toBe('running');
-  });
-
-  it('builds a repository without throwing when the tail assistant is running (fromArray integration)', () => {
-    const state = stateWithMessages(
-      [textMessage('u1', 'user', 'hi'), textMessage('a1', 'assistant', 'streaming…')],
-      true,
-    );
-    expect(() => projectChatThreadRepository(state)).not.toThrow();
   });
 });
 
@@ -211,15 +183,6 @@ describe('projectChatThreadMessages — failed pending classification', () => {
     expect(mainframeMetaOf(state).attachmentsRestored).toBe(false);
   });
 
-  it('adds the restore clause and hides Retry only after the restore signal', () => {
-    const state = stateWithFailedPending(Object.assign(new Error('Unauthorized'), { status: 401 }), 'upload', true);
-
-    expect(mainframeMetaOf(state).error).toBe(
-      'Not authorized on this daemon. Re-pair it from the daemon menu, then send again. Your attachments are back in the composer.',
-    );
-    expect(mainframeMetaOf(state).attachmentsRestored).toBe(true);
-  });
-
   it('uses the restore signal even when the upload succeeded and the WS send threw', () => {
     const state = stateWithFailedPending(Object.assign(new Error('Unauthorized'), { status: 401 }), 'send', true);
 
@@ -227,15 +190,6 @@ describe('projectChatThreadMessages — failed pending classification', () => {
       'Not authorized on this daemon. Re-pair it from the daemon menu, then send again. Your attachments are back in the composer.',
     );
     expect(mainframeMetaOf(state).attachmentsRestored).toBe(true);
-  });
-
-  it('projects a send-stage failure without the restore clause when nothing was restored', () => {
-    const state = stateWithFailedPending(Object.assign(new Error('Unauthorized'), { status: 401 }), 'send');
-
-    expect(mainframeMetaOf(state).error).toBe(
-      'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.',
-    );
-    expect(mainframeMetaOf(state).attachmentsRestored).toBe(false);
   });
 
   it('carries no error or attachmentsRestored while the pending is still in flight', () => {

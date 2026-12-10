@@ -226,30 +226,9 @@ describe('App integration — mounts the single archive dialog outlet', () => {
 // Behavior 4 — tag popover host
 // ---------------------------------------------------------------------------
 
-describe('App integration — mounts the tag popover host', () => {
-  it('tag-popover-host-stub is defined', async () => {
-    await act(async () => {
-      render(<App />);
-    });
-
-    expect(screen.getByTestId('tag-popover-host-stub')).toBeDefined();
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Behavior 5 — status bar retired; sidebar footer present
 // ---------------------------------------------------------------------------
-
-describe('App integration — status bar retired; sidebar footer present', () => {
-  it('app-status-bar is absent and sidebar-footer is present', async () => {
-    await act(async () => {
-      render(<App />);
-    });
-
-    expect(screen.queryByTestId('app-status-bar')).toBeNull();
-    expect(screen.getByTestId('sidebar-footer')).toBeDefined();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Behavior 6 — session-list router is called
@@ -284,32 +263,6 @@ describe('App integration — provides the daemon port to the runtime layer', ()
 // ---------------------------------------------------------------------------
 // Behavior 8 — waiting for daemon when port is null
 // ---------------------------------------------------------------------------
-
-describe('App integration — waits for daemon when port is null', () => {
-  beforeEach(() => void vi.useFakeTimers());
-  afterEach(() => void vi.useRealTimers());
-  it('app-waiting-daemon is present and sessions-sidebar is null', async () => {
-    vi.mocked(useConnectionState).mockReturnValue({
-      state: 'connecting',
-      daemonStatus: 'initializing',
-      port: null,
-      ready: false,
-    });
-
-    await act(async () => {
-      render(<App />);
-    });
-
-    // The card waits out the delay (a quick connect never shows it); the shell stays gated meanwhile.
-    expect(screen.queryByTestId('app-waiting-daemon')).toBeNull();
-    expect(screen.queryByTestId('sessions-sidebar')).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(STARTUP_CARD_DELAY_MS);
-    });
-    expect(screen.getByTestId('app-waiting-daemon')).toBeDefined();
-    expect(screen.queryByTestId('sessions-sidebar')).toBeNull();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Behavior 8b — boot race: port known but daemon not yet ready

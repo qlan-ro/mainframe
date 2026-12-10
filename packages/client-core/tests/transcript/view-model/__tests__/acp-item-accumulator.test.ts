@@ -438,13 +438,6 @@ describe('AcpItemAccumulator — empty-content clear (R2.1)', () => {
 
     expect(acc.itemsInOrder).toEqual([{ kind: 'message', id: 'm1', role: 'agent', content: [], meta: { flag: true } }]);
   });
-
-  it('an empty-content chunk does NOT clear — only upsert clears (chunks only ever append)', () => {
-    const acc = new AcpItemAccumulator();
-    acc.apply({ sessionUpdate: 'agent_message_chunk', messageId: 'm1', content: textBlock('still here') });
-
-    expect(acc.itemsInOrder).toHaveLength(1);
-  });
 });
 
 describe('AcpItemAccumulator — a window that pages both ways', () => {

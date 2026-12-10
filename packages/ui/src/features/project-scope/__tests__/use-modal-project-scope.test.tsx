@@ -241,18 +241,6 @@ describe('useModalProjectScope — the project list is still empty at open-time'
 // (g) mounting already open seeds immediately
 // ---------------------------------------------------------------------------
 
-describe('useModalProjectScope — mounting with open already true', () => {
-  it('seeds on the first render, not only on a later transition', () => {
-    useSessionFilters.getState().toggleFilterProject('proj-a');
-
-    const { result } = renderHook(({ open }) => useModalProjectScope(open), {
-      initialProps: { open: true },
-    });
-
-    expect(result.current.projectId).toBe('proj-a');
-  });
-});
-
 // ---------------------------------------------------------------------------
 // (h) a local pick survives a project list that arrives after it
 // ---------------------------------------------------------------------------

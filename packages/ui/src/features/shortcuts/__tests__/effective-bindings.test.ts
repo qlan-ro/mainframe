@@ -136,13 +136,6 @@ describe('bindWithSteal', () => {
     expect(next).toEqual({ 'a.one': { code: 'KeyQ', mod: true } });
   });
 
-  it('unassigns the previous holder rather than leaving two claims', () => {
-    const next = bindWithSteal({}, ENTRIES, 'a.one', { code: 'KeyT', mod: true }, true);
-
-    expect(next['a.one']).toEqual({ code: 'KeyT', mod: true });
-    expect(next['a.two']).toBeNull();
-  });
-
   it('leaves the loser unassigned, not back on its default — that would re-create the conflict', () => {
     const next = bindWithSteal({}, ENTRIES, 'a.one', { code: 'KeyT', mod: true }, true);
     const bindings = effectiveBindings(ENTRIES, next);

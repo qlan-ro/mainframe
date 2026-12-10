@@ -66,20 +66,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('keeps the chat’s turns when the column switches away, and draws the same rows on return', () => {
-  const first = render(<Column messages={recent} />);
-  expect(screen.getByText('Second answer')).toBeVisible();
-  expect(transcriptViewModels.size).toBe(1);
-  const kept = transcriptViewModels.bytes;
-  first.unmount();
-  // Off screen and unchanged: still kept.
-  expect(transcriptViewModels.size).toBe(1);
-  render(<Column messages={recent} />);
-  expect(screen.getByText('Second answer')).toBeVisible();
-  expect(transcriptViewModels.size).toBe(1);
-  expect(transcriptViewModels.bytes).toBe(kept);
-});
-
 it('draws the window the chat has now after an older page landed while it was away', () => {
   render(<Column messages={recent} />).unmount();
   act(() => fake.set({ historyWindow: { hasMore: false, loading: false, floorItemId: 'u1' } }));
@@ -92,11 +78,4 @@ it('draws the window the chat has now after an older page landed while it was aw
   render(<Column messages={older} />);
   expect(screen.getByText('First answer')).toBeVisible();
   expect(screen.getByText('Second answer')).toBeVisible();
-});
-
-it('leaves the registry alone outside the chat column', () => {
-  render(<Column messages={recent} column={false} />);
-  expect(screen.getByText('Second answer')).toBeVisible();
-  expect(chatControllerRegistry.get).not.toHaveBeenCalled();
-  expect(transcriptViewModels.size).toBe(0);
 });

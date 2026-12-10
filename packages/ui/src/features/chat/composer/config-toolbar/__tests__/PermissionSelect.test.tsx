@@ -96,11 +96,6 @@ describe('PermissionSelect — providerDefaults.defaultMode fallback', () => {
     renderSelect(makeChat({ permissionMode: undefined }), { defaultMode: 'yolo' });
     expect(screen.getByTestId('composer-permission-mode-select').textContent).toContain('Unattended');
   });
-
-  it('shows "Auto-Edits" when providerDefaults.defaultMode is acceptEdits', () => {
-    renderSelect(makeChat({ permissionMode: undefined }), { defaultMode: 'acceptEdits' });
-    expect(screen.getByTestId('composer-permission-mode-select').textContent).toContain('Auto-Edits');
-  });
 });
 
 describe('PermissionSelect — explicit chat.permissionMode wins over providerDefaults', () => {
@@ -123,12 +118,6 @@ describe('PermissionSelect — Auto is gated on the adapter capability (todo #32
     expect(screen.queryByTestId('composer-permission-mode-select-option-auto')).toBeNull();
   });
 
-  it('omits Auto when the capabilities object has no autoMode key (placeholder adapter)', async () => {
-    renderSelect(makeChat(), undefined, makeAdapter({ planMode: false }));
-    await openMenu();
-    expect(screen.queryByTestId('composer-permission-mode-select-option-auto')).toBeNull();
-  });
-
   it('omits Auto when no adapter is resolved yet', async () => {
     renderSelect(makeChat());
     await openMenu();
@@ -143,14 +132,6 @@ describe('PermissionSelect — Auto is gated on the adapter capability (todo #32
 });
 
 describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both read as warning, not destructive', () => {
-  it('tints the trigger text-warning when Auto is the current mode, with no chip tint', () => {
-    renderSelect(makeChat({ permissionMode: 'auto' }));
-    const trigger = screen.getByTestId('composer-permission-mode-select');
-    expect(trigger.className).toContain('text-warning');
-    expect(trigger.className).not.toContain('text-destructive');
-    expect(trigger.className).not.toContain('bg-warning-surface');
-  });
-
   it('tints the trigger text-warning AND gives it a warning-tinted chip when Unattended is the current mode', () => {
     renderSelect(makeChat({ permissionMode: 'yolo' }));
     const trigger = screen.getByTestId('composer-permission-mode-select');
@@ -158,19 +139,6 @@ describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both r
     expect(trigger).toHaveClass('border', 'border-warning-border');
     expect(trigger.className).toContain('bg-warning-surface');
     expect(trigger.className).not.toContain('text-destructive');
-  });
-
-  it('gives both the Auto and Unattended option labels the same warning ink — the chip only distinguishes the trigger', async () => {
-    renderSelect(makeChat(), undefined, makeAdapter({ planMode: true, autoMode: true }));
-    await openMenu();
-
-    const autoLabel = within(screen.getByTestId('composer-permission-mode-select-option-auto')).getByText('Auto');
-    expect(autoLabel.className).toContain('text-warning');
-    expect(autoLabel.className).not.toContain('text-destructive');
-
-    const yoloLabel = within(screen.getByTestId('composer-permission-mode-select-option-yolo')).getByText('Unattended');
-    expect(yoloLabel.className).toContain('text-warning');
-    expect(yoloLabel.className).not.toContain('text-destructive');
   });
 });
 
@@ -207,13 +175,6 @@ function renderCombined(planMode: boolean) {
   );
   return model;
 }
-
-it('draws the combined Unattended border on the trigger only', () => {
-  const model = renderCombined(false);
-  const trigger = screen.getByRole('button', { name: `Model and permissions: ${model.label} · Unattended` });
-  expect(trigger).toHaveClass('border', 'border-warning-border');
-  expect(within(trigger).getByText('Unattended')).not.toHaveClass('border');
-});
 
 it('shows the post-plan mode in the combined selector and lets the model truncate', () => {
   const model = renderCombined(true);

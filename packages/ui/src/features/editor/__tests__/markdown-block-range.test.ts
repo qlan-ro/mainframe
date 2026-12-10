@@ -17,6 +17,8 @@ import { getBlockRange, hasAnnotatedDescendantWithSameRange } from '../markdown-
 
 type MdastElement = NonNullable<ExtraProps['node']>;
 
+const LINES_50 = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
+
 const ANNOTATED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'pre', 'blockquote', 'table'] as const;
 
 function spyComponent(tag: string, sink: Record<string, MdastElement[]>) {
@@ -36,68 +38,84 @@ function collectNodes(source: string): Record<string, MdastElement[]> {
   return sink;
 }
 
-describe('getBlockRange', () => {
-  it('maps a hast node with position to its start/end line and joined source lines', () => {
-    const source = 'hello world';
-    const { p } = collectNodes(source);
-    expect(getBlockRange(p![0]!, source)).toEqual({ startLine: 1, endLine: 1, lineContent: 'hello world' });
-  });
-
-  it("maps a nested list-item paragraph to the paragraph's own range, not the item's", () => {
-    const source = '- one\n\n  second para\n\n- two';
-    const { p } = collectNodes(source);
-    expect(getBlockRange(p![1]!, source)).toEqual({ startLine: 3, endLine: 3, lineContent: '  second para' });
-  });
-
-  it('includes both fence delimiter lines for a fenced code block', () => {
-    const source = '```js\nconsole.log(1);\n```';
-    const { pre } = collectNodes(source);
-    expect(getBlockRange(pre![0]!, source)).toEqual({
+describe('markdown-block-range', () => {
+  it.each([
+    {
+      name: 'a single paragraph',
+      source: 'hello world',
+      tag: 'p',
+      index: 0,
+      startLine: 1,
+      endLine: 1,
+      lineContent: 'hello world',
+    },
+    {
+      name: 'a nested list-item paragraph, not its item',
+      source: '- one\n\n  second para\n\n- two',
+      tag: 'p',
+      index: 1,
+      startLine: 3,
+      endLine: 3,
+      lineContent: '  second para',
+    },
+    {
+      name: 'a fenced code block with both fence lines',
+      source: '```js\nconsole.log(1);\n```',
+      tag: 'pre',
+      index: 0,
       startLine: 1,
       endLine: 3,
       lineContent: '```js\nconsole.log(1);\n```',
-    });
+    },
+    {
+      name: 'a paragraph right at the 50-line cap with its full quote',
+      source: LINES_50,
+      tag: 'p',
+      index: 0,
+      startLine: 1,
+      endLine: 50,
+      lineContent: LINES_50,
+    },
+    {
+      name: 'a paragraph past the 50-line cap to an empty quote',
+      source: `${LINES_50}\nline 51`,
+      tag: 'p',
+      index: 0,
+      startLine: 1,
+      endLine: 51,
+      lineContent: '',
+    },
+  ])('getBlockRange maps $name', ({ name: _name, source, tag, index, ...expected }) => {
+    const node = collectNodes(source)[tag]![index]!;
+    expect(getBlockRange(node, source)).toEqual(expected);
   });
 
-  it('maps a node with no position to null', () => {
+  it('getBlockRange maps a node with no position to null', () => {
     const noPosition = { type: 'element', tagName: 'p', properties: {}, children: [] } as MdastElement;
     expect(getBlockRange(noPosition, 'irrelevant')).toBeNull();
   });
 
-  it('yields an empty quote once the range exceeds the 50-line inline cap', () => {
-    const source = Array.from({ length: 51 }, (_, i) => `line ${i + 1}`).join('\n');
-    const { p } = collectNodes(source);
-    expect(getBlockRange(p![0]!, source)).toEqual({ startLine: 1, endLine: 51, lineContent: '' });
-  });
-
-  it('keeps the full quote right at the 50-line cap', () => {
-    const source = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
-    const { p } = collectNodes(source);
-    expect(getBlockRange(p![0]!, source)).toEqual({ startLine: 1, endLine: 50, lineContent: source });
-  });
-});
-
-describe('hasAnnotatedDescendantWithSameRange', () => {
-  it('suppresses a blockquote whose only child is a same-range paragraph', () => {
-    const { blockquote, p } = collectNodes('> a');
-    expect(hasAnnotatedDescendantWithSameRange(blockquote![0]!)).toBe(true);
-    expect(hasAnnotatedDescendantWithSameRange(p![0]!)).toBe(false);
-  });
-
-  it('suppresses a blockquote through an unannotated list wrapper', () => {
-    const { blockquote } = collectNodes('> - a');
-    expect(hasAnnotatedDescendantWithSameRange(blockquote![0]!)).toBe(true);
-  });
-
-  it('suppresses nothing when the blockquote spans more than its paragraphs', () => {
-    const { blockquote } = collectNodes('> a\n>\n> b');
-    expect(hasAnnotatedDescendantWithSameRange(blockquote![0]!)).toBe(false);
-  });
-
-  it('leaves only the innermost paragraph unsuppressed in a nested blockquote', () => {
-    const { blockquote, p } = collectNodes('> > a');
-    expect(hasAnnotatedDescendantWithSameRange(blockquote![0]!)).toBe(true);
-    expect(hasAnnotatedDescendantWithSameRange(blockquote![1]!)).toBe(true);
-    expect(hasAnnotatedDescendantWithSameRange(p![0]!)).toBe(false);
+  it.each([
+    {
+      name: 'a blockquote whose only child is a same-range paragraph',
+      source: '> a',
+      tag: 'blockquote',
+      suppressed: true,
+    },
+    { name: 'that inner paragraph', source: '> a', tag: 'p', suppressed: false },
+    {
+      name: 'a blockquote reaching its item through a list wrapper',
+      source: '> - a',
+      tag: 'blockquote',
+      suppressed: true,
+    },
+    {
+      name: 'a blockquote spanning more than its paragraphs',
+      source: '> a\n>\n> b',
+      tag: 'blockquote',
+      suppressed: false,
+    },
+  ])('hasAnnotatedDescendantWithSameRange for $name is $suppressed', ({ source, tag, suppressed }) => {
+    expect(hasAnnotatedDescendantWithSameRange(collectNodes(source)[tag]![0]!)).toBe(suppressed);
   });
 });

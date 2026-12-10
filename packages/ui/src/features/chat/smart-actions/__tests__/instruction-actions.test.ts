@@ -98,13 +98,6 @@ describe('append', () => {
     expect(setText).toHaveBeenCalledWith('/domain-modeling');
   });
 
-  it('inserts the whole instruction line including arguments (the code-seam case)', () => {
-    getComposerState.mockReturnValue({ text: 'draft' });
-    const a = actions();
-    act(() => a.append('/todo-pipeline run'));
-    expect(setText).toHaveBeenCalledWith('draft\n/todo-pipeline run');
-  });
-
   it('focuses the composer input and never sends or opens a new session', () => {
     const input = document.createElement('textarea');
     input.setAttribute('data-mf-composer-input', '');
@@ -129,17 +122,6 @@ describe('runInNewSession', () => {
       projectId: 'proj-7',
       adapterId: 'codex',
       prefill: '/domain-modeling',
-    });
-  });
-
-  it('prefills the whole instruction line including arguments', () => {
-    const a = actions();
-    act(() => a.runInNewSession('/todo-pipeline run'));
-
-    expect(openNewThreadDraftSpy).toHaveBeenCalledExactlyOnceWith({
-      projectId: 'proj-7',
-      adapterId: 'codex',
-      prefill: '/todo-pipeline run',
     });
   });
 

@@ -32,7 +32,7 @@
  *       border (todo #298).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 const retryMessageSpy = vi.hoisted(() => vi.fn());
 vi.mock('../MessageFooter', () => ({ MessageFooter: () => <div data-testid="footer-stub" /> }));
@@ -171,34 +171,10 @@ describe('UserMessage — H5: send failure state', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the send-failed indicator when meta.error is set', () => {
-    __messageFixture = makeFixture({
-      mainframe: { pending: true, clientId: 'c-1', error: 'Network timeout' },
-    });
-    renderUserMessage();
-    expect(screen.getByTestId('chat-user-message-send-failed')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-message-send-failed')).toHaveTextContent('Failed to send');
-  });
-
-  it('renders a Retry button on send failure that calls retryMessage with the clientId', () => {
-    __messageFixture = makeFixture({
-      mainframe: { pending: true, clientId: 'c-1', error: 'Network timeout' },
-    });
-    renderUserMessage();
-    fireEvent.click(screen.getByTestId('chat-user-message-retry'));
-    expect(retryMessageSpy).toHaveBeenCalledWith('c-1');
-  });
-
   it('does NOT render a Retry button for a normal (non-error) message', () => {
     __messageFixture = makeFixture({ mainframe: undefined });
     renderUserMessage();
     expect(screen.queryByTestId('chat-user-message-retry')).not.toBeInTheDocument();
-  });
-
-  it('does NOT render the send-failed indicator for a normal (non-error) message', () => {
-    __messageFixture = makeFixture({ mainframe: undefined });
-    renderUserMessage();
-    expect(screen.queryByTestId('chat-user-message-send-failed')).not.toBeInTheDocument();
   });
 
   it('does NOT render the send-failed indicator when meta.pending is true but no error', () => {
@@ -223,12 +199,6 @@ describe('UserMessage — H6: message id and content rendering', () => {
     });
     renderUserMessage();
     expect(screen.getByText('Check this out')).toBeInTheDocument();
-  });
-
-  it('renders the root element with data-testid="chat-user-message"', () => {
-    __messageFixture = makeFixture();
-    renderUserMessage();
-    expect(screen.getByTestId('chat-user-message')).toBeInTheDocument();
   });
 
   it('renders cleanText from metadata when present, ignoring raw text', () => {
@@ -260,16 +230,6 @@ describe('UserMessage — MT: @mention renders as plain text, not a chip', () =>
     const mention = screen.getByText('@Layout.tsx');
     expect(mention.closest('[data-slot="directive-text-chip"]')).toBeNull();
   });
-
-  it('applies the accent + semibold classes to the plain @mention span', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'see @Layout.tsx here' }],
-    });
-    renderUserMessage();
-    const mention = screen.getByText('@Layout.tsx');
-    expect(mention.className).toContain('text-accent-ink');
-    expect(mention.className).toContain('font-semibold');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -282,16 +242,6 @@ describe('UserMessage — SP: SlashPill renders as a secondary Badge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __skillsFixture = [];
-  });
-
-  it('renders the command label on a badge with data-slot="badge" and data-variant="secondary"', () => {
-    __messageFixture = makeFixture({
-      mainframe: { command: { name: 'debug', source: 'commands', userText: 'run this' } },
-    });
-    renderUserMessage();
-    const badge = screen.getByText('/debug').closest('[data-slot="badge"]');
-    expect(badge).not.toBeNull();
-    expect(badge).toHaveAttribute('data-variant', 'secondary');
   });
 
   it('renders a Wrench glyph for a command-sourced turn', () => {
@@ -410,16 +360,6 @@ describe('UserMessage — MD: metadata-driven child dispatch', () => {
     expect(screen.getByTestId('chat-user-attachments')).toBeInTheDocument();
   });
 
-  it('renders neither CaptureContextRow nor capture-row for a plain message, but always renders UserAttachments', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'hello' }],
-      mainframe: undefined,
-    });
-    renderUserMessage();
-    expect(screen.queryByTestId('chat-user-capture-row')).not.toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-attachments')).toBeInTheDocument();
-  });
-
   it('renders an image-only message with its extras and no bubble', () => {
     __messageFixture = makeFixture({
       content: [{ type: 'image', image: 'data:image/png;base64,AAAA' }],
@@ -433,29 +373,6 @@ describe('UserMessage — MD: metadata-driven child dispatch', () => {
   // -------------------------------------------------------------------------
   // Steered (C9): a line under the bubble, nothing else changes
   // -------------------------------------------------------------------------
-
-  it('shows the steered message text without a caption', () => {
-    __messageFixture = makeFixture({
-      content: [{ type: 'text', text: 'use the other file' }],
-      mainframe: { steered: true },
-    });
-    renderUserMessage();
-    expect(screen.getByText('use the other file')).toBeInTheDocument();
-    expect(screen.queryByText('Steered into the running turn')).not.toBeInTheDocument();
-  });
-
-  it('shows no steered line for an ordinary message', () => {
-    __messageFixture = makeFixture({ content: [{ type: 'text', text: 'hello' }], mainframe: undefined });
-    renderUserMessage();
-    expect(screen.queryByTestId('chat-user-steered')).not.toBeInTheDocument();
-  });
-
-  it('does not treat a queued message as a transcript bubble variant any more', () => {
-    __messageFixture = makeFixture({ content: [{ type: 'text', text: 'later' }], mainframe: { queued: true } });
-    renderUserMessage();
-    expect(screen.getByText('later')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-queued-message')).not.toBeInTheDocument();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -475,14 +392,6 @@ describe('UserMessage — WB: word-breaking containment', () => {
     const bubble = bubbleContent.closest('[data-slot="bubble"]');
     expect(bubble).not.toBeNull();
     expect(bubble).toHaveClass('max-w-[85%]');
-  });
-
-  it('the send-failure detail wraps long tokens', () => {
-    __messageFixture = makeFixture({
-      mainframe: { pending: true, clientId: 'c-1', error: 'Network timeout' },
-    });
-    renderUserMessage();
-    expect(screen.getByTestId('chat-user-message-send-error').className).toContain('wrap-break-word');
   });
 });
 

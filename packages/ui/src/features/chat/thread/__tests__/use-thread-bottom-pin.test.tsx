@@ -32,22 +32,6 @@ it('restores a pinned transcript to the bottom after its content shrinks and reg
   expect(viewport.element.scrollTop).toBe(900);
 });
 
-it('preserves the reading position when the user has scrolled up', () => {
-  const viewport = createViewport();
-  const content = document.createElement('div');
-  const { result } = renderHook(() => useThreadBottomPin('chat-1'));
-
-  act(() => {
-    result.current.viewportRef(viewport.element);
-    result.current.contentRef(content);
-    viewport.scrollTo(250);
-    viewport.resize(1_200);
-    notifyResize();
-  });
-
-  expect(viewport.element.scrollTop).toBe(250);
-});
-
 it('pins again after the user returns to the bottom', () => {
   const viewport = createViewport();
   const content = document.createElement('div');

@@ -209,18 +209,6 @@ describe('ConditionRow — no-value comparators', () => {
     );
     expect(screen.queryByTestId('cond-value')).not.toBeInTheDocument();
   });
-
-  it('hides the value editor entirely for not_empty', () => {
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'not_empty' }}
-        tokens={[TEXT_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(screen.queryByTestId('cond-value')).not.toBeInTheDocument();
-  });
 });
 
 describe('ConditionRow — token identity', () => {

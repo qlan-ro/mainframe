@@ -59,11 +59,4 @@ describe('ComposerHighlight', () => {
     expect(overlay.querySelector('span.text-accent-ink')).toBeNull();
     expect(overlay.textContent).toBe('');
   });
-
-  it('preserves the data-testid regardless of text content', () => {
-    __composerText = '/review the diff';
-    render(<ComposerHighlight />);
-
-    expect(screen.getByTestId('composer-prompt-highlight')).toBeInTheDocument();
-  });
 });

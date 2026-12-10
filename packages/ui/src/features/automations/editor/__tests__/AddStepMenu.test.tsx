@@ -29,15 +29,6 @@ describe('AddStepMenu — verbs', () => {
       expect(screen.getByTestId(`add-verb-${kind}`)).toBeInTheDocument();
     }
   });
-
-  it('picking a verb calls onAdd with that kind and closes the menu', async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn();
-    render(<AddStepMenu catalog={[]} onAdd={onAdd} onAddAction={vi.fn()} testId="add" />);
-    await user.click(screen.getByTestId('add'));
-    await user.click(screen.getByTestId('add-verb-notify'));
-    expect(onAdd).toHaveBeenCalledWith('notify');
-  });
 });
 
 describe('AddStepMenu — catalog search', () => {

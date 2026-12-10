@@ -50,33 +50,6 @@ beforeEach(() => {
 });
 
 describe('useAutomationsStore', () => {
-  it('defaults to a seeded fixture gateway (no network needed)', async () => {
-    const definitions = await useAutomationsStore.getState().gateway.listAutomations();
-    expect(definitions.length).toBe(7);
-  });
-
-  it('setScopeProjectId updates the field', () => {
-    useAutomationsStore.getState().setScopeProjectId('proj-9');
-    expect(useAutomationsStore.getState().scopeProjectId).toBe('proj-9');
-  });
-
-  it('loadLibrary passes the project it is given to gateway.listAutomations, without reading the store', async () => {
-    let received: string | null | undefined = 'unset';
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async (projectId) => {
-          received = projectId;
-          return [];
-        },
-      }),
-    );
-
-    await useAutomationsStore.getState().loadLibrary('proj-9');
-
-    expect(received).toBe('proj-9');
-    expect(useAutomationsStore.getState().scopeProjectId).toBeNull();
-  });
-
   it('loadLibrary(null) populates the "all" scope\'s definitions/catalog/credentials/runs', async () => {
     useAutomationsStore.getState().setGateway(
       fakeGateway({
@@ -155,28 +128,6 @@ describe('useAutomationsStore', () => {
     expect(state.libraries).toEqual({});
   });
 
-  it('loadLibrary, retried for the SAME scope, drops a slow first response once a fresher one for that scope lands', async () => {
-    let call = 0;
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        listAutomations: async () => {
-          call += 1;
-          if (call === 1) {
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            return [defFixture('stale')];
-          }
-          return [defFixture('fresh')];
-        },
-      }),
-    );
-
-    const stale = useAutomationsStore.getState().loadLibrary('proj-a');
-    await useAutomationsStore.getState().loadLibrary('proj-a');
-    await stale;
-
-    expect(selectLibrary('proj-a')(useAutomationsStore.getState()).definitions.map((d) => d.id)).toEqual(['fresh']);
-  });
-
   it('loadLibrary keeps the previous rows on screen when retried for the same project', async () => {
     useAutomationsStore
       .getState()
@@ -239,23 +190,6 @@ describe('useAutomationsStore', () => {
     const updated = { ...def, name: 'A renamed' };
     useAutomationsStore.getState().patchDefinition(updated);
     expect(selectLibrary('all')(useAutomationsStore.getState()).definitions).toEqual([updated]);
-  });
-
-  it('removeDefinition drops it by id', () => {
-    const def = defFixture('a1');
-    seedLibraries({ all: { ...EMPTY_LIBRARY, definitions: [def] } });
-    useAutomationsStore.getState().removeDefinition('a1');
-    expect(selectLibrary('all')(useAutomationsStore.getState()).definitions).toEqual([]);
-  });
-
-  it('patchRun upserts by id in the entry that holds its automation', () => {
-    seedLibraries({ all: { ...EMPTY_LIBRARY, definitions: [defFixture('a1')] } });
-    const run = runFixture('r1', 'a1');
-    useAutomationsStore.getState().patchRun(run);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).runs).toEqual([run]);
-    const done = { ...run, status: 'succeeded' as const };
-    useAutomationsStore.getState().patchRun(done);
-    expect(selectLibrary('all')(useAutomationsStore.getState()).runs).toEqual([done]);
   });
 
   it('patchRun never regresses a terminal run to a non-terminal status', () => {

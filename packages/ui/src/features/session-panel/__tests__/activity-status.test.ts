@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import type { ActivityEntry } from '../activity-model';
 import { activityStatus, groupActivity } from '../activity-status';
 
@@ -16,26 +15,6 @@ const row = (overrides: Partial<ActivityEntry> = {}): ActivityEntry => ({
 });
 
 describe('activityStatus', () => {
-  it('reads running work as its elapsed time', () => {
-    expect(activityStatus(row(), now)).toEqual({ tone: 'running', text: '4m' });
-  });
-
-  it('reads a running workflow as the phase it reached', () => {
-    const run = {
-      status: 'running',
-      phases: [
-        { index: 1, title: 'Lint' },
-        { index: 2, title: 'Typecheck' },
-        { index: 3, title: 'Test' },
-      ],
-      agents: [
-        { phaseIndex: 1, state: 'done', durationMs: 1 },
-        { phaseIndex: 2, state: 'progress', durationMs: 1 },
-      ],
-    } as unknown as ClaudeWorkflowRun;
-    expect(activityStatus(row({ kind: 'workflow' }), now, run).text).toBe('phase 2 of 3');
-  });
-
   it.each([
     ['needs-you', 'needs-you', 'needs you'],
     ['failed', 'failed', 'failed'],

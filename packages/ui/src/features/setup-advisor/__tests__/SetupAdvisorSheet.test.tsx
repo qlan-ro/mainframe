@@ -202,15 +202,6 @@ describe('SetupAdvisorSheet — file payloads', () => {
     expect(screen.queryByText('{')).toBeNull();
   });
 
-  it('names the destination file instead of the frontmatter fence, for subagents', () => {
-    render(<SetupAdvisorSheet {...baseProps()} report={REPORT_ALL_KINDS} />);
-    // Radix TabsTrigger activates on mouse-down, not click.
-    fireEvent.mouseDown(screen.getByTestId('automation-recommender-tab-subagents'));
-
-    expect(screen.getByText('.claude/agents/security-reviewer.md')).toBeTruthy();
-    expect(screen.queryByText('---')).toBeNull();
-  });
-
   it('distinguishes a SKILL.md scaffold from an install command inside the one skills tab', () => {
     render(<SetupAdvisorSheet {...baseProps()} report={REPORT_ALL_KINDS} />);
     // Radix TabsTrigger activates on mouse-down, not click.
@@ -267,19 +258,6 @@ describe('SetupAdvisorSheet — footer', () => {
     fireEvent.mouseDown(screen.getByTestId('automation-recommender-tab-skills'));
 
     expect(screen.getByText('0 of 4 copied')).toBeTruthy();
-  });
-
-  it('renders the copied total its container supplies, not one derived from copiedIds', () => {
-    render(
-      <SetupAdvisorSheet
-        {...baseProps()}
-        report={REPORT_RICH}
-        copiedIds={new Set(['mcp-supabase', 'skills-storybook'])}
-        copiedCount={2}
-      />,
-    );
-
-    expect(screen.getByText('2 of 4 copied')).toBeTruthy();
   });
 
   it('is hidden while loading and when there are no recommendations', () => {

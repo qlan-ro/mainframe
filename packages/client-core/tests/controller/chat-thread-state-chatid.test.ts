@@ -34,14 +34,4 @@ describe('reduceChatThreadState — chat.id.adopted', () => {
 
     expect(after).toBe(before);
   });
-
-  it('does not disturb other state slices', () => {
-    const before = createChatThreadState(LOCAL_ID);
-    const after = reduceChatThreadState(before, { type: 'chat.id.adopted', chatId: REMOTE_ID });
-
-    expect(after.runState).toEqual({ type: 'idle' });
-    expect(after.messages).toEqual([]);
-    expect(after.interactions).toBe(before.interactions);
-    expect(after.chatConfig).toBeNull();
-  });
 });

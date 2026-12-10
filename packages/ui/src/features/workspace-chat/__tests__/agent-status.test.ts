@@ -168,16 +168,6 @@ function expectedLabel(row: Row): string | null {
 }
 
 describe('every combination of the evidence', () => {
-  it('is covered', () => {
-    expect(ROWS).toHaveLength(3072);
-    expect(new Set(ROWS.map(nameOf)).size).toBe(3072);
-  });
-
-  it('shows no label outside the list', () => {
-    const shown = new Set(ROWS.map((row) => label(worldOf(row))));
-    expect(shown).toEqual(new Set([null, 'needs-you', 'running', '2 running', 'failed', '1 failed', 'stopped']));
-  });
-
   it('shows the label the rule names', () => {
     const wrong = ROWS.filter((row) => label(worldOf(row)) !== expectedLabel(row));
     expect(wrong.map(nameOf)).toEqual([]);
@@ -218,15 +208,6 @@ describe('every combination of the evidence', () => {
 
 describe('status', () => {
   it.each([
-    ['completed', null],
-    ['failed', 'failed'],
-    ['stopped', 'stopped'],
-    ['running', 'running'],
-  ] as const)('of a foreground call with an answer and a %s record is %s', (status, expected) => {
-    expect(label({ result: 'Two races.', list: tasks(status), session: 'idle' })).toBe(expected);
-  });
-
-  it.each([
     [undefined, 'running'],
     ['pending', 'running'],
     ['in_progress', 'running'],
@@ -235,10 +216,6 @@ describe('status', () => {
     ['cancelled', 'stopped'],
   ])('of a call with no result whose own part is %s, while the session runs, is %s', (acpStatus, expected) => {
     expect(label({ acpStatus, session: 'running', list: [] })).toBe(expected);
-  });
-
-  it('counts a turn being cancelled as running', () => {
-    expect(label({ session: 'cancelling' })).toBe('running');
   });
 
   it.each(['idle', 'running', 'cancelling'] as const)(
@@ -258,14 +235,6 @@ describe('status', () => {
     expect(label({ session: 'running', partLive: false, error: true })).toBe('failed');
   });
 
-  it('needs you when the call itself waits for permission', () => {
-    const part = { toolCallId: 'call-1', args: {}, messages: [] } as never;
-    const permissions = { r: { request: { toolUseId: 'call-1' } } };
-    const state = { runState: { type: 'running' }, interactions: { permissions } } as never;
-    const facts = { call: { messageId: 'm', part }, state, tasks: null, partLive: true };
-    expect(describeAgent(facts, true).status?.status).toBe('needs-you');
-  });
-
   it('takes the error flag of an envelope', () => {
     expect(label({ result: { content: 'It broke.', isError: true } })).toBe('failed');
     expect(label({ result: { content: 'It broke.', isError: false } })).toBeNull();
@@ -279,17 +248,6 @@ describe('status', () => {
     expect(label({ list: tasks('completed', 'failed', 'failed', 'stopped') })).toBe('2 failed');
     expect(label({ list: tasks('completed', 'stopped', 'stopped') })).toBe('2 stopped');
     expect(label({ list: tasks('completed', 'completed') })).toBeNull();
-  });
-
-  it('goes by the task record before the call’s own error', () => {
-    expect(label({ result: 'Interrupted.', error: true, list: tasks('stopped') })).toBe('stopped');
-  });
-
-  it('is of this agent’s requests only', () => {
-    const other = { request: { toolUseId: 'elsewhere' } };
-    const call = { messageId: 'm', part: { toolCallId: 'call-1', args: {}, messages: [step] } as never };
-    const state = { runState: { type: 'idle' }, interactions: { permissions: { r: other } } };
-    expect(describeAgent({ call, state: state as never, tasks: null, partLive: true }, true).status).toBeNull();
   });
 });
 

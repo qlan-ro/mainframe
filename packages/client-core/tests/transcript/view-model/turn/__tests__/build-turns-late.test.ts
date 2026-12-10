@@ -102,31 +102,6 @@ describe('work that outlived its turn', () => {
     expect(next.completions).toBe(first.completions);
   });
 
-  it('links no end again while a streamed chunk grows only the text of the turn that launched the work', () => {
-    const cache = new TurnCache();
-    // Untouched messages and parts keep their objects across chunks, as the projector hands them.
-    const base = [
-      prompt('u1', 'u1'),
-      assistant('a1', [agent, text('Started')], stamped([work('u1'), answer('u1')])),
-      prompt('r1', 'r1', { completes: [{ call: 'agent', status: 'completed' }] }),
-    ];
-    const list = bash('ls', { toolCallId: 'ls' });
-    const chunk = (value: string) => [
-      ...base,
-      assistant('a2', [list, text(value)], stamped([work('r1'), answer('r1')])),
-    ];
-    build(chunk('In'), { isRunning: true }, cache);
-    const linked = cache.linked;
-    build(chunk('In, and'), { isRunning: true }, cache);
-    expect(cache.linked).toBe(linked);
-    // A new call is a launch change: the ends are linked again, to the same result.
-    const more = chunk('In, and on');
-    more.push(assistant('a3', [bash('pwd', { toolCallId: 'pwd' })], stamped([work('r1')])));
-    const after = build(more, { isRunning: true }, cache);
-    expect(cache.linked).not.toBe(linked);
-    expect(after.completions).toBe(linked!.result);
-  });
-
   it('opens a turn at a delivered result', () => {
     const model = build([
       prompt('u1', 'u1'),

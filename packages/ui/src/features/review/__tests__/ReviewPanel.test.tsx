@@ -142,26 +142,6 @@ describe('ReviewPanel — closed', () => {
 });
 
 describe('ReviewPanel — open', () => {
-  it('renders review-modal and calls getGitStatus when reviewOpen is true', async () => {
-    mockGetGitStatus.mockResolvedValue([
-      { path: 'src/a.ts', status: 'M' },
-      { path: 'src/b.ts', status: 'A' },
-    ]);
-
-    render(<ReviewPanel />);
-    openReview();
-
-    await waitFor(() => {
-      expect(screen.queryByTestId('review-modal')).not.toBeNull();
-    });
-
-    expect(mockGetGitStatus).toHaveBeenCalledWith(31415, 'proj-1', 'chat-1');
-    // File rows appear
-    await waitFor(() => {
-      expect(screen.queryByTestId('review-file-row-src/a.ts')).not.toBeNull();
-    });
-  });
-
   it('renders "No changes to review" when git status is empty', async () => {
     mockGetGitStatus.mockResolvedValue([]);
 

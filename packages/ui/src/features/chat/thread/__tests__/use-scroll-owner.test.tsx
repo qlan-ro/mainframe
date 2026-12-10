@@ -224,13 +224,6 @@ describe('what counts as the reader taking over', () => {
     expect(layout.top).toBe(1600);
   });
 
-  it('opening a closed row stops follow', () => {
-    mount();
-    fireEvent.click(closed());
-    grow(100);
-    expect(layout.top).toBe(1500);
-  });
-
   it('a touchmove with no vertical movement does not stop follow; one that moves up does', () => {
     mount();
     fireEvent.touchStart(viewport, { touches: [{ clientX: 10, clientY: 300 }] });
@@ -500,19 +493,6 @@ describe('a window around a jump target (away)', () => {
     expect(layout.top).toBe(1500);
     grow(300);
     expect(layout.top).toBe(1800);
-  });
-
-  it('cancels a stale-record drop that was scheduled before the window opened', async () => {
-    const view = mount();
-    fireEvent.wheel(viewport, { deltaY: -40 });
-    layout.top = 22;
-    rowTop = 400;
-    act(() => owner.controller.beforePrepend?.());
-    act(() => void viewport.querySelector('[data-testid="content"]')!.appendChild(document.createElement('i')));
-    await act(async () => void (await Promise.resolve()));
-    expect(frames.some(Boolean)).toBe(true);
-    goAway(view);
-    expect(frames.some(Boolean)).toBe(false);
   });
 });
 

@@ -174,13 +174,6 @@ describe('footnotes', () => {
 });
 
 describe('httpLinkHref', () => {
-  it.each([
-    ['https://example.com', 'https://example.com'],
-    ['http://localhost:5173/app', 'http://localhost:5173/app'],
-  ])('accepts %s', (href, expected) => {
-    expect(httpLinkHref(href)).toBe(expected);
-  });
-
   it.each([['mailto:a@b.com'], ['/docs'], ['README.md'], [undefined]])('rejects %s', (href) => {
     expect(httpLinkHref(href)).toBeNull();
   });

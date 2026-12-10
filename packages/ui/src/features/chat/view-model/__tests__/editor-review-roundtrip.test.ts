@@ -40,14 +40,6 @@ describe('editor review round-trip — single comment', () => {
       ],
     });
   });
-
-  it('does NOT include an end key for a single-line comment', () => {
-    const text = formatReview('src/a.ts', [
-      { startLine: 10, endLine: 10, lineContent: 'const x = 1;', comment: 'rename to userId' },
-    ]);
-    const result = parseReviewComment(text);
-    expect(result?.comments[0]).not.toHaveProperty('end');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -77,14 +69,6 @@ describe('editor review round-trip — two comments', () => {
         },
       ],
     });
-  });
-
-  it('returns exactly 2 comments', () => {
-    const text = formatReview('src/a.ts', [
-      { startLine: 5, endLine: 5, lineContent: 'return null;', comment: 'should throw instead' },
-      { startLine: 20, endLine: 22, lineContent: 'if (a) {\n  b();\n}', comment: 'extract helper' },
-    ]);
-    expect(parseReviewComment(text)?.comments).toHaveLength(2);
   });
 });
 

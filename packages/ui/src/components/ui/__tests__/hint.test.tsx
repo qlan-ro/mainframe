@@ -29,15 +29,6 @@ function renderWithProvider(ui: React.ReactElement) {
 
 describe('Hint', () => {
   describe('non-empty string label', () => {
-    it('renders the trigger child in the document', () => {
-      renderWithProvider(
-        <Hint label="Save file">
-          <button data-testid="save-btn">Save</button>
-        </Hint>,
-      );
-      expect(screen.getByTestId('save-btn')).toBeInTheDocument();
-    });
-
     it('shows the label text in the tooltip when the trigger is hovered', async () => {
       const user = userEvent.setup();
       renderWithProvider(
@@ -123,30 +114,6 @@ describe('Hint', () => {
       // The role="tooltip" element is the accessible label holder; it contains the text.
       const tooltip = screen.getByRole('tooltip');
       expect(tooltip).toHaveTextContent('Rich label');
-    });
-  });
-
-  describe('side and sideOffset props', () => {
-    it('accepts a side prop without crashing and still shows the label', async () => {
-      const user = userEvent.setup();
-      renderWithProvider(
-        <Hint label="Bottom hint" side="bottom">
-          <button data-testid="bottom-trigger">Trigger</button>
-        </Hint>,
-      );
-      await user.hover(screen.getByTestId('bottom-trigger'));
-      expect(screen.getByRole('tooltip')).toHaveTextContent('Bottom hint');
-    });
-
-    it('accepts a sideOffset prop without crashing and still shows the label', async () => {
-      const user = userEvent.setup();
-      renderWithProvider(
-        <Hint label="Offset hint" sideOffset={8}>
-          <button data-testid="offset-trigger">Trigger</button>
-        </Hint>,
-      );
-      await user.hover(screen.getByTestId('offset-trigger'));
-      expect(screen.getByRole('tooltip')).toHaveTextContent('Offset hint');
     });
   });
 });

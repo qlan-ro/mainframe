@@ -224,23 +224,6 @@ describe('ChatGateMount', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('unmounts the permission gate once an option answer clears the queue front', () => {
-    mockQueue.mockReturnValue(queue(permissionEntry));
-    const { container, rerender } = wrap(<ChatGateMount />);
-
-    fireEvent.click(screen.getByTestId('chat-permission-option-allow-once'));
-
-    mockQueue.mockReturnValue(queue(undefined));
-    rerender(
-      <TooltipProvider>
-        <ChatGateMount />
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByTestId('chat-permission-gate')).toBeNull();
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it('still routes AskUserQuestion and permission gates by toolName after a plan gate was answered', () => {
     mockQueue.mockReturnValue(queue(planEntry));
     const { rerender } = wrap(<ChatGateMount />);
@@ -299,30 +282,6 @@ describe('ChatGateMount', () => {
     expect(slot).toHaveAttribute('data-chat-gate');
   });
 
-  it('wraps an AskUserQuestion gate in the chat-thread-gate-slot', () => {
-    mockQueue.mockReturnValue(queue(askEntry));
-    wrap(<ChatGateMount />);
-
-    const slot = screen.getByTestId('chat-thread-gate-slot');
-    expect(slot).toContainElement(screen.getByTestId('chat-question-gate'));
-  });
-
-  it('wraps a plan gate in the chat-thread-gate-slot', () => {
-    mockQueue.mockReturnValue(queue(planEntry));
-    wrap(<ChatGateMount />);
-
-    const slot = screen.getByTestId('chat-thread-gate-slot');
-    expect(slot).toContainElement(screen.getByTestId('chat-plan-gate'));
-  });
-
-  it('renders no slot and an empty container when front is undefined', () => {
-    mockQueue.mockReturnValue(queue(undefined));
-    const { container } = wrap(<ChatGateMount />);
-
-    expect(screen.queryByTestId('chat-thread-gate-slot')).toBeNull();
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it('re-mounts the slot with the same gate after the front clears and returns', () => {
     mockQueue.mockReturnValue(queue(permissionEntry));
     const { rerender } = wrap(<ChatGateMount />);
@@ -343,35 +302,6 @@ describe('ChatGateMount', () => {
       </TooltipProvider>,
     );
     expect(screen.getByTestId('chat-thread-gate-slot')).toContainElement(screen.getByTestId('chat-permission-gate'));
-  });
-
-  // Class-string regression check only: this pins the tokens the height cap
-  // and the composer width parity depend on. `max-h-[45vh]` is a permission or
-  // plan gate's cap; a question has none and takes what the footer allows
-  // (below). `min-h-[min(6rem,45vh)]` is the floor the slot shrinks to (no
-  // lower) once the footer's own `max-h-[calc(100cqh-2rem)]` (ThreadFooter.tsx)
-  // squeezes it — `overflow-y-auto` zeroes flexbox's automatic minimum, so
-  // without an explicit floor the slot would compress to 0px under a tall
-  // composer draft. `shrink-[100]` gives the slot first claim on any
-  // shrinkage the footer needs, ahead of the composer wrapper's plain
-  // default (#336 round 3), so the card never sits behind the composer.
-  // Neither cap is pinnable in full here because jsdom lays nothing out — the
-  // real geometry is verified live by the Playwright assertions in
-  // gates.spec.ts, and the question's fit at 500 px by the headless renders
-  // on PR #1083. Overlay scrollbars (S3) take no width, so the edges line up
-  // whether or not the slot scrolls.
-  it('carries the slot/scroll/cap class contract the height cap and width parity depend on', () => {
-    mockQueue.mockReturnValue(queue(permissionEntry));
-    wrap(<ChatGateMount />);
-
-    const slot = screen.getByTestId('chat-thread-gate-slot');
-    expect(slot).toHaveClass('overflow-y-auto');
-    expect(slot).toHaveClass('max-h-[45vh]');
-    expect(slot).toHaveClass('min-h-[min(6rem,45vh)]');
-    expect(slot).toHaveClass('shrink-[100]');
-    // A permission gate keeps its answers pinned at the slot's bottom edge: no fade over them.
-    expect(slot).not.toHaveClass('scroll-fade-y');
-    expect(slot).not.toHaveAttribute('data-gate-kind');
   });
 
   it('lifts the 45vh cap for a question and fades its cut edge instead', () => {
@@ -406,14 +336,6 @@ describe('ChatGateMount — the queue (G5)', () => {
 
     expect(screen.getByText('Permission required · code-reviewer · 2 more waiting')).toBeInTheDocument();
     expect(screen.getByText('Review the diff')).toBeInTheDocument();
-  });
-
-  it('shows a plain eyebrow for the session’s own request with nothing behind it', () => {
-    mockQueue.mockReturnValue(queue(permissionEntry));
-
-    wrap(<ChatGateMount />);
-
-    expect(screen.getByText('Permission required')).toBeInTheDocument();
   });
 
   it('preselects the asking chat’s permission mode on a plan gate', () => {

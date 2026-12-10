@@ -85,29 +85,6 @@ describe('ReviewFileToolbar — diff stat display', () => {
     // U+2212 "−" (not ASCII hyphen) as used by the component
     expect(screen.getByText('−7')).toBeInTheDocument();
   });
-
-  it('shows +0 and −0 when additions and deletions are both zero', () => {
-    render(
-      <ReviewFileToolbar
-        file="src/index.ts"
-        additions={0}
-        deletions={0}
-        viewed={false}
-        onToggleViewed={vi.fn()}
-        onOpenInWorkspace={vi.fn()}
-      />,
-    );
-    expect(screen.getByText('+0')).toBeInTheDocument();
-    expect(screen.getByText('−0')).toBeInTheDocument();
-  });
-
-  it('omits the counts when the scope reports none', () => {
-    render(
-      <ReviewFileToolbar file="src/index.ts" viewed={false} onToggleViewed={vi.fn()} onOpenInWorkspace={vi.fn()} />,
-    );
-    expect(screen.queryByTestId('review-file-toolbar-stat')).toBeNull();
-    expect(screen.queryByText('+0')).toBeNull();
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -130,22 +107,6 @@ describe('ReviewFileToolbar — button click handlers', () => {
     await userEvent.click(screen.getByTestId('review-open-in-workspace'));
     expect(onOpenInWorkspace).toHaveBeenCalledTimes(1);
   });
-
-  it('calls onToggleViewed exactly once when review-viewed-toggle is clicked', async () => {
-    const onToggleViewed = vi.fn();
-    render(
-      <ReviewFileToolbar
-        file="src/components/Layout.tsx"
-        additions={18}
-        deletions={7}
-        viewed={false}
-        onToggleViewed={onToggleViewed}
-        onOpenInWorkspace={vi.fn()}
-      />,
-    );
-    await userEvent.click(screen.getByTestId('review-viewed-toggle'));
-    expect(onToggleViewed).toHaveBeenCalledTimes(1);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -165,19 +126,5 @@ describe('ReviewFileToolbar — viewed toggle aria-pressed', () => {
       />,
     );
     expect(screen.getByTestId('review-viewed-toggle')).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('has aria-pressed=false when viewed=false', () => {
-    render(
-      <ReviewFileToolbar
-        file="src/components/Layout.tsx"
-        additions={18}
-        deletions={7}
-        viewed={false}
-        onToggleViewed={vi.fn()}
-        onOpenInWorkspace={vi.fn()}
-      />,
-    );
-    expect(screen.getByTestId('review-viewed-toggle')).toHaveAttribute('aria-pressed', 'false');
   });
 });

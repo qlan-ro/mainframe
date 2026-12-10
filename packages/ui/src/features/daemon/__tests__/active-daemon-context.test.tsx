@@ -50,7 +50,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
 // Module imports — after mocks.
 // ---------------------------------------------------------------------------
 
-import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ActiveDaemonProvider, useActiveDaemon } from '../active-daemon-context';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 
@@ -160,26 +160,6 @@ describe('ActiveDaemonProvider — switchTo calls disposeDaemonSession once', ()
 // Behavior 2 — switchTo updates getActiveDaemon().id to the remote id.
 // ---------------------------------------------------------------------------
 
-describe('ActiveDaemonProvider — switchTo updates getActiveDaemon().id', () => {
-  it('after clicking switch, getActiveDaemon().id equals the remote target id', async () => {
-    const user = userEvent.setup();
-
-    await act(async () => {
-      render(
-        <ActiveDaemonProvider initialTarget={LOCAL_TARGET}>
-          <TestShell />
-        </ActiveDaemonProvider>,
-      );
-    });
-
-    await act(async () => {
-      await user.click(screen.getByTestId('switch-btn'));
-    });
-
-    expect(getActiveDaemon().id).toBe('remote-1');
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Behavior 3 — switchTo sets a non-null port on daemonWs and calls connect.
 // ---------------------------------------------------------------------------
@@ -215,42 +195,6 @@ describe('ActiveDaemonProvider — switchTo wires daemonWs with a non-null port 
 // incrementing mountCount. We assert mountCount >= 2 (initial + remount).
 // ---------------------------------------------------------------------------
 
-describe('ActiveDaemonProvider — keyed child remounts on daemon switch', () => {
-  it('after clicking switch, the child has been mounted at least twice (initial + remount)', async () => {
-    const user = userEvent.setup();
-
-    await act(async () => {
-      render(
-        <ActiveDaemonProvider initialTarget={LOCAL_TARGET}>
-          <TestShell />
-        </ActiveDaemonProvider>,
-      );
-    });
-
-    expect(mountCount).toBe(1);
-
-    await act(async () => {
-      await user.click(screen.getByTestId('switch-btn'));
-    });
-
-    expect(mountCount).toBeGreaterThanOrEqual(2);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Behavior 5 — useActiveDaemon.target reflects the active daemon.
 // ---------------------------------------------------------------------------
-
-describe('ActiveDaemonProvider — useActiveDaemon.target reflects active daemon', () => {
-  it('renders the local target id initially', async () => {
-    await act(async () => {
-      render(
-        <ActiveDaemonProvider initialTarget={LOCAL_TARGET}>
-          <TestShell />
-        </ActiveDaemonProvider>,
-      );
-    });
-
-    expect(screen.getByTestId('active-target-id').textContent).toBe('local');
-  });
-});

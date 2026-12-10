@@ -49,11 +49,6 @@ it('element and screenshot counters are independent', () => {
   expect(attachments.map((a) => a.name)).toEqual(['element1.png', 'screenshot1.png', 'element2.png']);
 });
 
-it('markdown starts with the sentinel', () => {
-  const { markdown } = formatCaptures([{ id: '1', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' }]);
-  expect(markdown.startsWith('\0__MF_SANDBOX_CAPTURE__')).toBe(true);
-});
-
 it('keeps a note of several lines, or of spaces, on the one line its row has', () => {
   const { markdown } = formatCaptures([
     { id: '1', type: 'screenshot', imageDataUrl: 'data:image/png;base64,A', annotation: 'one\n  two' },

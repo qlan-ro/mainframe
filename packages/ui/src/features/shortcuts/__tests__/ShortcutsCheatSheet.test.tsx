@@ -138,15 +138,6 @@ describe('the fixture seam (AC 15/16/19)', () => {
     expect(screen.getByTestId('shortcuts-cheat-sheet-row-fixture.dev-action')).toHaveTextContent('Fixture dev action');
   });
 
-  it('keys every row by shortcut id, one testid per entry', () => {
-    useCheatSheetStore.setState({ open: true });
-    render(<ShortcutsCheatSheet entries={FIXTURE_ENTRIES} dev={true} />);
-
-    for (const entry of FIXTURE_ENTRIES) {
-      expect(screen.getByTestId(`shortcuts-cheat-sheet-row-${entry.id}`)).toBeInTheDocument();
-    }
-  });
-
   it('groups sections in Sessions / Chat / Workspace / App order', () => {
     useCheatSheetStore.setState({ open: true });
     render(<ShortcutsCheatSheet entries={FIXTURE_ENTRIES} dev={true} />);

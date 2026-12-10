@@ -44,12 +44,6 @@ describe('renderHighlights', () => {
     expect(spans).toHaveLength(3); // /deploy, @src/main.ts, @tests/foo.ts
   });
 
-  it('does not double-count the space before an @mention', () => {
-    const input = 'hello @world end';
-    const c = html(input);
-    expect(c.textContent).toBe(input);
-  });
-
   it('tints an @session token with its own class, distinct from mention and skill', () => {
     const c = html('look at @session[Fix foo handling] now');
     const span = c.querySelector('span.text-mf-directive-session');

@@ -28,31 +28,24 @@ describe('seedQuota — seeded flag', () => {
     expect(useQuotaStore.getState().seeded).toBe(true);
   });
 
-  it('is seeded when every provider answers with nothing known', async () => {
-    getQuota.mockResolvedValue(null);
+  it.each([
+    ['every provider answers with nothing known', () => getQuota.mockResolvedValue(null)],
+    ['the requests fail, so unknown is the fact', () => getQuota.mockRejectedValue(new Error('down'))],
+  ])('is seeded with nothing when %s', async (_name, answer) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    answer();
     seedQuota(1);
     await flush();
     expect(useQuotaStore.getState()).toMatchObject({ seeded: true, byId: {} });
   });
 
-  it('is seeded when the requests fail: unknown is then the fact', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    getQuota.mockRejectedValue(new Error('down'));
-    seedQuota(1);
-    await flush();
-    expect(useQuotaStore.getState().seeded).toBe(true);
-  });
-
-  it('a superseded seed does not mark the new one seeded', async () => {
-    let answer: (q: ProviderQuota | null) => void = () => undefined;
-    getQuota.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    getQuota.mockImplementationOnce(() => new Promise(() => undefined));
+  it('a superseded seed neither applies its quota nor marks the new one seeded', async () => {
+    getQuota.mockResolvedValueOnce(quota).mockResolvedValueOnce(null);
     seedQuota(1);
     getQuota.mockImplementation(() => new Promise(() => undefined));
     seedQuota(2);
-    answer(null);
     await flush();
-    expect(useQuotaStore.getState().seeded).toBe(false);
+    expect(useQuotaStore.getState()).toMatchObject({ seeded: false, byId: {} });
   });
 
   it('is seeded after a timeout when a request hangs, so the capsule never stays empty', async () => {

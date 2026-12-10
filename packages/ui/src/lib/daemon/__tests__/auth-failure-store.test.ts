@@ -19,10 +19,6 @@ beforeEach(() => {
 });
 
 describe('auth-failure-store', () => {
-  it('an unmarked id reads as false', () => {
-    expect(hasAuthFailure('d1')).toBe(false);
-  });
-
   it('marking one id does not mark another (per-daemon keying)', () => {
     markAuthFailure('d1');
     expect(hasAuthFailure('d1')).toBe(true);

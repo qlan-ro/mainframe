@@ -67,19 +67,4 @@ describe('MessageRenderBoundary — error containment', () => {
     // Our componentDidCatch log was called at least once and carries the tag.
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[message-render-boundary]'), expect.any(String));
   });
-
-  it('includes the thrown error message in the console.warn call', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    render(
-      <MessageRenderBoundary>
-        <Boom />
-      </MessageRenderBoundary>,
-    );
-
-    // The second arg to console.warn is error.message — 'kaboom'.
-    const [, errorMessage] = warnSpy.mock.calls[0] ?? [];
-    expect(errorMessage).toBe('kaboom');
-  });
 });

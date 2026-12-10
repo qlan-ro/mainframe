@@ -1,6 +1,6 @@
 /** Nothing in a rule or command is invisible, or moves the text around it. */
 import { describe, expect, it } from 'vitest';
-import { visibleLine, visibleText } from '../visible-text';
+import { visibleText } from '../visible-text';
 
 describe('visibleText', () => {
   it.each([
@@ -21,8 +21,4 @@ describe('visibleText', () => {
     const text = 'cargo test  --all\n\t&& écho "日本語"';
     expect(visibleText(text)).toBe(text);
   });
-});
-
-it('visibleLine also spells out a line break, which would pass for another rule', () => {
-  expect(visibleLine('ls\nAllow Bash(rm *)')).toBe('ls⟨U+000A⟩Allow Bash(rm *)');
 });

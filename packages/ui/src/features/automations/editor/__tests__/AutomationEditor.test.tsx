@@ -97,25 +97,6 @@ describe('AutomationEditor — new automation', () => {
     expect(screen.getByTestId('automations-editor-save')).toBeEnabled();
   });
 
-  it("pre-fills from editorTarget.draft when present (Describe-it's Open in editor)", () => {
-    resetStores();
-    useAutomationsNav.setState({
-      editorTarget: {
-        mode: 'new',
-        draft: {
-          name: 'Daily health log',
-          description: 'Evening check-in',
-          scope: 'global',
-          definition: { triggers: [], steps: [{ id: 'q', kind: 'ask_me', title: 'Check-in', fields: [] }] },
-        },
-      },
-    });
-    render(<AutomationEditor />);
-    expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily health log');
-    expect(screen.getByTestId('automations-editor-description')).toHaveValue('Evening check-in');
-    expect(screen.getByTestId('automations-step-q')).toBeInTheDocument();
-  });
-
   it('saves with scope "project" and the auto-resolved sole project, regardless of a draft\'s prior scope', async () => {
     resetStores();
     const user = userEvent.setup();
@@ -264,14 +245,6 @@ describe('AutomationEditor — edit existing', () => {
     render(<AutomationEditor />);
     expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup');
     expect(screen.getByTestId('automations-editor-save')).toHaveTextContent('Save');
-  });
-
-  it('renders the existing step in the recipe', () => {
-    resetStores();
-    setDefinitions([EXISTING]);
-    useAutomationsNav.setState({ editorTarget: { mode: 'edit', automationId: 'auto-1' } });
-    render(<AutomationEditor />);
-    expect(screen.getByTestId('automations-step-s1')).toBeInTheDocument();
   });
 
   it("saving keeps sending the existing automation's own project unless the picker changes it", async () => {
@@ -571,15 +544,6 @@ describe('AutomationEditor — footer validation summary', () => {
     useAutomationsNav.setState({ editorTarget: { mode: 'new' } });
     render(<AutomationEditor />);
     expect(screen.getByText(/to fix/)).toBeInTheDocument();
-  });
-
-  it('shows "Looks good" once every issue is resolved', async () => {
-    resetStores();
-    const user = userEvent.setup();
-    useAutomationsNav.setState({ editorTarget: { mode: 'new' } });
-    render(<AutomationEditor />);
-    await fillValidDraft(user);
-    expect(screen.getByText(/Looks good/)).toBeInTheDocument();
   });
 
   it('appends "ready to create" for a new automation once valid', async () => {

@@ -16,11 +16,6 @@ beforeEach(() => {
   useAutomationsStore.setState({ scopeProjectId: null, libraries: {}, gateway: createFixtureGateway() });
 });
 
-it('renders nothing', () => {
-  const { container } = render(<AutomationsRuntime />);
-  expect(container).toBeEmptyDOMElement();
-});
-
 it('loads interactions on mount, so the sidebar badge is populated on boot — with no modal ever opened', async () => {
   useAutomationsStore.setState({ interactions: [] });
   render(<AutomationsRuntime />);

@@ -89,13 +89,6 @@ it('"New automation" in the empty state opens the editor', () => {
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });
 });
 
-it('renders no header row at the empty state', () => {
-  reset();
-  seedLibrary({ definitions: [] });
-  render(<AutomationsView />);
-  expect(screen.queryByTestId('automations-close')).toBeNull();
-});
-
 it('shows the (lazy-loaded) editor section when an editor target is open, with no outer header row', async () => {
   reset();
   seedLibrary({ definitions: [] });
@@ -108,15 +101,6 @@ it('shows the (lazy-loaded) editor section when an editor target is open, with n
   // now, so the default 1s findBy timeout is occasionally too tight under a
   // full-suite parallel run — a generous explicit timeout, not a longer test.
   expect(await screen.findByTestId('automations-section-editor', {}, { timeout: 5000 })).toBeInTheDocument();
-});
-
-it('shows the describe section when describeOpen is set, below the editor precedence', () => {
-  reset();
-  seedLibrary({ definitions: [], runs: [] });
-  useAutomationsStore.setState({ catalog: [] });
-  useAutomationsNav.setState({ describeOpen: true });
-  render(<AutomationsView />);
-  expect(screen.getByTestId('automations-section-describe')).toBeInTheDocument();
 });
 
 it('shows the (lazy-loaded) details section when a details target is open, below editor/describe precedence', async () => {

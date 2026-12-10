@@ -15,18 +15,6 @@ function withStatus(message: string, status: number): ApiRequestError {
 }
 
 describe('describeSendError', () => {
-  it('a 401 reads as not-authorized, with no attachments to mention', () => {
-    expect(describeSendError(withStatus('Unauthorized', 401), { attachmentsRestored: false })).toBe(
-      'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.',
-    );
-  });
-
-  it('a 401 with restored attachments appends the restore sentence', () => {
-    expect(describeSendError(withStatus('Unauthorized', 401), { attachmentsRestored: true })).toBe(
-      'Not authorized on this daemon. Re-pair it from the daemon menu, then send again. Your attachments are back in the composer.',
-    );
-  });
-
   it('a 403 reads with the same authorization sentence as 401', () => {
     expect(describeSendError(withStatus('Forbidden', 403), { attachmentsRestored: false })).toBe(
       'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.',

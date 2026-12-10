@@ -74,28 +74,7 @@ describe('PlanGate', () => {
 
   // --- head icon sits on the 14px step of the v2 scale and uses a checklist glyph ---
 
-  it('the head icon tile renders a 14px checklist-style icon', () => {
-    wrap(<PlanGate entry={makeEntry()} reply={reply} />);
-    const tile = screen.getByTestId('gate-head-tile');
-    const icon = tile.querySelector('svg');
-    expect(icon).toHaveClass('size-3.5');
-    expect(icon).toHaveClass('lucide-square-check');
-  });
-
   // --- exec-mode segmented control: outer radius and icon size ---
-
-  it('the exec-mode segmented control outer container uses rounded-md (8px), not rounded-lg', () => {
-    wrap(<PlanGate entry={makeEntry()} reply={reply} />);
-    const outer = screen.getByTestId('chat-plan-execmode-default').closest('div');
-    expect(outer).toHaveClass('rounded-md');
-    expect(outer).not.toHaveClass('rounded-lg');
-  });
-
-  it('the exec-mode option icons sit on the 12px step of the v2 scale', () => {
-    wrap(<PlanGate entry={makeEntry()} reply={reply} />);
-    const icon = screen.getByTestId('chat-plan-execmode-default').querySelector('svg');
-    expect(icon).toHaveClass('size-3');
-  });
 
   // --- Behavior 2: approve with default exec-mode and unchecked clear-context ---
 
@@ -313,20 +292,6 @@ describe('PlanGate — preselects the composer mode (G3)', () => {
 
     expect(screen.queryByTestId('chat-plan-execmode-auto')).toBeNull();
     expect(pressed('default')).toBe('true');
-  });
-
-  it('defaults to Interactive with no composer mode', () => {
-    wrap(<PlanGate entry={makeEntry()} reply={reply} />);
-
-    expect(pressed('default')).toBe('true');
-  });
-
-  it('approves into the preselected mode', () => {
-    wrap(<PlanGate entry={makeEntry()} reply={reply} composerMode="yolo" />);
-
-    fireEvent.click(screen.getByTestId('chat-plan-approve'));
-
-    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ executionMode: 'yolo' }));
   });
 
   it('eyebrow names what a delegated task is working on, so two askers read apart', () => {

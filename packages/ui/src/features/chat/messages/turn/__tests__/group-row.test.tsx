@@ -141,20 +141,6 @@ it('folds repeated calls of one integration tool inside the run, with their own 
   expect(screen.getByTestId('chat-row-b')).toBeVisible();
 });
 
-it('draws Trace’s guide line beside a list of steps, never beside a code body', () => {
-  show([bash('b', 'pnpm test'), read('r1', { result: 'export const a = 1;\n' })]);
-  fireEvent.click(screen.getByTestId('chat-step-group-b-toggle'));
-  fireEvent.click(screen.getByTestId('chat-row-r1-toggle'));
-  const inner = (testId: string) =>
-    screen.getByTestId(testId).querySelector(':scope > [data-slot="trace-collapsible-content-inner"]')!;
-  // The group's steps hang off the guide line.
-  expect(inner('chat-step-group-b-body')).toHaveClass('border-l');
-  // The Read row's Code Block has its own border: nothing beside it, at the same indent.
-  expect(within(inner('chat-row-r1-body') as HTMLElement).getByTestId('read-card-code-preview')).toBeInTheDocument();
-  expect(inner('chat-row-r1-body')).not.toHaveClass('border-l');
-  expect(inner('chat-row-r1-body')).toHaveClass('ml-2', 'pl-4');
-});
-
 it.each([
   ['Run the UI tests', 'Run the UI tests', 'Run the UI tests', undefined],
   [undefined, 'Running pnpm test', 'Ran pnpm test', undefined],

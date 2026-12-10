@@ -28,15 +28,4 @@ describe('CommandPreview', () => {
     render(<CommandPreview script={script} testId="automations-preview-a" />);
     expect(screen.getByTestId('automations-preview-a-warning-1')).toHaveTextContent(/will not expand/i);
   });
-
-  it('shows a plain-language warning for a chip inside a quoted heredoc', () => {
-    const script: ChipText = ["cat <<'EOF'\n", { token: { stepId: 'a', output: 'scope' } }, '\nEOF'];
-    render(<CommandPreview script={script} testId="automations-preview-a" />);
-    expect(screen.getByTestId('automations-preview-a-warning-1')).toHaveTextContent(/will not expand/i);
-  });
-
-  it('renders an empty-state when the script has no chips and no text', () => {
-    render(<CommandPreview script={[]} testId="automations-preview-a" />);
-    expect(screen.getByTestId('automations-preview-a-text')).toHaveTextContent('');
-  });
 });

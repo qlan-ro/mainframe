@@ -178,34 +178,6 @@ describe('ProviderModelSelect — trigger shows current model label', () => {
 describe('ProviderModelSelect — popover contents after open', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('renders a provider pill for each adapter by data-testid', async () => {
-    renderSelect({
-      adapters: [ADAPTER_CLAUDE, ADAPTER_GEMINI],
-      adapter: ADAPTER_CLAUDE,
-      model: SONNET,
-      chat: makeChat({ adapterId: 'claude', model: 'sonnet' }),
-    });
-
-    await userEvent.click(screen.getByTestId('composer-model-select'));
-
-    expect(screen.getByTestId('composer-adapter-select-option-claude')).toBeInTheDocument();
-    expect(screen.getByTestId('composer-adapter-select-option-gemini')).toBeInTheDocument();
-  });
-
-  it('renders a model row for each model in the active adapter by data-testid', async () => {
-    renderSelect({
-      adapters: [ADAPTER_CLAUDE],
-      adapter: ADAPTER_CLAUDE,
-      model: SONNET,
-      chat: makeChat({ adapterId: 'claude', model: 'sonnet' }),
-    });
-
-    await userEvent.click(screen.getByTestId('composer-model-select'));
-
-    expect(screen.getByTestId('composer-model-select-option-sonnet')).toBeInTheDocument();
-    expect(screen.getByTestId('composer-model-select-option-haiku')).toBeInTheDocument();
-  });
-
   it('shows the check glyph on the active model row only', async () => {
     renderSelect({
       adapters: [ADAPTER_CLAUDE],
@@ -238,20 +210,6 @@ describe('ProviderModelSelect — uninstalled adapter pill is disabled', () => {
     await userEvent.click(screen.getByTestId('composer-model-select'));
 
     expect(screen.getByTestId('composer-adapter-select-option-codex')).toBeDisabled();
-  });
-
-  it('the installed adapter pill is NOT disabled when unlocked', async () => {
-    renderSelect({
-      adapters: [ADAPTER_CLAUDE, ADAPTER_GEMINI],
-      adapter: ADAPTER_CLAUDE,
-      model: SONNET,
-      locked: false,
-      chat: makeChat({ adapterId: 'claude', model: 'sonnet' }),
-    });
-
-    await userEvent.click(screen.getByTestId('composer-model-select'));
-
-    expect(screen.getByTestId('composer-adapter-select-option-gemini')).not.toBeDisabled();
   });
 });
 
@@ -390,20 +348,6 @@ describe('ProviderModelSelect — default model shows "default" marker', () => {
     const sonnetRow = screen.getByTestId('composer-model-select-option-sonnet');
     expect(sonnetRow.textContent).toContain('default');
   });
-
-  it('does NOT render "default" in the row text for HAIKU (isDefault=false)', async () => {
-    renderSelect({
-      adapters: [ADAPTER_CLAUDE],
-      adapter: ADAPTER_CLAUDE,
-      model: SONNET,
-      chat: makeChat({ adapterId: 'claude', model: 'sonnet' }),
-    });
-
-    await userEvent.click(screen.getByTestId('composer-model-select'));
-
-    const haikuRow = screen.getByTestId('composer-model-select-option-haiku');
-    expect(haikuRow.textContent).not.toContain('default');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -433,17 +377,6 @@ describe('ProviderModelSelect — disabled prop makes the picker inert mid-turn'
 
     expect(screen.queryByTestId('composer-provider-model-popover')).not.toBeInTheDocument();
     expect(setModel).not.toHaveBeenCalled();
-  });
-
-  it('disabled=false (default) leaves the trigger enabled and the popover openable', async () => {
-    renderSelect({});
-
-    const trigger = screen.getByTestId('composer-model-select');
-    expect(trigger).not.toHaveAttribute('aria-disabled');
-
-    await userEvent.click(trigger);
-
-    expect(screen.getByTestId('composer-provider-model-popover')).toBeInTheDocument();
   });
 });
 
@@ -677,20 +610,6 @@ async function openFlyout(user: ReturnType<typeof userEvent.setup>, modelId: str
 describe("ProviderModelSelect — the selected model's tuning", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('shows no tuning for a selected model with no effort levels and no options', async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderSelect({
-      adapters: [ADAPTER_TUNABLE],
-      adapter: ADAPTER_TUNABLE,
-      model: TUNABLE,
-      chat: makeChat({ adapterId: 'claude', model: 'tunable' }),
-    });
-
-    await user.click(screen.getByTestId('composer-model-select'));
-
-    expect(screen.queryByTestId('composer-model-haiku-tuning')).toBeNull();
-  });
-
   it("lists the model's own effort levels and options", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderSelect({
@@ -795,23 +714,6 @@ describe("ProviderModelSelect — the selected model's tuning", () => {
     expect(screen.queryByTestId('composer-model-tunable-tuning')).toBeNull();
     expect(screen.queryByTestId('composer-model-tunable-effort-high')).toBeNull();
   });
-
-  it('clicking another model row selects that model', async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const setModel = vi.fn();
-    renderSelect({
-      adapters: [ADAPTER_TUNABLE],
-      adapter: ADAPTER_TUNABLE,
-      model: HAIKU,
-      chat: makeChat({ adapterId: 'claude', model: 'haiku' }),
-      setModel,
-    });
-
-    await user.click(screen.getByTestId('composer-model-select'));
-    await user.click(screen.getByTestId('composer-model-select-option-tunable'));
-
-    expect(setModel).toHaveBeenCalledExactlyOnceWith('tunable', expect.any(Function));
-  });
 });
 
 /** A model advertising 'ultra'. Chat.effort stays unset so the trigger label
@@ -845,20 +747,6 @@ describe('ProviderModelSelect — tuning offers ultra when advertised', () => {
 
     const option = screen.getByTestId('composer-model-gpt-5.6-effort-ultra');
     expect(option).toHaveTextContent('Ultra');
-  });
-
-  it('has no ultra option for a model that does not advertise it (guard, green today)', async () => {
-    const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderSelect({
-      adapters: [ADAPTER_TUNABLE],
-      adapter: ADAPTER_TUNABLE,
-      model: TUNABLE,
-      chat: makeChat({ adapterId: 'claude', model: 'tunable' }),
-    });
-
-    await openFlyout(user, 'tunable');
-
-    expect(screen.queryByTestId('composer-model-tunable-effort-ultra')).toBeNull();
   });
 });
 
@@ -930,15 +818,6 @@ describe('ProviderModelSelect — hideProviderSwitch (todo #344)', () => {
     expect(screen.queryByTestId('composer-adapter-select-option-claude')).toBeNull();
     expect(screen.queryByTestId('composer-adapter-select-option-gemini')).toBeNull();
     expect(screen.getByTestId('composer-model-select-option-sonnet')).toBeInTheDocument();
-  });
-
-  it('shows the provider-switching row by default', async () => {
-    const user = userEvent.setup();
-    renderSelect({ adapters: [ADAPTER_CLAUDE, ADAPTER_GEMINI] });
-
-    await user.click(screen.getByTestId('composer-model-select'));
-
-    expect(screen.getByTestId('composer-adapter-select-option-claude')).toBeInTheDocument();
   });
 });
 

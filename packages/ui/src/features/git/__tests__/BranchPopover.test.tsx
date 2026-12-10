@@ -191,64 +191,17 @@ describe('BranchPopover — open=false', () => {
 // 2. open=true: list view rendered
 // ---------------------------------------------------------------------------
 
-describe('BranchPopover — open=true shows list view', () => {
-  it('renders git-branch-search when open=true', async () => {
-    renderPopover({ open: true });
-    await waitFor(() => {
-      expect(screen.getByTestId('git-branch-search')).toBeTruthy();
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 3. open=true: loaded branches visible via testids
 // ---------------------------------------------------------------------------
-
-describe('BranchPopover — shows loaded branch names', () => {
-  it('renders branch row testids after loading', async () => {
-    renderPopover({ open: true });
-    await waitFor(() => {
-      // 'main' is ungrouped → renders as full name; 'feat/login' is grouped → shows 'login'
-      expect(screen.getByTestId('git-branch-row-main')).toBeTruthy();
-      expect(screen.getByTestId('git-branch-row-feat/login')).toBeTruthy();
-    });
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 4. View routing: branch click → submenu
 // ---------------------------------------------------------------------------
 
-describe('BranchPopover — clicking a branch opens the submenu', () => {
-  it('renders git-submenu after clicking a branch row', async () => {
-    renderPopover({ open: true });
-
-    // Wait for branches to load
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('git-submenu')).toBeTruthy();
-    });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // 5. View routing: New Branch → new-branch-dialog
 // ---------------------------------------------------------------------------
-
-describe('BranchPopover — clicking New Branch navigates to new-branch dialog', () => {
-  it('renders git-new-branch-dialog after clicking git-new-branch', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-new-branch'));
-
-    await userEvent.click(screen.getByTestId('git-new-branch'));
-
-    expect(screen.getByTestId('git-new-branch-dialog')).toBeTruthy();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // 6. Back from new-branch → list

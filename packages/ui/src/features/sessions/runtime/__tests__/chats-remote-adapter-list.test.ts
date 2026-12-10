@@ -133,18 +133,6 @@ describe('chats-remote-adapter — list latches the load flag', () => {
 describe('chats-remote-adapter — list records whether the latest request failed', () => {
   const failed = () => useSessionListLoadState.getState().failed;
 
-  it('says so until a later one succeeds', async () => {
-    useSessionListLoadState.setState({ failed: false });
-    const adapter = makeChatsRemoteAdapter(31415);
-    mockListChats.mockRejectedValueOnce(new Error('daemon down'));
-    await expect(adapter.list()).rejects.toThrow('daemon down');
-    expect(failed()).toBe(true);
-
-    mockListChats.mockResolvedValueOnce([FIXTURE]);
-    await adapter.list();
-    expect(failed()).toBe(false);
-  });
-
   it.each([
     ['fails', true],
     ['succeeds', false],

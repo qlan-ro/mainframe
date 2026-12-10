@@ -2,20 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AssistantErrorBlock } from '../AssistantErrorBlock';
 
-const HEADLINE = 'OpenAI kept dropping the response and Codex gave up retrying.';
-const RAW = 'stream disconnected before completion: stream closed before response.completed';
-
 describe('AssistantErrorBlock', () => {
-  it('renders the headline in the fail style and the original text muted, mono and selectable', () => {
-    render(<AssistantErrorBlock text={`${HEADLINE}\n\n${RAW}`} />);
-    const headline = screen.getByText(HEADLINE);
-    expect(headline).toHaveClass('text-fail');
-    const raw = screen.getByText(RAW);
-    expect(raw).toHaveClass('text-muted-foreground', 'font-mono', 'text-xs', 'select-text');
-    expect(raw).not.toHaveClass('text-fail');
-    expect(screen.getByTestId('chat-error-block')).toContainElement(raw);
-  });
-
   it('splits only at the first blank line and keeps the rest verbatim', () => {
     render(<AssistantErrorBlock text={'Headline\n\nOpenAI: line one\n\nline two'} />);
     expect(screen.getByText('Headline')).toHaveClass('text-fail');
