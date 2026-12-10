@@ -1,166 +1,119 @@
-/**
- * definition-actions — the editor's definition-level patch helpers. Renaming a
- * set-value step is the one edit whose effect reaches other steps, so it is
- * derived from the patch itself (old definition vs new) rather than dispatched
- * by hand from the pane. TDD: tests written first, implemented after.
- */
-import { describe, expect, it } from 'vitest';
-import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../../contract';
-import { applyStepsEdit, applyVariableRenames } from '../definition-actions';
+/** A value rename is the one edit whose effect reaches other steps, so it is derived from the patch: old steps vs new. */
+import { expect, it } from 'vitest';
+import type { AutomationStep } from '../../contract';
+import { applyStepsEdit } from '../definition-actions';
 
-const NO_CATALOG: ActionCatalogEntry[] = [];
-
-function definition(steps: AutomationStep[]): AutomationDefinition {
-  return { triggers: [], steps };
-}
-
-function setValue(id: string, name: string): AutomationStep {
-  return { id, kind: 'set_variable', name, value: ['Release day'] };
-}
-
-function notify(id: string, message: string): AutomationStep {
-  return { id, kind: 'notify', message: [message] };
-}
-
-function messageOf(result: AutomationDefinition, id: string): string {
-  const step = result.steps.find((s) => s.id === id);
-  if (step?.kind !== 'notify') throw new Error(`no notify step ${id}`);
-  return step.message.join('');
-}
-
-describe('applyVariableRenames', () => {
-  it('keeps the dotted path when the base name changes', () => {
-    const previous = definition([setValue('v1', 'release'), notify('n1', 'See $release.notes')]);
-    const next = definition([setValue('v1', 'shipment'), notify('n1', 'See $release.notes')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('See $shipment.notes');
-  });
-
-  it('returns the patch untouched when no name changed', () => {
-    const previous = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline')]);
-    const next = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline now')]);
-
-    expect(applyVariableRenames(previous, next, NO_CATALOG).steps).toEqual(next.steps);
-  });
-
-  it('rewrites nothing when a previously unnamed value is named for the first time', () => {
-    const previous = definition([setValue('v1', ''), notify('n1', 'Ship $headline')]);
-    const next = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $headline');
-  });
-
-  it('rewrites nothing when a name is cleared — refs stay put until a real name replaces it', () => {
-    const previous = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline')]);
-    const next = definition([setValue('v1', ''), notify('n1', 'Ship $headline')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $headline');
-  });
-
-  it('rewrites refs held inside a block, from a rename made outside it', () => {
-    const inner = notify('n1', 'Ship $headline');
-    const block = (steps: AutomationStep[]): AutomationStep => ({
-      id: 'r1',
-      kind: 'repeat',
-      items: { stepId: 'builtin', output: 'today' },
-      steps,
-    });
-    const previous = definition([setValue('v1', 'headline'), block([inner])]);
-    const next = definition([setValue('v1', 'title'), block([inner])]);
-
-    const repeat = applyVariableRenames(previous, next, NO_CATALOG).steps[1];
-    if (repeat?.kind !== 'repeat') throw new Error('expected the repeat block');
-    const nested = repeat.steps[0];
-    if (nested?.kind !== 'notify') throw new Error('expected the nested notify');
-    expect(nested.message.join('')).toBe('Ship $title');
-  });
-
-  it('rewrites from a rename made inside a block — nesting hides no set-value step', () => {
-    const branch = (steps: AutomationStep[]): AutomationStep => ({
-      id: 'if1',
-      kind: 'if',
-      match: 'all',
-      conditions: [],
-      then: steps,
-      otherwise: [],
-    });
-    const previous = definition([branch([setValue('v1', 'headline')]), notify('n1', 'Ship $headline')]);
-    const next = definition([branch([setValue('v1', 'title')]), notify('n1', 'Ship $headline')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $title');
-  });
-
-  it('ignores a renamed ask_me field key — only set-value names rewrite refs (the stale $ref is a save-time error)', () => {
-    const askMe = (key: string): AutomationStep => ({
-      id: 'q1',
-      kind: 'ask_me',
-      title: 'Check-in',
-      fields: [{ key, label: 'Headline', type: 'text' }],
-    });
-    const previous = definition([askMe('field_1'), notify('n1', 'Ship $field_1')]);
-    const next = definition([askMe('headline'), notify('n1', 'Ship $field_1')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $field_1');
-  });
-
-  it('ignores a set-value step that only exists in one of the two definitions', () => {
-    const previous = definition([notify('n1', 'Ship $headline')]);
-    const next = definition([setValue('v1', 'headline'), notify('n1', 'Ship $headline')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $headline');
-  });
-
-  // Renaming onto a taken name used to rewrite the *other* holder's refs onto
-  // this step, silently. The refs stay put; `validate` reports the duplicate.
-  it('rewrites nothing when the new name already belongs to a later step', () => {
-    const message = 'Ship $title, filed under $headline';
-    const previous = definition([setValue('v1', 'headline'), setValue('v2', 'title'), notify('n1', message)]);
-    const next = definition([setValue('v1', 'title'), setValue('v2', 'title'), notify('n1', message)]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe(message);
-  });
-
-  it('rewrites nothing when the new name belongs to a step in an isolated repeat body', () => {
-    const body = (steps: AutomationStep[]): AutomationStep => ({
-      id: 'r1',
-      kind: 'repeat',
-      items: { stepId: 'builtin', output: 'today' },
-      steps,
-    });
-    const inner = setValue('v2', 'title');
-    const previous = definition([setValue('v1', 'headline'), body([inner]), notify('n1', 'Ship $headline')]);
-    const next = definition([setValue('v1', 'title'), body([inner]), notify('n1', 'Ship $headline')]);
-
-    expect(messageOf(applyVariableRenames(previous, next, NO_CATALOG), 'n1')).toBe('Ship $headline');
-  });
+const value = (id: string, name: string): AutomationStep => ({
+  id,
+  kind: 'set_variable',
+  name,
+  value: ['Release day'],
+});
+const form = (key: string): AutomationStep => ({
+  id: 'q1',
+  kind: 'ask_me',
+  title: 'Check-in',
+  outputName: 'answers',
+  fields: [{ key, label: 'Headline', type: 'text' }],
+});
+const inRepeat = (...steps: AutomationStep[]): AutomationStep => ({
+  id: 'r1',
+  kind: 'repeat',
+  items: { stepId: 'builtin', output: 'today' },
+  steps,
+});
+const inBranch = (...steps: AutomationStep[]): AutomationStep => ({
+  id: 'if1',
+  kind: 'if',
+  match: 'all',
+  conditions: [],
+  then: steps,
+  otherwise: [],
 });
 
-describe('applyStepsEdit', () => {
-  const askAgent = (id: string, outputName?: string): AutomationStep =>
-    outputName === undefined
-      ? { id, kind: 'ask_agent', prompt: [] }
-      : { id, kind: 'ask_agent', prompt: [], outputName };
+type Recipe = (reader: AutomationStep) => AutomationStep[];
 
-  function outputNameOf(result: AutomationDefinition, id: string): string | undefined {
-    const step = result.steps.find((s) => s.id === id);
-    if (step?.kind !== 'ask_agent') throw new Error(`no agent step ${id}`);
-    return step.outputName;
-  }
+it.each<[name: string, before: Recipe, after: Recipe, text: string, rewritten: string]>([
+  [
+    'a renamed value keeps its dotted path',
+    (reader) => [value('v1', 'release'), reader],
+    (reader) => [value('v1', 'shipment'), reader],
+    'See $release.notes',
+    'See $shipment.notes',
+  ],
+  [
+    'a rename reaches refs inside a block',
+    (reader) => [value('v1', 'headline'), inRepeat(reader)],
+    (reader) => [value('v1', 'title'), inRepeat(reader)],
+    'Ship $headline',
+    'Ship $title',
+  ],
+  [
+    'a rename inside a block reaches refs after it',
+    (reader) => [inBranch(value('v1', 'headline')), reader],
+    (reader) => [inBranch(value('v1', 'title')), reader],
+    'Ship $headline',
+    'Ship $title',
+  ],
+  [
+    'an edit that renames nothing leaves refs alone',
+    (reader) => [value('v1', 'headline'), reader],
+    (reader) => [value('v1', 'headline'), reader, value('v2', 'other')],
+    'Ship $headline',
+    'Ship $headline',
+  ],
+  [
+    'naming a value for the first time is not a rename',
+    (reader) => [value('v1', ''), reader],
+    (reader) => [value('v1', 'headline'), reader],
+    'Ship $headline',
+    'Ship $headline',
+  ],
+  [
+    'clearing a name leaves its refs until a real name replaces it',
+    (reader) => [value('v1', 'headline'), reader],
+    (reader) => [value('v1', ''), reader],
+    'Ship $headline',
+    'Ship $headline',
+  ],
+  [
+    'adding a value is not a rename',
+    (reader) => [reader],
+    (reader) => [value('v1', 'headline'), reader],
+    'Ship $headline',
+    'Ship $headline',
+  ],
+  [
+    'a renamed form field leaves refs for validation to report',
+    (reader) => [form('field_1'), reader],
+    (reader) => [form('headline'), reader],
+    'Ship $field_1',
+    'Ship $field_1',
+  ],
+  // Landing on a taken name used to rewrite the other holder's refs onto this step, silently.
+  [
+    'a name another step holds is not taken over',
+    (reader) => [value('v1', 'headline'), value('v2', 'title'), reader],
+    (reader) => [value('v1', 'title'), value('v2', 'title'), reader],
+    'Ship $title, filed under $headline',
+    'Ship $title, filed under $headline',
+  ],
+  [
+    'a name held inside an isolated Repeat body is not taken over either',
+    (reader) => [value('v1', 'headline'), inRepeat(value('v2', 'title')), reader],
+    (reader) => [value('v1', 'title'), inRepeat(value('v2', 'title')), reader],
+    'Ship $headline',
+    'Ship $headline',
+  ],
+])('%s', (_name, before, after, text, rewritten) => {
+  const reader = (message: string): AutomationStep => ({ id: 'n1', kind: 'notify', message: [message] });
+  const previous = { triggers: [], steps: before(reader(text)) };
+  expect(applyStepsEdit(previous, after(reader(text)), []).steps).toEqual(after(reader(rewritten)));
+});
 
-  it('names a step the edit just added', () => {
-    const previous = definition([]);
-
-    const result = applyStepsEdit(previous, [askAgent('a1')], NO_CATALOG);
-
-    expect(outputNameOf(result, 'a1')).toBe('agent_result');
-  });
-
-  it('leaves the incumbent bare when the new step is added above it', () => {
-    const previous = definition([askAgent('a1', 'agent_result')]);
-
-    const result = applyStepsEdit(previous, [askAgent('a0'), askAgent('a1', 'agent_result')], NO_CATALOG);
-
-    expect(outputNameOf(result, 'a1')).toBe('agent_result');
-    expect(outputNameOf(result, 'a0')).toBe('agent_result_2');
-  });
+it('an agent step added above another gets its own output name, leaving the incumbent its bare one', () => {
+  const incumbent: AutomationStep = { id: 'a1', kind: 'ask_agent', prompt: [], outputName: 'agent_result' };
+  const added: AutomationStep = { id: 'a0', kind: 'ask_agent', prompt: [] };
+  const result = applyStepsEdit({ triggers: [], steps: [incumbent] }, [added, incumbent], []);
+  expect(result.steps).toEqual([{ ...added, outputName: 'agent_result_2' }, incumbent]);
 });

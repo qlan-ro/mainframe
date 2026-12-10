@@ -1,32 +1,34 @@
-import { it, expect, vi } from 'vitest';
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useSessionFilters } from '@/store/session-filters';
 import { AutomationsView } from '../AutomationsView';
+import { EMPTY_LIBRARY } from '../data/library-cache';
+import { useAutomationsNav } from '../data/use-automations-nav';
+import { useAutomationsStore } from '../data/use-automations-store';
+import type { AutomationSummary } from '../contract';
 
 // The editor's project picker fetches through the daemon port — inert here.
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'proj-1', name: 'Mainframe' }] }),
 }));
 
-// The header's Hint needs the v2 TooltipProvider; the app mounts one at the
-// root (via SidebarProvider), so the test supplies its own.
-function render(ui: React.ReactElement) {
-  return rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
-}
+const render = () => rtlRender(<AutomationsView />, { wrapper: TooltipProvider });
+// The sections are lazy chunks: the default 1 s findBy timeout is too tight in a parallel full-suite run.
+const findSection = (name: string) => screen.findByTestId(`automations-section-${name}`, {}, { timeout: 5000 });
 
-import { useAutomationsNav } from '../data/use-automations-nav';
-import { useAutomationsStore } from '../data/use-automations-store';
-import { useSessionFilters } from '@/store/session-filters';
-import { EMPTY_LIBRARY, type LibraryEntry } from '../data/library-cache';
+const DEFINITION: AutomationSummary = {
+  id: 'a1',
+  name: 'Daily standup',
+  scope: 'global',
+  projectId: null,
+  enabled: true,
+  definition: { triggers: [], steps: [] },
+  createdAt: 1,
+  updatedAt: 1,
+};
 
-/** D7: AutomationsView reads the D7 scope hook, 'all' since no test here scopes the session filters. */
-function seedLibrary(patch: Partial<LibraryEntry>) {
-  useAutomationsStore.setState((s) => ({
-    libraries: { ...s.libraries, all: { ...EMPTY_LIBRARY, ...s.libraries.all, ...patch } },
-  }));
-}
-
-function reset() {
+beforeEach(() => {
   useSessionFilters.setState({ filterProjectIds: new Set() });
   useAutomationsNav.setState({
     editorTarget: null,
@@ -34,94 +36,29 @@ function reset() {
     detailsAutomationId: null,
     selectedRunId: null,
   });
-}
+  useAutomationsStore.setState({ libraries: { all: { ...EMPTY_LIBRARY, definitions: [DEFINITION] } }, catalog: [] });
+});
 
-it('shows the two creation cards when the scope has no automations at all', () => {
-  reset();
-  seedLibrary({ definitions: [] });
-  render(<AutomationsView />);
-
+it('offers the two creation cards when the scope has no automations at all', () => {
+  useAutomationsStore.setState({ libraries: {} });
+  render();
   expect(screen.getByTestId('automations-blank')).toBeInTheDocument();
   expect(screen.queryByTestId('automations-empty')).toBeNull();
 });
 
-it('shows a quiet "select an automation" prompt (not the cards) once the scope has at least one', () => {
-  reset();
-  seedLibrary({
-    definitions: [
-      {
-        id: 'a1',
-        name: 'Daily standup',
-        scope: 'global',
-        projectId: null,
-        enabled: true,
-        definition: { triggers: [], steps: [] },
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ],
-  });
-  render(<AutomationsView />);
-
-  expect(screen.getByTestId('automations-empty')).toBeInTheDocument();
+it('asks for a pick once the scope has an automation, and "New automation" opens the editor', async () => {
+  render();
   expect(screen.queryByTestId('automations-blank')).toBeNull();
-});
-
-it('"New automation" in the empty state opens the editor', () => {
-  reset();
-  seedLibrary({
-    definitions: [
-      {
-        id: 'a1',
-        name: 'Daily standup',
-        scope: 'global',
-        projectId: null,
-        enabled: true,
-        definition: { triggers: [], steps: [] },
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ],
-  });
-  render(<AutomationsView />);
 
   fireEvent.click(screen.getByTestId('automations-empty-new'));
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });
+  expect(await findSection('editor')).toBeInTheDocument();
 });
 
-it('shows the (lazy-loaded) editor section when an editor target is open, with no outer header row', async () => {
-  reset();
-  seedLibrary({ definitions: [] });
-  useAutomationsNav.setState({ editorTarget: { mode: 'new' } });
-  render(<AutomationsView />);
-  // AutomationEditor is React.lazy — the Suspense boundary swaps its whole
-  // subtree (including this wrapper div) for the fallback until the chunk
-  // resolves, so this assertion must await it rather than getByTestId. Its
-  // chunk pulls in the project picker (ProjectAvatar/Hint/session-filters)
-  // now, so the default 1s findBy timeout is occasionally too tight under a
-  // full-suite parallel run — a generous explicit timeout, not a longer test.
-  expect(await screen.findByTestId('automations-section-editor', {}, { timeout: 5000 })).toBeInTheDocument();
-});
-
-it('shows the (lazy-loaded) details section when a details target is open, below editor/describe precedence', async () => {
-  reset();
-  seedLibrary({
-    definitions: [
-      {
-        id: 'a1',
-        name: 'Daily standup',
-        scope: 'project',
-        projectId: 'proj-1',
-        enabled: true,
-        definition: { triggers: [], steps: [] },
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ],
-    runs: [],
-  });
-  useAutomationsStore.setState({ catalog: [] });
-  useAutomationsNav.setState({ detailsAutomationId: 'a1' });
-  render(<AutomationsView />);
-  expect(await screen.findByTestId('automations-section-details')).toBeInTheDocument();
+it('opening an automation replaces an open editor or describe flow with its overview', async () => {
+  useAutomationsNav.setState({ editorTarget: { mode: 'new' }, describeOpen: true, selectedRunId: 'stale' });
+  useAutomationsNav.getState().openDetails('a1');
+  render();
+  expect(await findSection('details')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-runs-overview')).toHaveAttribute('aria-pressed', 'true');
 });

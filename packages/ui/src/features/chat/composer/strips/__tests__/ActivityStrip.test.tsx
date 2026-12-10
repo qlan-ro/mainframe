@@ -1,279 +1,240 @@
-import { describe, it, expect } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { useUiPrefs } from '@/store/ui-prefs';
 import {
+  cancelActivityJump,
   cancelDelegatedTask,
-  stopBackgroundTask,
-  mfToast,
-  NOW,
   entry,
+  jumpToActivitySource,
+  mfToast,
   mockActivity,
+  NOW,
+  openSubagentTab,
+  openTaskTab,
   renderStrip,
   rowIds,
   setGates,
+  stopBackgroundTask,
   threads,
-  openTaskTab,
-  openSubagentTab,
-  jumpToActivitySource,
-  cancelActivityJump,
   turnStalled,
 } from './activity-strip-test-harness';
-import { taskEntries } from '@/features/session-panel/activity-model';
 
-describe('ActivityStrip — rows', () => {
+const delegated = (over: Partial<NonNullable<ActivityEntry['delegated']>> = {}): Partial<ActivityEntry> => ({
+  kind: 'delegated',
+  delegated: { taskId: 't1', itemId: 'child-1', title: 'T', status: 'running', waiting: false, updatedAt: 0, ...over },
+});
+const asking = entry('asking', { ...delegated({ waiting: true }), state: 'needs-you', startedAt: NOW - 1_000 });
+const queued = entry('queued', { ...delegated({ taskId: 't2', status: 'queued' }), state: 'queued' });
+const task = (over: object = {}) => ({ task: { id: 'bg-1', kind: 'agent', ...over } as never });
+const rowTexts = () => screen.getAllByRole('listitem').map((row) => row.textContent);
+/** A request of `id` shows above the composer. */
+const askedBy = (id: string) =>
+  setGates({ entry: { requestId: 'req-1' }, from: { matches: (e: ActivityEntry) => e.id === id } });
+
+describe('ActivityStrip', () => {
   it('shows a stalled turn without background activity', () => {
     turnStalled.mockReturnValue(true);
     renderStrip();
     expect(screen.getByTestId('composer-activity-stalled')).toHaveTextContent('No activity from Codex for 10 min');
   });
 
-  it('renders nothing with no ongoing work', () => {
-    const { container } = renderStrip();
-
-    expect(container).toBeEmptyDOMElement();
+  it.each([
+    ['only finished work and wake-ups', [entry('done', { state: 'completed' }), entry('w', { state: 'scheduled' })]],
+    ['nothing but the item whose request shows above the composer', [asking]],
+  ])('shows nothing with %s', (_name, entries) => {
+    mockActivity.entries = entries;
+    askedBy('asking');
+    expect(renderStrip().container).toBeEmptyDOMElement();
   });
 
-  it('renders nothing when only finished work and wake-ups exist', () => {
+  it('lists what needs you, then running work newest first with its time, then queued work', () => {
     mockActivity.entries = [
-      entry('done', { state: 'completed' }),
-      entry('wake', { kind: 'scheduled', state: 'scheduled' }),
+      queued,
+      entry('early', { startedAt: NOW - 65_000 }),
+      entry('late', { startedAt: NOW - 2_000 }),
+      asking,
     ];
-
-    const { container } = renderStrip();
-
-    expect(container).toBeEmptyDOMElement();
+    renderStrip();
+    expect(rowTexts()).toEqual([
+      'Title askingOpenneeds you',
+      'Title late<1m',
+      'Title early1m',
+      'Title queuedStopqueued',
+    ]);
+    const row = screen.getByTestId('composer-activity-asking');
+    expect(row).toHaveAttribute('data-needs-you', 'true');
+    expect(within(row).getByTestId('composer-activity-open')).toHaveAttribute('tabindex', '-1');
+    expect(within(row).getAllByRole('button', { name: 'Open Title asking' })).toHaveLength(1);
   });
 
-  it('lists running items newest first, with elapsed time', () => {
-    mockActivity.entries = [entry('late', { startedAt: NOW - 2_000 }), entry('early', { startedAt: NOW - 65_000 })];
+  describe('Open', () => {
+    const source = { messageId: 'm1', toolCallId: 'call-1' };
+    const subagentTab = [{ chatId: 'chat-1', ...source, title: 'Title run' }, { focus: true }];
+    const nothing = { task: [], subagent: [], jump: [] };
+    it.each([
+      ['a delegated task', delegated(), [], { ...nothing, task: [[threads, 'child-1', { focus: true }]] }],
+      ['a sub-agent', { source }, [], { ...nothing, subagent: [subagentTab] }],
+      ['a sub-agent that needs you', { source }, ['call-1'], { ...nothing, subagent: [subagentTab] }],
+      ['a command', { kind: 'command' as const, source }, [], { ...nothing, jump: [['chat-1', source]] }],
+    ])('on %s shows its work, once no earlier jump can move the transcript', (_name, overrides, calls, opened) => {
+      mockActivity.entries = [entry('run', overrides)];
+      setGates(undefined, new Set<string>(calls));
+      renderStrip();
+      const button = calls.length ? 'composer-activity-open' : 'composer-activity-row-open';
+      fireEvent.click(screen.getByTestId(button));
+      const spies = [openTaskTab, openSubagentTab, jumpToActivitySource];
+      const [tasks, subagents, jumps] = spies.map((spy) => spy.mock.calls);
+      expect({ task: tasks, subagent: subagents, jump: jumps }).toEqual(opened);
+      expect(cancelActivityJump).toHaveBeenCalledBefore(spies.find((spy) => spy.mock.calls.length > 0)!);
+    });
 
-    renderStrip();
-
-    expect(rowIds()).toEqual(['composer-activity-late', 'composer-activity-early']);
-    expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('Title early');
-    expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('1m');
-  });
-
-  it('puts an item that needs the user first, with "needs you" and Open instead of a timer', () => {
-    mockActivity.entries = [
-      entry('busy', { startedAt: NOW - 90_000 }),
-      entry('asking', {
-        startedAt: NOW - 1_000,
-        state: 'needs-you',
-        delegated: { taskId: 't1', itemId: 'child-1', title: 'Asking', status: 'running', waiting: true, updatedAt: 0 },
-      }),
-    ];
-
-    renderStrip();
-
-    expect(rowIds()).toEqual(['composer-activity-asking', 'composer-activity-busy']);
-    const asking = screen.getByTestId('composer-activity-asking');
-    expect(asking).toHaveAttribute('data-needs-you', 'true');
-    expect(asking).toHaveTextContent('needs you');
-    const open = within(asking).getByTestId('composer-activity-open');
-    expect(open).toHaveTextContent('Open');
-    expect(open).toHaveAttribute('tabindex', '-1');
-    expect(within(asking).getAllByRole('button', { name: 'Open Title asking' })).toHaveLength(1);
-  });
-
-  it('shows a queued delegated task as "queued", with no timer', () => {
-    mockActivity.entries = [
-      entry('line', {
-        state: 'queued',
-        delegated: { taskId: 't1', itemId: 'c', title: 'T', status: 'queued', waiting: false, updatedAt: 0 },
-      }),
-    ];
-
-    renderStrip();
-
-    expect(screen.getByTestId('composer-activity-line')).toHaveTextContent('queued');
-  });
-
-  it.each(['click', '{Enter}', ' '])('opens a collapsed running sub-agent with %s', async (input) => {
-    const user = userEvent.setup();
-    useUiPrefs.setState({ activityStripCollapsed: true });
-    mockActivity.entries = [entry('sub', { source: { messageId: 'm1', toolCallId: 'call-1' } }), entry('other')];
-    renderStrip();
-
-    const row = screen.getByRole('button', { name: 'Open Title sub' });
-    if (input === 'click') {
-      await user.click(row);
-    } else {
+    it('works from the keyboard on a folded row', async () => {
+      const user = userEvent.setup();
+      useUiPrefs.setState({ activityStripCollapsed: true });
+      mockActivity.entries = [entry('sub', { source }), entry('other')];
+      renderStrip();
       await user.tab();
-      expect(row).toHaveFocus();
-      await user.keyboard(input);
-    }
-    expect(openSubagentTab).toHaveBeenCalledExactlyOnceWith(
-      { chatId: 'chat-1', toolCallId: 'call-1', messageId: 'm1', title: 'Title sub' },
-      { focus: true },
-    );
-  });
+      expect(screen.getByRole('button', { name: 'Open Title sub' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(openSubagentTab).toHaveBeenCalledTimes(1);
+      await user.keyboard(' ');
+      expect(openSubagentTab).toHaveBeenCalledTimes(2);
+    });
 
-  it('opens a running delegated task from the row and keeps Stop separate', async () => {
-    const user = userEvent.setup();
-    mockActivity.entries = [
-      entry('child', {
-        delegated: { taskId: 't1', itemId: 'child-1', title: 'Child', status: 'running', waiting: false, updatedAt: 0 },
-      }),
-    ];
-    renderStrip();
-
-    await user.click(screen.getByRole('button', { name: 'Stop Title child' }));
-    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
-    expect(openTaskTab).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: 'Open Title child' }));
-    expect(openTaskTab).toHaveBeenCalledExactlyOnceWith(threads, 'child-1', { focus: true });
-  });
-
-  it('keeps Stop reachable when a delegated task has no open target', async () => {
-    const user = userEvent.setup();
-    mockActivity.entries = [
-      entry('pending', {
-        kind: 'delegated',
-        delegated: { taskId: 't1', itemId: '', title: 'Pending', status: 'running', waiting: false, updatedAt: 0 },
-      }),
-    ];
-    renderStrip();
-
-    expect(screen.queryByRole('button', { name: 'Open Title pending' })).toBeNull();
-    await user.tab();
-    expect(screen.getByRole('button', { name: 'Stop Title pending' })).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
-  });
-
-  it('Open on a delegated task opens its chat in the workspace, and hands it the keyboard', () => {
-    mockActivity.entries = [
-      entry('asking', {
-        state: 'needs-you',
-        delegated: { taskId: 't1', itemId: 'child-1', title: 'A', status: 'running', waiting: true, updatedAt: 0 },
-      }),
-    ];
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-open'));
-
-    expect(openTaskTab).toHaveBeenCalledExactlyOnceWith(threads, 'child-1', { focus: true });
-    // A jump still on its way would move the transcript behind it.
-    expect(cancelActivityJump).toHaveBeenCalledBefore(openTaskTab);
-  });
-
-  it('Open on a sub-agent opens its tab, and hands it the keyboard', () => {
-    mockActivity.entries = [entry('sub', { source: { messageId: 'm1', toolCallId: 'call-1' }, title: 'Sub' })];
-    setGates(undefined, new Set(['call-1']));
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-open'));
-
-    expect(openSubagentTab).toHaveBeenCalledExactlyOnceWith(
-      { chatId: 'chat-1', toolCallId: 'call-1', messageId: 'm1', title: 'Sub' },
-      { focus: true },
-    );
-    expect(jumpToActivitySource).not.toHaveBeenCalled();
-  });
-
-  it('Open on a running command jumps to its place in the transcript', () => {
-    mockActivity.entries = [entry('run', { kind: 'command', source: { toolCallId: 'call-1' } })];
-    renderStrip();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open Title run' }));
-
-    expect(jumpToActivitySource).toHaveBeenCalledExactlyOnceWith('chat-1', { toolCallId: 'call-1' });
-  });
-
-  const openCommandRow = async () => {
-    mockActivity.entries = [
-      entry('run', { kind: 'command', state: 'needs-you', source: { toolCallId: 'call-1' }, title: 'Sub' }),
-    ];
-    renderStrip();
-    fireEvent.click(screen.getByTestId('composer-activity-open'));
-    await act(async () => {});
-  };
-
-  it('Open says so when the history does not hold it', async () => {
-    jumpToActivitySource.mockResolvedValueOnce('missing');
-    await openCommandRow();
-
-    expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('“Sub” started before the history shown here');
-  });
-
-  it('Open says nothing for a jump something else replaced', async () => {
-    jumpToActivitySource.mockResolvedValueOnce('superseded');
-    await openCommandRow();
-
-    expect(mfToast.info).not.toHaveBeenCalled();
-    expect(mfToast.error).not.toHaveBeenCalled();
-  });
-
-  it('Open says when the history could not be loaded', async () => {
-    jumpToActivitySource.mockRejectedValueOnce(new Error('offline'));
-    await openCommandRow();
-
-    expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Could not load the message', { description: 'offline' });
-  });
-
-  it('sends one Stop until it takes effect, and keeps the button’s focus', async () => {
-    mockActivity.entries = [entry('a', { task: { id: 'bg-1', kind: 'agent' } as never })];
-    renderStrip();
-    const stop = screen.getByTestId('composer-activity-stop');
-    stop.focus();
-
-    fireEvent.click(stop);
-    await act(async () => {});
-    fireEvent.click(stop);
-
-    expect(stopBackgroundTask).toHaveBeenCalledTimes(1);
-    expect(stop).toHaveAttribute('aria-disabled', 'true');
-    expect(stop).toHaveAccessibleName('Stopping Title a');
-    expect(stop).toHaveFocus();
-  });
-
-  it('shows the recovered command title without Stop', () => {
-    mockActivity.entries = taskEntries(
+    it.each([
       [
-        {
-          id: 'bg-1',
-          kind: 'bash',
-          toolName: 'Bash',
-          toolUseId: 'call-1',
-          command: 'pnpm search:rebuild',
-          description: 'Rebuild search index',
-          outputPath: '/fixture/bg-1.output',
-          startedAt: NOW - 5_000,
-          endedAt: null,
-          status: 'running',
-          lastOutputLine: null,
-          summary: null,
-          usage: null,
-          recovered: true,
-        },
+        'the history does not hold it',
+        async () => 'missing',
+        ['“Title run” started before the history shown here'],
+        [],
       ],
-      [],
-    );
-
-    renderStrip();
-
-    const row = screen.getByTestId('composer-activity-task:bg-1');
-    expect(row).toHaveTextContent('Rebuild search index');
-    expect(within(row).queryByTestId('composer-activity-stop')).not.toBeInTheDocument();
+      ['something else replaced the jump', async () => 'superseded', [], []],
+      [
+        'the history could not be loaded',
+        async () => Promise.reject(new Error('offline')),
+        [],
+        ['Could not load the message', { description: 'offline' }],
+      ],
+    ])('reports a failed jump only: %s', async (_name, outcome, info, error) => {
+      jumpToActivitySource.mockImplementationOnce(outcome);
+      mockActivity.entries = [entry('run', { kind: 'command', source })];
+      renderStrip();
+      fireEvent.click(screen.getByRole('button', { name: 'Open Title run' }));
+      await act(async () => {});
+      expect([mfToast.info.mock.calls.flat(), mfToast.error.mock.calls.flat()]).toEqual([info, error]);
+    });
   });
 
-  it('Stop on a background agent stops that task when the adapter can', () => {
-    mockActivity.entries = [entry('a', { task: { id: 'bg-1', kind: 'agent' } as never })];
-    renderStrip();
+  describe('Stop', () => {
+    it('is sent once until it takes effect, and keeps the button’s focus', async () => {
+      mockActivity.entries = [entry('a', task())];
+      renderStrip();
+      const stop = screen.getByRole('button', { name: 'Stop Title a' });
+      stop.focus();
+      fireEvent.click(stop);
+      await act(async () => {});
+      fireEvent.click(stop);
+      expect(stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
+      expect(stop).toHaveAttribute('aria-disabled', 'true');
+      expect(stop).toHaveAccessibleName('Stopping Title a');
+      expect(stop).toHaveFocus();
+    });
 
-    fireEvent.click(screen.getByTestId('composer-activity-stop'));
+    it('cancels a delegated task without opening it, also one with no chat to open yet', async () => {
+      const user = userEvent.setup();
+      mockActivity.entries = [
+        entry('pending', { ...delegated({ taskId: 't2', itemId: '' }), startedAt: NOW }),
+        entry('child', delegated()),
+      ];
+      renderStrip();
+      expect(screen.queryByRole('button', { name: 'Open Title pending' })).toBeNull();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Stop Title pending' })).toHaveFocus();
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Stop Title child' }));
+      expect(cancelDelegatedTask.mock.calls).toEqual([
+        ['chat-1', 't2'],
+        ['chat-1', 't1'],
+      ]);
+      expect(openTaskTab).not.toHaveBeenCalled();
+    });
 
-    expect(stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat-1', 'bg-1');
+    it.each([
+      ['a recovered task', 'claude', task({ recovered: true })],
+      ['a task on an adapter that cannot stop one', 'codex', task()],
+    ])('is not offered for %s', (_name, adapterId, overrides) => {
+      mockActivity.adapterId = adapterId;
+      mockActivity.entries = [entry('a', overrides)];
+      renderStrip();
+      expect(rowTexts()).toEqual(['Title a<1m']);
+    });
   });
 
-  it('offers no Stop for a task on an adapter that cannot stop one', () => {
-    mockActivity.adapterId = 'codex';
-    mockActivity.entries = [entry('a', { task: { id: 'bg-1', kind: 'agent' } as never })];
-    renderStrip();
+  describe('fold', () => {
+    it('folds to the first row, also the next time, until it is unfolded', () => {
+      mockActivity.entries = [entry('a'), entry('b', { startedAt: NOW - 1_000 }), entry('c', { startedAt: NOW })];
+      const all = ['composer-activity-c', 'composer-activity-b', 'composer-activity-a'];
+      const view = renderStrip();
+      expect(rowIds()).toEqual(all);
+      const toggle = screen.getByRole('button', { name: 'Collapse to one row', expanded: true });
+      expect(screen.getByTestId('composer-activity-c')).toContainElement(toggle);
 
-    expect(screen.queryByTestId('composer-activity-stop')).toBeNull();
+      fireEvent.click(toggle);
+      expect(rowTexts()).toEqual(['Title c+2<1m']);
+      view.unmount();
+      renderStrip();
+      expect(rowIds()).toEqual(['composer-activity-c']);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 3 ongoing items', expanded: false }));
+      expect(rowIds()).toEqual(all);
+      expect(useUiPrefs.getState().activityStripCollapsed).toBe(false);
+    });
+
+    it('leaves a lone item one row with no control, even when folded', () => {
+      useUiPrefs.setState({ activityStripCollapsed: true });
+      mockActivity.entries = [entry('only')];
+      renderStrip();
+      expect(rowTexts()).toEqual(['Title only<1m']);
+      expect(screen.queryByTestId('composer-activity-toggle')).toBeNull();
+    });
+  });
+
+  describe('while a request shows above the composer', () => {
+    it.each([
+      [
+        'the rest',
+        'other',
+        [entry('a'), entry('b'), asking, queued],
+        'Also ongoing2 running·1 more needs you',
+        '4 ongoing items',
+      ],
+      [
+        'no item that is asking',
+        'asking',
+        [entry('a'), entry('b'), asking],
+        'Also ongoing2 running',
+        '2 ongoing items',
+      ],
+      ['only queued work', 'other', [queued], 'Also ongoing · 1 queued', '1 ongoing item'],
+    ])('steps back to one line: %s', (_name, asker, entries, summary, shows) => {
+      mockActivity.entries = entries;
+      askedBy(asker);
+      renderStrip();
+      expect(rowTexts()).toEqual([summary]);
+      expect(screen.getByRole('button', { name: `Show ${shows}` })).toBeInTheDocument();
+    });
+
+    it('unfolds the list for this request and folds it back, apart from the remembered fold', () => {
+      mockActivity.entries = [entry('a'), entry('b'), asking];
+      askedBy('other');
+      renderStrip();
+      fireEvent.click(screen.getByRole('button', { name: 'Show 3 ongoing items' }));
+      expect(rowIds()).toEqual(['composer-activity-asking', 'composer-activity-a', 'composer-activity-b']);
+      expect(useUiPrefs.getState().activityStripCollapsed).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Collapse to one line' }));
+      expect(rowIds()).toEqual(['composer-activity-summary']);
+    });
   });
 });

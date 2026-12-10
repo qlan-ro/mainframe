@@ -1,273 +1,161 @@
-/**
- * AutomationDetails — the Automations rail's single per-automation view
- * (todo #233; 2026-10 redesign: no more Runs/Overview tabs — a `RunsColumn`
- * plus the body it drives). Self-sufficient: driven through
- * `use-automations-nav`/`use-automations-store` rather than props.
- */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+/** The single per-automation view, driven through the nav and data stores the way the app drives it. */
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import type { AutomationRunSummary, AutomationSummary } from '../../contract';
-import { createFakeGateway as fakeGateway } from '../../data/__tests__/fake-gateway';
+import { createFakeGateway } from '../../data/__tests__/fake-gateway';
+import type { AutomationsGateway } from '../../data/gateway';
+import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { EMPTY_LIBRARY } from '../../data/library-cache';
-import { AutomationDetails } from '../AutomationDetails';
 import { AutomationsHeaderSlot } from '../../header-slot';
+import { AutomationDetails } from '../AutomationDetails';
 
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'proj-1', name: 'Mainframe' }] }),
 }));
-
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
-
-import { requestConfirm } from '@/lib/confirm-bridge';
-
-/** The view's single header row: details portals its name and actions here. */
-function WithHeader() {
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  return (
-    <>
-      <div data-testid="automations-header-slot" ref={setSlot} />
-      <AutomationsHeaderSlot.Provider value={slot}>
-        <AutomationDetails />
-      </AutomationsHeaderSlot.Provider>
-    </>
-  );
-}
-
-/** Patches the 'all' scope entry on top of whatever is already there. */
-function patchLibrary(patch: { definitions?: AutomationSummary[]; runs?: AutomationRunSummary[] }) {
-  useAutomationsStore.setState((s) => ({
-    libraries: { ...s.libraries, all: { ...(s.libraries.all ?? EMPTY_LIBRARY), ...patch } },
-  }));
-}
 
 const AUTOMATION: AutomationSummary = {
   id: 'auto-1',
   name: 'Daily standup',
-  description: 'Summarizes yesterday and pings me',
   scope: 'project',
   projectId: 'proj-1',
   enabled: true,
-  definition: {
-    triggers: [{ id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '08:00' }, onMissed: 'skip' }],
-    steps: [{ id: 's1', kind: 'notify', message: ['hi'] }],
-  },
+  definition: { triggers: [], steps: [] },
   createdAt: 1,
   updatedAt: 1,
 };
 
-function run(
-  id: string,
-  startedAt: number,
-  status: AutomationRunSummary['status'] = 'succeeded',
-): AutomationRunSummary {
-  return {
-    id,
-    automationId: 'auto-1',
-    status,
-    trigger: { kind: 'schedule' },
-    startedAt,
-    finishedAt: status === 'running' || status === 'waiting' ? null : startedAt + 5000,
-    error: null,
-  };
-}
-
-function resetStores() {
-  useAutomationsNav.setState({ editorTarget: null, detailsAutomationId: null, selectedRunId: null });
-  useAutomationsStore.setState({ libraries: {}, catalog: [], gateway: fakeGateway() });
-  patchLibrary({ definitions: [AUTOMATION], runs: [] });
-  vi.mocked(requestConfirm).mockReset();
-}
-
-afterEach(() => {
-  resetStores();
+const run = (id: string, startedAt: number, automationId = 'auto-1'): AutomationRunSummary => ({
+  id,
+  automationId,
+  status: 'succeeded',
+  trigger: { kind: 'schedule' },
+  startedAt,
+  finishedAt: startedAt + 5000,
+  error: null,
 });
 
-describe('AutomationDetails — not found / not open', () => {
-  it('renders nothing when there is no details target', () => {
-    resetStores();
-    const { container } = render(<AutomationDetails />);
-    expect(container).toBeEmptyDOMElement();
-  });
+const nav = () => useAutomationsNav.getState();
+const click = (id: string) => userEvent.click(screen.getByTestId(`automations-${id}`));
+const runRows = () =>
+  screen
+    .queryAllByTestId(/^automations-runs-row-/)
+    .map((row) => row.dataset.testid!.replace('automations-runs-row-', ''));
 
-  it("shows a not-found state when the automation id doesn't match a definition", () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'missing' });
-    render(<AutomationDetails />);
-    expect(screen.getByTestId('automations-details-not-found')).toBeInTheDocument();
-  });
-});
+/** Seeds one project's library, not the 'all' entry the modal scope reads: details resolves across every loaded scope. */
+function seed(automation: AutomationSummary, runs: AutomationRunSummary[] = []) {
+  useAutomationsStore.setState({ libraries: { 'proj-1': { ...EMPTY_LIBRARY, definitions: [automation], runs } } });
+}
 
-describe('AutomationDetails — header', () => {
-  it('puts the automation name in the view header (no second title row)', () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    render(<WithHeader />);
-
-    expect(screen.getByTestId('automations-header-slot')).toHaveTextContent('Daily standup');
-    expect(screen.getByTestId('automations-details')).not.toHaveTextContent('Daily standup');
-  });
-
-  it("shows the project chip, scoped to the automation's own project", () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    render(<WithHeader />);
-    expect(screen.getByTestId('automations-details-project')).toHaveTextContent('Mainframe');
-  });
-
-  it('shows "All projects" on the chip for an unscoped automation', () => {
-    resetStores();
-    patchLibrary({ definitions: [{ ...AUTOMATION, projectId: null }] });
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    render(<WithHeader />);
-    expect(screen.getByTestId('automations-details-project')).toHaveTextContent('All projects');
-  });
-
-  it('Edit navigates to the editor for this automation, keeping detailsAutomationId set', async () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    const user = userEvent.setup();
-    render(<WithHeader />);
-
-    await user.click(screen.getByTestId('automations-details-edit'));
-    expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'edit', automationId: 'auto-1' });
-    expect(useAutomationsNav.getState().detailsAutomationId).toBe('auto-1');
-  });
-
-  it('"Run now" starts a run via the gateway and selects it in the column', async () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    const newRun = run('run-new', Date.now());
-    useAutomationsStore.getState().setGateway(
-      fakeGateway({
-        startRun: async (id) => {
-          expect(id).toBe('auto-1');
-          return newRun;
-        },
-      }),
+/** Mounts details beside the view's header row, which it portals its name and actions into. */
+function open(gateway: Partial<AutomationsGateway> = {}) {
+  useAutomationsStore.setState({ gateway: createFakeGateway(gateway) });
+  function View() {
+    const [slot, setSlot] = useState<HTMLElement | null>(null);
+    return (
+      <>
+        <div data-testid="automations-header-slot" ref={setSlot} />
+        <AutomationsHeaderSlot.Provider value={slot}>
+          <AutomationDetails />
+        </AutomationsHeaderSlot.Provider>
+      </>
     );
-    const user = userEvent.setup();
-    render(<WithHeader />);
+  }
+  render(<View />);
+}
 
-    await user.click(screen.getByTestId('automations-details-run'));
+beforeEach(() => {
+  useAutomationsNav.setState({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: null });
+  useAutomationsStore.setState({ catalog: [], scopeProjectId: null });
+  seed(AUTOMATION);
+  vi.mocked(requestConfirm).mockReset();
+});
 
-    await waitFor(() => {
-      expect(useAutomationsNav.getState().selectedRunId).toBe('run-new');
-    });
-  });
+it('opens an automation that never ran on its overview, headed by its name and project', () => {
+  open();
+  expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-runs-empty')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-header-slot')).toHaveTextContent('Daily standup');
+  expect(screen.getByTestId('automations-details')).not.toHaveTextContent('Daily standup');
+  expect(screen.getByTestId('automations-details-project')).toHaveTextContent('Mainframe');
 
-  it('toggles enabled/disabled via the Switch', async () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    useAutomationsStore
-      .getState()
-      .setGateway(fakeGateway({ setEnabled: async (id, enabled) => ({ ...AUTOMATION, id, enabled }) }));
-    const user = userEvent.setup();
-    render(<WithHeader />);
+  act(() => seed({ ...AUTOMATION, projectId: null }));
+  expect(screen.getByTestId('automations-details-project')).toHaveTextContent('All projects');
+});
 
-    await user.click(screen.getByTestId('automations-details-toggle'));
-    await waitFor(() => {
-      expect(useAutomationsStore.getState().libraries.all?.definitions[0]?.enabled).toBe(false);
-    });
-  });
+it("shows a not-found state when the automation id doesn't match a definition", () => {
+  useAutomationsNav.setState({ detailsAutomationId: 'missing' });
+  open();
+  expect(screen.getByTestId('automations-details-not-found')).toBeInTheDocument();
+});
 
-  describe('delete', () => {
-    it('confirming the dialog deletes the automation and closes details', async () => {
-      resetStores();
-      useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-      vi.mocked(requestConfirm).mockResolvedValue(true);
-      const deleteAutomation = vi.fn().mockResolvedValue(undefined);
-      useAutomationsStore.getState().setGateway(fakeGateway({ deleteAutomation }));
-      const user = userEvent.setup();
-      render(<WithHeader />);
-
-      await user.click(screen.getByTestId('automations-details-delete'));
-      await waitFor(() => expect(deleteAutomation).toHaveBeenCalledWith('auto-1'));
-      await waitFor(() => expect(useAutomationsNav.getState().detailsAutomationId).toBeNull());
-    });
-
-    it('cancelling the dialog leaves the automation and details open', async () => {
-      resetStores();
-      useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-      vi.mocked(requestConfirm).mockResolvedValue(false);
-      const deleteAutomation = vi.fn();
-      useAutomationsStore.getState().setGateway(fakeGateway({ deleteAutomation }));
-      const user = userEvent.setup();
-      render(<WithHeader />);
-
-      await user.click(screen.getByTestId('automations-details-delete'));
-      await waitFor(() => expect(requestConfirm).toHaveBeenCalled());
-      expect(deleteAutomation).not.toHaveBeenCalled();
-      expect(useAutomationsNav.getState().detailsAutomationId).toBe('auto-1');
-    });
+it('Edit opens the editor on top of details, keeping the automation and run to come back to', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
+  open();
+  await click('details-edit');
+  expect(nav()).toMatchObject({
+    editorTarget: { mode: 'edit', automationId: 'auto-1' },
+    detailsAutomationId: 'auto-1',
+    selectedRunId: 'r1',
   });
 });
 
-describe('AutomationDetails — runs column + default selection', () => {
-  it('lands on Overview when the automation has never run', () => {
-    resetStores();
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    render(<WithHeader />);
-    expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-runs-empty')).toBeInTheDocument();
+it('"Run now" starts a run of this automation and selects it in the column', async () => {
+  open({ startRun: async (id) => run('run-new', Date.now(), id) });
+  await click('details-run');
+  expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('the switch disables an enabled automation', async () => {
+  open({ setEnabled: async (id, enabled) => ({ ...AUTOMATION, id, enabled }) });
+  await click('details-toggle');
+  await waitFor(() => expect(screen.getByTestId('automations-details-toggle')).not.toBeChecked());
+});
+
+it('Delete asks first: cancelling keeps the automation open, confirming deletes it and closes details', async () => {
+  seed(AUTOMATION, [run('r1', 500)]);
+  const deleteAutomation = vi.fn(async () => {});
+  open({ deleteAutomation });
+
+  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await click('details-delete');
+  expect(requestConfirm).toHaveBeenCalledOnce();
+  expect(deleteAutomation).not.toHaveBeenCalled();
+  expect(nav().detailsAutomationId).toBe('auto-1');
+
+  await click('details-delete');
+  await waitFor(() => expect(nav()).toMatchObject({ detailsAutomationId: null, selectedRunId: null }));
+  expect(deleteAutomation).toHaveBeenCalledExactlyOnceWith('auto-1');
+  expect(screen.queryByTestId(/^automations-details/)).not.toBeInTheDocument();
+});
+
+it('opens the latest run expanded, an older run collapsed, and stays on Overview when a new run arrives', async () => {
+  const runs = [run('r-old', 500), run('r-new', 1500)];
+  useAutomationsStore.setState({
+    libraries: {
+      'proj-1': { ...EMPTY_LIBRARY, definitions: [AUTOMATION], runs },
+      all: { ...EMPTY_LIBRARY, definitions: [AUTOMATION], runs: [run('r-old', 500), run('r-other', 900, 'auto-2')] },
+    },
   });
-
-  it("defaults to the most recent run's trace, expanded, when there is run history", async () => {
-    resetStores();
-    patchLibrary({
-      runs: [run('r-old', 500, 'succeeded'), run('r-new', 1500, 'succeeded')],
-    });
-    useAutomationsStore.setState({
-      gateway: fakeGateway({
-        getRunTimeline: async () => [
-          { stepRef: 's1', stepId: 's1', kind: 'notify', status: 'succeeded', outputPreview: 'hi' },
-        ],
-      }),
-    });
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    render(<WithHeader />);
-
-    await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('r-new'));
-    expect(await screen.findByTestId('automations-run-step-s1-output')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-runs-row-r-new')).toHaveAttribute('aria-pressed', 'true');
+  open({
+    getRunTimeline: async () => [
+      { stepRef: 's1', stepId: 's1', kind: 'notify', status: 'succeeded', outputPreview: 'hi' },
+    ],
   });
+  expect(runRows()).toEqual(['r-new', 'r-old']);
+  expect(screen.getByTestId('automations-runs-row-r-new')).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByTestId('automations-run-step-s1-output')).toBeInTheDocument();
 
-  it('clicking an older run shows its trace, collapsed by default (not the forced-open latest)', async () => {
-    resetStores();
-    patchLibrary({ runs: [run('r-old', 500, 'succeeded'), run('r-new', 1500, 'succeeded')] });
-    useAutomationsStore.setState({
-      gateway: fakeGateway({
-        getRunTimeline: async () => [
-          { stepRef: 's1', stepId: 's1', kind: 'notify', status: 'succeeded', outputPreview: 'hi' },
-        ],
-      }),
-    });
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    const user = userEvent.setup();
-    render(<WithHeader />);
+  await click('runs-row-r-old');
+  expect(await screen.findByTestId('automations-run-step-s1')).toBeInTheDocument();
+  expect(screen.queryByTestId('automations-run-step-s1-output')).not.toBeInTheDocument();
 
-    await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('r-new'));
-    await user.click(screen.getByTestId('automations-runs-row-r-old'));
-
-    await screen.findByTestId('automations-run-step-s1');
-    expect(screen.queryByTestId('automations-run-step-s1-output')).not.toBeInTheDocument();
-  });
-
-  it('clicking Overview returns to the overview body and stays there across later run patches', async () => {
-    resetStores();
-    patchLibrary({ runs: [run('r-new', 1500, 'succeeded')] });
-    useAutomationsStore.setState({ gateway: fakeGateway({ getRunTimeline: async () => [] }) });
-    useAutomationsNav.setState({ detailsAutomationId: 'auto-1' });
-    const user = userEvent.setup();
-    render(<WithHeader />);
-
-    await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('r-new'));
-    await user.click(screen.getByTestId('automations-runs-overview'));
-
-    expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
-  });
+  await click('runs-overview');
+  act(() => useAutomationsStore.getState().patchRun(run('r-newest', 2500)));
+  expect(runRows()).toEqual(['r-newest', 'r-new', 'r-old']);
+  expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
 });
