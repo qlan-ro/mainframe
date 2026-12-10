@@ -25,7 +25,6 @@
   "mainframe-chat/src/chat_manager/send.rs": 165,
   "mainframe-chat/src/event_handler/partial_overlay_tests.rs": 370,
   "mainframe-claude-workflows/tests/store_lifecycle.rs": 444,
-  "mainframe-db/tests/chat_segments.rs": 318,
   "mainframe-display/src/tool_grouping.rs": 390,
   "mainframe-orchestration/src/tools/delegate_task_tests.rs": 344,
   "mainframe-plugins/src/manager.rs": 300,
