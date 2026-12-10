@@ -16,84 +16,37 @@ updates:
           - '*'
     open-pull-requests-limit: 10
     ignore:
-      # Keep Expo dependencies in the installed SDK ranges. Revise these limits
-      # with the SDK upgrade. Root rules also cover desktop React.
-      - dependency-name: '@react-native-async-storage/async-storage'
-        versions: ['>2.2.0']
-      - dependency-name: '@react-native/*'
-        versions: ['>0.88.2']
+      # Permanent Expo policy. Allow routine patches within the current SDK ranges.
       - dependency-name: '@types/react'
-        versions: ['>=19.4.0']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'babel-preset-expo'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-*'
-        versions: ['>=59.0.0']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'expo'
-        versions: ['>=58.2.0']
-      - dependency-name: 'expo-asset'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-blur'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-build-properties'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-clipboard'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-constants'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-crypto'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-dev-client'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-device'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-file-system'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-haptics'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-image-picker'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-linking'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-notifications'
-        versions: ['>=58.2.0']
-      - dependency-name: 'expo-router'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-secure-store'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-splash-screen'
-        versions: ['>=58.1.0']
-      - dependency-name: 'expo-system-ui'
-        versions: ['>=58.1.0']
-      - dependency-name: 'react'
-        versions: ['>19.3.0']
-      - dependency-name: 'react-dom'
-        versions: ['>19.3.0']
-      - dependency-name: 'react-native'
-        versions: ['>0.88.2']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'expo-*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'react-native-gesture-handler'
-        versions: ['>=3.4.0']
-      - dependency-name: 'react-native-pager-view'
-        versions: ['>9.0.7']
-      - dependency-name: 'react-native-reanimated'
-        versions: ['>4.7.1']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'react-native-safe-area-context'
-        versions: ['>=5.12.0']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
       - dependency-name: 'react-native-screens'
-        versions: ['>=4.32.0']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # Update exact pins and React Native companion packages by hand when the Expo bundle changes.
+      - dependency-name: '@react-native-async-storage/async-storage'
+      - dependency-name: '@react-native/*'
+      - dependency-name: 'react'
+      - dependency-name: 'react-dom'
+      - dependency-name: 'react-native'
+      - dependency-name: 'react-native-pager-view'
+      - dependency-name: 'react-native-reanimated'
       - dependency-name: 'react-native-svg'
-        versions: ['>15.16.0']
       - dependency-name: 'react-native-webview'
-        versions: ['>14.0.1']
       - dependency-name: 'react-native-worklets'
-        versions: ['>0.13.0']
       # Held updates. Delete an entry when its unblock condition is met.
       # 0.15.36 fails 33 streaming, reasoning and selection tests (2026-11
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
       - dependency-name: '@assistant-ui/*'
-      # Expo SDK 58 still pins AsyncStorage to 2.2.0.
-      - dependency-name: '@react-native-async-storage/async-storage'
-        versions: ['>2.2.0']
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: '@babel/core'
