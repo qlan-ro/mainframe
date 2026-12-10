@@ -23,33 +23,27 @@ const show = (props: Partial<MarkerPillProps> = {}) =>
     </TooltipProvider>,
   );
 
-it('opens a card under it', () => {
-  show({ children: <p>SKILL.md</p> });
+it('opens a card under it, its own disclosure first in the row found by its call', () => {
+  const { container } = show({ children: <p>SKILL.md</p> });
   const pill = screen.getByTestId('pill');
+  expect(container.querySelector('[data-activity-id="call-1"] [aria-expanded]')).toBe(pill);
   expect(pill).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(pill);
   expect(pill).toHaveAttribute('aria-expanded', 'true');
   expect(document.getElementById(pill.getAttribute('aria-controls')!)).toHaveTextContent('SKILL.md');
 });
 
-it('is not a control when it has nothing to open', () => {
-  show();
-  expect(screen.getByTestId('pill')).toBeDisabled();
-  expect(screen.getByTestId('pill')).not.toHaveAttribute('aria-expanded');
-});
-
-it('can be found by its call, with its own disclosure first inside', () => {
-  const { container } = show({ children: <p>body</p> });
-  const anchor = container.querySelector('[data-activity-id="call-1"]')!;
-  expect(anchor.querySelector('[aria-expanded]')).toBe(screen.getByTestId('pill'));
-});
-
-it('spins while it runs and reads failed in rose', () => {
-  show({ state: 'running', receipt: '18s' });
-  expect(screen.getByTestId('pill')).toHaveTextContent('Used skill·18s');
-  expect(document.querySelector('.animate-spin')).not.toBeNull();
-  show({ state: 'failed', testId: 'failed-pill' });
-  expect(screen.getByTestId('failed-pill')).toHaveClass('text-fail');
+it('is no control with nothing to open, spins while it runs and reads failed in rose', () => {
+  const { unmount } = show({ state: 'running', receipt: '18s' });
+  const pill = screen.getByTestId('pill');
+  expect(pill).toBeDisabled();
+  expect(pill).not.toHaveAttribute('aria-expanded');
+  expect(pill).toHaveTextContent('Used skill·18s');
+  expect(pill.querySelector('.animate-spin')).not.toBeNull();
+  expect(pill).not.toHaveClass('text-fail');
+  unmount();
+  show({ state: 'failed' });
+  expect(screen.getByTestId('pill')).toHaveClass('text-fail');
 });
 
 const worktreePath = '/workspace/sample/.worktrees/format-cleanup';

@@ -1,142 +1,113 @@
 /**
- * ChatSelectionToolbar — the two actions the floating selection toolbar
- * offers on a text selection inside a message: Quote (append to the active
- * composition) and New session (open a draft on the source chat's project,
- * prefilled with the raw selection).
- *
- * `SelectionToolbarPrimitive.Root` gates visibility behind its own
- * mouseup/selectionchange listener (real `window.getSelection()` +
- * `getSelectionMessageId` walk) — reproducing that timing here would just
- * re-litigate the flaky e2e repro in composer-advanced.spec.ts. We mock it to
- * render children unconditionally so this file can focus on what we own: the
- * two actions' click behavior. Coverage gap (280-A2, the "toolbar disappears
- * after acting" half) stays with the e2e suite, not asserted here.
+ * The actions on a text selection inside a message. assistant-ui's `Root` shows them behind its own selection
+ * listener (composer-advanced.spec.ts covers it); here it draws its children at once.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-let __threadId: string | undefined = 'thread-1';
-let __messages: { id: string; role: string }[] = [];
-let __chatConfig: { projectId: string } | undefined = { projectId: 'proj-1' };
-
-const composerGetState = vi.fn(() => ({ text: 'draft text' }));
-const composerSetText = vi.fn();
-
-vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({
-    composer: {
-      __internal_getRuntime: () => ({ getState: composerGetState }),
-      getState: composerGetState,
-      setText: composerSetText,
+const f = vi.hoisted(() => ({
+  chatConfig: undefined as undefined | { projectId: string },
+  setText: vi.fn(),
+  append: vi.fn(),
+  openDraft: vi.fn(),
+}));
+vi.mock('@assistant-ui/react', () => {
+  const messages = [
+    { id: 'm0', role: 'assistant' },
+    { id: 'm1', role: 'user' },
+  ];
+  const getState = () => ({ text: 'draft text' });
+  const composer = { __internal_getRuntime: () => ({ getState }), getState, setText: f.setText };
+  return {
+    useAui: () => ({ composer, thread: { getState: () => ({ messages }) } }),
+    useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: 'thread-1' } }),
+    SelectionToolbarPrimitive: {
+      Root: ({ children, style }: { children?: ReactNode; style?: object }) => (
+        <div data-testid="toolbar" style={style}>
+          {children}
+        </div>
+      ),
     },
-    thread: { getState: () => ({ messages: __messages }) },
-  }),
-  useAuiState: (sel: (s: { threadListItem: { id: string } | undefined }) => unknown) =>
-    sel({ threadListItem: __threadId ? { id: __threadId } : undefined }),
-  SelectionToolbarPrimitive: {
-    Root: ({ children, ...props }: { children?: ReactNode }) => <div {...props}>{children}</div>,
-  },
-}));
-
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => (__chatConfig === undefined ? undefined : { state: { chatConfig: __chatConfig } }),
-}));
-
-const appendSpy = vi.fn();
+  };
+});
+vi.mock('../../runtime/chat-extras', () => ({ useChatExtras: () => ({ state: { chatConfig: f.chatConfig } }) }));
 vi.mock('../../composer/segments/segment-store', () => ({
-  useComposerSegments: (sel: (s: { append: typeof appendSpy }) => unknown) => sel({ append: appendSpy }),
+  useComposerSegments: (select: (state: unknown) => unknown) => select({ append: f.append }),
 }));
-
-const openNewThreadDraftSpy = vi.fn();
 vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({
-  useOpenNewThreadDraft: () => openNewThreadDraftSpy,
+  useOpenNewThreadDraft: () => f.openDraft,
 }));
 
 import { ChatSelectionToolbar } from '../ChatSelectionToolbar';
 
-function stubSelection(text: string) {
-  const removeAllRanges = vi.fn();
-  vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => text, removeAllRanges } as unknown as Selection);
-  return { removeAllRanges };
-}
+const select = (id: string) => window.getSelection()!.selectAllChildren(document.getElementById(id)!);
+beforeEach(() => {
+  vi.clearAllMocks();
+  f.chatConfig = { projectId: 'proj-1' };
+  document.body.innerHTML = '<div id="chat" data-message-id="m1"><p id="in">quoted text</p></div><p id="out">other</p>';
+});
+afterEach(() => vi.unstubAllGlobals());
 
-describe('ChatSelectionToolbar', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __threadId = 'thread-1';
-    __messages = [];
-    __chatConfig = { projectId: 'proj-1' };
-  });
+it('offers Quote then New session, neither of which takes the selection away when pressed', () => {
+  render(<ChatSelectionToolbar />);
+  const buttons = screen.getAllByRole('button');
+  expect(buttons.map((button) => button.textContent)).toEqual(['Quote', 'New session']);
+  for (const button of buttons) expect(fireEvent.mouseDown(button)).toBe(false);
+});
 
-  it('renders exactly two actions, Quote then New session, in order', () => {
-    stubSelection('hello world');
-    render(<ChatSelectionToolbar />);
-    const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toHaveAttribute('data-testid', 'chat-selection-quote');
-    expect(buttons[1]).toHaveAttribute('data-testid', 'chat-selection-new-session');
-  });
+it.each([
+  ['in', { quote: 'quoted text', liveText: 'draft text', source: 'From your message' }],
+  ['out', { quote: 'other', liveText: 'draft text' }],
+])('quotes the selection into the thread’s composition, with the message it is from (%s)', (id, segment) => {
+  select(id);
+  render(<ChatSelectionToolbar />);
+  fireEvent.click(screen.getByTestId('chat-selection-quote'));
+  expect(f.append).toHaveBeenCalledExactlyOnceWith('thread-1', segment);
+  expect(f.setText).toHaveBeenCalledWith('');
+  expect(window.getSelection()!.rangeCount).toBe(0);
+});
 
-  it('prevents the default mousedown on both actions, keeping the DOM selection alive', () => {
-    stubSelection('hello world');
-    render(<ChatSelectionToolbar />);
-    expect(fireEvent.mouseDown(screen.getByTestId('chat-selection-quote'))).toBe(false);
-    expect(fireEvent.mouseDown(screen.getByTestId('chat-selection-new-session'))).toBe(false);
-  });
+it('starts a new session on the chat’s project with the selection, or only warns without a project', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  select('in');
+  const { rerender } = render(<ChatSelectionToolbar />);
+  const newSession = () => fireEvent.click(screen.getByTestId('chat-selection-new-session'));
+  newSession();
+  expect(f.openDraft).toHaveBeenCalledWith({ projectId: 'proj-1', prefill: 'quoted text' });
+  expect(f.append).not.toHaveBeenCalled();
+  f.chatConfig = undefined;
+  rerender(<ChatSelectionToolbar key="no-project" />);
+  newSession();
+  expect(f.openDraft).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('[chat-selection-toolbar]'));
+  warn.mockRestore();
+});
 
-  it('Quote appends the selected text to the active thread’s segment store and clears the DOM selection', () => {
-    const { removeAllRanges } = stubSelection('quoted text');
-    render(<ChatSelectionToolbar />);
-    fireEvent.click(screen.getByTestId('chat-selection-quote'));
-
-    expect(appendSpy).toHaveBeenCalledWith('thread-1', { quote: 'quoted text', liveText: 'draft text' });
-    expect(composerSetText).toHaveBeenCalledWith('');
-    expect(removeAllRanges).toHaveBeenCalled();
-  });
-
-  it('Quote says which message it is from', () => {
-    stubSelection('quoted text');
-    document.body.insertAdjacentHTML('beforeend', '<div data-message-id="m1">quoted text</div>');
-    const anchorNode = document.querySelector('[data-message-id="m1"]')!.firstChild;
-    vi.spyOn(window, 'getSelection').mockReturnValue({
-      toString: () => 'quoted text',
-      anchorNode,
-      removeAllRanges: vi.fn(),
-    } as unknown as Selection);
-    __messages = [
-      { id: 'm0', role: 'assistant' },
-      { id: 'm1', role: 'user' },
-    ];
-    render(<ChatSelectionToolbar />);
-    fireEvent.click(screen.getByTestId('chat-selection-quote'));
-    expect(appendSpy).toHaveBeenCalledWith('thread-1', {
-      quote: 'quoted text',
-      liveText: 'draft text',
-      source: 'From your message',
+it('shows only over a selection that starts in its own chat (#359)', () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const scopeRef = { current: document.getElementById('chat') };
+  render(<ChatSelectionToolbar scopeRef={scopeRef} />);
+  const shows = () => screen.getByTestId('toolbar').style.display !== 'none';
+  /** The selection settles on a mouse or key release, a frame later. */
+  const settle = (id: string, event: string) =>
+    act(() => {
+      select(id);
+      document.dispatchEvent(new Event(event));
+      frames.splice(0).forEach((frame) => frame(0));
     });
-    document.querySelector('[data-message-id="m1"]')!.remove();
+  expect(shows()).toBe(false);
+  settle('in', 'mouseup');
+  expect(shows()).toBe(true);
+  settle('out', 'mouseup');
+  expect(shows()).toBe(false);
+  settle('in', 'keyup');
+  expect(shows()).toBe(true);
+  act(() => {
+    window.getSelection()!.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
   });
-
-  it('New session opens a draft on the source chat’s project, prefilled with the raw selection, and does not append a segment', () => {
-    stubSelection('quoted text');
-    render(<ChatSelectionToolbar />);
-    fireEvent.click(screen.getByTestId('chat-selection-new-session'));
-
-    expect(openNewThreadDraftSpy).toHaveBeenCalledWith({ projectId: 'proj-1', prefill: 'quoted text' });
-    expect(appendSpy).not.toHaveBeenCalled();
-  });
-
-  it('New session no-ops with a tagged console.warn when the source chat has no resolvable project', () => {
-    __chatConfig = undefined;
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    stubSelection('quoted text');
-    render(<ChatSelectionToolbar />);
-    fireEvent.click(screen.getByTestId('chat-selection-new-session'));
-
-    expect(openNewThreadDraftSpy).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy.mock.calls[0]?.[0]).toContain('[chat-selection-toolbar]');
-    warnSpy.mockRestore();
-  });
+  expect(shows()).toBe(false);
 });

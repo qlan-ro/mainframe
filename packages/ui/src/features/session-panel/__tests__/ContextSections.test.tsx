@@ -1,218 +1,169 @@
-/**
- * ContextSections — unit tests.
- *
- * Behaviors covered:
- *  - memory files render per scope with their scope and an
- *    estimated token size, and open on click
- *  - in-session file mentions render as their own section, each with its reason (D14)
- *  - the Skills sub-group lists the skills THIS session invoked, never the
- *    available-skills catalog, and never re-lists them under Session
- *  - Manage renders even with no skills — the only route to the Setup Advisor's
- *    skills sheet, which owns the catalog
- *  - agents are gone from the product surface (D15)
- *  - the attachments grid mounts only when the session has attachments
- *
- * Replaces the retired bottom panel's `{ContextSection,SkillsList,SkillsList.manage-link}.test.tsx`.
- */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import type { SessionContext } from '@qlan-ro/mainframe-types';
-import { TooltipProvider } from '@/components/ui/tooltip';
+/** What the agent works from: memory files, the session's files and skills, and its attachments. */
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { SessionAttachment, SessionContext } from '@qlan-ro/mainframe-types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let mockContext: SessionContext | null = null;
+const state = vi.hoisted(() => ({
+  context: null as SessionContext | null,
+  openSheet: vi.fn(),
+  intent: vi.fn(),
+  attachment: vi.fn(),
+}));
 vi.mock('@/features/sessions/use-session-context', () => ({
-  useSessionContext: () => ({ context: mockContext, chatId: 'chat-9' }),
+  useSessionContext: () => ({ context: state.context, chatId: 'chat-9' }),
 }));
-
-const openSheet = vi.fn();
 vi.mock('@/features/setup-advisor/use-setup-advisor', () => ({
-  useSetupAdvisor: (selector: (s: { openSheet: typeof openSheet }) => unknown) => selector({ openSheet }),
+  useSetupAdvisor: (select: (advisor: object) => unknown) => select({ openSheet: state.openSheet }),
 }));
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: state.intent }));
+vi.mock('@/lib/api/attachments', () => ({ getAttachment: state.attachment }));
 
-const emitSurfaceIntent = vi.fn();
-vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (...a: unknown[]) => emitSurfaceIntent(...a) }));
+import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  AttachmentsSection,
+  MemorySection,
+  MentionsSection,
+  SessionContextProvider,
+  SkillsSection,
+} from '../ContextSections';
 
-const getAttachment = vi.fn().mockResolvedValue({
-  name: 'shot.png',
-  mediaType: 'image/png',
-  sizeBytes: 1,
-  kind: 'image',
-  data: 'QUJD',
-});
-vi.mock('@/lib/api/attachments', () => ({ getAttachment: (...a: unknown[]) => getAttachment(...a) }));
-
-const { AttachmentsSection, MemorySection, MentionsSection, SessionContextProvider, SkillsSection } =
-  await import('../ContextSections');
-
-function Wrapper({ children }: { children: ReactNode }) {
-  return <TooltipProvider>{children}</TooltipProvider>;
+/** Renders the sections; what it returns shows another context in them. */
+function renderSections(context: Partial<SessionContext> | null) {
+  const empty = { globalFiles: [], projectFiles: [], mentions: [], attachments: [], modifiedFiles: [], skillFiles: [] };
+  const sections = (next: Partial<SessionContext> | null) => {
+    state.context = next && { ...empty, ...next };
+    return (
+      <SessionContextProvider>
+        <MemorySection />
+        <MentionsSection />
+        <SkillsSection />
+        <AttachmentsSection port={31415} />
+      </SessionContextProvider>
+    );
+  };
+  const view = render(sections(context), { wrapper: TooltipProvider });
+  return (next: Partial<SessionContext> | null) => view.rerender(sections(next));
 }
-const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: Wrapper });
-
-const emptyContext: SessionContext = {
-  globalFiles: [],
-  projectFiles: [],
-  mentions: [],
-  attachments: [],
-  modifiedFiles: [],
-  skillFiles: [],
-};
-
-const section = () => (
-  <SessionContextProvider>
-    <MemorySection />
-    <MentionsSection />
-    <SkillsSection />
-    <AttachmentsSection port={31415} />
-  </SessionContextProvider>
-);
+const rowsOf = (section: string) =>
+  [...screen.getByRole('region', { name: section }).querySelectorAll('button')].map((row) => row.textContent);
+/** The path each click on a row of the section opens. */
+function opened(section: string) {
+  state.intent.mockClear();
+  screen
+    .getByRole('region', { name: section })
+    .querySelectorAll('button')
+    .forEach((row) => fireEvent.click(row));
+  return state.intent.mock.calls.map(([intent]) => (intent.type === 'open-file' ? intent.path : intent));
+}
 
 beforeEach(() => {
-  mockContext = emptyContext;
-  openSheet.mockReset();
-  emitSurfaceIntent.mockReset();
-  getAttachment.mockClear();
+  vi.clearAllMocks();
+  state.attachment.mockResolvedValue({ name: 'shot.png', mediaType: 'image/png', kind: 'image', data: 'QUJD' });
 });
 
-describe('context sections — memory files', () => {
-  beforeEach(() => {
-    mockContext = {
-      ...emptyContext,
+describe('context sections', () => {
+  it('hides what is empty, but keeps Skills, the only way to the skills the project has', () => {
+    const show = renderSections(null);
+    for (const context of [null, {}]) {
+      show(context);
+      expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['Skills']);
+      expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    expect(state.openSheet).toHaveBeenCalledWith('skills');
+  });
+
+  it('lists memory files, the global ones first, with an estimated size', () => {
+    renderSections({
       globalFiles: [{ path: '/Users/dev/.claude/CLAUDE.md', content: 'x'.repeat(12_800), source: 'global' }],
-      projectFiles: [{ path: 'CLAUDE.md', content: 'y'.repeat(4000), source: 'project' }],
-    };
+      // Not a whole number of tokens: rounded up.
+      projectFiles: [{ path: 'CLAUDE.md', content: 'abcde', source: 'project' }],
+    });
+    expect(screen.getByRole('heading', { name: 'Memory files' })).toBeInTheDocument();
+    expect(rowsOf('Memory files')).toEqual(['CLAUDE.md~3.2Kglobal', 'CLAUDE.md~2project']);
+    expect(opened('Memory files')).toEqual(['/Users/dev/.claude/CLAUDE.md', 'CLAUDE.md']);
   });
 
-  it('renders a row per file with its scope and an estimated size', () => {
-    render(section());
-    const global = screen.getByTestId('session-panel-context-file-/Users/dev/.claude/CLAUDE.md');
-    expect(global).toHaveTextContent('CLAUDE.md');
-    expect(global).toHaveTextContent('global');
-    expect(global).toHaveTextContent('~3.2K');
-
-    const project = screen.getByTestId('session-panel-context-file-CLAUDE.md');
-    expect(project).toHaveTextContent('project');
-    expect(project).toHaveTextContent('~1K');
-  });
-
-  it('opens a file on click', () => {
-    render(section());
-    fireEvent.click(screen.getByTestId('session-panel-context-file-CLAUDE.md'));
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'CLAUDE.md' });
-  });
-});
-
-describe('context sections — session items (D14)', () => {
-  it('renders in-session files with the word saying why each is here', () => {
-    mockContext = {
-      ...emptyContext,
+  it('lists the session’s files once, with why each is here, and its skills apart', () => {
+    const mention = (path: string | undefined, kind: 'file' | 'agent', source: 'user' | 'auto' | 'attachment') =>
+      ({ id: `${path}`, kind, source, name: 'x', path, timestamp: 't' }) as SessionContext['mentions'][number];
+    renderSections({
       mentions: [
-        {
-          id: 'm-1',
-          kind: 'file',
-          name: 'app.ts',
-          path: 'src/app.ts',
-          source: 'user',
-          timestamp: '2026-08-06T10:00:00Z',
-        },
+        mention('src/deep/app.ts', 'file', 'user'),
+        mention('src/auto.ts', 'file', 'auto'),
+        mention('src/agent.ts', 'agent', 'user'),
+        mention('src/attached.ts', 'file', 'attachment'),
+        mention(undefined, 'file', 'user'),
       ],
-      modifiedFiles: ['src/edited.ts'],
-      skillFiles: [{ path: '/skills/review/SKILL.md', displayName: 'review' }],
-    };
-    render(section());
+      modifiedFiles: ['src/deep/app.ts', 'src/edited.ts'],
+      skillFiles: [
+        { path: '/skills/review/SKILL.md', displayName: 'Review' },
+        { path: '/skills/deploy/SKILL.md', displayName: 'Deploy' },
+      ],
+    });
+    expect(rowsOf('Mentioned files')).toEqual(['app.tsmentioned', 'auto.tsauto', 'edited.tsedited']);
+    expect(screen.getByRole('button', { name: 'src/deep/app.ts, mentioned' })).toBeInTheDocument();
+    expect(opened('Mentioned files')).toEqual(['src/deep/app.ts', 'src/auto.ts', 'src/edited.ts']);
 
-    expect(screen.getByTestId('session-panel-session-item-src/app.ts')).toHaveTextContent('mentioned');
-    expect(screen.getByTestId('session-panel-session-item-src/edited.ts')).toHaveTextContent('edited');
-    // The invoked skill belongs to the Skills sub-group and is not re-listed here.
-    expect(screen.queryByTestId('session-panel-session-item-/skills/review/SKILL.md')).toBeNull();
+    expect(rowsOf('Skills')).toEqual(['Manage', 'Review', 'Deploy']);
+    expect(screen.getByRole('button', { name: '/skills/review/SKILL.md' })).toHaveTextContent('Review');
+    expect(opened('Skills')).toEqual(['/skills/review/SKILL.md', '/skills/deploy/SKILL.md']);
   });
 
-  it('shows the first six, then all of them, then six again', () => {
-    mockContext = { ...emptyContext, modifiedFiles: Array.from({ length: 8 }, (_, i) => `src/f${i}.ts`) };
-    render(section());
-    const rows = () => screen.getAllByTestId(/^session-panel-session-item-/);
-    expect(rows()).toHaveLength(6);
-    const all = screen.getByTestId('session-panel-mentions-all');
-    expect(all).toHaveTextContent('Show all 8');
-    fireEvent.click(all);
-    expect(rows()).toHaveLength(8);
-    fireEvent.click(screen.getByText('Show fewer'));
-    expect(rows()).toHaveLength(6);
-  });
-
-  it('offers no Show all for six files', () => {
-    mockContext = { ...emptyContext, modifiedFiles: Array.from({ length: 6 }, (_, i) => `src/f${i}.ts`) };
-    render(section());
-    expect(screen.queryByTestId('session-panel-mentions-all')).toBeNull();
+  it('shows the first six files, then all of them, then six again', () => {
+    const files = Array.from({ length: 8 }, (_, i) => `src/f${i}.ts`);
+    const show = renderSections({ modifiedFiles: files.slice(0, 6) });
+    expect(rowsOf('Mentioned files')).toHaveLength(6);
+    show({ modifiedFiles: files });
+    expect(rowsOf('Mentioned files').slice(5)).toEqual(['f5.tsedited', 'Show all 8']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 8' }));
+    expect(rowsOf('Mentioned files').slice(7)).toEqual(['f7.tsedited', 'Show fewer']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(rowsOf('Mentioned files')).toHaveLength(7);
   });
 });
 
-describe('context sections — skills', () => {
-  const withSkills: SessionContext = {
-    ...emptyContext,
-    skillFiles: [
-      { path: '/skills/review/SKILL.md', displayName: 'Review' },
-      { path: '/skills/deploy/SKILL.md', displayName: 'Deploy' },
-    ],
-  };
+describe('the session’s attachments', () => {
+  const attachment = (id: string, kind: 'image' | 'file') =>
+    ({ id, name: kind === 'image' ? `${id}.png` : `${id}.pdf`, kind }) as SessionAttachment;
+  const many = (kind: 'image' | 'file', length: number) =>
+    Array.from({ length }, (_, i) => attachment(`${kind}-${i}`, kind));
+  const tiles = () => screen.getAllByTestId(/^session-panel-attachment-(image|file)/);
 
-  it('renders a row per skill this session invoked, named and path-titled', () => {
-    mockContext = withSkills;
-    render(section());
-    const row = screen.getByTestId('session-panel-skill-/skills/review/SKILL.md');
-    expect(row).toHaveTextContent('Review');
-    expect(row).toHaveAttribute('aria-label', '/skills/review/SKILL.md');
-    expect(screen.getByTestId('session-panel-skill-/skills/deploy/SKILL.md')).toHaveTextContent('Deploy');
+  it('are tiles: an image is loaded and opens the lightbox, a file only shows its kind', async () => {
+    renderSections({ attachments: [attachment('image-1', 'image'), attachment('file-1', 'file')] });
+    expect(tiles()).toHaveLength(2);
+    expect(tiles()[1]).toHaveTextContent('.pdf');
+    fireEvent.click(tiles()[1]!);
+    expect(screen.queryByTestId('image-lightbox-dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open file-1.pdf' })).toBeNull();
+
+    await screen.findByRole('img', { name: 'image-1.png' });
+    expect(state.attachment).toHaveBeenCalledExactlyOnceWith(31415, 'chat-9', 'image-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Open image-1.png' }));
+    expect(await screen.findByTestId('image-lightbox-dialog')).toBeInTheDocument();
   });
 
-  it('opens a skill file on click', () => {
-    mockContext = withSkills;
-    render(section());
-    fireEvent.click(screen.getByTestId('session-panel-skill-/skills/review/SKILL.md'));
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: '/skills/review/SKILL.md' });
+  it('keep one row of four, ending in "+N" for more, and load only the images on screen', () => {
+    const show = renderSections({ attachments: many('file', 4) });
+    expect(tiles()).toHaveLength(4);
+    expect(screen.queryByTestId('session-panel-attachments-more')).toBeNull();
+
+    show({ attachments: many('image', 6) });
+    expect(tiles()).toHaveLength(3);
+    expect(state.attachment).toHaveBeenCalledTimes(3);
+    const more = screen.getByRole('button', { name: 'Show 3 more attachments' });
+    expect(more).toHaveTextContent('+3');
+    fireEvent.click(more);
+    expect(tiles()).toHaveLength(6);
+    expect(state.attachment).toHaveBeenCalledTimes(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer attachments' }));
+    expect(tiles()).toHaveLength(3);
   });
 
-  it('keeps Manage with no skills — the only route to the advisor skills sheet', () => {
-    render(section());
-    expect(screen.getByTestId('session-panel-skills-empty')).toHaveTextContent('No skills used');
-    fireEvent.click(screen.getByTestId('session-panel-skills-manage'));
-    expect(openSheet).toHaveBeenCalledWith('skills');
-  });
-});
-
-describe('context sections — first-class sections', () => {
-  it('renders each kind as its own section — no Context wrapper, no counts', () => {
-    mockContext = {
-      ...emptyContext,
-      projectFiles: [{ path: 'CLAUDE.md', content: 'x', source: 'project' }],
-      mentions: [
-        {
-          id: 'm-1',
-          kind: 'file',
-          name: 'app.ts',
-          path: 'src/app.ts',
-          source: 'user',
-          timestamp: '2026-08-06T10:00:00Z',
-        },
-      ],
-      attachments: [{ id: 'att-1', name: 'shot.png', mediaType: 'image/png', sizeBytes: 10, kind: 'image' }],
-      skillFiles: [{ path: '/skills/review/SKILL.md', displayName: 'Review' }],
-    };
-    render(section());
-    expect(screen.queryByTestId('session-panel-section-toggle-context')).toBeNull();
-    expect(screen.getByTestId('session-panel-section-memory')).toHaveTextContent('Memory files');
-    expect(screen.getByTestId('session-panel-section-mentions')).toHaveTextContent('Mentioned files');
-    expect(screen.getByTestId('session-panel-section-skills')).toHaveTextContent('Skills');
-    expect(screen.getByTestId('session-panel-section-attachments')).toHaveTextContent('Attachments');
-    expect(document.querySelector('[data-slot="badge"]:not([data-variant="outline"])')).toBeNull();
-  });
-
-  it('hides empty sections, but keeps Skills (its Manage is the only route to the catalog)', () => {
-    render(section());
-    expect(screen.queryByTestId('session-panel-section-memory')).toBeNull();
-    expect(screen.queryByTestId('session-panel-section-mentions')).toBeNull();
-    expect(screen.queryByTestId('session-panel-section-attachments')).toBeNull();
-    expect(screen.getByTestId('session-panel-section-skills')).toBeInTheDocument();
+  it('say when a preview could not be loaded', async () => {
+    state.attachment.mockRejectedValue(new Error('gone'));
+    renderSections({ attachments: many('image', 1) });
+    expect(await screen.findByText(/1 preview couldn’t be loaded/)).toBeInTheDocument();
   });
 });

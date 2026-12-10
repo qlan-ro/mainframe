@@ -1,81 +1,72 @@
+/** `useRowAnchor` keeps a row where it is while it opens or folds, unless the browser or the tail does that. */
+import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
-import { useThreadBottomPin } from '../use-thread-bottom-pin';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRowAnchor } from '../../messages/turn/use-row-anchor';
+import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
+let viewport: HTMLDivElement;
+let row: HTMLDivElement;
+let rowTop: number;
+let anchors: boolean;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('CSS', { supports: (property: string) => property === 'overflow-anchor' && anchors });
+  viewport = document.createElement('div');
+  row = viewport.appendChild(document.createElement('div'));
+  row.getBoundingClientRect = () => ({ top: rowTop, bottom: rowTop + 40 }) as DOMRect;
+  Object.defineProperties(viewport, { clientHeight: { value: 100 }, scrollHeight: { value: 1000 } });
+  viewport.scrollTop = 300;
+  rowTop = 50;
+  anchors = true;
+  document.body.append(viewport);
+});
 afterEach(() => {
+  viewport.remove();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-it('suspends pending bottom pin work during disclosure and preserves the resulting reading position', () => {
-  let resize: () => void = () => {};
-  let frame: FrameRequestCallback = () => {};
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: () => void) {
-        resize = callback;
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    frame = callback;
-    return 1;
-  });
-  const cancel = vi.fn();
-  vi.stubGlobal('cancelAnimationFrame', cancel);
-  const viewport = document.createElement('div');
-  Object.defineProperties(viewport, { clientHeight: { value: 100 }, scrollHeight: { value: 1000 } });
-  viewport.scrollTop = 900;
-  const { result } = renderHook(() => useThreadBottomPin('compact'));
-  act(() => {
-    result.current.viewportRef(viewport);
-    result.current.contentRef(document.createElement('div'));
-    resize();
-  });
-  // The list stops resizing, so the opening ends and following waits for a frame again.
-  act(() => {
-    for (let i = 0; i < 3; i++) frame(0);
-  });
-  act(() => resize());
-  const release = result.current.beginInteraction();
-  viewport.scrollTop = 500;
-  viewport.dispatchEvent(new Event('scroll'));
-  act(() => frame(0));
-  expect(cancel).toHaveBeenCalledWith(1);
-  expect(viewport.scrollTop).toBe(500);
-  release();
-  act(() => {
-    resize();
-    frame(0);
-  });
-  expect(viewport.scrollTop).toBe(500);
+
+/** Toggles the row (by the reader, or automatically) while 30 px land above it. */
+function toggle(automatic: boolean, wrapper?: (props: { children: ReactNode }) => ReactNode) {
+  const hook = renderHook(({ open }) => useRowAnchor(open), { initialProps: { open: false }, wrapper });
+  hook.result.current.rowRef.current = row;
+  act(() => hook.result.current.beforeToggle(automatic));
+  rowTop += 30;
+  hook.rerender({ open: true });
+}
+
+it.each([
+  ['holds the row under the virtualized list', { owned: false, anchors: true }, 330],
+  ['leaves the row to the browser under the plain list’s owner', { owned: true, anchors: true }, 300],
+  ['holds the row under the owner where the browser cannot anchor', { owned: true, anchors: false }, 330],
+  ['holds a row that folds by itself above a reader', { automatic: true }, 330],
+  ['leaves a row that folds by itself to the tail while following', { automatic: true, following: true }, 300],
+])('%s', (_, given: { owned?: boolean; anchors?: boolean; automatic?: boolean; following?: boolean }, top) => {
+  anchors = given.anchors ?? true;
+  const release = vi.fn();
+  const controller = {
+    owned: given.owned,
+    viewportElement: { current: viewport },
+    isFollowing: () => given.following === true,
+    beginInteraction: vi.fn(() => release),
+  };
+  toggle(given.automatic === true, ({ children }) => (
+    <TranscriptScrollProvider value={controller}>{children}</TranscriptScrollProvider>
+  ));
+  const locks = top === 300 ? 0 : 1;
+  expect(viewport.scrollTop).toBe(top);
+  expect(controller.beginInteraction).toHaveBeenCalledTimes(locks);
+  act(() => vi.advanceTimersByTime(200));
+  expect(release).toHaveBeenCalledTimes(locks);
 });
-it('restores the outer row offset inside the nearest scrolling detail area', () => {
-  vi.useFakeTimers();
-  const viewport = document.createElement('div');
-  const row = document.createElement('div');
+
+it('holds the row inside the nearest scrolling area, until the reader scrolls it', () => {
   viewport.style.overflowY = 'auto';
-  viewport.append(row);
-  document.body.append(viewport);
-  Object.defineProperties(viewport, { clientHeight: { value: 100 }, scrollHeight: { value: 1000 } });
-  viewport.scrollTop = 300;
-  let top = 50;
-  vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
-  const { result, rerender, unmount } = renderHook(({ open }) => useRowAnchor(open), {
-    initialProps: { open: false },
-  });
-  result.current.rowRef.current = row;
-  act(() => result.current.beforeToggle());
-  top = 80;
-  rerender({ open: true });
+  toggle(false);
   expect(viewport.scrollTop).toBe(330);
   viewport.scrollTop = 280;
   viewport.dispatchEvent(new Event('scroll'));
   act(() => vi.advanceTimersByTime(200));
   expect(viewport.scrollTop).toBe(280);
-  unmount();
-  viewport.remove();
 });
