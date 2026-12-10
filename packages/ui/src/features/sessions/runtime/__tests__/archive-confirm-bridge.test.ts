@@ -1,171 +1,24 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import {
-  useArchivePrompt,
-  requestWorktreeArchiveChoice,
-  stageArchiveChoice,
-  takeArchiveChoice,
-  stageDiscard,
-  takeDiscard,
-  stageLocalOnlyRemoval,
-  takeLocalOnlyRemoval,
-} from '../archive-confirm-bridge';
+/** The ask. What the row stages for the adapter is covered through `chats-remote-adapter.test.ts`. */
+import { expect, it } from 'vitest';
+import { requestWorktreeArchiveChoice, useArchivePrompt, type ArchiveChoice } from '../archive-confirm-bridge';
 
-// ---------------------------------------------------------------------------
-// Reset zustand state between tests (the store is a module-level singleton)
-// ---------------------------------------------------------------------------
+const pending = () => useArchivePrompt.getState().pending;
+const answer = (choice: ArchiveChoice) => useArchivePrompt.getState().resolve(choice);
 
-afterEach(() => {
-  useArchivePrompt.setState({ pending: null });
-  // Drain any staged choices left behind by a test so they don't leak.
-  takeArchiveChoice('chat-1');
-  takeArchiveChoice('chat-2');
+it.each<ArchiveChoice>([{ deleteWorktree: true }, 'cancel'])('asks for the chat and hands over %j', async (choice) => {
+  const asked = requestWorktreeArchiveChoice('chat-1');
+  expect(pending()).toEqual({ remoteId: 'chat-1' });
+  answer(choice);
+  expect(pending()).toBeNull();
+  expect(await asked).toEqual(choice);
+  expect(() => answer(choice)).not.toThrow();
 });
 
-// ---------------------------------------------------------------------------
-// archive-confirm-bridge — request/resolve (the ASK)
-// ---------------------------------------------------------------------------
-
-describe('archive-confirm-bridge — request sets pending with the remoteId', () => {
-  it('sets pending to { remoteId: "chat-1" }', () => {
-    void requestWorktreeArchiveChoice('chat-1');
-    expect(useArchivePrompt.getState().pending).toEqual({ remoteId: 'chat-1' });
-  });
-});
-
-describe('archive-confirm-bridge — resolve with deleteWorktree:true fulfills the promise and clears pending', () => {
-  it('awaited promise yields { deleteWorktree:true } and pending becomes null', async () => {
-    const promise = requestWorktreeArchiveChoice('chat-1');
-
-    useArchivePrompt.getState().resolve({ deleteWorktree: true });
-
-    const result = await promise;
-    expect(result).toEqual({ deleteWorktree: true });
-    expect(useArchivePrompt.getState().pending).toBeNull();
-  });
-});
-
-describe('archive-confirm-bridge — cancel: resolve with cancel fulfills the promise and clears pending', () => {
-  it('awaited promise yields "cancel" and pending becomes null', async () => {
-    const promise = requestWorktreeArchiveChoice('chat-2');
-
-    useArchivePrompt.getState().resolve('cancel');
-
-    const result = await promise;
-    expect(result).toBe('cancel');
-    expect(useArchivePrompt.getState().pending).toBeNull();
-  });
-});
-
-describe('archive-confirm-bridge — resolve with no pending is a no-op', () => {
-  it('does not throw when resolve is called with nothing pending', () => {
-    expect(useArchivePrompt.getState().pending).toBeNull();
-    expect(() => useArchivePrompt.getState().resolve({ deleteWorktree: true })).not.toThrow();
-  });
-});
-
-describe('archive-confirm-bridge — second request while first is pending overwrites pending (one prompt at a time)', () => {
-  it('pending reflects the most-recent request after two overlapping requests', () => {
-    void requestWorktreeArchiveChoice('chat-1');
-    void requestWorktreeArchiveChoice('chat-2');
-
-    expect(useArchivePrompt.getState().pending).toEqual({ remoteId: 'chat-2' });
-  });
-
-  it('resolves the displaced first promise with "cancel" (no stranded promise)', async () => {
-    const first = requestWorktreeArchiveChoice('chat-1');
-    const second = requestWorktreeArchiveChoice('chat-2');
-
-    // The first promise must settle on its own — a second request strands it
-    // otherwise. It resolves to 'cancel' so its caller abandons that archive.
-    await expect(first).resolves.toBe('cancel');
-
-    useArchivePrompt.getState().resolve({ deleteWorktree: false });
-    await expect(second).resolves.toEqual({ deleteWorktree: false });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// archive-confirm-bridge — stageArchiveChoice / takeArchiveChoice (the HANDOFF)
-// ---------------------------------------------------------------------------
-
-describe('archive-confirm-bridge — stageArchiveChoice then takeArchiveChoice hands off the staged value', () => {
-  it('returns { deleteWorktree: true } after staging it for chat-1', () => {
-    stageArchiveChoice('chat-1', { deleteWorktree: true });
-    expect(takeArchiveChoice('chat-1')).toEqual({ deleteWorktree: true });
-  });
-});
-
-describe('archive-confirm-bridge — takeArchiveChoice consumes the staged value', () => {
-  it('returns undefined on a second take for the same remoteId', () => {
-    stageArchiveChoice('chat-1', { deleteWorktree: true });
-    takeArchiveChoice('chat-1');
-    expect(takeArchiveChoice('chat-1')).toBeUndefined();
-  });
-});
-
-describe('archive-confirm-bridge — staged choices are keyed per remoteId', () => {
-  it('taking chat-2 does not consume or return chat-1s staged choice', () => {
-    stageArchiveChoice('chat-1', { deleteWorktree: true });
-    stageArchiveChoice('chat-2', { deleteWorktree: false });
-
-    expect(takeArchiveChoice('chat-2')).toEqual({ deleteWorktree: false });
-    expect(takeArchiveChoice('chat-1')).toEqual({ deleteWorktree: true });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// archive-confirm-bridge — stageDiscard / takeDiscard (todo #346)
-// ---------------------------------------------------------------------------
-
-describe('archive-confirm-bridge — stageDiscard then takeDiscard hands off the flag', () => {
-  it('returns true after staging a discard for chat-1', () => {
-    stageDiscard('chat-1');
-    expect(takeDiscard('chat-1')).toBe(true);
-  });
-});
-
-describe('archive-confirm-bridge — takeDiscard consumes the staged flag', () => {
-  it('returns false on a second take for the same remoteId', () => {
-    stageDiscard('chat-1');
-    takeDiscard('chat-1');
-    expect(takeDiscard('chat-1')).toBe(false);
-  });
-});
-
-describe('archive-confirm-bridge — staged discards are keyed per remoteId', () => {
-  it('taking chat-2 does not consume chat-1s staged discard', () => {
-    stageDiscard('chat-1');
-
-    expect(takeDiscard('chat-2')).toBe(false);
-    expect(takeDiscard('chat-1')).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// archive-confirm-bridge — stageLocalOnlyRemoval / takeLocalOnlyRemoval
-// (todo #346 — the ghost-chat prune's "skip the daemon" flag)
-// ---------------------------------------------------------------------------
-
-describe('archive-confirm-bridge — stageLocalOnlyRemoval then takeLocalOnlyRemoval hands off the flag', () => {
-  it('returns true after staging one for chat-1', () => {
-    stageLocalOnlyRemoval('chat-1');
-    expect(takeLocalOnlyRemoval('chat-1')).toBe(true);
-  });
-});
-
-describe('archive-confirm-bridge — takeLocalOnlyRemoval consumes the staged flag', () => {
-  it('returns false on a second take for the same remoteId', () => {
-    stageLocalOnlyRemoval('chat-1');
-    takeLocalOnlyRemoval('chat-1');
-    expect(takeLocalOnlyRemoval('chat-1')).toBe(false);
-  });
-});
-
-describe('archive-confirm-bridge — staged local-only removals are keyed per remoteId', () => {
-  it('taking chat-2 does not consume chat-1s staged flag', () => {
-    stageLocalOnlyRemoval('chat-1');
-
-    expect(takeLocalOnlyRemoval('chat-2')).toBe(false);
-    expect(takeLocalOnlyRemoval('chat-1')).toBe(true);
-  });
+it('cancels the first ask when a second one replaces it', async () => {
+  const first = requestWorktreeArchiveChoice('chat-1');
+  const second = requestWorktreeArchiveChoice('chat-2');
+  expect(await first).toBe('cancel');
+  expect(pending()).toEqual({ remoteId: 'chat-2' });
+  answer({ deleteWorktree: false });
+  expect(await second).toEqual({ deleteWorktree: false });
 });

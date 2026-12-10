@@ -1,125 +1,79 @@
-import { describe, expect, it } from 'vitest';
-import type { AdapterInfo, AdapterModel } from '@qlan-ro/mainframe-types';
+import { expect, it } from 'vitest';
+import type { AdapterModel, ProviderConfig } from '@qlan-ro/mainframe-types';
+import type { DraftCfg } from '../../runtime/draft-config';
 import { resolveDraftDefaults } from '../resolve-draft-defaults';
-
-function makeAdapter(models: AdapterModel[]): AdapterInfo {
-  return {
-    id: 'claude',
-    name: 'Claude',
-    description: 'Claude Code',
-    installed: true,
-    models,
-    capabilities: { planMode: true },
-  };
-}
 
 const opus: AdapterModel = {
   id: 'opus',
   label: 'Opus',
+  isDefault: true,
   supportedEfforts: ['low', 'high', 'xhigh'],
   defaultEffort: 'low',
   supportsFast: true,
   supportsUltracode: true,
   supportsAdaptiveThinking: true,
 };
+const sonnet: AdapterModel = {
+  id: 'sonnet',
+  label: 'Sonnet',
+  supportedEfforts: ['medium'],
+  supportsFast: false,
+  supportsUltracode: false,
+  supportsAdaptiveThinking: false,
+};
+const ALL_FEATURES: ProviderConfig = {
+  defaultFast: 'true',
+  defaultUltracode: 'true',
+  defaultAdaptiveThinking: 'true',
+};
+const INHERITED: DraftCfg = {
+  projectId: 'p1',
+  adapterId: 'claude',
+  model: 'default',
+  permissionMode: 'default',
+  planMode: false,
+  effort: null,
+  fast: false,
+  ultracode: false,
+  adaptiveThinking: false,
+};
 
-describe('resolveDraftDefaults', () => {
-  it('resolves every configured provider default', () => {
-    const adapter = makeAdapter([opus]);
-
-    expect(
-      resolveDraftDefaults('p1', adapter, {
-        defaultModel: 'opus',
-        defaultMode: 'yolo',
-        defaultPlanMode: 'true',
-        defaultEffort: 'high',
-        defaultFast: 'true',
-        defaultUltracode: 'false',
-        defaultAdaptiveThinking: 'true',
-      }),
-    ).toEqual({
-      projectId: 'p1',
-      adapterId: 'claude',
-      model: 'opus',
-      permissionMode: 'yolo',
-      planMode: true,
-      effort: 'high',
-      fast: true,
-      ultracode: false,
-      adaptiveThinking: true,
-    });
-  });
-
-  it('preserves a configured model absent from the catalog', () => {
-    const adapter = makeAdapter([
-      { ...opus, isDefault: true },
-      { id: 'sonnet', label: 'Sonnet' },
-    ]);
-
-    expect(resolveDraftDefaults('p1', adapter, { defaultModel: 'stale' }).model).toBe('stale');
-  });
-
-  it('inherits CLI configuration when no model is configured', () => {
-    const adapter = makeAdapter([
-      { id: 'sonnet', label: 'Sonnet' },
-      { ...opus, isDefault: true },
-    ]);
-
-    expect(resolveDraftDefaults('p1', adapter).model).toBe('default');
-  });
-
-  it('returns explicit defaults when provider settings are absent', () => {
-    const adapter = makeAdapter([opus]);
-
-    expect(resolveDraftDefaults('p1', adapter)).toEqual({
-      projectId: 'p1',
-      adapterId: 'claude',
-      model: 'default',
-      permissionMode: 'default',
-      planMode: false,
-      effort: null,
-      fast: false,
-      ultracode: false,
-      adaptiveThinking: false,
-    });
-  });
-
-  it('forces configured features off when the model does not support them', () => {
-    const adapter = makeAdapter([
-      {
-        id: 'sonnet',
-        label: 'Sonnet',
-        supportedEfforts: ['medium'],
-        supportsFast: false,
-        supportsUltracode: false,
-        supportsAdaptiveThinking: false,
-      },
-    ]);
-
-    expect(
-      resolveDraftDefaults('p1', adapter, {
-        defaultFast: 'true',
-        defaultUltracode: 'true',
-        defaultAdaptiveThinking: 'true',
-      }),
-    ).toMatchObject({ fast: false, ultracode: false, adaptiveThinking: false });
-  });
-
-  it('clamps configured effort to the selected model', () => {
-    const adapter = makeAdapter([opus]);
-
-    expect(resolveDraftDefaults('p1', adapter, { defaultModel: 'opus', defaultEffort: 'max' }).effort).toBe('low');
-  });
-
-  it('forces effort to xhigh when supported ultracode is enabled', () => {
-    const adapter = makeAdapter([opus]);
-
-    expect(
-      resolveDraftDefaults('p1', adapter, {
-        defaultModel: 'opus',
-        defaultEffort: 'low',
-        defaultUltracode: 'true',
-      }),
-    ).toMatchObject({ effort: 'xhigh', ultracode: true });
-  });
+it.each<[string, ProviderConfig | undefined, Partial<DraftCfg>]>([
+  ['inherits the CLI model, whatever the catalog recommends, with no provider settings', undefined, {}],
+  [
+    'takes every configured default',
+    {
+      defaultModel: 'opus',
+      defaultMode: 'yolo',
+      defaultPlanMode: 'true',
+      defaultEffort: 'high',
+      defaultFast: 'true',
+      defaultUltracode: 'false',
+      defaultAdaptiveThinking: 'true',
+    },
+    { model: 'opus', permissionMode: 'yolo', planMode: true, effort: 'high', fast: true, adaptiveThinking: true },
+  ],
+  ['keeps a configured model absent from the catalog', { defaultModel: 'stale' }, { model: 'stale' }],
+  ['forces off features an inherited model does not report', ALL_FEATURES, {}],
+  [
+    'forces off features the model does not support',
+    { ...ALL_FEATURES, defaultModel: 'sonnet' },
+    { model: 'sonnet', effort: 'medium' },
+  ],
+  ['clamps the effort to the model', { defaultModel: 'opus', defaultEffort: 'max' }, { model: 'opus', effort: 'low' }],
+  [
+    'raises the effort to xhigh with ultracode',
+    { defaultModel: 'opus', defaultEffort: 'low', defaultUltracode: 'true' },
+    { model: 'opus', effort: 'xhigh', ultracode: true },
+  ],
+])('%s', (_what, provider, expected) => {
+  const adapter = {
+    id: 'claude',
+    name: 'Claude',
+    description: 'Claude Code',
+    installed: true,
+    models: [sonnet, opus],
+    capabilities: { planMode: true },
+  };
+  expect(resolveDraftDefaults('p1', adapter, provider)).toEqual({ ...INHERITED, ...expected });
 });

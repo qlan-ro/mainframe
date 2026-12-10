@@ -1,0 +1,158 @@
+/** A failed first message has two remedies, its bubble's Retry and its notice's Restore; only one of them may take it. */
+import {
+  contentOf,
+  EMPTY,
+  fill,
+  flush,
+  mount,
+  notices,
+  openDraft,
+  press,
+  prompt,
+  prompts,
+  refusal,
+  region,
+  send,
+  TIMEOUT,
+  type,
+  unsent,
+} from './sessions-runtime-fixture';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
+import { uploadAttachments } from '@/lib/api/attachments';
+import { unarchiveNativeSession } from '@/lib/api/chats';
+import { chatControllerRegistry } from '../chat-controller-registry';
+
+const upload = vi.mocked(uploadAttachments);
+const ARCHIVED = refusal('Archived', { remedy: 'unarchive_native_session', neverDelivered: true });
+const MAYBE_SENT = 'Your message may not have been sent.';
+
+async function failFirst(error: unknown = refusal('No')) {
+  mount();
+  const id = await openDraft();
+  await fill(id);
+  prompt.mockRejectedValueOnce(error);
+  await send();
+  return id;
+}
+const bubble = (which = 'retry') => screen.getByTestId(`chat-user-message-${which}`);
+const notice = (action: string) => within(notices()[0]!).getByTestId(`composer-unsent-${action}`);
+/** Presses in one go, before any repaint. */
+const pressAll = async (...buttons: HTMLElement[]) => {
+  await act(async () => buttons.forEach((button) => fireEvent.click(button)));
+  await flush();
+};
+
+it.each<[string, object, number]>([
+  ['retry', refusal('No'), 0],
+  ['unarchive', ARCHIVED, 1],
+])(
+  '%s sends the whole message, once however often it is pressed, and takes the notice along',
+  async (which, error, n) => {
+    const id = await failFirst(error);
+    await pressAll(bubble(which), bubble(which));
+    expect(unarchiveNativeSession).toHaveBeenCalledTimes(n);
+    expect(prompts()).toHaveLength(2);
+    expect(prompts()[1]).toBe(prompts()[0]);
+    expect(JSON.stringify(prompt.mock.calls[1]![2])).toMatch(/up-0.*up-1/);
+    expect(notices()).toEqual([]);
+    expect(unsent()).toEqual([]);
+    expect(contentOf(id)).toEqual(EMPTY);
+  },
+);
+
+it('retries the text once when the unsent entry was removed', async () => {
+  const id = await failFirst();
+  act(() => dropUnsentOf(chatControllerRegistry.get(id)!.getDaemonId()));
+  await pressAll(bubble(), bubble());
+  expect(prompts()).toEqual([prompts()[0], prompts()[0]]);
+  expect(upload).toHaveBeenCalledTimes(1);
+});
+
+it('retries a later message of the session once, and keeps no draft of it', async () => {
+  mount();
+  await openDraft();
+  await type('first');
+  await send();
+  prompt.mockRejectedValueOnce(TIMEOUT);
+  await type('second');
+  await send();
+  expect(unsent()).toEqual([]);
+  await pressAll(bubble(), bubble());
+  expect(prompts()).toEqual(['first', 'second', 'second']);
+});
+
+it.each(['restore', 'discard'])('a Retry on its way takes the notice, and a stale %s does nothing', async (action) => {
+  const id = await failFirst();
+  let accept!: (value: object) => void;
+  prompt.mockReturnValueOnce(new Promise((resolve) => (accept = resolve)));
+  await pressAll(bubble(), notice(action));
+  expect(notices()).toEqual([]);
+  expect(unsent()).toHaveLength(1);
+  expect(contentOf(id)).toEqual(EMPTY);
+  await act(async () => accept({}));
+  await flush();
+  expect(prompts()).toHaveLength(2);
+  expect(unsent()).toEqual([]);
+});
+
+it.each([
+  ['restore', 'compare @Prior'],
+  ['discard', ''],
+])('%s takes the failed message off the transcript, and a stale Retry does nothing', async (action, text) => {
+  const id = await failFirst();
+  await pressAll(notice(action), bubble());
+  expect(prompts()).toHaveLength(1);
+  expect(contentOf(id).text).toBe(text);
+  expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
+});
+
+it.each<[string, object, () => void]>([
+  ['may have gone out', refusal('No'), () => void prompt.mockRejectedValueOnce(TIMEOUT)],
+  [
+    'fails before writing, after a first try that may have gone out',
+    TIMEOUT,
+    () => void upload.mockRejectedValueOnce({ code: -32000, message: 'connection closed' }),
+  ],
+])('gives the notice back with everything, still unsure, when a Retry %s', async (_how, first, failRetry) => {
+  const id = await failFirst(first);
+  failRetry();
+  await pressAll(bubble());
+  expect(notices()[0]).toHaveTextContent(MAYBE_SENT);
+  await press('restore');
+  expect(contentOf(id).items.map(({ note }) => note)).toEqual(['why', 'sketch']);
+  expect(screen.queryByTestId('chat-user-message-retry')).toBeNull();
+});
+
+it('in the transcript, each failure shows once above the field and once on the message, until Retry goes through', async () => {
+  const { showChat } = mount();
+  await openDraft();
+  await type('first');
+  prompt.mockRejectedValueOnce(refusal('No'));
+  await send();
+  await showChat();
+  const column = region('chat column');
+  const retryThere = () => column.getByTestId('chat-user-message-retry');
+  const expectOneOfEach = () => {
+    expect(notices('chat column')).toHaveLength(1);
+    expect(column.getAllByTestId('chat-user-message-send-failed')).toHaveLength(1);
+    expect(column.getAllByTestId('chat-user-message-send-error')).toHaveLength(1);
+    expect(column.getAllByText('first')).toHaveLength(1);
+  };
+  expectOneOfEach();
+  // Nothing was sent, so there is no turn and nothing that says it works.
+  expect(column.queryByTestId(/^chat-work-header-/)).toBeNull();
+  expect(column.queryByTestId('chat-turn-status')).toBeNull();
+
+  prompt.mockRejectedValueOnce(refusal('Still no'));
+  await pressAll(retryThere());
+  expectOneOfEach();
+  expect(notices('chat column')[0]).toHaveTextContent('Still no');
+
+  await pressAll(retryThere(), retryThere());
+  expect(prompts()).toEqual(['first', 'first', 'first']);
+  expect(notices('chat column')).toEqual([]);
+  expect(column.queryByTestId('chat-user-message-send-failed')).toBeNull();
+  expect(column.getAllByText('first')).toHaveLength(1);
+});
