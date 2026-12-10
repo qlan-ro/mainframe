@@ -152,7 +152,16 @@ pub(crate) fn copy_across_devices(source: &Path, destination: &Path) -> Result<(
         }
         return Err(err);
     }
-    sync_parent_dir(destination);
+    if let Err(err) = sync_parent_dir(destination) {
+        // Until the rename is durable the legacy file is the only safe copy.
+        tracing::warn!(
+            reason = "legacy_database_kept",
+            dir = ?destination.parent(),
+            error = %err,
+            "could not fsync the data directory after copying the database; keeping the legacy copy"
+        );
+        return Ok(());
+    }
     if let Err(err) = fs::remove_file(source) {
         // The full copy is in place and is what later boots open; the legacy
         // file is only a leftover now.
@@ -183,17 +192,13 @@ fn copy_synced(source: &Path, target: &Path) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Persists the rename itself. Best effort: the data is already synced, and a
-/// failure here only matters on a power loss in the next few seconds.
-fn sync_parent_dir(path: &Path) {
-    #[cfg(unix)]
-    if let Some(dir) = path.parent()
-        && let Err(err) = fs::File::open(dir).and_then(|dir| dir.sync_all())
-    {
-        tracing::warn!(dir = %dir.display(), error = %err, "could not fsync the data directory after moving the database");
+/// Persists the rename itself.
+fn sync_parent_dir(path: &Path) -> io::Result<()> {
+    match path.parent() {
+        #[cfg(unix)]
+        Some(dir) => fs::File::open(dir)?.sync_all(),
+        _ => Ok(()),
     }
-    #[cfg(not(unix))]
-    let _ = path; /* expected: directories cannot be fsynced here */
 }
 
 #[cfg(test)]

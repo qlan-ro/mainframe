@@ -5,7 +5,7 @@ use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery};
 
 use crate::calls::CallCtx;
-use crate::errors::{PortError, ToolError};
+use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt};
 use crate::service::OrchestrationService;
 use crate::tasks::now;
@@ -97,8 +97,13 @@ impl OrchestrationService {
             let OutboxKind::TaskResult { task_id } = &entry.kind else {
                 continue;
             };
-            if let Err(err) = self.record_delivery(task_id, delivery).await {
-                tracing::warn!(task_id, error = %err, "failed to record a task delivery");
+            match self.record_delivery(task_id, delivery).await {
+                // The row went with its chat, so there is nothing to record.
+                Err(err) if err.code == ErrorCode::TaskNotFound => {}
+                Err(err) => {
+                    tracing::warn!(task_id, error = %err, "failed to record a task delivery")
+                }
+                Ok(()) => {}
             }
         }
     }

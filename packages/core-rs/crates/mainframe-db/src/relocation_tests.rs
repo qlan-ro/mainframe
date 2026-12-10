@@ -56,6 +56,25 @@ fn copy_across_devices_keeps_the_source_when_the_copy_fails() {
     assert_eq!(file_names(root.path()), vec!["legacy.db"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn copy_across_devices_keeps_the_source_when_the_directory_cannot_be_synced() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = tempdir().unwrap();
+    let source = root.path().join("legacy.db");
+    let dir = root.path().join("write-only");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o300)).unwrap();
+    fs::write(&source, b"0123456789").unwrap();
+
+    let copied = copy_across_devices(&source, &dir.join("configured.db"));
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+
+    copied.unwrap();
+    assert_eq!(fs::read(dir.join("configured.db")).unwrap(), b"0123456789");
+    assert_eq!(fs::read(&source).unwrap(), b"0123456789");
+}
+
 #[test]
 fn moves_the_database_with_its_uncheckpointed_wal_contents() {
     let root = tempdir().unwrap();

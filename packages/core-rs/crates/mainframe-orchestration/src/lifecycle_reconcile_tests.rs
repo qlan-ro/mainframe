@@ -1,4 +1,5 @@
 use mainframe_types::orchestration::{OutboxDelivery, TaskDelivery, TaskStatus};
+use mainframe_types::sync::LockExt as _;
 
 use crate::outbox::OutboxKind;
 use crate::test_fixture::{delegate, fixture};
@@ -204,4 +205,17 @@ async fn retry_delivers_a_stalled_result_to_an_idle_parent() {
         f.svc.retry_task_delivery("parent", &entry.entry_id).await,
         None
     );
+}
+
+#[tokio::test]
+async fn a_task_whose_row_went_with_its_chat_stops_being_reconciled() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    assert!(f.svc.has_tracked_tasks());
+    f.tasks.rows.lock_recover().clear();
+
+    f.svc.on_lagged().await;
+
+    assert!(!f.svc.has_tracked_tasks());
+    assert!(f.svc.tracked_task(&task.child_chat_id).is_none());
 }

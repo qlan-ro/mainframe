@@ -2,6 +2,8 @@
 
 #[path = "actor.rs"]
 mod actor;
+#[path = "chat_children.rs"]
+mod chat_children;
 #[path = "chat_create_round_trip.rs"]
 mod chat_create_round_trip;
 #[path = "chat_fork.rs"]
