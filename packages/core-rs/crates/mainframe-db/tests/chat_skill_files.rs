@@ -59,3 +59,16 @@ fn skill_files_read_back_with_names_derived_from_their_paths() {
         ]
     );
 }
+
+#[test]
+fn list_appends_to_a_missing_chat_report_it_instead_of_claiming_a_write() {
+    let conn = Connection::open_in_memory().unwrap();
+    initialize_schema(&conn).unwrap();
+    let chats = ChatsRepository::new(Rc::new(conn));
+
+    let added = chats.add_skill_file("gone", &entry("/s/SKILL.md", "s"));
+    let todos = chats.update_todos("gone", &[]);
+
+    assert!(matches!(added, Err(mainframe_db::DbError::NotFound { .. })));
+    assert!(matches!(todos, Err(mainframe_db::DbError::NotFound { .. })));
+}

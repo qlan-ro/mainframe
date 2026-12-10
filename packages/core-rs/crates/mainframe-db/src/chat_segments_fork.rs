@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use mainframe_types::segment::{
-    BorrowConversion, ForkPlan, ForkSegmentRole, HandoffStatus, NativeSessionRecord, SegmentKind,
-    SegmentRecord,
+    BorrowConversion, ForkPlan, ForkSegmentRole, HandoffRecord, HandoffStatus, NativeSessionRecord,
+    SegmentKind, SegmentRecord,
 };
 use mainframe_types::time::now_iso8601;
 use rusqlite::Connection;
@@ -25,6 +25,7 @@ struct ForkCopy<'a> {
     now: String,
     segments: Vec<SegmentRecord>,
     natives: Vec<NativeSessionRecord>,
+    delivered: Vec<HandoffRecord>,
     /// Parent native row id -> the fork's row for it (pinned or borrowed).
     rows: HashMap<String, String>,
 }
@@ -49,6 +50,10 @@ pub(crate) fn copy_from_parent(
         now: now_iso8601(),
         segments: list(db, parent_id)?,
         natives: natives::list_for_chat(db, parent_id)?,
+        delivered: chat_handoffs::live_for_chat(db, parent_id)?
+            .into_iter()
+            .filter(|h| h.status == HandoffStatus::Delivered)
+            .collect(),
         rows: HashMap::new(),
     };
     let last = plan.segments.len().saturating_sub(1);
@@ -92,10 +97,35 @@ impl ForkCopy<'_> {
             total_tokens_input: 0,
             total_tokens_output: 0,
             closed_at: (!active).then(|| source.closed_at.clone().unwrap_or(self.now.clone())),
-            ..source.clone()
+            ..source
         };
         insert_copied(self.db, &copied)?;
-        copy_delivered_handoff(self.db, self.parent_id, &source.id, &copied)
+        self.copy_delivered_handoff(source_id, &copied)
+    }
+
+    /// A delivered handoff travels with its segment, so the fork's divider keeps
+    /// its counts and the first send never re-delivers it.
+    fn copy_delivered_handoff(
+        &self,
+        source_segment_id: &str,
+        copied: &SegmentRecord,
+    ) -> Result<(), DbError> {
+        let Some(handoff) = self
+            .delivered
+            .iter()
+            .find(|h| h.target_segment_id == source_segment_id)
+        else {
+            return Ok(());
+        };
+        chat_handoffs::insert(
+            self.db,
+            &HandoffRecord {
+                id: format!("ho_{}", nanoid::nanoid!()),
+                chat_id: copied.chat_id.clone(),
+                target_segment_id: copied.id.clone(),
+                ..handoff.clone()
+            },
+        )
     }
 
     /// The fork's row for a parent native row, created on first use.
@@ -176,26 +206,6 @@ fn insert_copied(db: &Connection, s: &SegmentRecord) -> Result<(), DbError> {
         ],
     )?;
     Ok(())
-}
-
-/// A delivered handoff travels with its segment, so the fork's divider keeps
-/// its counts and the first send never re-delivers it.
-fn copy_delivered_handoff(
-    db: &Connection,
-    parent_id: &str,
-    source_segment_id: &str,
-    copied: &SegmentRecord,
-) -> Result<(), DbError> {
-    let delivered = chat_handoffs::live_for_chat(db, parent_id)?
-        .into_iter()
-        .find(|h| h.target_segment_id == source_segment_id && h.status == HandoffStatus::Delivered);
-    let Some(mut handoff) = delivered else {
-        return Ok(());
-    };
-    handoff.id = format!("ho_{}", nanoid::nanoid!());
-    handoff.chat_id = copied.chat_id.clone();
-    handoff.target_segment_id = copied.id.clone();
-    chat_handoffs::insert(db, &handoff)
 }
 
 /// The unsent fork's pinned native row becomes a read-only view of the

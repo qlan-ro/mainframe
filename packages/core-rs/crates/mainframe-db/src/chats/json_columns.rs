@@ -8,6 +8,7 @@ use mainframe_types::chat::TodoItem;
 use mainframe_types::context::{SessionMention, SkillFileEntry};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::row::parse_json_array;
@@ -16,8 +17,7 @@ use crate::DbError;
 
 impl ChatsRepository {
     pub fn get_mentions(&self, chat_id: &str) -> Result<Vec<SessionMention>, DbError> {
-        let raw = self.read_text_column("mentions", chat_id)?;
-        Ok(parse_json_array(raw))
+        self.read_json_array("mentions", chat_id)
     }
 
     pub fn add_mention(&self, chat_id: &str, mention: &SessionMention) -> Result<bool, DbError> {
@@ -28,8 +28,7 @@ impl ChatsRepository {
     }
 
     pub fn get_plan_files(&self, chat_id: &str) -> Result<Vec<String>, DbError> {
-        let raw = self.read_text_column("plan_files", chat_id)?;
-        Ok(parse_json_array(raw))
+        self.read_json_array("plan_files", chat_id)
     }
 
     pub fn add_plan_file(&self, chat_id: &str, file_path: &str) -> Result<bool, DbError> {
@@ -46,8 +45,7 @@ impl ChatsRepository {
     /// Worktree paths this chat has permanently turned down. Daemon-internal —
     /// deliberately absent from the `Chat` API payload.
     pub fn get_dismissed_worktrees(&self, chat_id: &str) -> Result<Vec<String>, DbError> {
-        let raw = self.read_text_column("dismissed_worktrees", chat_id)?;
-        Ok(parse_json_array(raw))
+        self.read_json_array("dismissed_worktrees", chat_id)
     }
 
     /// Returns `false` when the path was already dismissed, without writing.
@@ -86,8 +84,7 @@ impl ChatsRepository {
     /// Entries are stored as `{path, displayName}` objects (older rows hold
     /// bare path strings); the display name is always derived from the path.
     pub fn get_skill_files(&self, chat_id: &str) -> Result<Vec<SkillFileEntry>, DbError> {
-        let raw = self.read_text_column("skill_files", chat_id)?;
-        let entries: Vec<Value> = parse_json_array(raw);
+        let entries: Vec<Value> = self.read_json_array("skill_files", chat_id)?;
         Ok(entries.into_iter().map(skill_file_entry).collect())
     }
 
@@ -99,8 +96,7 @@ impl ChatsRepository {
     }
 
     pub fn get_detected_prs(&self, chat_id: &str) -> Result<Vec<DetectedPr>, DbError> {
-        let raw = self.read_text_column("detected_prs", chat_id)?;
-        Ok(parse_json_array(raw))
+        self.read_json_array("detected_prs", chat_id)
     }
 
     /// Persist newly-detected PRs, deduplicating by URL. Returns the rows that
@@ -171,11 +167,26 @@ impl ChatsRepository {
         value: &T,
     ) -> Result<(), DbError> {
         let sql = format!("UPDATE chats SET {column} = ? WHERE id = ?");
-        self.db.execute(
+        let changed = self.db.execute(
             &sql,
             rusqlite::params![serde_json::to_string(value)?, chat_id],
         )?;
+        if changed == 0 {
+            return Err(DbError::NotFound {
+                entity: "Chat",
+                id: chat_id.to_string(),
+            });
+        }
         Ok(())
+    }
+
+    fn read_json_array<T: DeserializeOwned>(
+        &self,
+        column: &'static str,
+        chat_id: &str,
+    ) -> Result<Vec<T>, DbError> {
+        let raw = self.read_text_column(column, chat_id)?;
+        Ok(parse_json_array(column, raw))
     }
 
     fn read_text_column(&self, column: &str, chat_id: &str) -> Result<Option<String>, DbError> {

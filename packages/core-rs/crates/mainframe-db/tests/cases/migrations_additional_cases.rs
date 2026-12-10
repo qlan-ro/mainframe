@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn produces_byte_identical_final_schema_fresh_vs_migrated() {
     let fresh = Connection::open_in_memory().unwrap();
@@ -53,4 +55,25 @@ fn migrations_38_and_39_upgrade_steering_then_html_previews() {
     db.prepare("SELECT steer_input_id FROM delegated_tasks")
         .unwrap();
     db.prepare("SELECT id FROM html_previews").unwrap();
+}
+
+#[test]
+fn migration_30_adds_the_one_side_chat_per_parent_unique_index() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 29).unwrap();
+    assert_eq!(user_version(&db), 29);
+
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    assert_eq!(user_version(&db), LATEST_VERSION);
+
+    let has_index: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_chats_one_side_chat'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(has_index, 1);
+    // idempotent re-run doesn't fail.
+    run_migrations(&db, LATEST_VERSION).unwrap();
 }
