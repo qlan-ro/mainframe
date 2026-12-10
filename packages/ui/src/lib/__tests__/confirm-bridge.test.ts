@@ -1,58 +1,33 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { useConfirmBridge, requestConfirm } from '../confirm-bridge';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { requestConfirm, useConfirmBridge } from '../confirm-bridge';
 
-beforeEach(() => {
-  useConfirmBridge.setState({ pending: null });
+const bridge = () => useConfirmBridge.getState();
+
+beforeEach(() => useConfirmBridge.setState({ pending: null }));
+
+it.each([true, false])('holds a request until the user answers %s, then clears it', async (answer) => {
+  const settled = vi.fn();
+  const promise = requestConfirm({ title: 'Remove "alpha"?' });
+  void promise.then(settled);
+  await Promise.resolve();
+  expect(bridge().pending).toEqual({ title: 'Remove "alpha"?' });
+  expect(settled).not.toHaveBeenCalled();
+
+  bridge().resolve(answer);
+  expect(bridge().pending).toBeNull();
+  await expect(promise).resolves.toBe(answer);
+
+  // A second answer has nothing left to resolve.
+  expect(() => bridge().resolve(!answer)).not.toThrow();
+  expect(bridge().pending).toBeNull();
 });
 
-describe('confirm-bridge — requestConfirm', () => {
-  it('sets pending and returns a promise that stays unsettled', async () => {
-    let settled = false;
-    const promise = requestConfirm({ title: 'Remove "alpha"?' });
-    void promise.then(() => {
-      settled = true;
-    });
+it('a second request answers the first with false and takes its place', async () => {
+  const first = requestConfirm({ title: 'Remove "alpha"?' });
+  const second = requestConfirm({ title: 'Remove "beta"?' });
 
-    expect(useConfirmBridge.getState().pending).toEqual({ title: 'Remove "alpha"?' });
-    await Promise.resolve();
-    expect(settled).toBe(false);
-  });
-});
-
-describe('confirm-bridge — resolve', () => {
-  it('resolve(true) settles the pending promise with true and clears pending', async () => {
-    const promise = requestConfirm({ title: 'Remove "alpha"?' });
-    useConfirmBridge.getState().resolve(true);
-
-    await expect(promise).resolves.toBe(true);
-    expect(useConfirmBridge.getState().pending).toBeNull();
-  });
-
-  it('resolve(false) settles the pending promise with false and clears pending', async () => {
-    const promise = requestConfirm({ title: 'Remove "alpha"?' });
-    useConfirmBridge.getState().resolve(false);
-
-    await expect(promise).resolves.toBe(false);
-    expect(useConfirmBridge.getState().pending).toBeNull();
-  });
-});
-
-describe('confirm-bridge — displacement', () => {
-  it('a second requestConfirm resolves the first with false and leaves only the newer request pending', async () => {
-    const first = requestConfirm({ title: 'Remove "alpha"?' });
-    const second = requestConfirm({ title: 'Remove "beta"?' });
-
-    await expect(first).resolves.toBe(false);
-    expect(useConfirmBridge.getState().pending).toEqual({ title: 'Remove "beta"?' });
-
-    useConfirmBridge.getState().resolve(true);
-    await expect(second).resolves.toBe(true);
-  });
-});
-
-describe('confirm-bridge — resolve with nothing pending', () => {
-  it('is a no-op and does not throw', () => {
-    expect(() => useConfirmBridge.getState().resolve(true)).not.toThrow();
-    expect(useConfirmBridge.getState().pending).toBeNull();
-  });
+  await expect(first).resolves.toBe(false);
+  expect(bridge().pending).toEqual({ title: 'Remove "beta"?' });
+  bridge().resolve(true);
+  await expect(second).resolves.toBe(true);
 });

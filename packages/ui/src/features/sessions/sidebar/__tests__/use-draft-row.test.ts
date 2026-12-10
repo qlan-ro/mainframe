@@ -1,169 +1,223 @@
 // @vitest-environment jsdom
-/**
- * useDraftRow — navigation-away discard behavior (final-review fix).
- *
- * Spec: discard = the ✕ on the row OR selecting any OTHER session while the
- * draft is unsent → resetNewThreadDraft + clear the return target. Only the ✕
- * path (onDiscard) existed before; this covers the nav-away effect.
- *
- * Behaviors covered:
- *  1. Nav-away discard: a draft-config exists for newThreadId and mainThreadId
- *     switches to a DIFFERENT thread → resetNewThreadDraft(newThreadId) fires
- *     and the return target clears.
- *  2. Regression guard (first-send commit): the coordinator clears the draft
- *     config on commit while the id does NOT flip (mainThreadId stays equal to
- *     newThreadId, per new-thread-coordinator.ts) → the effect must NOT invoke
- *     resetNewThreadDraft.
- *  3. No-op while still composing: mainThreadId still equals the unsent draft's
- *     thread id (no navigation happened) → no reset.
- *  4. No-op at boot, before any main thread is selected (mainThreadId is the
- *     empty-string boot default, not a real "other" thread) → no reset.
- */
-import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useDraftConfigStore, setDraftConfig, getDraftConfig } from '../../runtime/draft-config';
+/** useDraftRow over the real coordinator and stores; only the thread list and REST are doubles. */
+import { useEffect } from 'react';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
+import { abandonCreateForLocal, createForLocal } from '../../runtime/new-thread-coordinator';
+import { isDraftDiscarded } from '../../new-thread/discarded-drafts';
+import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-import { useDiscardedDraftStore, isDraftDiscarded } from '../../new-thread/discarded-drafts';
+import { archiveChat, createChat, discardChat, setChatTuning } from '../../../../lib/api/chats';
+import { useDraftRow } from '../use-draft-row';
 
-type FakeAuiState = { threads: { mainThreadId: string; newThreadId: string | null } };
+const DRAFT = '__LOCALID_draft';
+const NEXT = '__LOCALID_next';
+const CREATED = { id: 'chat-created' } as Chat;
 
-let fakeAuiState: FakeAuiState = { threads: { mainThreadId: '', newThreadId: null } };
-const switchToThreadSpy = vi.fn();
-
-vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { switchToThread: switchToThreadSpy } }),
-  useAuiState: (selector: (s: FakeAuiState) => unknown) => selector(fakeAuiState),
+const aui = vi.hoisted(() => ({
+  state: { mainThreadId: '', newThreadId: '' },
+  client: { threads: { switchToThread: vi.fn() } },
 }));
-
-vi.mock('../../new-thread/reset-new-thread-draft', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../new-thread/reset-new-thread-draft')>();
+vi.mock('@assistant-ui/react', () => ({
+  useAui: () => aui.client,
+  useAuiState: (select: (state: unknown) => unknown) => select({ threads: aui.state }),
+}));
+vi.mock('../../../../lib/api/chats', () => ({
+  createChat: vi.fn(),
+  setChatTuning: vi.fn(),
+  setChatConfig: vi.fn().mockResolvedValue(undefined),
+  archiveChat: vi.fn().mockResolvedValue(undefined),
+  discardChat: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../new-thread/reset-new-thread-draft', async (original) => {
+  const actual = await original<typeof import('../../new-thread/reset-new-thread-draft')>();
   return { resetNewThreadDraft: vi.fn(actual.resetNewThreadDraft) };
 });
 
-import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
-import { useDraftRow } from '../use-draft-row';
+function configure(id: string, temporary = false) {
+  setDraftConfig(id, {
+    projectId: 'project',
+    adapterId: 'claude',
+    model: 'default',
+    permissionMode: 'default',
+    planMode: false,
+    effort: null,
+    fast: false,
+    ultracode: false,
+    adaptiveThinking: false,
+    temporary,
+  });
+}
 
-const mockResetNewThreadDraft = vi.mocked(resetNewThreadDraft);
+/** Holds the first `stage` request of the send back until `settle`. */
+function hold(stage: 'create' | 'tuning') {
+  let settle!: { resolve: (chat: Chat) => void; reject: (error: Error) => void };
+  const response = new Promise<Chat>((resolve, reject) => (settle = { resolve, reject }));
+  vi.mocked(stage === 'create' ? createChat : setChatTuning).mockReturnValueOnce(response);
+  return settle;
+}
+async function send() {
+  let sent!: Promise<unknown>;
+  await act(async () => {
+    sent = createForLocal(DRAFT, 31415).catch((error: Error) => error.message);
+  });
+  return { sent };
+}
+function mount() {
+  const { rerender, result } = renderHook(() => useDraftRow([], new Set()));
+  return {
+    row: result,
+    select: (mainThreadId: string, newThreadId = aui.state.newThreadId) => {
+      aui.state = { mainThreadId, newThreadId };
+      rerender();
+    },
+  };
+}
+const resets = () => vi.mocked(resetNewThreadDraft).mock.calls.map(([id]) => id);
+const cleanups = () => ({
+  archived: vi.mocked(archiveChat).mock.calls.length,
+  discarded: vi.mocked(discardChat).mock.calls.length,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(createChat).mockResolvedValue(CREATED);
+  vi.mocked(setChatTuning).mockResolvedValue(CREATED);
+  aui.state = { mainThreadId: DRAFT, newThreadId: DRAFT };
+  configure(DRAFT);
+  useDraftReturnTarget.getState().setReturnTarget('chat-before');
+});
+afterEach(() => {
+  cleanup();
+  abandonCreateForLocal(DRAFT);
   useDraftConfigStore.setState({ drafts: new Map() });
-  useDraftReturnTarget.setState({ returnThreadId: null });
-  useDiscardedDraftStore.setState({ ids: new Set() });
-  switchToThreadSpy.mockReset();
-  fakeAuiState = { threads: { mainThreadId: '__LOCALID_draft', newThreadId: '__LOCALID_draft' } };
 });
 
-describe('useDraftRow — discards an unsent draft on navigation-away', () => {
-  it('resets the draft when mainThreadId switches to a different thread while unsent', () => {
-    setDraftConfig('__LOCALID_draft', { projectId: 'proj-a', adapterId: 'claude' });
-    useDraftReturnTarget.getState().setReturnTarget('chat-prev');
+it.each([
+  ['nothing', '', DRAFT],
+  ['another chat', 'chat-before', NEXT],
+])('discards an unsent draft when it is left, not while its New still shows %s', (_what, before, slotAfter) => {
+  useDraftConfigStore.setState({ drafts: new Map() });
+  aui.state.mainThreadId = before;
+  const { select } = mount();
+  act(() => configure(DRAFT));
+  select(DRAFT);
+  act(() => configure(NEXT));
+  expect(resets()).toEqual([]);
+  expect(getDraftConfig(DRAFT)).toBeDefined();
 
-    const { rerender } = renderHook(() => useDraftRow([], new Set()));
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-
-    // The user selects a different session while the draft is still unsent.
-    fakeAuiState = { threads: { mainThreadId: 'chat-other', newThreadId: '__LOCALID_draft' } };
-    rerender();
-
-    expect(mockResetNewThreadDraft).toHaveBeenCalledWith('__LOCALID_draft');
-    expect(getDraftConfig('__LOCALID_draft')).toBeUndefined();
-    expect(useDraftReturnTarget.getState().returnThreadId).toBeNull();
-  });
+  select('chat-other', slotAfter);
+  expect(resets()).toEqual([DRAFT]);
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(getDraftConfig(NEXT)).toBeDefined();
+  expect(useDraftReturnTarget.getState().returnThreadId).toBeNull();
 });
 
-describe('useDraftRow — regression guard: first-send commit is not mistaken for navigation-away', () => {
-  it('does not invoke resetNewThreadDraft when the draft commits (config cleared, id unchanged)', () => {
-    setDraftConfig('__LOCALID_draft', { projectId: 'proj-a', adapterId: 'claude' });
-
-    const { rerender } = renderHook(() => useDraftRow([], new Set()));
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-
-    // Mirrors new-thread-coordinator.createForLocal's success path: the draft
-    // config is cleared, but the thread keeps the SAME local id (no id-flip) —
-    // mainThreadId still equals newThreadId.
-    useDraftConfigStore.getState().clearDraft('__LOCALID_draft');
-    rerender();
-
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-  });
-});
-
-describe('useDraftRow — no-op at boot before a main thread is selected', () => {
-  it('does not reset when mainThreadId is the empty-string boot default', () => {
-    fakeAuiState = { threads: { mainThreadId: '', newThreadId: '__LOCALID_draft' } };
-    setDraftConfig('__LOCALID_draft', { projectId: 'proj-a', adapterId: 'claude' });
-
-    renderHook(() => useDraftRow([], new Set()));
-
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-    expect(getDraftConfig('__LOCALID_draft')).toBeDefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Regression (bug z): SessionsNewButton.pick() race with switchToNewThread()
-//
-// pick() synchronously does setDraftConfig(nid, {...}) THEN
-// `void aui.threads.switchToNewThread()` — an aui call that awaits an
-// internal hook task before mainThreadId catches up to newThreadId. That
-// means there is a REAL render where hasDraft is newly true but mainThreadId
-// still points at whatever session was active before New was clicked (an
-// EXISTING chat, not the new draft slot) — i.e. mainThreadId !== newThreadId,
-// exactly the shape the discard-on-navigate-away effect was watching for.
-// The effect must NOT fire here: mainThreadId was never pointing at this
-// draft to begin with, so this isn't "navigated away", it's "hasn't arrived
-// yet". Only firing after having genuinely been selected (mainThreadId ===
-// newThreadId at some prior render) distinguishes the two.
-// ---------------------------------------------------------------------------
-
-describe('useDraftRow — regression: pending create-to-switch handoff is not mistaken for navigation-away', () => {
-  it('does not reset a freshly-armed draft while mainThreadId still points at the previously-active session', () => {
-    // Before New is clicked: an existing chat is active, and aui's preallocated
-    // new-thread slot is a different, not-yet-selected id.
-    fakeAuiState = { threads: { mainThreadId: 'chat-existing', newThreadId: '__LOCALID_pending' } };
-
-    const { rerender } = renderHook(() => useDraftRow([], new Set()));
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-
-    // pick() fires: setDraftConfig lands synchronously, but
-    // switchToNewThread() hasn't resolved yet — mainThreadId is UNCHANGED.
-    setDraftConfig('__LOCALID_pending', { projectId: 'proj-a', adapterId: 'claude' });
-    rerender();
-
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-    expect(getDraftConfig('__LOCALID_pending')).toBeDefined();
-
-    // switchToNewThread() resolves — mainThreadId catches up to the draft.
-    fakeAuiState = { threads: { mainThreadId: '__LOCALID_pending', newThreadId: '__LOCALID_pending' } };
-    rerender();
-    expect(mockResetNewThreadDraft).not.toHaveBeenCalled();
-
-    // NOW a genuine navigation away must still discard it.
-    fakeAuiState = { threads: { mainThreadId: 'chat-other', newThreadId: '__LOCALID_pending' } };
-    rerender();
-    expect(mockResetNewThreadDraft).toHaveBeenCalledWith('__LOCALID_pending');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Regression (bug: draft discard is a no-op with a pill active)
-//
-// onDiscard() must mark the local id as discarded (discarded-drafts.ts) so
-// useNewThreadAutoConfig doesn't instantly re-seed the very draft the user
-// just closed while switchToThread's async handoff away is still in flight.
-// ---------------------------------------------------------------------------
-
-describe('useDraftRow — onDiscard marks the local id as discarded', () => {
-  it('leaves the local id marked discarded after the ✕ handler runs', () => {
-    setDraftConfig('__LOCALID_draft', { projectId: 'proj-a', adapterId: 'claude' });
-    expect(isDraftDiscarded('__LOCALID_draft')).toBe(false);
-
-    const { result } = renderHook(() => useDraftRow([], new Set(['proj-a'])));
-    act(() => {
-      result.current.onDiscard();
+it.each([
+  ['create', 'pending', DRAFT],
+  ['tuning', 'pending', DRAFT],
+  ['create', 'pending', NEXT],
+  ['create', 'done', DRAFT],
+] as const)('keeps a sent draft whose %s is %s when its chat is selected, next slot %s', async (stage, state, slot) => {
+  configure(NEXT);
+  const { select } = mount();
+  const { resolve } = hold(stage);
+  const { sent } = await send();
+  const settle = () =>
+    act(async () => {
+      resolve(CREATED);
+      await sent;
     });
+  if (state === 'done') await settle();
+  select('chat-created', slot);
+  await settle();
+  await expect(sent).resolves.toEqual({ remoteId: 'chat-created' });
+  expect(resets()).toEqual([]);
+  expect(cleanups()).toEqual({ archived: 0, discarded: 0 });
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(getDraftConfig(NEXT)).toBeDefined();
+  expect(useDraftReturnTarget.getState().returnThreadId).toBeNull();
+});
 
-    expect(isDraftDiscarded('__LOCALID_draft')).toBe(true);
+it.each([
+  ['create', false, { archived: 0, discarded: 0 }],
+  ['tuning', false, { archived: 1, discarded: 0 }],
+  ['tuning', true, { archived: 0, discarded: 1 }],
+] as const)(
+  'cleans up once when the %s of a draft left behind fails, temporary=%s',
+  async (stage, temporary, calls) => {
+    configure(DRAFT, temporary);
+    const { select } = mount();
+    const { reject } = hold(stage);
+    const { sent } = await send();
+    select('chat-other');
+    expect(resets()).toEqual([]);
+    expect(getDraftConfig(DRAFT)).toBeDefined();
+
+    await act(async () => {
+      reject(new Error('failed'));
+      await sent;
+    });
+    expect(getDraftConfig(DRAFT)).toBeUndefined();
+    expect(resets()).toEqual([DRAFT]);
+    expect(cleanups()).toEqual(calls);
+  },
+);
+
+it('keeps an open draft whose send failed, and retries it on the same chat', async () => {
+  vi.mocked(setChatTuning).mockRejectedValueOnce(new Error('tuning failed'));
+  mount();
+  await expect((await send()).sent).resolves.toBe('tuning failed');
+  expect(getDraftConfig(DRAFT)).toBeDefined();
+  await expect((await send()).sent).resolves.toEqual({ remoteId: 'chat-created' });
+  expect(createChat).toHaveBeenCalledTimes(1);
+  expect(resets()).toEqual([]);
+});
+
+it.each([
+  [false, { archived: 1, discarded: 0 }],
+  [true, { archived: 0, discarded: 1 }],
+])('closes a draft while its chat is being created, temporary=%s', async (temporary, calls) => {
+  configure(DRAFT, temporary);
+  const { row } = mount();
+  const { resolve } = hold('create');
+  const { sent } = await send();
+  act(() => row.current.onDiscard());
+  expect(getDraftConfig(DRAFT)).toBeUndefined();
+  expect(isDraftDiscarded(DRAFT)).toBe(true);
+  expect(aui.client.threads.switchToThread).toHaveBeenCalledExactlyOnceWith('chat-before');
+
+  await act(async () => {
+    resolve(CREATED);
+    await sent;
   });
+  expect(cleanups()).toEqual(calls);
+});
+
+it('keeps a new draft in a recycled slot when its reset and the switch land in one batch', () => {
+  const { select } = mount();
+  act(() => {
+    resetNewThreadDraft(DRAFT);
+    configure(DRAFT);
+    aui.state = { ...aui.state, mainThreadId: 'chat-before' };
+  });
+  vi.mocked(resetNewThreadDraft).mockClear();
+  select('chat-before');
+  expect(getDraftConfig(DRAFT)).toBeDefined();
+  expect(resets()).toEqual([]);
+});
+
+it('leaves a draft alone that another effect commits in the render that leaves it', () => {
+  const { rerender } = renderHook(() => {
+    const { mainThreadId } = aui.state;
+    useEffect(() => {
+      if (mainThreadId === 'chat-created') useDraftConfigStore.getState().clearDraft(DRAFT);
+    }, [mainThreadId]);
+    return useDraftRow([], new Set());
+  });
+  aui.state = { ...aui.state, mainThreadId: 'chat-created' };
+  rerender();
+  expect(resets()).toEqual([]);
 });

@@ -10,7 +10,7 @@
  * load can be older than the socket, so once it is in the list asks again, and a
  * failed second request leaves the first answer in place.
  */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMemo, type FC } from 'react';
 import { beforeEach, expect, it, vi, onTestFinished } from 'vitest';
 import { AssistantRuntimeProvider, useExternalStoreRuntime, useRemoteThreadListRuntime } from '@assistant-ui/react';
@@ -18,15 +18,16 @@ import type { AssistantRuntime, ThreadMessage } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 
-const { ws, listChatsMock, chatExistsMock } = vi.hoisted(() => {
+const { ws, listChats, chatExists } = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
-    listChatsMock: vi.fn(),
-    chatExistsMock: vi.fn(),
+    listChats: vi.fn(),
+    chatExists: vi.fn(async (chatId: string) => chatId !== 'removed'),
     ws: {
       connected: true,
       listeners,
-      onEvent: () => () => {},
+      stopEvents: vi.fn(),
+      onEvent: vi.fn(() => ws.stopEvents),
       subscribeConnection: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -37,15 +38,7 @@ const { ws, listChatsMock, chatExistsMock } = vi.hoisted(() => {
 
 vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: async () => {} }) }));
-vi.mock('@/lib/api/chats', () => ({
-  listChats: listChatsMock,
-  getChat: vi.fn(),
-  chatExists: chatExistsMock,
-  renameChat: vi.fn(),
-  archiveChat: vi.fn(),
-  discardChat: vi.fn(),
-  unarchiveChat: vi.fn(),
-}));
+vi.mock('@/lib/api/chats', () => ({ listChats, chatExists, getChat: vi.fn() }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
@@ -57,26 +50,19 @@ import { listedThreadItemsToSessionItems } from '../../view-model/task-chats';
 import { useSessionListRouter } from '../use-session-list-router';
 
 const PORT = 31415;
-
-function chat(patch: Partial<Chat>): Chat {
-  return {
-    id: 'chat-a',
-    adapterId: 'claude',
-    projectId: 'proj-a',
-    title: 'Alpha',
-    status: 'active',
-    displayStatus: 'working',
-    isRunning: true,
-    createdAt: '2026-10-01T00:00:00.000Z',
-    updatedAt: '2026-10-01T00:00:00.000Z',
-    totalCost: 0,
-    totalTokensInput: 0,
-    totalTokensOutput: 0,
-    temporary: false,
-    noProject: false,
-    ...patch,
-  } as Chat;
-}
+const RUNNING = {
+  id: 'chat-a',
+  adapterId: 'claude',
+  projectId: 'proj-a',
+  title: 'Alpha',
+  status: 'active',
+  displayStatus: 'working',
+  isRunning: true,
+  createdAt: '2026-10-01T00:00:00.000Z',
+  updatedAt: '2026-10-01T00:00:00.000Z',
+} as Chat;
+const WAITING: Chat = { ...RUNNING, displayStatus: 'waiting' };
+const ENDED: Chat = { ...RUNNING, displayStatus: 'idle', isRunning: false };
 
 const useStubThreadRuntime = (): AssistantRuntime =>
   useExternalStoreRuntime<ThreadMessage>({ isRunning: false, messages: [], onNew: async () => {} });
@@ -103,174 +89,31 @@ const Harness: FC = () => {
 };
 
 function setConnected(connected: boolean) {
-  act(() => {
-    ws.connected = connected;
-    for (const listener of ws.listeners) listener();
-  });
+  ws.connected = connected;
+  for (const listener of ws.listeners) listener();
 }
-
-const rowStatus = () => screen.getByTestId('sessions-row-status').getAttribute('data-status');
-
-async function mountRunning() {
-  listChatsMock.mockResolvedValue([chat({})]);
-  render(<Harness />);
-  await waitFor(() => expect(rowStatus()).toBe('running'));
-}
+const rowStatus = () => screen.getAllByTestId('sessions-row-status')[0]!.getAttribute('data-status');
+const shows = (status: string) => waitFor(() => expect(rowStatus()).toBe(status));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   ws.connected = true;
   ws.listeners.clear();
-  listChatsMock.mockReset();
+  listChats.mockReset().mockResolvedValue([RUNNING]);
 });
 
-it('shows a gate that opened while the socket was down', async () => {
-  await mountRunning();
-
-  setConnected(false);
-  listChatsMock.mockResolvedValue([chat({ displayStatus: 'waiting' })]);
-  expect(rowStatus()).toBe('running');
-
-  setConnected(true);
-  await waitFor(() => expect(rowStatus()).toBe('needs-you'));
-});
-
-it('stops the spinner of a run that ended with the daemon', async () => {
-  await mountRunning();
-
-  setConnected(false);
-  listChatsMock.mockResolvedValue([chat({ displayStatus: 'idle', isRunning: false })]);
-  setConnected(true);
-
-  await waitFor(() => expect(rowStatus()).toBe('idle'));
-});
-
-it('shows a gate that opened between the boot answer and the socket', async () => {
-  ws.connected = false;
-  let respond = (_chats: Chat[]) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((resolve) => (respond = resolve)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  // The daemon built its first answer, then the gate opened, then the socket did.
-  listChatsMock.mockResolvedValue([chat({ displayStatus: 'waiting' })]);
-  setConnected(true);
-  await act(async () => respond([chat({})]));
-
-  await waitFor(() => expect(rowStatus()).toBe('needs-you'));
-  expect(listChatsMock).toHaveBeenCalledTimes(2);
-});
-
-it('keeps the boot answer when asking again fails', async () => {
-  ws.connected = false;
-  let respond = (_chats: Chat[]) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((resolve) => (respond = resolve)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  listChatsMock.mockRejectedValue(new Error('daemon went away'));
-  setConnected(true);
-  expect(listChatsMock).toHaveBeenCalledTimes(1);
-  await act(async () => respond([chat({})]));
-
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(2));
-  expect(rowStatus()).toBe('running');
-});
-
-it('asks again once after boot, not after every answer', async () => {
-  ws.connected = false;
-  let respond = (_chats: Chat[]) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((resolve) => (respond = resolve)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  listChatsMock.mockImplementation(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    return [chat({ displayStatus: 'waiting' })];
-  });
-  setConnected(true);
-  await act(async () => respond([chat({})]));
-  await waitFor(() => expect(rowStatus()).toBe('needs-you'));
-
-  // Past the 200 ms window that would collapse a repeat.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
-  expect(listChatsMock).toHaveBeenCalledTimes(2);
-});
-
-it('shows the boot answer while asking again has no answer', async () => {
-  ws.connected = false;
-  let respond = (_chats: Chat[]) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((resolve) => (respond = resolve)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  listChatsMock.mockImplementation(() => new Promise<Chat[]>(() => {}));
-  setConnected(true);
-  await act(async () => respond([chat({})]));
-
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(2));
-  expect(rowStatus()).toBe('running');
-});
-
-it('asks again when the boot load fails after the socket opened', async () => {
-  ws.connected = false;
-  let fail = (_error: Error) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((_, reject) => (fail = reject)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  listChatsMock.mockResolvedValue([chat({})]);
-  setConnected(true);
-  await act(async () => fail(new Error('daemon still starting')));
-
-  await waitFor(() => expect(rowStatus()).toBe('running'));
-});
-
-it('asks again when the list had already loaded before the socket first opened', async () => {
-  ws.connected = false;
-  await mountRunning();
-
-  listChatsMock.mockResolvedValue([chat({ displayStatus: 'waiting' })]);
-  setConnected(true);
-
-  await waitFor(() => expect(rowStatus()).toBe('needs-you'));
-});
-
-it('asks again when the boot load failed before the socket first opened', async () => {
-  ws.connected = false;
-  listChatsMock.mockRejectedValueOnce(new Error('daemon not up'));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-  await act(async () => {});
-
-  listChatsMock.mockResolvedValue([chat({})]);
-  setConnected(true);
-
-  await waitFor(() => expect(rowStatus()).toBe('running'));
-});
-
-it('asks again when the socket dropped before it first opened', async () => {
-  ws.connected = false;
-  let respond = (_chats: Chat[]) => {};
-  listChatsMock.mockImplementationOnce(() => new Promise<Chat[]>((resolve) => (respond = resolve)));
-  render(<Harness />);
-  await waitFor(() => expect(listChatsMock).toHaveBeenCalledTimes(1));
-
-  setConnected(false);
-  listChatsMock.mockResolvedValue([chat({ displayStatus: 'waiting' })]);
-  setConnected(true);
-  await act(async () => respond([chat({})]));
-
-  await waitFor(() => expect(rowStatus()).toBe('needs-you'));
-});
-
-it('forgets what it held for a session removed while the socket was down', async () => {
-  chatExistsMock.mockImplementation(async (chatId: string) => chatId !== 'removed');
+it.each([
+  ['a gate that opened', WAITING, 'needs-you'],
+  ['a run that ended', ENDED, 'idle'],
+])('shows %s while the socket was down, and forgets what it held for a removed session', async (_what, now, status) => {
   // A paired daemon: one on this machine is not asked (`useHeldQueuePrune`).
   const local = getActiveDaemon();
   setActiveDaemon({ ...local, id: 'paired', kind: 'remote' });
   onTestFinished(() => setActiveDaemon(local));
-  await mountRunning();
-  setConnected(false);
+  render(<Harness />);
+  await shows('running');
+
+  act(() => setConnected(false));
   useHeldQueue.getState().hold('removed', {
     messageId: 'm1',
     chatId: 'removed',
@@ -278,8 +121,56 @@ it('forgets what it held for a session removed while the socket was down', async
     content: 'held',
     timestamp: '2026-11-24T10:00',
   });
+  listChats.mockResolvedValue([now]);
+  expect(rowStatus()).toBe('running');
 
-  setConnected(true);
-
+  act(() => setConnected(true));
+  await shows(status);
   await waitFor(() => expect(useHeldQueue.getState().byChat).toEqual({}));
+});
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const AGAIN = {
+  'a gate': () => wait(20).then(() => [WAITING]),
+  'a run': async () => [RUNNING],
+  'an error': async () => Promise.reject(new Error('daemon went away')),
+  nothing: () => new Promise<Chat[]>(() => {}),
+};
+it.each<[order: string, again: keyof typeof AGAIN, status: string]>([
+  ['up, answer', 'a gate', 'needs-you'],
+  ['up, answer', 'an error', 'running'],
+  ['up, answer', 'nothing', 'running'],
+  ['up, fail', 'a run', 'running'],
+  ['down, up, answer', 'a gate', 'needs-you'],
+  ['answer, up', 'a gate', 'needs-you'],
+  ['fail, up', 'a run', 'running'],
+])('asks again once at boot after "%s", gets %s and shows %s', async (order, again, status) => {
+  ws.connected = false;
+  const boot: Record<string, () => void> = { up: () => setConnected(true), down: () => setConnected(false) };
+  const answer = new Promise<Chat[]>((resolve, reject) => {
+    boot.answer = () => resolve([RUNNING]);
+    boot.fail = () => reject(new Error('daemon still starting'));
+  });
+  listChats.mockReturnValueOnce(answer).mockImplementation(AGAIN[again]);
+  render(<Harness />);
+  expect(listChats).toHaveBeenCalledTimes(1);
+  for (const step of order.split(', ')) await act(async () => boot[step]!());
+  await shows(status);
+
+  // Past the 200 ms window that would collapse a repeat.
+  await act(() => wait(250));
+  expect(listChats).toHaveBeenCalledTimes(2);
+  expect(rowStatus()).toBe(status);
+});
+
+it('keeps its one subscription to the socket when another session opens', async () => {
+  listChats.mockResolvedValue([RUNNING, { ...RUNNING, id: 'chat-b', title: 'Beta' }]);
+  render(<Harness />);
+  for (const title of ['Alpha', 'Beta']) {
+    fireEvent.click(await screen.findByText(title));
+    const row = () => screen.getByText(title).closest('[data-testid="sessions-row"]');
+    await waitFor(() => expect(row()).toHaveAttribute('data-active', 'true'));
+  }
+  expect(ws.onEvent).toHaveBeenCalledTimes(1);
+  expect(ws.stopEvents).not.toHaveBeenCalled();
 });

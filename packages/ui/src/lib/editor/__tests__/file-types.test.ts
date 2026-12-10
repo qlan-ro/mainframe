@@ -1,37 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { inferLanguage } from '../file-types';
 
-describe('inferLanguage', () => {
-  it.each([
-    { path: '/path/to/file.ts', language: 'typescript' },
-    { path: '/path/to/Component.tsx', language: 'typescript' },
-    { path: '/path/to/file.js', language: 'javascript' },
-    { path: '/path/to/file.jsx', language: 'javascript' },
-    { path: 'config.json', language: 'json' },
-    { path: 'README.md', language: 'markdown' },
-    { path: 'styles.css', language: 'css' },
-    { path: 'index.html', language: 'html' },
-    { path: 'script.py', language: 'python' },
-    { path: 'main.rs', language: 'rust' },
-    { path: 'config.yaml', language: 'yaml' },
-    { path: 'config.yml', language: 'yaml' },
-    { path: 'Cargo.toml', language: 'toml' },
-    { path: 'main.go', language: 'go' },
-    { path: 'schema.sql', language: 'sql' },
-    { path: 'script.sh', language: 'shell' },
-    { path: 'install.bash', language: 'shell' },
-    { path: 'App.scala', language: 'scala' },
-    { path: 'Main.java', language: 'java' },
-  ])('maps $path to $language', ({ path, language }) => {
-    expect(inferLanguage(path)).toBe(language);
-  });
-
-  it('returns plaintext for unknown extensions', () => {
-    expect(inferLanguage('file.unknownext')).toBe('plaintext');
-  });
-
-  it('is case-insensitive for extensions', () => {
-    expect(inferLanguage('FILE.TS')).toBe('typescript');
-    expect(inferLanguage('FILE.PY')).toBe('python');
-  });
+it.each([
+  ['/path/to/file.ts', 'typescript'],
+  ['/path/to/Component.tsx', 'typescript'],
+  ['/path/to/file.js', 'javascript'],
+  ['/path/to/file.jsx', 'javascript'],
+  ['config.json', 'json'],
+  ['README.md', 'markdown'],
+  ['styles.css', 'css'],
+  ['index.html', 'html'],
+  ['script.py', 'python'],
+  ['main.rs', 'rust'],
+  ['config.yaml', 'yaml'],
+  ['config.yml', 'yaml'],
+  ['Cargo.toml', 'toml'],
+  ['main.go', 'go'],
+  ['schema.sql', 'sql'],
+  ['script.sh', 'shell'],
+  ['install.bash', 'shell'],
+  ['App.scala', 'scala'],
+  ['Main.java', 'java'],
+  ['FILE.TS', 'typescript'],
+  ['FILE.PY', 'python'],
+  ['file.unknownext', 'plaintext'],
+  ['bin/go', 'plaintext'],
+])('maps %s to %s', (path, language) => {
+  expect(inferLanguage(path)).toBe(language);
 });
