@@ -27,6 +27,17 @@ type TerminalPred = Box<dyn Fn(&Raw) -> bool + Send + Sync>;
 
 type ResponseCallback = Box<dyn FnOnce(&Raw) + Send>;
 
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
+// The CLI settles the switch before it answers set_model; its changelog cites up to 15 s.
+const SET_MODEL_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn default_timeout(request: &Value) -> Duration {
+    match request.get("subtype").and_then(Value::as_str) {
+        Some("set_model") => SET_MODEL_TIMEOUT,
+        _ => DEFAULT_TIMEOUT,
+    }
+}
+
 struct Pending {
     on_response: Option<ResponseCallback>,
     is_terminal: Option<TerminalPred>,
@@ -139,7 +150,9 @@ impl ControlRequestChannel {
             return None;
         }
 
-        let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(5_000));
+        let timeout = opts
+            .timeout_ms
+            .map_or_else(|| default_timeout(request), Duration::from_millis);
         match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(raw)) => raw,
             Ok(Err(_)) => None,
