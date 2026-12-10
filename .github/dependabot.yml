@@ -16,14 +16,37 @@ updates:
           - '*'
     open-pull-requests-limit: 10
     ignore:
+      # Permanent Expo policy. Allow routine patches within the current SDK ranges.
+      - dependency-name: '@types/react'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'babel-preset-expo'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'expo'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'expo-*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react-native-gesture-handler'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react-native-safe-area-context'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      - dependency-name: 'react-native-screens'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # Update exact pins and React Native companion packages by hand when the Expo bundle changes.
+      - dependency-name: '@react-native-async-storage/async-storage'
+      - dependency-name: '@react-native/*'
+      - dependency-name: 'react'
+      - dependency-name: 'react-dom'
+      - dependency-name: 'react-native'
+      - dependency-name: 'react-native-pager-view'
+      - dependency-name: 'react-native-reanimated'
+      - dependency-name: 'react-native-svg'
+      - dependency-name: 'react-native-webview'
+      - dependency-name: 'react-native-worklets'
       # Held updates. Delete an entry when its unblock condition is met.
       # 0.15.36 fails 33 streaming, reasoning and selection tests (2026-11
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
       - dependency-name: '@assistant-ui/*'
-      # Expo SDK 58 still pins AsyncStorage to 2.2.0.
-      - dependency-name: '@react-native-async-storage/async-storage'
-        versions: ['>2.2.0']
       - dependency-name: 'tailwindcss'
         update-types: ['version-update:semver-major']
       - dependency-name: '@babel/core'
