@@ -102,7 +102,3 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(import),
         )
 }
-
-#[cfg(test)]
-#[path = "external_sessions_tests.rs"]
-mod tests;

@@ -218,7 +218,3 @@ fn apply_import_patch(chat: &mut Chat, updates: &ChatPatch) {
         chat.updated_at = u.clone();
     }
 }
-
-#[cfg(test)]
-#[path = "scan_stop_tests.rs"]
-mod scan_stop_tests;

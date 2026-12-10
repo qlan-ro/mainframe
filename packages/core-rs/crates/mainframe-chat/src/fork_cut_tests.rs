@@ -1,131 +1,136 @@
-//! `resolve_fork_cut`: the id fast path, the ordinal fallback and every
-//! refusal, in the order the daemon contract lists them.
+//! The cuts `fork_chat`'s own tests cannot reach: every unsent flag, and a cut
+//! counted only inside the latest provider segment.
 
 use std::collections::HashMap;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType};
+use mainframe_types::segment::{ProviderSwitchMarker, SegmentTotals};
+use serde_json::{Value, json};
 
 use super::*;
 
-fn msg(id: &str, r#type: ChatMessageType) -> ChatMessage {
+fn msg(id: &str, r#type: ChatMessageType, metadata: Option<(&str, Value)>) -> ChatMessage {
     ChatMessage {
         id: id.to_string(),
         chat_id: "c1".to_string(),
         r#type,
         content: Vec::new(),
         timestamp: String::new(),
-        metadata: None,
+        metadata: metadata.map(|(key, value)| HashMap::from([(key.to_string(), value)])),
     }
-}
-
-fn user(id: &str) -> ChatMessage {
-    msg(id, ChatMessageType::User)
-}
-
-fn assistant(id: &str) -> ChatMessage {
-    msg(id, ChatMessageType::Assistant)
-}
-
-fn with_meta(mut m: ChatMessage, key: &str, value: serde_json::Value) -> ChatMessage {
-    m.metadata = Some(HashMap::from([(key.to_string(), value)]));
-    m
 }
 
 fn conversation(ids: &[&str]) -> Vec<ChatMessage> {
     ids.iter()
-        .flat_map(|id| [user(id), assistant(&format!("{id}-reply"))])
+        .flat_map(|id| {
+            [
+                msg(id, ChatMessageType::User, None),
+                msg(&format!("{id}-reply"), ChatMessageType::Assistant, None),
+            ]
+        })
         .collect()
 }
 
-#[test]
-fn queued_pending_and_failed_messages_are_not_sent() {
-    let cases = [
-        with_meta(user("u2"), "queued", serde_json::json!(true)),
-        with_meta(user("u2"), "pending", serde_json::json!(true)),
-        with_meta(user("u2"), "error", serde_json::json!("boom")),
-    ];
-    for unsent in cases {
-        let live = vec![user("u1"), assistant("a1"), unsent];
-        assert_eq!(
-            resolve_fork_cut(&live, &live, "u2"),
-            Err(ForkChatError::MessageNotSent)
-        );
-    }
-}
-
-#[test]
-fn a_queued_message_does_not_count_toward_the_ordinal() {
-    // The queued prompt isn't in the transcript yet, so counting it would
-    // shift every later ordinal by one.
-    let live = vec![
-        user("live-1"),
-        assistant("a1"),
-        user("live-2"),
-        with_meta(user("live-3"), "queued", serde_json::json!(true)),
-    ];
-    let disk = conversation(&["disk-1", "disk-2"]);
-    assert_eq!(
-        resolve_fork_cut(&live, &disk, "live-2"),
-        Ok("disk-2".to_string())
-    );
-}
-
-// ── resolve_segment_fork_cut: only the latest provider segment ──────────────
-
-fn divider(segment_id: &str, kind: SegmentKind, to: &str) -> ChatMessage {
-    use mainframe_types::segment::{ProviderSwitchMarker, SegmentTotals};
+/// `before`, a switch to Codex (or a reset) as segment "s1", then `after`.
+fn switched(kind: SegmentKind, before: &[&str], after: &[&str]) -> Vec<ChatMessage> {
     let marker = ProviderSwitchMarker {
-        segment_id: segment_id.to_string(),
+        segment_id: "s1".into(),
         kind,
         from_adapter_id: "claude".into(),
         to_adapter_id: "codex".into(),
         from_adapter_name: "Claude".into(),
-        to_adapter_name: to.into(),
+        to_adapter_name: "Codex".into(),
         to_model: None,
         resumed: false,
         previous: SegmentTotals::default(),
         handoff: None,
     };
-    crate::segments::divider::divider_message("c1", marker, "t")
-}
-
-/// u1, u2 on Claude; a switch to Codex; x1, x2, x3 on Codex.
-fn switched(kind: SegmentKind) -> Vec<ChatMessage> {
-    let mut messages = conversation(&["u1", "u2"]);
-    messages.push(divider("s1", kind, "Codex"));
-    messages.extend(conversation(&["x1", "x2", "x3"]));
-    messages
+    let divider = crate::segments::divider::divider_message("c1", marker, "t");
+    [conversation(before), vec![divider], conversation(after)].concat()
 }
 
 #[test]
-fn a_message_before_the_switch_names_the_provider() {
-    let live = switched(SegmentKind::ProviderSwitch);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "u2"),
-        Err(ForkChatError::BeforeProviderSwitch("Codex".into()))
-    );
-}
+fn a_cut_resolves_to_the_transcripts_id_or_names_its_refusal() {
+    let then_unsent = |key, value| {
+        let unsent = msg("unsent", ChatMessageType::User, Some((key, value)));
+        [conversation(&["u1", "u2"]), vec![unsent]].concat()
+    };
+    let queued = then_unsent("queued", json!(true));
+    let pending = then_unsent("pending", json!(true));
+    let failed = then_unsent("error", json!("boom"));
+    let disk = conversation(&["disk-1", "disk-2"]);
 
-#[test]
-fn a_context_reset_segment_has_its_own_refusal() {
-    let live = switched(SegmentKind::ContextReset);
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &live, "x1"),
-        Err(ForkChatError::BeforeContextReset)
+    let codex = switched(
+        SegmentKind::ProviderSwitch,
+        &["u1", "u2"],
+        &["x1", "x2", "x3"],
     );
-}
+    let reset = switched(
+        SegmentKind::ContextReset,
+        &["u1", "u2"],
+        &["x1", "x2", "x3"],
+    );
+    // The earlier segment holds another number of messages on disk, so only a
+    // count within the latest segment lines the two lists up.
+    let codex_disk = switched(
+        SegmentKind::ProviderSwitch,
+        &["u1"],
+        &["item-1", "item-2", "item-3"],
+    );
 
-#[test]
-fn the_ordinal_fallback_counts_only_the_latest_segment() {
-    // Live Codex ids are daemon nanoids; the transcript has item ids. The
-    // earlier segment holds a different number of user messages, so only a
-    // per-segment count lines the two lists up.
-    let live = switched(SegmentKind::ProviderSwitch);
-    let mut disk = conversation(&["u1"]);
-    disk.push(divider("s1", SegmentKind::ProviderSwitch, "Codex"));
-    disk.extend(conversation(&["item-1", "item-2", "item-3"]));
-    assert_eq!(
-        resolve_segment_fork_cut(&live, &disk, "x3"),
-        Ok("item-3".to_string())
-    );
+    let before_switch = ForkChatError::BeforeProviderSwitch("Codex".into());
+    for (name, live, disk, id, expected) in [
+        (
+            "queued",
+            &queued,
+            &queued,
+            "unsent",
+            Err(ForkChatError::MessageNotSent),
+        ),
+        (
+            "pending",
+            &pending,
+            &pending,
+            "unsent",
+            Err(ForkChatError::MessageNotSent),
+        ),
+        (
+            "failed",
+            &failed,
+            &failed,
+            "unsent",
+            Err(ForkChatError::MessageNotSent),
+        ),
+        (
+            "a queued prompt shifts no ordinal",
+            &queued,
+            &disk,
+            "u2",
+            Ok("disk-2"),
+        ),
+        (
+            "before the switch",
+            &codex,
+            &codex,
+            "u2",
+            Err(before_switch),
+        ),
+        (
+            "opens a reset segment",
+            &reset,
+            &reset,
+            "x1",
+            Err(ForkChatError::BeforeContextReset),
+        ),
+        (
+            "ordinal within the latest segment",
+            &codex,
+            &codex_disk,
+            "x3",
+            Ok("item-3"),
+        ),
+    ] {
+        let resolved = resolve_segment_fork_cut(live, disk, id);
+        assert_eq!(resolved, expected.map(str::to_string), "{name}");
+    }
 }

@@ -276,17 +276,5 @@ use rounds::{is_task_result, kind_of, records, turns};
 #[path = "turns_scopes_tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "turns_scopes_tests_around.rs"]
-mod tests_around;
-#[cfg(test)]
-#[path = "turns_scopes_tests_order.rs"]
-mod tests_order;
-#[cfg(test)]
-#[path = "turns_scopes_tests_records.rs"]
-mod tests_records;
-#[cfg(test)]
-#[path = "turns_scopes_tests_round_ids.rs"]
-mod tests_round_ids;
-#[cfg(test)]
-#[path = "turns_scopes_tests_rounds.rs"]
-mod tests_rounds;
+#[path = "turns_scopes_tests_cards.rs"]
+mod tests_cards;

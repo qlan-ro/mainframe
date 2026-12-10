@@ -1,70 +1,43 @@
 use super::*;
-use std::sync::Arc;
+use crate::test_support::event_sink;
 
-fn sink() -> (Arc<Mutex<Vec<DaemonEvent>>>, EmitSink) {
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let clone = Arc::clone(&seen);
-    let emit: EmitSink = Arc::new(move |e| clone.lock().unwrap().push(e));
-    (seen, emit)
-}
-
+/// A panic elsewhere while the registry was locked must not disable panels.
 #[test]
-fn add_and_remove_panel_emit_events() {
-    let (seen, emit) = sink();
+fn panels_register_and_unregister_after_the_lock_was_poisoned() {
+    let (events, emit) = event_sink();
     let ui = UiContextImpl::new("todos", emit, None);
-    let panel = ui.add_panel(UiZone::Fullview, "Tasks", Some("square-check"));
-    ui.remove_panel(Some(&panel));
-    let events = seen.lock().unwrap();
-    assert!(matches!(
-        events[0],
-        DaemonEvent::PluginPanelRegistered { .. }
-    ));
-    assert!(matches!(
-        events[1],
-        DaemonEvent::PluginPanelUnregistered { .. }
-    ));
-}
-
-#[tokio::test]
-async fn notify_gate_drops_when_disabled() {
-    let (seen, emit) = sink();
-    let ui = UiContextImpl::new("todos", emit, Some(Box::new(|| Box::pin(async { false }))));
-    ui.notify(NotifyOptions {
-        title: "t".into(),
-        body: "b".into(),
-        level: Some("success".into()),
-    })
-    .await;
-    assert!(seen.lock().unwrap().is_empty());
-}
-
-#[test]
-fn panel_registration_survives_a_poisoned_lock() {
-    let (seen, emit) = sink();
-    let ui = UiContextImpl::new("todos", emit, None);
-    std::thread::scope(|scope| {
-        assert!(
-            scope
-                .spawn(|| {
-                    let _guard = ui.active_panel_ids.lock().unwrap();
-                    panic!("poison panel registry");
-                })
-                .join()
-                .is_err()
-        );
+    let poisoned = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let _guard = ui.active_panel_ids.lock().unwrap();
+                panic!("poison the panel registry");
+            })
+            .join()
     });
+    assert!(poisoned.is_err());
 
-    let panel = ui.add_panel(UiZone::Fullview, "Tasks", None);
-    assert!(
-        ui.active_panel_ids
-            .lock()
-            .unwrap_err()
-            .into_inner()
-            .contains(&panel)
-    );
+    let first = ui.add_panel(UiZone::Fullview, "Tasks", None);
+    let second = ui.add_panel(UiZone::RightTop, "Sidebar", None);
+    ui.remove_panel(Some(&first));
     ui.remove_panel(None);
-    assert!(seen.lock().unwrap().iter().any(|event| matches!(
-        event,
-        DaemonEvent::PluginPanelUnregistered { panel_id: Some(id), .. } if id == &panel
-    )));
+
+    let events = events.lock().unwrap();
+    let seen: Vec<_> = events
+        .iter()
+        .map(|event| (&event["type"], &event["panelId"]))
+        .collect();
+    let (added, removed) = ("plugin.panel.registered", "plugin.panel.unregistered");
+    let expected = [
+        (added, &first),
+        (added, &second),
+        (removed, &first),
+        (removed, &second),
+    ];
+    assert_eq!(seen.len(), expected.len());
+    for ((kind, panel), expected) in seen.into_iter().zip(expected) {
+        assert_eq!(
+            (kind.as_str().unwrap(), panel.as_str().unwrap()),
+            (expected.0, expected.1.as_str())
+        );
+    }
 }

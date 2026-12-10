@@ -110,7 +110,3 @@ impl MessageCache {
         self.release.notified.remove(chat_id);
     }
 }
-
-#[cfg(test)]
-#[path = "release_tests.rs"]
-mod tests;

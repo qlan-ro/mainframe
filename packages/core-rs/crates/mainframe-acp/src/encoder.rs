@@ -227,37 +227,6 @@ pub fn encode_containers(
     containers
 }
 
-/// The encoder's entry points without turn stamps: what the encoder tests pin
-/// (`encoder/turns_tests.rs` covers the stamps).
-#[cfg(test)]
-pub(crate) mod unstamped {
-    use super::*;
-
-    pub(crate) fn encode_containers(
-        messages: &[DisplayMessage],
-        streaming: Option<StreamingLeafKind>,
-    ) -> Vec<Vec<EncodedItem>> {
-        let last = messages.iter().rposition(|m| !is_queued(m));
-        messages
-            .iter()
-            .enumerate()
-            .map(|(i, message)| encode_container(message, streaming.filter(|_| Some(i) == last)))
-            .collect()
-    }
-    pub(crate) fn encode_revision(
-        messages: &[DisplayMessage],
-        streaming: Option<StreamingLeafKind>,
-    ) -> Vec<EncodedItem> {
-        encode_containers(messages, streaming)
-            .into_iter()
-            .flatten()
-            .collect()
-    }
-    pub(crate) fn encode(messages: &[DisplayMessage]) -> Vec<EncodedItem> {
-        encode_revision(messages, None)
-    }
-}
-
 fn role_for(t: DisplayMessageType) -> ItemRole {
     match t {
         DisplayMessageType::User => ItemRole::User,

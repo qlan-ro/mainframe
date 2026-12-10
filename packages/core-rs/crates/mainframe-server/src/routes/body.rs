@@ -37,18 +37,13 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for RequestJson<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
+
     #[test]
     fn empty_and_malformed_bodies_keep_each_routes_policy() {
-        assert_eq!(
-            parse_body::<serde_json::Value>(b" \n"),
-            Some(serde_json::json!({}))
-        );
-        assert!(parse_json_body::<serde_json::Value>(b" \n").is_err());
-        assert!(parse_body::<serde_json::Value>(b"{").is_none());
-        assert!(
-            RequestJson::<serde_json::Value>::from_bytes(b"{")
-                .0
-                .is_err()
-        );
+        assert_eq!(parse_body::<Value>(b" \n"), Some(json!({})));
+        assert!(parse_json_body::<Value>(b" \n").is_err());
+        assert!(parse_body::<Value>(b"{").is_none());
+        assert!(RequestJson::<Value>::from_bytes(b"{").0.is_err());
     }
 }

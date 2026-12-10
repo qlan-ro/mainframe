@@ -1,217 +1,192 @@
-//! The sync-run driver's happy path, its AC7 pair-scoping guarantee,
-//! the one-run-per-project guard, and the `needs_field_times` call-avoidance
-//! optimization. Failure-taxonomy and retention scenarios live in
-//! `run_failure_tests.rs`, split out to keep both files under the line cap.
-//!
-//! Every test uses its own project id: the one-run-per-project guard
-//! is a real process-wide static, and `cargo test` runs these in
-//! parallel threads sharing that static.
+//! The sync run around the fields: which GitHub errors it survives, one run
+//! per project at a time, and the reports it keeps.
 
-use std::sync::Arc;
+use std::time::Duration;
 
-use crate::github_port::{IssueFieldTimes, IssueState};
-use crate::todos_github::fake_github::{Call, FakeGitHub};
-use crate::todos_github::run::run_sync;
-use crate::todos_github::run_test_support::{
-    insert_pair, insert_todo, issue, link_project, todo_title,
-};
-use crate::todos_github::store::PairState;
-use crate::todos_github::test_support::setup;
-use crate::todos_github::{store, touch};
+use axum::http::StatusCode;
+use serde_json::{Value, json};
 
-#[tokio::test]
-async fn reconciles_the_pair_and_writes_a_new_baseline() {
-    let project = "p-reconcile";
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        42,
-        "Old title",
-        "body",
-        IssueState::Open,
-        &[],
-    )));
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
+use super::fake_github::issue_url;
+use crate::github_port::GitHubPortError;
+use crate::test_support::Harness;
 
-    insert_todo(ctx, "t1", project, "New title", "body", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        42,
-        "2026-01-01T00:00:00Z",
-        "Old title",
-        "body",
-        "open",
-        &[],
-    )
-    .await;
-
-    let run = run_sync(ctx, project).await.unwrap();
-
-    assert_eq!(run.pairs_reconciled, 1);
-    assert_eq!(run.total, 1);
-    assert!(run.failure_kind.is_none());
-
-    let pair = store::read_pair_by_todo(ctx, "t1").await.unwrap().unwrap();
-    assert_eq!(pair.base_title, "New title");
-
-    let calls = fake.calls.lock().unwrap();
-    assert!(calls.iter().any(|c| matches!(c, Call::GetIssue(42))));
-    assert!(calls.iter().any(|c| matches!(c, Call::UpdateIssue(42, _))));
+fn fields(title: &str) -> Value {
+    json!({ "title": title, "body": "B", "state": "open", "labels": [] })
 }
 
-#[tokio::test]
-async fn an_unpaired_todo_is_never_fetched_or_written() {
-    let project = "p-unpaired";
-    let fake = Arc::new(
-        FakeGitHub::default()
-            .with_issue(issue(42, "Old title", "body", IssueState::Open, &[]))
-            .with_issue(issue(999, "Decoy", "decoy body", IssueState::Open, &[])),
-    );
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
-
-    insert_todo(ctx, "t1", project, "Old title", "body", "open", &[]).await;
-    insert_todo(ctx, "t2", project, "Untouched", "unpaired", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        42,
-        "2026-01-01T00:00:00Z",
-        "Old title",
-        "body",
-        "open",
-        &[],
-    )
-    .await;
-
-    run_sync(ctx, project).await.unwrap();
-
-    {
-        let calls = fake.calls.lock().unwrap();
-        assert!(!calls.iter().any(|c| matches!(c, Call::GetIssue(999))));
-        assert_eq!(calls.len(), 1, "a no-op pair should cost exactly one read");
+/// A linked project whose pairs `1..=pairs` each have an unsent local title.
+async fn edited(pairs: u64) -> Harness {
+    let h = Harness::new().await;
+    h.link().await;
+    for number in 1..=pairs {
+        h.add_pair(number, &fields("Old"), &fields("New")).await;
     }
-    assert_eq!(todo_title(ctx, "t2").await, "Untouched");
+    h
 }
 
 #[tokio::test]
-async fn field_times_are_not_fetched_when_only_one_side_changed_the_title() {
-    let project = "p-field-times-one-side";
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        1,
-        "Old title",
-        "body",
-        IssueState::Open,
-        &[],
-    )));
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
+async fn an_error_about_one_issue_marks_its_pair_and_the_run_goes_on() {
+    let h = edited(4).await;
+    let failures = [
+        (GitHubPortError::NotFound, "remotely-unlinked"),
+        (GitHubPortError::Moved, "remotely-unlinked"),
+        (
+            GitHubPortError::Request {
+                status: 503,
+                message: "server error".into(),
+            },
+            "errored",
+        ),
+    ];
+    let mut pairs = vec![];
+    for (number, (error, state)) in (1..).zip(&failures) {
+        h.github.fail_issue(number, error);
+        pairs.push(json!({
+            "todoId": format!("t{number}"), "todoNumber": number, "issueNumber": number,
+            "issueUrl": issue_url(number), "pairState": state, "stateReason": error.to_string(),
+        }));
+    }
+    pairs.push(json!({
+        "todoId": "t4", "todoNumber": 4, "issueNumber": 4,
+        "issueUrl": issue_url(4), "pairState": "clean", "stateReason": null,
+    }));
 
-    insert_todo(ctx, "t1", project, "Locally renamed", "body", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        1,
-        "2026-01-01T00:00:00Z",
-        "Old title",
-        "body",
-        "open",
-        &[],
-    )
-    .await;
+    let run = h.sync().await;
 
-    run_sync(ctx, project).await.unwrap();
-
-    let calls = fake.calls.lock().unwrap();
-    assert!(!calls.iter().any(|c| matches!(c, Call::IssueFieldTimes)));
-}
-
-#[tokio::test]
-async fn a_run_that_resolves_a_dispute_marks_the_pair_overwritten() {
-    let project = "p-pair-state-overwritten";
-    let fake = Arc::new(
-        FakeGitHub::default()
-            .with_issue(issue(1, "Remote title", "body", IssueState::Open, &[]))
-            .with_field_times(
-                1,
-                IssueFieldTimes {
-                    title_at: Some("2026-01-05T00:00:00Z".to_string()),
-                    state_at: None,
-                },
-            ),
+    assert_eq!(
+        (&run["reached"], &run["pairsReconciled"]),
+        (&json!(4), &json!(1))
     );
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
+    assert_eq!(run["failure"], Value::Null);
+    assert_eq!(h.get("/github/pairs").await, json!({ "pairs": pairs }));
+    assert_eq!(h.get("/github/report").await["report"]["rows"], json!([]));
+    let todos = h.get("/todos").await;
+    let titles: Vec<&Value> = todos["todos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| &t["title"])
+        .collect();
+    assert_eq!(titles, ["New"; 4], "a lost issue never costs the task");
 
-    insert_todo(ctx, "t1", project, "Local title", "body", "open", &[]).await;
-    touch::testing::stamp_create(ctx, "t1", "2026-01-10T00:00:00Z")
-        .await
-        .unwrap();
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        1,
-        "2026-01-01T00:00:00Z",
-        "Old title",
-        "body",
-        "open",
-        &[],
-    )
-    .await;
-
-    run_sync(ctx, project).await.unwrap();
-
-    let pair = store::read_pair_by_todo(ctx, "t1").await.unwrap().unwrap();
-    assert_eq!(pair.pair_state, PairState::Overwritten);
+    h.github.take_calls();
+    h.sync().await;
+    let retried = [json!(["get", 3]), json!(["get", 4])];
+    assert_eq!(
+        h.github.take_calls(),
+        retried,
+        "an unlinked pair is not fetched again"
+    );
 }
 
 #[tokio::test]
-async fn a_clean_run_recovers_a_pair_from_a_previous_error() {
-    let project = "p-pair-state-recovers";
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        1,
-        "Same title",
-        "body",
-        IssueState::Open,
-        &[],
-    )));
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
+async fn an_error_about_github_itself_stops_the_run_and_keeps_what_was_synced() {
+    let failures = [
+        (
+            GitHubPortError::Auth("bad token".into()),
+            "auth",
+            "authentication failed: bad token",
+        ),
+        (
+            GitHubPortError::RateLimited {
+                wait: Some(Duration::from_secs(30)),
+            },
+            "rate-limit",
+            "rate limited, retry after 30s",
+        ),
+        (
+            GitHubPortError::Network("offline".into()),
+            "network",
+            "network error: offline",
+        ),
+    ];
+    for (error, kind, message) in failures {
+        let h = edited(3).await;
+        h.github.fail_issue(2, &error);
 
-    insert_todo(ctx, "t1", project, "Same title", "body", "open", &[]).await;
-    link_project(ctx, project).await;
-    insert_pair(
-        ctx,
-        "t1",
-        project,
-        1,
-        "2026-01-01T00:00:00Z",
-        "Same title",
-        "body",
-        "open",
-        &[],
-    )
-    .await;
-    store::set_pair_state(
-        ctx,
-        "t1",
-        PairState::Errored,
-        Some("previous network error"),
-    )
-    .await
-    .unwrap();
+        let run = h.sync().await;
 
-    run_sync(ctx, project).await.unwrap();
+        let failure = json!({ "kind": kind, "message": message, "reached": 2, "total": 3 });
+        assert_eq!(run["failure"], failure);
+        assert_eq!(run["pairsReconciled"], 1, "{kind}");
+        let sent = json!(["update", 1, { "title": "New" }]);
+        let calls = [json!(["get", 1]), sent, json!(["get", 2])];
+        assert_eq!(
+            h.github.take_calls(),
+            calls,
+            "{kind}: no retry, pair 3 is not reached"
+        );
+        let pairs = h.sql(
+            "SELECT json_array(base_title, pair_state) FROM github_pairs ORDER BY issue_number",
+            &[],
+        );
+        let untouched = json!(["Old", "clean"]);
+        let expected = [json!(["New", "clean"]), untouched.clone(), untouched];
+        assert_eq!(pairs.await, expected, "{kind}");
+    }
+}
 
-    let pair = store::read_pair_by_todo(ctx, "t1").await.unwrap().unwrap();
-    assert_eq!(pair.pair_state, PairState::Clean);
-    assert_eq!(pair.state_reason, None);
+#[tokio::test]
+async fn a_project_syncs_once_at_a_time_and_a_dropped_run_frees_it() {
+    let h = edited(1).await;
+    let (reached, _resume) = h.github.pause_next_get();
+    let mut run = Box::pin(h.sync());
+    tokio::select! {
+        run = &mut run => panic!("finished while GitHub was paused: {run}"),
+        reached = reached => reached.unwrap(),
+    }
+    assert_eq!(h.get("/github/link").await["running"], true);
+    let second = h
+        .call("POST /github/sync", json!({ "projectId": h.project }))
+        .await;
+    let busy = json!({ "error": "A sync is already running for this project." });
+    assert_eq!(second, (StatusCode::CONFLICT, busy));
+
+    drop(run);
+
+    assert_eq!(h.get("/github/link").await["running"], false);
+    h.sync().await;
+}
+
+#[tokio::test]
+async fn a_run_that_outlives_its_link_leaves_no_trace() {
+    for relink in [false, true] {
+        let h = edited(1).await;
+        let (reached, resume) = h.github.pause_next_get();
+        let replace_link = async {
+            reached.await.unwrap();
+            h.unlink().await;
+            if relink {
+                h.link().await;
+            }
+            resume.send(()).unwrap();
+        };
+
+        tokio::join!(h.sync(), replace_link);
+
+        let link = h.get("/github/link").await;
+        assert_eq!(link["link"].is_object(), relink, "{link}");
+        assert_eq!(
+            link["link"]["lastSyncedAt"],
+            Value::Null,
+            "relinked: {relink}"
+        );
+        assert_eq!(link["latestRunId"], Value::Null, "relinked: {relink}");
+    }
+}
+
+#[tokio::test]
+async fn the_ten_newest_runs_keep_their_report() {
+    let h = edited(1).await;
+    let mut runs = vec![];
+    for _ in 0..11 {
+        runs.push(h.sync().await["runId"].as_str().unwrap().to_string());
+    }
+    for (index, run) in runs.iter().enumerate() {
+        let request = format!("GET /github/report?projectId={}&runId={run}", h.project);
+        let (_, body) = h.call(&request, Value::Null).await;
+        let kept = (index > 0).then_some(run.as_str());
+        assert_eq!(body["report"]["runId"].as_str(), kept, "run {index}");
+    }
+    assert_eq!(h.get("/github/report").await["report"]["runId"], runs[10]);
 }

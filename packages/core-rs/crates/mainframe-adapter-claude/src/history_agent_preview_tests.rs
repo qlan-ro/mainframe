@@ -1,104 +1,58 @@
 use super::*;
-use mainframe_types::chat::ChatMessageType;
 use serde_json::json;
 
-fn parent() -> ChatMessage {
-    serde_json::from_value(json!({
-        "id": "msg_parent", "chatId": "c", "type": "assistant", "timestamp": "t",
-        "content": [{"type": "tool_use", "id": "call", "name": "Task", "input": {}}]
-    }))
-    .unwrap()
-}
-
-fn record(n: usize) -> String {
-    json!({"type": "assistant", "uuid": format!("c{n}"), "isSidechain": true,
-        "message": {"id": format!("m{n}"), "content": [
-            {"type": "tool_use", "id": format!("t{n}"), "name": "Bash", "input": {"n": n}}]}})
-    .to_string()
-}
-
-fn child_file(dir: &Path, lines: usize) -> HashSet<String> {
-    let path = dir.join("agent-a1.jsonl");
-    let body: String = (0..lines).map(|n| record(n) + "\n").collect();
+/// The launching message once a child of `steps` steps joined it.
+fn reopened(steps: usize, agents: &[(&str, &str)]) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent-a1.jsonl");
+    let record = |n| {
+        json!({"type": "assistant", "uuid": format!("c{n}"), "isSidechain": true, "message":
+            {"content": [{"type": "tool_use", "id": format!("t{n}"), "name": "Bash", "input": {}}]}})
+    };
+    let body: String = (0..steps).map(|n| format!("{}\n", record(n))).collect();
     std::fs::write(&path, body).unwrap();
-    [path.to_str().unwrap().to_string()].into_iter().collect()
-}
-
-fn calls(message: &ChatMessage) -> Vec<String> {
+    let launch = json!({"type": "tool_use", "id": "call", "name": "Task", "input": {}});
+    let mut message: ChatMessage = serde_json::from_value(json!({
+        "id": "parent", "chatId": "c", "type": "assistant", "timestamp": "t", "content": [launch]
+    }))
+    .unwrap();
+    let agents = agents
+        .iter()
+        .map(|(agent, call)| (agent.to_string(), call.to_string()));
+    let files = HashSet::from([path.to_string_lossy().into_owned()]);
+    let messages = std::slice::from_mut(&mut message);
+    inject(messages, &agents.collect(), &files, &Rounds::new());
+    let mut message = serde_json::to_value(message).unwrap();
+    assert_eq!(message["content"].as_array_mut().unwrap().remove(0), launch);
     message
-        .content
-        .iter()
-        .filter_map(|block| match block {
-            MessageContent::Node(MessageContentNode::ToolUse {
-                id,
-                parent_tool_use_id: Some(parent),
-                ..
-            }) if parent == "call" => Some(id.clone()),
-            _ => None,
-        })
-        .collect()
 }
 
+/// Each step is tagged with its call, and its presentation source names the
+/// record it came from, as live sends them (#467).
 #[test]
-fn a_short_child_is_appended_whole_tagged_with_its_call() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = child_file(dir.path(), 3);
-    let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
-    let mut rows = vec![parent()];
-    inject(&mut rows, &agents, &files, &Rounds::new());
-    assert_eq!(rows[0].r#type, ChatMessageType::Assistant);
-    assert_eq!(calls(&rows[0]), ["t0", "t1", "t2"]);
-}
-
-#[test]
-fn a_long_child_contributes_only_its_newest_steps() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = child_file(dir.path(), 5_000);
-    let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
-    let mut rows = vec![parent()];
-    inject(&mut rows, &agents, &files, &Rounds::new());
-    let got = calls(&rows[0]);
-    assert!(
-        got.len() >= STEP_BLOCKS && got.len() < 5_000,
-        "{}",
-        got.len()
-    );
-    assert_eq!(got.last().map(String::as_str), Some("t4999"));
-}
-
-#[test]
-fn an_unmapped_child_is_never_opened() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = child_file(dir.path(), 3);
-    let mut rows = vec![parent()];
-    inject(&mut rows, &HashMap::new(), &files, &Rounds::new());
-    assert!(calls(&rows[0]).is_empty());
-}
-
-/// A launch round's records keep their identity and role, as live sends them
-/// (#467): each block's presentation source names its record.
-#[test]
-fn a_launch_rounds_records_keep_their_identity() {
-    let dir = tempfile::tempdir().unwrap();
-    let files = child_file(dir.path(), 2);
-    let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
-    let mut rows = vec![parent()];
-    inject(&mut rows, &agents, &files, &Rounds::new());
-    let meta = rows[0].metadata.as_ref().unwrap();
-    let sources: Vec<(String, bool, Value)> = meta["presentationSources"]["sources"]
+fn a_launched_childs_newest_steps_join_its_call() {
+    let launched = [("a1", "call")];
+    let short = reopened(2, &launched);
+    let step = |n| json!({"type": "tool_use", "id": format!("t{n}"), "name": "Bash", "input": {}, "parentToolUseId": "call"});
+    assert_eq!(short["content"], json!([step(0), step(1)]));
+    let sources = short["metadata"]["presentationSources"]["sources"]
         .as_array()
-        .unwrap()
-        .iter()
-        .map(|source| {
-            let id = source["sourceMessageId"].as_str().unwrap().to_string();
-            (id, source["userRecord"] == true, source["path"].clone())
-        })
-        .collect();
-    assert_eq!(
-        sources,
-        [
-            ("c0".to_string(), false, json!([1])),
-            ("c1".to_string(), false, json!([2]))
-        ]
+        .unwrap();
+    for (n, source) in sources.iter().enumerate() {
+        assert_eq!(source["sourceMessageId"], format!("c{n}"));
+        assert_ne!(source["userRecord"], true);
+        assert_eq!(source["path"], json!([n + 1]));
+    }
+    assert_eq!(sources.len(), 2);
+
+    let long = reopened(5_000, &launched);
+    let steps = long["content"].as_array().unwrap();
+    assert!(
+        (STEP_BLOCKS..5_000).contains(&steps.len()),
+        "{}",
+        steps.len()
     );
+    assert_eq!(steps.last(), Some(&step(4_999)));
+
+    assert_eq!(reopened(2, &[])["content"], json!([]), "an unknown child");
 }

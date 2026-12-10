@@ -235,14 +235,3 @@ fn param_specs() -> Vec<ActionParam> {
         ),
     ]
 }
-
-#[cfg(test)]
-pub(crate) async fn resolve_cwd_for_test(
-    ctx: &ActionCtx,
-    run_in: &str,
-    custom_path: Option<&str>,
-) -> Result<String, ActionError> {
-    let run_in: RunIn = serde_json::from_value(Value::String(run_in.to_string()))
-        .map_err(|err| ActionError(err.to_string()))?;
-    resolve_cwd(ctx, run_in, custom_path).await
-}

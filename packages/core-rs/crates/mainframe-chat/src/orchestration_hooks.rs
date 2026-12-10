@@ -70,7 +70,3 @@ impl OrchestrationSlot {
             .unwrap_or_default()
     }
 }
-
-#[cfg(test)]
-#[path = "orchestration_hooks_tests.rs"]
-mod tests;

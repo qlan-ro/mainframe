@@ -1,202 +1,246 @@
-//! Explicit pairing — import creates one task per selected issue
-//! (AC3, AC5), re-import is idempotent (AC4), publish creates an issue from
-//! an existing task and closes it when the task is `done` (AC6), a paired
-//! task refuses a second publish, and the issue list annotates pairing
-//! (AC4).
+//! The project link and its pairs: linking, importing, publishing, unpairing
+//! and deleting a paired task.
 
-use std::sync::Arc;
+use axum::http::StatusCode;
+use serde_json::{Value, json};
 
-use crate::db_context::test_sql::{RawSql as _, text};
-use crate::github_port::{GitHubPortError, IssueState};
-use crate::todos_github::fake_github::{Call, FakeGitHub};
-use crate::todos_github::pairing::{self, PairingError};
-use crate::todos_github::run_test_support::{insert_pair, insert_todo, issue, link_project};
-use crate::todos_github::store;
-use crate::todos_github::test_support::setup;
+use super::fake_github::{CREDENTIAL, OWNER, REPO, issue_url};
+use crate::github_port::GitHubPortError;
+use crate::test_support::Harness;
 
-async fn todo_count(ctx: &crate::PluginContext, project_id: &str) -> i64 {
-    ctx.raw_query_one(
-        "SELECT COUNT(*) as n FROM todos WHERE project_id = ?",
-        vec![text(project_id.to_string())],
-    )
-    .await
-    .unwrap()
-    .and_then(|row| row.get("n").and_then(|v| v.as_i64()))
-    .unwrap_or(0)
-}
+const BASELINES: &str = "SELECT json_array(base_title, base_body, base_state, json(base_labels))
+    FROM github_pairs ORDER BY issue_number";
 
 #[tokio::test]
-async fn import_creates_one_todo_per_issue_verbatim_open_and_syncable_labels_only() {
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        10,
-        "Bug: crash on save",
-        "Steps to reproduce…",
-        IssueState::Open,
-        &["bug", "route:frontend"],
-    )));
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
-
-    let result = pairing::import_issues(ctx, "p1", &[10]).await.unwrap();
-
-    assert_eq!(result.imported.len(), 1);
-    assert_eq!(result.imported[0].issue_number, 10);
-    let todo_id = result.imported[0].todo_id.clone();
-
-    let row = ctx
-        .raw_query_one(
-            "SELECT * FROM todos WHERE id = ?",
-            vec![text(todo_id.clone())],
-        )
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        row.get("title").unwrap().as_str().unwrap(),
-        "Bug: crash on save"
-    );
-    assert_eq!(
-        row.get("body").unwrap().as_str().unwrap(),
-        "Steps to reproduce…"
-    );
-    assert_eq!(row.get("status").unwrap().as_str().unwrap(), "open");
-    assert_eq!(row.get("labels").unwrap().as_str().unwrap(), "[\"bug\"]");
-
-    let pair = store::read_pair_by_todo(ctx, &todo_id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(pair.base_title, "Bug: crash on save");
-    assert_eq!(pair.base_state, "open");
-    assert_eq!(pair.base_labels, vec!["bug".to_string()]);
-}
-
-#[tokio::test]
-async fn reimporting_the_same_issue_is_idempotent_and_reports_it_skipped() {
-    let fake = Arc::new(FakeGitHub::default().with_issue(issue(
-        10,
-        "Title",
-        "Body",
-        IssueState::Open,
-        &[],
-    )));
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
-
-    pairing::import_issues(ctx, "p1", &[10]).await.unwrap();
-    let second = pairing::import_issues(ctx, "p1", &[10]).await.unwrap();
-
-    assert!(second.imported.is_empty());
-    assert_eq!(second.skipped.len(), 1);
-    assert_eq!(second.skipped[0].issue_number, 10);
-    assert_eq!(todo_count(ctx, "p1").await, 1);
-}
-
-#[tokio::test]
-async fn an_issue_github_refuses_is_skipped_with_the_github_error_text() {
-    let fake = Arc::new(FakeGitHub::default().with_get_error(
-        11,
-        GitHubPortError::Request {
-            status: 410,
-            message: "issue was deleted".into(),
+async fn a_link_is_created_once_and_unlinking_removes_everything_but_the_tasks() {
+    let h = Harness::new().await;
+    let unlinked = json!({
+        "link": null, "running": false, "latestRunId": null,
+        "workflowLabels": {
+            "prefixes": ["route:", "gate:", "approved:", "rework:", "pipeline:", "pr:", "wayfinder:"],
+            "labels": [
+                "needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix",
+                "parked", "dispatched",
+            ],
         },
-    ));
-    let harness = setup(fake).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
+    });
+    assert_eq!(h.get("/github/link").await, unlinked);
 
-    let result = pairing::import_issues(ctx, "p1", &[11]).await.unwrap();
-
-    assert!(result.imported.is_empty());
-    assert_eq!(result.skipped.len(), 1);
-    assert_eq!(result.skipped[0].issue_number, 11);
+    let body = json!({
+        "projectId": h.project, "owner": OWNER, "repo": REPO,
+        "remoteName": "origin", "credentialLabel": CREDENTIAL,
+    });
+    let mut link = body.clone();
+    link["lastSyncedAt"] = Value::Null;
+    let created = h.call("PUT /github/link", body.clone()).await;
+    assert_eq!(created, (StatusCode::OK, json!({ "link": link })));
     assert_eq!(
-        result.skipped[0].reason,
-        "request failed (410): issue was deleted"
+        h.call("PUT /github/link", body).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(h.get("/github/link").await["link"], link);
+
+    let fields = json!({ "title": "T", "body": "B", "state": "open", "labels": [] });
+    h.add_pair(1, &fields, &fields).await;
+    let run = h.sync().await;
+    let synced = h.get("/github/link").await;
+    assert_eq!(synced["link"]["lastSyncedAt"], run["finishedAt"]);
+    assert_eq!(synced["latestRunId"], run["runId"]);
+
+    h.unlink().await;
+    assert_eq!(h.get("/github/link").await, unlinked);
+    assert_eq!(h.get("/github/pairs").await, json!({ "pairs": [] }));
+    assert_eq!(h.get("/github/report").await, json!({ "report": null }));
+    assert_eq!(h.get("/todos").await["todos"][0]["title"], "T");
+}
+
+#[tokio::test]
+async fn import_creates_one_task_per_issue_and_skips_the_rest_with_a_reason() {
+    let h = Harness::new().await;
+    h.link().await;
+    let labels = json!(["bug", "route:frontend"]);
+    let issue = json!({ "title": "Crash", "body": "Steps", "state": "open", "labels": labels });
+    h.github.put_issue(10, &issue);
+    let gone = GitHubPortError::Request {
+        status: 410,
+        message: "issue was deleted".into(),
+    };
+    h.github.fail_issue(11, &gone);
+    let import = |numbers: Value| {
+        let body = json!({ "projectId": h.project, "issueNumbers": numbers });
+        h.call("POST /github/import", body)
+    };
+
+    let (_, result) = import(json!([10, 11, 0, -3])).await;
+
+    let todos = h.get("/todos").await["todos"].take();
+    let todo = &todos[0];
+    assert_eq!(
+        result,
+        json!({
+            "imported": [{ "issueNumber": 10, "todoId": todo["id"], "todoNumber": 1 }],
+            "skipped": [
+                { "issueNumber": 11, "reason": "request failed (410): issue was deleted" },
+                { "issueNumber": 0, "reason": "not an issue number" },
+                { "issueNumber": -3, "reason": "not an issue number" },
+            ],
+        })
+    );
+    let task = json!([todo["title"], todo["body"], todo["status"], todo["labels"]]);
+    assert_eq!(task, json!(["Crash", "Steps", "open", ["bug"]]));
+    assert_eq!(h.sql(BASELINES, &[]).await, [task]);
+    assert_eq!(
+        h.github.take_calls(),
+        [json!(["get", 10]), json!(["get", 11])]
+    );
+
+    let (_, again) = import(json!([10])).await;
+    let skipped = json!([{ "issueNumber": 10, "reason": "already imported" }]);
+    assert_eq!(again, json!({ "imported": [], "skipped": skipped }));
+    assert_eq!(h.get("/todos").await["todos"], todos);
+
+    h.github.put_issue(
+        11,
+        &json!({ "title": "New", "body": "", "state": "open", "labels": [] }),
+    );
+    assert_eq!(
+        h.get("/github/issues").await["issues"],
+        json!([
+            { "number": 10, "title": "Crash", "labels": labels, "pairedTodoNumber": 1 },
+            { "number": 11, "title": "New", "labels": [], "pairedTodoNumber": null },
+        ])
     );
 }
 
 #[tokio::test]
-async fn publish_creates_the_issue_from_the_task_and_strips_workflow_labels() {
-    let fake = Arc::new(FakeGitHub::default());
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
-    insert_todo(
-        ctx,
-        "t1",
-        "p1",
-        "My task",
-        "Task body",
-        "open",
-        &["bug", "route:frontend"],
-    )
-    .await;
+async fn publish_creates_the_issue_once_and_unpairing_leaves_both_sides() {
+    let h = Harness::new().await;
+    h.link().await;
+    let labels = json!(["bug", "route:frontend"]);
+    let publish = |todo: &Value| {
+        let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+        h.call("POST /github/publish", body)
+    };
+    for (number, status, baseline) in [(1, "open", "open"), (2, "done", "closed")] {
+        let fields = json!({ "title": status, "body": "B", "status": status, "labels": labels });
+        let todo = h.create_todo(fields).await;
 
-    let pair = pairing::publish_task(ctx, "p1", "t1").await.unwrap();
+        let (_, published) = publish(&todo).await;
 
-    assert_eq!(pair.base_title, "My task");
-    assert_eq!(pair.base_state, "open");
-    assert_eq!(pair.base_labels, vec!["bug".to_string()]);
+        let pair = json!({
+            "todoId": todo["id"], "todoNumber": number, "issueNumber": number,
+            "issueUrl": issue_url(number), "pairState": "clean", "stateReason": null,
+        });
+        assert_eq!(published, json!({ "pair": pair }));
+        let input = json!({ "title": status, "body": "B", "labels": ["bug"] });
+        let mut calls = vec![json!(["create", number, input])];
+        if status == "done" {
+            let patch = json!({ "state": "closed", "state_reason": "completed" });
+            calls.push(json!(["update", number, patch]));
+        }
+        assert_eq!(h.github.take_calls(), calls, "{status}");
+        let stored = h.sql(BASELINES, &[]).await.pop();
+        assert_eq!(stored, Some(json!([status, "B", baseline, ["bug"]])));
 
-    let calls = fake.calls.lock().unwrap();
-    assert!(calls.iter().any(|c| matches!(
-        c,
-        Call::CreateIssue(create) if create.labels == vec!["bug".to_string()]
-    )));
+        assert_eq!(publish(&todo).await.0, StatusCode::CONFLICT, "{status}");
+        let unpair = format!("DELETE /github/pairs/{}", todo["id"].as_str().unwrap());
+        assert_eq!(h.call(&unpair, Value::Null).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(h.get("/github/pairs").await, json!({ "pairs": [] }));
+        let todos = h.get("/todos").await["todos"].take();
+        assert!(
+            todos.as_array().unwrap().contains(&todo),
+            "{status}: the task is unchanged"
+        );
+        assert_eq!(
+            h.github.take_calls(),
+            [Value::Null; 0],
+            "{status}: GitHub is left alone"
+        );
+    }
+}
+
+/// A missing credential has to read as itself, not as a server bug.
+#[tokio::test]
+async fn a_github_auth_failure_reaches_the_user_as_text() {
+    let h = Harness::new().await;
+    h.link().await;
+    let todo = h.create_todo(json!({ "title": "T" })).await;
+    h.github
+        .fail_everything(GitHubPortError::Auth("no credential".into()));
+    let error = json!({ "error": "authentication failed: no credential" });
+    for request in [
+        format!("GET /github/issues?projectId={}", h.project),
+        "POST /github/publish".to_string(),
+    ] {
+        let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+        let answer = h.call(&request, body).await;
+        assert_eq!(
+            answer,
+            (StatusCode::SERVICE_UNAVAILABLE, error.clone()),
+            "{request}"
+        );
+    }
 }
 
 #[tokio::test]
-async fn publishing_a_done_task_creates_the_issue_and_closes_it_as_completed() {
-    let fake = Arc::new(
-        FakeGitHub::default()
-            .with_issue(issue(5, "Done task", "Body", IssueState::Open, &[]))
-            .with_create_result(issue(5, "Done task", "Body", IssueState::Open, &[])),
+async fn a_task_is_not_kept_when_the_rows_written_with_it_fail() {
+    let h = Harness::new().await;
+    h.link().await;
+    h.github.put_issue(
+        1,
+        &json!({ "title": "T", "body": "B", "state": "open", "labels": [] }),
     );
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
-    insert_todo(ctx, "t1", "p1", "Done task", "Body", "done", &[]).await;
+    let import = || {
+        let body = json!({ "projectId": h.project, "issueNumbers": [1] });
+        h.call("POST /github/import", body)
+    };
+    let (reached, resume) = h.github.pause_next_get();
+    let overtake = async {
+        reached.await.unwrap();
+        let first = import().await;
+        resume.send(()).unwrap();
+        first
+    };
+    let ((_, late), (_, first)) = tokio::join!(import(), overtake);
+    assert_eq!(first["imported"][0]["todoNumber"], 1);
+    assert_eq!(late["imported"], json!([]), "an issue pairs with one task");
+    assert_eq!(late["skipped"][0]["issueNumber"], 1);
+    let todos = h.get("/todos").await;
+    assert_eq!(todos["todos"].as_array().unwrap().len(), 1);
 
-    let pair = pairing::publish_task(ctx, "p1", "t1").await.unwrap();
-
-    assert_eq!(pair.base_state, "closed");
-    let calls = fake.calls.lock().unwrap();
-    assert!(calls.iter().any(|c| matches!(c, Call::CreateIssue(_))));
-    assert!(calls.iter().any(|c| matches!(
-        c,
-        Call::UpdateIssue(5, patch) if patch.state == Some(IssueState::Closed)
-    )));
+    let trigger = "CREATE TRIGGER fail_stamps BEFORE INSERT ON github_touch
+        BEGIN SELECT RAISE(ABORT, 'injected failure'); END";
+    h.sql(trigger, &[]).await;
+    let body = json!({ "projectId": h.project, "title": "T" });
+    let failed = h.call("POST /todos", body).await;
+    let error = json!({ "error": "Internal error" });
+    assert_eq!(failed, (StatusCode::INTERNAL_SERVER_ERROR, error));
+    assert_eq!(h.get("/todos").await, todos);
 }
 
 #[tokio::test]
-async fn publishing_an_already_paired_task_is_refused() {
-    let fake = Arc::new(FakeGitHub::default());
-    let harness = setup(fake.clone()).await;
-    let ctx = &harness.ctx;
-    link_project(ctx, "p1").await;
-    insert_todo(ctx, "t1", "p1", "Title", "Body", "open", &[]).await;
-    insert_pair(
-        ctx,
-        "t1",
-        "p1",
-        42,
-        "2026-01-01T00:00:00Z",
-        "Title",
-        "Body",
-        "open",
-        &[],
-    )
-    .await;
+async fn deleting_a_task_drops_its_pair_and_stamps_but_not_the_issue() {
+    let h = Harness::new().await;
+    h.link().await;
+    let todo = h.create_todo(json!({ "title": "T" })).await;
+    let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+    h.call("POST /github/publish", body).await;
+    h.github.take_calls();
+    let stamps = "SELECT json_quote(field) FROM github_touch";
+    assert_eq!(h.sql(stamps, &[]).await.len(), 3);
 
-    let result = pairing::publish_task(ctx, "p1", "t1").await;
+    let delete = format!("DELETE /todos/{}", todo["id"].as_str().unwrap());
+    assert_eq!(h.call(&delete, Value::Null).await.0, StatusCode::NO_CONTENT);
 
-    assert!(matches!(result, Err(PairingError::AlreadyPaired)));
+    assert_eq!(h.get("/todos").await, json!({ "todos": [] }));
+    assert_eq!(h.sql(BASELINES, &[]).await, [Value::Null; 0]);
+    assert_eq!(h.sql(stamps, &[]).await, [Value::Null; 0]);
+    assert_eq!(h.github.take_calls(), [Value::Null; 0]);
+    let next = h.create_todo(json!({ "title": "Next" })).await;
+    assert_eq!(next["number"], todo["number"], "the number is reused");
     assert_eq!(
-        fake.call_count(),
-        0,
-        "a refused publish must never call GitHub"
+        h.get("/github/pairs").await,
+        json!({ "pairs": [] }),
+        "the pair is not"
     );
 }

@@ -29,7 +29,7 @@ mod todos_github;
 mod ui_context;
 
 #[cfg(test)]
-mod github_port_tests;
+mod test_support;
 
 pub use context::{
     EmitSink, NotifyOptions, PluginContext, PluginContextDeps, PluginHostDb, PluginUi,

@@ -41,62 +41,29 @@ fn metadata(path: &std::path::Path) -> HashMap<String, AgentMetadata> {
 }
 
 #[tokio::test]
-async fn a_compressed_child_rollout_is_stamped_so_the_history_stays_cacheable() {
+async fn only_a_compressed_rollout_of_the_child_itself_keeps_its_history_cacheable() {
     let dir = tempfile::tempdir().unwrap();
-    let rollout = dir.path().join("rollout-2026-11-26-child-1.jsonl.zst");
-    tokio::fs::write(&rollout, [0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3])
-        .await
-        .unwrap();
+    let [rollout, missing, other] = ["2026-11-26-child-1", "child-1", "other-thread"]
+        .map(|name| dir.path().join(format!("rollout-{name}.jsonl.zst")));
+    std::fs::write(&rollout, [0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3]).unwrap();
+    std::fs::write(&other, [1, 2, 3]).unwrap();
     let server = empty_thread_server();
-
-    let (items, dependencies) =
-        load_children(&server, &["child-1".into()], &metadata(&rollout), None)
-            .await
-            .unwrap();
+    for (path, stamped) in [(&missing, false), (&other, false), (&rollout, true)] {
+        let (children, dependencies) =
+            load_children(&server, &["child-1".into()], &metadata(path), None)
+                .await
+                .unwrap();
+        assert_eq!(children.items["child-1"].len(), 0, "{path:?}");
+        assert_eq!(dependencies.is_some(), stamped, "{path:?}");
+        let [stamp] = &dependencies.unwrap_or_default()[..] else {
+            continue;
+        };
+        assert_eq!((&stamp.path, stamp.len), (path, 7));
+        assert!(stamp.is_current().await);
+        std::fs::write(path, [0x28, 0xb5, 0x2f, 0xfd, 9]).unwrap();
+        assert!(!stamp.is_current().await, "a rewrite invalidates the stamp");
+    }
     server.close();
-
-    assert_eq!(items.items.get("child-1").map(Vec::len), Some(0));
-    let dependencies = dependencies.expect("a stamped child keeps the snapshot writable");
-    assert_eq!(dependencies.len(), 1);
-    assert_eq!(dependencies[0].path, rollout);
-    assert_eq!(dependencies[0].len, 7);
-    assert!(dependencies[0].is_current().await);
-    tokio::fs::write(&rollout, [0x28, 0xb5, 0x2f, 0xfd, 9])
-        .await
-        .unwrap();
-    assert!(
-        !dependencies[0].is_current().await,
-        "a rewritten compressed rollout must invalidate the stamp"
-    );
-}
-
-#[tokio::test]
-async fn a_child_without_a_rollout_file_still_disables_the_snapshot() {
-    let dir = tempfile::tempdir().unwrap();
-    let missing = dir.path().join("rollout-child-1.jsonl.zst");
-    let server = empty_thread_server();
-
-    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&missing), None)
-        .await
-        .unwrap();
-    server.close();
-
-    assert!(dependencies.is_none());
-}
-
-#[tokio::test]
-async fn a_rollout_path_naming_another_thread_is_not_trusted_as_a_stamp() {
-    let dir = tempfile::tempdir().unwrap();
-    let other = dir.path().join("rollout-other-thread.jsonl.zst");
-    tokio::fs::write(&other, [1, 2, 3]).await.unwrap();
-    let server = empty_thread_server();
-
-    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&other), None)
-        .await
-        .unwrap();
-    server.close();
-
-    assert!(dependencies.is_none());
 }
 
 /// A child rollout from before `item_completed` events: one turn whose agent
@@ -112,49 +79,60 @@ fn legacy_child_rollout(turn: &str, text: &str) -> String {
     .join("\n")
 }
 
-/// Two legacy children whose steps sit at the same fallback position each keep
-/// their own step, turn and card on reload (#467).
+/// Two children whose steps share an id, or a legacy rollout's fallback
+/// position, each keep their own step, turn and card on reload, as the live
+/// path stamps them (#467).
 #[test]
-fn legacy_children_at_the_same_fallback_position_keep_their_own_turn_and_card() {
+fn each_childs_step_keeps_its_own_turn_and_card() {
     use mainframe_types::transcript_presentation::{
         PRESENTATION_CONTEXT_KEY, TranscriptPresentation,
     };
-    let mut children = Children::default();
-    for (child, turn, text) in [
-        ("child-a", "turn-a", "a done"),
-        ("child-b", "turn-b", "b done"),
-    ] {
-        let (items, turns) = rollout::child_turns(&legacy_child_rollout(turn, text), child);
-        children.items.insert(child.into(), items);
-        children.turns.insert(child.into(), turns);
-    }
-    let parent: Vec<ThreadReadTurn> = serde_json::from_value(json!([{"id":"turn","status":"completed","items":[
-        {"type":"subAgentActivity","id":"card-a","kind":"started","agentThreadId":"child-a","agentPath":"/root/a"},
-        {"type":"subAgentActivity","id":"card-b","kind":"started","agentThreadId":"child-b","agentPath":"/root/b"}
-    ]}]))
-    .unwrap();
-    let messages =
-        crate::presentation_history::convert_turns(&parent, "thread", &children, &HashMap::new());
-
-    for (child, turn, card, text) in [
+    let thread_read = |turn: &str, text: &str, _: &str| {
+        let step = json!({"id":"same","type":"agentMessage","text":text,"phase":"final_answer"});
+        let turns = json!([{"id":turn,"status":"completed","items":[step]}]);
+        let turns: Vec<ThreadReadTurn> = serde_json::from_value(turns).unwrap();
+        (turns[0].items.clone(), turns)
+    };
+    let legacy_rollout = |turn: &str, text: &str, child: &str| {
+        rollout::child_turns(&legacy_child_rollout(turn, text), child)
+    };
+    let started = |card: &str, child: &str| json!({"type":"subAgentActivity","id":card,"kind":"started","agentThreadId":child,"agentPath":"/root/x"});
+    let parent = json!([{"id":"turn","status":"completed","items":[started("card-a", "child-a"), started("card-b", "child-b")]}]);
+    let parent: Vec<ThreadReadTurn> = serde_json::from_value(parent).unwrap();
+    let cases = [
         ("child-a", "turn-a", "card-a", "a done"),
         ("child-b", "turn-b", "card-b", "b done"),
+    ];
+    type Source<'a> = &'a dyn Fn(&str, &str, &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>);
+    for (source, read, ids) in [
+        ("thread/read", &thread_read as Source, ["same", "same"]),
+        ("legacy rollout", &legacy_rollout, ["child-a", "child-b"]),
     ] {
-        let step = messages
-            .iter()
-            .find(|m| m.content.iter().any(|b| json!(b)["text"] == text))
-            .expect("the child's step");
-        assert!(
-            step.id.starts_with(child),
-            "fallback id {} names its child",
-            step.id
+        let mut children = Children::default();
+        for (child, turn, _, text) in cases {
+            let (items, turns) = read(turn, text, child);
+            children.items.insert(child.into(), items);
+            children.turns.insert(child.into(), turns);
+        }
+        let messages = crate::presentation_history::convert_turns(
+            &parent,
+            "thread",
+            &children,
+            &HashMap::new(),
         );
-        let p: TranscriptPresentation = serde_json::from_value(
-            step.metadata.as_ref().expect("stamped")[PRESENTATION_CONTEXT_KEY].clone(),
-        )
-        .unwrap();
-        assert_eq!(p.turn_id, json!([child, turn]).to_string());
-        assert_eq!(p.parent_tool_use_id.as_deref(), Some(card));
+        for ((child, turn, card, text), id) in cases.into_iter().zip(ids) {
+            let case = format!("{source} {child}");
+            let step = messages
+                .iter()
+                .find(|m| m.content.iter().any(|b| json!(b)["text"] == text))
+                .expect("the child's step");
+            assert!(step.id.starts_with(id), "{case}: {}", step.id);
+            assert_eq!(json!(step.content)[0]["parentToolUseId"], card, "{case}");
+            let context = step.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY].clone();
+            let context: TranscriptPresentation = serde_json::from_value(context).unwrap();
+            assert_eq!(context.turn_id, json!([child, turn]).to_string(), "{case}");
+            assert_eq!(context.parent_tool_use_id.as_deref(), Some(card), "{case}");
+        }
     }
 }
 

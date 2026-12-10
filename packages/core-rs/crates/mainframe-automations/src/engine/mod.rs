@@ -131,31 +131,19 @@ pub(crate) mod test_support;
 mod agent_test_support;
 
 #[cfg(test)]
-mod agent_settle_concurrent_tests;
-
-#[cfg(test)]
 mod agent_tests;
-
-#[cfg(test)]
-mod blocks_concurrent_repeat_tests;
 
 #[cfg(test)]
 mod blocks_concurrent_tests;
 
 #[cfg(test)]
-mod blocks_parallel_tests;
-
-#[cfg(test)]
-mod blocks_if_tests;
+mod blocks_condition_tests;
 
 #[cfg(test)]
 mod variables_tests;
 
 #[cfg(test)]
 mod blocks_repeat_tests;
-
-#[cfg(test)]
-mod blocks_loop_tests;
 
 #[cfg(test)]
 mod blocks_retry_tests;

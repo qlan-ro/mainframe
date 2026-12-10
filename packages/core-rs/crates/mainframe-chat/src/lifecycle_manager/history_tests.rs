@@ -18,48 +18,35 @@ fn message(id: &str, role: ChatMessageType) -> ChatMessage {
     }
 }
 
-fn next_delta(reload: bool) -> mainframe_display::DisplayDelta {
-    let mut cache = MessageCache::new();
-    cache.set("c", vec![message("first", ChatMessageType::User)]);
-    cache.project_display("c", None, None, || Box::new(IncrementalProjector::new()));
-    cache.append("c", message("second", ChatMessageType::User));
-    let raw = cache.get("c").unwrap().clone();
-    let overlay = message("live", ChatMessageType::Assistant);
-    cache.display_snapshot("c", &raw, Some(&overlay), None, || unreachable!());
-    if reload {
-        let (restored, changed) = restore_history(&mut cache, "c", raw.clone());
-        assert_eq!(restored, raw);
-        assert!(!changed);
-    }
-    cache.project_display("c", Some(&overlay), None, || {
-        panic!("identical reload discarded projection")
-    })
-}
-
 #[test]
-fn identical_reload_preserves_pending_delta_and_streaming_overlay() {
-    let expected = next_delta(false);
-    let actual = next_delta(true);
-    assert_eq!(actual.full, expected.full);
-    assert_eq!(actual.len, expected.len);
-    assert_eq!(actual.changes, expected.changes);
-    assert_eq!(
-        actual.snapshot.materialize(),
-        expected.snapshot.materialize()
-    );
-    assert_eq!(actual.stats.full_rebuilds, 0);
-}
-
-#[test]
-fn changed_or_missing_history_still_replaces_the_projection() {
+fn a_reload_replaces_the_projection_only_when_the_history_changed() {
     let mut cache = MessageCache::new();
     for id in ["first", "replacement"] {
         let incoming = vec![message(id, ChatMessageType::User)];
-        let (restored, changed) = restore_history(&mut cache, "c", incoming.clone());
-        assert!(changed);
-        assert_eq!(restored, incoming);
-        let delta =
+        assert_eq!(
+            restore_history(&mut cache, "c", incoming.clone()),
+            (incoming, true)
+        );
+        let projected =
             cache.project_display("c", None, None, || Box::new(IncrementalProjector::new()));
-        assert!(delta.full);
+        assert!(projected.full, "{id}");
     }
+
+    cache.append("c", message("pending", ChatMessageType::User));
+    let raw = cache.get("c").unwrap().clone();
+    let overlay = message("live", ChatMessageType::Assistant);
+    cache.display_snapshot("c", &raw, Some(&overlay), None, || unreachable!());
+    assert_eq!(restore_history(&mut cache, "c", raw.clone()), (raw, false));
+
+    let delta = cache.project_display("c", Some(&overlay), None, || {
+        panic!("an identical reload discarded the projection")
+    });
+    assert!(!delta.full);
+    assert_eq!(delta.stats.full_rebuilds, 0);
+    assert_eq!(delta.len, 3);
+    let (ordinals, shown): (Vec<_>, Vec<_>) = delta.changes.into_iter().unzip();
+    assert_eq!(ordinals, [0, 1, 2]);
+    let ids: Vec<_> = shown.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["replacement", "pending", "live"]);
+    assert_eq!(delta.snapshot.materialize(), shown);
 }

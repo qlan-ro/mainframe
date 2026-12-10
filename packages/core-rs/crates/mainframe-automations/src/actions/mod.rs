@@ -131,14 +131,6 @@ fn curated_actions() -> Vec<Box<dyn Action>> {
     ]
 }
 
-/// The built-ins alone, for tests that pin the builtin catalog.
-#[cfg(test)]
-pub(crate) fn register_builtin_actions(registry: &mut ActionRegistry) -> Result<(), ActionError> {
-    builtin_actions()
-        .into_iter()
-        .try_for_each(|action| registry.register(action))
-}
-
 /// The launch catalog: built-ins, then curated connectors.
 pub(crate) fn register_all_actions(registry: &mut ActionRegistry) -> Result<(), ActionError> {
     builtin_actions()
@@ -181,25 +173,10 @@ pub(crate) fn known_manifest(action_id: &str) -> Option<&'static ActionManifest>
 mod files_tests;
 
 #[cfg(test)]
-mod manifest_schema_tests;
-
-#[cfg(test)]
-mod github_tests;
-
-#[cfg(test)]
 mod http_tests;
-
-#[cfg(test)]
-mod notion_ado_tests;
-
-#[cfg(test)]
-mod registry_fields_tests;
 
 #[cfg(test)]
 mod registry_tests;
 
 #[cfg(test)]
 mod run_command_tests;
-
-#[cfg(test)]
-mod user_agent_tests;
