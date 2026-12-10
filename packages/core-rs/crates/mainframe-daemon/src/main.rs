@@ -21,13 +21,16 @@ const SIDECAR_PARENT_ARG: &str = "--sidecar-parent-pid=";
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // Subcommands run before logging init: no logger noise on stdout and no
-    // daemon graph loaded.
-    if let Some(command) = cli::Command::parse(&args) {
-        return command.run().await;
+    // Parsing and subcommands run before config, logging or the listener, so
+    // help, version and typos never touch the data dir or the port.
+    match cli::Invocation::parse(&args) {
+        Ok(cli::Invocation::Daemon) => {
+            run_daemon(&args).await;
+            ExitCode::SUCCESS
+        }
+        Ok(cli::Invocation::Command(command)) => command.run().await,
+        Err(err) => err.report(),
     }
-    run_daemon(&args).await;
-    ExitCode::SUCCESS
 }
 
 async fn run_daemon(args: &[String]) {
@@ -112,7 +115,6 @@ fn flush_and_exit(code: i32) -> ! {
     std::process::exit(code);
 }
 
-#[cfg(any(unix, test))]
 fn sidecar_parent_arg(arg: Option<&str>) -> Option<u32> {
     arg?.strip_prefix(SIDECAR_PARENT_ARG)?
         .parse::<u32>()
