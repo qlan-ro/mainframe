@@ -48,8 +48,12 @@ it('keeps storage keys and ACP clients apart per daemon', () => {
   expect(daemonScopedKey('mf:last-session')).toBe('mf:last-session::local');
 
   setActiveDaemon(STUDIO);
-  expect(getAcpFacadeClient('claude')).not.toBe(onLocal);
+  const onStudio = getAcpFacadeClient('claude');
+  expect(onStudio).not.toBe(onLocal);
   expect(daemonScopedKey('mf:last-session')).toBe('mf:last-session::studio');
+
+  setActiveDaemon({ ...STUDIO, id: 'laptop' });
+  expect(getAcpFacadeClient('claude')).not.toBe(onStudio);
 
   setActiveDaemon(LOCAL);
   expect(getAcpFacadeClient('claude')).toBe(onLocal);

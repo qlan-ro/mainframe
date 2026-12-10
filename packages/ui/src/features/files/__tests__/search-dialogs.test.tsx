@@ -73,6 +73,9 @@ describe('FilePickerDialog', () => {
     expect(selected()).toBe(0);
     press('ArrowDown');
     expect(selected()).toBe(1);
+    searchFiles.mockResolvedValueOnce([found('only.ts')]);
+    await type('o');
+    expect(selected()).toBe(0);
     searchFiles.mockResolvedValueOnce([found('x.ts'), found('y.ts')]);
     await type('b');
     expect(selected()).toBe(0);
