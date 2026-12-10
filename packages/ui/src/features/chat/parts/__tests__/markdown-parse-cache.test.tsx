@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { render, waitFor } from '@testing-library/react';
 import { TextMessagePartProvider } from '@assistant-ui/react';
 import type { Root } from 'mdast';
-import { unified, type Processor } from 'unified';
+import { unified, type PluggableList, type Processor } from 'unified';
 import { MarkdownBody, MarkdownText } from '../markdown-text';
 import {
   MarkdownParseCache,
@@ -13,187 +13,117 @@ import {
 } from '../markdown-parse-cache';
 import { isGrowingTail } from '../parse-cache-block';
 
-/** A parser that counts its calls: one text node per document. */
+/** A transformer that edits the tree in place, as `remarkAppLinks` does. */
+const appendBreak = () => (tree: Root) => void tree.children.push({ type: 'thematicBreak' });
+const TRANSFORMS = [appendBreak];
+
+/** Runs each text through a fresh processor, as a mount does, and counts the parses. */
 function counting() {
-  const calls: string[] = [];
-  function fakeParse(this: Processor) {
-    this.parser = (doc: string) => {
-      calls.push(doc);
-      return { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: doc }] }] } as Root;
+  const parsed: string[] = [];
+  function parser(this: Processor) {
+    this.parser = (doc: string): Root => {
+      parsed.push(doc);
+      return { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: doc }] }] };
     };
   }
-  return { calls, fakeParse };
-}
-
-/** A transformer that edits the tree in place, as `remarkAppLinks` does. */
-function appendMark() {
-  return (tree: Root) => {
-    tree.children.push({ type: 'thematicBreak' });
+  const run = (doc: string, list: PluggableList, added: PluggableList = []) => {
+    const processor = unified().use(parser).use(list).use(added);
+    return processor.runSync(processor.parse(doc)) as Root;
   };
+  return { parsed, run };
 }
 
-const TRANSFORMS = [appendMark];
+afterEach(() => markdownParseCache.clear());
 
-/** A fresh processor per mount, as react-markdown builds one per render. */
-function processor(cache: MarkdownParseCache, parser: ReturnType<typeof counting>) {
-  return unified().use(parser.fakeParse).use(withParseCache(TRANSFORMS, cache));
-}
-
-afterEach(() => {
-  cleanup();
-  markdownParseCache.clear();
+it('parses a text once and hands every read its own tree, which transforms may edit', () => {
+  const cache = new MarkdownParseCache();
+  const { parsed, run } = counting();
+  const trees = [1, 2, 3].map(() => run('hello', withParseCache(TRANSFORMS, cache)));
+  expect(parsed).toEqual(['hello']);
+  // One break each: a shared tree would carry the earlier runs' breaks.
+  for (const tree of trees) expect(tree.children.map((node) => node.type)).toEqual(['paragraph', 'thematicBreak']);
 });
 
-describe('markdown parse cache', () => {
-  it('parses a settled text once, however often it is mounted again', () => {
-    const cache = new MarkdownParseCache();
-    const parser = counting();
-    const run = (doc: string) => {
-      const p = processor(cache, parser);
-      return p.runSync(p.parse(doc));
-    };
-    run('hello');
-    run('hello');
-    run('hello');
-    expect(parser.calls).toEqual(['hello']);
-  });
-
-  it('hands every read its own tree: an in-place transform never reaches the kept copy', () => {
-    const cache = new MarkdownParseCache();
-    const parser = counting();
-    const run = (doc: string) => {
-      const p = processor(cache, parser);
-      return p.runSync(p.parse(doc)) as Root;
-    };
-    const first = run('hello');
-    const second = run('hello');
-    // One break each: a shared tree would carry the first run's break into the second.
-    expect(first.children.map((node) => node.type)).toEqual(['paragraph', 'thematicBreak']);
-    expect(second).toEqual(first);
-    expect(second).not.toBe(first);
-  });
-
-  it('shares a key space between processors built from the same plugins', () => {
-    const cache = new MarkdownParseCache();
-    const parser = counting();
-    unified().use(parser.fakeParse).use(withParseCache(TRANSFORMS, cache)).parse('same');
-    unified()
-      .use(parser.fakeParse)
-      .use(withParseCache([...TRANSFORMS], cache))
-      .parse('same');
-    expect(parser.calls).toEqual(['same']);
-  });
-
-  it('keys by the whole processor, including plugins added around the caller’s list', () => {
-    const cache = new MarkdownParseCache();
-    const parser = counting();
-    const list = withParseCache(TRANSFORMS, cache);
-    // Streamdown appends its own plugins (cjk, math, literal tags) after the caller's list.
-    const added = (_options?: { tags: string[] }) => () => undefined;
-    unified().use(parser.fakeParse).use(list).parse('same');
-    unified().use(parser.fakeParse).use(list).use(added).parse('same');
-    unified()
-      .use(parser.fakeParse)
-      .use(list)
-      .use(added, { tags: ['x'] })
-      .parse('same');
-    expect(parser.calls).toEqual(['same', 'same', 'same']);
-  });
-
-  it('reads through the read-only twin without keeping, in the same key space', () => {
-    const cache = new MarkdownParseCache();
-    const parser = counting();
-    const list = withParseCache(TRANSFORMS, cache);
-    const readOnly = withoutKeep(list);
-    expect(withoutKeep(list)).toBe(readOnly);
-    unified().use(parser.fakeParse).use(readOnly).parse('growing');
-    expect(cache.size).toBe(0);
-    unified().use(parser.fakeParse).use(list).parse('settled');
-    unified().use(parser.fakeParse).use(readOnly).parse('settled');
-    expect(parser.calls).toEqual(['growing', 'settled']);
-  });
-
-  it('stays within its budget, dropping the least recently read first', () => {
-    const tree = { type: 'root', children: [] } as Root;
-    // Room for exactly two entries of a four-character key.
-    const budget = 2 * entryBytes('aaaa', tree);
-    const cache = new MarkdownParseCache(budget);
-    cache.keep('aaaa', tree);
-    cache.keep('bbbb', tree);
-    cache.take('aaaa');
-    cache.keep('cccc', tree);
-    expect(cache.take('bbbb')).toBeUndefined();
-    expect(cache.take('aaaa')).toBeDefined();
-    expect(cache.take('cccc')).toBeDefined();
-    expect(cache.bytes).toBeLessThanOrEqual(budget);
-  });
-
-  it('does not keep a text bigger than the whole budget', () => {
-    const tree = { type: 'root', children: [] } as Root;
-    const cache = new MarkdownParseCache(entryBytes('too long', tree) - 1);
-    cache.keep('too long', tree);
-    expect(cache.size).toBe(0);
-    expect(cache.bytes).toBe(0);
-  });
+it('keys by the whole processor: the same plugins share, and any added plugin or option does not', () => {
+  const cache = new MarkdownParseCache();
+  const { parsed, run } = counting();
+  const list = withParseCache(TRANSFORMS, cache);
+  run('same', list);
+  run('same', withParseCache([...TRANSFORMS], cache));
+  expect(parsed).toHaveLength(1);
+  // Streamdown appends its own plugins (cjk, math, literal tags) after the caller's list.
+  const added = (_options?: { tags: string[] }) => () => undefined;
+  run('same', list, [added]);
+  run('same', list, [[added, { tags: ['x'] }]]);
+  expect(parsed).toHaveLength(3);
 });
 
-describe('MarkdownBody and the parse cache', () => {
-  it('keeps the blocks of a settled reply, and renders them the same on the next mount', () => {
-    const text = 'First **bold** line.\n\nOpen vscode://file/src/a.ts here.';
-    const first = render(<MarkdownBody text={text} cacheParse />);
-    const html = first.container.innerHTML;
-    expect(markdownParseCache.size).toBeGreaterThan(0);
-    first.unmount();
-    const second = render(<MarkdownBody text={text} cacheParse />);
-    // The app link is a transform over the parsed tree: it is there again on a mount served from the cache.
-    expect(second.container.querySelector('a')?.textContent).toBe('vscode://file/src/a.ts');
-    expect(second.container.innerHTML).toBe(html);
-  });
-
-  it('keeps the finished blocks of a streaming reply, and only its tail when it settles', () => {
-    const text = 'First paragraph.\n\nSecond **still typ';
-    const view = render(<MarkdownBody text={text} running cacheParse />);
-    // The finished block is kept; the growing tail is read, not kept.
-    expect(markdownParseCache.size).toBe(1);
-    const keep = vi.spyOn(markdownParseCache, 'keep');
-    const done = 'First paragraph.\n\nSecond **still typing**.';
-    view.rerender(<MarkdownBody text={done} running={false} cacheParse />);
-    // Settling renders the tail block alone: the finished block keeps its render, and is not parsed again.
-    expect(keep).toHaveBeenCalledTimes(1);
-    expect(keep.mock.calls[0]![0]).toContain('still typing');
-    expect(markdownParseCache.size).toBe(2);
-  });
-
-  it('keeps a reply part once it has settled, and nothing while it streams', async () => {
-    const part = (text: string, running: boolean) => (
-      <TextMessagePartProvider text={text} isRunning={running}>
-        <MarkdownText type="text" text={text} status={running ? { type: 'running' } : { type: 'complete' }} />
-      </TextMessagePartProvider>
-    );
-    const streaming = render(part('Partial **answer', true));
-    // The typing reveal starts empty: wait until the streamed text has been parsed and drawn.
-    await waitFor(() => expect(streaming.container.textContent).toContain('answer'));
-    expect(markdownParseCache.size).toBe(0);
-    streaming.unmount();
-    render(part('Settled **answer**.', false));
-    expect(markdownParseCache.size).toBeGreaterThan(0);
-  });
+it('its read-only list reads what is kept and keeps nothing', () => {
+  const cache = new MarkdownParseCache();
+  const { parsed, run } = counting();
+  const list = withParseCache(TRANSFORMS, cache);
+  expect(withoutKeep(list)).toBe(withoutKeep(list));
+  run('growing', withoutKeep(list));
+  expect(cache.size).toBe(0);
+  run('settled', list);
+  run('settled', withoutKeep(list));
+  expect(parsed).toEqual(['growing', 'settled']);
 });
 
-describe('the growing tail of a streamed text', () => {
-  it('is the last block: every earlier block ends with a newline', () => {
-    const text = 'one\n\ntwo\n\nthr';
-    expect(isGrowingTail('one\n\n', text)).toBe(false);
-    expect(isGrowingTail('two\n\n', text)).toBe(false);
-    expect(isGrowingTail('thr', text)).toBe(true);
-  });
+it('stays within its budget: drops the least recently read, and never keeps a text bigger than all of it', () => {
+  const tree: Root = { type: 'root', children: [] };
+  // Room for exactly two entries of a four-character key.
+  const budget = 2 * entryBytes('aaaa', tree);
+  const cache = new MarkdownParseCache(budget);
+  cache.keep('aaaa', tree);
+  cache.keep('bbbb', tree);
+  cache.take('aaaa');
+  cache.keep('cccc', tree);
+  cache.keep('d'.repeat(budget), tree);
+  expect(['aaaa', 'bbbb', 'cccc'].map((key) => cache.take(key))).toEqual([tree, undefined, tree]);
+  expect([cache.size, cache.bytes]).toEqual([2, budget]);
+});
 
-  it('is the last block too when the stream paused on a line break', () => {
-    expect(isGrowingTail('- a\n- b\n', 'intro\n\n- a\n- b\n')).toBe(true);
-  });
+it('renders a settled reply the same from the cache, app links included', () => {
+  const body = <MarkdownBody text={'First **bold** line.\n\nOpen vscode://file/src/a.ts here.'} cacheParse />;
+  const first = render(body);
+  const html = first.container.innerHTML;
+  expect(first.container.querySelector('a')).toHaveTextContent('vscode://file/src/a.ts');
+  expect(markdownParseCache.size).toBe(2);
+  first.unmount();
+  const keep = vi.spyOn(markdownParseCache, 'keep');
+  expect(render(body).container.innerHTML).toBe(html);
+  expect(keep).not.toHaveBeenCalled();
+  keep.mockRestore();
+});
 
-  it('is the last block when the repair closed its syntax', () => {
-    // The repair appends what an unfinished tail is missing, so the block is not in the raw text.
-    expect(isGrowingTail('```ts\nconst a = 1;\n```', 'Intro\n\n```ts\nconst a = 1;')).toBe(true);
-  });
+it('keeps the finished blocks of a reply as it reveals, and its tail once, when the reveal is over', async () => {
+  const part = (text: string, running: boolean) => (
+    <TextMessagePartProvider text={text} isRunning={running}>
+      <MarkdownText type="text" text={text} />
+    </TextMessagePartProvider>
+  );
+  const keep = vi.spyOn(markdownParseCache, 'keep');
+  const kept = () => keep.mock.calls.map(([key]) => key.slice(key.indexOf('\0') + 1));
+  const { container, rerender } = render(part('First paragraph.\n\nSecond **still typ', true));
+  await waitFor(() => expect(container).toHaveTextContent('Second still typ'));
+  expect(kept()).toEqual(['First paragraph.\n\n']);
+
+  const tail = `Second **still typing**${' and on'.repeat(20)}.`;
+  rerender(part(`First paragraph.\n\n${tail}`, false));
+  await waitFor(() => expect(container).toHaveTextContent(/and on\.$/));
+  expect(kept()).toEqual(['First paragraph.\n\n', tail]);
+  keep.mockRestore();
+});
+
+it.each([
+  ['one\n\n', 'one\n\ntwo\n\nthr', false],
+  ['two\n\n', 'one\n\ntwo\n\nthr', false],
+  ['thr', 'one\n\ntwo\n\nthr', true],
+  // The stream paused on a line break.
+  ['- a\n- b\n', 'intro\n\n- a\n- b\n', true],
+  // The repair closed the fence, so the block is not in the raw text.
+  ['```ts\nconst a = 1;\n```', 'Intro\n\n```ts\nconst a = 1;', true],
+])('the block %j of %j is the growing tail: %s', (block, text, tail) => {
+  expect(isGrowingTail(block, text)).toBe(tail);
 });
