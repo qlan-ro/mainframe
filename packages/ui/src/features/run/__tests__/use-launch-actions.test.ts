@@ -1,148 +1,107 @@
 // @vitest-environment jsdom
-/**
- * use-launch-actions — unit tests for the effective-selection logic.
- *
- * Behaviors covered:
- *  - ignores a selection stored under a DIFFERENT scopeKey (the fallback truth
- *    table itself — first-config default, stale-selection fallback, empty
- *    configs — is owned by derive-launch-control.test.ts)
- *  - handleLaunch / handleStop refetch the daemon's REST status afterwards
- *
- * The real useSandboxStore is used (reset via setState in beforeEach) so the
- * scope-keyed behaviour is genuinely exercised, not mocked away.
- *
- * Mocked dependencies: ./use-launch-configs, @/store/layout, @/lib/api/launch, @/lib/toast.
- */
-import { it, expect, vi, beforeEach, describe } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+/** The launch hooks over the real sandbox and layout stores; only the launch API is faked. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
+import { fetchLaunchConfigs, fetchLaunchStatuses, startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
+import { useLayoutStore } from '@/store/layout';
+import type { RunTab } from '@/store/run-pane';
+import { useSandboxStore } from '@/store/sandbox';
+import { useLaunchActions } from '../use-launch-actions';
 
-// ── mock use-launch-configs ──────────────────────────────────────────────────
-// We control configs and statusData synchronously so the hook resolves
-// without waiting for async fetches.
-import type { UseLaunchConfigsResult } from '../use-launch-configs';
+vi.mock('@/lib/api/launch');
+vi.mock('@/store/terminal-cleanup', () => ({ killAndDisposeCachedTerminals: vi.fn() }));
 
-const mockRefetch = vi.fn();
-let mockLaunchConfigsResult: UseLaunchConfigsResult = {
-  configs: [],
-  statusData: null,
-  refetch: mockRefetch,
-};
-
-vi.mock('../use-launch-configs', () => ({
-  useLaunchConfigs: () => mockLaunchConfigsResult,
-}));
-
-// ── mock layout store ────────────────────────────────────────────────────────
-const addRunTab = vi.fn();
-vi.mock('@/store/layout', () => ({
-  useLayoutStore: (selector: (s: { addRunTab: typeof addRunTab }) => unknown) => selector({ addRunTab }),
-}));
-
-// ── mock launch API ──────────────────────────────────────────────────────────
-vi.mock('@/lib/api/launch', () => ({
-  startLaunchConfig: vi.fn().mockResolvedValue(undefined),
-  stopLaunchConfig: vi.fn().mockResolvedValue(undefined),
-  fetchLaunchConfigs: vi.fn().mockResolvedValue([]),
-  fetchLaunchStatuses: vi.fn().mockResolvedValue({ statuses: {}, tunnelUrls: {}, effectivePath: '/repo' }),
-}));
-
-// ── mock toast ───────────────────────────────────────────────────────────────
-vi.mock('@/lib/toast', () => ({
-  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
-}));
-
-// ── mock useDaemonIsLocal ────────────────────────────────────────────────────
-// Default to local so existing tests are unaffected; individual tests can
-// override via vi.mocked(useDaemonIsLocal).mockReturnValue(false).
-vi.mock('@/lib/daemon/use-daemon-is-local', () => ({
-  useDaemonIsLocal: vi.fn().mockReturnValue(true),
-}));
-
-// ── fixtures ─────────────────────────────────────────────────────────────────
-const devServer: LaunchConfiguration = {
-  name: 'dev server',
+const SCOPE = 'proj-B:/ws/b';
+const config = (name: string, over: Partial<LaunchConfiguration> = {}): LaunchConfiguration => ({
+  name,
   runtimeExecutable: 'npm',
-  runtimeArgs: ['run', 'dev'],
+  runtimeArgs: [],
   port: null,
   url: null,
-};
-const previewApp: LaunchConfiguration = {
-  name: 'preview-app',
-  runtimeExecutable: 'npm',
-  runtimeArgs: ['run', 'preview'],
-  port: 3000,
-  url: 'http://localhost:3000',
-  preview: true,
-};
-const twoConfigs = [devServer, previewApp];
+  ...over,
+});
+const dev = config('dev', { preview: true, port: 5357 });
+const api = config('API server');
+const web = config('web', { preview: true });
 
-// Standard statusData with effectivePath '/repo' so scopeKey = 'proj-1:/repo'
-const statusData = { statuses: {}, tunnelUrls: {}, effectivePath: '/repo' };
+const status = (over: object = {}) => ({ statuses: {}, tunnelUrls: {}, effectivePath: '/ws/b', ...over });
+const tabs = () => (useLayoutStore.getState().run?.panes ?? []).flatMap((pane) => pane.tabs);
 
-// ── helpers ───────────────────────────────────────────────────────────────────
-
-// Import the real store for direct state inspection / reset
-import { useSandboxStore } from '@/store/sandbox';
-
-const CLEAN_SANDBOX = {
-  captures: [],
-  processStatuses: {},
-  logsOutput: [],
-  selectedConfigByScope: {},
-  lastStartedProcess: null,
-};
+async function launch() {
+  const hook = renderHook(() => useLaunchActions(31415, 'proj-B', 'chat-1'));
+  await act(async () => {});
+  return hook.result;
+}
 
 beforeEach(() => {
-  useSandboxStore.setState(CLEAN_SANDBOX);
-  mockRefetch.mockReset();
-  addRunTab.mockReset().mockReturnValue(true);
+  useSandboxStore.setState(useSandboxStore.getInitialState(), true);
+  useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
+  vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev, api, web]);
+  vi.mocked(fetchLaunchStatuses).mockReset().mockResolvedValue(status());
+  vi.mocked(startLaunchConfig).mockResolvedValue(undefined);
+  vi.mocked(stopLaunchConfig).mockResolvedValue(undefined);
 });
 
-// ── tests ─────────────────────────────────────────────────────────────────────
-
-// The exhaustive selectedConfigName fallback truth table (first-config default,
-// stale-selection fallback, empty-configs, etc.) is owned by
-// derive-launch-control.test.ts, which tests the pure derivation directly.
-// This hook wraps that logic with scope-keyed storage reads from the real
-// sandbox store — the one behavior worth re-proving here is that the hook
-// actually scopes its read (a global/other-scope value must never bleed in),
-// since that plumbing is unique to this layer.
-describe('useLaunchActions — selectedConfigName derivation', () => {
-  it('ignores a selection stored under a different scopeKey', async () => {
-    // 'other:/x' is a completely unrelated scope; proj-1:/repo has nothing stored
-    useSandboxStore.setState({ selectedConfigByScope: { 'other:/x': 'preview-app' } });
-    mockLaunchConfigsResult = { configs: twoConfigs, statusData, refetch: mockRefetch };
-    const { useLaunchActions } = await import('../use-launch-actions');
-    const { result } = renderHook(() => useLaunchActions(31415, 'proj-1', 'chat-9'));
-    expect(result.current.selectedConfigName).toBe('dev server');
+it('opens a tab for each live config that has none in this project and worktree', async () => {
+  const tab = (id: string, name: string, scopeKey: string): RunTab => ({
+    id,
+    kind: 'preview',
+    title: name,
+    config: name,
+    scopeKey,
   });
+  const open = [tab('dev-A', 'dev', 'proj-A:/ws/a'), tab('web-B', 'web', SCOPE)];
+  useLayoutStore.setState({
+    layout: { top: ['chat', 'workspace'], topFlex: {} },
+    run: { dir: 'v', flex: [1, 1], panes: [{ id: 'pane', tabs: open, active: 'dev-A' }] },
+  });
+  const statuses = { dev: 'running', 'API server': 'starting', web: 'running' };
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses }));
+  await launch();
+  expect(tabs()).toEqual([
+    ...open,
+    // The id is the Tauri webview's label, which allows no space.
+    { ...tab('', 'dev', SCOPE), id: expect.stringMatching(/^preview-dev-\w{8}$/), port: 5357 },
+    { ...tab('', 'API server', SCOPE), id: expect.stringMatching(/^console-API_server-\w{8}$/), kind: 'console' },
+  ]);
 });
 
-describe('useLaunchActions — refetch after start/stop', () => {
-  // Bug: the workspace's own launch path (add-menu, empty-state card)
-  // shares this hook but never re-synced with the daemon after starting/stopping
-  // a config — a fast subprocess's buffered output (seedOutputBuffer, only
-  // reachable inside useLaunchConfigs's fetch effect) and a just-stopped
-  // process's terminal status were both invisible until something ELSE
-  // happened to call refetch().
-  it('handleLaunch calls refetch() after startLaunchConfig resolves', async () => {
-    mockLaunchConfigsResult = { configs: twoConfigs, statusData, refetch: mockRefetch };
-    const { useLaunchActions } = await import('../use-launch-actions');
-    const { result } = renderHook(() => useLaunchActions(31415, 'proj-1', 'chat-9'));
-    await act(async () => {
-      await result.current.handleLaunch(devServer);
-    });
-    expect(mockRefetch).toHaveBeenCalled();
-  });
+it('keeps a status the socket changed while an older one was being fetched, and opens no tab for it', async () => {
+  let resolve!: (value: ReturnType<typeof status>) => void;
+  vi.mocked(fetchLaunchStatuses).mockReturnValue(new Promise((done) => (resolve = done)));
+  await launch();
+  act(() => useSandboxStore.getState().setProcessStatus(SCOPE, 'dev', 'stopped'));
+  await act(async () => resolve(status({ statuses: { dev: 'running', web: 'failed' } })));
+  expect(useSandboxStore.getState().processStatuses[SCOPE]).toEqual({ dev: 'stopped', web: 'failed' });
+  expect(tabs()).toEqual([]);
+});
 
-  it('handleStop calls refetch() after stopLaunchConfig resolves', async () => {
-    mockLaunchConfigsResult = { configs: twoConfigs, statusData, refetch: mockRefetch };
-    const { useLaunchActions } = await import('../use-launch-actions');
-    const { result } = renderHook(() => useLaunchActions(31415, 'proj-1', 'chat-9'));
-    await act(async () => {
-      await result.current.handleStop(devServer);
-    });
-    expect(mockRefetch).toHaveBeenCalled();
-  });
+it('seeds the tunnel URLs, and the buffered output of a process that has shown none', async () => {
+  useSandboxStore.getState().appendLog(SCOPE, 'web', 'already here', 'stdout');
+  const line = (data: string) => [{ stream: 'stdout', data }];
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(
+    status({
+      statuses: { dev: 'stopped', web: 'stopped' },
+      tunnelUrls: { dev: 'https://dev.trycloudflare.com' },
+      outputBuffer: { dev: line('hello-from-launch\n'), web: line('already here') },
+    }),
+  );
+  await launch();
+  expect(useSandboxStore.getState().tunnelUrls[SCOPE]).toEqual({ dev: 'https://dev.trycloudflare.com' });
+  expect(useSandboxStore.getState().logsOutput).toMatchObject([
+    { scopeKey: SCOPE, name: 'web', data: 'already here', stream: 'stdout' },
+    { scopeKey: SCOPE, name: 'dev', data: 'hello-from-launch\n', stream: 'stdout' },
+  ]);
+});
+
+it('selects the config last started in this scope, and reads the daemon again after a start and a stop', async () => {
+  useSandboxStore.getState().setSelectedConfig('other:/x', 'web');
+  const result = await launch();
+  expect(result.current.selectedConfigName).toBe('dev');
+  await act(async () => result.current.handleLaunch(api));
+  expect(result.current.selectedConfigName).toBe('API server');
+  expect(fetchLaunchStatuses).toHaveBeenCalledTimes(2);
+  await act(async () => result.current.handleStop(api));
+  expect(fetchLaunchStatuses).toHaveBeenCalledTimes(3);
 });

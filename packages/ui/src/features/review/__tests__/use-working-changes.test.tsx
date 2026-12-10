@@ -1,325 +1,147 @@
-// @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
-import { toChangesSummary, useWorkingChanges } from '../use-working-changes';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { markFirstTranscriptShown, openAfterFirstPaintForTests, resetAfterFirstPaint } from '@/lib/after-first-paint';
+import { toChangesSummary, useWorkingChanges, type UseWorkingChangesOptions } from '../use-working-changes';
 
-const getGitStatus = vi.fn();
-const getWorkingStat = vi.fn();
-const getGitBranch = vi.fn();
-const getBranchDiffs = vi.fn();
-const getSessionFiles = vi.fn();
-
-let emit: (event: unknown) => void = () => {};
-
-vi.mock('@/lib/api/git', () => ({
-  getGitStatus: (...args: unknown[]) => getGitStatus(...args),
-  getWorkingStat: (...args: unknown[]) => getWorkingStat(...args),
-  getGitBranch: (...args: unknown[]) => getGitBranch(...args),
-  getBranchDiffs: (...args: unknown[]) => getBranchDiffs(...args),
+const git = vi.hoisted(() => ({
+  getGitStatus: vi.fn(),
+  getWorkingStat: vi.fn(),
+  getGitBranch: vi.fn(),
+  getBranchDiffs: vi.fn(),
 }));
-vi.mock('@/lib/api/files', () => ({
-  getSessionFiles: (...args: unknown[]) => getSessionFiles(...args),
-}));
+const getSessionFiles = vi.hoisted(() => vi.fn());
+const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
+vi.mock('@/lib/api/git', () => git);
+vi.mock('@/lib/api/files', () => ({ getSessionFiles }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
-    onEvent: (handler: (event: unknown) => void) => {
-      emit = handler;
-      return () => {
-        emit = () => {};
-      };
+    onEvent: (handler: (event: object) => void) => {
+      ws.emit = handler;
+      return () => (ws.emit = () => {});
     },
   },
 }));
 
-const PORT = 31415;
-const PROJECT = 'proj-1';
-const CHAT = 'chat-1';
-
-const options = (over: Record<string, unknown> = {}) => ({
-  port: PORT,
-  projectId: PROJECT,
-  chatId: CHAT,
-  ...over,
-});
+const options = { port: 31415, projectId: 'proj-1', chatId: 'chat-1' };
+/** Renders the hook and lets its reads settle. */
+async function load(over: Partial<UseWorkingChangesOptions> = {}) {
+  const hook = renderHook((props: UseWorkingChangesOptions) => useWorkingChanges(props), {
+    initialProps: { ...options, ...over },
+  });
+  await act(async () => {});
+  return hook;
+}
+const updated = (chatId: string, type = 'context.updated') => ws.emit({ type, chatId });
+const focus = () => void window.dispatchEvent(new Event('focus'));
 
 beforeEach(() => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  getGitStatus.mockResolvedValue([
-    { path: 'src/a.ts', status: 'M' },
-    { path: 'src/b.ts', status: 'A' },
-  ]);
-  getWorkingStat.mockResolvedValue({
-    files: [{ path: 'src/a.ts', additions: 10, deletions: 2 }],
-    totalAdditions: 10,
-    totalDeletions: 2,
-  });
-  getGitBranch.mockResolvedValue({ branch: 'design/right-sidebar-revamp' });
-  getBranchDiffs.mockResolvedValue({
-    branch: 'design/right-sidebar-revamp',
-    baseBranch: 'main',
-    mergeBase: 'abc1234',
-    files: [
-      { path: 'src/a.ts', status: 'M' },
-      { path: 'src/gone.ts', status: 'D' },
-    ],
-  });
-  getSessionFiles.mockResolvedValue([
-    { path: 'src/a.ts', status: 'modified' },
-    { path: 'docs/plan.md', status: 'added' },
-  ]);
-});
-
-afterEach(() => {
   vi.clearAllMocks();
-  vi.restoreAllMocks();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  git.getGitStatus.mockResolvedValue([
+    { path: 'a.ts', status: 'MM' },
+    { path: 'b.ts', status: '??' },
+    { path: 'c.ts', status: 'D' },
+    { path: 'd.ts', status: 'RM', oldPath: 'old.ts' },
+  ]);
+  const stat = { path: 'a.ts', additions: 10, deletions: 2 };
+  git.getWorkingStat.mockResolvedValue({ files: [stat], totalAdditions: 10, totalDeletions: 2 });
+  git.getGitBranch.mockResolvedValue({ branch: 'feat/x' });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  openAfterFirstPaintForTests();
 });
 
-describe('useWorkingChanges — uncommitted scope', () => {
-  it('merges git status with the working stat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.files).toEqual([
-      { path: 'src/a.ts', status: 'modified', additions: 10, deletions: 2 },
-      { path: 'src/b.ts', status: 'added', additions: 0, deletions: 0 },
-    ]);
-    expect(result.current.totalAdditions).toBe(10);
-    expect(result.current.totalDeletions).toBe(2);
-    expect(result.current.branch).toBe('design/right-sidebar-revamp');
-    expect(result.current.error).toBe(false);
-  });
-
-  it('is the default scope and passes the chat id to every call', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getGitStatus).toHaveBeenCalledWith(PORT, PROJECT, CHAT);
-    expect(getWorkingStat).toHaveBeenCalledWith(PORT, PROJECT, CHAT);
-    expect(getGitBranch).toHaveBeenCalledWith(PORT, PROJECT, CHAT);
-    expect(getBranchDiffs).not.toHaveBeenCalled();
-    expect(getSessionFiles).not.toHaveBeenCalled();
-  });
-
-  it('survives a missing working stat with undefined totals rather than zeros', async () => {
-    getWorkingStat.mockRejectedValue(new Error('not a repo'));
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.files.map((f) => f.path)).toEqual(['src/a.ts', 'src/b.ts']);
-    expect(result.current.totalAdditions).toBeUndefined();
-    expect(result.current.totalDeletions).toBeUndefined();
-    expect(result.current.error).toBe(false);
-  });
-
-  it('survives a missing branch', async () => {
-    getGitBranch.mockRejectedValue(new Error('detached'));
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.branch).toBeNull();
-    expect(result.current.error).toBe(false);
-  });
-
-  it('reports an error when the status call fails', async () => {
-    getGitStatus.mockRejectedValue(new Error('boom'));
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe(true);
-    expect(result.current.files).toEqual([]);
-  });
+it('merges the status, the stat and the branch of the chat’s working tree by default', async () => {
+  const { result } = await load();
+  expect(result.current).toMatchObject({ branch: 'feat/x', loading: false, error: false });
+  expect(result.current.files).toEqual([
+    { path: 'a.ts', status: 'modified', additions: 10, deletions: 2 },
+    { path: 'b.ts', status: 'added', additions: 0, deletions: 0 },
+    { path: 'c.ts', status: 'deleted', additions: 0, deletions: 0 },
+    { path: 'd.ts', status: 'renamed', oldPath: 'old.ts', additions: 0, deletions: 0 },
+  ]);
+  expect(toChangesSummary(result.current)).toEqual({ fileCount: 4, additions: 10, deletions: 2 });
+  const empty = { files: [], totalAdditions: 0, totalDeletions: 0 };
+  expect(toChangesSummary(empty)).toEqual({ fileCount: 0, additions: 0, deletions: 0 });
+  for (const read of [git.getGitStatus, git.getWorkingStat, git.getGitBranch]) {
+    expect(read).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'chat-1');
+  }
 });
 
-describe('useWorkingChanges — session scope', () => {
-  it('fetches nothing without a chat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'session', chatId: undefined })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getSessionFiles).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([]);
-  });
+it.each([
+  ['getWorkingStat', { fileCount: 4 }, { branch: 'feat/x', error: false }],
+  ['getGitBranch', { fileCount: 4, additions: 10, deletions: 2 }, { branch: null, error: false }],
+  ['getGitStatus', { fileCount: 0 }, { branch: null, error: true }],
+] as const)('reports only what is known when %s fails: %j', async (read, summary, state) => {
+  git[read].mockRejectedValue(new Error('not a repo'));
+  const { result } = await load();
+  expect(toChangesSummary(result.current)).toEqual(summary);
+  expect(result.current).toMatchObject({ ...state, loading: false });
 });
 
-describe('useWorkingChanges — scope switch', () => {
-  it("never reports the previous scope's files under the new scope", async () => {
-    let resolveBranch: (value: unknown) => void = () => {};
-    getBranchDiffs.mockReturnValue(new Promise((resolve) => (resolveBranch = resolve)));
-    const { result, rerender } = renderHook(({ scope }) => useWorkingChanges(options({ scope })), {
-      initialProps: { scope: 'uncommitted' as 'uncommitted' | 'branch' },
-    });
-    await waitFor(() => expect(result.current.files).toHaveLength(2));
-
-    rerender({ scope: 'branch' });
-    expect(result.current.files).toEqual([]);
-
-    await act(async () => {
-      resolveBranch({
-        branch: 'feat/x',
-        baseBranch: 'main',
-        mergeBase: 'abc',
-        files: [{ path: 'src/c.ts', status: 'A' }],
-      });
-    });
-    expect(result.current.files).toEqual([{ path: 'src/c.ts', status: 'added' }]);
-  });
+it("never reports the previous scope's files under the new scope", async () => {
+  let resolve!: (value: object) => void;
+  git.getBranchDiffs.mockReturnValue(new Promise((done) => (resolve = done)));
+  const { result, rerender } = await load();
+  expect(result.current.files).toHaveLength(4);
+  rerender({ ...options, scope: 'branch' });
+  expect(result.current.files).toEqual([]);
+  const files = [{ path: 'c.ts', status: 'A' }];
+  await act(async () => resolve({ branch: 'feat/x', baseBranch: 'main', mergeBase: 'abc', files }));
+  expect(result.current.files).toEqual([{ path: 'c.ts', status: 'added' }]);
 });
 
-describe('useWorkingChanges — enabled gate', () => {
-  it('fetches nothing while disabled', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ enabled: false })));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).not.toHaveBeenCalled();
-    expect(result.current.loading).toBe(false);
-    expect(result.current.files).toEqual([]);
-  });
-
-  it('fetches once it is enabled', async () => {
-    const { result, rerender } = renderHook(({ enabled }) => useWorkingChanges(options({ enabled })), {
-      initialProps: { enabled: false },
-    });
-    rerender({ enabled: true });
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getGitStatus).toHaveBeenCalledTimes(1);
-  });
-
-  it('fetches nothing without a project', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ projectId: null })));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([]);
-  });
+it.each<Partial<UseWorkingChangesOptions>>([
+  { enabled: false },
+  { projectId: null },
+  { scope: 'session', chatId: undefined },
+  { scope: 'branch', noProject: true },
+  { scope: 'session', noProject: true },
+])('reads nothing for %j, not even on an update', async (over) => {
+  const { result } = await load(over);
+  act(() => updated('chat-1'));
+  act(focus);
+  for (const read of [...Object.values(git), getSessionFiles]) expect(read).not.toHaveBeenCalled();
+  expect(result.current).toMatchObject({ files: [], loading: false });
 });
 
-describe('useWorkingChanges — noProject gate (todo #346)', () => {
-  it('fetches nothing for the branch scope on a noProject chat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'branch', noProject: true })));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getBranchDiffs).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([]);
-  });
-
-  it('fetches nothing for the session scope on a noProject chat, even with a chatId', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ scope: 'session', noProject: true })));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getSessionFiles).not.toHaveBeenCalled();
-    expect(result.current.files).toEqual([]);
-  });
+it.each<[string, number, (refetch: () => void) => void]>([
+  ['an update of this chat', 2, () => updated('chat-1')],
+  ['an update of another chat', 1, () => updated('chat-2')],
+  ['another event of this chat', 1, () => updated('chat-1', 'chat.updated')],
+  ['the window regaining focus', 2, focus],
+  ['refetch()', 2, (refetch) => refetch()],
+])('after %s, has read the status %i time(s)', async (_name, reads, trigger) => {
+  const { result } = await load();
+  await act(async () => trigger(result.current.refetch));
+  expect(git.getGitStatus).toHaveBeenCalledTimes(reads);
 });
 
-describe('useWorkingChanges — invalidation', () => {
-  it('refetches on a context.updated for the active chat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(getGitStatus).toHaveBeenCalledTimes(1);
-    act(() => emit({ type: 'context.updated', chatId: CHAT }));
-    await waitFor(() => expect(getGitStatus).toHaveBeenCalledTimes(2));
-  });
+it('waits for a hidden window to be visible before reading what changed meanwhile, once', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  await load();
+  act(() => updated('chat-1'));
+  act(() => updated('chat-1'));
+  expect(git.getGitStatus).toHaveBeenCalledTimes(1);
 
-  it('ignores a context.updated for another chat', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    act(() => emit({ type: 'context.updated', chatId: 'chat-2' }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).toHaveBeenCalledTimes(1);
-  });
-
-  it('ignores unrelated daemon events', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    act(() => emit({ type: 'chat.updated', chatId: CHAT }));
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).toHaveBeenCalledTimes(1);
-  });
-
-  it('refetches when the window regains focus', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await waitFor(() => expect(getGitStatus).toHaveBeenCalledTimes(2));
-  });
-
-  it('does not listen while disabled', async () => {
-    renderHook(() => useWorkingChanges(options({ enabled: false })));
-    act(() => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(getGitStatus).not.toHaveBeenCalled();
-  });
-
-  it('refetch() reloads on demand', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    act(() => result.current.refetch());
-    await waitFor(() => expect(getGitStatus).toHaveBeenCalledTimes(2));
-  });
+  hidden.mockReturnValue(false);
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(git.getGitStatus).toHaveBeenCalledTimes(2);
+  hidden.mockRestore();
 });
 
-describe('toChangesSummary', () => {
-  it('projects the panel row: file count plus totals', () => {
-    expect(
-      toChangesSummary({
-        files: [
-          { path: 'a', status: 'modified', additions: 10, deletions: 2 },
-          { path: 'b', status: 'added', additions: 3, deletions: 0 },
-        ],
-        totalAdditions: 13,
-        totalDeletions: 2,
-      }),
-    ).toEqual({ fileCount: 2, additions: 13, deletions: 2 });
-  });
-
-  it('keeps absent totals undefined rather than zero', () => {
-    expect(toChangesSummary({ files: [{ path: 'a' }] })).toEqual({
-      fileCount: 1,
-      additions: undefined,
-      deletions: undefined,
-    });
-  });
-
-  it('reads an empty tree as a real zero', () => {
-    expect(toChangesSummary({ files: [], totalAdditions: 0, totalDeletions: 0 })).toEqual({
-      fileCount: 0,
-      additions: 0,
-      deletions: 0,
-    });
-  });
-});
-
-describe('useWorkingChanges — what it does not read', () => {
-  afterEach(() => {
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-  });
-
-  it('leaves the branch alone for a surface that names it from another source', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options({ withBranch: false })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.files).toHaveLength(2);
-    expect(getGitBranch).not.toHaveBeenCalled();
-  });
-
-  it('waits for the window to be visible before reading what changed meanwhile, once', async () => {
-    const { result } = renderHook(() => useWorkingChanges(options()));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    act(() => emit({ type: 'context.updated', chatId: CHAT }));
-    act(() => emit({ type: 'context.updated', chatId: CHAT }));
-    expect(getGitStatus).toHaveBeenCalledOnce();
-
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    await waitFor(() => expect(getGitStatus).toHaveBeenCalledTimes(2));
-    act(() => void document.dispatchEvent(new Event('visibilitychange')));
-    expect(getGitStatus).toHaveBeenCalledTimes(2);
-  });
+it('reads after the first paint, not while the chat opens, and skips a branch the surface does not name', async () => {
+  vi.useFakeTimers();
+  resetAfterFirstPaint();
+  await load({ withBranch: false });
+  await act(async () => vi.advanceTimersByTime(100));
+  expect(git.getGitStatus).not.toHaveBeenCalled();
+  expect(git.getWorkingStat).not.toHaveBeenCalled();
+  act(() => markFirstTranscriptShown());
+  await act(async () => vi.advanceTimersByTime(60));
+  expect(git.getGitStatus).toHaveBeenCalledTimes(1);
+  expect(git.getWorkingStat).toHaveBeenCalledTimes(1);
+  expect(git.getGitBranch).not.toHaveBeenCalled();
 });

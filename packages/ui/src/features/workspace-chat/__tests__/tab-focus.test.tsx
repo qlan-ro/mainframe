@@ -1,6 +1,6 @@
 /** The keyboard follows a chat or agent tab whose opener goes away, and stays with one that doesn't. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { __resetSideChatRegistryForTests } from '@/features/side-chat/side-chat-ids';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { selectOverlayOpen, usePanelControl } from '@/features/session-panel/panel-control-store';
@@ -22,7 +22,7 @@ const composer = vi.hoisted(() => ({ takesFocus: false }));
 vi.mock('../ChatTabBody', () => ({
   ChatTabBody: () => (
     <div data-testid="chat-viewport" data-mf-chat-thread tabIndex={-1}>
-      <textarea aria-label="Message" autoFocus={composer.takesFocus} />
+      <textarea data-testid="message" autoFocus={composer.takesFocus} />
     </div>
   ),
 }));
@@ -95,166 +95,91 @@ beforeEach(() => {
   });
 });
 
-describe('from the floating session panel', () => {
-  it('goes to a sub-agent’s steps', () => {
-    render(<Window />);
-    press('Row');
-    expect(screen.queryByRole('button', { name: 'Row' })).toBeNull();
-    expect(screen.getByTestId('agent')).toHaveFocus();
-  });
+afterEach(() => vi.useRealTimers());
 
-  it('goes to a tab that was already open behind another', () => {
-    openSubagentTab({ chatId: 'main', toolCallId: 'call-1', title: 'Review' });
-    openChatTab({ chatId: 'other', role: 'session', title: 'Other' });
-    render(<Window />);
-    press('Row');
-    expect(screen.getByTestId('agent')).toHaveFocus();
-  });
+const target = { chatId: 'main', toolCallId: 'call-1', title: 'Review' };
+const openOther = () => openChatTab({ chatId: 'other', role: 'session', title: 'Other' });
 
-  it('goes to a tab that was already in front', () => {
-    openSubagentTab({ chatId: 'main', toolCallId: 'call-1', title: 'Review' });
-    render(<Window />);
-    press('Row');
-    expect(screen.getByTestId('agent')).toHaveFocus();
-  });
-
-  it('goes to a delegated task’s transcript', () => {
-    render(<Window row={task} />);
-    press('Row');
-    expect(screen.getByTestId('chat-viewport')).toHaveFocus();
-  });
-
-  it('leaves it in the composer that took it on opening', () => {
-    composer.takesFocus = true;
-    render(<Window row={task} />);
-    press('Row');
-    expect(screen.getByLabelText('Message')).toHaveFocus();
-  });
-
-  it('goes to the body itself while it has nothing to scroll', () => {
-    render(<Window row={entry({ source: { toolCallId: 'bare' } })} />);
-    press('Row');
-    expect(screen.getByTestId('workspace-conversation-agent-bare')).toHaveFocus();
-  });
-
-  it('is asked for once: the same tab opened again from the transcript leaves it there', () => {
-    render(<Window />);
-    press('Row');
-    const transcript = press('Transcript');
-    expect(transcript).toHaveFocus();
-  });
+it.each([
+  ['a sub-agent’s steps', entry(), () => undefined, 'agent'],
+  ['a tab that was already in front', entry(), () => openSubagentTab(target), 'agent'],
+  ['a tab that was open behind another', entry(), () => (openSubagentTab(target), openOther()), 'agent'],
+  ['a delegated task’s transcript', task, () => undefined, 'chat-viewport'],
+  ['the composer that took it on opening', task, () => (composer.takesFocus = true), 'message'],
+  [
+    'a body with nothing to scroll',
+    entry({ source: { toolCallId: 'bare' } }),
+    () => undefined,
+    'workspace-conversation-agent-bare',
+  ],
+])('goes from the floating session panel to %s', (_, row, before, focused) => {
+  before();
+  render(<Window row={row} />);
+  press('Row');
+  expect(screen.queryByRole('button', { name: 'Row' })).toBeNull();
+  expect(screen.getByTestId(focused)).toHaveFocus();
 });
 
-describe('from what stays on screen', () => {
-  it.each(['Transcript', 'Strip'])('stays on the %s', (name) => {
-    render(<Window />);
-    expect(press(name)).toHaveFocus();
-  });
+it('stays on an opener that stays on screen, also for a tab the panel sent it to before', () => {
+  render(<Window />);
+  for (const name of ['Transcript', 'Strip']) expect(press(name)).toHaveFocus();
+  press('Row');
+  expect(screen.getByTestId('agent')).toHaveFocus();
+  expect(press('Transcript')).toHaveFocus();
 });
 
-describe('unclaimed keyboard handoff', () => {
-  const target = { chatId: 'main', toolCallId: 'call-1', title: 'Review' };
+/** The target in front in one pane, two other tabs in the pane beside it, and the focus on its way to the target. */
+function twoPanes(opener: Element | null) {
+  openChatTab({ chatId: 'left', role: 'session', title: 'Left' });
+  openChatTab({ chatId: 'right', role: 'session', title: 'Right' });
+  openSubagentTab(target);
+  const run = useLayoutStore.getState().run!;
+  const tabs = run.panes[0]!.tabs;
+  const own = { id: 'own', tabs: tabs.filter(({ kind }) => kind === 'agent'), active: 'agent-call-1' };
+  const beside = { id: 'beside', tabs: tabs.filter(({ kind }) => kind !== 'agent'), active: 'chat-left' };
+  const show = (...panes: (typeof own)[]) => useLayoutStore.setState({ run: { ...run, panes } });
+  show(own, beside);
+  focusTabBody('agent-call-1', opener);
+  return { own, beside, show };
+}
+type Panes = ReturnType<typeof twoPanes>;
 
-  it('does not move focus on a later open of the same tab', () => {
-    openSubagentTab(target, { focus: true });
-    render(<button onClick={() => openSubagentTab(target)}>Open elsewhere</button>);
-    const opener = press('Open elsewhere');
-    render(<Window />);
-    expect(opener).toHaveFocus();
-  });
-
-  it('does not move focus after the handoff expires', () => {
-    vi.useFakeTimers();
-    try {
-      openSubagentTab(target, { focus: true });
-      act(() => vi.advanceTimersByTime(1000));
-      render(<Window />);
-      expect(screen.getByTestId('agent')).not.toHaveFocus();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('drops the request when its opener disappears before the tab mounts', async () => {
-    const view = render(<button onClick={() => openSubagentTab(target, { focus: true })}>Temporary</button>);
-    press('Temporary');
-    view.unmount();
-    await act(async () => undefined);
-    render(<Window />);
-    expect(screen.getByTestId('agent')).not.toHaveFocus();
-  });
-
-  it('drops the request when another tab becomes active', () => {
-    openChatTab({ chatId: 'other', role: 'session', title: 'Other' });
-    openSubagentTab(target, { focus: true });
-    const initial = useLayoutStore.getState().run!;
-    const switched = { ...initial, panes: initial.panes.map((pane) => ({ ...pane, active: 'chat-other' })) };
-    useLayoutStore.setState({ run: switched });
-    useLayoutStore.setState({ run: initial });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).not.toHaveFocus();
-  });
-
-  /** The target in front in one pane, two other tabs in the pane beside it. */
-  function twoPanes() {
-    openChatTab({ chatId: 'left', role: 'session', title: 'Left' });
-    openChatTab({ chatId: 'right', role: 'session', title: 'Right' });
-    openSubagentTab(target);
-    const { run } = useLayoutStore.getState();
-    const pane = run!.panes[0]!;
-    const isAgent = ({ kind }: { kind: string }) => kind === 'agent';
-    const panes = [
-      { ...pane, tabs: pane.tabs.filter(isAgent), active: 'agent-call-1' },
-      { ...pane, id: 'beside', tabs: pane.tabs.filter((tab) => !isAgent(tab)), active: 'chat-left' },
-    ];
-    useLayoutStore.setState({ run: { ...run!, panes } });
-    focusTabBody('agent-call-1', null);
-    return () => useLayoutStore.getState().run!;
-  }
-
-  it('keeps the request while nothing else becomes active', () => {
-    const run = twoPanes();
-    useLayoutStore.setState({ run: { ...run(), panes: run().panes.map((pane) => ({ ...pane })) } });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).toHaveFocus();
-  });
-
-  it('keeps the request when its tab comes to the front of the other pane', () => {
-    const run = twoPanes();
-    const own = run().panes[0]!;
-    useLayoutStore.setState({ run: { ...run(), panes: [{ ...own, id: 'beside' }] } });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).toHaveFocus();
-  });
-
-  it('drops the request when its tab is gone, and no other comes to the front', () => {
-    const run = twoPanes();
-    const before = run();
-    useLayoutStore.setState({ run: null });
-    useLayoutStore.setState({ run: { ...before, panes: before.panes.slice(0, 1) } });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).not.toHaveFocus();
-  });
-
-  it('drops the request when a tab becomes active in the other pane, its own still in front', () => {
-    const run = twoPanes();
-    const panes = run().panes.map((pane) => (pane.id === 'beside' ? { ...pane, active: 'chat-right' } : pane));
-    useLayoutStore.setState({ run: { ...run(), panes } });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).not.toHaveFocus();
-  });
-
-  it('drops the request when another session becomes active, its tab still in front', () => {
-    twoPanes();
-    useLayoutStore.setState({ activeSessionId: 'another' });
-    render(<Window />);
-    expect(screen.getByTestId('agent')).not.toHaveFocus();
-  });
-
-  it('gives focus to the latest of two opens', () => {
-    openSubagentTab(target, { focus: true });
-    openChatTab({ chatId: 'other', role: 'session', title: 'Other' }, 'main', { focus: true });
-    render(<Window />);
-    expect(screen.getByTestId('chat-viewport')).toHaveFocus();
-  });
+it.each<[string, (panes: Panes, opener: Element) => unknown, focused?: string]>([
+  ['is kept while nothing else becomes active', ({ own, beside, show }) => show({ ...own }, { ...beside }), 'agent'],
+  [
+    'is kept when its tab comes to the front of the other pane',
+    ({ own, show }) => show({ ...own, id: 'beside' }),
+    'agent',
+  ],
+  [
+    'goes to the latest of two',
+    () => openChatTab({ chatId: 'left', role: 'session', title: 'Left' }, 'main', { focus: true }),
+    'chat-viewport',
+  ],
+  ['is dropped when its tab is opened again without it', () => openSubagentTab(target)],
+  ['is dropped once it expires', () => vi.advanceTimersByTime(250)],
+  ['is dropped when its opener disappears', (_, opener) => opener.remove()],
+  [
+    'is dropped when another tab comes to the front of its pane',
+    ({ own, beside, show }) => (show({ ...own, active: 'chat-left' }, beside), show(own, beside)),
+  ],
+  [
+    'is dropped when its tab is gone, and no other comes to the front',
+    ({ own, show }) => (useLayoutStore.setState({ run: null }), show(own)),
+  ],
+  [
+    'is dropped when a tab becomes active in the other pane',
+    ({ own, beside, show }) => show(own, { ...beside, active: 'chat-right' }),
+  ],
+  ['is dropped when another session becomes active', () => useLayoutStore.setState({ activeSessionId: 'another' })],
+])('focus asked for before the tab mounts %s', async (_, change, focused) => {
+  vi.useFakeTimers();
+  const opener = document.body.appendChild(document.createElement('button'));
+  const panes = twoPanes(opener);
+  change(panes, opener);
+  await act(async () => undefined);
+  render(<Window />);
+  if (focused) expect(screen.getAllByTestId(focused)[0]).toHaveFocus();
+  else expect(document.body).toHaveFocus();
+  opener.remove();
 });

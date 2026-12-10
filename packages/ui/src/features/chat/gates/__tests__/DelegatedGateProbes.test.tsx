@@ -2,7 +2,7 @@
  * Delegated tasks' requests surface in their parent (G5). Two zones can show
  * the same task: the parent's, and that of a task which delegated further.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 
@@ -43,7 +43,6 @@ const row = (taskId: string, itemId: string, waiting = true): DelegatedTaskRow =
   waiting,
   updatedAt: 1,
 });
-const asks = (requestId: string) => ({ [requestId]: { requestId, askedAt: 1 } });
 const gates = () => Object.values(useDelegatedGates.getState().byTask);
 
 beforeEach(() => {
@@ -51,73 +50,57 @@ beforeEach(() => {
   useDelegatedGates.setState({ byTask: {} });
   mockChatId = 'parent';
   mockRows = { parent: [row('t1', 'child')] };
-  mockPermissions = { child: asks('r1') };
+  mockPermissions = { child: { r1: { requestId: 'r1', askedAt: 1 } } };
 });
 
-describe('DelegatedGateProbes', () => {
-  it('attaches a waiting task and reports its requests to the parent', () => {
-    render(<DelegatedGateProbes />);
+it('holds a waiting task and reports its requests to the parent, until it stops waiting', () => {
+  mockRows = { parent: [row('t1', 'child'), row('t2', 'idle', false)] };
+  const { rerender } = render(<DelegatedGateProbes />);
 
-    expect(holdActive).toHaveBeenCalledTimes(1);
-    expect(gates()).toMatchObject([
-      { parentChatId: 'parent', chatId: 'child', taskId: 't1', topTaskId: 't1', title: 'Title t1' },
-    ]);
-  });
+  expect(holdActive).toHaveBeenCalledTimes(1);
+  expect(gates()).toMatchObject([
+    { parentChatId: 'parent', chatId: 'child', taskId: 't1', topTaskId: 't1', title: 'Title t1' },
+  ]);
 
-  it('answers a delegated gate from an embed with no remote thread item', async () => {
-    mockChatId = null;
-    render(
-      <DelegatedGateSessions.Provider value={{ chatId: 'parent', items: [] }}>
-        <DelegatedGateProbes />
-      </DelegatedGateSessions.Provider>,
-    );
+  mockRows = { parent: [] };
+  rerender(<DelegatedGateProbes key="again" />);
 
-    expect(gates()).toMatchObject([{ parentChatId: 'parent', chatId: 'child' }]);
-    await gates()[0]!.reply({ requestId: 'r1' } as never, 'allow-once');
-    expect(replyToPermission).toHaveBeenCalledExactlyOnceWith({ requestId: 'r1' }, 'allow-once');
-  });
+  expect(gates()).toEqual([]);
+  expect(release).toHaveBeenCalledTimes(1);
+});
 
-  it('leaves a task alone that waits on nothing', () => {
-    mockRows = { parent: [row('t1', 'child', false)] };
-    render(<DelegatedGateProbes />);
+it('answers a delegated gate from an embed with no remote thread item', async () => {
+  mockChatId = null;
+  render(
+    <DelegatedGateSessions.Provider value={{ chatId: 'parent', items: [] }}>
+      <DelegatedGateProbes />
+    </DelegatedGateSessions.Provider>,
+  );
 
-    expect(holdActive).not.toHaveBeenCalled();
-    expect(gates()).toEqual([]);
-  });
+  expect(gates()).toMatchObject([{ parentChatId: 'parent', chatId: 'child' }]);
+  await gates()[0]!.reply({ requestId: 'r1' } as never, 'allow-once');
+  expect(replyToPermission).toHaveBeenCalledExactlyOnceWith({ requestId: 'r1' }, 'allow-once');
+});
 
-  it('surfaces a task that a task delegated, naming the one it runs under', () => {
-    mockRows = { parent: [row('t1', 'child')], child: [row('t2', 'grandchild')] };
-    mockPermissions = { grandchild: asks('r2') };
-    render(<DelegatedGateProbes />);
+it('surfaces a task’s own task in both their zones, and closing one zone leaves the other’s gate', () => {
+  mockRows = { parent: [row('t1', 'child')], child: [row('t2', 'grandchild')] };
+  mockPermissions = { grandchild: { r2: { requestId: 'r2', askedAt: 1 } } };
+  render(<DelegatedGateProbes />);
+  const gate = {
+    parentChatId: 'parent',
+    chatId: 'grandchild',
+    taskId: 't2',
+    title: 'Title t2',
+    topTaskId: 't1',
+    parentTitle: 'Title t1',
+  };
+  expect(gates()).toMatchObject([gate]);
 
-    expect(gates()).toMatchObject([
-      { chatId: 'grandchild', taskId: 't2', topTaskId: 't1', parentTitle: 'Title t1', title: 'Title t2' },
-    ]);
-  });
+  mockChatId = 'child';
+  const childZone = render(<DelegatedGateProbes />);
+  expect(gates()).toMatchObject([gate, { parentChatId: 'child', taskId: 't2', topTaskId: 't2' }]);
 
-  it('two zones showing the same task keep their own gate: closing one leaves the other', () => {
-    mockRows = { parent: [row('t1', 'child')], child: [row('t2', 'grandchild')] };
-    mockPermissions = { grandchild: asks('r2') };
-    render(<DelegatedGateProbes />);
-    mockChatId = 'child';
-    const childZone = render(<DelegatedGateProbes />);
-    expect(
-      gates()
-        .map((gate) => gate.parentChatId)
-        .sort(),
-    ).toEqual(['child', 'parent']);
+  childZone.unmount();
 
-    childZone.unmount();
-
-    expect(gates()).toMatchObject([{ parentChatId: 'parent', taskId: 't2' }]);
-  });
-
-  it('forgets the request and lets the session go when the task stops waiting', () => {
-    const { rerender } = render(<DelegatedGateProbes />);
-    mockRows = { parent: [] };
-    rerender(<DelegatedGateProbes key="again" />);
-
-    expect(gates()).toEqual([]);
-    expect(release).toHaveBeenCalled();
-  });
+  expect(gates()).toMatchObject([gate]);
 });

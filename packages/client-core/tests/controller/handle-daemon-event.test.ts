@@ -1,85 +1,109 @@
-/**
- * Behavior tests for `handleDaemonEvent` — error routing and chatId
- * filtering. The transcript/gate/queue/usage/compaction families ride the
- * ACP facade now (see acp-session-plane.test.ts).
- *
- * Pure function tests: fixed input events, hardcoded expected HandleResult
- * values. No logic from the implementation is re-derived.
- */
-import { describe, it, expect } from 'vitest';
+/** Side-band daemon events, mapped to the state events of one chat. */
+import { expect, it, vi } from 'vitest';
+import type {
+  BackgroundTask,
+  Chat,
+  ClaudeWorkflowRun,
+  DaemonEvent,
+  WorktreeSwitchOffer,
+} from '@qlan-ro/mainframe-types';
+import { routeDaemonEvent } from '../../src/controller/chat-event-router';
+import type { ChatStateEvent } from '../../src/controller/chat-thread-state';
 import { handleDaemonEvent } from '../../src/controller/handle-daemon-event';
 
-const CHAT_ID = 'chat-abc';
-const OTHER_CHAT = 'chat-other';
+const CHAT = 'chat-abc';
+const OTHER = 'chat-other';
+const NOOP = { kind: 'noop' };
 
-// ---------------------------------------------------------------------------
-// chat.updated isRunning — facadeAttached gating (D7, finding 9/10)
-// ---------------------------------------------------------------------------
+const task = (overrides: Partial<BackgroundTask> = {}): BackgroundTask => ({
+  id: 'a-1',
+  kind: 'agent',
+  toolName: 'Bash',
+  toolUseId: 'tu-1',
+  command: 'pnpm dev',
+  description: 'reviewer subagent',
+  outputPath: '/p/a-1',
+  startedAt: 4200,
+  endedAt: null,
+  status: 'running',
+  lastOutputLine: null,
+  summary: null,
+  usage: null,
+  ...overrides,
+});
+const ACTIVITY = { id: 'a-1', kind: 'agent', description: 'reviewer subagent', startedAt: 4200 };
+const ENDED = { type: 'background.ended', taskId: 'a-1' };
+const RUN = { taskId: 'task-1', status: 'completed', totalTokens: 900 } as ClaudeWorkflowRun;
+const OFFER: WorktreeSwitchOffer = { chatId: CHAT, worktreePath: '/wt/alpha', branchName: 'alpha', detectedAt: 1_000 };
+const REMOVED = { type: 'worktree.offer.removed', worktreePath: '/wt/alpha' };
 
-describe('handleDaemonEvent — chat.updated isRunning, facadeAttached gating', () => {
-  it('isRunning: false is a noop while the facade is attached — its own idle state_update is the only stop signal', () => {
-    const result = handleDaemonEvent(
-      { type: 'chat.updated', chat: { id: CHAT_ID, isRunning: false } } as never,
-      CHAT_ID,
-      true,
-    );
-
-    expect(result).toEqual({ kind: 'noop' });
-  });
-
-  it('isRunning: false still maps to run.stopped while the facade is NOT attached (the backstop)', () => {
-    const result = handleDaemonEvent(
-      { type: 'chat.updated', chat: { id: CHAT_ID, isRunning: false } } as never,
-      CHAT_ID,
-      false,
-    );
-
-    expect(result).toEqual({ kind: 'event', event: { type: 'run.stopped' } });
-  });
-
-  it('isRunning: true is only a fallback while the facade is detached', () => {
-    const attached = handleDaemonEvent(
-      { type: 'chat.updated', chat: { id: CHAT_ID, isRunning: true } } as never,
-      CHAT_ID,
-      true,
-    );
-    const detached = handleDaemonEvent(
-      { type: 'chat.updated', chat: { id: CHAT_ID, isRunning: true } } as never,
-      CHAT_ID,
-      false,
-    );
-
-    expect(attached).toEqual({ kind: 'noop' });
-    expect(detached).toEqual({ kind: 'event', event: { type: 'run.started', replayed: true } });
-  });
+it.each<[string, DaemonEvent['type'], object, object]>([
+  ['a started task', 'background_task.started', { task: task() }, { type: 'background.upsert', task: ACTIVITY }],
+  [
+    'a bash task without a description',
+    'background_task.started',
+    { task: task({ kind: 'bash', description: '' }) },
+    { type: 'background.upsert', task: { ...ACTIVITY, kind: 'bash', description: 'pnpm dev' } },
+  ],
+  [
+    'an adopt replay of a finished task',
+    'background_task.started',
+    { task: task({ status: 'failed', endedAt: 5000 }) },
+    ENDED,
+  ],
+  [
+    'a task that learned its workflow',
+    'background_task.updated',
+    { task: task({ kind: 'workflow', workflowName: 'deploy', runId: 'run_1' }) },
+    { type: 'background.upsert', task: { ...ACTIVITY, kind: 'workflow', workflowName: 'deploy', runId: 'run_1' } },
+  ],
+  ['a completed task', 'background_task.updated', { task: task({ status: 'completed', endedAt: 5000 }) }, ENDED],
+  ['an ended task', 'background_task.ended', { task: task({ status: 'stopped', endedAt: 5000 }) }, ENDED],
+  ['a workflow run', 'claude_workflow.run.updated', { run: RUN }, { type: 'workflow.run.updated', run: RUN }],
+  ['an offer', 'worktree.offer.raised', { offer: OFFER }, { type: 'worktree.offer.added', offer: OFFER }],
+  ['a dismissed offer', 'worktree.offer.resolved', { worktreePath: '/wt/alpha', outcome: 'dismissed' }, REMOVED],
+  ['an accepted offer', 'worktree.offer.resolved', { worktreePath: '/wt/alpha', outcome: 'accepted' }, REMOVED],
+  ['offers', 'worktree.offer.snapshot', { offers: [OFFER] }, { type: 'worktree.offer.snapshot', offers: [OFFER] }],
+  ['no offers', 'worktree.offer.snapshot', { offers: [] }, { type: 'worktree.offer.snapshot', offers: [] }],
+  ['an error', 'error', { error: 'boom' }, { type: 'run.failed', error: 'boom' }],
+])('%s reaches only the chat it names', (_name, type, payload, event) => {
+  const daemonEvent = (chatId: string) => ({ type, chatId, ...payload }) as DaemonEvent;
+  expect(handleDaemonEvent(daemonEvent(CHAT), CHAT, false)).toEqual({ kind: 'event', event });
+  expect(handleDaemonEvent(daemonEvent(OTHER), CHAT, false)).toEqual(NOOP);
 });
 
-// ---------------------------------------------------------------------------
-// error
-// ---------------------------------------------------------------------------
+it('an error naming no chat fails the current run', () => {
+  const event = { type: 'run.failed', error: 'boom' };
+  expect(handleDaemonEvent({ type: 'error', error: 'boom' }, CHAT, false)).toEqual({ kind: 'event', event });
+});
 
-describe('handleDaemonEvent — error', () => {
-  it('returns run.failed when chatId matches this chat', () => {
-    const result = handleDaemonEvent({ type: 'error', chatId: CHAT_ID, error: 'boom' }, CHAT_ID, false);
+it.each([
+  [false, { type: 'run.stopped' }],
+  [true, { type: 'run.started', replayed: true }],
+])('chat.updated isRunning %s drives the run only while the facade is detached', (isRunning, event) => {
+  const updated = { type: 'chat.updated', chat: { id: CHAT, isRunning } } as DaemonEvent;
+  expect(handleDaemonEvent(updated, CHAT, false)).toEqual({ kind: 'event', event });
+  expect(handleDaemonEvent(updated, CHAT, true)).toEqual(NOOP);
+});
 
-    expect(result).toEqual({
-      kind: 'event',
-      event: { type: 'run.failed', error: 'boom' },
-    });
-  });
-
-  it('returns run.failed when chatId is absent (global error applies to current run)', () => {
-    const result = handleDaemonEvent({ type: 'error', error: 'boom' }, CHAT_ID, false);
-
-    expect(result).toEqual({
-      kind: 'event',
-      event: { type: 'run.failed', error: 'boom' },
-    });
-  });
-
-  it('returns noop when chatId targets a different chat', () => {
-    const result = handleDaemonEvent({ type: 'error', chatId: OTHER_CHAT, error: 'boom' }, CHAT_ID, false);
-
-    expect(result).toEqual({ kind: 'noop' });
-  });
+it('chat.updated resyncs the config and the background tasks of its own chat, clearing absent ones', () => {
+  const route = (chat: Partial<Chat>) => {
+    const dispatched: ChatStateEvent[] = [];
+    const host = {
+      getChatId: () => CHAT,
+      dispatch: (event: ChatStateEvent) => dispatched.push(event),
+      isFacadeAttached: () => false,
+    };
+    const effects = { reportError: vi.fn(), requestWorkspaceTrust: vi.fn() };
+    routeDaemonEvent({ type: 'chat.updated', chat: chat as Chat }, host, effects);
+    return dispatched;
+  };
+  const tasks = [{ id: 'a-1', kind: 'agent' as const, description: 'reviewer', startedAt: 9000 }];
+  const busy = { id: CHAT, backgroundActivity: { total: 1, byKind: { agent: 1 }, tasks } };
+  expect(route(busy)).toEqual([
+    { type: 'chat.config.updated', chat: busy },
+    { type: 'background.snapshot', tasks },
+  ]);
+  expect(route({ id: CHAT })).toContainEqual({ type: 'background.snapshot', tasks: [] });
+  expect(route({ ...busy, id: OTHER })).toEqual([]);
 });
