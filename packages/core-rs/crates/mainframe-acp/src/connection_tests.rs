@@ -31,34 +31,23 @@ impl PromptPort for UnusedPort {
     }
 }
 
-async fn handle(text: &str, negotiated: bool) -> Option<String> {
-    handle_frame_with_prompt(text, &daemon(), &UnusedPort, negotiated).await
+/// What `text` dispatches to: whether it negotiated, and the reply.
+async fn dispatch(text: &str, negotiated: bool) -> (bool, Option<serde_json::Value>) {
+    let frame = rpc::parse_frame(text).expect("the frame parses");
+    let outcome = dispatch_with_prompt(frame, &daemon(), &UnusedPort, negotiated).await;
+    let reply = outcome.reply.map(|reply| serde_json::from_str(&reply));
+    (outcome.negotiated, reply.transpose().expect("a JSON reply"))
 }
 
+/// The socket shell reads off the outcome whether an `initialize` succeeded.
 #[tokio::test]
-async fn unadvertised_notification_gets_no_reply() {
-    let text = r#"{"jsonrpc":"2.0","method":"session/update","params":{}}"#;
-    assert_eq!(handle(text, true).await, None);
-}
-
-/// The dispatcher is the only place that knows whether an `initialize`
-/// succeeded; the socket shell reads that off the outcome rather than
-/// re-parsing the reply.
-async fn dispatch(text: &str, negotiated: bool) -> DispatchOutcome {
-    let frame = rpc::parse_frame(text).expect("fixture frames parse");
-    dispatch_with_prompt(frame, &daemon(), &UnusedPort, negotiated).await
-}
-
-#[tokio::test]
-async fn an_unsupported_version_leaves_the_connection_unnegotiated() {
-    let text = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":99,"info":{"name":"x","version":"1"}}}"#;
-    assert!(!dispatch(text, false).await.negotiated);
-}
-
-#[tokio::test]
-async fn a_non_initialize_reply_never_negotiates() {
-    let text = r#"{"jsonrpc":"2.0","id":1,"method":"definitely/not-a-method","params":{}}"#;
-    assert!(!dispatch(text, true).await.negotiated);
+async fn only_a_successful_initialize_negotiates() {
+    let unsupported = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":99,"info":{"name":"x","version":"1"}}}"#;
+    assert!(!dispatch(unsupported, false).await.0);
+    let unknown = r#"{"jsonrpc":"2.0","id":1,"method":"definitely/not-a-method","params":{}}"#;
+    assert!(!dispatch(unknown, true).await.0);
+    let notification = r#"{"jsonrpc":"2.0","method":"session/update","params":{}}"#;
+    assert_eq!(dispatch(notification, true).await, (false, None));
 }
 
 /// `turnRows` is advertised only to a client that asked for it, so every
@@ -66,15 +55,12 @@ async fn a_non_initialize_reply_never_negotiates() {
 #[tokio::test]
 async fn turn_rows_is_advertised_only_when_the_client_asks() {
     let plain = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"}}}"#;
-    let reply: serde_json::Value =
-        serde_json::from_str(&handle(plain, false).await.unwrap()).unwrap();
-    assert!(
-        reply["result"]["_meta"]["_mainframe.dev"]
-            .get("turnRows")
-            .is_none()
-    );
     let asking = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"},"_meta":{"_mainframe.dev":{"turnRows":true}}}}"#;
-    let reply: serde_json::Value =
-        serde_json::from_str(&handle(asking, false).await.unwrap()).unwrap();
-    assert_eq!(reply["result"]["_meta"]["_mainframe.dev"]["turnRows"], true);
+    for (text, advertised) in [(plain, None), (asking, Some(&true.into()))] {
+        let (_, reply) = dispatch(text, false).await;
+        let reply = reply.expect("a reply");
+        let capabilities = &reply["result"]["_meta"]["_mainframe.dev"];
+        assert_eq!(capabilities["queuedPrompts"], true, "{text}");
+        assert_eq!(capabilities.get("turnRows"), advertised, "{text}");
+    }
 }

@@ -1,282 +1,114 @@
 /**
- * Characterization of the fence seam map (plan decision 8).
- *
- * The four instruction seams are decided, not discovered, here: `CodeHeader` is
- * the single slot both fence flavors call, so it is the only one that emits the
- * block chip; the two body slots (`Code`'s block branch for a language-less
- * fence, `SyntaxHighlighter` for a language-tagged one) return null. These
- * tests pin that through the real `MarkdownText` pipeline — if a flavor
- * deviates, the seam map is wrong for the installed `@assistant-ui/*`.
- *
- * Mocked seams: the skills catalog (chip gating) and the chip's actions, which
- * need the assistant runtime + daemon port providers this test does not mount.
+ * Which slash instructions of a reply become chips, through the real
+ * `MarkdownText` pipeline. A fence has one chip for its header and body: the
+ * header draws it, and the body draws nothing.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { TextMessagePartProvider } from '@assistant-ui/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { Skill } from '@qlan-ro/mainframe-types';
-// ReviewCommentCard renders a v2 `Hint`, which the v1 provider does not satisfy.
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-function skill(name: string): Skill {
-  return {
-    id: name,
-    adapterId: 'claude',
-    name,
-    displayName: name,
-    description: '',
-    scope: 'global',
-    filePath: `/skills/${name}.md`,
-    content: '',
-    invocationName: name,
-  };
-}
-
-const CATALOG: Skill[] = [skill('todo-pipeline'), skill('domain-modeling')];
-
-// Mutable so the catalog-loading case can be driven; reset in beforeEach.
-let catalog: Skill[] = CATALOG;
-let catalogLoading = false;
-
-vi.mock('@/features/skills/use-chat-skills', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/skills/use-chat-skills')>();
-  return { ...actual, useChatSkills: () => ({ skills: catalog, agents: [], loading: catalogLoading }) };
-});
-
+const catalog = vi.hoisted(() => ({ loading: false }));
+vi.mock('@/features/skills/use-chat-skills', async (original) => ({
+  ...(await original<typeof import('@/features/skills/use-chat-skills')>()),
+  useChatSkills: () => ({
+    skills: ['todo-pipeline', 'domain-modeling'].map((name) => ({ name, invocationName: name })),
+    agents: [],
+    loading: catalog.loading,
+  }),
+}));
 vi.mock('../use-instruction-actions', () => ({
   useInstructionActions: () => ({ append: vi.fn(), runInNewSession: vi.fn() }),
 }));
 
 import { MarkdownText, markdownComponents } from '../../parts/markdown-text';
-import { remarkSmartActions } from '../remark-smart-actions';
 import { Prose } from '../../messages/turn/Prose';
 import { ReviewCommentCard } from '../../messages/ReviewCommentCard';
+import { remarkSmartActions } from '../remark-smart-actions';
 
 const Markdown = MarkdownText as unknown as React.FC;
+const reply = (text: string) => (
+  <TooltipProvider>
+    <TextMessagePartProvider text={text} isRunning={false}>
+      <Markdown />
+    </TextMessagePartProvider>
+  </TooltipProvider>
+);
+/** Each chip's token and the text it shows. */
+const chips = () =>
+  [...document.querySelectorAll('[data-smart-action-token]')].map((chip) => [
+    chip.getAttribute('data-smart-action-token'),
+    chip.textContent,
+  ]);
 
-function renderMarkdown(text: string) {
-  return render(
-    <TooltipProvider>
-      <TextMessagePartProvider text={text} isRunning={false}>
-        <Markdown />
-      </TextMessagePartProvider>
-    </TooltipProvider>,
-  );
-}
+beforeEach(() => void (catalog.loading = false));
 
-beforeEach(() => {
-  catalog = CATALOG;
-  catalogLoading = false;
+const RUN = ['/todo-pipeline', '/todo-pipeline run'];
+const TODO = ['/todo-pipeline', '/todo-pipeline'];
+const DOMAIN = ['/domain-modeling', '/domain-modeling'];
+it.each<[markdown: string, chips: string[][], text?: string]>([
+  ['Run /todo-pipeline first', [TODO]],
+  ['First /domain-modeling then /todo-pipeline', [DOMAIN, TODO]],
+  ['Start with /domain-modeling.', [DOMAIN]],
+  ['see **bold** and /domain-modeling', [DOMAIN], 'see bold and /domain-modeling'],
+  ['Try `/todo-pipeline run` next', [RUN], 'Try /todo-pipeline run next'],
+  ['```\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
+  ['```sh\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
+  ['Run /unknown-name first', []],
+  ['Run /usr/bin/env node', []],
+  ['See /README.md for setup', []],
+  ['[/todo-pipeline](https://example.com)', [], '/todo-pipeline'],
+  ['Try `/domain$modeling` next', [], 'Try /domain$modeling next'],
+])('reads %j as the chips %j, with the text around them as written', (markdown, expected, text = markdown) => {
+  const { container } = render(reply(markdown));
+  expect(chips()).toEqual(expected);
+  expect(screen.queryAllByRole('button', { name: 'Add to composer' })).toHaveLength(expected.length);
+  expect(container.textContent).toBe(text);
+  expect(container.querySelector('pre, [data-smart-action-instruction]')).toBeNull();
+  expect(screen.queryByTestId('chat-code-copy')).toBeNull();
 });
 
-describe('instruction chip — fence seams', () => {
-  it('renders exactly one block chip for a language-less single-instruction fence', () => {
-    const { container } = renderMarkdown('```\n/todo-pipeline run\n```');
-
-    expect(screen.getAllByTestId('smart-action-instruction-append')).toHaveLength(1);
-    expect(screen.getAllByTestId('smart-action-instruction-new-session')).toHaveLength(1);
-    expect(screen.queryByTestId('chat-code-copy')).toBeNull();
-    expect(container.querySelector('pre')).toBeNull();
-    expect(container.textContent).toContain('/todo-pipeline run');
-  });
-
-  it('renders exactly one block chip for a language-tagged single-instruction fence', () => {
-    const { container } = renderMarkdown('```sh\n/todo-pipeline run\n```');
-
-    expect(screen.getAllByTestId('smart-action-instruction-append')).toHaveLength(1);
-    expect(screen.queryByTestId('chat-code-copy')).toBeNull();
-    expect(container.querySelector('pre')).toBeNull();
-    expect(container.textContent).toContain('/todo-pipeline run');
-  });
-
-  it('leaves a fence whose instruction is not in the catalog on the native path', () => {
-    const { container } = renderMarkdown('```sh\n/unknown-name run\n```');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(screen.getByTestId('chat-code-copy')).toBeInTheDocument();
-    // Native header AND native body: the highlighter is not suppressed.
-    expect(container.querySelector('pre')).not.toBeNull();
-    expect(container.textContent).toContain('/unknown-name run');
-  });
-
-  it('leaves a multi-line fence on the native path', () => {
-    renderMarkdown('```sh\n/todo-pipeline run\necho done\n```');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(screen.getByTestId('chat-code-copy')).toBeInTheDocument();
-  });
+it.each(['/unknown-name run', '/todo-pipeline run\necho done'])('keeps the fence %j a code block', (code) => {
+  const { container } = render(reply(`\`\`\`sh\n${code}\n\`\`\``));
+  expect(chips()).toEqual([]);
+  expect(screen.getByTestId('chat-code-copy')).toBeInTheDocument();
+  expect(container.querySelector('pre')!.textContent).toContain(code.split('\n')[0]);
 });
 
-describe('instruction chip — prose and inline code', () => {
-  it('chips a bare token in prose and keeps the surrounding text', () => {
-    const { container } = renderMarkdown('Run /todo-pipeline first');
+it('waits for the skills catalog, and for the streamed name to be whole', async () => {
+  catalog.loading = true;
+  const early = render(reply('Run /domain-modeling first'));
+  expect(chips()).toEqual([]);
+  expect(early.container.textContent).toBe('Run /domain-modeling first');
+  cleanup();
 
-    const chip = screen.getByTestId('smart-action-instruction-append').closest('[data-smart-action-token]');
-    expect(chip).not.toBeNull();
-    expect(chip!.getAttribute('data-smart-action-token')).toBe('/todo-pipeline');
-    expect(container.textContent).toBe('Run /todo-pipeline first');
-  });
-
-  it('chips an inline code span holding one instruction with arguments', () => {
-    renderMarkdown('Try `/todo-pipeline run` next');
-
-    const chip = screen.getByTestId('smart-action-instruction-append').closest('[data-smart-action-token]');
-    expect(chip!.getAttribute('data-smart-action-token')).toBe('/todo-pipeline');
-    expect(chip!.textContent).toContain('/todo-pipeline run');
-  });
-
-  it('renders an unresolved token as plain text with no wrapper element', () => {
-    const { container } = renderMarkdown('Run /unknown-name first');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-instruction]')).toBeNull();
-    expect(container.textContent).toBe('Run /unknown-name first');
-  });
-
-  it('never chips a token inside a link', () => {
-    renderMarkdown('[/todo-pipeline](https://example.com)');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-  });
-
-  it('chips a sentence-final token and leaves the period outside the chip', () => {
-    const { container } = renderMarkdown('Start with /domain-modeling.');
-
-    const chip = screen.getByTestId('smart-action-instruction-append').closest('[data-smart-action-token]');
-    expect(chip!.getAttribute('data-smart-action-token')).toBe('/domain-modeling');
-    expect(chip!.textContent).toBe('/domain-modeling');
-    expect(container.textContent).toBe('Start with /domain-modeling.');
-  });
-
-  it('never chips a path-like token', () => {
-    const { container } = renderMarkdown('Run /usr/bin/env node');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-token]')).toBeNull();
-    expect(container.textContent).toBe('Run /usr/bin/env node');
-  });
-
-  it('never chips a file reference', () => {
-    const { container } = renderMarkdown('See /README.md for setup');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.textContent).toBe('See /README.md for setup');
-  });
-
-  it('leaves an inline code span whose name holds a disallowed character as plain inline code', () => {
-    const { container } = renderMarkdown('Try `/domain$modeling` next');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('code')!.textContent).toBe('/domain$modeling');
-    expect(container.textContent).toBe('Try /domain$modeling next');
-  });
-
-  it('renders no chip while the skills catalog is still loading', () => {
-    catalogLoading = true;
-    const { container } = renderMarkdown('Run /domain-modeling first');
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-token]')).toBeNull();
-    expect(container.textContent).toBe('Run /domain-modeling first');
-  });
-
-  it('chips both instructions in one paragraph, each carrying its own token', () => {
-    renderMarkdown('First /domain-modeling then /todo-pipeline');
-
-    const buttons = screen.getAllByTestId('smart-action-instruction-append');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]!.closest('[data-smart-action-token]')!.getAttribute('data-smart-action-token')).toBe(
-      '/domain-modeling',
-    );
-    expect(buttons[1]!.closest('[data-smart-action-token]')!.getAttribute('data-smart-action-token')).toBe(
-      '/todo-pipeline',
-    );
-  });
+  catalog.loading = false;
+  const { rerender, container } = render(reply('Run /domain-mod'));
+  expect(chips()).toEqual([]);
+  expect(container.textContent).toBe('Run /domain-mod');
+  rerender(reply('Run /domain-modeling'));
+  // The appended text is revealed over animation frames.
+  await waitFor(() => expect(chips()).toEqual([DOMAIN]));
+  expect(container.textContent).toBe('Run /domain-modeling');
 });
 
-describe('instruction chip — controls', () => {
-  it('names both buttons for assistive tech', () => {
-    renderMarkdown('Run /domain-modeling first');
-
-    expect(screen.getByTestId('smart-action-instruction-append')).toHaveAttribute('aria-label', 'Add to composer');
-    expect(screen.getByTestId('smart-action-instruction-new-session')).toHaveAttribute(
-      'aria-label',
-      'Run in a new session',
-    );
-  });
-});
-
-describe('instruction chip — streaming settle', () => {
-  it('chips the token once the streamed text completes the skill name', async () => {
-    const { rerender, container } = render(
-      <TooltipProvider>
-        <TextMessagePartProvider text="Run /domain-mod" isRunning={false}>
-          <Markdown />
-        </TextMessagePartProvider>
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.textContent).toBe('Run /domain-mod');
-
-    rerender(
-      <TooltipProvider>
-        <TextMessagePartProvider text="Run /domain-modeling" isRunning={false}>
-          <Markdown />
-        </TextMessagePartProvider>
-      </TooltipProvider>,
-    );
-
-    // The primitive reveals appended text over animation frames, so the chip
-    // arrives a frame or two after the rerender — not synchronously.
-    const chip = (await screen.findByTestId('smart-action-instruction-append')).closest('[data-smart-action-token]');
-    expect(chip!.getAttribute('data-smart-action-token')).toBe('/domain-modeling');
-    expect(container.textContent).toBe('Run /domain-modeling');
-  });
-});
-
-describe('instruction chip — surfaces outside MarkdownText', () => {
-  it('renders no chip inside a plan’s markdown', () => {
-    const { container } = render(<Prose text={'Start with /domain-modeling.\n\n`/todo-pipeline run`'} />);
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-token]')).toBeNull();
-    expect(container.textContent).toContain('Start with /domain-modeling.');
-    expect(container.textContent).toContain('/todo-pipeline run');
-  });
-
-  it('renders no chip inside a ReviewCommentCard', () => {
-    const { container } = render(
-      <TooltipProvider>
-        <ReviewCommentCard
-          review={{
-            file: '/Users/x/app/globals.css',
-            comments: [{ start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'Run /domain-modeling on this' }],
-          }}
-        />
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-token]')).toBeNull();
-    expect(container.textContent).toContain('Run /domain-modeling on this');
-  });
-
-  it('renders no chip for the shared component map without the MarkdownText provider', () => {
-    // UserMessage reuses `markdownComponents` outside `MarkdownText`. Even with
-    // the marker plugin attached, the provider — not the plugin — is the gate.
-    const { container } = render(
-      <TooltipProvider>
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkSmartActions]} components={markdownComponents}>
-          {'Run /domain-modeling and `/todo-pipeline run`'}
-        </ReactMarkdown>
-      </TooltipProvider>,
-    );
-
-    expect(screen.queryByTestId('smart-action-instruction-append')).toBeNull();
-    expect(container.querySelector('[data-smart-action-token]')).toBeNull();
-    expect(container.textContent).toBe('Run /domain-modeling and /todo-pipeline run');
-  });
+// Only a reply's `MarkdownText` provides chips: the component map and the plugin alone do not.
+const REVIEW = { file: '/app/globals.css', comments: [{ start: 43, code: 'a', body: 'Run /domain-modeling on this' }] };
+it.each([
+  ['a plan', <Prose text={'Start with /domain-modeling.'} />, 'Start with /domain-modeling.'],
+  ['a plan’s inline code', <Prose text={'`/todo-pipeline run`'} />, '/todo-pipeline run'],
+  ['a review comment', <ReviewCommentCard review={REVIEW} />, 'Run /domain-modeling on this'],
+  [
+    'a user’s message',
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkSmartActions]} components={markdownComponents}>
+      {'Run /domain-modeling and `/todo-pipeline run`'}
+    </ReactMarkdown>,
+    'Run /domain-modeling and /todo-pipeline run',
+  ],
+])('draws no chip in %s', (_where, content, text) => {
+  const { container } = render(<TooltipProvider>{content}</TooltipProvider>);
+  expect(chips()).toEqual([]);
+  expect(container.textContent).toContain(text);
 });

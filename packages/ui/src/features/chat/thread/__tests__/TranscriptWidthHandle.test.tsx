@@ -1,11 +1,10 @@
-// @vitest-environment jsdom
 import { useRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { TranscriptWidthHandle } from '../TranscriptWidthHandle';
 
-/** A 780px column centred at x=500 in a 1200px viewport. */
+/** A 680px column centred at x=500 in a 1200px viewport. */
 function Harness() {
   const rootRef = useRef<HTMLDivElement>(null);
   return (
@@ -19,73 +18,45 @@ function Harness() {
     </div>
   );
 }
-
-function renderHarness() {
+function show(transcriptWidth: number) {
+  useUiPrefs.setState({ transcriptWidth });
   render(<Harness />);
-  vi.spyOn(screen.getByTestId('column'), 'getBoundingClientRect').mockReturnValue({
-    left: 160,
-    width: 680,
-  } as DOMRect);
+  vi.spyOn(screen.getByTestId('column'), 'getBoundingClientRect').mockReturnValue(new DOMRect(160, 0, 680, 0));
   Object.defineProperty(screen.getByTestId('viewport'), 'clientWidth', { value: 1200 });
 }
+const grip = (side: string) => screen.getByTestId(`transcript-width-handle-${side}`);
+const stored = () => useUiPrefs.getState().transcriptWidth;
 
-beforeEach(() => {
-  localStorage.clear();
-  useUiPrefs.setState({ transcriptWidth: 680 });
+it.each([
+  ['outward from the right grip', 'right', 840, 950, 900],
+  ['outward from the left grip', 'left', 160, 100, 800],
+  ['past the viewport, which stops it', 'right', 840, 1400, 1200],
+  ['in to the 480px floor', 'right', 840, 520, 480],
+])('paints a drag %s live and stores it on release', (_, side, from, to, width) => {
+  show(680);
+  fireEvent.pointerDown(grip(side), { button: 0, clientX: from });
+  fireEvent.pointerMove(window, { clientX: to });
+  expect(screen.getByTestId('root').style.getPropertyValue('--mf-transcript-width')).toBe(`${width}px`);
+  expect(stored()).toBe(680);
+  fireEvent.pointerUp(window);
+  expect(stored()).toBe(width);
 });
 
-it('paints the dragged width live and commits it to ui-prefs on release', () => {
-  renderHarness();
-  fireEvent.pointerDown(screen.getByTestId('transcript-width-handle-right'), { button: 0, clientX: 840 });
-  fireEvent.pointerMove(window, { clientX: 950 });
-  expect(screen.getByTestId('root').style.getPropertyValue('--mf-transcript-width')).toBe('900px');
-  expect(useUiPrefs.getState().transcriptWidth).toBe(680);
+it('keeps a wider stored width on a click, and restores the 780px default on a double click', () => {
+  show(1400);
+  fireEvent.pointerDown(grip('right'), { button: 0, clientX: 840 });
   fireEvent.pointerUp(window);
-  expect(useUiPrefs.getState().transcriptWidth).toBe(900);
-});
-
-it('the left grip mirrors the right: dragging it outward widens the column', () => {
-  renderHarness();
-  fireEvent.pointerDown(screen.getByTestId('transcript-width-handle-left'), { button: 0, clientX: 160 });
-  fireEvent.pointerMove(window, { clientX: 100 });
-  fireEvent.pointerUp(window);
-  expect(useUiPrefs.getState().transcriptWidth).toBe(800);
-});
-
-it('stops at the viewport width and at the 480px floor', () => {
-  renderHarness();
-  const handle = screen.getByTestId('transcript-width-handle-right');
-  fireEvent.pointerDown(handle, { button: 0, clientX: 840 });
-  fireEvent.pointerMove(window, { clientX: 1400 });
-  fireEvent.pointerUp(window);
-  expect(useUiPrefs.getState().transcriptWidth).toBe(1200);
-  fireEvent.pointerDown(handle, { button: 0, clientX: 840 });
-  fireEvent.pointerMove(window, { clientX: 520 });
-  fireEvent.pointerUp(window);
-  expect(useUiPrefs.getState().transcriptWidth).toBe(480);
-});
-
-it('a click without a drag leaves a wider stored width alone', () => {
-  useUiPrefs.setState({ transcriptWidth: 1400 });
-  renderHarness();
-  fireEvent.pointerDown(screen.getByTestId('transcript-width-handle-right'), { button: 0, clientX: 840 });
-  fireEvent.pointerUp(window);
-  expect(useUiPrefs.getState().transcriptWidth).toBe(1400);
-});
-
-it('double-click restores the 780px default', () => {
-  useUiPrefs.setState({ transcriptWidth: 1100 });
-  renderHarness();
-  fireEvent.doubleClick(screen.getByTestId('transcript-width-handle-left'));
-  expect(useUiPrefs.getState().transcriptWidth).toBe(780);
+  expect(stored()).toBe(1400);
+  fireEvent.doubleClick(grip('left'));
+  expect(stored()).toBe(780);
 });
 
 it('names the gestures for screen readers without a hover tooltip', () => {
-  renderHarness();
-  const handles = screen.getAllByRole('separator', { name: 'Resize transcript' });
-  expect(handles).toHaveLength(2);
-  for (const handle of handles) {
-    expect(handle.getAttribute('title')).toBeNull();
-    expect(handle.getAttribute('aria-description')).toBe('Drag to resize · double-click to reset');
+  show(680);
+  const grips = screen.getAllByRole('separator', { name: 'Resize transcript' });
+  expect(grips).toHaveLength(2);
+  for (const each of grips) {
+    expect(each).not.toHaveAttribute('title');
+    expect(each).toHaveAttribute('aria-description', 'Drag to resize · double-click to reset');
   }
 });

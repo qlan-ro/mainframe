@@ -298,9 +298,6 @@ impl Drop for JsonRpcClient {
 }
 
 #[cfg(test)]
-use parsing::find_json_object_end;
-
-#[cfg(test)]
 impl JsonRpcClient {
     pub(crate) fn test_transport() -> (Self, tokio::sync::mpsc::Receiver<Vec<u8>>) {
         let (write_tx, receiver) = mainframe_runtime::process::StdinWriter::channel(8);

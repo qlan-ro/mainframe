@@ -11,8 +11,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 const { world, api } = vi.hoisted(() => ({
   world: { runs: {} as Record<string, ClaudeWorkflowRun>, tasks: {} as Record<string, unknown> },
   api: {
-    files: vi.fn(async (..._args: unknown[]): Promise<ClaudeWorkflowAgentFiles> => ({ files: 'saved', started: true })),
-    runs: vi.fn(async (..._args: unknown[]): Promise<ClaudeWorkflowRun[]> => []),
+    files: vi.fn<(...args: unknown[]) => Promise<ClaudeWorkflowAgentFiles>>(),
+    runs: vi.fn<(...args: unknown[]) => Promise<ClaudeWorkflowRun[]>>(),
   },
 }));
 
@@ -36,14 +36,8 @@ vi.mock('@/lib/api/chats', () => ({
   getChatWorkflowRuns: (...args: unknown[]) => api.runs(...args),
 }));
 vi.mock('@/features/chat/messages/turn/HistoricalAgentSteps', () => ({
-  HistoricalAgentSteps: (props: Record<string, unknown>) => (
-    <div
-      data-testid="steps"
-      data-run={String(props.workflowRunId)}
-      data-agent={String(props.nativeAgentId)}
-      data-live={String(props.liveKey)}
-      data-outcome={String(props.outcome)}
-    />
+  HistoricalAgentSteps: ({ workflowRunId, nativeAgentId, liveKey, outcome }: Record<string, string>) => (
+    <div data-testid="steps" data-live={liveKey}>{`${workflowRunId} ${nativeAgentId} ${outcome}`}</div>
   ),
 }));
 
@@ -62,7 +56,6 @@ const agent = (patch: Partial<ClaudeWorkflowAgent> = {}): ClaudeWorkflowAgent =>
   promptPreview: 'Review…',
   ...patch,
 });
-
 const run = (patch: Partial<ClaudeWorkflowRun> = {}): ClaudeWorkflowRun => ({
   taskId: 'task-1',
   runId: 'wf_run-1',
@@ -75,6 +68,8 @@ const run = (patch: Partial<ClaudeWorkflowRun> = {}): ClaudeWorkflowRun => ({
   agents: [agent(), agent({ agentId: 'bbb222', index: 1 })],
   ...patch,
 });
+const done = run({ status: 'completed', agents: [agent({ state: 'done' })] });
+const holds = (held: ClaudeWorkflowRun) => void (world.runs = { 'task-1': held });
 
 const body = (agentIndex = 0, active = true) => (
   <TooltipProvider>
@@ -88,149 +83,182 @@ const body = (agentIndex = 0, active = true) => (
     />
   </TooltipProvider>
 );
-
+const settle = () => act(async () => undefined);
 async function show(agentIndex = 0, active = true) {
   const view = render(body(agentIndex, active));
-  await act(async () => undefined);
-  return view;
+  await settle();
+  const redraw = async (shown: boolean) => {
+    view.rerender(body(agentIndex, shown));
+    await settle();
+  };
+  return { redraw };
 }
 
-const KEY = 'task-1-0';
-const note = () => screen.queryByTestId(`workspace-agent-history-${KEY}`)?.textContent ?? null;
+const text = (part: string) => screen.queryByTestId(`workspace-agent-${part}-task-1-0`)?.textContent ?? null;
+const steps = () => screen.queryByTestId('steps')?.textContent ?? null;
 
 beforeEach(() => {
-  world.runs = { 'task-1': run() };
+  holds(run());
   world.tasks = { 'task-1': { id: 'task-1', kind: 'workflow', description: 'review', startedAt: 0 } };
   api.files.mockReset().mockResolvedValue({ files: 'saved', started: true, prompt: 'Review the change' });
   api.runs.mockReset().mockResolvedValue([]);
 });
 
-describe('a live agent', () => {
-  it('shows its title, kind, running status, prompt and steps, and no Stop', async () => {
+it('shows a live agent’s title, kind, prompt and steps, says it loads until they are read, and has no Stop', async () => {
+  render(body());
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the workflow agent…');
+  expect([text('history'), text('brief'), steps()]).toEqual([null, 'PromptReview…', null]);
+  await settle();
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(text('header')).toBe('reviewerWorkflow agent · review · opusrunning');
+  expect(text('brief')).toBe('PromptReview the change');
+  expect(steps()).toBe('wf_run-1 aaa111 going');
+  expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();
+  expect(api.files).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
+});
+
+it('opens a second agent with the same label on its own transcript', async () => {
+  await show(1);
+  expect(steps()).toBe('wf_run-1 bbb222 going');
+  expect(api.files).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1', 'wf_run-1', 'bbb222');
+});
+
+const WAITING = 'Waiting for this agent’s transcript…';
+const UNSAVED = 'This agent’s transcript wasn’t saved.';
+const OLD = 'No agent transcripts were saved for this run. Runs from older Claude Code versions don’t have them.';
+const UNAVAILABLE = 'This run’s record is unavailable, so its agents’ transcripts can’t be found.';
+const CUT_OFF = 'The run ended before this agent finished. No result recorded.';
+
+type Files = Partial<ClaudeWorkflowAgentFiles>;
+type Agent = Partial<ClaudeWorkflowAgent>;
+type Shown = [status: string | null, outcome: string | null, note: string | null, result: string | null];
+const [saved, missing, none]: [Files, Files, Files] = [{}, { files: 'agentFileMissing' }, { files: 'runFilesMissing' }];
+const JSON_RESULT = '{\n  "verdict": "ship"\n}';
+
+describe.each<[ClaudeWorkflowRun['status'], [Agent, Files, Shown][]]>([
+  [
+    'running',
+    [
+      // A live agent's preview is no result yet.
+      [{ state: 'progress', resultPreview: 'Partial' }, saved, ['running', 'going', null, null]],
+      [{ state: 'start' }, missing, ['running', null, WAITING, null]],
+      [{ state: 'start', agentId: '' }, saved, ['running', null, WAITING, null]],
+      // Another agent keeps the run going, not this one.
+      [{ state: 'done' }, { ...missing, result: 'ok' }, [null, null, UNSAVED, 'Resultok']],
+      [{ state: 'error', error: '**Boom**' }, missing, ['failed', null, UNSAVED, 'Error**Boom**']],
+      [{ state: 'done' }, saved, [null, 'done', null, null]],
+    ],
+  ],
+  [
+    'paused',
+    [
+      [{ state: 'progress' }, saved, [null, 'unknown', null, null]],
+      [{ state: 'progress' }, missing, [null, null, WAITING, null]],
+    ],
+  ],
+  [
+    'completed',
+    [
+      [{ state: 'progress' }, saved, [null, 'unknown', CUT_OFF, null]],
+      [{ state: 'progress' }, { result: 'Late.' }, [null, 'unknown', null, 'ResultLate.']],
+      [{ state: 'error' }, saved, ['failed', 'failed', null, null]],
+      [{ state: 'done' }, { result: '**Ship** it.' }, [null, 'done', null, 'ResultShip it.']],
+      [{ state: 'done' }, { result: { verdict: 'ship' } }, [null, 'done', null, `Result${JSON_RESULT}`]],
+      [{ state: 'done', resultPreview: 'Short' }, missing, [null, null, UNSAVED, 'Result (preview)Short']],
+      [{ state: 'done', resultPreview: 'Short' }, none, [null, null, OLD, 'Result (preview)Short']],
+    ],
+  ],
+  ['stopped', [[{ state: 'unknown' }, saved, [null, 'unknown', CUT_OFF, null]]]],
+  ['unavailable', [[{ state: 'unknown' }, none, [null, null, UNAVAILABLE, null]]]],
+])('of a run that is %s', (status, cases) => {
+  it.each(cases)('an agent %j with files %j', async (patch, files, shown) => {
+    holds(run({ status, agents: [agent(patch)] }));
+    api.files.mockResolvedValue({ files: 'saved', started: true, ...files });
     await show();
-    const header = screen.getByTestId(`workspace-agent-header-${KEY}`);
-    expect(header).toHaveTextContent('reviewer');
-    expect(header).toHaveTextContent('Workflow agent · review · opus');
-    expect(screen.getByTestId(`workspace-agent-status-${KEY}`)).toHaveTextContent('running');
-    expect(screen.getByTestId(`workspace-agent-brief-${KEY}`)).toHaveTextContent('Review the change');
-    const steps = screen.getByTestId('steps');
-    expect(steps).toHaveAttribute('data-run', 'wf_run-1');
-    expect(steps).toHaveAttribute('data-agent', 'aaa111');
-    expect(steps).toHaveAttribute('data-outcome', 'going');
-    expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();
-    expect(api.files).toHaveBeenCalledWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
-  });
-
-  it('reads again as the agent works while in front, and not while hidden', async () => {
-    const view = await show();
-    const live = screen.getByTestId('steps').getAttribute('data-live');
-    world.runs = { 'task-1': run({ agents: [agent({ toolCalls: 2, lastProgressAt: 5 })] }) };
-    view.rerender(body());
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('steps').getAttribute('data-live')).not.toBe(live);
-
-    view.rerender(body(0, false));
-    world.runs = { 'task-1': run({ agents: [agent({ toolCalls: 3, lastProgressAt: 9 })] }) };
-    view.rerender(body(0, false));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledTimes(2);
-    view.rerender(body(0, true));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledTimes(3);
-  });
-
-  it('reads nothing when the agent’s id arrives while its tab is hidden, and reads once it shows', async () => {
-    world.runs = { 'task-1': run({ agents: [agent({ agentId: '', state: 'start' })] }) };
-    const view = await show();
-    view.rerender(body(0, false));
-    world.runs = { 'task-1': run() };
-    view.rerender(body(0, false));
-    await act(async () => undefined);
-    expect(api.files).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('steps')).toBeNull();
-    view.rerender(body(0, true));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'aaa111');
-  });
-
-  it('keeps a hidden tab on the attempt it showed until it shows again', async () => {
-    const view = await show();
-    view.rerender(body(0, false));
-    world.runs = { 'task-1': run({ agents: [agent({ agentId: 'retry22', attempt: 2 })] }) };
-    view.rerender(body(0, false));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'aaa111');
-    view.rerender(body(0, true));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenLastCalledWith(31415, 'chat-1', 'wf_run-1', 'retry22');
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'retry22');
-  });
-
-  it('waits for a transcript that is not written yet', async () => {
-    api.files.mockResolvedValue({ files: 'agentFileMissing', started: false });
-    await show();
-    expect(note()).toBe('Waiting for this agent’s transcript…');
-    expect(screen.queryByTestId('steps')).toBeNull();
-    expect(screen.getByTestId(`workspace-agent-brief-${KEY}`)).toHaveTextContent('Review…');
-  });
-
-  it('opens a second agent with the same label on its own transcript', async () => {
-    await show(1);
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'bbb222');
-    expect(api.files).toHaveBeenCalledWith(31415, 'chat-1', 'wf_run-1', 'bbb222');
+    const outcome = steps()?.split(' ').pop() ?? null;
+    expect([text('status'), outcome, text('history'), text('result')]).toEqual(shown);
   });
 });
 
-describe('a finished agent', () => {
-  it('shows the journal’s result and no status label', async () => {
-    world.runs = { 'task-1': run({ status: 'completed', agents: [agent({ state: 'done' })] }) };
-    api.files.mockResolvedValue({ files: 'saved', started: true, prompt: 'Review', result: 'Ship it.' });
-    await show();
-    expect(screen.queryByTestId(`workspace-agent-status-${KEY}`)).toBeNull();
-    expect(screen.getByTestId(`workspace-agent-result-${KEY}`)).toHaveTextContent('Ship it.');
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-outcome', 'done');
-    expect(note()).toBeNull();
-  });
+it('says a run with no id has no record to find its files by, without asking for them', async () => {
+  holds({ ...done, runId: undefined });
+  await show();
+  expect([steps(), text('history')]).toEqual([null, UNAVAILABLE]);
+  expect(api.files).not.toHaveBeenCalled();
+});
 
-  it.each([
-    ['agentFileMissing', 'This agent’s transcript wasn’t saved.'],
-    [
-      'runFilesMissing',
-      'No agent transcripts were saved for this run. Runs from older Claude Code versions don’t have them.',
-    ],
-  ] as const)('says plainly when its files are %s', async (files, words) => {
-    world.runs = { 'task-1': run({ status: 'completed', agents: [agent({ state: 'done', resultPreview: 'Short' })] }) };
-    api.files.mockResolvedValue({ files, started: false });
-    await show();
-    expect(note()).toBe(words);
-    expect(screen.queryByTestId('steps')).toBeNull();
-    expect(screen.getByTestId(`workspace-agent-result-${KEY}`)).toHaveTextContent('Result (preview)Short');
-  });
+it('reads again as the agent works, or is tried again, while in front, and keeps what it showed while hidden', async () => {
+  holds(run({ agents: [agent({ agentId: '', state: 'start' })] }));
+  const { redraw } = await show(0, false);
+  holds(run());
+  await redraw(false);
+  expect(api.files).not.toHaveBeenCalled();
+  expect(steps()).toBeNull();
+  await redraw(true);
+  expect(steps()).toBe('wf_run-1 aaa111 going');
+  const live = screen.getByTestId('steps').dataset.live;
+  await redraw(false);
+  await redraw(true);
+  expect(api.files).toHaveBeenCalledTimes(1);
 
-  it('says when the run’s record is unavailable, without asking for files', async () => {
-    world.runs = { 'task-1': run({ status: 'unavailable', runId: undefined, agents: [agent({ state: 'unknown' })] }) };
-    await show();
-    expect(note()).toBe('This run’s record is unavailable, so its agents’ transcripts can’t be found.');
-    expect(api.files).not.toHaveBeenCalled();
-  });
+  holds(run({ agents: [agent({ toolCalls: 2, lastProgressAt: 5 })] }));
+  await redraw(true);
+  expect(api.files).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('steps').dataset.live).not.toBe(live);
 
-  it('keeps the steps of an agent cut off mid-run and says it recorded no result', async () => {
-    world.runs = { 'task-1': run({ status: 'stopped', agents: [agent({ state: 'progress' })] }) };
-    await show();
-    expect(screen.getByTestId('steps')).toHaveAttribute('data-outcome', 'unknown');
-    expect(note()).toBe('The run ended before this agent finished. No result recorded.');
-    expect(screen.queryByTestId(`workspace-agent-status-${KEY}`)).toBeNull();
-  });
+  await redraw(false);
+  holds(run({ agents: [agent({ agentId: 'retry22', attempt: 2 })] }));
+  await redraw(false);
+  expect(api.files).toHaveBeenCalledTimes(2);
+  expect(steps()).toBe('wf_run-1 aaa111 going');
+  await redraw(true);
+  expect(api.files).toHaveBeenLastCalledWith(31415, 'chat-1', 'wf_run-1', 'retry22');
+  expect(steps()).toBe('wf_run-1 retry22 going');
+});
 
-  it('offers Retry when the daemon does not answer', async () => {
-    api.files.mockRejectedValueOnce(new Error('offline'));
+it('offers Retry when the daemon does not answer', async () => {
+  api.files.mockRejectedValueOnce(new Error('offline'));
+  await show();
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this agent.');
+  fireEvent.click(screen.getByTestId('workspace-agent-retry-task-1-0'));
+  await settle();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(steps()).toBe('wf_run-1 aaa111 going');
+});
+
+it.each(['in the chat', 'among the chat’s saved runs'])(
+  'does not believe a run left running %s that has no task',
+  async (place) => {
+    world.runs = {};
+    if (place === 'in the chat') holds(run());
+    else api.runs.mockResolvedValue([run({ taskId: 'another', runId: 'wf_run-2' }), run()]);
+    world.tasks = {};
     await show();
-    fireEvent.click(screen.getByTestId(`workspace-agent-retry-${KEY}`));
-    await act(async () => undefined);
-    expect(api.files).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('steps')).toBeInTheDocument();
-  });
+    expect([text('status'), steps(), text('history')]).toEqual([null, 'wf_run-1 aaa111 unknown', CUT_OFF]);
+  },
+);
+
+it('looks up a run the chat has not got, reads no files of it while hidden, and tells a failure from a run that is gone', async () => {
+  world.runs = {};
+  api.runs.mockRejectedValueOnce(new Error('offline'));
+  const { redraw } = await show(0, false);
+  expect(api.runs).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this workflow run.');
+  expect(screen.queryByRole('status')).toBeNull();
+
+  const retry = () => fireEvent.click(screen.getByTestId('workspace-agent-run-retry-task-1-0'));
+  api.runs.mockResolvedValue([done]);
+  retry();
+  await settle();
+  expect(api.runs).toHaveBeenCalledTimes(2);
+  expect(api.files).not.toHaveBeenCalled();
+  await redraw(true);
+  expect(steps()).toBe('wf_run-1 aaa111 done');
+});
+
+it('says so when the chat’s runs lack the run', async () => {
+  world.runs = {};
+  await show();
+  expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the chat’s history.');
+  expect(screen.queryByRole('alert')).toBeNull();
 });

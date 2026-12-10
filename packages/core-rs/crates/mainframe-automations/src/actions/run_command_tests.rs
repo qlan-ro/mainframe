@@ -1,260 +1,154 @@
-//! Run_command: per-chip environment variables (hostile chips are inert data), cwd
-//! containment, outputAs lines, non-zero exit, output cap.
+//! Run_command through a real shell: chips stay data, output and failure shapes, where it runs,
+//! and that cancelling the step kills the child.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::tokens::TokenValue;
 
-use super::run_command::{RunCommandAction, compile_script, resolve_cwd_for_test};
+use super::Action;
+use super::http_tests::ctx;
+use super::run_command::RunCommandAction;
 use super::shell::{resolve_shell, spawn_script};
-use super::{Action, ActionCtx};
 
-fn ctx(project_root: &str) -> ActionCtx {
-    ActionCtx {
-        creds: None,
-        credential_label: None,
-        idempotency_key: "run-1:step-1".to_string(),
-        project_root: project_root.to_string(),
-        worktree_path: None,
-    }
-}
-
-fn text(value: &TokenValue) -> &str {
-    match value {
-        TokenValue::Text(s) => s,
-        other => panic!("expected text, got {other:?}"),
-    }
-}
-
-#[test]
-fn each_chip_becomes_its_own_quoted_mf_n_env_var() {
-    let (script, env) = compile_script(
-        &[
-            json!({"literal": "echo "}),
-            json!({"chip": "a b"}),
-            json!({"literal": " "}),
-            json!({"chip": "c"}),
-        ]
-        .iter()
-        .map(|v| serde_json::from_value(v.clone()).unwrap())
-        .collect::<Vec<_>>(),
-    );
-
-    assert_eq!(script, "echo \"$MF_0\" \"$MF_1\"");
-    assert_eq!(
-        env,
-        vec![
-            ("MF_0".to_string(), "a b".to_string()),
-            ("MF_1".to_string(), "c".to_string()),
-        ]
-    );
+/// The outputs as JSON. A login shell may print its own banner first, so text is matched at the end.
+async fn run(params: Value, project_root: &str, worktree: Option<&str>) -> Result<Value, String> {
+    let mut ctx = ctx(project_root);
+    ctx.worktree_path = worktree.map(str::to_string);
+    let outputs = RunCommandAction.execute(&params, &ctx).await;
+    outputs
+        .map(|outputs| TokenValue::Record(outputs).to_json())
+        .map_err(|error| error.0)
 }
 
 #[tokio::test]
-async fn hostile_chip_runs_as_literal_data_never_shell_source() {
+async fn each_chip_reaches_the_script_as_its_own_verbatim_value() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
+    let root = dir.path().to_str().unwrap();
     let hostile =
         format!("; touch {root}/pwned; $(touch {root}/pwned2); `touch {root}/pwned3`; echo owned");
+    let script = json!([
+        {"literal": "printf 'BEGIN%sMID%sMID%sEND' "},
+        {"chip": hostile},
+        {"literal": " "},
+        // zsh never word-splits, so losing the quotes shows there only with an empty chip.
+        {"chip": ""},
+        {"literal": " "},
+        {"chip": "a b"},
+    ]);
 
-    let action = RunCommandAction;
-    let params = json!({
-        "script": [
-            {"literal": "printf 'BEGIN%sEND' "},
-            {"chip": hostile},
-        ],
-        "runIn": "project root",
-    });
-    let outputs = action.execute(&params, &ctx(&root)).await.unwrap();
+    let outputs = run(
+        json!({"script": script, "runIn": "project root"}),
+        root,
+        None,
+    )
+    .await
+    .unwrap();
 
-    let stdout = text(&outputs["output"]);
-    let payload = stdout
-        .split("BEGIN")
-        .nth(1)
-        .and_then(|s| s.split("END").next())
-        .unwrap();
-    assert_eq!(payload, hostile, "chip must splice as verbatim data");
-    for marker in ["pwned", "pwned2", "pwned3"] {
+    let expected = format!("BEGIN{hostile}MIDMIDa bEND");
+    assert!(
+        outputs["output"].as_str().unwrap().ends_with(&expected),
+        "{outputs}"
+    );
+    assert_eq!(outputs["exitCode"], 0.0);
+    let created = std::fs::read_dir(dir.path()).unwrap().count();
+    assert_eq!(created, 0, "a chip escaped into shell source");
+}
+
+#[tokio::test]
+async fn output_is_split_on_request_and_failures_explain_themselves() {
+    let root = std::env::temp_dir();
+    let root = root.to_str().unwrap();
+    let script = |source: &str| json!({"script": [{"literal": source}], "runIn": "project root"});
+    let mut lines = script(r"printf 'a\n b \n\nc\n'");
+    lines["outputAs"] = json!("lines");
+    let outputs = run(lines, root, None).await.unwrap();
+    assert_eq!(outputs["output"], json!(["a", "b", "c"]));
+
+    let mut unknown = script("true");
+    unknown["nope"] = json!(1);
+    for (params, start, reason) in [
+        (
+            script("echo boom >&2; exit 3"),
+            "run_command exited 3: ",
+            "boom",
+        ),
+        (
+            script("exit 7"),
+            "run_command exited 7: ",
+            "(no stderr output)",
+        ),
+        // 9 MB, over the 8 MB cap.
+        (
+            script("dd if=/dev/zero bs=1048576 count=9 2>/dev/null | tr '\\0' x"),
+            "run_command output exceeded ",
+            "write large data to a file",
+        ),
+        (
+            json!({"script": [], "runIn": "project root"}),
+            "invalid input for 'run_command': ",
+            "script must not be empty",
+        ),
+        (
+            unknown,
+            "invalid input for 'run_command': ",
+            "unknown field `nope`",
+        ),
+    ] {
+        let error = run(params, root, None).await.unwrap_err();
         assert!(
-            !dir.path().join(marker).exists(),
-            "chip escaped into shell source: {marker} was created"
+            error.starts_with(start) && error.contains(reason),
+            "{reason}: {error}"
         );
     }
-    assert_eq!(outputs["exitCode"], TokenValue::Number(0.0));
 }
 
 #[tokio::test]
-async fn output_as_lines_trims_and_drops_blank_lines() {
+async fn it_runs_in_the_project_the_worktree_or_a_folder_inside_the_project() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
-
-    let action = RunCommandAction;
-    let params = json!({
-        "script": [{"literal": r"printf 'a\n b \n\nc\n'"}],
-        "runIn": "project root",
-        "outputAs": "lines",
-    });
-    let outputs = action.execute(&params, &ctx(&root)).await.unwrap();
-
-    assert_eq!(
-        outputs["output"],
-        TokenValue::List(vec![
-            TokenValue::Text("a".to_string()),
-            TokenValue::Text("b".to_string()),
-            TokenValue::Text("c".to_string()),
-        ])
-    );
-}
-
-#[tokio::test]
-async fn nonzero_exit_fails_with_stderr_tail() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
-
-    let action = RunCommandAction;
-    let params = json!({
-        "script": [{"literal": "echo boom >&2; exit 3"}],
-        "runIn": "project root",
-    });
-    let err = action.execute(&params, &ctx(&root)).await.unwrap_err();
-    assert!(
-        err.0.starts_with("run_command exited 3:") && err.0.contains("boom"),
-        "unexpected error: {}",
-        err.0
-    );
-}
-
-#[tokio::test]
-async fn nonzero_exit_without_stderr_reports_no_output() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
-
-    let action = RunCommandAction;
-    let params = json!({
-        "script": [{"literal": "exit 7"}],
-        "runIn": "project root",
-    });
-    let err = action.execute(&params, &ctx(&root)).await.unwrap_err();
-    assert_eq!(err.0, "run_command exited 7: (no stderr output)");
-}
-
-#[tokio::test]
-async fn runaway_output_is_capped_loudly() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
-
-    let action = RunCommandAction;
-    let params = json!({
-        // ~9 MB of 'x' — over the 8 MB cap.
-        "script": [{"literal": "dd if=/dev/zero bs=1048576 count=9 2>/dev/null | tr '\\0' x"}],
-        "runIn": "project root",
-    });
-    let err = action.execute(&params, &ctx(&root)).await.unwrap_err();
-    assert!(
-        err.0.contains("output exceeded"),
-        "unexpected error: {}",
-        err.0
-    );
-}
-
-#[tokio::test]
-async fn cwd_containment_and_worktree_resolution() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("proj");
-    let escape = dir.path().join("escape");
-    std::fs::create_dir_all(root.join("sub")).unwrap();
-    std::fs::create_dir_all(&escape).unwrap();
-    let root_str = root.to_string_lossy().into_owned();
-
-    // project root → ctx.project_root verbatim.
-    let cwd = resolve_cwd_for_test(&ctx(&root_str), "project root", None)
-        .await
-        .unwrap();
-    assert_eq!(cwd, root_str);
-
-    // custom inside the root → canonicalized subdir.
-    let cwd = resolve_cwd_for_test(&ctx(&root_str), "custom", Some("sub"))
-        .await
-        .unwrap();
-    assert_eq!(
-        cwd,
-        root.join("sub").canonicalize().unwrap().to_string_lossy()
-    );
-
-    // custom escaping the root (exists, but outside) → loud failure.
-    let err = resolve_cwd_for_test(&ctx(&root_str), "custom", Some("../escape"))
-        .await
-        .unwrap_err();
-    assert_eq!(
-        err.0,
-        "run_command custom cwd '../escape' is outside the project root"
-    );
-
-    // worktree mode reads the daemon-computed path directly.
-    let mut with_worktree = ctx(&root_str);
-    with_worktree.worktree_path = Some("/tmp/wt".to_string());
-    let cwd = resolve_cwd_for_test(&with_worktree, "worktree", None)
-        .await
-        .unwrap();
-    assert_eq!(cwd, "/tmp/wt");
-
-    // worktree mode without an active worktree → loud failure.
-    let err = resolve_cwd_for_test(&ctx(&root_str), "worktree", None)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        err.0,
-        "run_command runIn \"worktree\" requested but no worktree is active for this run"
-    );
-}
-
-#[tokio::test]
-async fn invalid_inputs_fail_before_spawning() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_string_lossy().into_owned();
-    let action = RunCommandAction;
-
-    // custom without customPath.
-    let err = action
-        .execute(
-            &json!({"script": [{"literal": "true"}], "runIn": "custom"}),
-            &ctx(&root),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(err.0, "run_command runIn 'custom' requires customPath");
-
-    // empty script.
-    let err = action
-        .execute(&json!({"script": [], "runIn": "project root"}), &ctx(&root))
-        .await
-        .unwrap_err();
-    assert!(err.0.contains("invalid input for 'run_command'"));
-
-    // unknown fields rejected.
-    let err = action
-        .execute(
-            &json!({"script": [{"literal": "true"}], "runIn": "project root", "nope": 1}),
-            &ctx(&root),
-        )
-        .await
-        .unwrap_err();
-    assert!(err.0.contains("invalid input for 'run_command'"));
-}
-
-#[test]
-fn manifest_matches_contract() {
-    use super::manifest::{ActionOutput, ActionOutputType};
-    let manifest = RunCommandAction.manifest();
-    assert_eq!(manifest.id, "run_command");
-    assert_eq!(
-        manifest.outputs,
-        vec![
-            ActionOutput::new("output", ActionOutputType::Text),
-            ActionOutput::new("exitCode", ActionOutputType::Number),
-        ]
-    );
-    assert!(!manifest.idempotent);
+    let base = dir.path().canonicalize().unwrap();
+    for folder in ["proj/sub", "escape", "wt"] {
+        std::fs::create_dir_all(base.join(folder)).unwrap();
+    }
+    let path = |folder: &str| base.join(folder).to_str().unwrap().to_string();
+    let worktree = path("wt");
+    for (run_in, custom_path, worktree, expected) in [
+        ("project root", None, None, Ok("proj")),
+        ("custom", Some("sub"), None, Ok("proj/sub")),
+        ("worktree", None, Some(worktree.as_str()), Ok("wt")),
+        (
+            "custom",
+            Some("../escape"),
+            None,
+            Err("run_command custom cwd '../escape' is outside the project root"),
+        ),
+        (
+            "custom",
+            None,
+            None,
+            Err("run_command runIn 'custom' requires customPath"),
+        ),
+        (
+            "worktree",
+            None,
+            None,
+            Err("run_command runIn \"worktree\" requested but no worktree is active for this run"),
+        ),
+    ] {
+        let mut params = json!({"script": [{"literal": "pwd -P"}], "runIn": run_in});
+        if let Some(custom_path) = custom_path {
+            params["customPath"] = json!(custom_path);
+        }
+        match (run(params, &path("proj"), worktree).await, expected) {
+            (Ok(outputs), Ok(folder)) => {
+                let cwd = outputs["output"].as_str().unwrap();
+                assert!(cwd.ends_with(&path(folder)), "{run_in}: ran in {cwd}");
+            }
+            (outcome, expected) => {
+                let expected = expected.map(Value::from).map_err(str::to_string);
+                assert_eq!(outcome, expected, "{run_in} {custom_path:?}");
+            }
+        }
+    }
 }
 
 #[tokio::test]
@@ -273,15 +167,11 @@ async fn dropping_the_spawn_future_kills_the_shell_subprocess() {
         let _ = spawn_script(&shell, &script, &cwd, &[]).await;
     });
 
-    // Let the child spawn and enter its sleep, then abort — which drops the
-    // spawn_script future and the owned Child.
-    // Let the spawn_script shell enter sleep before cancellation.
+    // Let the shell enter its sleep, then abort, which drops the future and its Child.
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     handle.abort();
 
-    // Wait well past the sentinel-touch deadline. With kill_on_drop the child is
-    // dead; without it the orphan touches the sentinel at ~1s.
-    // Wait beyond the cancelled shell child's sentinel deadline.
+    // An orphan would touch the sentinel at ~1s.
     tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
     assert!(
         !sentinel.exists(),

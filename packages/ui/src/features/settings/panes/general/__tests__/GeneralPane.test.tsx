@@ -1,82 +1,153 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { useSettingsStore } from '@/store/settings';
+import { useTheme } from '@/store/theme';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { GeneralPane } from '../GeneralPane';
-import { useSettingsStore } from '../../../../../store/settings';
-import { useUiPrefs } from '../../../../../store/ui-prefs';
-import { useTheme } from '../../../../../store/theme';
 
-const updateGeneralSettings = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../../../lib/api/settings', () => ({
-  updateGeneralSettings: (...a: unknown[]) => updateGeneralSettings(...a),
-}));
+const update = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings: update }));
+
+/** Holds the next save until the test settles it. */
+function holdSave() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  update.mockReturnValueOnce(new Promise<void>((yes, no) => ([resolve, reject] = [yes, no])));
+  return { accept: () => act(async () => resolve()), fail: (why: string) => act(async () => reject(new Error(why))) };
+}
+
+const general = () => useSettingsStore.getState().general;
+const group = (name: string) => screen.getByRole('radiogroup', { name });
+const options = (name: string) => within(group(name)).getAllByRole('radio');
+const checked = (name: string) =>
+  options(name).flatMap((item) => (item.ariaChecked === 'true' ? item.textContent : []));
+const pick = (name: string, option: string) => within(group(name)).getByRole('radio', { name: option });
 
 beforeEach(() => {
-  useSettingsStore.setState({
-    general: {
-      idleCompaction: { enabled: false },
-      historyRelease: { idleMinutes: 10 },
-      worktreeDir: '.worktrees',
-      notifications: useSettingsStore.getState().general.notifications,
-      updateChannel: 'stable',
-      defaultAdapterId: null,
-    },
-  });
-  updateGeneralSettings.mockClear();
+  useSettingsStore.getState().loadGeneral(structuredClone(GENERAL_DEFAULTS));
+  useUiPrefs.setState(useUiPrefs.getInitialState(), true);
+  useTheme.setState({ mode: 'light', resolvedMode: 'light', uiScale: 'normal' });
+  update.mockReset().mockResolvedValue(undefined);
+  render(<GeneralPane port={9999} />);
 });
-afterEach(() => vi.clearAllMocks());
 
-describe('GeneralPane', () => {
-  it('draws no pane title of its own — the settings surface owns the one title', () => {
-    render(<GeneralPane port={31415} />);
-    expect(screen.queryByRole('heading', { name: 'General' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Appearance', level: 3 })).toBeInTheDocument();
-  });
-  it('Save button appears only when worktreeDir is dirty and PUTs on click', async () => {
-    render(<GeneralPane port={31415} />);
-    expect(screen.queryByTestId('settings-worktree-dir-save')).toBeNull();
-    fireEvent.change(screen.getByTestId('settings-worktree-dir-input'), { target: { value: 'wt' } });
-    fireEvent.click(screen.getByTestId('settings-worktree-dir-save'));
-    expect(updateGeneralSettings).toHaveBeenCalledWith(31415, { worktreeDir: 'wt' });
-  });
-  it('opens links in the workspace by default, or the browser', () => {
-    useUiPrefs.setState({ openLinksIn: 'workspace' });
-    render(<GeneralPane port={31415} />);
-    const group = screen.getByRole('radiogroup', { name: 'Open links in' });
-    expect(within(group).getByRole('radio', { name: 'Workspace' })).toBeChecked();
-    fireEvent.click(within(group).getByRole('radio', { name: 'Browser' }));
-    expect(useUiPrefs.getState().openLinksIn).toBe('browser');
-    expect(updateGeneralSettings).not.toHaveBeenCalled();
-  });
-  it('mode toggle writes useTheme without any PUT', () => {
-    useTheme.setState({ mode: 'light', resolvedMode: 'light' });
-    render(<GeneralPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-appearance-mode-dark'));
-    expect(useTheme.getState().mode).toBe('dark');
-    expect(updateGeneralSettings).not.toHaveBeenCalled();
-  });
-  it('UI size picker writes useTheme.uiScale', () => {
-    useTheme.setState({ uiScale: 'normal' });
-    render(<GeneralPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-appearance-ui-scale-large'));
-    expect(useTheme.getState().uiScale).toBe('large');
-    expect(updateGeneralSettings).not.toHaveBeenCalled();
-  });
+it('titles its sections but not itself, since the settings surface owns the title', () => {
+  expect(screen.getAllByRole('heading').map((heading) => `${heading.tagName} ${heading.textContent}`)).toEqual([
+    'H3 Appearance',
+    'H3 Links',
+    'H3 Worktree directory',
+    'H3 Chats',
+    'H3 Updates',
+  ]);
+});
 
-  describe('update channel', () => {
-    it('renders the current channel as selected', () => {
-      render(<GeneralPane port={31415} />);
-      expect(screen.getByTestId('settings-updates-channel-stable')).toHaveAttribute('data-state', 'on');
-      expect(screen.getByTestId('settings-updates-channel-prerelease')).toHaveAttribute('data-state', 'off');
-    });
+it.each([
+  ['Mode', 'Light', 'Dark', () => useTheme.getState().mode, 'dark'],
+  ['UI Size', 'Normal', 'Large', () => useTheme.getState().uiScale, 'large'],
+  ['Finished work', 'Fold', 'Keep open', () => useUiPrefs.getState().finishedWork, 'open'],
+  ['Open links in', 'Workspace', 'Browser', () => useUiPrefs.getState().openLinksIn, 'browser'],
+])('moves %s from %s to %s by click or keyboard, on this device only', async (name, from, to, read, saved) => {
+  const user = userEvent.setup();
+  expect(checked(name)).toEqual([from]);
+  await user.click(pick(name, to));
+  expect(read()).toBe(saved);
+  // Pressing the selected option again must not clear the choice.
+  await user.click(pick(name, to));
+  expect(read()).toBe(saved);
+  expect(checked(name)).toEqual([to]);
 
-    it('selecting Pre-release PUTs the patch and updates the displayed selection optimistically', async () => {
-      render(<GeneralPane port={31415} />);
-      fireEvent.click(screen.getByTestId('settings-updates-channel-prerelease'));
-      expect(updateGeneralSettings).toHaveBeenCalledWith(31415, { updateChannel: 'prerelease' });
-      await waitFor(() => {
-        expect(screen.getByTestId('settings-updates-channel-prerelease')).toHaveAttribute('data-state', 'on');
-      });
-      expect(screen.getByTestId('settings-updates-channel-stable')).toHaveAttribute('data-state', 'off');
-    });
+  await user.keyboard('{ArrowLeft}{Enter}');
+  expect(checked(name)).toEqual([from]);
+  await user.keyboard('{ArrowRight} ');
+  expect(checked(name)).toEqual([to]);
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('saves the update channel', async () => {
+  expect(checked('Channel')).toEqual(['Stable']);
+  await act(async () => fireEvent.click(pick('Channel', 'Pre-release (RC)')));
+  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { updateChannel: 'prerelease' });
+  expect(checked('Channel')).toEqual(['Pre-release (RC)']);
+});
+
+it('saves a changed worktree directory without undoing a toggle saved meanwhile', async () => {
+  const directory = holdSave();
+  expect(screen.queryByTestId('settings-worktree-dir-save')).toBeNull();
+  fireEvent.change(screen.getByTestId('settings-worktree-dir-input'), { target: { value: 'other' } });
+  fireEvent.click(screen.getByTestId('settings-worktree-dir-save'));
+  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { worktreeDir: 'other' });
+  await act(async () => fireEvent.click(screen.getByTestId('idle-compaction-enabled')));
+  expect(general().idleCompaction.enabled).toBe(true);
+  await directory.accept();
+  expect(general()).toMatchObject({ idleCompaction: { enabled: true }, worktreeDir: 'other' });
+});
+
+it('turns idle compaction on once the daemon accepts it, rolling back a failure and keeping concurrent changes', async () => {
+  const toggle = screen.getByRole('switch', { name: 'Compact idle chats' });
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toHaveAccessibleDescription(
+    "Summarize long idle chats before the provider's prompt cache expires, so returning is cheaper.",
+  );
+
+  const refused = holdSave();
+  fireEvent.click(toggle);
+  expect(toggle).toBeDisabled();
+  expect(toggle).toBeChecked();
+  expect(general().idleCompaction.enabled).toBe(false);
+  fireEvent.click(toggle);
+  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { idleCompaction: { enabled: true } });
+  act(() => useSettingsStore.getState().patchGeneral({ updateChannel: 'prerelease' }));
+  await refused.fail('Save unavailable');
+  expect(toggle).toBeEnabled();
+  expect(toggle).not.toBeChecked();
+  expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
+
+  const accepted = holdSave();
+  fireEvent.click(toggle);
+  act(() => useSettingsStore.getState().patchGeneral({ notifications: { other: { plugin: false } } }));
+  await accepted.accept();
+  expect(toggle).toBeEnabled();
+  expect(toggle).toBeChecked();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(general()).toMatchObject({
+    idleCompaction: { enabled: true },
+    updateChannel: 'prerelease',
+    notifications: { other: { plugin: false } },
   });
+});
+
+const RELEASE = 'Free memory of idle chats';
+
+it.each([
+  ['30 min', 30],
+  ['Never', null],
+])('frees idle chats after %s once the daemon accepts it', async (option, idleMinutes) => {
+  const save = holdSave();
+  fireEvent.click(pick(RELEASE, option));
+  expect(update).toHaveBeenCalledExactlyOnceWith(9999, { historyRelease: { idleMinutes } });
+  expect(checked(RELEASE)).toEqual([option]);
+  expect(pick(RELEASE, '5 min')).toBeDisabled();
+  expect(general().historyRelease.idleMinutes).toBe(10);
+  await save.accept();
+  expect(general().historyRelease.idleMinutes).toBe(idleMinutes);
+  expect(checked(RELEASE)).toEqual([option]);
+  expect(pick(RELEASE, '5 min')).toBeEnabled();
+});
+
+it('offers the idle times, adds a stored one it does not offer, and returns to it when a save fails', async () => {
+  expect(group(RELEASE)).toHaveAccessibleDescription(
+    "After this long unopened and unused, a chat's display data leaves memory. It is rebuilt when you return.",
+  );
+  expect(options(RELEASE).map((item) => item.textContent)).toEqual(['5 min', '10 min', '30 min', '1 hour', 'Never']);
+  expect(checked(RELEASE)).toEqual(['10 min']);
+
+  act(() => useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: 15 } }));
+  expect(checked(RELEASE)).toEqual(['15 min']);
+  const save = holdSave();
+  fireEvent.click(pick(RELEASE, '1 hour'));
+  await save.fail('Save unavailable');
+  expect(checked(RELEASE)).toEqual(['15 min']);
+  expect(screen.getByRole('alert')).toHaveTextContent('Save unavailable');
 });

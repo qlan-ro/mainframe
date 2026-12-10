@@ -1,49 +1,17 @@
-/** `stickyInset` measures how deep the sticky header stack parked at one edge of a scroller runs, so a fade mask can start below the headers instead of dissolving them. */
-import { describe, it, expect } from 'vitest';
+/** The sticky header stack's depth at each edge, so a fade mask starts below the headers instead of dissolving them. */
+import { expect, it } from 'vitest';
 import { stickyInset } from '../use-sticky-insets';
 
 const BOUNDS = { top: 0, bottom: 500 };
+const at = (top: number, bottom: number) => ({ top, bottom });
 
-describe('stickyInset', () => {
-  it('returns 0 for both edges when there are no headers', () => {
-    expect(stickyInset(BOUNDS, [], 'top')).toBe(0);
-    expect(stickyInset(BOUNDS, [], 'bottom')).toBe(0);
-  });
-
-  it('returns the header height when one header is parked flush at the top edge', () => {
-    const header = { top: 0, bottom: 40 };
-    expect(stickyInset(BOUNDS, [header], 'top')).toBe(40);
-  });
-
-  it('returns the combined depth when two headers stack at the top edge', () => {
-    const first = { top: 0, bottom: 40 };
-    const second = { top: 40, bottom: 70 };
-    expect(stickyInset(BOUNDS, [first, second], 'top')).toBe(70);
-  });
-
-  it('ignores a header scrolled away from the top edge', () => {
-    const header = { top: 10, bottom: 50 };
-    expect(stickyInset(BOUNDS, [header], 'top')).toBe(0);
-  });
-
-  it('returns the header height when one header is parked flush at the bottom edge', () => {
-    const header = { top: 460, bottom: 500 };
-    expect(stickyInset(BOUNDS, [header], 'bottom')).toBe(40);
-  });
-
-  it('returns the combined depth when two headers stack at the bottom edge', () => {
-    const nearEdge = { top: 460, bottom: 500 };
-    const further = { top: 430, bottom: 460 };
-    expect(stickyInset(BOUNDS, [nearEdge, further], 'bottom')).toBe(70);
-  });
-
-  it('ignores a header scrolled away from the bottom edge', () => {
-    const header = { top: 400, bottom: 440 };
-    expect(stickyInset(BOUNDS, [header], 'bottom')).toBe(0);
-  });
-
-  it('counts a header offset 0.5px from the top edge (sub-pixel, within the 1px epsilon)', () => {
-    const header = { top: 0.5, bottom: 40.5 };
-    expect(stickyInset(BOUNDS, [header], 'top')).toBe(40.5);
-  });
+it.each([
+  ['no headers', [], 0, 0],
+  ['one header parked at each edge', [at(0, 40), at(460, 500)], 40, 40],
+  ['two headers stacked at each edge', [at(0, 40), at(40, 70), at(460, 500), at(430, 460)], 70, 70],
+  ['headers scrolled away from the edges', [at(10, 50), at(400, 440)], 0, 0],
+  ['a header half a pixel off the top', [at(0.5, 40.5)], 40.5, 0],
+])('measures %s', (_name, headers, top, bottom) => {
+  expect(stickyInset(BOUNDS, headers, 'top')).toBe(top);
+  expect(stickyInset(BOUNDS, headers, 'bottom')).toBe(bottom);
 });

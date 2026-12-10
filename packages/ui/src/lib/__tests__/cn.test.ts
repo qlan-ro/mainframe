@@ -1,14 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { cn } from '../utils';
 
-describe('cn', () => {
-  it('keeps explicit line height when a later font size wins', () => {
-    expect(cn('text-sm leading-none', 'text-xs')).toBe('leading-none text-xs');
-  });
-
-  it('keeps a font-size alongside a text-color', () => {
-    expect(cn('text-xs', 'text-muted-foreground')).toBe('text-xs text-muted-foreground');
-    expect(cn('text-sm', 'text-mf-code-cmt')).toBe('text-sm text-mf-code-cmt');
-    expect(cn('text-base', 'text-foreground')).toBe('text-base text-foreground');
-  });
+it.each([
+  ['an explicit line height survives a later font size', ['text-sm leading-none', 'text-xs'], 'leading-none text-xs'],
+  ['a colour token', ['text-xs', 'text-muted-foreground'], 'text-xs text-muted-foreground'],
+  ['a Mainframe code colour', ['text-sm', 'text-mf-code-cmt'], 'text-sm text-mf-code-cmt'],
+  ['the foreground colour', ['text-base', 'text-foreground'], 'text-base text-foreground'],
+])('keeps a font size beside: %s', (_name, inputs, merged) => {
+  expect(cn(...inputs)).toBe(merged);
 });

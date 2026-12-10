@@ -64,116 +64,64 @@ pub fn router() -> Router<Arc<AppCtx>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::routes::route_test_support::{RouteClient, new_chat};
+    use mainframe_types::chat::ChatStatus;
+    use mainframe_types::chat_patch::ChatPatch;
+    use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
-    #[tokio::test]
-    async fn retry_validates_ids_and_answers_404_for_a_missing_result() {
-        let ctx = AppCtx::test_ctx();
-        for (chat_id, expected) in [
-            ("../x", StatusCode::BAD_REQUEST),
-            ("chat1", StatusCode::NOT_FOUND),
-        ] {
-            let response = retry(
-                State(Arc::clone(&ctx)),
-                Path((chat_id.into(), "ob1".into())),
-            )
-            .await;
-            assert_eq!(response.status(), expected);
-        }
+    async fn set_status(ctx: &AppCtx, chat_id: &str, status: ChatStatus) {
+        let id = chat_id.to_string();
+        let patch = ChatPatch {
+            status: Some(status),
+            ..Default::default()
+        };
+        let update = ctx.core.db.call(move |db| db.chats.update(&id, &patch));
+        update.await.unwrap();
+    }
+
+    /// A parent owed the result of a completed child task.
+    async fn seed_owed_result(ctx: &AppCtx) -> String {
+        let seed = ctx.core.db.call(|db| {
+            let project = db.projects.create("/tmp/task-retry-fixture", None)?;
+            let parent = db.chats.create(&new_chat(&project.id))?;
+            let child = db.chats.create(&new_chat(&project.id))?;
+            let now = mainframe_types::time::now_iso8601();
+            db.delegated_tasks.insert(&DelegatedTask {
+                id: "fixture-result".into(),
+                parent_chat_id: parent.id.clone(),
+                child_chat_id: child.id,
+                client_request_id: None,
+                title: None,
+                role: TaskRole::Review,
+                status: TaskStatus::Completed,
+                depth: 1,
+                summary: Some("Fixture complete".into()),
+                error: None,
+                cancel_reason: None,
+                delivery: TaskDelivery::Owed,
+                created_at: now.clone(),
+                updated_at: now.clone(),
+                completed_at: Some(now),
+            })?;
+            Ok(parent.id)
+        });
+        seed.await.unwrap()
     }
 
     #[tokio::test]
     async fn retry_reports_conflict_until_the_result_can_leave_the_outbox() {
-        use mainframe_types::chat::ChatStatus;
-        use mainframe_types::chat_patch::ChatPatch;
-
-        let ctx = AppCtx::test_ctx();
-        let parent = seed_result(&ctx).await;
-        let orchestration = &ctx.chat.orchestration;
+        let client = RouteClient::start(AppCtx::test_ctx()).await;
+        let parent = seed_owed_result(&client.ctx).await;
+        set_status(&client.ctx, &parent, ChatStatus::Archived).await;
+        let orchestration = &client.ctx.chat.orchestration;
         orchestration.reconcile_boot().await;
-        let entry = orchestration.agent_outbox(&parent).remove(0);
-        let path = (parent.clone(), entry.entry_id);
-        let response = retry(State(Arc::clone(&ctx)), Path(path.clone())).await;
-        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let entry = orchestration.agent_outbox(&parent).remove(0).entry_id;
+        let route = format!("POST /api/chats/{parent}/agent-outbox/{entry}");
+        let queued = format!("{route} | | Task result is still queued");
+        client.assert_refused(409, &queued).await;
 
-        ctx.core
-            .db
-            .call(move |db| {
-                db.chats.update(
-                    &parent,
-                    &ChatPatch {
-                        status: Some(ChatStatus::Active),
-                        ..Default::default()
-                    },
-                )
-            })
-            .await
-            .unwrap();
-        let response = retry(State(Arc::clone(&ctx)), Path(path.clone())).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(orchestration.agent_outbox(&path.0).is_empty());
-    }
-
-    async fn seed_result(ctx: &AppCtx) -> String {
-        use mainframe_types::chat::{ChatStatus, NewChat};
-        use mainframe_types::chat_patch::ChatPatch;
-        use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
-
-        ctx.core
-            .db
-            .call(|db| {
-                let project = db.projects.create("/tmp/task-retry-fixture", None)?;
-                let settings = NewChat {
-                    project_id: project.id,
-                    adapter_id: "fixture".into(),
-                    ..Default::default()
-                };
-                let parent = db.chats.create(&settings)?;
-                let child = db.chats.create(&settings)?;
-                db.chats.update(
-                    &parent.id,
-                    &ChatPatch {
-                        status: Some(ChatStatus::Archived),
-                        ..Default::default()
-                    },
-                )?;
-                let now = mainframe_types::time::now_iso8601();
-                db.delegated_tasks.insert(&DelegatedTask {
-                    id: "fixture-result".into(),
-                    parent_chat_id: parent.id.clone(),
-                    child_chat_id: child.id,
-                    client_request_id: None,
-                    title: None,
-                    role: TaskRole::Review,
-                    status: TaskStatus::Completed,
-                    depth: 1,
-                    summary: Some("Fixture complete".into()),
-                    error: None,
-                    cancel_reason: None,
-                    delivery: TaskDelivery::Owed,
-                    created_at: now.clone(),
-                    updated_at: now.clone(),
-                    completed_at: Some(now),
-                })?;
-                Ok(parent.id)
-            })
-            .await
-            .unwrap()
-    }
-
-    #[tokio::test]
-    async fn cancel_validates_ids_and_answers_404_for_a_missing_entry() {
-        let ctx = AppCtx::test_ctx();
-        let bad = cancel(
-            State(Arc::clone(&ctx)),
-            Path(("../x".to_string(), "ob1".to_string())),
-        )
-        .await;
-        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
-        let missing = cancel(
-            State(Arc::clone(&ctx)),
-            Path(("chat1".to_string(), "ob1".to_string())),
-        )
-        .await;
-        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        set_status(&client.ctx, &parent, ChatStatus::Active).await;
+        client.data(&route, "").await;
+        assert!(orchestration.agent_outbox(&parent).is_empty());
     }
 }

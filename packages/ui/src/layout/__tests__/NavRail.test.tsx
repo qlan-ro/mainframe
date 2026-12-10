@@ -1,102 +1,113 @@
-/**
- * NavRail — unit tests.
- *
- * D3/D4: the rail owns `sidebarView` (chats/tasks/automations); selecting a
- * view also shows the sidebar. The automations pending dot comes from
- * `selectPendingInteractionCount`. The update button (`RailUpdateButton`)
- * renders null while idle and a dot-carrying button once the host reports an
- * update.
- */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+/** The rail's views, and its updates button: the app's update alone, or a menu once a provider CLI has one (#405). */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { ProviderCliStatus, UpdateStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useUiPrefs } from '@/store/ui-prefs';
-import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
 import type { AutomationInteractionSummary } from '@/features/automations/contract';
+import { useAutomationsStore } from '@/features/automations/data/use-automations-store';
+import { applyProviderCliStatus, resetProviderCliStatuses } from '@/store/cli-update';
+import { useSettingsStore } from '@/store/settings';
+import { useUiPrefs } from '@/store/ui-prefs';
 
-let mockUpdateStatus: { state: string; version?: string; percent?: number } = { state: 'not-available' };
-const onStatus = vi.fn((cb: (s: typeof mockUpdateStatus) => void) => {
-  cb(mockUpdateStatus);
-  return Promise.resolve(() => undefined);
+const { host, updateProviderCli } = vi.hoisted(() => {
+  const updates = {
+    push: (_status: UpdateStatus) => {},
+    onStatus: (push: (status: UpdateStatus) => void) => {
+      updates.push = push;
+      return Promise.resolve(() => undefined);
+    },
+    download: vi.fn(),
+    install: vi.fn(),
+  };
+  return { host: { updates }, updateProviderCli: vi.fn() };
 });
-const download = vi.fn();
-const install = vi.fn();
-vi.mock('@/lib/host', () => ({
-  useHost: () => ({ updates: { onStatus, download, install } }),
-}));
+vi.mock('@/lib/host', () => ({ useHost: () => host }));
+vi.mock('@/lib/api/cli-update', () => ({ updateProviderCli }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/daemon/DaemonSwitcher', () => ({ DaemonSwitcher: () => null }));
 
 import { NavRail } from '../NavRail';
 
-// The daemon switcher needs the daemon registry/connection providers; the
-// rail test only cares that it is mounted in the bottom group.
-vi.mock('@/features/daemon/DaemonSwitcher', () => ({ DaemonSwitcher: () => <div data-testid="shell-rail-daemon" /> }));
-
-const render_ = () =>
-  render(
-    <TooltipProvider>
-      <NavRail />
-    </TooltipProvider>,
-  );
-
-function interaction(id: string): AutomationInteractionSummary {
-  return {
-    id,
-    runId: `run-${id}`,
-    stepRef: 'step-1',
-    title: 'Needs your input',
-    fields: [],
-    status: 'pending',
-    createdAt: 1,
-    resolvedAt: null,
-  };
-}
+const cli = (adapterId: string, overrides: Partial<ProviderCliStatus> = {}): ProviderCliStatus => ({
+  adapterId,
+  installedVersion: '0.155.1',
+  latestVersion: '0.163.0',
+  updateAvailable: true,
+  installMethod: 'homebrew',
+  updateCommand: 'brew upgrade --cask codex',
+  canUpdate: true,
+  checkFailed: false,
+  ...overrides,
+});
+const run = { output: 'EACCES', startedAt: 1, permissionDenied: true };
+const renderRail = () => render(<NavRail />, { wrapper: TooltipProvider });
+const rail = (id: string) => screen.getByTestId(`shell-rail-${id}`);
+// Radix menu triggers open on pointerdown, not click.
+const openMenu = () => fireEvent.pointerDown(rail('update'), { button: 0 });
+const appUpdate = () => act(() => host.updates.push({ state: 'available', version: '2.11.0' }));
 
 beforeEach(() => {
-  mockUpdateStatus = { state: 'not-available' };
-  onStatus.mockClear();
-  download.mockClear();
-  install.mockClear();
-  useUiPrefs.setState({ sidebarView: 'chats', sidebarVisible: false });
+  vi.clearAllMocks();
+  resetProviderCliStatuses();
   useAutomationsStore.setState({ interactions: [] });
+  useSettingsStore.setState({ activeTab: 'general', selectedProvider: null });
+  useUiPrefs.setState({ sidebarView: 'tasks', sidebarVisible: false });
 });
 
-describe('NavRail — view selection', () => {
-  it('marks the current sidebarView as selected', () => {
-    useUiPrefs.setState({ sidebarView: 'tasks' });
-    render_();
-    expect(screen.getByTestId('shell-rail-tasks')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('shell-rail-chats')).not.toHaveAttribute('aria-pressed');
-  });
+it('marks the view on show, opens the sidebar on a picked one, and dots Automations while one waits for input', () => {
+  renderRail();
+  expect(rail('tasks')).toHaveAttribute('aria-pressed', 'true');
+  expect(rail('automations')).not.toHaveAttribute('aria-pressed');
+  fireEvent.click(rail('automations'));
+  expect(useUiPrefs.getState()).toMatchObject({ sidebarView: 'automations', sidebarVisible: true });
 
-  it('clicking a view sets sidebarView AND shows the sidebar', () => {
-    useUiPrefs.setState({ sidebarView: 'chats', sidebarVisible: false });
-    render_();
-    fireEvent.click(screen.getByTestId('shell-rail-automations'));
-    expect(useUiPrefs.getState().sidebarView).toBe('automations');
-    expect(useUiPrefs.getState().sidebarVisible).toBe(true);
-  });
+  expect(screen.queryByTestId('shell-rail-automations-pending')).toBeNull();
+  act(() => useAutomationsStore.setState({ interactions: [{ id: 'i-1' } as AutomationInteractionSummary] }));
+  expect(rail('automations-pending')).toBeInTheDocument();
 });
 
-describe('NavRail — automations pending dot', () => {
-  it('shows no dot with nothing pending', () => {
-    render_();
-    expect(screen.queryByTestId('shell-rail-automations-pending')).toBeNull();
-  });
-
-  it('shows the dot when an interaction is pending', () => {
-    useAutomationsStore.setState({ interactions: [interaction('i-1')] });
-    render_();
-    expect(screen.getByTestId('shell-rail-automations-pending')).toBeInTheDocument();
-  });
+it('has no updates button until there is an update, and downloads a lone app update on click', () => {
+  applyProviderCliStatus(cli('codex', { updateAvailable: false }));
+  renderRail();
+  expect(screen.queryByTestId('shell-rail-update')).toBeNull();
+  appUpdate();
+  fireEvent.click(rail('update'));
+  expect(host.updates.download).toHaveBeenCalledTimes(1);
 });
 
-describe('NavRail — update button', () => {
-  it('renders a dot-carrying button once an update is available', () => {
-    mockUpdateStatus = { state: 'available', version: '2.0.0' };
-    render_();
-    const button = screen.getByTestId('shell-rail-update');
-    expect(button).toBeInTheDocument();
-    fireEvent.click(button);
-    expect(download).toHaveBeenCalledTimes(1);
-  });
+it('lists the app and every CLI update, and runs either from its row', async () => {
+  updateProviderCli.mockResolvedValue(cli('codex', { update: { state: 'running', ...run } }));
+  applyProviderCliStatus(cli('codex'));
+  renderRail();
+  expect(rail('update')).toHaveAccessibleName('An update is available for codex');
+  expect(rail('update-dot')).toBeInTheDocument();
+  appUpdate();
+  expect(rail('update')).toHaveAccessibleName('2 updates available');
+
+  openMenu();
+  expect(rail('update-app')).toHaveTextContent('Version 2.11.0 is available');
+  expect(rail('update-cli-codex')).toHaveTextContent('0.155.1 → 0.163.0');
+  fireEvent.click(rail('update-cli-codex'));
+  expect(updateProviderCli).toHaveBeenCalledWith('codex', 31415);
+  await waitFor(() => expect(rail('update')).toHaveAccessibleName('Updating codex…'));
+  expect(host.updates.download).not.toHaveBeenCalled();
+
+  openMenu();
+  expect(rail('update-cli-codex')).toHaveAttribute('data-disabled');
+  fireEvent.click(rail('update-app'));
+  expect(host.updates.download).toHaveBeenCalledTimes(1);
+});
+
+it.each<[string, Partial<ProviderCliStatus>, string]>([
+  ['a manual-only install', { canUpdate: false, installMethod: 'unknown' }, 'update manually'],
+  ['a failed run', { update: { state: 'failed', finishedAt: 2, ...run } }, 'Update failed'],
+])('%s opens Settings → Providers instead of running anything', (_name, status, detail) => {
+  applyProviderCliStatus(cli('claude', status));
+  renderRail();
+  openMenu();
+  expect(rail('update-cli-claude')).toHaveTextContent(detail);
+  fireEvent.click(rail('update-cli-claude'));
+  expect(updateProviderCli).not.toHaveBeenCalled();
+  expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'providers', selectedProvider: 'claude' });
+  expect(useUiPrefs.getState()).toMatchObject({ sidebarView: 'settings', sidebarVisible: true });
 });

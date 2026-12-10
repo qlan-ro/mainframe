@@ -8,8 +8,8 @@ const opened = vi.fn();
 vi.mock('../../../links/use-open-link', () => ({ useOpenLink: () => ({ open: opened, openIn: opened }) }));
 afterEach(() => vi.clearAllMocks());
 
-const part = (toolName: string, args: object, result: string) =>
-  ({
+const show = (toolName: string, args: object, result: string) => {
+  const part = {
     type: 'tool-call',
     toolCallId: 'call',
     toolName,
@@ -17,36 +17,45 @@ const part = (toolName: string, args: object, result: string) =>
     argsText: '',
     result,
     status: { type: 'complete' },
-  }) as ToolPart;
-
-const show = (part: ToolPart) =>
-  render(
+  } as ToolPart;
+  return render(
     <TooltipProvider>
       <ToolBody part={part} status="success" />
     </TooltipProvider>,
   );
+};
 
-it('opens a fetched page where links open', () => {
-  show(part('WebFetch', { url: 'https://example.com' }, 'A page'));
+it('shows a fetched page’s text as it came, and opens the page where links open', () => {
+  show('WebFetch', { url: 'https://example.com' }, 'Read `rate_limits` first.');
+  expect(screen.getByTestId('web-fetch-card-summary').textContent).toBe('Read `rate_limits` first.');
   fireEvent.click(within(screen.getByTestId('web-fetch-card-url')).getByRole('link'));
   expect(opened).toHaveBeenCalledWith('https://example.com');
 });
 
-it('lists a web search’s pages as hostname badges, each opening where links open', () => {
-  const result = 'Links: [{"title":"Install Astro","url":"https://docs.astro.build/"}]\n\nUse create-astro.';
-  show(part('WebSearch', { query: 'astro' }, result));
-  const sources = screen.getByTestId('web-search-sources');
-  const link = within(sources).getByRole('link', { name: 'Install Astro' });
-  expect(link).toHaveAttribute('data-variant', 'secondary');
-  expect(link).toHaveTextContent('docs.astro.build');
-  fireEvent.click(link);
+it('lists each web page a search found once, as a badge that opens it, apart from what it says to the viewer', () => {
+  const result = [
+    'Web search results for query: "astro install"',
+    '',
+    'Links: [{"title":"Install Astro","url":"https://docs.astro.build/"},{"title":"","url":"https://www.npmjs.com/astro"}]',
+    'Links: [{"title":"Again","url":"https://docs.astro.build/"},{"title":"x","url":"javascript:alert(1)"}]',
+    '',
+    'Use create-astro.',
+    '',
+    'REMINDER: You MUST include the sources above in your response to the user using markdown hyperlinks.',
+  ].join('\n');
+  show('WebSearch', { query: 'astro' }, result);
+  const links = within(screen.getByTestId('web-search-sources')).getAllByRole('link');
+  expect(links.map((link) => [link.getAttribute('aria-label'), link.textContent, link.dataset.variant])).toEqual([
+    ['Install Astro', 'docs.astro.build', 'secondary'],
+    ['https://www.npmjs.com/astro', 'www.npmjs.com', 'secondary'],
+  ]);
+  expect(screen.getByTestId('web-fetch-card-summary').textContent).toBe('Use create-astro.');
+  fireEvent.click(links[0]!);
   expect(opened).toHaveBeenCalledWith('https://docs.astro.build/');
-  expect(screen.getByTestId('web-fetch-card-summary')).toHaveTextContent('Use create-astro.');
-  expect(screen.queryByText(/^Links:/)).toBeNull();
 });
 
-it('preserves the original fetched summary text', () => {
-  show(part('WebFetch', { url: 'https://example.com' }, 'Read `rate_limits` first.'));
-  const summary = screen.getByTestId('web-fetch-card-summary');
-  expect(summary).toHaveTextContent('Read `rate_limits` first.');
+it.each(['No links found.', 'Links: [oops]'])('leaves a search that lists no page as it is (%s)', (result) => {
+  show('WebSearch', { query: 'astro' }, result);
+  expect(screen.queryByTestId('web-search-sources')).toBeNull();
+  expect(screen.getByTestId('web-fetch-card-summary').textContent).toBe(result);
 });

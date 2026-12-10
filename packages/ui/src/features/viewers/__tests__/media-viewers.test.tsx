@@ -1,0 +1,127 @@
+/** The image, SVG and PDF viewers inside their shared shell: what they show, their header controls and their footer. */
+import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import type { ComponentProps, ReactElement } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
+import { getHost } from '@/lib/host';
+
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
+// The note model's send path reads these; nothing here sends.
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
+vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
+vi.mock('@assistant-ui/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
+}));
+
+let editor: ComponentProps<typeof CmEditorWithComments>;
+vi.mock('@/features/editor/inline-comments/CmEditorWithComments', () => ({
+  CmEditorWithComments: (props: typeof editor) => {
+    editor = props;
+    return <div data-testid="editor" />;
+  },
+}));
+
+import { ImageViewer } from '../ImageViewer';
+import { PdfViewer } from '../PdfViewer';
+import { SvgViewer } from '../SvgViewer';
+
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
+const footer = () => screen.getByTestId('viewer-shell').lastElementChild;
+// Radix tabs activate on mouse-down, not click.
+const choose = (testId: string) => fireEvent.mouseDown(screen.getByTestId(testId));
+
+beforeEach(() => {
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+});
+
+it.each([
+  ['image', <ImageViewer src={null} path="/a/photo.png" />, 'Loading image…', 'PNG · Loading…'],
+  ['svg', <SvgViewer content={null} path="/a/icon.svg" />, 'Loading…', 'SVG · Loading…'],
+  ['pdf', <PdfViewer base64={null} mimeType="application/pdf" path="/a/spec.pdf" />, 'Loading…', 'PDF · Loading…'],
+])('the %s viewer says it is loading until its file arrives', (kind, viewer, placeholder, status) => {
+  render(viewer);
+  const root = screen.getByTestId(`viewer-${kind}`);
+  expect(root).toHaveTextContent(placeholder);
+  expect(root.querySelector('img, embed')).toBeNull();
+  expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent(status);
+});
+
+const PNG = `data:image/png;base64,${'A'.repeat(8192)}`;
+
+it('an image reports its size once loaded, and zooms only at 100%', () => {
+  render(<ImageViewer src={PNG} path="/a/photo.png" />);
+  const image = screen.getByTestId('viewer-image').querySelector('img')!;
+  expect(image).toHaveAttribute('src', PNG);
+  expect(footer()).toHaveTextContent('PNG · Loading…');
+  Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+  fireEvent.load(image);
+  expect(footer()).toHaveTextContent('PNG · 800×6006 KB · fit to window');
+
+  const [zoomIn, zoomOut] = ['viewer-image-zoom-in', 'viewer-image-zoom-out'].map((id) => screen.getByTestId(id));
+  expect(zoomIn).toBeDisabled();
+  expect(zoomOut).toBeDisabled();
+  choose('viewer-image-actual-toggle');
+  expect(zoomOut).toBeEnabled();
+  expect(footer()).toHaveTextContent('100%');
+  fireEvent.click(zoomIn!);
+  expect(footer()).toHaveTextContent('125%');
+  choose('viewer-image-actual-toggle'); // already chosen: must not reset the zoom
+  expect(footer()).toHaveTextContent('125%');
+});
+
+it('an image opens full size, where it can be copied', async () => {
+  vi.stubGlobal('ClipboardItem', class {});
+  Object.defineProperty(navigator, 'clipboard', { value: { write: vi.fn() }, configurable: true });
+  render(<ImageViewer src={PNG} path="/a/photo.png" />);
+  fireEvent.click(screen.getByTestId('chat-image-zoom-trigger'));
+  fireEvent.contextMenu(await screen.findByTestId('chat-image-zoom-image'));
+  expect(screen.getByTestId('image-copy')).toHaveTextContent('Copy Image');
+  vi.unstubAllGlobals();
+});
+
+it('an SVG previews as an image, opens its source read-only, and keeps its notes and drafts across the toggle', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
+  render(<SvgViewer content={svg} path="/a/icon.svg" />);
+  const [preview, source] = ['preview', 'source'].map((mode) => screen.getByTestId(`viewer-svg-${mode}-toggle`));
+  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-selected'));
+  const image = () => screen.queryByAltText('SVG preview');
+
+  expect([preview, source].map((tab) => tab!.textContent)).toEqual(['Preview', 'Source']);
+  expect(selected()).toEqual(['true', 'false']);
+  expect(image()).toHaveAttribute('src', 'blob:file');
+  expect(screen.queryByTestId('editor')).toBeNull();
+  expect(footer()).toHaveTextContent('SVG · viewBox 0 0 10 1010×10 · 0.1 KB');
+
+  choose('viewer-svg-source-toggle');
+  expect(selected()).toEqual(['false', 'true']);
+  expect(image()).toBeNull();
+  expect(screen.getByTestId('viewer-svg-source')).toHaveClass('mf-editor-selectable');
+  const path = '/a/icon.svg';
+  expect(editor).toMatchObject({ value: svg, language: 'html', readOnly: true, path, filePath: path });
+  act(() => void editor.model!.addNote({ startLine: 1, endLine: 1, lineContent: svg }));
+  const { id } = editor.model!.notes[0]!;
+  act(() => editor.model!.setDraft(id, 'looks fine'));
+  expect(screen.getByTestId('editor-submit-review')).toBeInTheDocument();
+
+  choose('viewer-svg-preview-toggle');
+  expect(image()).toBeInTheDocument();
+  expect(screen.queryByTestId('editor')).toBeNull();
+  expect(screen.getByTestId('editor-submit-review')).toBeInTheDocument();
+
+  choose('viewer-svg-source-toggle');
+  expect(editor.model!.notes.map((note) => note.id)).toEqual([id]);
+  expect(editor.model!.drafts[id]).toBe('looks fine');
+});
+
+it('a PDF embeds inline and opens in its default app', () => {
+  const openPath = vi.spyOn(getHost().fs, 'openPath').mockResolvedValue(undefined);
+  render(<PdfViewer base64={btoa('%PDF-1.4'.repeat(256))} mimeType="application/pdf" path="/a/spec.pdf" />);
+  expect(screen.getByLabelText('PDF viewer')).toHaveAttribute('src', 'blob:file');
+  expect(footer()).toHaveTextContent('PDF · 2 KB');
+  fireEvent.click(screen.getByTestId('viewer-pdf-fallback'));
+  expect(openPath).toHaveBeenCalledWith('/a/spec.pdf');
+});

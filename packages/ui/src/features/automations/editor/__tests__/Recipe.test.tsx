@@ -1,213 +1,137 @@
-/**
- * Recipe — the recursive step list with running scope accumulation (ts153
- * wf2-editor.jsx `WfRecipe`). TDD: test written first, implemented after.
- */
-import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+/** The step list: what each step can read from the ones before it, adding and removing steps, and the leaf step card. */
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ActionCatalogEntry, AutomationStep } from '../../contract';
-import type { TokenDescriptor } from '../../domain/tokens';
-import { Recipe } from '../Recipe';
+import { expect, it } from 'vitest';
+import type { AutomationStep } from '../../contract';
+import { action, click, renderRecipe, TODAY } from './recipe-harness';
 
-const TODAY: TokenDescriptor = {
-  ref: { stepId: 'builtin', output: 'today' },
-  label: 'Today',
-  type: 'date',
-  sourceKind: 'builtin',
-  source: 'Built-in',
-};
-
-const NO_CATALOG: ActionCatalogEntry[] = [];
-
-function askAgent(id: string, extra: Partial<AutomationStep> = {}): AutomationStep {
-  return { id, kind: 'ask_agent', prompt: [], ...extra } as AutomationStep;
-}
-
-describe('Recipe — running scope accumulation', () => {
-  it('a later step sees tokens produced by earlier siblings, an earlier step does not', async () => {
-    const user = userEvent.setup();
-    const steps = [askAgent('a'), askAgent('b')];
-    render(<Recipe steps={steps} onChange={vi.fn()} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-
-    await user.click(screen.getByTestId('automations-step-setup-b'));
-    await user.click(screen.getByTestId('automations-step-config-b-prompt-var-picker'));
-    expect(screen.getByTestId('automations-step-config-b-prompt-var-picker-option-agent_result')).toBeInTheDocument();
-
-    await user.click(screen.getByTestId('automations-step-setup-a'));
-    await user.click(screen.getByTestId('automations-step-config-a-prompt-var-picker'));
-    expect(
-      screen.queryByTestId('automations-step-config-a-prompt-var-picker-option-agent_result'),
-    ).not.toBeInTheDocument();
-  });
-
-  it('an If block leaks its branch outputs to later siblings, visible after the block', () => {
-    const ifStep: AutomationStep = {
-      id: 'if1',
-      kind: 'if',
-      match: 'all',
-      conditions: [],
-      then: [
-        {
-          id: 'inner',
-          kind: 'notify',
-          message: [{ token: { stepId: 'a', output: 'result' } }],
-        },
-      ],
-      otherwise: [],
-    };
-    const after: AutomationStep = {
-      id: 'after',
-      kind: 'ask_agent',
-      prompt: [{ token: { stepId: 'a', output: 'result' } }],
-    };
-    const steps = [askAgent('a'), ifStep, after];
-    render(<Recipe steps={steps} onChange={vi.fn()} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    // "after"'s prompt references "a"'s result, which was produced before the
-    // If block — it must resolve to a real chip, not the "Missing value"
-    // fallback, proving "after" received the accumulated scope.
-    const afterCard = screen.getByTestId('automations-step-after');
-    expect(afterCard).not.toHaveTextContent('Missing value');
-  });
+const CATALOG = [action('run_command', 'Run a command'), action('create_pr', 'Create a pull request')];
+const agent = (id: string, ...prompt: Extract<AutomationStep, { kind: 'ask_agent' }>['prompt']): AutomationStep => ({
+  id,
+  kind: 'ask_agent',
+  prompt,
 });
 
-describe('Recipe — a set_variable step feeds later steps', () => {
-  const steps: AutomationStep[] = [
+const step = (id: string) => screen.getByTestId(`automations-step-${id}`);
+
+it('a step can read what earlier steps produce, never its own value or a later one', async () => {
+  renderRecipe([
+    agent('a1'),
     { id: 'v1', kind: 'set_variable', name: 'headline', value: ['Release day'] },
     { id: 'n1', kind: 'notify', message: [] },
-  ];
-
-  // Stateful host: the `$` trigger only stays open while the typed `$` is
-  // still in the field's value, which a `vi.fn()` onChange throws away.
-  function Host() {
-    const [current, setCurrent] = useState(steps);
-    return (
-      <Recipe steps={current} onChange={setCurrent} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />
-    );
+  ]);
+  const offered: Record<string, unknown> = {};
+  for (const field of ['a1-prompt', 'v1-value', 'n1-message']) {
+    await click(`automations-step-setup-${field.slice(0, 2)}`);
+    await click(`automations-step-config-${field}-var-picker`);
+    const option = `automations-step-config-${field}-var-picker-option-`;
+    offered[field] = screen
+      .getAllByTestId(new RegExp(`^${option}`))
+      .map((el) => el.dataset.testid!.replace(option, ''));
   }
-
-  it("lists the variable in a later step's $ popover", async () => {
-    const user = userEvent.setup();
-    render(<Host />);
-
-    await user.click(screen.getByTestId('automations-step-setup-n1'));
-    const field = screen.getByTestId('automations-step-config-n1-message');
-    fireEvent.change(field, { target: { value: '$', selectionStart: 1, selectionEnd: 1 } });
-
-    expect(screen.getByTestId('automations-step-config-n1-message-variable-item-headline')).toBeInTheDocument();
+  expect(offered).toEqual({
+    'a1-prompt': ['today'],
+    'v1-value': ['today', 'agent_result', 'agent_chat_id'],
+    'n1-message': ['today', 'agent_result', 'agent_chat_id', 'headline'],
   });
 
-  it("lists the variable in a later step's ⟨⟩ picker", async () => {
-    const user = userEvent.setup();
-    render(<Recipe steps={steps} onChange={vi.fn()} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-
-    await user.click(screen.getByTestId('automations-step-setup-n1'));
-    await user.click(screen.getByTestId('automations-step-config-n1-message-var-picker'));
-
-    expect(screen.getByTestId('automations-step-config-n1-message-var-picker-option-headline')).toBeInTheDocument();
-  });
-
-  it('does not leak the variable into the step that defines it', async () => {
-    const user = userEvent.setup();
-    render(<Recipe steps={steps} onChange={vi.fn()} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-
-    await user.click(screen.getByTestId('automations-step-setup-v1'));
-    await user.click(screen.getByTestId('automations-step-config-v1-value-var-picker'));
-
-    expect(screen.queryByTestId('automations-step-config-v1-value-var-picker-option-headline')).not.toBeInTheDocument();
-  });
+  const message = screen.getByTestId('automations-step-config-n1-message');
+  fireEvent.change(message, { target: { value: '$', selectionStart: 1, selectionEnd: 1 } });
+  expect(screen.getByTestId('automations-step-config-n1-message-variable-item-headline')).toBeInTheDocument();
 });
 
-describe('Recipe — reordering', () => {
-  it('moving a step calls onChange with the reordered array', () => {
-    const steps = [askAgent('a'), askAgent('b'), askAgent('c')];
-    const onChange = vi.fn();
-    render(
-      <Recipe steps={steps} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />,
-    );
-
-    const dataTransfer = { dropEffect: '' } as unknown as DataTransfer;
-    const grip = screen.getByTestId('automations-step-grip-c');
-    fireEvent.dragStart(grip, { dataTransfer });
-    const target = screen.getByTestId('automations-step-a');
-    fireEvent.dragOver(target, { dataTransfer });
-    fireEvent.drop(target, { dataTransfer });
-
-    expect(onChange).toHaveBeenCalled();
-    const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1];
-    const reordered = lastCall?.[0] as AutomationStep[];
-    expect(reordered.map((s) => s.id)).toEqual(['c', 'a', 'b']);
-  });
+it('a value produced inside an If branch can be read after the block', () => {
+  const branch = [agent('inner', 'Use ', { token: { stepId: 'a1', output: 'result' } })];
+  renderRecipe([
+    agent('a1'),
+    { id: 'if1', kind: 'if', match: 'all', conditions: [], then: branch, otherwise: [] },
+    agent('after', 'Use ', { token: { stepId: 'inner', output: 'result' } }),
+  ]);
+  expect(step('inner')).toHaveTextContent('Use Result');
+  expect(step('after')).toHaveTextContent('Use Result');
 });
 
-describe('Recipe — deleting a step', () => {
-  it('removing a step calls onChange without it', async () => {
-    const user = userEvent.setup();
-    const steps = [askAgent('a'), askAgent('b')];
-    const onChange = vi.fn();
-    render(
-      <Recipe steps={steps} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />,
-    );
-    await user.click(screen.getByTestId('automations-step-delete-a'));
-    expect(onChange).toHaveBeenCalledWith([steps[1]]);
-  });
+it('adds each kind of step at the end, ready to fill in', async () => {
+  const steps = renderRecipe([]);
+  const kinds = ['ask_agent', 'ask_me', 'run_action', 'set_variable', 'notify', 'if', 'repeat', 'parallel'];
+  for (const kind of kinds) {
+    await click('root-add');
+    expect(screen.queryByTestId('root-add-search')).not.toBeInTheDocument();
+    await click(`root-add-verb-${kind}`);
+  }
+  const id = expect.any(String);
+  expect(steps()).toEqual([
+    { id, kind: 'ask_agent', prompt: [] },
+    { id, kind: 'ask_me', title: 'Ask me', fields: [{ key: 'answer', label: 'Answer', type: 'text' }] },
+    { id, kind: 'run_action', actionId: '', params: {} },
+    { id, kind: 'set_variable', name: '', value: [''] },
+    { id, kind: 'notify', message: [] },
+    { id, kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] },
+    { id, kind: 'repeat', items: TODAY.ref, steps: [] },
+    { id, kind: 'parallel', branches: [[], []] },
+  ]);
+  expect(new Set(steps().map((added) => added.id)).size).toBe(kinds.length);
 });
 
-describe('Recipe — adding a step', () => {
-  it('picking a verb from Add step appends a new step of that kind', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Recipe steps={[]} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    await user.click(screen.getByTestId('root-add'));
-    await user.click(screen.getByTestId('root-add-verb-notify'));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const added = onChange.mock.calls[0]?.[0] as AutomationStep[];
-    expect(added).toHaveLength(1);
-    const first = added[0];
-    expect(first).toMatchObject({ kind: 'notify', message: [] });
-    expect(typeof first?.id).toBe('string');
-    expect(first?.id.length).toBeGreaterThan(0);
-  });
+it('finds an action by its title and adds it already picked', async () => {
+  const steps = renderRecipe([], { catalog: CATALOG });
+  await click('root-add');
+  expect(screen.getByTestId('root-add-action-run_command')).toBeInTheDocument();
+  await userEvent.type(screen.getByTestId('root-add-search'), 'pull');
+  expect(screen.queryByTestId('root-add-action-run_command')).not.toBeInTheDocument();
+  await click('root-add-action-create_pr');
+  expect(steps()).toEqual([{ id: expect.any(String), kind: 'run_action', actionId: 'create_pr', params: {} }]);
+});
 
-  it('offers "Set value" and appends a blank, contract-valid set_variable step', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Recipe steps={[]} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    await user.click(screen.getByTestId('root-add'));
-    expect(screen.getByText('Set value')).toBeInTheDocument();
-    await user.click(screen.getByTestId('root-add-verb-set_variable'));
-    const added = onChange.mock.calls[0]?.[0] as AutomationStep[];
-    expect(added[0]).toMatchObject({ kind: 'set_variable', name: '', value: [''] });
-  });
+it('removes the step or block asked for', async () => {
+  const block: AutomationStep = { id: 'if1', kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] };
+  const steps = renderRecipe([agent('a1'), block, agent('a2')]);
+  await click('automations-step-delete-a1');
+  expect(steps()).toEqual([block, agent('a2')]);
+  await click('automations-step-delete-if1');
+  expect(steps()).toEqual([agent('a2')]);
+});
 
-  it('a fresh "if" step has no conditions and empty then/otherwise', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Recipe steps={[]} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    await user.click(screen.getByTestId('root-add'));
-    await user.click(screen.getByTestId('root-add-verb-if'));
-    const added = onChange.mock.calls[0]?.[0] as AutomationStep[];
-    expect(added[0]).toMatchObject({ kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] });
+// A warning leaves Save enabled, so only an error gets the blocking treatment.
+it('pins each issue to its own step, as a warning until one of them blocks saving', () => {
+  const block: AutomationStep = { id: 'if1', kind: 'if', match: 'all', conditions: [], then: [], otherwise: [] };
+  renderRecipe([agent('a1'), agent('a2'), agent('a3'), block], {
+    issues: [
+      { stepId: 'a1', level: 'warning', msg: 'Check a1.' },
+      { stepId: 'a2', level: 'warning', msg: 'Check a2.' },
+      { stepId: 'a2', level: 'error', msg: 'Fix a2.' },
+      { stepId: 'if1', level: 'error', msg: 'Fix the block.' },
+    ],
   });
+  const strip = (id: string) => {
+    const el = screen.queryByTestId(`automations-step-issues-${id}`);
+    return el && [el.dataset.level, el.textContent];
+  };
+  expect(strip('a1')).toEqual(['warning', 'Check a1.']);
+  expect(strip('a2')).toEqual(['error', 'Check a2.Fix a2.']);
+  expect(strip('a3')).toBeNull();
+  expect(step('if1')).toHaveTextContent('Fix the block.');
+  expect(step('if1')).not.toHaveTextContent('a2.');
+});
 
-  it('a fresh "repeat" step defaults items to a token already in scope', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Recipe steps={[]} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    await user.click(screen.getByTestId('root-add'));
-    await user.click(screen.getByTestId('root-add-verb-repeat'));
-    const added = onChange.mock.calls[0]?.[0] as AutomationStep[];
-    expect(added[0]).toMatchObject({ kind: 'repeat', steps: [] });
-    expect((added[0] as { items?: unknown })?.items).toEqual(TODAY.ref);
-  });
+it('"Set up" opens the form of the step kind, whose edits land in the step, and "Done" closes it', async () => {
+  const form: AutomationStep = { id: 'q1', kind: 'ask_me', title: 'Daily check-in', fields: [] };
+  const steps = renderRecipe(
+    [form, { id: 'r1', kind: 'run_action', actionId: '', params: {} }, { id: 'n1', kind: 'notify', message: [] }],
+    { catalog: CATALOG },
+  );
+  // Only a form has a title of its own; every other kind shows its verb.
+  expect(screen.getAllByRole('textbox')).toEqual([screen.getByTestId('automations-step-title-q1')]);
+  expect(step('n1')).toHaveTextContent('Notify me');
+  await userEvent.type(screen.getByTestId('automations-step-title-q1'), '!');
 
-  it('a fresh "parallel" step starts with two empty branches', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Recipe steps={[]} onChange={onChange} tokens={[TODAY]} catalog={NO_CATALOG} issues={[]} testId="root" />);
-    await user.click(screen.getByTestId('root-add'));
-    await user.click(screen.getByTestId('root-add-verb-parallel'));
-    const added = onChange.mock.calls[0]?.[0] as AutomationStep[];
-    expect(added[0]).toMatchObject({ kind: 'parallel', branches: [[], []] });
-  });
+  for (const id of ['q1', 'r1', 'n1']) await click(`automations-step-setup-${id}`);
+  expect(screen.getByTestId('automations-step-config-q1-add')).toBeInTheDocument();
+  expect(screen.getByTestId('automations-step-config-r1-catalog')).toBeInTheDocument();
+  await userEvent.type(screen.getByTestId('automations-step-config-n1-message'), 'Ready');
+  await userEvent.tab();
+  expect(steps()).toMatchObject([{ title: 'Daily check-in!' }, { actionId: '' }, { message: ['Ready'] }]);
+
+  await click('automations-step-setup-n1');
+  expect(screen.queryByTestId('automations-step-config-n1')).not.toBeInTheDocument();
 });

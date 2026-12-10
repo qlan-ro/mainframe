@@ -1,205 +1,256 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, renderHook, screen, act, fireEvent } from '@testing-library/react';
+/** SubagentTabBody — a sub-agent in a workspace tab (W8): what it shows of a call in the parent's window, and its Stop. */
 import {
   ARGS,
-  RECEIPT,
   REPORT,
   RESULT,
-  RunPane,
-  RunTab,
   STOP,
-  TooltipProvider,
-  WorkspaceTabPill,
   bg,
+  body,
   controller,
   event,
-  shortcutAction,
+  pageOf,
+  set,
+  settle,
   show,
   status,
   step,
-  useLayoutStore,
-  useMountedConversations,
-  useShortcutAction,
+  steps,
+  windowWith,
   world,
 } from './subagent-tab-body-fixture';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { assistant, bash, failed, TurnFixture, user } from '@/features/chat/messages/turn/__tests__/fixtures';
+import { registerSideChat } from '@/features/side-chat/side-chat-ids';
+import { shortcutAction, useShortcutAction } from '@/features/shortcuts/action-store';
+import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
+import type { RunTab } from '@/store/run-pane';
+import { onSurfaceIntent } from '@/store/surface-intents';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { useMountedConversations } from '../mounted-conversations';
 
-// The plain scroller hit-tests the reader anchor when older rows load in jsdom.
-document.elementFromPoint ??= () => null;
+const RECEIPT = 'Async agent launched successfully.\nagentId: a1';
+const MARKED = '# Not a heading\n\n**not bold** <b>not HTML</b>\n  [no link](src/a.ts)';
 
-describe('what it shows', () => {
-  it('names the agent, its kind and model, and draws its brief, steps and result', async () => {
-    await show({ args: ARGS, result: 'No races found.', messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
+afterEach(() => useUiPrefs.setState({ transcriptScroller: 'plain' }));
+
+it.each([
+  ['plain', 'owned, following: false'],
+  ['virtualized', 'none'],
+] as const)(
+  'draws the agent, its brief, steps and answer in its own scroller, on the %s list',
+  async (list, scroll) => {
+    useUiPrefs.setState({ transcriptScroller: list });
+    const result = '**Bold** <b>tag</b>\n\n- one\n- two';
+    const view = await show({ args: ARGS, result, messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
 
     const header = screen.getByTestId('workspace-agent-header-call-1');
     expect(header).toHaveTextContent('Review the diff');
     expect(header).toHaveTextContent('Sub-agent · code-reviewer · sonnet');
-    expect(screen.getByTestId('workspace-agent-brief-call-1')).toHaveTextContent('Look for races.');
-    expect(screen.getByTestId('steps')).toHaveTextContent('s-1,s-2');
-    expect(screen.getByTestId('workspace-agent-result-call-1')).toHaveTextContent('No races found.');
-  });
-
-  it('scrolls by keyboard: its content is a named region that can take the focus', async () => {
-    await show({ args: ARGS, result: 'ok' });
     const region = screen.getByRole('region', { name: 'Review the diff' });
     expect(region).toHaveAttribute('data-conversation-scroller');
     act(() => region.focus());
     expect(region).toHaveFocus();
-  });
+    expect(within(region).getByTestId('workspace-agent-brief-call-1')).toHaveTextContent('Look for races.');
+    expect(within(region).getByTestId('steps')).toHaveAttribute('data-scroll', scroll);
+    expect(steps()).toBe('t-1,t-2');
+    // An answer is the Markdown it is, and no HTML.
+    const answer = within(region).getByTestId(RESULT);
+    expect(answer.querySelector('strong')).toHaveTextContent('Bold');
+    expect(answer.querySelectorAll('li')).toHaveLength(2);
+    expect(answer.querySelector('b')).toBeNull();
 
-  it('has no composer', async () => {
-    await show({ args: ARGS, result: 'ok' });
+    // It reads its parent's chat without taking its composer.
     expect(screen.queryByRole('textbox')).toBeNull();
-  });
-
-  it('holds its parent’s controller without taking its composer', async () => {
-    const view = await show({ args: ARGS });
     expect(useMountedConversations.getState().held.has('parent')).toBe(true);
     expect(useMountedConversations.getState().composing.has('parent')).toBe(false);
     view.unmount();
     expect(useMountedConversations.getState().held.has('parent')).toBe(false);
-  });
+  },
+);
+
+it('reads the task list only in front, and says running only over the connection it came on', async () => {
+  const at = (state: 'connected' | 'reconnecting', active = true) => (
+    <ConnectionStatusProvider value={{ state, daemonStatus: '' } as never}>{body(active)}</ConnectionStatusProvider>
+  );
+  world.messages = windowWith({ args: ARGS, result: RECEIPT });
+  world.tasks = [bg()];
+  const view = render(at('connected', false));
+  set({ backgroundTasks: {} });
+  view.rerender(at('connected', false));
+  await settle();
+  expect(world.list).not.toHaveBeenCalled();
+  view.rerender(at('connected'));
+  await settle();
+  expect(world.list).toHaveBeenCalledExactlyOnceWith('parent');
+  expect(status()).toBe('running');
+
+  const away = () => {
+    expect(status()).toBeNull();
+    expect(screen.queryByTestId(STOP)).toBeNull();
+    expect(screen.getByTestId(RESULT)).toHaveTextContent('agentId: a1');
+  };
+  view.rerender(at('reconnecting'));
+  away();
+  world.listing = 'refused';
+  view.rerender(at('connected'));
+  away();
+  await settle();
+  away();
+  world.listing = 'answered';
+  await waitFor(() => expect(status()).toBe('running'), { timeout: 3_000 });
+  expect(screen.getByTestId(STOP)).toBeVisible();
 });
 
-describe('Shortcuts', () => {
-  it('leaves Find with the chat column and keeps Stop on the agent button', async () => {
-    world.tasks = [bg()];
-    const find = vi.fn();
-    const stopSession = vi.fn();
-    renderHook(() => {
-      useShortcutAction('chat.find', find);
-      useShortcutAction('chat.stop', stopSession);
-    });
-    await show({ args: ARGS, result: 'Async agent launched' });
-    const button = screen.getByTestId(STOP);
-    act(() => button.focus());
-    act(() => shortcutAction('chat.find')?.(0));
+it('asks once for the Stop of its own task, however often the list is read again', async () => {
+  world.tasks = [bg({ id: 'bg-0', toolUseId: 'call-2' }), bg()];
+  const view = await show({ args: ARGS, result: RECEIPT });
+  expect(status()).toBe('running');
+  fireEvent.click(screen.getByTestId(STOP));
+  for (const listing of ['answered', 'refused', 'pending'] as const) {
+    world.listing = listing;
+    await event(view);
+    expect(screen.getByTestId(STOP)).toBeDisabled();
+    fireEvent.click(screen.getByTestId(STOP));
+  }
+  expect(world.stop).toHaveBeenCalledExactlyOnceWith('parent', 'bg-1');
+});
+
+it('keeps the session’s Stop away from its button and its pill, and leaves Find with the chat column', async () => {
+  const find = vi.fn();
+  const stopSession = vi.fn();
+  renderHook(() => {
+    useShortcutAction('chat.find', find);
+    useShortcutAction('chat.stop', stopSession);
+  });
+  world.tasks = [bg()];
+  await show({ args: ARGS, result: RECEIPT });
+  const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'Reviewer' };
+  const pane = { id: 'pane-1', tabs: [tab], active: tab.id };
+  render(
+    <TooltipProvider>
+      <WorkspaceTabPill pane={pane} tab={tab} configs={[]} scopeStatuses={{}} onStop={vi.fn()} />
+    </TooltipProvider>,
+  );
+  for (const element of [screen.getByTestId(STOP), screen.getByTestId('workspace-tab-agent-tab')]) {
+    act(() => element.focus());
+    expect(element).toHaveFocus();
     act(() => shortcutAction('chat.stop')?.(0));
-    expect(find).toHaveBeenCalledOnce();
-    expect(stopSession).not.toHaveBeenCalled();
-    expect(world.stop).not.toHaveBeenCalled();
-    fireEvent.click(button);
-    expect(world.stop).toHaveBeenCalledWith('parent', 'bg-1');
-  });
-
-  it('keeps session Stop inactive while the Agent tab pill has focus', async () => {
-    const original = useLayoutStore.getState();
-    const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'Reviewer' };
-    const pane: RunPane = { id: 'pane-1', tabs: [tab], active: tab.id };
-    useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [pane] } });
-    const stopSession = vi.fn();
-    renderHook(() => useShortcutAction('chat.stop', stopSession));
-    try {
-      await show({ args: ARGS, result: 'ok' });
-      render(
-        <TooltipProvider>
-          <WorkspaceTabPill pane={pane} tab={tab} configs={[]} scopeStatuses={{}} onStop={vi.fn()} />
-        </TooltipProvider>,
-      );
-      const pill = screen.getByTestId('workspace-tab-agent-tab');
-      act(() => pill.focus());
-      expect(document.activeElement).toBe(pill);
-      act(() => shortcutAction('chat.stop')?.(0));
-      expect(stopSession).not.toHaveBeenCalled();
-    } finally {
-      useLayoutStore.setState(original);
-    }
-  });
+  }
+  expect(stopSession).not.toHaveBeenCalled();
+  expect(world.stop).not.toHaveBeenCalled();
+  act(() => shortcutAction('chat.find')?.(0));
+  expect(find).toHaveBeenCalledOnce();
 });
 
-describe('status', () => {
-  it.each([
-    ['running', { args: ARGS }, true],
-    [null, { args: ARGS }, false],
-    [null, { args: ARGS, result: 'ok' }, true],
-    ['failed', { args: ARGS, result: 'boom', isError: true }, false],
-    ['stopped', { args: ARGS, providerMetadata: { mainframe: { acpStatus: 'cancelled' } } }, true],
-  ] as const)('is %s', async (expected, call, running) => {
-    world.running = running;
-    await show(call);
-    expect(status()).toBe(expected);
-  });
+const launched = { args: { ...ARGS, run_in_background: true } };
+it.each([
+  ['an error', { args: ARGS, isError: true }, 'answered', 'failed'],
+  ['an agent that could not be launched', { ...launched, isError: true }, 'refused', 'failed'],
+  ['a launch', launched, 'answered', null],
+  ['a launch before the list answers', launched, 'pending', null],
+  ['a launch while the list is refused', launched, 'refused', null],
+] as const)('shows as text, not as Markdown or HTML, the result of %s', async (_, call, listing, expected) => {
+  world.listing = listing;
+  await show({ ...call, result: MARKED });
+  const text = screen.getByTestId(RESULT).querySelector('p')!;
+  expect(text.textContent).toBe(MARKED);
+  expect(text.childElementCount).toBe(0);
+  expect(text).toHaveClass('whitespace-pre-wrap');
+  expect(status()).toBe(expected);
+});
 
-  it('is running while another call waits for an answer, and until a cancelled turn has ended', async () => {
-    world.permissions = { req: { request: { toolUseId: 'elsewhere' } } };
-    world.runState = 'cancelling';
-    await show({ args: ARGS });
-    expect(status()).toBe('running');
+it('shows below a launch receipt its task’s summary as text, then each Codex agent’s final answer as Markdown', async () => {
+  const source = (thread: string) => ({
+    presentation: {
+      turnId: JSON.stringify([thread, 't']),
+      state: 'completed',
+      phase: 'final_answer',
+      parentToolUseId: 'call-1',
+    },
   });
+  const answers = {
+    ...step('answers', ''),
+    content: ['Answer **a**.', 'Answer b.'].map((text) => ({ type: 'text' as const, text })),
+    metadata: { custom: { mainframe: { partSources: { 0: [source('a')], 1: [source('b')] } } } },
+  } as never;
+  world.tasks = [bg({ status: 'completed', summary: MARKED })];
+  await show({ ...launched, toolName: 'CollabAgent', result: RECEIPT, messages: [answers] });
 
-  it('needs you while one of its own calls waits for an answer', async () => {
-    world.permissions = { req: { request: { toolUseId: 't-2' } } };
-    await show({ args: ARGS, messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
-    expect(status()).toBe('needs you');
-  });
+  const reports = screen.getAllByTestId(REPORT);
+  expect(reports.map((el) => el.textContent)).toEqual([
+    `Task summary${MARKED}`,
+    'Final answerAnswer a.',
+    'Final answerAnswer b.',
+  ]);
+  expect(reports[1]!.querySelector('strong')).toHaveTextContent('a');
+  expect(screen.getByTestId(RESULT).compareDocumentPosition(reports[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(status()).toBeNull();
+});
 
-  it('opens the resumed agent sidechain and waits for its report', async () => {
-    controller.subagentHistory.page.mockClear().mockResolvedValueOnce({
-      hasMore: false,
-      updates: [
-        {
-          sessionUpdate: 'agent_message',
-          messageId: 'resumed-step',
-          content: [{ type: 'text', text: 'Resumed step' }],
-        },
-      ],
-    });
-    world.tasks = [bg({ summary: 'Provisional' })];
-    const result = JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' });
-    const view = await show({ args: {}, result });
-    expect(controller.subagentHistory.page).toHaveBeenCalledWith('agent-fixture', undefined);
-    expect(screen.getByTestId('steps')).toHaveTextContent('resumed-step');
-    expect(status()).toBe('running');
-    expect(screen.queryByTestId(RESULT)).toBeNull();
-    world.tasks = [bg({ status: 'completed', summary: 'Final report' })];
-    await event(view);
-    expect(screen.getByTestId(RESULT)).toHaveTextContent('Final report');
-  });
+it('shows no section with nothing to show', async () => {
+  world.tasks = [bg({ status: 'completed', summary: '' })];
+  await show({ args: ARGS, result: '\n' });
+  expect(screen.queryByTestId(RESULT)).toBeNull();
+  expect(screen.queryByTestId(REPORT)).toBeNull();
+  expect(screen.queryByText(/no result/i)).toBeNull();
+});
 
-  it('keeps live steps when a restored background agent needs permission', async () => {
-    world.tasks = [bg()];
-    const call = {
-      args: { ...ARGS, run_in_background: true },
-      result: RECEIPT,
-      providerMetadata: { mainframe: { subagentFact: { status: 'unknown' } } },
-      messages: [step('live-step', 'permission-tool')],
-    };
-    const view = await show(call);
-    expect(status()).toBe('running');
-    world.permissions = { req: { request: { toolUseId: 'permission-tool' } } };
-    await event(view);
-    expect(status()).toBe('needs you');
-    expect(screen.getByTestId('steps')).toHaveTextContent('live-step');
-  });
+it('opens a resumed agent’s own steps, and shows no report of it until it ends', async () => {
+  controller.subagentHistory.page.mockResolvedValueOnce(pageOf('resumed-step'));
+  world.tasks = [bg({ summary: 'Provisional' })];
+  const view = await show({ args: {}, result: JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' }) });
+  expect(controller.subagentHistory.page).toHaveBeenCalledWith('agent-fixture', undefined);
+  expect(steps()).toBe('resumed-step');
+  expect(status()).toBe('running');
+  expect(screen.queryByTestId(RESULT)).toBeNull();
+  expect(screen.queryByTestId(REPORT)).toBeNull();
+  world.tasks = [bg({ status: 'completed', summary: 'Final report' })];
+  await event(view);
+  expect(screen.getByTestId(RESULT)).toHaveTextContent('Final report');
+  expect(screen.queryByTestId(REPORT)).toBeNull();
+});
 
-  it.each([
-    ['completed', null],
-    ['failed', 'failed'],
-    ['stopped', 'stopped'],
-    ['running', 'running'],
-  ] as const)('of a foreground call with an answer and a %s record is %s', async (record, expected) => {
-    world.tasks = [bg({ status: record, summary: 'Summary.' })];
-    await show({ args: ARGS, result: 'No races found.' });
-    expect(status()).toBe(expected);
-    expect(screen.getByTestId(RESULT)).toHaveTextContent('No races found.');
-    expect(screen.queryByTestId(REPORT)).toBeNull();
+it('keeps live steps when a restored background agent needs permission', async () => {
+  world.tasks = [bg()];
+  const view = await show({
+    ...launched,
+    result: RECEIPT,
+    providerMetadata: { mainframe: { subagentFact: { status: 'unknown' } } },
+    messages: [step('live-step', 'permission-tool')],
   });
+  expect(status()).toBe('running');
+  set({ interactions: { permissions: { req: { request: { toolUseId: 'permission-tool' } } } } });
+  await event(view);
+  expect(status()).toBe('needs you');
+  expect(steps()).toBe('permission-tool');
+});
 
-  it('counts the agents running', async () => {
-    world.tasks = [bg(), bg({ id: 'bg-2' }), bg({ id: 'bg-3', status: 'completed' })];
-    await show({ args: ARGS, toolName: 'CollabAgent' });
-    expect(status()).toBe('2 running');
-  });
+it.each(['parent', 'side-1'])('opens the files of %s’s own worktree from its steps and its brief', async (chatId) => {
+  registerSideChat('side-1', 'parent');
+  const paths: string[] = [];
+  const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
+  const args = { ...ARGS, prompt: 'Read [a.ts](src/a.ts).' };
+  await show({ args, messages: [step('s-1', 't-1')] }, true, chatId);
+  fireEvent.click(screen.getByTestId('steps'));
+  fireEvent.click(screen.getByRole('link', { name: 'a.ts' }));
+  stop();
+  expect(paths).toEqual(['/wt/parent/src/step.ts', '/wt/parent/src/a.ts']);
+  expect(screen.getByTestId('steps').dataset.chat).toBe(chatId);
+});
 
-  it('is not running once the list has a closed agent, though its call has no result', async () => {
-    world.running = true;
-    world.tasks = [bg({ status: 'completed' })];
-    await show({ args: ARGS, toolName: 'CollabAgent' });
-    expect(status()).toBeNull();
-  });
-
-  it('takes no word from another call’s task', async () => {
-    world.tasks = [bg({ toolUseId: 'call-2' })];
-    await show({ args: ARGS, result: 'No races found.' });
-    expect(status()).toBeNull();
-  });
+it('opens the final failure of a finished agent’s steps', async () => {
+  world.realSteps = true;
+  const messages = [user('Review'), assistant([bash('first', 'ls', failed), bash('last', 'pwd', failed)])];
+  world.messages = windowWith({ args: ARGS, result: 'Done', messages });
+  render(
+    <TurnFixture rootId="workspace-fixture" messages={[]}>
+      {body()}
+    </TurnFixture>,
+  );
+  await settle();
+  expect(screen.getByTestId('chat-row-first-toggle')).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByTestId('chat-row-last-toggle')).toHaveAttribute('aria-expanded', 'true');
 });

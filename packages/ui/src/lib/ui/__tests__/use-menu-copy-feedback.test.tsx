@@ -1,178 +1,74 @@
 /**
- * Behavior tests for useMenuCopyFeedback — the shared copy-feedback +
- * delayed-close mechanism extracted from LinkWithPreview (markdown-text.tsx).
- *
- * Uses a tiny harness component with two items so item identity (statusFor)
- * is exercised the same way a real ContextMenu with multiple items would.
- * The copy runs are async because the feedback must report what the clipboard
- * write actually did — a rejected write reads "Copy failed", never "Copied".
+ * A copy item reports what the clipboard write did, then closes its menu with an
+ * Escape on `document`. With the menu already gone, that Escape would close the
+ * dialog behind it instead. `MessagePathContextMenu.test.tsx` covers the menu itself.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useMenuCopyFeedback } from '../use-menu-copy-feedback';
 
-type Run = () => Promise<boolean>;
+const escape = vi.fn();
+const onKeydown = (event: KeyboardEvent) => escape(event.key);
 
-function label(status: string, idle: string): string {
-  if (status === 'copied') return 'Copied';
-  if (status === 'failed') return 'Copy failed';
-  return idle;
+beforeEach(() => {
+  vi.useFakeTimers();
+  escape.mockClear();
+  window.addEventListener('keydown', onKeydown);
+});
+
+afterEach(() => {
+  window.removeEventListener('keydown', onKeydown);
+  vi.useRealTimers();
+});
+
+function setup() {
+  const { result, unmount } = renderHook(() => useMenuCopyFeedback());
+  /** Starts a copy; the returned function settles its clipboard write. */
+  const copy = () => {
+    let settle: (copied: boolean) => void;
+    const write = new Promise<boolean>((resolve) => (settle = resolve));
+    act(() => result.current.onCopySelect('a', () => write)(new Event('select')));
+    return () => act(async () => settle(true));
+  };
+  return {
+    copy,
+    unmount,
+    status: () => result.current.statusFor('a'),
+    close: () => act(() => result.current.handleOpenChange(false)),
+  };
 }
 
-function Harness({ runA, runB }: { runA: Run; runB: Run }) {
-  const { statusFor, handleOpenChange, onCopySelect } = useMenuCopyFeedback();
-  return (
-    <div>
-      <button data-testid="item-a" onClick={(e) => onCopySelect('a', runA)(e.nativeEvent)}>
-        {label(statusFor('a'), 'Copy A')}
-      </button>
-      <button data-testid="item-b" onClick={(e) => onCopySelect('b', runB)(e.nativeEvent)}>
-        {label(statusFor('b'), 'Copy B')}
-      </button>
-      <button data-testid="close-menu" onClick={() => handleOpenChange(false)}>
-        close
-      </button>
-    </div>
-  );
-}
+it('reports a copy once it settles, for as long as its menu is open', async () => {
+  const { copy, close, status } = setup();
+  const settle = copy();
+  expect(status(), 'pending').toBe('idle');
+  await settle();
+  expect(status(), 'settled').toBe('copied');
+  close();
+  expect(status(), 'closed').toBe('idle');
 
-/** Lets the copy promise settle so the feedback state lands. */
-async function flush(): Promise<void> {
-  await act(async () => {
-    await Promise.resolve();
-  });
-}
+  const settleLate = copy();
+  close();
+  await settleLate();
+  expect(status(), 'settled after the close').toBe('idle');
 
-const ok: Run = () => Promise.resolve(true);
+  await copy()();
+  expect(status(), 'copied after a close').toBe('copied');
+  act(() => vi.advanceTimersByTime(900));
+  expect(escape.mock.calls).toEqual([['Escape']]);
+});
 
-describe('useMenuCopyFeedback', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('shows no feedback until the copy settles', async () => {
-    let settle: ((value: boolean) => void) | undefined;
-    const pending: Run = () => new Promise<boolean>((resolve) => (settle = resolve));
-    render(<Harness runA={pending} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    await flush();
-    expect(screen.getByTestId('item-a').textContent).toBe('Copy A');
-
-    await act(async () => {
-      settle?.(true);
-    });
-    expect(screen.getByTestId('item-a').textContent).toBe('Copied');
-  });
-
-  it('handleOpenChange(false) clears the feedback and cancels the pending timer', async () => {
-    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
-    render(<Harness runA={ok} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    await flush();
-    expect(screen.getByTestId('item-a').textContent).toBe('Copied');
-
-    fireEvent.click(screen.getByTestId('close-menu'));
-    expect(screen.getByTestId('item-a').textContent).toBe('Copy A');
-
-    dispatchSpy.mockClear();
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    const escapeCalls = dispatchSpy.mock.calls.filter(
-      ([event]) => event instanceof KeyboardEvent && event.key === 'Escape',
-    );
-    expect(escapeCalls).toHaveLength(0);
-  });
-
-  it('cancels the pending timer on unmount', async () => {
-    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
-    const { unmount } = render(<Harness runA={ok} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    await flush();
-    unmount();
-
-    dispatchSpy.mockClear();
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    const escapeCalls = dispatchSpy.mock.calls.filter(
-      ([event]) => event instanceof KeyboardEvent && event.key === 'Escape',
-    );
-    expect(escapeCalls).toHaveLength(0);
-  });
-
-  it('ignores a copy that settles after unmount', async () => {
-    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
-    let settle: ((value: boolean) => void) | undefined;
-    const pending: Run = () => new Promise<boolean>((resolve) => (settle = resolve));
-    const { unmount } = render(<Harness runA={pending} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    unmount();
-
-    dispatchSpy.mockClear();
-    await act(async () => {
-      settle?.(true);
-    });
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    const escapeCalls = dispatchSpy.mock.calls.filter(
-      ([event]) => event instanceof KeyboardEvent && event.key === 'Escape',
-    );
-    expect(escapeCalls).toHaveLength(0);
-  });
-
-  it('ignores a successful settle that lands after the menu was already closed', async () => {
-    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
-    let settle: ((value: boolean) => void) | undefined;
-    const pending: Run = () => new Promise<boolean>((resolve) => (settle = resolve));
-    render(<Harness runA={pending} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    await flush();
-    fireEvent.click(screen.getByTestId('close-menu'));
-
-    dispatchSpy.mockClear();
-    await act(async () => {
-      settle?.(true);
-    });
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-
-    const escapeCalls = dispatchSpy.mock.calls.filter(
-      ([event]) => event instanceof KeyboardEvent && event.key === 'Escape',
-    );
-    expect(escapeCalls).toHaveLength(0);
-    expect(screen.getByTestId('item-a').textContent).toBe('Copy A');
-  });
-
-  it('still reports a copy started after the menu was closed', async () => {
-    const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
-    render(<Harness runA={ok} runB={ok} />);
-
-    fireEvent.click(screen.getByTestId('close-menu'));
-    dispatchSpy.mockClear();
-
-    fireEvent.click(screen.getByTestId('item-a'));
-    await flush();
-
-    expect(screen.getByTestId('item-a').textContent).toBe('Copied');
-
-    act(() => {
-      vi.advanceTimersByTime(900);
-    });
-    const escapeCalls = dispatchSpy.mock.calls.filter(
-      ([event]) => event instanceof KeyboardEvent && event.key === 'Escape' && event.bubbles,
-    );
-    expect(escapeCalls).toHaveLength(1);
-  });
+it.each([
+  ['close', 'before'],
+  ['close', 'after'],
+  ['unmount', 'before'],
+  ['unmount', 'after'],
+] as const)('sends no Escape after a %s when the copy settled %s it', async (leave, settled) => {
+  const menu = setup();
+  const settle = menu.copy();
+  if (settled === 'before') await settle();
+  menu[leave]();
+  if (settled === 'after') await settle();
+  act(() => vi.advanceTimersByTime(1_000));
+  expect(escape).not.toHaveBeenCalled();
 });

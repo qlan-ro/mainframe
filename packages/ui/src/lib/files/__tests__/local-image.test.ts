@@ -1,31 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { imageMimeForPath, localImagePath } from '../local-image';
 
-describe('localImagePath', () => {
-  it('accepts absolute POSIX, Windows and file:// sources', () => {
-    expect(localImagePath('/tmp/a.png')).toBe('/tmp/a.png');
-    expect(localImagePath('C:/x/a.png')).toBe('C:/x/a.png');
-    expect(localImagePath('C:\\x\\a.png')).toBe('C:\\x\\a.png');
-    expect(localImagePath('file:///tmp/my%20pic.png')).toBe('/tmp/my pic.png');
-  });
-
-  it('rejects relative, home, web and data sources', () => {
-    expect(localImagePath('a/b.png')).toBeNull();
-    expect(localImagePath('~/a.png')).toBeNull();
-    expect(localImagePath('https://x.com/a.png')).toBeNull();
-    expect(localImagePath('data:image/png;base64,AAA')).toBeNull();
-    expect(localImagePath('')).toBeNull();
-  });
+it.each([
+  ['/tmp/a.png', '/tmp/a.png'],
+  ['C:/x/a.png', 'C:/x/a.png'],
+  ['C:\\x\\a.png', 'C:\\x\\a.png'],
+  ['file:///tmp/my%20pic.png', '/tmp/my pic.png'],
+  ['a/b.png', null],
+  ['~/a.png', null],
+  ['https://x.com/a.png', null],
+  ['data:image/png;base64,AAA', null],
+  ['', null],
+])('localImagePath("%s") is %s', (src, path) => {
+  expect(localImagePath(src)).toBe(path);
 });
 
-describe('imageMimeForPath', () => {
-  it('maps known extensions case-insensitively', () => {
-    expect(imageMimeForPath('/a/b.PNG')).toBe('image/png');
-    expect(imageMimeForPath('/a/b.jpeg')).toBe('image/jpeg');
-    expect(imageMimeForPath('/a/b.webp')).toBe('image/webp');
-  });
-  it('returns null otherwise', () => {
-    expect(imageMimeForPath('/a/b.svg')).toBeNull();
-    expect(imageMimeForPath('/a/b')).toBeNull();
-  });
+it.each([
+  ['/a/b.PNG', 'image/png'],
+  ['/a/b.jpeg', 'image/jpeg'],
+  ['/a/b.webp', 'image/webp'],
+  ['/a/b.svg', null],
+  ['/a/b', null],
+])('imageMimeForPath("%s") is %s', (path, mime) => {
+  expect(imageMimeForPath(path)).toBe(mime);
 });

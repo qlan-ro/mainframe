@@ -35,49 +35,33 @@ pub(crate) fn item_result_block(
 mod tests {
     use super::*;
 
-    fn outcome(status: &str, failed: bool) -> (bool, bool) {
-        match item_result_block("t", "", status, failed, None) {
-            MessageContent::Node(MessageContentNode::ToolResult {
-                is_error, denied, ..
-            }) => (is_error, denied),
-            other => panic!("not a result: {other:?}"),
-        }
-    }
-
     #[test]
-    fn declined_is_a_refusal_not_a_failure() {
-        assert_eq!(outcome("declined", false), (true, true));
-        assert_eq!(outcome("failed", true), (true, false));
-        assert_eq!(outcome("completed", false), (false, false));
-    }
-
-    fn hunk() -> DiffHunk {
-        DiffHunk {
+    fn declined_is_a_refusal_that_never_ran_not_a_failure() {
+        let hunk = DiffHunk {
             old_start: 1,
             old_lines: 1,
             new_start: 1,
             new_lines: 1,
             lines: vec!["-a".into(), "+b".into()],
-        }
-    }
-
-    fn text_and_patch(status: &str, content: &str) -> (String, bool) {
-        match item_result_block("t", content, status, false, Some(vec![hunk()])) {
-            MessageContent::Node(MessageContentNode::ToolResult {
+        };
+        for (status, failed, expected) in [
+            ("declined", false, (true, true, DECLINED, false)),
+            ("failed", true, (true, false, "OK", true)),
+            ("completed", false, (false, false, "OK", true)),
+        ] {
+            let block = item_result_block("t", "OK", status, failed, Some(vec![hunk.clone()]));
+            let MessageContent::Node(MessageContentNode::ToolResult {
+                is_error,
+                denied,
                 content,
                 structured_patch,
                 ..
-            }) => (content, structured_patch.is_some()),
-            other => panic!("not a result: {other:?}"),
+            }) = block
+            else {
+                panic!("not a result: {block:?}");
+            };
+            let seen = (is_error, denied, &*content, structured_patch.is_some());
+            assert_eq!(seen, expected, "{status}");
         }
-    }
-
-    #[test]
-    fn declined_says_it_never_ran_and_drops_the_proposed_patch() {
-        assert_eq!(
-            text_and_patch("declined", "OK"),
-            (DECLINED.to_string(), false)
-        );
-        assert_eq!(text_and_patch("completed", "OK"), ("OK".to_string(), true));
     }
 }

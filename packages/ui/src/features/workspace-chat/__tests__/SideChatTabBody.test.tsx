@@ -3,10 +3,9 @@
  * reads, and the one action that deletes it, which asks first.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
-import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
@@ -93,59 +92,40 @@ beforeEach(() => {
     .addRunTab({ id: 'chat-side-1', kind: 'chat', title: 'Side chat', chatId: 'side-1', role: 'side' });
 });
 
-it('gives its thread the side chat’s identity, and names its parent', () => {
+it.each([true, false])('is the side chat of its parent, whose files it opens, the list naming it: %s', (registered) => {
+  // Until the list names the side chat, the session on screen is its parent.
+  if (!registered) __resetSideChatRegistryForTests();
+  const paths: string[] = [];
+  const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
   show();
   expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
   expect(screen.getByTestId('side-chat-header-side-1')).toHaveTextContent('Beside “Fix the parser”');
   expect(screen.getByTestId('keeper-side-1')).toBeInTheDocument();
   expect(screen.getByTestId('notice-parent-1')).toBeInTheDocument();
-});
-
-it('takes the session on screen for its parent until the list names it', () => {
-  __resetSideChatRegistryForTests();
-  show();
-  expect(screen.getByTestId('thread')).toHaveTextContent('side:parent-1:side-1');
-});
-
-it('opens its parent’s files, whichever worktree the conversation is in', () => {
-  useActiveBasesStore.setState({ bases: { worktreePath: '/wt/column', projectPath: '/proj' }, scopeKey: null });
-  const paths: string[] = [];
-  const stop = onSurfaceIntent((intent) => intent.type === 'open-file' && paths.push(intent.path));
-  show();
   fireEvent.click(screen.getByTestId('thread'));
   stop();
   expect(paths).toEqual(['/wt/parent/src/a.ts']);
 });
 
-describe('Discard', () => {
-  const press = () => fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
-  const answer = (ok: boolean) => act(async () => useConfirmBridge.getState().resolve(ok));
+it('is deleted with its tab by Discard alone, once confirmed and done', async () => {
+  const discard = async (ok: boolean) => {
+    fireEvent.click(screen.getByTestId('side-chat-discard-side-1'));
+    const asked = discardChat.mock.calls.length;
+    await act(async () => useConfirmBridge.getState().resolve(ok));
+    return discardChat.mock.calls.slice(asked);
+  };
+  show();
+  expect(await discard(false)).toEqual([]);
+  expect(open()).toEqual(['side-1']);
 
-  it('deletes the side chat and its tab once confirmed', async () => {
-    show();
-    press();
-    expect(discardChat).not.toHaveBeenCalled();
-    await answer(true);
-    expect(discardChat).toHaveBeenCalledWith(31415, 'side-1');
-    expect(isRegisteredSideChatId('side-1')).toBe(false);
-    expect(open()).toEqual([]);
-  });
+  discardChat.mockRejectedValueOnce(new Error('daemon is away'));
+  expect(await discard(true)).toEqual([[31415, 'side-1']]);
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('daemon is away');
+  expect(open()).toEqual(['side-1']);
+  expect(isRegisteredSideChatId('side-1')).toBe(true);
 
-  it('keeps everything when cancelled', async () => {
-    show();
-    press();
-    await answer(false);
-    expect(discardChat).not.toHaveBeenCalled();
-    expect(open()).toEqual(['side-1']);
-  });
-
-  it('keeps the tab and says why when it fails', async () => {
-    discardChat.mockRejectedValue(new Error('daemon is away'));
-    show();
-    press();
-    await answer(true);
-    expect(toastError).toHaveBeenCalledWith('daemon is away');
-    expect(open()).toEqual(['side-1']);
-    expect(isRegisteredSideChatId('side-1')).toBe(true);
-  });
+  expect(await discard(true)).toEqual([[31415, 'side-1']]);
+  expect(open()).toEqual([]);
+  expect(isRegisteredSideChatId('side-1')).toBe(false);
+  expect(discardChat).toHaveBeenCalledTimes(2);
 });

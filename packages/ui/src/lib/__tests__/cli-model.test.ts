@@ -1,40 +1,168 @@
-import { describe, expect, it } from 'vitest';
-import type { AdapterInfo } from '@qlan-ro/mainframe-types';
-import { withCliModel } from '../cli-model';
+import { expect, it } from 'vitest';
+import type { AdapterInfo, AdapterModel } from '@qlan-ro/mainframe-types';
+import { modelChoices, resolveModel, selectedModel, withCliModel } from '../cli-model';
 import { resolveDraftDefaults } from '@/features/sessions/new-thread/resolve-draft-defaults';
 
-const catalog = {
-  id: 'claude',
-  models: [
+const claude = (...models: AdapterModel[]) => ({ id: 'claude', models }) as AdapterInfo;
+const rowsOf = (adapter: AdapterInfo, savedId: string) =>
+  modelChoices(adapter, savedId).map(({ id, label }) => [id, label]);
+
+const cliDefault: AdapterModel = { id: 'default', label: 'Use CLI setting', isDefault: true };
+const opus1M: AdapterModel = {
+  id: 'opus[1m]',
+  label: 'Opus 5.5',
+  resolvedModel: 'claude-opus-5-5[1m]',
+  description: 'Opus with 1M context',
+  contextWindow: 1_000_000,
+  supportedEfforts: ['high'],
+};
+const opusNative1M: AdapterModel = { ...opus1M, id: 'opus', resolvedModel: 'claude-opus-5-5' };
+const opus250K: AdapterModel = { ...opusNative1M, contextWindow: 250_000, supportedEfforts: ['medium'] };
+const catalog = claude(cliDefault, opus1M);
+
+it.each<[string, AdapterModel[], string, AdapterModel]>([
+  [
+    'an unknown ID from a known family stays itself',
+    [opus1M],
+    'claude-opus-custom',
+    { id: 'claude-opus-custom', label: 'claude-opus-custom' },
+  ],
+  [
+    'an ambiguous match is not guessed',
+    [opus1M, { ...opus1M, id: 'other-alias' }],
+    'claude-opus-5-5',
+    { id: 'claude-opus-5-5', label: 'claude-opus-5-5' },
+  ],
+  [
+    'an endpoint-specific alias does not answer for the native model',
+    [{ ...opusNative1M, id: 'cliproxy/opus', group: 'CLIProxy' }],
+    'claude-opus-5-5',
+    { id: 'claude-opus-5-5', label: 'claude-opus-5-5' },
+  ],
+  [
+    'an explicit 1M choice does not borrow the base context limit',
+    [{ id: 'opus', label: 'Opus 5.5 · 250K', contextWindow: 250_000 }],
+    'opus[1m]',
+    { id: 'opus[1m]', label: 'Opus 5.5 · 1M' },
+  ],
+  [
+    'a reported context window wins over the ID suffix',
+    [{ ...opus1M, contextWindow: 900_000 }],
+    'opus[1m]',
+    { ...opus1M, contextWindow: 900_000, label: 'Opus 5.5 · 900K' },
+  ],
+])('resolveModel: %s', (_name, models, id, expected) => {
+  expect(resolveModel({ models }, id)).toEqual(expected);
+});
+
+it.each<[string, AdapterInfo, string, Partial<AdapterModel>, string[][]]>([
+  [
+    'a bare alias borrows capabilities, not context, and leaves the 1M variant selectable',
+    catalog,
+    'opus',
+    { label: 'Opus 5.5', supportedEfforts: ['high'], contextWindow: undefined, description: undefined },
+    [
+      ['opus', 'Opus 5.5'],
+      ['default', 'Use CLI setting'],
+      ['opus[1m]', 'Opus 5.5 · 1M'],
+    ],
+  ],
+  [
+    'an exact variant wins and both context windows stay',
+    claude(opus1M, opus250K),
+    'opus',
+    { label: 'Opus 5.5 · 250K', contextWindow: 250_000, supportedEfforts: ['medium'] },
+    [
+      ['opus[1m]', 'Opus 5.5 · 1M'],
+      ['opus', 'Opus 5.5 · 250K'],
+    ],
+  ],
+  [
+    'a pinned resolved ID reuses its row',
+    catalog,
+    'claude-opus-5-5[1m]',
+    { label: 'Opus 5.5 · 1M', contextWindow: 1_000_000 },
+    [
+      ['default', 'Use CLI setting'],
+      ['claude-opus-5-5[1m]', 'Opus 5.5 · 1M'],
+    ],
+  ],
+  [
+    'a concrete Codex ID reuses its row',
+    {
+      id: 'codex',
+      models: [{ id: 'gpt-6', label: 'GPT 6', resolvedModel: 'gpt-6-2026-09-01', contextWindow: 400_000 }],
+    } as AdapterInfo,
+    'gpt-6-2026-09-01',
+    { label: 'GPT 6 · 400K' },
+    [['gpt-6-2026-09-01', 'GPT 6 · 400K']],
+  ],
+  ...['opus', 'opus[1m]'].map((savedId): [string, AdapterInfo, string, Partial<AdapterModel>, string[][]] => [
+    `equivalent native-1M variants merge under the saved ${savedId}`,
+    claude(cliDefault, opus1M, opusNative1M),
+    savedId,
+    { label: 'Opus 5.5 · 1M' },
+    [
+      ['default', 'Use CLI setting'],
+      [savedId, 'Opus 5.5 · 1M'],
+    ],
+  ]),
+  [
+    'unrelated aliases and routed endpoints stay separate',
+    claude(
+      opusNative1M,
+      { ...opusNative1M, id: 'advisor' },
+      { ...opusNative1M, id: 'cliproxy/opus', group: 'CLIProxy' },
+    ),
+    'opus',
+    { label: 'Opus 5.5 · 1M' },
+    [
+      ['opus', 'Opus 5.5 · 1M'],
+      ['advisor', 'Opus 5.5 · 1M'],
+      ['cliproxy/opus', 'Opus 5.5 · 1M'],
+    ],
+  ],
+  [
+    'an inherited model names its context window once',
+    withCliModel(catalog, 'claude-opus-5-5[1m]'),
+    'default',
+    { label: 'Use CLI setting · Opus 5.5 · 1M' },
+    [
+      ['default', 'Use CLI setting · Opus 5.5 · 1M'],
+      ['opus[1m]', 'Opus 5.5 · 1M'],
+    ],
+  ],
+])('saved selection: %s', (_name, adapter, savedId, selected, rows) => {
+  expect(selectedModel(adapter, savedId)).toMatchObject({ id: savedId, ...selected });
+  expect(rowsOf(adapter, savedId)).toEqual(rows);
+});
+
+it('inherits the configured CLI model without pinning it or hiding explicit choices', () => {
+  const fable = { id: 'fable', label: 'Fable 5.1', resolvedModel: 'claude-fable-5-1', supportedEfforts: ['high'] };
+  const models = claude(
     { id: 'default', label: 'Default - Opus 5', resolvedModel: 'claude-opus-5', isDefault: true },
     { id: 'claude-opus-5', label: 'Opus 5' },
-    { id: 'fable', label: 'Fable 5.1', resolvedModel: 'claude-fable-5-1', supportedEfforts: ['high'] },
-  ],
-} as AdapterInfo;
+    fable as AdapterModel,
+  );
+  const inherited = (cliModel: string | null) => withCliModel(models, cliModel).models;
 
-describe('CLI configured model', () => {
-  it('uses Fable capabilities and label without pinning the inherited preference', () => {
-    const adapter = withCliModel(catalog, 'claude-fable-5-1');
-    expect(adapter.models[0]).toMatchObject({
-      id: 'default',
-      label: 'Use CLI setting · Fable 5.1',
-      resolvedModel: 'claude-fable-5-1',
-      supportedEfforts: ['high'],
-    });
-    expect(resolveDraftDefaults('project', adapter, undefined, 'claude-fable-5-1')).toMatchObject({
-      model: 'default',
-      effort: 'high',
-    });
-    expect(resolveDraftDefaults('project', adapter, { defaultModel: 'claude-opus-5' }).model).toBe('claude-opus-5');
+  expect(inherited('claude-fable-5-1')[0]).toMatchObject({
+    id: 'default',
+    label: 'Use CLI setting · Fable 5.1',
+    resolvedModel: 'claude-fable-5-1',
+    supportedEfforts: ['high'],
   });
+  expect(inherited(null)[0]).toMatchObject({ label: 'Use CLI setting', resolvedModel: undefined });
+  expect(inherited('private-model').map(({ id, label }) => [id, label])).toEqual([
+    ['default', 'Use CLI setting · private-model'],
+    ['claude-opus-5', 'Opus 5'],
+    ['fable', 'Fable 5.1'],
+  ]);
 
-  it('does not substitute the recommended model when resolution is unavailable', () => {
-    expect(withCliModel(catalog, null).models[0]).toMatchObject({ label: 'Use CLI setting', resolvedModel: undefined });
+  const adapter = withCliModel(models, 'claude-fable-5-1');
+  expect(resolveDraftDefaults('project', adapter, undefined, 'claude-fable-5-1')).toMatchObject({
+    model: 'default',
+    effort: 'high',
   });
-
-  it('shows an unknown configured ID honestly and preserves explicit model choices', () => {
-    const adapter = withCliModel(catalog, 'private-model');
-    expect(adapter.models[0]?.label).toBe('Use CLI setting · private-model');
-    expect(adapter.models.slice(1).map((model) => model.id)).toEqual(['claude-opus-5', 'fable']);
-  });
+  expect(resolveDraftDefaults('project', adapter, { defaultModel: 'claude-opus-5' }).model).toBe('claude-opus-5');
 });

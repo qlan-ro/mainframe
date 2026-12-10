@@ -1,196 +1,119 @@
+use super::test_support::{Drawn, connected, handlers, next_line, session};
 use super::*;
-use mainframe_types::transcript_presentation::{
-    PresentationState, PresentationUpdate, TranscriptPresentation,
-};
-#[derive(Default)]
-struct RecordingSink {
-    messages: Mutex<Vec<TranscriptPresentation>>,
-    updates: Mutex<Vec<PresentationUpdate>>,
-    events: Mutex<Vec<String>>,
-}
-impl SessionSink for RecordingSink {
-    mainframe_adapter_api::forward_session_sink!(
-        on_init,
-        on_message,
-        on_tool_result,
-        on_permission,
-        on_result,
-        on_error,
-        on_compact,
-        on_compact_start,
-        on_context_usage,
-        on_plan_file,
-        on_skill_file,
-        on_queued_processed,
-        on_todo_update,
-        on_pr_detected,
-        on_cli_message,
-        on_skill_loaded,
-        on_subagent_child
-    );
+use mainframe_types::transcript_presentation::{PresentationState, PresentationUpdate};
 
-    fn on_exit(&self, _code: Option<i32>) {
-        self.events.lock().unwrap().push("exit".into());
-    }
-    fn on_message_with_presentation(
-        &self,
-        _content: Vec<mainframe_types::chat::MessageContent>,
-        _meta: Option<mainframe_types::adapter::MessageMetadata>,
-        context: TranscriptPresentation,
-    ) {
-        self.messages.lock().unwrap().push(context);
-    }
-    fn on_presentation_update(&self, update: PresentationUpdate) {
-        self.events
-            .lock()
-            .unwrap()
-            .push(format!("{:?}", update.presentation.state));
-        self.updates.lock().unwrap().push(update);
-    }
-}
-
-fn setup() -> (CodexSession, Arc<RecordingSink>, JsonRpcHandlers) {
-    let session = CodexSession::new(
-        SessionOptions {
-            project_path: "/tmp".into(),
-            chat_id: None,
-            mainframe_chat_id: "chat".into(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        ResolvedPath::from_value("/usr/bin:/bin"),
-        Arc::new(BackgroundTaskTracker::new()),
-    );
-    let sink = Arc::new(RecordingSink::default());
+fn setup() -> (CodexSession, Arc<Drawn>, JsonRpcHandlers) {
+    let session = session();
+    let sink = Arc::new(Drawn::default());
     *session.sink.lock().unwrap() = sink.clone();
-    let handlers = session.build_handlers(Arc::new(ApprovalHandler::new(sink.clone())));
-    (handlers.on_notification)("thread/started".into(), json!({"thread":{"id":"parent"}}));
+    let handlers = handlers(&session);
+    notify(
+        &handlers,
+        "thread/started",
+        json!({"thread":{"id":"parent"}}),
+    );
     (session, sink, handlers)
 }
+fn notify(handlers: &JsonRpcHandlers, method: &str, params: Value) {
+    (handlers.on_notification)(method.into(), params);
+}
+/// Starts `turn` and delivers its final answer.
 fn start(handlers: &JsonRpcHandlers, turn: &str) {
-    (handlers.on_notification)(
-        "turn/started".into(),
-        json!({"threadId":"parent","turn":{"id":turn}}),
-    );
+    let params = json!({"threadId":"parent","turn":{"id":turn}});
+    notify(handlers, "turn/started", params);
     final_item(handlers, turn);
 }
 fn final_item(handlers: &JsonRpcHandlers, turn: &str) {
-    (handlers.on_notification)(
-        "item/completed".into(),
-        json!({"threadId":"parent","turnId":turn,"item":{"id":format!("answer-{turn}"),"type":"agentMessage","phase":"final_answer","text":"answer"}}),
-    );
+    let item = json!({"id":format!("answer-{turn}"),"type":"agentMessage","phase":"final_answer","text":"answer"});
+    let params = json!({"threadId":"parent","turnId":turn,"item":item});
+    notify(handlers, "item/completed", params);
 }
 fn complete(handlers: &JsonRpcHandlers, turn: &str) {
-    (handlers.on_notification)(
-        "turn/completed".into(),
-        json!({"threadId":"parent","turn":{"id":turn,"status":"completed"}}),
-    );
-}
-fn assert_invalidated(sink: &RecordingSink) {
-    let updates = sink.updates.lock().unwrap();
-    assert!(
-        updates
-            .iter()
-            .any(|u| u.presentation.turn_id == "[\"parent\",\"pending\"]"
-                && u.presentation.state == PresentationState::Invalid)
-    );
-    assert!(
-        updates
-            .iter()
-            .filter(|u| u.presentation.turn_id == "[\"parent\",\"closed\"]")
-            .all(|u| u.presentation.state == PresentationState::Completed)
-    );
-}
-#[tokio::test]
-async fn kill_invalidates_delivered_final_from_unfinished_turn() {
-    let (session, sink, handlers) = setup();
-    start(&handlers, "closed");
-    complete(&handlers, "closed");
-    start(&handlers, "pending");
-    assert!(sink.messages.lock().unwrap().last().unwrap().final_eligible);
-    session.kill().await.unwrap();
-    assert_invalidated(&sink);
-}
-#[test]
-fn process_exit_invalidates_before_exit_and_stale_final_cannot_revive() {
-    let (_session, sink, handlers) = setup();
-    start(&handlers, "closed");
-    complete(&handlers, "closed");
-    start(&handlers, "pending");
-    (handlers.on_exit)(Some(1));
-    assert_invalidated(&sink);
-    let events = sink.events.lock().unwrap().clone();
-    assert_eq!(&events[events.len() - 2..], &["Invalid", "exit"]);
-    let count = sink.messages.lock().unwrap().len();
-    final_item(&handlers, "pending");
-    complete(&handlers, "pending");
-    assert_eq!(sink.messages.lock().unwrap().len(), count);
-    let updates = sink.updates.lock().unwrap();
-    assert!(
-        updates
-            .iter()
-            .filter(|u| u.presentation.turn_id == "[\"parent\",\"pending\"]")
-            .all(|u| u.presentation.state == PresentationState::Invalid)
-    );
-}
-
-#[tokio::test]
-async fn disposing_an_already_completed_turn_does_not_revoke_success() {
-    for kill in [true, false] {
-        let (session, sink, handlers) = setup();
-        start(&handlers, "closed");
-        complete(&handlers, "closed");
-        let updates = sink.updates.lock().unwrap().len();
-        if kill {
-            session.kill().await.unwrap();
-        } else {
-            (handlers.on_exit)(Some(0));
-        }
-        assert_eq!(sink.updates.lock().unwrap().len(), updates);
-        assert_eq!(sink.messages.lock().unwrap().len(), 1);
-    }
+    let params = json!({"threadId":"parent","turn":{"id":turn,"status":"completed"}});
+    notify(handlers, "turn/completed", params);
 }
 
 #[path = "stop_tests.rs"]
 mod stop_tests;
 
+/// The turn each presentation update is for, and its state.
+fn updates(sink: &Drawn) -> Vec<(String, PresentationState)> {
+    let updates = sink.updates.lock().unwrap();
+    let presentations = updates.iter().map(|update| &update.presentation);
+    presentations
+        .map(|p| (p.turn_id.clone(), p.state))
+        .collect()
+}
+
+#[tokio::test]
+async fn kill_or_exit_invalidates_the_delivered_final_of_the_unfinished_turn_alone() {
+    let closed = (
+        r#"["parent","closed"]"#.to_owned(),
+        PresentationState::Completed,
+    );
+    let pending = (
+        r#"["parent","pending"]"#.to_owned(),
+        PresentationState::Invalid,
+    );
+    for (kill, events) in [
+        (true, vec!["Completed", "Invalid"]),
+        (false, vec!["Completed", "Invalid", "exit"]),
+    ] {
+        let (session, sink, handlers) = setup();
+        start(&handlers, "closed");
+        complete(&handlers, "closed");
+        start(&handlers, "pending");
+        let delivered = sink.messages.lock().unwrap().last().cloned().unwrap();
+        assert!(delivered.2.unwrap().final_eligible);
+        if kill {
+            session.kill().await.unwrap();
+        } else {
+            (handlers.on_exit)(Some(1));
+        }
+        assert_eq!(*sink.events.lock().unwrap(), events);
+        assert_eq!(updates(&sink), [closed.clone(), pending.clone()]);
+
+        // Nothing the gone process still reports revives the turn.
+        final_item(&handlers, "pending");
+        complete(&handlers, "pending");
+        assert_eq!(sink.messages.lock().unwrap().len(), 2, "kill {kill}");
+        let late = updates(&sink).split_off(2);
+        assert!(late.iter().all(|update| *update == pending), "{late:?}");
+    }
+}
+
 #[test]
 fn interrupted_command_and_streaming_answer_close_with_cancelled_presentation() {
-    for command in [false, true] {
+    for (item, method, begun) in [
+        (
+            json!({"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"}),
+            "item/started",
+            json!({"item":{"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"}}),
+        ),
+        (
+            json!({"type":"agentMessage","id":"partial","text":"Partial answer"}),
+            "item/agentMessage/delta",
+            json!({"itemId":"partial","delta":"Partial answer"}),
+        ),
+    ] {
         let (_session, sink, handlers) = setup();
-        (handlers.on_notification)(
-            "turn/started".into(),
-            json!({"threadId":"parent","turn":{"id":"pending"}}),
-        );
-        let item = if command {
-            let item = json!({"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"});
-            (handlers.on_notification)(
-                "item/started".into(),
-                json!({"threadId":"parent","turnId":"pending","item":item}),
-            );
-            item
-        } else {
-            (handlers.on_notification)(
-                "item/agentMessage/delta".into(),
-                json!({"threadId":"parent","turnId":"pending","itemId":"partial","delta":"Partial answer"}),
-            );
-            json!({"type":"agentMessage","id":"partial","text":"Partial answer"})
-        };
-        (handlers.on_notification)(
-            "item/completed".into(),
-            json!({"threadId":"parent","turnId":"pending","item":item}),
-        );
-        (handlers.on_notification)(
-            "turn/completed".into(),
-            json!({"threadId":"parent","turn":{"id":"pending","status":"interrupted","items":[item]}}),
+        let params = json!({"threadId":"parent","turn":{"id":"pending"}});
+        notify(&handlers, "turn/started", params);
+        for (method, mut params) in [(method, begun), ("item/completed", json!({"item":item}))] {
+            params["threadId"] = json!("parent");
+            params["turnId"] = json!("pending");
+            notify(&handlers, method, params);
+        }
+        let turn = json!({"id":"pending","status":"interrupted","items":[item]});
+        notify(
+            &handlers,
+            "turn/completed",
+            json!({"threadId":"parent","turn":turn}),
         );
         let updates = sink.updates.lock().unwrap();
-        assert_eq!(
-            updates.last().unwrap().presentation.state,
-            PresentationState::Cancelled
-        );
+        let last = &updates.last().unwrap().presentation;
+        assert_eq!(last.state, PresentationState::Cancelled, "{item}");
         assert!(updates.iter().all(|u| !u.presentation.final_eligible));
-        assert_eq!(sink.messages.lock().unwrap().len(), 1);
+        assert_eq!(sink.messages.lock().unwrap().len(), 1, "{item}");
     }
 }

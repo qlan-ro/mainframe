@@ -1,160 +1,82 @@
-/**
- * resetNewThreadDraft — clears the stale draft-config + ready flag for a reused
- * new-thread slot, so an abandoned draft can't leak its project into the next New.
- *
- * Regression: assistant-ui reuses the SAME `__LOCALID_*` newThreadId until a
- * message is sent. The coordinator only clears the draft/ready on a successful
- * first send; abandoning a new-thread draft (switching sessions / changing the
- * filter pill) leaves them behind, and the next New reuses the id — so the guard
- * `getDraftConfig(localId)` (auto-config) and `!isReady` (ChatSurface picker gate)
- * both short-circuit and the chat is created in the stale project.
- */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
-import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
-import { markDraftDiscarded, isDraftDiscarded, useDiscardedDraftStore } from '../discarded-drafts';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+/** assistant-ui reuses one `__LOCALID_*` slot until a message is sent, so an abandoned draft must not leak into the next New. */
+import { beforeEach, expect, it, vi } from 'vitest';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
 import { useLayoutStore } from '@/store/layout';
-const abandonCreateForLocal = vi.fn();
-vi.mock('../../runtime/new-thread-coordinator', () => ({
-  abandonCreateForLocal: (...args: unknown[]) => abandonCreateForLocal(...args),
-}));
+import { getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
+import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
+import { isDraftDiscarded, markDraftDiscarded } from '../discarded-drafts';
 import { rescopeNewThreadDraft, resetNewThreadDraft } from '../reset-new-thread-draft';
 
+const abandonCreateForLocal = vi.hoisted(() => vi.fn());
+vi.mock('../../runtime/new-thread-coordinator', () => ({ abandonCreateForLocal }));
+
+const ID = '__LOCALID_1';
+const OTHER = '__LOCALID_2';
+
 beforeEach(() => {
-  useDraftConfigStore.setState({ drafts: new Map() });
-  useNewThreadReady.setState({ readyIds: new Set() });
-  useDiscardedDraftStore.setState({ ids: new Set() });
-  useComposerSegments.setState({ byThread: {} });
-  useSessionReferences.setState({ byThread: {} });
-  useDraftContent.setState({ byThread: {} });
-  useLayoutStore.setState({
-    layout: { top: ['chat'], topFlex: {} },
-    run: null,
-    sessions: new Map(),
-    activeSessionId: null,
-  });
   abandonCreateForLocal.mockReset();
+  for (const id of [ID, OTHER]) fill(id);
+  useLayoutStore.getState().setActiveSession('chat-42');
 });
 
-describe('resetNewThreadDraft', () => {
-  it('clears both the draft config and the ready flag for the given local id', () => {
-    setDraftConfig('__LOCALID_1', { projectId: 'proj-A', adapterId: 'claude' });
-    useNewThreadReady.getState().markReady('__LOCALID_1');
+function fill(id: string): void {
+  resetNewThreadDraft(id);
+  abandonCreateForLocal.mockReset();
+  setDraftConfig(id, { projectId: 'proj-A', adapterId: 'claude' });
+  useNewThreadReady.getState().markReady(id);
+  markDraftDiscarded(id);
+  useLayoutStore.getState().setActiveSession(id);
+  useLayoutStore.getState().toggleSurface('workspace');
+  useComposerSegments.getState().append(id, { quote: 'first', liveText: '' });
+  useComposerSegments.getState().append(id, { quote: 'second', liveText: 'about the first' });
+  useSessionReferences.getState().record(id, 'Quota', '/x/quota.jsonl');
+  useDraftContent
+    .getState()
+    .add(id, [{ kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,AA', note: 'too wide' }]);
+}
 
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(getDraftConfig('__LOCALID_1')).toBeUndefined();
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(false);
-    expect(abandonCreateForLocal).toHaveBeenCalledExactlyOnceWith('__LOCALID_1');
-  });
-
-  it('leaves other local ids untouched', () => {
-    setDraftConfig('__LOCALID_1', { projectId: 'proj-A', adapterId: 'claude' });
-    setDraftConfig('__LOCALID_2', { projectId: 'proj-B', adapterId: 'claude' });
-    useNewThreadReady.getState().markReady('__LOCALID_2');
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(getDraftConfig('__LOCALID_2')?.projectId).toBe('proj-B');
-    expect(useNewThreadReady.getState().isReady('__LOCALID_2')).toBe(true);
-  });
-
-  it('is a no-op for an empty slot (undefined / null id)', () => {
-    expect(() => resetNewThreadDraft(undefined)).not.toThrow();
-    expect(() => resetNewThreadDraft(null)).not.toThrow();
-  });
-
-  // -------------------------------------------------------------------------
-  // Regression: resetNewThreadDraft is the canonical "start a fresh New
-  // action" reset point (pill-active "+", the project picker's pick(), and
-  // ⌘N all call it) — it must also clear the discarded-draft suppression
-  // marker so a recycled localId's genuinely new New arms normally again.
-  // -------------------------------------------------------------------------
-  it('clears the discarded-draft marker for the given local id', () => {
-    markDraftDiscarded('__LOCALID_1');
-    expect(isDraftDiscarded('__LOCALID_1')).toBe(true);
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(isDraftDiscarded('__LOCALID_1')).toBe(false);
-  });
-
-  it("leaves another thread's segments untouched", () => {
-    useComposerSegments.getState().append('__LOCALID_1', { quote: 'Q1', liveText: '' });
-    useComposerSegments.getState().append('chat-42', { quote: 'Q2', liveText: '' });
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(useComposerSegments.getState().byThread['chat-42']?.liveQuote?.text).toBe('Q2');
-  });
-
-  // -------------------------------------------------------------------------
-  // todo #354: a reused draft slot must never carry a previous, abandoned
-  // draft's Workspace arrangement into the next New.
-  // -------------------------------------------------------------------------
-  it("drops the reused slot's layout entry", () => {
-    useLayoutStore.getState().setActiveSession('__LOCALID_1');
-    useLayoutStore.getState().toggleSurface('workspace');
-    useLayoutStore.getState().setActiveSession('chat-42'); // move away; entry persists
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(useLayoutStore.getState().sessions.has('__LOCALID_1')).toBe(false);
-  });
-
-  it('re-seeds a chat-only arrangement in place when the reused slot was the active session', () => {
-    useLayoutStore.getState().setActiveSession('__LOCALID_1');
-    useLayoutStore.getState().toggleSurface('workspace');
-    expect(useLayoutStore.getState().layout.top).toContain('workspace');
-
-    resetNewThreadDraft('__LOCALID_1');
-
-    expect(useLayoutStore.getState().layout.top).toEqual(['chat']);
-  });
+const setupOf = (id: string) => ({
+  project: getDraftConfig(id)?.projectId,
+  ready: useNewThreadReady.getState().isReady(id),
+  discarded: isDraftDiscarded(id),
+  laidOut: useLayoutStore.getState().sessions.has(id),
+});
+const writtenIn = (id: string) => ({
+  quotes: useComposerSegments.getState().byThread[id]?.committed.map(({ quote, text }) => [quote, text]),
+  liveQuote: useComposerSegments.getState().byThread[id]?.liveQuote?.text,
+  references: useSessionReferences.getState().byThread[id],
+  notes: draftItemsOf(id).map(({ note }) => note),
 });
 
-// What was written in a draft is the user's: it goes when the slot is reused
-// for another new session, not when the same draft moves to another project.
-describe('what was written in the draft', () => {
-  const ID = '__LOCALID_1';
-  const write = () => {
-    setDraftConfig(ID, { projectId: 'proj-A', adapterId: 'claude' });
-    useNewThreadReady.getState().markReady(ID);
-    useComposerSegments.getState().append(ID, { quote: 'first', liveText: '' });
-    useComposerSegments.getState().append(ID, { quote: 'second', liveText: 'about the first' });
-    useSessionReferences.getState().record(ID, 'Quota', '/x/quota.jsonl');
-    useDraftContent
-      .getState()
-      .add(ID, [{ kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,AA', note: 'too wide' }]);
-  };
+const SETUP = { project: 'proj-A', ready: true, discarded: true, laidOut: true };
+const WRITTEN = {
+  quotes: [['first', 'about the first']],
+  liveQuote: 'second',
+  references: { Quota: '/x/quota.jsonl' },
+  notes: ['too wide'],
+};
 
-  it('stays when the draft moves to another project', () => {
-    write();
-    rescopeNewThreadDraft(ID);
+it.each([
+  ['goes when another new session starts', resetNewThreadDraft, { quotes: [], references: {}, notes: [] }],
+  ['stays when the draft moves to another project', rescopeNewThreadDraft, WRITTEN],
+])('the setup goes, and what was written %s', (_what, reset, written) => {
+  reset(ID);
+  expect(setupOf(ID)).toEqual({ ready: false, discarded: false, laidOut: false });
+  expect(writtenIn(ID)).toEqual(written);
+  expect(abandonCreateForLocal).toHaveBeenCalledExactlyOnceWith(ID);
+  expect({ ...setupOf(OTHER), ...writtenIn(OTHER) }).toEqual({ ...SETUP, ...WRITTEN });
+});
 
-    const { committed, liveQuote } = useComposerSegments.getState().byThread[ID]!;
-    expect(committed).toEqual([expect.objectContaining({ quote: 'first', text: 'about the first' })]);
-    expect(liveQuote?.text).toBe('second');
-    expect(useSessionReferences.getState().byThread[ID]).toEqual({ Quota: '/x/quota.jsonl' });
-    expect(draftItemsOf(ID)).toEqual([expect.objectContaining({ note: 'too wide' })]);
-    // The project it was for does go.
-    expect(getDraftConfig(ID)).toBeUndefined();
-    expect(useNewThreadReady.getState().isReady(ID)).toBe(false);
-    expect(abandonCreateForLocal).toHaveBeenCalledExactlyOnceWith(ID);
-  });
+it('re-seeds a chat-only arrangement in place when the reused slot is on screen', () => {
+  useLayoutStore.getState().setActiveSession(ID);
+  expect(useLayoutStore.getState().layout.top).toContain('workspace');
+  resetNewThreadDraft(ID);
+  expect(useLayoutStore.getState().layout.top).toEqual(['chat']);
+});
 
-  it('goes with the slot when another new session starts', () => {
-    write();
-    resetNewThreadDraft(ID);
-    expect(useComposerSegments.getState().byThread[ID]).toEqual({ committed: [], liveQuote: null });
-    expect(useSessionReferences.getState().byThread[ID]).toEqual({});
-    expect(draftItemsOf(ID)).toEqual([]);
-  });
-
-  it('is a no-op for an empty slot', () => {
-    expect(() => rescopeNewThreadDraft(null)).not.toThrow();
-  });
+it('does nothing for an empty slot', () => {
+  for (const reset of [resetNewThreadDraft, rescopeNewThreadDraft]) for (const id of [null, undefined]) reset(id);
+  expect(abandonCreateForLocal).not.toHaveBeenCalled();
 });

@@ -2,43 +2,38 @@ use super::*;
 use axum::body::to_bytes;
 
 #[tokio::test]
-async fn baseline_error_envelopes_are_byte_identical() {
+async fn envelopes_are_byte_identical_and_only_fail_or_internal_hides_the_cause() {
+    let private = mainframe_db::DbError::Invariant("private detail".into());
+    let mut cases = vec![
+        (
+            ok(json!({ "a": 1 })),
+            200,
+            r#"{"data":{"a":1},"success":true}"#,
+        ),
+        (ok_empty(), 200, r#"{"success":true}"#),
+        (
+            fail_with(&private),
+            500,
+            r#"{"error":"private detail","success":false}"#,
+        ),
+        (
+            fail_or_internal("test", &private),
+            500,
+            r#"{"error":"Internal server error","success":false}"#,
+        ),
+    ];
     for status in [400, 401, 403, 404, 409, 413, 422, 429, 500, 503] {
         let response = fail(
             StatusCode::from_u16(status).unwrap(),
             "message \"quoted\"\nnext",
         );
-        assert_eq!(response.status().as_u16(), status);
+        let expected = r#"{"error":"message \"quoted\"\nnext","success":false}"#;
+        cases.push((response, status, expected));
+    }
+    for (response, status, expected) in cases {
+        assert_eq!(response.status().as_u16(), status, "{expected}");
         assert_eq!(response.headers()["content-type"], "application/json");
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        assert_eq!(
-            bytes.as_ref(),
-            br#"{"error":"message \"quoted\"\nnext","success":false}"#
-        );
-    }
-}
-
-#[tokio::test]
-async fn internal_text_policy_preserves_both_baseline_routes() {
-    let error = mainframe_db::DbError::Invariant("private detail".into());
-    let cases = [
-        (
-            fail_with(&error),
-            br#"{"error":"private detail","success":false}"#.as_slice(),
-        ),
-        (
-            fail_or_internal("test", &error),
-            br#"{"error":"Internal server error","success":false}"#.as_slice(),
-        ),
-    ];
-    for (response, expected) in cases {
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(
-            to_bytes(response.into_body(), usize::MAX)
-                .await
-                .unwrap()
-                .as_ref(),
-            expected
-        );
+        assert_eq!(std::str::from_utf8(&bytes).unwrap(), expected, "{status}");
     }
 }

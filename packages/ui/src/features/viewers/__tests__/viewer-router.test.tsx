@@ -1,59 +1,78 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+/** Which viewer a path opens in, and how its file gets there: through the daemon only, never from local disk. */
+import { render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const getFileForView = vi.fn();
-let identity: { projectId: string | null; chatId: string | null } = { projectId: null, chatId: null };
-
-vi.mock('@/lib/api/files', () => ({
-  getFileForView: (...a: unknown[]) => getFileForView(...a),
-}));
+let projectId: string | null = null;
+vi.mock('@/lib/api/files', () => ({ getFileForView: (...args: unknown[]) => getFileForView(...args) }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 1 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ projectId, chatId: 'c1' }) }));
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
-// ViewerShell's Reveal in Finder button reads the active daemon.
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
 
+import { pickViewerKind, type ViewerKind } from '../viewer-kind';
 import { ViewerRouter } from '../viewer-router';
 
-describe('ViewerRouter — file loads are daemon-only', () => {
-  beforeEach(() => {
-    getFileForView.mockReset();
-    identity = { projectId: null, chatId: null };
-  });
+const open = (path: string, renderCode?: (path: string) => string) =>
+  render(<ViewerRouter path={path} renderCode={renderCode} />, { wrapper: TooltipProvider });
 
-  it('errors (no local-disk fallback) when there is no project context', async () => {
-    render(<ViewerRouter path="/abs/photo.png" />);
-    await screen.findByText('No project context for this file');
-    // Critically: it must NOT have attempted any read at all.
-    expect(getFileForView).not.toHaveBeenCalled();
-  });
+beforeEach(() => {
+  projectId = 'p1';
+  getFileForView.mockReset();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
+  vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+});
 
-  it('reads a binary file through the daemon when a project is active', async () => {
-    identity = { projectId: 'p1', chatId: 'c1' };
-    getFileForView.mockResolvedValueOnce({ content: 'Zm9v', external: false });
-    render(<ViewerRouter path="photo.png" />);
-    await waitFor(() => expect(getFileForView).toHaveBeenCalledWith(1, 'p1', 'photo.png', 'c1', { base64: true }));
-  });
+it.each<[kind: ViewerKind, paths: string[]]>([
+  ['image', ['/a/hero.png', '/a/photo.jpg', '/a/photo.jpeg', '/a/anim.gif', '/a/banner.webp', '/a/LOGO.PNG']],
+  ['svg', ['/a/logo.svg', '/a/logo.SVG']],
+  ['csv', ['/a/metrics.csv', '/a/METRICS.CSV']],
+  ['pdf', ['/a/spec.pdf', '/a/SPEC.PDF']],
+  ['code', ['/a/index.ts', '/a/lib.rs', '/a/README.md', '/a/notes.txt', '/usr/local/bin/Makefile', '/a/archive.zip']],
+])('opens %s files in their viewer', (kind, paths) => {
+  expect(paths.map((path) => [path, pickViewerKind(path)])).toEqual(paths.map((path) => [path, kind]));
+});
 
-  it('reads a text file through the daemon when a project is active', async () => {
-    identity = { projectId: 'p1', chatId: 'c1' };
-    getFileForView.mockResolvedValueOnce({ content: 'a,b\n1,2', external: false });
-    render(<ViewerRouter path="data.csv" />);
-    await waitFor(() => expect(getFileForView).toHaveBeenCalledWith(1, 'p1', 'data.csv', 'c1', { base64: false }));
-  });
+const image = (type: string) => () =>
+  expect(screen.getByTestId('viewer-image').querySelector('img')).toHaveAttribute('src', `data:${type};base64,Zm9v`);
+it.each<[path: string, base64: boolean, content: string, shown: () => void]>([
+  ['photo.png', true, 'Zm9v', image('image/png')],
+  ['/tmp/outside-the-project.JPG', true, 'Zm9v', image('image/jpeg')],
+  ['spec.pdf', true, 'Zm9v', () => expect(screen.getByLabelText('PDF viewer')).toHaveAttribute('src', 'blob:file')],
+  ['icon.svg', false, '<svg/>', () => expect(screen.getByAltText('SVG preview')).toHaveAttribute('src', 'blob:file')],
+  ['data.csv', false, 'a,b\n1,2', () => expect(screen.getByRole('table')).toHaveTextContent('12')],
+])('reads %s through the daemon (base64: %s) and shows it', async (path, base64, content, shown) => {
+  getFileForView.mockResolvedValueOnce({ content, external: path.startsWith('/') });
+  open(path);
+  await screen.findByTestId('viewer-shell');
+  expect(getFileForView).toHaveBeenCalledExactlyOnceWith(1, 'p1', path, 'c1', { base64 });
+  shown();
+});
 
-  it('renders an out-of-project image served by the external fallback', async () => {
-    identity = { projectId: 'p1', chatId: 'c1' };
-    getFileForView.mockResolvedValueOnce({ content: 'Zm9v', external: true });
-    render(<ViewerRouter path="/tmp/mf-annot.png" />);
-    await waitFor(() =>
-      expect(getFileForView).toHaveBeenCalledWith(1, 'p1', '/tmp/mf-annot.png', 'c1', { base64: true }),
-    );
-    // The image viewer mounts with a data URL — no error state.
-    await waitFor(() => expect(screen.queryByText(/Path outside project/)).toBeNull());
-  });
+it('hands a code file to the caller’s editor unread, or says there is no preview', async () => {
+  open('src/a.ts', (path) => `editor for ${path}`);
+  expect(await screen.findByText('editor for src/a.ts')).toBeInTheDocument();
+  open('archive.zip');
+  expect(await screen.findByTestId('viewer-unsupported')).toBeInTheDocument();
+  expect(getFileForView).not.toHaveBeenCalled();
+});
+
+it('says why a file cannot be shown, without reading anything when no project is active', async () => {
+  getFileForView.mockResolvedValueOnce({ content: null }).mockRejectedValueOnce(new Error('daemon says no'));
+  open('gone.png');
+  expect(await screen.findByText('File not found or unreadable')).toBeInTheDocument();
+  open('denied.png');
+  expect(await screen.findByText('daemon says no')).toBeInTheDocument();
+
+  getFileForView.mockClear();
+  projectId = null;
+  open('/abs/photo.png');
+  expect(await screen.findByText('No project context for this file')).toBeInTheDocument();
+  expect(getFileForView).not.toHaveBeenCalled();
 });

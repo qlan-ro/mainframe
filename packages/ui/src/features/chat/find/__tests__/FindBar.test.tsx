@@ -1,96 +1,83 @@
-import { useUiPrefs } from '@/store/ui-prefs';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+/** The find bar with the in-page search of the virtualized list, over the rows the DOM holds. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { ReadMoreBubble } from '../../messages/ReadMoreBubble';
 import { FindBar } from '../FindBar';
 import { useFindInChatStore } from '../find-in-chat-store';
 
-function mountThread(html: string) {
-  const root = document.createElement('div');
-  root.setAttribute('data-mf-chat-thread', '');
-  root.innerHTML = html;
-  const column = document.createElement('div');
-  column.dataset.chatColumn = '';
-  column.append(root);
-  document.body.appendChild(column);
-  return root;
+const { transcriptScroller } = useUiPrefs.getInitialState();
+
+/** A chat column with one user message per text, after a workspace chat that find has to leave alone. */
+const chat = (messages: Record<string, string>) => (
+  <>
+    <div data-mf-chat-thread="">
+      <div data-message-id="other">
+        <div data-text-part="">hello</div>
+      </div>
+    </div>
+    <div data-chat-column="">
+      <div data-mf-chat-thread="">
+        {Object.entries(messages).map(([id, text]) => (
+          <div key={id} data-message-id={id}>
+            <ReadMoreBubble>{text}</ReadMoreBubble>
+          </div>
+        ))}
+      </div>
+    </div>
+    <FindBar />
+  </>
+);
+const bar = () => screen.queryByTestId('find-bar');
+const expectCount = (count: string) => waitFor(() => expect(bar()).toHaveTextContent(count));
+const step = (direction: 'next' | 'prev') => fireEvent.click(screen.getByTestId(`thread-find-${direction}`));
+
+async function search(messages: Record<string, string>, query: string) {
+  const view = render(chat(messages));
+  expect(bar()).toBeNull();
+  act(() => useFindInChatStore.getState().open());
+  expect(screen.getByTestId('thread-find-input')).toHaveFocus();
+  await userEvent.keyboard(query);
+  return view;
 }
 
-let thread: HTMLElement | null = null;
-
-beforeEach(() => {
-  vi.useRealTimers();
-  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
-  useFindInChatStore.setState({ isOpen: false, query: '', matches: [], activeIndex: 0 });
-});
-
+beforeEach(() => useUiPrefs.setState({ transcriptScroller: 'virtualized' }));
 afterEach(() => {
-  useUiPrefs.setState({ transcriptScroller: useUiPrefs.getInitialState().transcriptScroller });
-  thread?.parentElement?.remove();
-  thread = null;
-  document.querySelectorAll('[data-mf-chat-thread]').forEach((el) => el.remove());
+  act(() => useFindInChatStore.getState().close());
+  useUiPrefs.setState({ transcriptScroller });
 });
 
-describe('FindBar', () => {
-  it('renders nothing when closed', () => {
-    render(<FindBar />);
-    expect(screen.queryByTestId('find-bar')).toBeNull();
-  });
+it('counts the matches of the chat column as you type, steps around them and resets on Escape', async () => {
+  await search({ m1: 'hello hello' }, 'hello');
+  await expectCount('1/2');
+  step('next');
+  await expectCount('2/2');
+  step('next');
+  await expectCount('1/2');
+  step('prev');
+  await expectCount('2/2');
 
-  it('renders and autofocuses the input when open', async () => {
-    act(() => {
-      useFindInChatStore.getState().open();
-    });
-    render(<FindBar />);
-    const input = await screen.findByTestId('thread-find-input');
-    expect(input).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(input));
-  });
+  // A new query drops the old matches at once, and Enter has nothing to step to.
+  await userEvent.keyboard('x');
+  expect(bar()).toHaveTextContent('0/0');
+  await userEvent.keyboard('{Enter}{Shift>}{Enter}{/Shift}');
+  expect(useFindInChatStore.getState().activeIndex).toBe(0);
+  await userEvent.keyboard('{Backspace}');
+  await expectCount('1/2');
 
-  it('typing a query runs the debounced search and updates the count', async () => {
-    const workspace = document.createElement('div');
-    workspace.dataset.mfChatThread = '';
-    workspace.innerHTML = '<div data-message-id="other"><div data-text-part>hello</div></div>';
-    document.body.prepend(workspace);
-    thread = mountThread(`<div data-message-id="m1"><div data-text-part>hello hello</div></div>`);
-    act(() => {
-      useFindInChatStore.getState().open();
-    });
-    render(<FindBar />);
-    const input = await screen.findByTestId('thread-find-input');
-    await userEvent.type(input, 'hello');
-    await waitFor(() => expect(useFindInChatStore.getState().matches).toHaveLength(2));
-    await waitFor(() => expect(screen.getByTestId('find-bar').textContent).toContain('1/2'));
-    workspace.remove();
-  });
+  step('next');
+  await userEvent.keyboard('{Escape}');
+  expect(bar()).toBeNull();
+  expect(useFindInChatStore.getState()).toMatchObject({ isOpen: false, query: '', matches: [], activeIndex: 0 });
+});
 
-  it('next/prev move the active index', async () => {
-    act(() => {
-      useFindInChatStore.setState({
-        isOpen: true,
-        query: 'x',
-        matches: [
-          { messageId: 'm1', partIndex: 0, charStart: 0, charEnd: 1 },
-          { messageId: 'm1', partIndex: 0, charStart: 2, charEnd: 3 },
-        ],
-        activeIndex: 0,
-      });
-    });
-    render(<FindBar />);
-    await userEvent.click(screen.getByTestId('thread-find-next'));
-    expect(useFindInChatStore.getState().activeIndex).toBe(1);
-    await userEvent.click(screen.getByTestId('thread-find-prev'));
-    expect(useFindInChatStore.getState().activeIndex).toBe(0);
-  });
-
-  it('Escape closes the bar', async () => {
-    act(() => {
-      useFindInChatStore.getState().open();
-    });
-    render(<FindBar />);
-    const input = await screen.findByTestId('thread-find-input');
-    await userEvent.type(input, '{Escape}');
-    expect(useFindInChatStore.getState().isOpen).toBe(false);
-    expect(screen.queryByTestId('find-bar')).toBeNull();
-  });
+it('stays on the active match while messages stream in, and starts over once it is gone', async () => {
+  const { rerender } = await search({ m1: 'hello hello' }, 'hello');
+  await expectCount('1/2');
+  step('next');
+  rerender(chat({ m0: 'hello', m1: 'hello hello hello' }));
+  await expectCount('3/4');
+  rerender(chat({ m0: 'hello', m1: 'hello' }));
+  await expectCount('1/2');
 });

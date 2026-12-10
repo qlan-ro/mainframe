@@ -29,7 +29,7 @@ const CAPTURE = { kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image
 const CODE = { kind: 'code', filePath: 'a.ts', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' } as const;
 
 const items = () => draftItemsOf(ID).map(({ note }) => note);
-const move = (to: DraftCfg, from = getDraftConfig(ID)) => moveDraft(ID, from, to, () => setDraftConfig(ID, to));
+const move = (to: DraftCfg) => moveDraft(ID, getDraftConfig(ID), to, () => setDraftConfig(ID, to));
 const lastToast = () =>
   toast.info.mock.lastCall as [
     string,
@@ -55,16 +55,16 @@ beforeEach(() => {
   setDraftConfig(ID, ATLAS);
 });
 
-function fill() {
-  useDraftContent.getState().add(ID, [CAPTURE, CODE]);
+it('leaves what belongs to the old project, says so, and Undo restores it', () => {
   useComposerSegments.getState().append(ID, { quote: 'quoted', liveText: 'prose' });
+  const quotes = useComposerSegments.getState().byThread[ID];
+  move(BEACON);
+  move(ATLAS);
+  expect(toast.info).not.toHaveBeenCalled();
+
+  useDraftContent.getState().add(ID, [CAPTURE, CODE]);
   useSessionReferences.getState().record(ID, 'Prior', '/logs/prior.jsonl');
   useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,B' });
-}
-
-it('removes what belongs to the old project, keeps the quotes and their prose, and says so', () => {
-  fill();
-  const quotes = useComposerSegments.getState().byThread[ID];
   move(BEACON);
   expect(items()).toEqual([]);
   expect(useSandboxStore.getState().captures).toEqual([]);
@@ -72,27 +72,42 @@ it('removes what belongs to the old project, keeps the quotes and their prose, a
   expect(useComposerSegments.getState().byThread[ID]).toBe(quotes);
   expect(lastToast()[1].description).toBe('Removed 2 captures, 1 code note and 1 session mention from atlas-web');
   expect(lastToast()[1].duration).toBeGreaterThan(10_000);
+
+  undo();
+  expect(getDraftConfig(ID)).toEqual(ATLAS);
+  expect(useNewThreadReady.getState().isReady(ID)).toBe(true);
+  expect(items()).toEqual(['c', 'n']);
+  expect(Object.fromEntries(sessionReferencesFor(ID))).toEqual({ Prior: '/logs/prior.jsonl' });
+  expect(useSandboxStore.getState().captures).toHaveLength(1);
+  expect(toast.info).toHaveBeenCalledTimes(1);
 });
 
-it('says nothing when there was nothing to remove', () => {
-  useComposerSegments.getState().append(ID, { quote: 'quoted', liveText: 'prose' });
-  move(BEACON);
-  expect(toast.info).not.toHaveBeenCalled();
+const NEW_WORKTREE = { pendingWorktree: { baseBranch: 'main', branchName: 's-1' } };
+const FROM_ATLAS = 'Removed 1 code note from atlas-web';
+
+it.each<[string, Partial<DraftCfg> | undefined, Partial<DraftCfg>, string | undefined]>([
+  ['another project', {}, { projectId: 'beacon' }, FROM_ATLAS],
+  ['no project', {}, { projectId: null }, FROM_ATLAS],
+  ['a project, from none', { projectId: null }, {}, 'Removed 1 code note'],
+  ['into a worktree', {}, { worktreePath: '/w/x' }, FROM_ATLAS],
+  ['out of a worktree', { worktreePath: '/w/x', branchName: 'feat/x' }, {}, 'Removed 1 code note from feat/x'],
+  ['out of a detached worktree', { worktreePath: '/w/detached' }, {}, 'Removed 1 code note from detached'],
+  ['another worktree', { worktreePath: '/w/x' }, { worktreePath: '/w/y' }, 'Removed 1 code note from x'],
+  ['a new worktree', {}, NEW_WORKTREE, FROM_ATLAS],
+  ['not: that worktree’s name', NEW_WORKTREE, { pendingWorktree: { baseBranch: 'dev', branchName: 's-2' } }, undefined],
+  ['not: a temporary session', {}, { temporary: true }, undefined],
+  ['not: the model', {}, { model: 'sonnet' }, undefined],
+  ['not: the same project again', {}, {}, undefined],
+  ['not: a setup that loads late', undefined, { projectId: 'beacon' }, undefined],
+])('counts as a move: %s', (_what, from, to, says) => {
+  useDraftContent.getState().add(ID, [CODE]);
+  const next = { ...ATLAS, ...to };
+  moveDraft(ID, from && { ...ATLAS, ...from }, next, () => setDraftConfig(ID, next));
+  expect(items()).toEqual(says ? [] : ['n']);
+  expect(toast.info.mock.calls.map(([, { description }]) => description)).toEqual(says ? [says] : []);
 });
 
 describe('Undo', () => {
-  it('switches back and restores everything', () => {
-    fill();
-    move(BEACON);
-    undo();
-    expect(getDraftConfig(ID)).toEqual(ATLAS);
-    expect(useNewThreadReady.getState().isReady(ID)).toBe(true);
-    expect(items()).toEqual(['c', 'n']);
-    expect(Object.fromEntries(sessionReferencesFor(ID))).toEqual({ Prior: '/logs/prior.jsonl' });
-    expect(useSandboxStore.getState().captures).toHaveLength(1);
-    expect(toast.info).toHaveBeenCalledTimes(1);
-  });
-
   it('ends the other project’s setup, still loading', () => {
     useDraftContent.getState().add(ID, [CODE]);
     moveDraft(ID, ATLAS, BEACON, () => rescopeNewThreadDraft(ID));
@@ -138,46 +153,5 @@ describe('Undo', () => {
     expect(items()).toEqual([]);
     expect(getDraftConfig(ID)).toEqual(config);
     expect(toast.info).toHaveBeenLastCalledWith('Nothing to undo', expect.anything());
-  });
-});
-
-describe('what counts as a move', () => {
-  it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, boolean]>([
-    ['another project', {}, { projectId: 'beacon' }, true],
-    ['no project', {}, { projectId: null }, true],
-    ['into a worktree', {}, { worktreePath: '/w/x' }, true],
-    ['out of a worktree', { worktreePath: '/w/x' }, {}, true],
-    ['another worktree', { worktreePath: '/w/x' }, { worktreePath: '/w/y' }, true],
-    ['a new worktree', {}, { pendingWorktree: { baseBranch: 'main', branchName: 's-1' } }, true],
-    [
-      'a new worktree’s name',
-      { pendingWorktree: { baseBranch: 'main', branchName: 's-1' } },
-      { pendingWorktree: { baseBranch: 'dev', branchName: 's-2' } },
-      false,
-    ],
-    ['a temporary session', {}, { temporary: true }, false],
-    ['the model', {}, { model: 'sonnet' }, false],
-    ['the same project again', {}, {}, false],
-  ])('%s', (_what, from, to, moves) => {
-    useDraftContent.getState().add(ID, [CODE]);
-    move({ ...ATLAS, ...to }, { ...ATLAS, ...from });
-    expect(items()).toEqual(moves ? [] : ['n']);
-    expect(toast.info).toHaveBeenCalledTimes(moves ? 1 : 0);
-  });
-
-  it('not a setup that loads late', () => {
-    useDraftContent.getState().add(ID, [CODE]);
-    moveDraft(ID, undefined, BEACON, () => setDraftConfig(ID, BEACON));
-    expect(items()).toEqual(['n']);
-  });
-
-  it.each([
-    [{ ...ATLAS, worktreePath: '/w/x', branchName: 'feat/x' }, 'Removed 1 code note from feat/x'],
-    [{ ...ATLAS, worktreePath: '/w/detached' }, 'Removed 1 code note from detached'],
-    [{ ...ATLAS, projectId: null }, 'Removed 1 code note'],
-  ])('names the place left', (from, title) => {
-    useDraftContent.getState().add(ID, [CODE]);
-    move(BEACON, from);
-    expect(lastToast()[1].description).toBe(title);
   });
 });

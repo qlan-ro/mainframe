@@ -65,31 +65,5 @@ pub use error::ApiError;
 pub use error::{fail_or_internal, fail_with, status_code, status_of};
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::body::to_bytes;
-
-    async fn body_json(resp: Response) -> (StatusCode, serde_json::Value) {
-        let status = resp.status();
-        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        (status, serde_json::from_slice(&bytes).unwrap())
-    }
-
-    #[tokio::test]
-    async fn ok_wraps_payload_in_success_true_data() {
-        let (status, body) = body_json(ok(json!({ "a": 1 }))).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({ "success": true, "data": { "a": 1 } }));
-    }
-
-    #[tokio::test]
-    async fn ok_empty_emits_success_true() {
-        let (status, body) = body_json(ok_empty()).await;
-        assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({ "success": true }));
-    }
-}
-
-#[cfg(test)]
 #[path = "respond/golden_tests.rs"]
 mod golden_tests;

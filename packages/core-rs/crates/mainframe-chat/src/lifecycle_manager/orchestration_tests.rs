@@ -1,9 +1,6 @@
-//! The orchestration credential's lifecycle: issued for every spawn, before
-//! the CLI starts, and revoked when the chat's process is torn down.
-
 use std::sync::{Arc, Mutex};
 
-use mainframe_adapter_api::BoxFuture;
+use mainframe_adapter_api::{AdapterSession as _, BoxFuture};
 use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch, SecretToken};
 
@@ -12,31 +9,27 @@ use crate::orchestration_hooks::OrchestrationHooks;
 use crate::test_support::FakeSession;
 
 #[derive(Default)]
-struct Recorder {
-    calls: Mutex<Vec<String>>,
+struct Recorder(Mutex<Vec<String>>);
+
+impl Recorder {
+    fn record(&self, call: String) {
+        self.0.lock().unwrap().push(call);
+    }
 }
 
 impl OrchestrationHooks for Recorder {
     fn issue_credential(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(format!("issue {chat_id} {session_id}"));
+        self.record(format!("issue {chat_id} {session_id}"));
         Some(OrchestrationMcpLaunch {
             url: "http://127.0.0.1:31415/mcp".into(),
             token: SecretToken::new("secret".into()),
         })
     }
     fn revoke_credential(&self, chat_id: &str) {
-        self.calls.lock().unwrap().push(format!("revoke {chat_id}"));
+        self.record(format!("revoke {chat_id}"));
     }
     fn on_chat_stopping<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move {
-            self.calls
-                .lock()
-                .unwrap()
-                .push(format!("stopping {chat_id}"));
-        })
+        Box::pin(async move { self.record(format!("stopping {chat_id}")) })
     }
     fn agent_outbox(&self, _chat_id: &str) -> Vec<AgentOutboxEntry> {
         Vec::new()
@@ -44,42 +37,29 @@ impl OrchestrationHooks for Recorder {
 }
 
 #[tokio::test]
-async fn every_spawn_carries_a_fresh_credential_and_stop_revokes_it() {
-    let deps = fake(chat_over("c1", None, ChatStatus::Active), Vec::new());
-    let session = FakeSession::with_activity(false, None);
-    deps.set_session_to_return(session.clone());
-    let mgr = manager(deps.clone());
-    let recorder = Arc::new(Recorder::default());
-    mgr.orchestration().attach(recorder.clone());
+async fn a_spawn_carries_a_credential_only_with_hooks_and_the_end_revokes_it() {
+    for hooked in [false, true] {
+        let deps = fake(chat_over("c1", None, ChatStatus::Active), Vec::new());
+        let session = FakeSession::with_activity(false, None);
+        deps.set_session_to_return(session.clone());
+        let mgr = manager(deps);
+        let recorder = Arc::new(Recorder::default());
+        if hooked {
+            mgr.orchestration().attach(recorder.clone());
+        }
 
-    mgr.start_chat("c1").await;
+        mgr.start_chat("c1").await;
+        let options = session.spawn_options.lock().unwrap().clone().unwrap();
+        let token = options
+            .orchestration_mcp
+            .map(|launch| launch.token.expose().to_string());
+        assert_eq!(token, hooked.then(|| "secret".to_string()));
 
-    let options = session.spawn_options.lock().unwrap().clone();
-    let launch = options
-        .and_then(|o| o.orchestration_mcp)
-        .expect("the spawn carries the credential");
-    assert_eq!(launch.token.expose(), "secret");
-    assert!(recorder.calls.lock().unwrap()[0].starts_with("issue c1 "));
-
-    mgr.end_chat("c1").await;
-    assert!(
-        recorder
-            .calls
-            .lock()
-            .unwrap()
-            .contains(&"revoke c1".to_string())
-    );
-}
-
-#[tokio::test]
-async fn a_manager_without_hooks_spawns_without_the_tools() {
-    let deps = fake(chat_over("c1", None, ChatStatus::Active), Vec::new());
-    let session = FakeSession::with_activity(false, None);
-    deps.set_session_to_return(session.clone());
-    let mgr = manager(deps.clone());
-
-    mgr.start_chat("c1").await;
-
-    let options = session.spawn_options.lock().unwrap().clone();
-    assert!(options.is_some_and(|o| o.orchestration_mcp.is_none()));
+        mgr.orchestration().stopping("c1").await;
+        mgr.end_chat("c1").await;
+        let calls = recorder.0.lock().unwrap().clone();
+        let issued = format!("issue c1 {}", session.id());
+        let expected = [issued.as_str(), "stopping c1", "revoke c1"];
+        assert_eq!(calls, expected[..if hooked { 3 } else { 0 }]);
+    }
 }

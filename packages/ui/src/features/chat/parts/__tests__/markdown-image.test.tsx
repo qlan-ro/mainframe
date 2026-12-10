@@ -1,147 +1,105 @@
-// @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { resetLocalImageCache } from '@/lib/files/local-image';
+import { IMAGE_LOAD_TIMEOUT_MS, MarkdownImage } from '../MarkdownImage';
 
 const getExternalFile = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/files', () => ({ getExternalFile }));
 vi.mock('@/lib/api/http', () => ({ apiBase: () => 'http://daemon' }));
 
-import { IMAGE_LOAD_TIMEOUT_MS, MarkdownImage } from '../MarkdownImage';
-import { resetLocalImageCache } from '@/lib/files/local-image';
+const DATA_URI = 'data:image/png;base64,AAAA';
+const frameOf = (element: Element) => element.closest('[data-image-frame]');
+const fallbacks = () =>
+  screen.queryAllByTestId('chat-markdown-image-unavailable').map((element) => element.textContent);
 
 beforeEach(() => {
   resetLocalImageCache();
   getExternalFile.mockReset();
 });
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
+afterEach(() => void vi.useRealTimers());
+
+it('loads a local image once through the daemon, in a frame that never changes height, and opens it full size', async () => {
+  let load: (base64: string) => void = () => {};
+  getExternalFile.mockReturnValue(new Promise<string>((resolve) => (load = resolve)));
+  const images = () => (
+    <>
+      <MarkdownImage src="file:///tmp/a.png" alt="x" />
+      <MarkdownImage src="/tmp/a.png" alt="x" />
+    </>
+  );
+  const { rerender } = render(images());
+  rerender(images());
+  const skeletons = screen.getAllByTestId('chat-markdown-image-skeleton');
+  expect(skeletons).toHaveLength(2);
+  expect(skeletons[0]).toHaveClass('h-60');
+
+  load('AAAA');
+  await waitFor(() => expect(screen.getAllByTestId('chat-image-zoom-trigger')).toHaveLength(2));
+  expect(getExternalFile.mock.calls).toEqual([[0, '/tmp/a.png', 'base64']]);
+  const trigger = screen.getAllByTestId('chat-image-zoom-trigger')[0]!;
+  expect(frameOf(trigger)).toHaveClass('h-60');
+  const image = trigger.querySelector('img');
+  expect(image).toHaveAttribute('src', DATA_URI);
+  expect(image).toHaveClass('max-h-60', 'max-w-full', 'object-contain');
+  fireEvent.click(trigger);
+  expect(screen.getByTestId('chat-image-zoom-dialog')).toBeInTheDocument();
 });
 
-describe('MarkdownImage', () => {
-  it('shows the skeleton while loading', () => {
-    getExternalFile.mockReturnValue(new Promise(() => {}));
-    render(<MarkdownImage src="/tmp/a.png" alt="x" />);
-    expect(screen.getByTestId('chat-markdown-image-skeleton')).toBeTruthy();
-  });
+it.each([
+  ['/tmp/missing.png', 'Shot', 'Shot', 1],
+  ['/tmp/dir/missing.png', '', 'missing.png', 1],
+  ['/tmp/a.txt', 't', 't', 0],
+])('names the image it cannot show: %s with alt "%s"', async (src, alt, name, reads) => {
+  getExternalFile.mockRejectedValue(new Error('404'));
+  const { container } = render(<MarkdownImage src={src} alt={alt} />);
+  await waitFor(() => expect(fallbacks()).toEqual([`${name} (image unavailable)`]));
+  expect(screen.getByText(name)).toBeInTheDocument();
+  expect(container.querySelector('img')).toBeNull();
+  expect(getExternalFile).toHaveBeenCalledTimes(reads);
+});
 
-  it('renders a zoomable image once loaded and opens the lightbox', async () => {
-    getExternalFile.mockResolvedValue('AAAA');
-    render(<MarkdownImage src="file:///tmp/a.png" alt="x" />);
-    const trigger = await screen.findByTestId('chat-image-zoom-trigger');
-    expect(trigger.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
-    expect(getExternalFile).toHaveBeenCalledWith(0, '/tmp/a.png', 'base64');
-    fireEvent.click(trigger);
-    expect(await screen.findByTestId('chat-image-zoom-dialog')).toBeTruthy();
-  });
+it('shows web and data images directly, in a reserved frame, and only a broken one as its alt text', () => {
+  vi.useFakeTimers();
+  render(
+    <>
+      <MarkdownImage src="https://x.com/a.png" alt="web" />
+      <MarkdownImage src={DATA_URI} alt="data" />
+      <MarkdownImage src="https://x.com/b.png" alt="Diagram" />
+    </>,
+  );
+  expect(getExternalFile).not.toHaveBeenCalled();
+  const frames = ['web', 'data'].map((alt) => frameOf(screen.getByAltText(alt)));
+  for (const frame of frames) expect(frame).toHaveClass('h-60', 'animate-pulse');
 
-  it('renders the alt link plus suffix and no img on failure', async () => {
-    getExternalFile.mockRejectedValue(new Error('404'));
-    const { container } = render(<MarkdownImage src="/tmp/missing.png" alt="Shot" />);
-    await screen.findByTestId('chat-markdown-image-unavailable');
-    expect(screen.getByText('Shot')).toBeTruthy();
-    expect(screen.getByText(/image unavailable/)).toBeTruthy();
-    expect(container.querySelector('img')).toBeNull();
-  });
+  for (const alt of ['web', 'data']) fireEvent.load(screen.getByAltText(alt));
+  fireEvent.error(screen.getByAltText('Diagram'));
+  act(() => void vi.advanceTimersByTime(IMAGE_LOAD_TIMEOUT_MS * 2));
+  for (const alt of ['web', 'data']) {
+    const image = screen.getByAltText(alt);
+    expect(frameOf(image)).toHaveClass('h-60');
+    expect(frameOf(image)).not.toHaveClass('animate-pulse');
+    expect(image).toHaveClass('max-h-60', 'max-w-full', 'object-contain');
+  }
+  expect(fallbacks()).toEqual(['Diagram (image unavailable)']);
+  expect(screen.queryByAltText('Diagram')).toBeNull();
+});
 
-  it('falls back to the base name when alt is empty', async () => {
-    getExternalFile.mockRejectedValue(new Error('404'));
-    render(<MarkdownImage src="/tmp/dir/missing.png" alt="" />);
-    expect(await screen.findByText('missing.png')).toBeTruthy();
-  });
+it('gives up on an image whose request hangs, and ignores a late answer', async () => {
+  vi.useFakeTimers();
+  let load: (base64: string) => void = () => {};
+  getExternalFile.mockReturnValue(new Promise<string>((resolve) => (load = resolve)));
+  const { container } = render(
+    <>
+      <MarkdownImage src="https://x.com/slow.png" alt="Web" />
+      <MarkdownImage src="/tmp/slow.png" alt="Local" />
+    </>,
+  );
+  act(() => void vi.advanceTimersByTime(IMAGE_LOAD_TIMEOUT_MS - 1));
+  expect(screen.getByAltText('Web')).toBeInTheDocument();
+  expect(screen.getByTestId('chat-markdown-image-skeleton')).toBeInTheDocument();
 
-  it('does not fetch a non-image extension', async () => {
-    render(<MarkdownImage src="/tmp/a.txt" alt="t" />);
-    await screen.findByTestId('chat-markdown-image-unavailable');
-    expect(getExternalFile).not.toHaveBeenCalled();
-  });
-
-  it('renders https and data sources as a plain img without fetching', () => {
-    const { container } = render(
-      <>
-        <MarkdownImage src="https://x.com/a.png" alt="a" />
-        <MarkdownImage src="data:image/png;base64,AAAA" alt="b" />
-      </>,
-    );
-    expect(container.querySelectorAll('img')).toHaveLength(2);
-    expect(getExternalFile).not.toHaveBeenCalled();
-  });
-
-  it('fetches once for re-renders and a second instance of the same path', async () => {
-    getExternalFile.mockResolvedValue('AAAA');
-    const { rerender } = render(<MarkdownImage src="/tmp/a.png" alt="x" />);
-    rerender(<MarkdownImage src="/tmp/a.png" alt="x" />);
-    render(<MarkdownImage src="/tmp/a.png" alt="x" />);
-    await waitFor(() => expect(screen.getAllByTestId('chat-image-zoom-trigger')).toHaveLength(2));
-    expect(getExternalFile).toHaveBeenCalledTimes(1);
-  });
-
-  describe('reserved box', () => {
-    const frameOf = (el: Element | null) => el?.closest('[data-image-frame]') ?? null;
-
-    it('keeps one fixed-height frame from the skeleton to the loaded local image', async () => {
-      let resolve: (value: string) => void = () => {};
-      getExternalFile.mockReturnValue(new Promise<string>((r) => (resolve = r)));
-      render(<MarkdownImage src="/tmp/a.png" alt="x" />);
-      const skeleton = screen.getByTestId('chat-markdown-image-skeleton');
-      expect(skeleton).toHaveClass('h-60');
-
-      resolve('AAAA');
-      const trigger = await screen.findByTestId('chat-image-zoom-trigger');
-      expect(frameOf(trigger)).toHaveClass('h-60');
-      expect(trigger.querySelector('img')).toHaveClass('max-h-60', 'max-w-full', 'object-contain');
-    });
-
-    it('reserves the frame for a remote image before it loads and keeps it after', () => {
-      const { container } = render(<MarkdownImage src="https://x.com/a.png" alt="a" />);
-      const img = container.querySelector('img')!;
-      const frame = frameOf(img)!;
-      expect(frame).toHaveClass('h-60', 'animate-pulse');
-
-      fireEvent.load(img);
-      expect(frame).toHaveClass('h-60');
-      expect(frame).not.toHaveClass('animate-pulse');
-      expect(img).toHaveClass('max-h-60', 'max-w-full', 'object-contain');
-    });
-
-    it('gives up on a remote image whose request hangs', () => {
-      vi.useFakeTimers();
-      const { container } = render(<MarkdownImage src="https://x.com/slow.png" alt="Slow" />);
-      act(() => vi.advanceTimersByTime(IMAGE_LOAD_TIMEOUT_MS - 1));
-      expect(container.querySelector('img')).not.toBeNull();
-
-      act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByTestId('chat-markdown-image-unavailable')).toHaveTextContent('Slow (image unavailable)');
-      expect(container.querySelector('img')).toBeNull();
-    });
-
-    it('keeps a remote image that loaded in time', () => {
-      vi.useFakeTimers();
-      const { container } = render(<MarkdownImage src="https://x.com/a.png" alt="a" />);
-      fireEvent.load(container.querySelector('img')!);
-      act(() => vi.advanceTimersByTime(IMAGE_LOAD_TIMEOUT_MS * 2));
-      expect(container.querySelector('img')).not.toBeNull();
-    });
-
-    it('gives up on a local image whose daemon request hangs, and ignores a late answer', async () => {
-      vi.useFakeTimers();
-      let resolve: (value: string) => void = () => {};
-      getExternalFile.mockReturnValue(new Promise<string>((r) => (resolve = r)));
-      render(<MarkdownImage src="/tmp/slow.png" alt="Slow" />);
-      expect(screen.getByTestId('chat-markdown-image-skeleton')).toBeTruthy();
-
-      act(() => vi.advanceTimersByTime(IMAGE_LOAD_TIMEOUT_MS));
-      expect(screen.getByTestId('chat-markdown-image-unavailable')).toHaveTextContent('Slow (image unavailable)');
-
-      await act(async () => resolve('AAAA'));
-      expect(screen.queryByTestId('chat-image-zoom-trigger')).toBeNull();
-    });
-
-    it('falls back to the alt text when a remote image fails', () => {
-      const { container } = render(<MarkdownImage src="https://x.com/a.png" alt="Diagram" />);
-      fireEvent.error(container.querySelector('img')!);
-      expect(screen.getByTestId('chat-markdown-image-unavailable')).toHaveTextContent('Diagram (image unavailable)');
-      expect(container.querySelector('img')).toBeNull();
-    });
-  });
+  act(() => void vi.advanceTimersByTime(1));
+  await act(async () => load('AAAA'));
+  expect(fallbacks()).toEqual(['Web (image unavailable)', 'Local (image unavailable)']);
+  expect(container.querySelector('img')).toBeNull();
 });

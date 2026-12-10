@@ -285,7 +285,3 @@ pub(crate) fn handle_synthetic_task_notification(session: &ClaudeSession, event:
         field("<tool-use-id>", "</tool-use-id>"),
     );
 }
-
-#[cfg(test)]
-#[path = "event_system_tests_task_id.rs"]
-mod tests_task_id;

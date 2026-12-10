@@ -1,27 +1,16 @@
-/**
- * MessagePathContextMenu — right-click menu resolving the file path under the
- * cursor from `[data-file-path]` (spec 274-A1..A5, A9, A10).
- *
- * Mock strategy: seed the real useActiveBasesStore (zustand, not a module
- * mock) and stub navigator.clipboard.writeText + window.getSelection. Uses
- * fireEvent.contextMenu per the shipped precedent (markdown-text.test.tsx).
- * `@/store/surface-intents` is module-mocked so the Open-file item's
- * `useOpenFile()` call has something to assert against (#355).
- */
+/** The right-click menu of a `[data-file-path]` in a message: open it, copy its path, or leave the webview's own menu. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-
-const emitSurfaceIntent = vi.fn();
-vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (intent: unknown) => emitSurfaceIntent(intent) }));
-
-import { NativeMessageActions } from '../native-message-actions';
-import { ChatFileBasesContext } from '../../tools/chat-file-bases';
-import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { useActiveBasesStore } from '@/store/active-bases-store';
+import { ChatFileBasesContext } from '../../tools/chat-file-bases';
+import { NativeMessageActions } from '../native-message-actions';
+import { MessagePathContextMenu } from '../MessagePathContextMenu';
 
-const writeText = vi.fn().mockResolvedValue(undefined);
+const emitSurfaceIntent = vi.hoisted(() => vi.fn());
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent }));
+const writeText = vi.fn();
 
-function Fixture({ filePath }: { filePath: string }) {
+function Fixture({ filePath = '/w/src/a.ts' }: { filePath?: string }) {
   return (
     <MessagePathContextMenu>
       <span data-file-path={filePath}>
@@ -31,195 +20,91 @@ function Fixture({ filePath }: { filePath: string }) {
     </MessagePathContextMenu>
   );
 }
-
-function stubSelection(text: string) {
+const stubSelection = (text: string) =>
   vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => text } as unknown as Selection);
-}
-
-/** Lets the clipboard promise settle so the copy feedback lands. */
-async function flushCopy(): Promise<void> {
-  await act(async () => {
+/** False once the menu took the event from the webview: opening it prevents the native one. */
+const rightClick = (text = 'nested text') => fireEvent.contextMenu(screen.getByText(text));
+const item = (name: 'open' | 'copy-absolute' | 'copy-relative') => screen.getByTestId(`tool-card-path-${name}`);
+/** Clicks a copy item and lets the clipboard promise settle, so the feedback lands. */
+const copy = (name: 'copy-absolute' | 'copy-relative') =>
+  act(async () => {
+    fireEvent.click(item(name));
     await Promise.resolve();
   });
-}
+/** The feedback closes the menu by itself after about 900ms. */
+const waitForClose = () => act(() => vi.advanceTimersByTime(1000));
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  writeText.mockClear();
+  writeText.mockReset().mockResolvedValue(undefined);
   emitSurfaceIntent.mockClear();
   useActiveBasesStore.setState({ bases: { worktreePath: '/w', projectPath: '/p' }, scopeKey: null });
   stubSelection('');
 });
-
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-describe('MessagePathContextMenu — right-click on the path pill, no selection', () => {
-  it('shows Open file above the two copy items, in order, all enabled', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-    fireEvent.contextMenu(screen.getByText('nested text'));
-
-    const open = screen.getByTestId('tool-card-path-open');
-    const absolute = screen.getByTestId('tool-card-path-copy-absolute');
-    const relative = screen.getByTestId('tool-card-path-copy-relative');
-    expect(open).not.toHaveAttribute('data-disabled');
-    expect(absolute).not.toHaveAttribute('data-disabled');
-    expect(relative).not.toHaveAttribute('data-disabled');
-
-    const items = screen.getAllByRole('menuitem');
-    expect(items[0]).toBe(open);
-    expect(items[1]).toBe(absolute);
-    expect(items[2]).toBe(relative);
-  });
-
-  it('Open file emits an open-file intent for the resolved path', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-open'));
-
+describe('MessagePathContextMenu', () => {
+  it('offers Open file above the two copies, and opens the path', () => {
+    render(<Fixture />);
+    expect(rightClick()).toBe(false);
+    const items = [item('open'), item('copy-absolute'), item('copy-relative')];
+    expect(screen.getAllByRole('menuitem')).toEqual(items);
+    for (const entry of items) expect(entry).not.toHaveAttribute('data-disabled');
+    fireEvent.click(item('open'));
     expect(emitSurfaceIntent).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: '/w/src/a.ts' });
   });
-});
 
-describe('MessagePathContextMenu — copy targets', () => {
-  it('absolute item writes the absolute string, relative item writes the base-relative string', async () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    expect(writeText).toHaveBeenLastCalledWith('/w/src/a.ts');
-    await flushCopy();
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-relative'));
-    expect(writeText).toHaveBeenLastCalledWith('src/a.ts');
+  const otherWorktree = { worktreePath: '/wt/kid', projectPath: '/p' };
+  it.each([
+    ['under the active base', null, '/w/src/a.ts', '/w/src/a.ts', 'src/a.ts'],
+    ['outside every base', null, '/outside/file.ts', '/outside/file.ts', '/outside/file.ts'],
+    ['relative to the chat’s own worktree', otherWorktree, 'src/a.ts', '/wt/kid/src/a.ts', 'src/a.ts'],
+    ['absolute in the chat’s own worktree', otherWorktree, '/wt/kid/src/a.ts', '/wt/kid/src/a.ts', 'src/a.ts'],
+  ])('copies a path %s as absolute and as relative', async (_where, bases, filePath, absolute, relative) => {
+    const fixture = <Fixture filePath={filePath} />;
+    render(bases ? <ChatFileBasesContext.Provider value={bases}>{fixture}</ChatFileBasesContext.Provider> : fixture);
+    rightClick();
+    await copy('copy-absolute');
+    expect(writeText).toHaveBeenLastCalledWith(absolute);
+    waitForClose();
+    rightClick();
+    await copy('copy-relative');
+    expect(writeText).toHaveBeenLastCalledWith(relative);
   });
 
-  it('degraded case: a path outside every base writes the same string for both items', async () => {
-    render(<Fixture filePath="/outside/of/bases/file.ts" />);
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    expect(writeText).toHaveBeenLastCalledWith('/outside/of/bases/file.ts');
-    await flushCopy();
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-relative'));
-    expect(writeText).toHaveBeenLastCalledWith('/outside/of/bases/file.ts');
-  });
-});
-
-describe('MessagePathContextMenu — copied feedback', () => {
-  it('shows Check + Copied on only the clicked item, closes itself after ~900ms, and resets on reopen', async () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    await flushCopy();
-
-    const absoluteAfterClick = screen.getByTestId('tool-card-path-copy-absolute');
-    expect(absoluteAfterClick.textContent).toContain('Copied');
-    expect(absoluteAfterClick.querySelector('svg')).toHaveClass('text-success');
-    expect(screen.getByTestId('tool-card-path-copy-relative').textContent).toContain('Copy Relative Path');
-
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.queryByTestId('tool-card-path-copy-absolute')).toBeNull();
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    expect(screen.getByTestId('tool-card-path-copy-absolute').textContent).toContain('Copy Absolute Path');
-  });
-
-  it('reports a rejected clipboard write as "Copy failed" instead of claiming Copied', async () => {
-    writeText.mockRejectedValueOnce(new Error('document is not focused'));
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    await flushCopy();
-
-    const item = screen.getByTestId('tool-card-path-copy-absolute');
-    expect(item.textContent).toContain('Copy failed');
-    expect(item.textContent).not.toContain('Copied');
-    expect(item.querySelector('svg')).toHaveClass('text-fail');
-  });
-});
-
-/**
- * The wrapper spans the whole message, so anywhere it has nothing to offer the
- * right-click must reach the webview's own menu (Copy / Look Up / Search).
- * `fireEvent.contextMenu` returns false once anything calls preventDefault on
- * the native event — which is exactly what opening the Radix trigger does — so
- * a `true` return IS the fall-through assertion.
- */
-describe('MessagePathContextMenu — nothing to offer: no menu, native menu preserved', () => {
-  it('falls through on a non-empty selection, even over a path pill', () => {
-    stubSelection('some selected text');
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    const notPrevented = fireEvent.contextMenu(screen.getByText('nested text'));
-
-    expect(notPrevented).toBe(true);
+  it.each([
+    ['landed', undefined, 'Copied', 'text-success'],
+    ['was refused', new Error('document is not focused'), 'Copy failed', 'text-fail'],
+  ])('says on the clicked item alone that its copy %s, then closes and resets', async (_what, error, label, tone) => {
+    if (error) writeText.mockRejectedValueOnce(error);
+    render(<Fixture />);
+    rightClick();
+    await copy('copy-absolute');
+    expect(item('copy-absolute').textContent).toBe(label);
+    expect(item('copy-absolute').querySelector('svg')).toHaveClass(tone);
+    expect(item('copy-relative')).toHaveTextContent('Copy Relative Path');
+    waitForClose();
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.queryByTestId('tool-card-path-copy-absolute')).toBeNull();
-    expect(screen.queryByTestId('tool-card-path-copy-relative')).toBeNull();
+    rightClick();
+    expect(item('copy-absolute')).toHaveTextContent('Copy Absolute Path');
   });
 
-  it('falls through on prose outside any pill', () => {
-    render(<Fixture filePath="/w/src/a.ts" />);
-
-    const notPrevented = fireEvent.contextMenu(screen.getByText('plain paragraph, no path'));
-
-    expect(notPrevented).toBe(true);
+  it.each([
+    ['a selection, even over a path', 'nested text', 'some selected text', false],
+    ['prose outside any path', 'plain paragraph, no path', '', false],
+    ['a press on a path in touch mode', 'nested text', '', true],
+  ])('leaves the webview its own menu on %s', (_what, target, selection, touch) => {
+    stubSelection(selection);
+    render(
+      <NativeMessageActions.Provider value={touch ? vi.fn() : null}>
+        <Fixture />
+      </NativeMessageActions.Provider>,
+    );
+    expect(rightClick(target)).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.queryByTestId('tool-card-path-copy-absolute')).toBeNull();
   });
-});
-
-describe('MessagePathContextMenu — in a chat tab of another worktree', () => {
-  it('copies this chat’s own paths', async () => {
-    render(
-      <ChatFileBasesContext.Provider value={{ worktreePath: '/wt/kid', projectPath: '/p' }}>
-        <Fixture filePath="src/a.ts" />
-      </ChatFileBasesContext.Provider>,
-    );
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-absolute'));
-    await flushCopy();
-    expect(writeText).toHaveBeenLastCalledWith('/wt/kid/src/a.ts');
-  });
-
-  it('shortens them against its own worktree', async () => {
-    render(
-      <ChatFileBasesContext.Provider value={{ worktreePath: '/wt/kid', projectPath: '/p' }}>
-        <Fixture filePath="/wt/kid/src/a.ts" />
-      </ChatFileBasesContext.Provider>,
-    );
-    fireEvent.contextMenu(screen.getByText('nested text'));
-    fireEvent.click(screen.getByTestId('tool-card-path-copy-relative'));
-    await flushCopy();
-    expect(writeText).toHaveBeenLastCalledWith('src/a.ts');
-  });
-});
-
-it('lets WebKit handle a touch-mode press on a file path', () => {
-  render(
-    <NativeMessageActions.Provider value={vi.fn()}>
-      <Fixture filePath="/example/garden.md" />
-    </NativeMessageActions.Provider>,
-  );
-  expect(fireEvent.contextMenu(screen.getByText('nested text'))).toBe(true);
-  expect(screen.queryByRole('menu')).toBeNull();
 });

@@ -1,73 +1,49 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { CodeBody } from '../CodeBody';
 import { DiffBody } from '../DiffBody';
 import { TerminalBody } from '../TerminalBody';
-import { type CodeLine } from '../code-lines';
 
-vi.mock('@/lib/terminal-lines', async (original) => {
-  const actual = await original<typeof import('@/lib/terminal-lines')>();
-  return { ...actual, terminalLine: vi.fn(actual.terminalLine) };
-});
-vi.mock('../../chat-tool-context', () => ({
-  useOpenFile: () => ({ openFile: files.openFile, revealFile: files.revealFile, openDiff: vi.fn() }),
-}));
-const { files } = vi.hoisted(() => ({ files: { openFile: vi.fn(), revealFile: vi.fn() } }));
+vi.mock('../../chat-tool-context', () => ({ useOpenFile: () => files }));
+const files = vi.hoisted(() => ({ openFile: vi.fn(), revealFile: vi.fn(), openDiff: vi.fn() }));
 const writeText = vi.fn().mockResolvedValue(undefined);
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(navigator, { clipboard: { writeText } });
 });
 
-const fromLine = (start: number, ...texts: string[]): CodeLine[] =>
-  texts.map((text, index) => ({ number: start + index, text }));
+const copy = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Copy' })));
+const rows = (testId: string) => [
+  ...screen.getByTestId(testId).querySelectorAll<HTMLElement>('[data-slot=code-block-line]'),
+];
+/** The style of the token that holds `text` in a row. */
+const token = (row: HTMLElement, text: string) =>
+  [...row.querySelectorAll<HTMLElement>('span[style*="color"]')].find((span) => span.textContent?.includes(text))
+    ?.style;
 
-describe('a read in Code Block', () => {
-  it('heads the block with the file, its language, wrap, Open in editor and Copy', async () => {
-    render(
-      <CodeBody id="r" path="src/total.ts" lines={fromLine(41, 'const count = 2;', 'return count;')} testId="read" />,
-    );
-    expect(screen.getByTestId('read').querySelector('[data-slot=code-block-title]')).toHaveTextContent('src/total.ts');
-    expect(screen.getByTestId('read-language')).toHaveTextContent('ts');
+it('heads a read with its file, language, wrap, Open in editor and Copy', async () => {
+  const lines = ['const count = 2;', 'return count;'].map((text, index) => ({ number: 41 + index, text }));
+  render(<CodeBody id="r" path="src/total.ts" lines={lines} testId="read" />);
+  expect(screen.getByTestId('read').querySelector('[data-slot=code-block-title]')).toHaveTextContent('src/total.ts');
+  expect(screen.getByTestId('read-language')).toHaveTextContent('ts');
 
-    const open = screen.getByTestId('read-open');
-    expect(open).toHaveAttribute('data-transcript-desktop-action');
-    expect(screen.getByRole('button', { name: 'Copy' })).not.toHaveAttribute('data-transcript-desktop-action');
-    fireEvent.click(open);
-    expect(files.openFile).toHaveBeenCalledWith('src/total.ts', { line: 40, character: 0 });
-    expect(files.revealFile).toHaveBeenCalledWith('src/total.ts');
+  const open = screen.getByTestId('read-open');
+  expect(open).toHaveAttribute('data-transcript-desktop-action');
+  expect(screen.getByRole('button', { name: 'Copy' })).not.toHaveAttribute('data-transcript-desktop-action');
+  fireEvent.click(open);
+  expect(files.openFile).toHaveBeenCalledWith('src/total.ts', { line: 40, character: 0 });
+  expect(files.revealFile).toHaveBeenCalledWith('src/total.ts');
+  await copy();
+  expect(writeText).toHaveBeenCalledWith('const count = 2;\nreturn count;');
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    });
-    expect(writeText).toHaveBeenCalledWith('const count = 2;\nreturn count;');
-
-    const wrap = screen.getByRole('button', { name: 'Wrap lines' });
-    expect(wrap).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(wrap);
-    expect(wrap).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('read').querySelector('pre')).toHaveAttribute('data-wrap', 'true');
-  });
-
-  it('highlights every token kind of the file’s language, not only control keywords', async () => {
-    render(<CodeBody id="r" path="a.ts" lines={fromLine(1, 'const total = 2;', '// done')} testId="read" />);
-    await waitFor(() => {
-      const coloured = [...screen.getByTestId('read').querySelectorAll<HTMLElement>('span[style*="color"]')];
-      expect(coloured.find((span) => span.textContent === 'const')?.style.color).toBe('var(--mf-code-kw)');
-      expect(coloured.find((span) => span.textContent === '2')?.style.color).toBe('var(--mf-code-num)');
-      expect(coloured.find((span) => span.textContent?.includes('done'))?.style.fontStyle).toBe('italic');
-    });
-  });
-
-  it('leaves what a read printed after the file unnumbered', () => {
-    render(<CodeBody id="r" path="a.ts" lines={[{ number: 1, text: 'a' }, { text: 'note' }]} testId="read" />);
-    const lines = screen.getByTestId('read').querySelectorAll('[data-slot=code-block-line]');
-    expect(lines[0]).not.toHaveAttribute('data-unnumbered');
-    expect(lines[1]).toHaveAttribute('data-unnumbered', 'true');
-  });
+  const wrap = screen.getByRole('button', { name: 'Wrap lines' });
+  expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(wrap);
+  expect(wrap).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('read').querySelector('pre')).toHaveAttribute('data-wrap', 'true');
 });
 
-describe('an edit in Code Block', () => {
+it('opens an edit in the diff editor, copies it as a patch and marks the break between its hunks', async () => {
   const hunks = [
     {
       oldStart: 41,
@@ -78,82 +54,57 @@ describe('an edit in Code Block', () => {
     },
     { oldStart: 90, oldLines: 1, newStart: 90, newLines: 1, lines: [' return total;'] },
   ];
+  const openDiff = vi.fn();
+  render(<DiffBody id="d" hunks={hunks} path="a.ts" onOpenDiff={openDiff} testId="diff" />);
+  expect(rows('diff').map((row) => row.dataset.unnumbered ?? row.style.counterSet)).toEqual([
+    'line 41',
+    'line 41',
+    'line 42',
+    'true',
+    'line 90',
+  ]);
+  const open = screen.getByTestId('diff-open-diff');
+  expect(open).toHaveAttribute('data-transcript-desktop-action');
+  fireEvent.click(open);
+  expect(openDiff).toHaveBeenCalled();
+  await copy();
+  expect(writeText).toHaveBeenCalledWith(
+    '-const count = 1;\n+const count = 2;\n const total = count * 3;\n return total;',
+  );
+});
 
-  it('opens the change in the diff editor, and copies it as a patch', async () => {
-    const openDiff = vi.fn();
-    render(<DiffBody id="d" hunks={hunks} path="a.ts" onOpenDiff={openDiff} testId="diff" />);
-    const open = screen.getByTestId('diff-open-diff');
-    expect(open).toHaveAttribute('data-transcript-desktop-action');
-    fireEvent.click(open);
-    expect(openDiff).toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    });
-    expect(writeText).toHaveBeenCalledWith(
-      '-const count = 1;\n+const count = 2;\n const total = count * 3;\n return total;',
-    );
-  });
-
-  it('marks a break between hunks with an unnumbered line', () => {
-    render(<DiffBody id="d" hunks={hunks} path="a.ts" testId="diff" />);
-    const lines = [...screen.getByTestId('diff').querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
-    expect(lines.map((line) => line.dataset.unnumbered ?? line.style.counterSet)).toEqual([
-      'line 41',
-      'line 41',
-      'line 42',
-      'true',
-      'line 90',
-    ]);
-  });
-  it('highlights the removed and the added side each on its own', async () => {
-    // A removed `/*` opens a comment only on the old side; the new side reads on as code.
-    const sides = [
-      { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ['-/* old', '+const a = 1;', ' const b = 2;'] },
-    ];
-    render(<DiffBody id="sides" hunks={sides} path="a.ts" testId="sides" />);
-    await waitFor(() => {
-      const rows = [...screen.getByTestId('sides').querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
-      const keyword = (row: HTMLElement) =>
-        [...row.querySelectorAll<HTMLElement>('span[style*="color"]')].find((span) => span.textContent === 'const');
-      expect(rows[0]!.querySelector<HTMLElement>('span[style*="color"]')?.style.color).toBe('var(--mf-code-cmt)');
-      expect(keyword(rows[1]!)?.style.color).toBe('var(--mf-code-kw)');
-      expect(keyword(rows[2]!)?.style.color).toBe('var(--mf-code-kw)');
-    });
-  });
-
-  it('starts each hunk from a fresh grammar state', async () => {
-    const apart = [
-      { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [' /* the file goes on'] },
-      { oldStart: 90, oldLines: 1, newStart: 90, newLines: 1, lines: [' const c = 3;'] },
-    ];
-    render(<DiffBody id="apart" hunks={apart} path="a.ts" testId="apart" />);
-    await waitFor(() => {
-      const rows = [...screen.getByTestId('apart').querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
-      const last = rows[rows.length - 1]!;
-      const keyword = [...last.querySelectorAll<HTMLElement>('span[style*="color"]')].find(
-        (span) => span.textContent === 'const',
-      );
-      expect(keyword?.style.color).toBe('var(--mf-code-kw)');
-    });
+it('highlights every token kind, with each side and hunk of an edit on its own', async () => {
+  const code = ['const total = 2;', '// done'].map((text, index) => ({ number: index + 1, text }));
+  // A `/*` the edit removed, or one an earlier hunk left open, comments out nothing that follows.
+  const hunks = [
+    { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ['-/* old', '+const a = 1;', ' const b = 2;'] },
+    { oldStart: 50, oldLines: 1, newStart: 50, newLines: 1, lines: [' /* the file goes on'] },
+    { oldStart: 90, oldLines: 1, newStart: 90, newLines: 1, lines: [' const c = 3;'] },
+  ];
+  render(
+    <>
+      <CodeBody id="r" path="a.ts" lines={code} testId="read" />
+      <DiffBody id="d" hunks={hunks} path="a.ts" testId="diff" />
+    </>,
+  );
+  await waitFor(() => {
+    const [first, second] = rows('read');
+    expect(token(first!, 'const')?.color).toBe('var(--mf-code-kw)');
+    expect(token(first!, '2')?.color).toBe('var(--mf-code-num)');
+    expect(token(second!, 'done')?.fontStyle).toBe('italic');
+    const [removed, added, context, , open, , last] = rows('diff');
+    expect(token(removed!, 'old')?.color).toBe('var(--mf-code-cmt)');
+    expect(token(added!, 'const')?.color).toBe('var(--mf-code-kw)');
+    expect(token(context!, 'const')?.color).toBe('var(--mf-code-kw)');
+    expect(token(open!, 'goes on')?.color).toBe('var(--mf-code-cmt)');
+    expect(token(last!, 'const')?.color).toBe('var(--mf-code-kw)');
   });
 });
 
-describe('a terminal in Code Block', () => {
-  it('wraps by default, as the docs put output in a Trace, and copies the output', async () => {
-    render(<TerminalBody id="t2" command="ls" output={'a.ts\n'} />);
-    expect(screen.getByTestId('chat-bash-output')).toHaveAttribute('data-wrap', 'true');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    });
-    expect(writeText).toHaveBeenCalledWith('a.ts');
-  });
-  it('keeps a trailing blank row, once, in the rows and in Copy', async () => {
-    render(<TerminalBody id="t3" output={'first\n\n'} />);
-    const rows = [...screen.getByTestId('chat-bash-output').querySelectorAll('[data-slot=code-block-line]')];
-    expect(rows.map((row) => row.textContent)).toEqual(['first', '\n']);
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
-    });
-    expect(writeText).toHaveBeenCalledWith('first\n');
-  });
+it('wraps a terminal by default and keeps a trailing blank row, once, in the rows and in Copy', async () => {
+  render(<TerminalBody id="t" command="ls" output={'first\n\n'} />);
+  expect(screen.getByTestId('chat-bash-output')).toHaveAttribute('data-wrap', 'true');
+  expect(rows('chat-bash-output').map((row) => row.textContent)).toEqual(['$ ls', 'first', '\n']);
+  await copy();
+  expect(writeText).toHaveBeenCalledWith('first\n');
 });

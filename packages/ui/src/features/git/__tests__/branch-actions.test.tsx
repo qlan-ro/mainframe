@@ -1,0 +1,180 @@
+/** What each action of the branch menu sends to git, and what it reports back. */
+import { screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import {
+  click,
+  confirm,
+  get,
+  git,
+  newSession,
+  openFlyout,
+  query,
+  raised,
+  renderPopover,
+  type,
+  untilIdle,
+} from './branch-popover-fixture';
+
+const chatId = 'chat';
+const tracked = { remote: 'upstream', branch: 'team/login', localBranch: 'feat/login', chatId };
+const summary = { changes: 3, commits: 2, insertions: 10, deletions: 3 };
+
+beforeEach(() => {
+  git.gitPull.mockResolvedValue({ status: 'success', summary });
+  git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main' });
+  git.gitMerge.mockResolvedValue({ status: 'success', summary });
+  git.gitRebase.mockResolvedValue({ status: 'success' });
+  git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
+  git.gitUpdateAll.mockResolvedValue({
+    fetched: true,
+    pull: { status: 'success', summary },
+    branches: [
+      { branch: 'feat/a', status: 'updated' },
+      { branch: 'feat/b', status: 'up-to-date' },
+    ],
+  });
+});
+
+const dialogs: Record<string, [field: string, value: string, submit: string]> = {
+  rename: ['rename-input', 'feat/signup', 'rename-submit'],
+  'new-branch-from': ['new-branch-name', 'feat/new', 'new-branch-create'],
+};
+/** Runs a quick action, or an action of `feat/login`'s flyout through to its dialog's submit. */
+function run(action: string) {
+  if (query(action)) return click(action);
+  openFlyout('feat/login');
+  click(`submenu-${action}`);
+  if (!dialogs[action]) return;
+  const [field, value, submit] = dialogs[action];
+  type(field, value);
+  click(submit);
+}
+
+it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, loads: number, announced: number]>([
+  ['checkout', 'gitCheckout', ['feat/login', chatId], 'Switched to feat/login', 2, 1],
+  ['pull', 'gitPull', [tracked], 'Pulled 3 changes', 2, 0],
+  ['push', 'gitPush', [{ branch: 'feat/login', remote: 'upstream', chatId }], 'Pushed to origin/main', 1, 0],
+  ['push-current', 'gitPush', [{ branch: 'main', remote: undefined, chatId }], 'Pushed to origin/main', 1, 0],
+  ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 -3)', 2, 1],
+  ['rebase', 'gitRebase', ['feat/login', chatId], 'Rebase complete', 2, 1],
+  ['delete', 'gitDeleteBranch', ['feat/login', { remote: false, chatId }], "Deleted branch 'feat/login'", 2, 1],
+  ['rename', 'gitRenameBranch', ['feat/login', 'feat/signup', chatId], 'Renamed to feat/signup', 2, 1],
+  ['new-branch-from', 'gitCreateBranch', ['feat/new', 'feat/login', chatId], 'Created feat/new', 2, 1],
+  ['fetch', 'gitFetch', [undefined, chatId], 'Fetched', 2, 0],
+  ['update-all', 'gitUpdateAll', [chatId], 'current branch pulled, 1 branches updated', 2, 0],
+])(
+  '%s calls %s, toasts, reloads the branches and announces a change',
+  async (action, api, args, toast, loads, announced) => {
+    const onBranchChanged = vi.fn();
+    await renderPopover({ onBranchChanged });
+    run(action);
+    await waitFor(() => expect(raised).toEqual([`success: ${toast}`]));
+    await untilIdle();
+    expect(git[api]).toHaveBeenCalledExactlyOnceWith(1, 'project', ...args);
+    expect(git.getGitBranches).toHaveBeenCalledTimes(loads);
+    expect(onBranchChanged).toHaveBeenCalledTimes(announced);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  },
+);
+
+const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
+it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll', reply: object, toasts: string[]]>([
+  ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
+  ['pull', 'gitPull', conflict, ['error: Pull resulted in conflicts']],
+  ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
+  ['merge', 'gitMerge', conflict, []],
+  ['update-all', 'gitUpdateAll', { pull: conflict, branches: [] }, ['error: Conflicts during update']],
+  ['update-all', 'gitUpdateAll', { pull: { status: 'up-to-date' }, branches: [] }, ['success: All up to date']],
+])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
+  git[api].mockResolvedValue(reply as never);
+  await renderPopover();
+  run(action);
+  await untilIdle();
+  expect(git[api]).toHaveBeenCalledTimes(1);
+  expect(raised).toEqual(toasts);
+  expect(git.getGitBranches).toHaveBeenCalledTimes(action === 'push' ? 1 : 2);
+});
+
+it('refuses to pull a branch that tracks no remote', async () => {
+  await renderPopover();
+  openFlyout('main');
+  click('submenu-pull');
+  await untilIdle();
+  expect(raised).toEqual(['error: No tracking remote for main']);
+  expect(git.gitPull).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['checkout', 'gitCheckout'],
+  ['merge', 'gitMerge'],
+  ['rebase', 'gitRebase'],
+] as const)('%s leaves uncommitted changes alone when its confirm is declined', async (action, api) => {
+  git.getGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'M' }]);
+  confirm.mockResolvedValue(false);
+  await renderPopover();
+  run(action);
+  await untilIdle();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(git[api]).not.toHaveBeenCalled();
+  expect(raised).toEqual([]);
+});
+
+const plain = { remote: false, chatId };
+it.each([
+  ['stops at a declined confirm', [false], [], []],
+  [
+    'force-deletes an unmerged branch after a second one',
+    [true, true],
+    [plain, { ...plain, force: true }],
+    ["success: Deleted branch 'feat/login'"],
+  ],
+  ['keeps an unmerged branch when the second is declined', [true, false], [plain], []],
+])('delete %s', async (_name, answers, deletes, toasts) => {
+  answers.forEach((answer) => confirm.mockResolvedValueOnce(answer));
+  git.gitDeleteBranch.mockResolvedValueOnce({ status: 'not-merged', message: 'Branch not fully merged' });
+  await renderPopover();
+  run('delete');
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(answers.length));
+  await untilIdle();
+  expect(git.gitDeleteBranch.mock.calls.map(([, , branch, options]) => [branch, options])).toEqual(
+    deletes.map((options) => ['feat/login', options]),
+  );
+  expect(raised).toEqual(toasts);
+});
+
+it('deletes a remote branch on the remote', async () => {
+  await renderPopover();
+  openFlyout('origin/main');
+  click('submenu-delete');
+  await waitFor(() => expect(raised).toEqual(["success: Deleted remote branch 'origin/main'"]));
+  expect(git.gitDeleteBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'origin/main', { remote: true, chatId });
+});
+
+it('starts a session on a worktree branch, and deletes its worktree', async () => {
+  await renderPopover();
+  openFlyout('topic');
+  click('submenu-new-session');
+  expect(newSession).toHaveBeenCalledExactlyOnceWith('wt-dir', 'topic');
+
+  openFlyout('topic');
+  click('submenu-delete-worktree');
+  await waitFor(() => expect(raised).toEqual(["success: Deleted worktree 'wt-dir' (branch: topic)"]));
+  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic');
+});
+
+it('closes the new-branch dialog on cancel, and keeps it open when git refuses the branch', async () => {
+  git.gitCreateBranch.mockRejectedValue(new Error('Permission denied'));
+  const onBranchChanged = vi.fn();
+  await renderPopover({ onBranchChanged });
+  click('new-branch');
+  expect(get('new-branch-dialog')).toBeInTheDocument();
+  click('new-branch-cancel');
+  expect(query('new-branch-dialog')).not.toBeInTheDocument();
+  expect(get('branch-search')).toBeInTheDocument();
+
+  run('new-branch-from');
+  await waitFor(() => expect(raised).toEqual(['error: Permission denied']));
+  await untilIdle();
+  expect(get('new-branch-dialog')).toBeInTheDocument();
+  expect(onBranchChanged).not.toHaveBeenCalled();
+});

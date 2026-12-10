@@ -24,7 +24,3 @@ async fn unarchive(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route("/api/chats/{id}/native-session/unarchive", post(unarchive))
 }
-
-#[cfg(test)]
-#[path = "chat_native_session_tests.rs"]
-mod tests;

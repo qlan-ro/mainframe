@@ -1,8 +1,3 @@
-#[cfg(test)]
-pub(crate) use mainframe_types::message_markers::{
-    strip_reference_lines, strip_sandbox_capture_block,
-};
-
 pub(crate) fn visible_message_text(text: &str) -> String {
     mainframe_types::message_markers::visible_prose_text(&unwrap_agent_message(text))
 }

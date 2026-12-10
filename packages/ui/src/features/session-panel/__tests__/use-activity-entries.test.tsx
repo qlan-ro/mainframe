@@ -1,5 +1,6 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+/** The session's entries over a live task list: whose request it is, and when the list is read again. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import {
@@ -22,118 +23,77 @@ vi.mock('@/features/chat/orchestration/use-session-items', () => ({ useSessionIt
 vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: data.list }));
 const { useActivityEntries } = await import('../use-activity-entries');
 
-const agent = (id: string, toolUseId: string): BackgroundTask => ({
-  id,
-  kind: 'agent',
-  toolName: 'Bash',
-  toolUseId,
-  command: '',
-  description: id,
-  outputPath: null,
-  startedAt: 1,
-  endedAt: null,
-  status: 'running',
-  lastOutputLine: null,
-  summary: null,
-  usage: null,
-});
-const message = (id: string, content: unknown[]): ThreadMessage =>
+const agent = (id: string, toolUseId: string) =>
+  ({ id, kind: 'agent', toolUseId, description: id, startedAt: 1, status: 'running' }) as BackgroundTask;
+const message = (id: string, content: unknown[]) =>
   ({ id, role: 'assistant', createdAt: new Date(0), content }) as unknown as ThreadMessage;
-const call = (toolCallId: string, messages?: ThreadMessage[]) => ({
+const call = (toolCallId: string, ...inner: unknown[]) => ({
   type: 'tool-call',
-  toolName: messages ? 'Task' : 'Bash',
+  toolName: 'Task',
   toolCallId,
   args: {},
-  messages,
+  messages: inner.length > 0 ? [message(`in-${toolCallId}`, inner)] : undefined,
 });
+/** Renders the hook and lets its first refresh land. */
+async function mount() {
+  const view = renderHook(useActivityEntries);
+  await act(async () => {});
+  return view;
+}
 
 beforeEach(() => {
-  data.state = createChatThreadState('parent');
-  data.permissions = {};
-  data.messages = [
-    message('m-1', [
-      call('task-1', [message('n-1', [call('bash-1')])]),
-      call('task-2', [message('n-2', [call('bash-2')])]),
-    ]),
-  ];
-  data.list.mockResolvedValue([agent('a-1', 'task-1'), agent('a-2', 'task-2')]);
-});
-
-it('marks only the agent whose own tool call waits on you', async () => {
-  data.permissions = { r1: { request: { toolUseId: 'bash-2' } } };
-  const view = renderHook(useActivityEntries);
-  await waitFor(() => expect(view.result.current.entries).toHaveLength(2));
-  const state = (id: string) => view.result.current.entries.find((entry) => entry.id === id)?.state;
-  expect(state('task:a-1')).toBe('running');
-  expect(state('task:a-2')).toBe('needs-you');
-
-  data.permissions = {};
-  view.rerender();
-  expect(state('task:a-2')).toBe('running');
-});
-
-it("names the session's provider, which decides what can be stopped", async () => {
-  expect(renderHook(useActivityEntries).result.current.adapterId).toBeUndefined();
+  vi.useFakeTimers();
   data.state = { ...createChatThreadState('parent'), chatConfig: { adapterId: 'codex' } } as ChatThreadState;
-  expect(renderHook(useActivityEntries).result.current.adapterId).toBe('codex');
-  await waitFor(() => expect(data.list).toHaveBeenCalled());
+  data.permissions = {};
+  data.messages = [message('m-1', [call('task-1', call('bash-1')), call('task-2', call('bash-2'))])];
+  data.list.mockReset().mockResolvedValue([agent('a-1', 'task-1'), agent('a-2', 'task-2')]);
 });
+afterEach(() => void vi.useRealTimers());
 
-it('says why the list failed when the rejection is not an Error', async () => {
-  data.list.mockRejectedValue({ code: -32000, message: 'request timed out' });
-  const view = renderHook(useActivityEntries);
-  await waitFor(() => expect(view.result.current.loadError).toBe('request timed out'));
-});
-
-it("leaves agents running while the session's own tool call waits", async () => {
-  data.permissions = { r1: { request: { toolUseId: 'main-bash' } } };
-  const view = renderHook(useActivityEntries);
-  await waitFor(() => expect(view.result.current.entries).toHaveLength(2));
-  expect(view.result.current.entries.map((entry) => entry.state)).toEqual(['running', 'running']);
+it('marks only the agent whose own tool call waits on you, under the session’s provider', async () => {
+  const view = await mount();
+  const states = (toolUseId?: string) => {
+    data.permissions = toolUseId ? { r1: { request: { toolUseId } } } : {};
+    view.rerender();
+    return Object.fromEntries(view.result.current.entries.map((entry) => [entry.id, entry.state]));
+  };
+  expect(states('bash-2')).toEqual({ 'task:a-1': 'running', 'task:a-2': 'needs-you' });
+  // The session's own call, not an agent's.
+  expect(states('main-bash')).toEqual({ 'task:a-1': 'running', 'task:a-2': 'running' });
+  expect(states()).toEqual({ 'task:a-1': 'running', 'task:a-2': 'running' });
+  // It decides what can be stopped.
+  expect(view.result.current.adapterId).toBe('codex');
 });
 
 it('shares one refresh per chat and stops polling when idle', async () => {
-  vi.useFakeTimers();
-  try {
-    data.list.mockClear();
-    const first = renderHook(useActivityEntries);
-    const second = renderHook(useActivityEntries);
-    await act(async () => {});
-    expect(data.list).toHaveBeenCalledTimes(1);
-    data.list.mockResolvedValue([]);
-    await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(first.result.current.entries).toHaveLength(0);
-    expect(second.result.current.entries).toHaveLength(0);
-    await act(() => vi.advanceTimersByTimeAsync(15000));
-    expect(data.list).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.useRealTimers();
-  }
+  const first = await mount();
+  const second = await mount();
+  expect(data.list).toHaveBeenCalledTimes(1);
+  data.list.mockResolvedValue([]);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(first.result.current.entries).toHaveLength(0);
+  expect(second.result.current.entries).toHaveLength(0);
+  await act(() => vi.advanceTimersByTimeAsync(15000));
+  expect(data.list).toHaveBeenCalledTimes(2);
 });
 
-it('keeps a live command visible and retries when its first refresh fails', async () => {
-  vi.useFakeTimers();
-  data.list.mockClear().mockResolvedValueOnce([]);
-  const view = renderHook(useActivityEntries);
-  try {
-    await act(async () => {});
-    expect(view.result.current.entries).toHaveLength(0);
+it('keeps a live command visible and retries when a refresh fails', async () => {
+  data.list.mockResolvedValueOnce([]);
+  const view = await mount();
+  expect(view.result.current.entries).toHaveLength(0);
 
-    data.list.mockRejectedValueOnce(new Error('request timed out')).mockResolvedValue([]);
-    const command = { id: 'quiet', kind: 'bash', description: 'Quiet command', startedAt: 1 } as const;
-    data.state = { ...createChatThreadState('parent'), backgroundTasks: { quiet: command } };
-    await act(async () => view.rerender());
-    expect(view.result.current.loadError).toBe('request timed out');
-    expect(view.result.current.entries).toMatchObject([{ id: 'task:quiet', state: 'running' }]);
+  // A JSON-RPC rejection is a plain object.
+  data.list.mockRejectedValueOnce({ code: -32000, message: 'request timed out' }).mockResolvedValue([]);
+  const command = { id: 'quiet', kind: 'bash', description: 'Quiet command', startedAt: 1 } as const;
+  data.state = { ...createChatThreadState('parent'), backgroundTasks: { quiet: command } };
+  await act(async () => view.rerender());
+  expect(view.result.current.loadError).toBe('request timed out');
+  expect(view.result.current.entries).toMatchObject([{ id: 'task:quiet', state: 'running' }]);
 
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(data.list).toHaveBeenCalledTimes(3);
-    expect(view.result.current.loadError).toBeNull();
-    expect(view.result.current.entries).toHaveLength(0);
-    await act(() => vi.advanceTimersByTimeAsync(10000));
-    expect(data.list).toHaveBeenCalledTimes(3);
-  } finally {
-    view.unmount();
-    vi.useRealTimers();
-  }
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(data.list).toHaveBeenCalledTimes(3);
+  expect(view.result.current.loadError).toBeNull();
+  expect(view.result.current.entries).toHaveLength(0);
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(data.list).toHaveBeenCalledTimes(3);
 });

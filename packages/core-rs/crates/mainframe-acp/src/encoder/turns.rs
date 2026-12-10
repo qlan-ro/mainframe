@@ -226,8 +226,6 @@ pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<En
 
 #[path = "turns_facts.rs"]
 mod facts;
-#[cfg(test)]
-use facts::ns;
 pub use facts::restamped;
 pub(crate) use facts::{Fact, budget_fact, fact, scope_fact, stamp, stamp_of};
 
@@ -269,9 +267,8 @@ mod live;
 pub use live::LiveTurns;
 
 #[cfg(test)]
-#[path = "turns_rounds_tests.rs"]
-mod rounds_tests;
-
+#[path = "turns_test_support.rs"]
+pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "turns_tests.rs"]
 mod tests;

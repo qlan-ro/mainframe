@@ -1,134 +1,60 @@
-//! `EncodedDelta::merge` laws — the same laws as
-//! `mainframe-display::DisplayDelta::merge`, checked against `EncodedItem`
-//! containers instead of `DisplayMessage`s.
-
-use mainframe_types::acp::content::ContentBlock;
-
 use super::*;
-use crate::encoder::{EncodedItem, ItemRole};
+use crate::encoder::ItemRole;
 
-fn msg(id: &str, text: &str) -> EncodedItem {
-    EncodedItem::Message {
-        id: id.to_string(),
+fn container(id: &str) -> Vec<EncodedItem> {
+    vec![EncodedItem::Message {
+        id: id.into(),
         role: ItemRole::Agent,
-        content: vec![ContentBlock::Text {
-            text: text.to_string(),
-            meta: None,
-        }],
+        content: vec![],
         meta: None,
+    }]
+}
+
+/// `len` containers, with the ones that changed by ordinal.
+fn delta(full: bool, len: usize, changes: &[(usize, &str)]) -> EncodedDelta {
+    let changes = changes.iter().map(|(at, id)| (*at, container(id)));
+    EncodedDelta {
+        full,
+        changes: changes.collect(),
+        len,
     }
 }
 
-fn container(items: Vec<EncodedItem>) -> Vec<EncodedItem> {
-    items
-}
-
+/// The same laws as `mainframe-display::DisplayDelta::merge`.
 #[test]
-fn a_later_full_delta_wins_outright() {
-    let earlier = EncodedDelta {
-        full: false,
-        changes: vec![(0, container(vec![msg("a", "old")]))],
-        len: 1,
-    };
-    let later = EncodedDelta::full(vec![
-        container(vec![msg("a", "new")]),
-        container(vec![msg("b", "b")]),
-    ]);
-
-    let merged = earlier.merge(later.clone());
-    assert_eq!(merged, later);
-}
-
-#[test]
-fn a_shrink_then_regrow_keeps_the_later_content() {
-    // Base has three containers. A shrink to len 1 drops 1 and 2. A later
-    // regrow back to len 3 with fresh content for 1 and 2 must win outright
-    // — the shrink must not leave a stale ordinal 2 behind.
-    let base = EncodedDelta {
-        full: false,
-        changes: vec![
-            (0, container(vec![msg("a", "a")])),
-            (1, container(vec![msg("b", "b")])),
-            (2, container(vec![msg("c", "c")])),
-        ],
-        len: 3,
-    };
-    let shrink = EncodedDelta {
-        full: false,
-        changes: vec![],
-        len: 1,
-    };
-    let regrow = EncodedDelta {
-        full: false,
-        changes: vec![
-            (1, container(vec![msg("b2", "b2")])),
-            (2, container(vec![msg("c2", "c2")])),
-        ],
-        len: 3,
-    };
-
-    let merged = base.merge(shrink).merge(regrow.clone());
-    assert_eq!(merged.len, 3);
-    assert_eq!(
-        merged.changes,
-        vec![
-            (0, container(vec![msg("a", "a")])),
-            (1, container(vec![msg("b2", "b2")])),
-            (2, container(vec![msg("c2", "c2")])),
-        ]
-    );
-}
-
-#[test]
-fn the_union_keeps_later_entries_and_drops_shrunk_ordinals() {
-    let earlier = EncodedDelta {
-        full: false,
-        changes: vec![
-            (0, container(vec![msg("a", "a")])),
-            (2, container(vec![msg("c", "c")])),
-        ],
-        len: 3,
-    };
-    let later = EncodedDelta {
-        full: false,
-        changes: vec![(1, container(vec![msg("b", "b")]))],
-        len: 2,
-    };
-
-    let merged = earlier.merge(later);
-    // Ordinal 2 is at or above later.len (2), so it is dropped. Ordinal 0
-    // survives from earlier; ordinal 1 comes from later.
-    assert_eq!(merged.len, 2);
-    assert_eq!(
-        merged.changes,
-        vec![
-            (0, container(vec![msg("a", "a")])),
-            (1, container(vec![msg("b", "b")])),
-        ]
-    );
-    assert!(!merged.full);
-}
-
-#[test]
-fn a_full_base_stays_full_after_merging_a_later_incremental_delta() {
-    let base = EncodedDelta::full(vec![
-        container(vec![msg("a", "a")]),
-        container(vec![msg("b", "b")]),
-    ]);
-    let later = EncodedDelta {
-        full: false,
-        changes: vec![(1, container(vec![msg("b2", "b2")]))],
-        len: 2,
-    };
-
-    let merged = base.merge(later);
-    assert!(merged.full, "a full base stays full");
-    assert_eq!(
-        merged.changes,
-        vec![
-            (0, container(vec![msg("a", "a")])),
-            (1, container(vec![msg("b2", "b2")])),
-        ]
-    );
-    assert_eq!(merged.len, 2);
+fn merging_keeps_the_latest_of_each_container() {
+    let base = || EncodedDelta::full(vec![container("a"), container("b")]);
+    let cases = [
+        (
+            "a later full delta wins outright",
+            vec![delta(false, 3, &[(0, "old"), (2, "gone")]), base()],
+            delta(true, 2, &[(0, "a"), (1, "b")]),
+        ),
+        (
+            "a full base stays full",
+            vec![base(), delta(false, 2, &[(1, "b2")])],
+            delta(true, 2, &[(0, "a"), (1, "b2")]),
+        ),
+        (
+            "the union drops what a shrink removed",
+            vec![
+                delta(false, 3, &[(0, "a"), (2, "c")]),
+                delta(false, 2, &[(1, "b")]),
+            ],
+            delta(false, 2, &[(0, "a"), (1, "b")]),
+        ),
+        (
+            "a regrown container keeps nothing from before the shrink",
+            vec![
+                delta(false, 3, &[(0, "a"), (1, "b"), (2, "c")]),
+                delta(false, 1, &[]),
+                delta(false, 3, &[(1, "b2")]),
+            ],
+            delta(false, 3, &[(0, "a"), (1, "b2")]),
+        ),
+    ];
+    for (case, deltas, merged) in cases {
+        let result = deltas.into_iter().reduce(EncodedDelta::merge);
+        assert_eq!(result, Some(merged), "{case}");
+    }
 }

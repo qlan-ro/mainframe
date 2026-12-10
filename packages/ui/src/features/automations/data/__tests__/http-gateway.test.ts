@@ -1,134 +1,40 @@
-/**
- * createHttpGateway — the real `AutomationsGateway` over `lib/api/automations.ts`.
- * Most methods are 1:1 delegation (already covered by `api-automations.test.ts`);
- * this file pins the two shapes that actually transform: the run-detail split
- * (`getAutomationRun` → `{run, timeline}`, one call feeding two gateway
- * methods) and the credential-labels unwrap, plus the `onEvent` filter that
- * keeps non-`automation.*` daemon events (e.g. `chat.updated`) out of
- * automations listeners.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+/** Most gateway methods delegate 1:1; these are the ones that transform. */
+import { expect, it, vi } from 'vitest';
 import type { DaemonEvent } from '../../contract';
 
-let wsHandler: (event: DaemonEvent) => void = () => {};
-const unsubscribeSpy = vi.fn();
+const ws = vi.hoisted(() => ({ emit: (_event: DaemonEvent) => {}, unsubscribe: vi.fn() }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
-    onEvent: (h: (event: DaemonEvent) => void) => {
-      wsHandler = h;
-      return unsubscribeSpy;
+    onEvent: (listener: (event: DaemonEvent) => void) => {
+      ws.emit = listener;
+      return ws.unsubscribe;
     },
   },
 }));
-
-vi.mock('@/lib/api/automations', () => ({
-  listAutomations: vi.fn(),
-  createAutomation: vi.fn(),
-  getAutomation: vi.fn(),
-  updateAutomation: vi.fn(),
-  deleteAutomation: vi.fn(),
-  setAutomationEnabled: vi.fn(),
-  registerAutomationWebhook: vi.fn(),
-  startAutomationRun: vi.fn(),
-  listAutomationRuns: vi.fn(),
-  getAutomationRun: vi.fn(),
-  cancelAutomationRun: vi.fn(),
-  listAutomationInteractions: vi.fn(),
-  respondAutomationInteraction: vi.fn(),
-  listAutomationActions: vi.fn(),
-  listAutomationCredentialLabels: vi.fn(),
-  putAutomationCredential: vi.fn(),
-  deleteAutomationCredential: vi.fn(),
-  startGithubDeviceFlow: vi.fn(),
-  pollGithubDeviceFlow: vi.fn(),
-  getGithubDeviceFlowStatus: vi.fn(),
+vi.mock('@/lib/api/automations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/automations')>()),
+  getAutomationRun: async (id: string) => ({ run: { id }, timeline: [{ stepRef: `step-of-${id}` }] }),
+  listAutomationCredentialLabels: async () => ({ labels: ['github', 'notion'] }),
 }));
 
-import * as api from '@/lib/api/automations';
 import { createHttpGateway } from '../http-gateway';
 
-const RUN_SUMMARY = {
-  id: 'run-1',
-  automationId: 'auto-1',
-  status: 'succeeded' as const,
-  trigger: { kind: 'manual' as const },
-  startedAt: 1,
-  finishedAt: 2,
-  error: null,
-};
-
-const TIMELINE = [
-  {
-    stepRef: 'notify-1',
-    stepId: 'notify-1',
-    kind: 'notify' as const,
-    status: 'succeeded' as const,
-  },
-];
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  wsHandler = () => {};
+it('unwraps the run detail and credential label envelopes', async () => {
+  const gateway = createHttpGateway();
+  expect(await gateway.getRun('run-1')).toEqual({ id: 'run-1' });
+  expect(await gateway.getRunTimeline('run-1')).toEqual([{ stepRef: 'step-of-run-1' }]);
+  expect(await gateway.listCredentialLabels()).toEqual(['github', 'notion']);
 });
 
-describe('createHttpGateway — getRun / getRunTimeline', () => {
-  it('getRun calls getAutomationRun once and returns the run summary', async () => {
-    vi.mocked(api.getAutomationRun).mockResolvedValue({ run: RUN_SUMMARY, timeline: TIMELINE });
-    const gateway = createHttpGateway();
+it('forwards only automation.* daemon events, until unsubscribed', () => {
+  const listener = vi.fn();
+  const unsubscribe = createHttpGateway().onEvent(listener);
 
-    const result = await gateway.getRun('run-1');
+  const event = { type: 'automation.interaction.resolved', interactionId: 'i1', runId: 'r1' } as const;
+  ws.emit({ type: 'chat.updated', chat: { id: 'chat-1' } } as unknown as DaemonEvent);
+  ws.emit(event);
+  expect(listener.mock.calls).toEqual([[event]]);
 
-    expect(api.getAutomationRun).toHaveBeenCalledWith('run-1');
-    expect(result).toEqual(RUN_SUMMARY);
-  });
-
-  it('getRunTimeline calls getAutomationRun and returns the timeline array', async () => {
-    vi.mocked(api.getAutomationRun).mockResolvedValue({ run: RUN_SUMMARY, timeline: TIMELINE });
-    const gateway = createHttpGateway();
-
-    const result = await gateway.getRunTimeline('run-1');
-
-    expect(result).toEqual(TIMELINE);
-  });
-});
-
-describe('createHttpGateway — credential labels unwrap', () => {
-  it('listCredentialLabels unwraps { labels } into a bare string[]', async () => {
-    vi.mocked(api.listAutomationCredentialLabels).mockResolvedValue({ labels: ['github', 'notion'] });
-    const gateway = createHttpGateway();
-
-    const result = await gateway.listCredentialLabels();
-
-    expect(result).toEqual(['github', 'notion']);
-  });
-});
-
-describe('createHttpGateway — onEvent', () => {
-  it('forwards automation.* events to the listener', () => {
-    const gateway = createHttpGateway();
-    const listener = vi.fn();
-    gateway.onEvent(listener);
-
-    const event: DaemonEvent = { type: 'automation.run.updated', run: RUN_SUMMARY };
-    wsHandler(event);
-
-    expect(listener).toHaveBeenCalledWith(event);
-  });
-
-  it('does not forward non-automation daemon events (e.g. chat.updated)', () => {
-    const gateway = createHttpGateway();
-    const listener = vi.fn();
-    gateway.onEvent(listener);
-
-    wsHandler({ type: 'chat.updated', chat: { id: 'chat-1' } } as unknown as DaemonEvent);
-
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('returns the daemonWs unsubscribe function', () => {
-    const gateway = createHttpGateway();
-    const unsubscribe = gateway.onEvent(vi.fn());
-    unsubscribe();
-    expect(unsubscribeSpy).toHaveBeenCalledOnce();
-  });
+  unsubscribe();
+  expect(ws.unsubscribe).toHaveBeenCalledOnce();
 });

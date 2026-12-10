@@ -1,173 +1,151 @@
+/** The legacy list's status row: the turn's phase in words, its clock and the background tasks that outlive it. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
+
+interface Turn {
+  isRunning: boolean;
+  content: object[];
+  state: object;
+  permissions: object;
+}
+type Now = Turn & { extras: object; thread: object };
+const turn = await vi.hoisted(async () => {
+  const { useSyncExternalStore } = await import('react');
+  const listeners = new Set<() => void>();
+  const turn = {
+    now: {} as Now,
+    set: (next: Partial<Turn>) => {
+      const now = { ...turn.now, ...next };
+      const reply = { id: 'a', role: 'assistant', content: now.content, status: { type: 'running' }, metadata: {} };
+      const thread = { isRunning: now.isRunning, messages: now.content.length ? [reply] : [] };
+      const state = { chatId: 'chat-1', runState: { type: 'running' }, retry: null, ...now.state };
+      turn.now = { ...now, thread, extras: { state, permissions: now.permissions } };
+      listeners.forEach((listener) => listener());
+    },
+    use: <T,>(select: (now: Now) => T) =>
+      useSyncExternalStore(
+        (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        () => select(turn.now),
+      ),
+  };
+  return turn;
+});
+vi.mock('@assistant-ui/react', () => ({
+  useAuiState: (select: (state: unknown) => unknown) => turn.use(({ thread }) => select({ thread })),
+}));
+vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtras: () => turn.use(({ extras }) => extras),
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => turn.use(({ extras }) => select(extras)),
+}));
+
 import { TurnStatusRow } from '../TurnStatusRow';
 
-type Extras = {
-  state: {
-    runState: { type: string; startedAtMs?: number };
-    compacting?: boolean;
-    backgroundTasks?: Record<string, unknown>;
-  };
-  permissions?: Record<string, unknown>;
-};
-const fixture = vi.hoisted(() => ({
-  thread: { isRunning: true, messages: [] as unknown[] },
-  extras: undefined as unknown,
-  listeners: new Set<() => void>(),
-}));
-function update(change: () => void) {
-  act(() => {
-    change();
-    for (const listener of fixture.listeners) listener();
-  });
-}
-vi.mock('@assistant-ui/react', async () => {
-  const { useSyncExternalStore } = await import('react');
-  const subscribe = (listener: () => void) => {
-    fixture.listeners.add(listener);
-    return () => void fixture.listeners.delete(listener);
-  };
-  return {
-    useAuiState: (selector: (s: { thread: typeof fixture.thread }) => unknown) =>
-      useSyncExternalStore(subscribe, () => selector({ thread: fixture.thread })),
-  };
-});
-vi.mock('../../runtime/chat-extras', async () => {
-  const { useSyncExternalStore } = await import('react');
-  const subscribe = (listener: () => void) => {
-    fixture.listeners.add(listener);
-    return () => void fixture.listeners.delete(listener);
-  };
-  return {
-    useChatExtras: () => useSyncExternalStore(subscribe, () => fixture.extras),
-    useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-      useSyncExternalStore(subscribe, () => select(fixture.extras)),
-  };
-});
-
-const running = (overrides: Partial<Extras['state']> = {}, permissions?: Record<string, unknown>): Extras => ({
-  state: { runState: { type: 'running' }, ...overrides },
-  permissions,
-});
-const task = { id: 't1', kind: 'command', description: 'dev server', startedAt: 0 };
-function assistant(content: unknown[]) {
-  return {
-    id: 'a',
-    role: 'assistant',
-    content,
-    status: { type: 'running' },
-    metadata: { custom: {} },
-  };
-}
-
 beforeEach(() => {
-  fixture.thread = { isRunning: true, messages: [] };
-  fixture.extras = running();
+  vi.useFakeTimers();
+  vi.setSystemTime(125_000);
+  turn.set({ isRunning: true, content: [], state: {}, permissions: {} });
 });
 afterEach(() => vi.useRealTimers());
 
-describe('TurnStatusRow — phase', () => {
-  it('reads Thinking before anything streams, with no Stop control of its own', () => {
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Thinking');
-    expect(screen.queryByRole('button')).toBeNull();
-  });
+const change = (next: Partial<Turn>) => act(() => turn.set(next));
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+const phase = () => screen.getByTestId('chat-thread-running-text');
+const elapsed = () => screen.queryByTestId('chat-thread-running-elapsed')?.textContent;
+const reconnecting = () => screen.queryByTestId('chat-retry-status-chat-1');
 
-  it('says nothing while answer text streams: the text is the sign', () => {
-    fixture.thread.messages = [assistant([{ type: 'text', text: 'Hello' }])];
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
-    expect(screen.queryByText('Writing')).toBeNull();
-  });
-
-  it('says nothing while a step runs: its own row says what it does', () => {
-    fixture.thread.messages = [
-      assistant([
-        { type: 'tool-call', toolCallId: 'r', toolName: 'Read', args: { file_path: '/a.ts' }, argsText: '{}' },
-      ]),
-    ];
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
-    expect(screen.queryByText(/a\.ts/)).toBeNull();
-  });
-
-  it('reads Waiting on you in the warning tone while a permission is pending', () => {
-    fixture.extras = running({}, { request: { request: { toolUseId: 'call' } } });
-    render(<TurnStatusRow />);
-    const text = screen.getByTestId('chat-thread-running-text');
-    expect(text).toHaveTextContent('Waiting on you');
-    expect(text).toHaveClass('text-warning');
-  });
-
-  it('reads Stopping once Stop was clicked, and Compacting while compacting', () => {
-    fixture.extras = running({ runState: { type: 'cancelling' } });
-    const view = render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Stopping');
-    view.unmount();
-    fixture.extras = running({ compacting: true });
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Compacting');
-  });
+const retry = { attempt: 2, maxAttempts: 5 };
+const text = { type: 'text', text: 'Hello' };
+const step = { type: 'tool-call', toolCallId: 'r', toolName: 'Read', args: { file_path: '/a.ts' }, argsText: '{}' };
+it.each<[string, Partial<Turn>, string]>([
+  ['before anything comes back', {}, 'Thinking'],
+  ['while its text streams: the text is the sign', { content: [text] }, ''],
+  ['while a step runs: its own row says what it does', { content: [step] }, ''],
+  ['while a request waits on the viewer', { permissions: { r: { request: { toolUseId: 'c' } } } }, 'Waiting on you'],
+  ['once Stop was clicked', { state: { runState: { type: 'cancelling' } } }, 'Stopping'],
+  ['while it compacts', { state: { compacting: true } }, 'Compacting'],
+  ['while the provider retries, over the stream', { content: [text], state: { retry } }, 'Reconnecting (2/5)…'],
+  ['on a retry with no known maximum', { state: { retry: { attempt: 2 } } }, 'Reconnecting (2)…'],
+  ['on a retry with no known attempt', { state: { retry: { attempt: 0 } } }, 'Reconnecting…'],
+  [
+    'on a retry while a request waits',
+    { state: { retry }, permissions: { r: { request: { toolUseId: 'c' } } } },
+    'Waiting on you',
+  ],
+  ['on a retry once Stop was clicked', { state: { retry, runState: { type: 'cancelling' } } }, 'Stopping'],
+  ['on a retry while it compacts', { state: { retry, compacting: true } }, 'Compacting'],
+])('names the phase of the running turn %s', (_, now, label) => {
+  turn.set(now);
+  render(<TurnStatusRow />);
+  expect(phase().textContent).toBe(label);
+  // The viewer is asked in the warning tone; a reconnect only gets the dot, and the test id the e2e waits read.
+  expect(phase().classList.contains('text-warning')).toBe(label === 'Waiting on you');
+  const isRetry = label.startsWith('Reconnecting');
+  const dot = screen.getByTestId('chat-thread-running').querySelector(':scope > span[aria-hidden].bg-warning-dot');
+  expect(dot !== null).toBe(isRetry || label === 'Waiting on you');
+  expect(reconnecting()?.contains(phase()) ?? false).toBe(isRetry);
+  expect(screen.queryByRole('button')).toBeNull();
 });
 
-describe('TurnStatusRow — elapsed', () => {
-  it('shows nothing in the first second, then ticks', () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(0);
-    render(<TurnStatusRow />);
-    expect(screen.queryByTestId('chat-thread-running-elapsed')).toBeNull();
-    act(() => void vi.advanceTimersByTime(65_000));
-    expect(screen.getByTestId('chat-thread-running-elapsed')).toHaveTextContent('1m 05s');
-  });
-
-  it('counts from the daemon turn start', () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(125_000);
-    fixture.extras = running({ runState: { type: 'running', startedAtMs: 0 } });
-    render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-elapsed')).toHaveTextContent('2m 05s');
-  });
+it('follows a retry: its numbers at once, again after a higher phase, and gone a second after it clears', () => {
+  turn.set({ state: { retry } });
+  render(<TurnStatusRow />);
+  change({ state: { retry: { attempt: 3, maxAttempts: 5 } } });
+  expect(phase()).toHaveTextContent('Reconnecting (3/5)…');
+  wait(1000);
+  change({ state: { retry, compacting: true } });
+  wait(1000);
+  expect(phase()).toHaveTextContent('Compacting');
+  change({ state: { retry } });
+  wait(1000);
+  expect(phase()).toHaveTextContent('Reconnecting (2/5)…');
+  change({ state: {} });
+  wait(1000);
+  expect(reconnecting()).toBeNull();
+  expect(phase()).toHaveTextContent('Thinking');
 });
 
-describe('TurnStatusRow — background tasks', () => {
-  it('renders nothing when idle with no background work', () => {
-    fixture.thread.isRunning = false;
-    fixture.extras = { state: { runState: { type: 'idle' } } };
-    render(<TurnStatusRow />);
-    expect(screen.queryByTestId('chat-turn-status')).toBeNull();
-  });
+it.each([
+  ['counts from the turn’s start in the daemon', 0, '2m 05s', '2m 07s'],
+  ['shows nothing in the first second, then counts from now', undefined, undefined, '2s'],
+  ['counts from now when the daemon’s clock is ahead', 999_000, undefined, '2s'],
+])('%s', (_, startedAtMs, atOnce, later) => {
+  turn.set({ state: { runState: { type: 'running', startedAtMs } } });
+  render(<TurnStatusRow />);
+  expect(elapsed()).toBe(atOnce);
+  wait(2000);
+  expect(elapsed()).toBe(later);
+  change({ isRunning: false });
+  expect(screen.queryByTestId('chat-turn-status')).toBeNull();
+  change({ isRunning: true, state: {} });
+  wait(1000);
+  expect(elapsed()).toBe('1s');
+});
 
-  it('outlives the turn while tasks run and reveals them in Activity', () => {
-    fixture.thread.isRunning = false;
-    fixture.extras = { state: { runState: { type: 'idle' }, backgroundTasks: { t1: task } } };
-    usePanelControl.setState({ activityReveals: {} });
-    render(
-      <PanelColumnContext.Provider value="main">
-        <TurnStatusRow />
-      </PanelColumnContext.Provider>,
-    );
-    expect(screen.queryByTestId('chat-thread-running')).toBeNull();
-    fireEvent.click(screen.getByTestId('chat-thread-running-tasks'));
-    expect(usePanelControl.getState().activityReveals.main).toBe(1);
-  });
+const task = { id: 't1', kind: 'command', description: 'dev server', startedAt: 0 };
+it('outlives the turn while tasks run, reveals them in Activity, and says when they finished', () => {
+  turn.set({ isRunning: false, state: { backgroundTasks: { t1: task, t2: task } } });
+  usePanelControl.setState({ activityReveals: {} });
+  render(
+    <PanelColumnContext.Provider value="main">
+      <TurnStatusRow />
+    </PanelColumnContext.Provider>,
+  );
+  expect(screen.queryByTestId('chat-thread-running')).toBeNull();
+  expect(screen.getByTestId('chat-thread-running-tasks')).toHaveTextContent('2 running tasks');
+  fireEvent.click(screen.getByTestId('chat-thread-running-tasks'));
+  expect(usePanelControl.getState().activityReveals.main).toBe(1);
+  change({ state: { backgroundTasks: {} } });
+  expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 tasks finished');
+  wait(1500);
+  expect(screen.queryByTestId('chat-turn-status')).toBeNull();
+});
 
-  it('shows the count as plain text outside a panel column', () => {
-    fixture.extras = running({ backgroundTasks: { t1: task } });
-    render(<TurnStatusRow />);
-    const tasks = screen.getByTestId('chat-thread-running-tasks');
-    expect(tasks.tagName).toBe('SPAN');
-    expect(tasks).toHaveTextContent('1 running task');
-  });
-
-  it('flashes "N tasks finished" when the last task ends, then disappears', () => {
-    vi.useFakeTimers();
-    fixture.thread.isRunning = false;
-    fixture.extras = { state: { runState: { type: 'idle' }, backgroundTasks: { t1: task, t2: task } } };
-    render(<TurnStatusRow />);
-    update(() => (fixture.extras = { state: { runState: { type: 'idle' }, backgroundTasks: {} } }));
-    expect(screen.getByTestId('chat-thread-tasks-finished')).toHaveTextContent('2 tasks finished');
-    act(() => void vi.advanceTimersByTime(1500));
-    expect(screen.queryByTestId('chat-turn-status')).toBeNull();
-  });
+it('shows the task count as plain text outside a panel column: a side chat has no Activity to reveal', () => {
+  turn.set({ state: { backgroundTasks: { t1: task } } });
+  render(<TurnStatusRow />);
+  expect(screen.getByText('1 running task').tagName).toBe('SPAN');
 });

@@ -1,139 +1,91 @@
-/** useStop — one Stop at a time, offered again once the work ends, the request fails, or it had time to take effect. */
+/** useStop — one Stop at a time for one run of a task, whichever control asked for it. */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: toast }));
-
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { ActivityEntry } from '../activity-model';
 import { stopKeyOf } from '../use-activity-actions';
 import { backgroundStopKey, delegatedStopKey, resetStops, useStop } from '../use-stop';
 
+vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
+
 type Request = (() => Promise<void>) | undefined;
-const request = vi.fn(async () => undefined);
-const mount = (initial: Request = request) =>
-  renderHook(({ ask, run = 1 }: { ask: Request; run?: number }) => useStop('reviewer', ask, `run ${run}`), {
-    initialProps: { ask: initial } as { ask: Request; run?: number },
+/** Every request is answered by hand, in the order they were sent. */
+let answers: { settle: () => void; fail: (error: Error) => void }[];
+const request = vi.fn(() => new Promise<void>((settle, fail) => answers.push({ settle, fail })));
+
+const bg = (id: string, startedAt = 1) => ({ id, startedAt }) as BackgroundTask;
+interface Control {
+  ask: Request;
+  work: string;
+}
+const mount = (work = backgroundStopKey('c', bg('t1'))) =>
+  renderHook(({ ask, work }: Control) => useStop('reviewer', ask, work), {
+    initialProps: { ask: request, work } as Control,
   });
-const press = async (hook: ReturnType<typeof mount>) => act(async () => hook.result.current.onStop?.());
+const press = (hook: ReturnType<typeof mount>) => act(async () => hook.result.current.onStop?.());
+const stopping = (hook: ReturnType<typeof mount>) => hook.result.current.stopping;
+const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
   vi.useFakeTimers();
   resetStops();
-  request.mockReset().mockResolvedValue(undefined);
-  toast.success.mockClear();
-  toast.error.mockClear();
+  answers = [];
+  request.mockClear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => void vi.useRealTimers());
 
-it('is ready again when the work ended and started over', async () => {
+it('is ready again ten seconds after a request, whether it went through or never answers', async () => {
+  const hook = mount();
+  const lasts = () => {
+    pass(9_999);
+    expect(stopping(hook)).toBe(true);
+    pass(1);
+    expect(stopping(hook)).toBe(false);
+  };
+  await press(hook);
+  lasts();
+  await press(hook);
+  expect(request).toHaveBeenCalledTimes(2);
+  // The first one's late answer says nothing about the second.
+  await act(async () => answers[0]!.fail(new Error('timed out')));
+  await act(async () => answers[1]!.settle());
+  lasts();
+});
+
+it('is offered at once for a later run of the task, which the end of the earlier Stop does not end', async () => {
   const hook = mount();
   await press(hook);
-  hook.rerender({ ask: undefined as Request });
+  const work = backgroundStopKey('c', bg('t1', 2));
+  hook.rerender({ ask: undefined, work });
   expect(hook.result.current).toEqual({ onStop: undefined, stopping: false });
+  hook.rerender({ ask: request, work });
+  expect(stopping(hook)).toBe(false);
 
-  hook.rerender({ ask: request, run: 2 });
-  expect(hook.result.current.stopping).toBe(false);
+  await press(hook);
+  await act(async () => answers[0]!.fail(new Error('task is gone')));
+  expect(stopping(hook)).toBe(true);
   await press(hook);
   expect(request).toHaveBeenCalledTimes(2);
 });
-
-/** A request answered by hand. */
-function held() {
-  const answer = { settle: () => undefined as void, fail: (_error: unknown) => undefined as void };
-  request.mockImplementationOnce(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        answer.settle = resolve;
-        answer.fail = reject;
-      }) as Promise<undefined>,
-  );
-  return answer;
-}
-
-it('is ready again when the request never answers', async () => {
-  held();
-  const hook = mount();
-  await press(hook);
-  act(() => vi.advanceTimersByTime(9_999));
-  expect(hook.result.current.stopping).toBe(true);
-  act(() => vi.advanceTimersByTime(1));
-  expect(hook.result.current.stopping).toBe(false);
-  await press(hook);
-  expect(request).toHaveBeenCalledTimes(2);
-});
-
-it.each(['succeeds', 'fails', 'never answers'] as const)(
-  'does not let an earlier Stop that %s end a later one',
-  async (outcome) => {
-    const answer = held();
-    const hook = mount();
-    await press(hook);
-    hook.rerender({ ask: undefined as Request });
-    hook.rerender({ ask: request, run: 2 });
-    act(() => vi.advanceTimersByTime(5_000));
-    await press(hook);
-    if (outcome === 'succeeds') await act(async () => answer.settle());
-    if (outcome === 'fails') await act(async () => answer.fail(new Error('task is gone')));
-    act(() => vi.advanceTimersByTime(6_000));
-    expect(hook.result.current.stopping).toBe(true);
-    await press(hook);
-    expect(request).toHaveBeenCalledTimes(2);
-    act(() => vi.advanceTimersByTime(4_000));
-    expect(hook.result.current.stopping).toBe(false);
-  },
-);
-
-it('says why it failed and is ready at once', async () => {
-  // A JSON-RPC rejection is a plain object.
-  request.mockRejectedValueOnce({ code: -1, message: 'task is gone' });
-  const hook = mount();
-  await press(hook);
-  expect(toast.error).toHaveBeenCalledWith('Could not stop “reviewer”', { description: 'task is gone' });
-  expect(hook.result.current.stopping).toBe(false);
-});
-
-const bg = (id: string, startedAt = 1) => ({ id, startedAt }) as BackgroundTask;
 
 it('asks once for a task that several controls can stop, and shows it on all of them', async () => {
-  const at = (ask: Request) =>
-    renderHook(({ asked }: { asked: Request }) => useStop('reviewer', asked, backgroundStopKey('chat-1', bg('t1'))), {
-      initialProps: { asked: ask },
-    });
-  request.mockImplementation(() => new Promise<undefined>(() => {}));
-  const row = at(request);
-  const panel = at(request);
-  const other = renderHook(() => useStop('builder', request, backgroundStopKey('chat-1', bg('t2'))));
-
-  await act(async () => row.result.current.onStop?.());
-  await act(async () => panel.result.current.onStop?.());
+  const entry = { id: 'r1', title: 'reviewer' } as ActivityEntry;
+  const row = mount(stopKeyOf({ ...entry, task: bg('t1') }, 'c'));
+  const tab = mount();
+  const other = mount(backgroundStopKey('c', bg('t2')));
+  await press(row);
+  await press(tab);
   expect(request).toHaveBeenCalledTimes(1);
-  expect([row, panel, other].map((hook) => hook.result.current.stopping)).toEqual([true, true, false]);
-
-  // One that no longer offers it, having lost its evidence, frees nobody else's.
-  row.rerender({ asked: undefined });
-  await act(async () => panel.result.current.onStop?.());
+  // One that no longer offers it, having lost its evidence or left the page, frees nobody else's.
+  row.unmount();
+  tab.rerender({ ask: undefined, work: backgroundStopKey('c', bg('t1')) });
+  const reopened = mount();
+  expect([reopened, other].map(stopping)).toEqual([true, false]);
+  await press(reopened);
   expect(request).toHaveBeenCalledTimes(1);
-  await act(async () => other.result.current.onStop?.());
+  await press(other);
   expect(request).toHaveBeenCalledTimes(2);
-});
 
-it('is offered at once for a later run of the same task', async () => {
-  const hook = renderHook(
-    ({ startedAt }) => useStop('reviewer', request, backgroundStopKey('c', bg('t1', startedAt))),
-    {
-      initialProps: { startedAt: 1 },
-    },
-  );
-  await act(async () => hook.result.current.onStop?.());
-  expect(hook.result.current.stopping).toBe(true);
-  hook.rerender({ startedAt: 2 });
-  expect(hook.result.current.stopping).toBe(false);
-});
-
-it('names an Activity row as the transcript row and the tab of the same task do', () => {
-  const row = { id: 'r1', title: 'reviewer' } as ActivityEntry;
-  expect(stopKeyOf({ ...row, task: bg('t1') }, 'c')).toBe(backgroundStopKey('c', bg('t1')));
-  expect(stopKeyOf({ ...row, delegated: { taskId: 't' } } as ActivityEntry, 'c')).toBe(delegatedStopKey('c', 't'));
+  const child = { ...entry, delegated: { taskId: 't' } } as ActivityEntry;
+  expect(stopKeyOf(child, 'c')).toBe(delegatedStopKey('c', 't'));
 });

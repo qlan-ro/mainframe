@@ -1,274 +1,262 @@
-//! The facts the turn stamps carry, read through a full encoding.
+//! What a step's stamp says besides its place: its outcome, the work it starts
+//! or ends, and what shows a container.
 
-use mainframe_types::acp::extensions::{
-    StepOutcome, TurnChildKind, TurnEnd, TurnFacts, TurnItemMeta,
-};
-use mainframe_types::display::DisplayMessage;
+use mainframe_types::acp::tool_call::ToolCallStatus;
 use serde_json::{Value, json};
 
-use crate::encoder::encode_containers;
-use crate::encoder::turns::stamp_of;
-
-fn message(id: &str, kind: &str, content: Value, meta: Value) -> DisplayMessage {
-    serde_json::from_value(json!({
-        "id": id, "chatId": "c", "type": kind, "timestamp": "t",
-        "content": content, "metadata": meta,
-    }))
-    .unwrap()
-}
-
-fn user(id: &str, text: &str) -> DisplayMessage {
-    message(
-        id,
-        "user",
-        json!([{"type": "text", "text": text}]),
-        json!(null),
-    )
-}
-
-fn text(text: &str) -> Value {
-    json!({"type": "text", "text": text})
-}
-
-fn call(id: &str, name: &str, input: Value, result: Option<(&str, bool)>) -> Value {
-    let mut call = json!({"type": "tool_call", "id": id, "name": name, "input": input,
-        "category": "default"});
-    if let Some((content, is_error)) = result {
-        call["result"] = json!({"content": content, "isError": is_error});
-    }
-    call
-}
-
-/// Every item's id and stamp, in order.
-fn stamps(messages: &[DisplayMessage]) -> Vec<(String, TurnItemMeta)> {
-    encode_containers(messages, None)
-        .into_iter()
-        .flatten()
-        .map(|item| (item.id().to_string(), stamp_of(&item).unwrap()))
-        .collect()
-}
-
-fn stamp<'a>(stamps: &'a [(String, TurnItemMeta)], id: &str) -> &'a TurnItemMeta {
-    &stamps.iter().find(|(item, _)| item == id).unwrap().1
-}
-
-fn presented(turn: &str, state: &str, timing: Value) -> Value {
-    json!({"presentationSources": {"version": 1, "sources": [{
-        "path": [0],
-        "sourceMessageId": "s", "sourceBlockIndex": 0,
-        "presentation": {"version": 1, "provider": "claude", "turnId": turn,
-            "state": state, "finalEligible": true, "timing": timing},
-    }]}})
-}
+use super::super::test_support::*;
+use crate::encoder::{EncodedItem, encode_containers};
 
 #[test]
-fn a_failed_step_is_retried_only_when_a_later_same_call_succeeds() {
-    let bash = |cmd: &str| json!({"command": cmd, "description": "run"});
-    let messages = vec![
-        user("u1", "go"),
-        message(
-            "a1",
-            "assistant",
-            json!([
-                call("t1", "Bash", bash("make"), Some(("boom", true))),
-                call("t2", "Bash", bash("make test"), Some(("boom", true))),
-                call(
-                    "t3",
-                    "Bash",
-                    json!({"command": "make", "description": "again"}),
-                    Some(("ok", false))
-                ),
-                call(
-                    "t4",
-                    "Bash",
-                    json!({"command": "make test", "run_in_background": true}),
-                    Some(("started", false))
-                ),
-            ]),
-            json!(null),
-        ),
-    ];
-    let got = stamps(&messages);
-    assert_eq!(stamp(&got, "tool:t1").outcome, Some(StepOutcome::Retried));
-    // Only started in the background: it proves nothing.
-    assert_eq!(stamp(&got, "tool:t2").outcome, Some(StepOutcome::Failed));
-    assert_eq!(stamp(&got, "tool:t3").outcome, None);
-}
-
-#[test]
-fn calls_that_start_lasting_work_name_their_kind() {
-    let messages = vec![
-        user("u1", "go"),
-        message(
-            "a1",
-            "assistant",
-            json!([
-                call(
-                    "d1",
-                    "mcp__mainframe__delegate_task",
-                    json!({"task": "x"}),
-                    None
-                ),
-                call("w1", "Workflow", json!({"name": "w"}), None),
-                call("b1", "Bash", json!({"command": "ls"}), None),
-            ]),
-            json!(null),
-        ),
-    ];
-    let got = stamps(&messages);
-    assert_eq!(stamp(&got, "tool:d1").child, Some(TurnChildKind::Task));
-    assert_eq!(stamp(&got, "tool:w1").child, Some(TurnChildKind::Workflow));
-    assert_eq!(stamp(&got, "tool:b1").child, None);
-}
-
-#[test]
-fn a_loaded_skill_is_absorbed_by_its_call_and_a_task_result_by_its_card() {
-    let card = r#"{"taskId": "task_1", "childChatId": "chat_2", "status": "running"}"#;
-    let result = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">\nDone\n</mainframe-task-result>";
-    let messages = vec![
-        user("u1", "go"),
-        message(
-            "a1",
-            "assistant",
-            json!([
-                call(
-                    "s1",
-                    "Skill",
-                    json!({"skill": "plugin:review"}),
-                    Some(("Launching", false))
-                ),
-                call(
-                    "d1",
-                    "mcp__mainframe__delegate_task",
-                    json!({"task": "x"}),
-                    Some((card, false))
-                ),
-            ]),
-            json!(null),
-        ),
-        message(
-            "sys1",
-            "system",
-            json!([{"type": "skill_loaded", "skillName": "review", "path": "p", "content": "c"}]),
-            json!(null),
-        ),
-        user("u2", result),
-        user(
-            "u3",
-            "<mainframe-task-result task=\"other\" chat=\"chat_3\" status=\"completed\">x</mainframe-task-result>",
-        ),
-    ];
-    let got = stamps(&messages);
-    let skill = got.iter().find(|(id, _)| id.contains("sys1")).unwrap();
-    assert_eq!(skill.1.absorbed_by, Some(vec!["s1".to_string()]));
-    let delivered = got.iter().find(|(id, _)| id.contains("u2")).unwrap();
-    assert_eq!(delivered.1.absorbed_by, Some(vec!["d1".to_string()]));
-    // No card for that task anywhere: the result keeps a line of its own.
-    let orphan = got.iter().find(|(id, _)| id.contains("u3")).unwrap();
-    assert_eq!(orphan.1.absorbed_by, None);
-}
-
-#[test]
-fn the_turn_facts_ride_its_first_item_only() {
-    let timing = json!({"startedAtMs": 1_000, "completedAtMs": 4_000});
-    let mut meta = presented("p1", "completed", timing);
-    meta["cost_usd"] = json!(0.25);
-    let messages = vec![
-        user("u1", "go"),
-        message("a1", "assistant", json!([text("done")]), meta),
-        user("u2", "next"),
-    ];
-    let got = stamps(&messages);
-    assert_eq!(
-        got[0].1.facts,
-        Some(TurnFacts {
-            duration_ms: Some(3_000),
-            cost_usd: Some(0.25),
-            end: Some(TurnEnd::Finished),
-        })
+fn a_failed_step_is_retried_once_a_later_same_call_succeeds() {
+    let moved = format!(
+        "Command did not complete within {} and was moved to the background",
+        "x".repeat(250)
     );
-    assert!(got[1].1.facts.is_none());
-    // A turn with nothing to say carries none.
-    assert!(got[2].1.facts.is_none());
-}
-
-#[test]
-fn a_turn_ends_as_its_last_provider_turn_or_a_trailing_error_says() {
-    let ended = |state: &str| {
-        let messages = vec![
-            user("u1", "go"),
-            message(
-                "a1",
-                "assistant",
-                json!([text("x")]),
-                presented("p1", state, json!(null)),
+    for (case, name, failed, (then, result), outcome) in [
+        (
+            "a label is no part of a command",
+            "Bash",
+            json!({"command": "make", "description": "run"}),
+            (json!({"command": "make", "description": "again"}), "ok"),
+            "retried",
+        ),
+        (
+            "started in the background, it proves nothing",
+            "Bash",
+            json!({"command": "make"}),
+            (
+                json!({"command": "make", "run_in_background": true}),
+                "started",
             ),
-        ];
-        stamps(&messages)[0]
-            .1
-            .facts
-            .as_ref()
-            .and_then(|facts| facts.end)
-    };
-    assert_eq!(ended("completed"), Some(TurnEnd::Finished));
-    assert_eq!(ended("failed"), Some(TurnEnd::Error));
-    assert_eq!(ended("cancelled"), Some(TurnEnd::Stopped));
-    assert_eq!(ended("running"), None);
-
-    let messages = vec![
-        user("u1", "go"),
-        message("a1", "assistant", json!([text("x")]), json!(null)),
-        message(
-            "e1",
-            "error",
-            json!([{"type": "error", "message": "API error"}]),
-            json!(null),
+            "failed",
         ),
-    ];
-    assert_eq!(
-        stamps(&messages)[0].1.facts.as_ref().and_then(|f| f.end),
-        Some(TurnEnd::Error)
-    );
+        (
+            "nor does one the CLI moved there, however late it says so",
+            "Bash",
+            json!({"command": "make"}),
+            (json!({"command": "make"}), moved.as_str()),
+            "failed",
+        ),
+        (
+            "another command",
+            "Bash",
+            json!({"command": "make"}),
+            (json!({"command": "ls"}), "ok"),
+            "failed",
+        ),
+        // Arguments compare as the desktop's `JSON.stringify(canonical(…))` did.
+        (
+            "false is not null",
+            "Edit",
+            json!({"flag": false}),
+            (json!({"flag": null}), "ok"),
+            "failed",
+        ),
+        (
+            "0 is not false",
+            "Edit",
+            json!({"n": 0}),
+            (json!({"n": false}), "ok"),
+            "failed",
+        ),
+        (
+            "a number is one value however it is written",
+            "Edit",
+            json!({"n": 1, "k": [2.0]}),
+            (json!({"k": [2], "n": 1.0}), "ok"),
+            "retried",
+        ),
+        (
+            "an empty object is an empty array",
+            "Edit",
+            json!({"f": {}}),
+            (json!({"f": []}), "ok"),
+            "retried",
+        ),
+        (
+            "an object is its pairs in key order",
+            "Edit",
+            json!({"a": {"y": 1, "x": 2}}),
+            (json!({"a": [["x", 2], ["y", 1]]}), "ok"),
+            "retried",
+        ),
+        (
+            "and only in key order",
+            "Edit",
+            json!({"a": {"y": 1, "x": 2}}),
+            (json!({"a": [["y", 1], ["x", 2]]}), "ok"),
+            "failed",
+        ),
+        (
+            "keys sort by UTF-16 unit: U+FF5E after U+1F600's surrogates",
+            "Edit",
+            json!({"a": {"\u{ff5e}": 1, "\u{1f600}": 2}}),
+            (json!({"a": [["\u{1f600}", 2], ["\u{ff5e}", 1]]}), "ok"),
+            "retried",
+        ),
+    ] {
+        let calls = json!([
+            call("t1", name, failed, Some(("boom", true))),
+            call("t2", name, then, Some((result, false))),
+        ]);
+        let got = lines(&[user("u1"), reply("a1", calls)]);
+        let expected = [
+            format!("tool:t1 turn:u1/0 work outcome={outcome}"),
+            "tool:t2 turn:u1/0 work".to_string(),
+        ];
+        assert_eq!(got[1..], expected, "{case}");
+    }
+}
 
-    // A step with no outcome and no provider turn: nothing says yet.
-    let messages = vec![
-        user("u1", "go"),
+/// #563: a refused call fails to ACP and is no failure of the turn; nor is a
+/// command the user stopped.
+#[test]
+fn a_refused_or_interrupted_call_is_not_a_failed_step() {
+    let mut refused = bash("t1", "rm -rf build", true);
+    refused["result"]["denied"] = json!(true);
+    let mut stopped = bash("t2", "sleep 60", true);
+    stopped["result"]["interrupted"] = json!(true);
+    let mut cancelled = source(&[1], "codex", "p1");
+    cancelled["presentation"]["state"] = json!("cancelled");
+    let messages = [
+        user("u1"),
         message(
             "a1",
             "assistant",
-            json!([call("t1", "Bash", json!({}), None)]),
-            json!(null),
+            json!([refused, stopped]),
+            sourced(&[cancelled]),
         ),
     ];
     assert_eq!(
-        stamps(&messages)[0].1.facts.as_ref().and_then(|f| f.end),
-        None
+        lines(&messages),
+        [
+            "message:0:top:u1 turn:u1/0 prompt facts={end:stopped}",
+            "tool:t1 turn:u1/0 work",
+            "tool:t2 turn:u1/0 work",
+        ]
+    );
+    let statuses: Vec<ToolCallStatus> = encode_containers(&messages, None)[1]
+        .iter()
+        .filter_map(|item| match item {
+            EncodedItem::ToolCall { status, .. } => Some(*status),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        statuses,
+        [ToolCallStatus::Failed, ToolCallStatus::Cancelled]
     );
 }
 
 #[test]
-fn a_turn_without_provider_timings_sums_its_stream_times() {
-    let messages = vec![
-        user("u1", "go"),
-        message(
+fn a_call_that_starts_lasting_work_names_its_kind_and_shows_what_it_loads() {
+    let skill = |id, name| {
+        call(
+            id,
+            "Skill",
+            json!({ "skill": name }),
+            Some(("Launching", false)),
+        )
+    };
+    let loaded = |id| {
+        let skill =
+            json!({"type": "skill_loaded", "skillName": "review", "path": "p", "content": "c"});
+        message(id, "system", json!([skill]), Value::Null)
+    };
+    let delivered = |id, content| message(id, "user", content, Value::Null);
+    let messages = [
+        user("u1"),
+        reply(
             "a1",
-            "assistant",
-            json!([text("x")]),
-            json!({"turnDurationMs": 1_200}),
+            json!([
+                skill("s1", " \tplugin:review\n"),
+                skill("s2", "review"),
+                delegate("d1", "T1"),
+                call("w1", "Workflow", json!({"name": "w"}), None),
+            ]),
         ),
-        message(
-            "a2",
-            "assistant",
-            json!([text("y")]),
-            json!({"turnDurationMs": 300}),
-        ),
+        loaded("l1"),
+        loaded("l2"),
+        delivered("r1", json!([task_result("T1", "running")])),
+        delivered("r2", json!([task_result("other", "running")])),
     ];
     assert_eq!(
-        stamps(&messages)[0]
-            .1
-            .facts
-            .as_ref()
-            .and_then(|f| f.duration_ms),
-        Some(1_500)
+        lines(&messages)[1..],
+        [
+            "tool:s1 turn:u1/0 marker",
+            "tool:s2 turn:u1/0 marker",
+            "tool:d1 turn:u1/0 work child=task",
+            "tool:w1 turn:u1/0 work child=workflow",
+            // Each load is shown by the newest call for it still unclaimed.
+            "message:0:top:l1 turn:u1/0 marker absorbedBy=[s2]",
+            "message:0:top:l2 turn:u1/0 marker absorbedBy=[s1]",
+            "message:0:top:r1 turn:r1/0 prompt absorbedBy=[d1]",
+            // No card names that task: the result keeps a line of its own.
+            "message:0:top:r2 turn:r2/0 prompt",
+        ]
     );
+}
+
+/// `completes` names the call that started the work, wherever its turn is.
+#[test]
+fn what_says_work_ended_names_the_call_that_started_it() {
+    let delivered = |status, meta| message("r1", "user", json!([task_result("T1", status)]), meta);
+    let woken = json!({"turnGroup": "hidden-1", "hiddenPromptEvent": "Background task finished",
+        "endedTasks": [{"call": "d1", "status": "completed"}]});
+    let card = call(
+        "d1",
+        "CollabAgent",
+        json!({"prompt": "look"}),
+        Some(("Sub-agent completed", false)),
+    );
+    let completion = json!({"subagentFacts": {"d1": {"completion": "completed"}}});
+    let launch = reply("a1", json!([delegate("d1", "T1")]));
+    for (case, messages, expected) in [
+        (
+            "a delivered result, in the turn it opens",
+            vec![
+                user("u1"),
+                launch.clone(),
+                user("u2"),
+                delivered("failed", Value::Null),
+            ],
+            "message:0:top:r1 turn:r1/0 prompt absorbedBy=[d1] completes=[{call:d1,status:failed}]",
+        ),
+        (
+            "a result steered into the turn under way",
+            vec![
+                user("u1"),
+                launch.clone(),
+                user("u2"),
+                delivered("completed", json!({"steered": true})),
+            ],
+            "message:0:top:r1 turn:u2/0 prompt absorbedBy=[d1] completes=[{call:d1,status:completed}]",
+        ),
+        (
+            "the reply a notification woke, in a turn of its own",
+            vec![
+                user("u1"),
+                launch,
+                message("h1", "assistant", json!([text("It finished.")]), woken),
+            ],
+            "message:0:top:h1 turn:h1/0 answer completes=[{call:d1,status:completed}]",
+        ),
+        (
+            "a Codex card's own completion",
+            vec![
+                user("u1"),
+                message("a1", "assistant", json!([text("Go."), card]), completion),
+            ],
+            "tool:d1 turn:u1/0 work child=agent completes=[{call:d1,status:completed}]",
+        ),
+    ] {
+        let got = lines(&messages);
+        assert_eq!(got.last().unwrap(), expected, "{case}");
+        let others = &got[..got.len() - 1];
+        assert!(
+            others.iter().all(|line| !line.contains("completes")),
+            "{case}: {others:?}"
+        );
+    }
 }

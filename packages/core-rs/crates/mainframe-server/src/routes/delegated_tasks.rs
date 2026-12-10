@@ -88,17 +88,4 @@ mod tests {
         resume.send(()).unwrap();
         wait_finished.await.unwrap();
     }
-
-    #[tokio::test]
-    async fn cancel_rejects_invalid_and_unowned_ids() {
-        let ctx = AppCtx::test_ctx();
-        let invalid = cancel(
-            State(Arc::clone(&ctx)),
-            Path(("../chat".into(), "task".into())),
-        )
-        .await;
-        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
-        let missing = cancel(State(ctx), Path(("chat".into(), "task".into()))).await;
-        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    }
 }

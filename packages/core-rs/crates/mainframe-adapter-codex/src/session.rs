@@ -188,39 +188,31 @@ mod turn_health;
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn app_server_command_carries_the_resolved_path() {
         let cmd = build_app_server_command("codex", None, "/opt/homebrew/bin:/usr/bin");
-        let path = cmd
-            .as_std()
-            .get_envs()
-            .find(|(k, _)| *k == std::ffi::OsStr::new("PATH"))
-            .and_then(|(_, v)| v)
-            .map(|v| v.to_string_lossy().into_owned());
-        assert_eq!(path.as_deref(), Some("/opt/homebrew/bin:/usr/bin"));
-    }
-    #[test]
-    fn permission_mode_policy_asks_before_writes_and_network_on_default() {
-        assert_eq!(
-            permission_mode_policy(ExecutionMode::Default),
-            ("on-request".to_string(), "read-only".to_string())
-        );
+        let path = cmd.as_std().get_envs().find(|(key, _)| *key == "PATH");
+        let resolved = std::ffi::OsStr::new("/opt/homebrew/bin:/usr/bin");
+        assert_eq!(path, Some(("PATH".as_ref(), Some(resolved))));
     }
 
     #[test]
-    fn permission_mode_policy_coerces_auto_to_accept_edits() {
-        let accept_edits = ("on-request".to_string(), "workspace-write".to_string());
-        assert_eq!(
-            permission_mode_policy(ExecutionMode::AcceptEdits),
-            accept_edits
-        );
-        assert_eq!(permission_mode_policy(ExecutionMode::Auto), accept_edits);
-        assert_eq!(
-            permission_mode_policy(ExecutionMode::Yolo),
-            ("never".to_string(), "danger-full-access".to_string())
-        );
+    fn each_permission_mode_has_its_approval_and_sandbox_policy() {
+        for (mode, approval, sandbox) in [
+            (ExecutionMode::Default, "on-request", "read-only"),
+            (ExecutionMode::AcceptEdits, "on-request", "workspace-write"),
+            (ExecutionMode::Auto, "on-request", "workspace-write"),
+            (ExecutionMode::Yolo, "never", "danger-full-access"),
+        ] {
+            let expected = (approval.to_owned(), sandbox.to_owned());
+            assert_eq!(permission_mode_policy(mode), expected, "{mode:?}");
+        }
     }
 }
+
+#[cfg(test)]
+mod test_support;
 
 #[cfg(test)]
 mod command_metadata_tests;
@@ -252,9 +244,6 @@ use spawn::build_app_server_command;
 pub(crate) use spawn::spawn_temp_app_server;
 #[cfg(test)]
 use thread::permission_mode_policy;
-
-#[cfg(test)]
-mod request_resolved_tests;
 
 #[cfg(test)]
 mod idle_activity_tests;

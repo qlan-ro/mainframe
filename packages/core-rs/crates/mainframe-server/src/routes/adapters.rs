@@ -29,36 +29,19 @@ pub fn router() -> Router<Arc<AppCtx>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::routes::route_test_support::RouteClient;
 
-    use axum::body::to_bytes;
-    use axum::http::StatusCode;
-
-    #[tokio::test]
-    async fn empty_registry_returns_success_empty_list() {
-        let ctx = AppCtx::test_ctx();
-        let resp = list(State(ctx)).await;
-        assert_eq!(resp.status(), StatusCode::OK);
-        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(body, serde_json::json!({ "success": true, "data": [] }));
-    }
-
-    /// `noPersistence` is part of the wire capabilities of every adapter, not
-    /// gated behind an adapter id check.
+    /// `noPersistence` is on the wire for every adapter, not gated behind an id.
     #[tokio::test]
     async fn every_adapter_reports_no_persistence_capability() {
         let ctx = AppCtx::test_ctx();
-        ctx.core
-            .adapter_registry
-            .register(Arc::new(mainframe_adapter_mock::MockCliAdapter::default()));
+        let adapter = Arc::new(mainframe_adapter_mock::MockCliAdapter::default());
+        ctx.core.adapter_registry.register(adapter);
         ctx.core.adapter_registry.seed_static_snapshots();
+        let client = RouteClient::start(ctx).await;
 
-        let resp = list(State(ctx)).await;
-        assert_eq!(resp.status(), StatusCode::OK);
-        let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        let adapters = body["data"].as_array().unwrap();
-        assert_eq!(adapters.len(), 1);
+        let adapters = client.data("GET /api/adapters", "").await;
+        assert_eq!(adapters.as_array().unwrap().len(), 1);
         assert_eq!(adapters[0]["capabilities"]["noPersistence"], false);
     }
 }

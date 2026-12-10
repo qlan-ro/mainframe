@@ -1,34 +1,37 @@
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: vi.fn().mockResolvedValue(null) }));
+/** The snapshot a draft starts with, and which of two overlapping setups wins it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
-import { getDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
+import type { AdapterInfo, AdapterModel, ProviderConfig } from '@qlan-ro/mainframe-types';
+
+const { getEffectiveModel, getProviderSettings } = vi.hoisted(() => ({
+  getEffectiveModel: vi.fn(),
+  getProviderSettings: vi.fn(),
+}));
+vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel }));
+vi.mock('@/lib/api/settings', () => ({ getProviderSettings }));
+
+import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
+import { initializeDraft, reinitializeDraftAdapter } from '../initialize-draft';
 
-const getProviderSettings = vi.fn();
-vi.mock('@/lib/api/settings', () => ({ getProviderSettings: (...args: unknown[]) => getProviderSettings(...args) }));
-
-const { initializeDraft, reinitializeDraftAdapter } = await import('../initialize-draft');
-
-const adapters: AdapterInfo[] = [
-  {
-    id: 'claude',
-    name: 'Claude',
-    description: 'Claude Code',
-    installed: true,
-    models: [{ id: 'sonnet', label: 'Sonnet', isDefault: true, supportedEfforts: ['low', 'medium'] }],
-    capabilities: { planMode: true },
-  },
-  {
-    id: 'codex',
-    name: 'Codex',
-    description: 'Codex CLI',
-    installed: true,
-    models: [{ id: 'gpt-5', label: 'GPT-5', isDefault: true, supportedEfforts: ['high'] }],
-    capabilities: { planMode: true },
-  },
+const ID = '__LOCALID_1';
+const adapter = (id: string, installed: boolean, models: AdapterModel[]): AdapterInfo => ({
+  id,
+  name: id,
+  description: '',
+  installed,
+  models,
+  capabilities: { planMode: true },
+});
+const CLAUDE_MODELS: AdapterModel[] = [
+  { id: 'default', label: 'Use CLI setting', isDefault: true },
+  { id: 'fable', label: 'Fable 5.1', resolvedModel: 'claude-fable-5-1' },
+  { id: 'claude-opus-5', label: 'Opus 5' },
 ];
+const CODEX_MODELS: AdapterModel[] = [{ id: 'gpt-5', label: 'GPT-5', isDefault: true, supportedEfforts: ['high'] }];
+const adapters = [adapter('claude', true, CLAUDE_MODELS), adapter('codex', true, CODEX_MODELS)];
+const args = { localId: ID, projectId: 'p1', port: 31415, defaultAdapterId: null, adapters };
 
-const expectedCompleteSnapshot: DraftCfg = {
+const SNAPSHOT: DraftCfg = {
   projectId: 'p1',
   adapterId: 'claude',
   model: 'default',
@@ -40,359 +43,214 @@ const expectedCompleteSnapshot: DraftCfg = {
   adaptiveThinking: false,
 };
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+type Settings = Record<string, ProviderConfig>;
+/** Holds the next provider-settings request until it is answered. */
+function holdSettings() {
+  let resolve!: (settings: Settings) => void;
+  let reject!: (error: Error) => void;
+  getProviderSettings.mockReturnValueOnce(new Promise<Settings>((res, rej) => ([resolve, reject] = [res, rej])));
+  return { resolve, reject };
 }
+const state = () => {
+  const { isReady, getInitialization } = useNewThreadReady.getState();
+  return { status: getInitialization(ID).status, ready: isReady(ID), draft: getDraftConfig(ID) };
+};
 
 beforeEach(() => {
-  getProviderSettings.mockReset();
+  getProviderSettings.mockReset().mockResolvedValue({});
+  getEffectiveModel.mockReset().mockResolvedValue(null);
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });
 });
 
 describe('initializeDraft', () => {
-  it('stores a complete snapshot before marking the local id ready', async () => {
-    getProviderSettings.mockResolvedValue({
-      claude: { defaultMode: 'acceptEdits', defaultPlanMode: 'true', defaultEffort: 'low' },
-    });
+  it('stores a complete snapshot of its own once the provider settings arrive, then is ready', async () => {
+    const settings = holdSettings();
+    const result = initializeDraft(args);
+    expect(state()).toEqual({ status: 'initializing', ready: false, draft: undefined });
 
-    await initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
-
-    expect(getDraftConfig('__LOCALID_1')).toEqual(expectedCompleteSnapshot);
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('ready');
-  });
-
-  it('remains initializing and unready until provider settings resolve', async () => {
-    const request = deferred<Record<string, { defaultMode: 'acceptEdits' }>>();
-    getProviderSettings.mockReturnValue(request.promise);
-
-    const result = initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
-
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('initializing');
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(false);
-    expect(getDraftConfig('__LOCALID_1')).toBeUndefined();
-
-    request.resolve({ claude: { defaultMode: 'acceptEdits' } });
+    const claude: ProviderConfig = { defaultMode: 'acceptEdits', defaultPlanMode: 'true', defaultEffort: 'low' };
+    settings.resolve({ claude });
     await result;
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
+    claude.defaultEffort = 'medium';
+    expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
+    expect(getDraftConfig(ID)).toStrictEqual(SNAPSHOT);
   });
 
-  it('records an error without replacing a prior snapshot or marking ready', async () => {
-    const prior = { ...expectedCompleteSnapshot, projectId: 'prior' };
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', prior);
-    getProviderSettings.mockRejectedValue(new Error('settings unavailable'));
-
-    await expect(
-      initializeDraft({
-        localId: '__LOCALID_1',
-        projectId: 'p1',
-        port: 31415,
-        defaultAdapterId: null,
-        adapters,
-      }),
-    ).rejects.toThrow('settings unavailable');
-
-    expect(getDraftConfig('__LOCALID_1')).toEqual(prior);
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(false);
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('error');
+  it('keeps "No project" and temporary as they were passed', async () => {
+    await initializeDraft({ ...args, projectId: null, temporary: true });
+    expect(getDraftConfig(ID)).toMatchObject({ projectId: null, temporary: true });
   });
 
-  it('transitions an errored retry back to initializing', async () => {
+  it.each<[string, string | null, [string, boolean][], string]>([
+    [
+      'the configured default, over one installed first',
+      'codex',
+      [
+        ['claude', true],
+        ['codex', false],
+      ],
+      'codex',
+    ],
+    [
+      'the first installed one without a default',
+      null,
+      [
+        ['claude', false],
+        ['codex', true],
+      ],
+      'codex',
+    ],
+    [
+      'claude when nothing is installed',
+      null,
+      [
+        ['codex', false],
+        ['claude', false],
+      ],
+      'claude',
+    ],
+  ])('starts on %s', async (_which, defaultAdapterId, catalog, adapterId) => {
+    const listed = catalog.map(([id, installed]) => adapter(id, installed, CODEX_MODELS));
+    await initializeDraft({ ...args, defaultAdapterId, adapters: listed });
+    expect(getDraftConfig(ID)).toMatchObject({ adapterId });
+  });
+
+  it.each<[string, string, string | undefined, string | null, Partial<DraftCfg>]>([
+    [
+      'inherits what the project’s CLI uses',
+      'claude',
+      undefined,
+      'claude-fable-5-1',
+      { model: 'default', cliModel: 'claude-fable-5-1' },
+    ],
+    [
+      'inherits Codex’s too, not its recommended model',
+      'codex',
+      undefined,
+      'gpt-private',
+      { model: 'default', cliModel: 'gpt-private' },
+    ],
+    ['inherits without naming it when the CLI cannot', 'claude', undefined, null, { model: 'default' }],
+    [
+      'overrides the CLI with the model set in Mainframe',
+      'claude',
+      'claude-opus-5',
+      'unasked',
+      { model: 'claude-opus-5' },
+    ],
+    ['keeps a set model the catalog lacks', 'claude', 'private-model', 'unasked', { model: 'private-model' }],
+    [
+      'keeps a pinned model the catalog has only an alias of',
+      'claude',
+      'claude-fable-5-1',
+      'unasked',
+      { model: 'claude-fable-5-1' },
+    ],
+  ])('%s', async (_what, adapterId, defaultModel, cliModel, expected) => {
+    getProviderSettings.mockResolvedValue({ [adapterId]: { defaultModel } });
+    getEffectiveModel.mockResolvedValue(cliModel);
+    const { model, cliModel: inherited } = await initializeDraft({ ...args, defaultAdapterId: adapterId });
+    expect({ model, cliModel: inherited }).toEqual(expected);
+    expect(getEffectiveModel.mock.calls).toEqual(defaultModel ? [] : [[31415, adapterId, 'p1']]);
+  });
+
+  it('keeps the prior snapshot on an error, and can be retried', async () => {
+    const prior = { ...SNAPSHOT, projectId: 'prior' };
+    setDraftConfig(ID, prior);
     getProviderSettings.mockRejectedValueOnce(new Error('settings unavailable'));
-    const args = {
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    };
     await expect(initializeDraft(args)).rejects.toThrow('settings unavailable');
-    const request = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValue(request.promise);
+    expect(state()).toEqual({ status: 'error', ready: false, draft: prior });
 
-    const retry = useNewThreadReady.getState().getInitialization('__LOCALID_1').retry;
-    const result = retry?.();
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('initializing');
+    const settings = holdSettings();
+    const retried = useNewThreadReady.getState().getInitialization(ID).retry!();
+    expect(state().status).toBe('initializing');
+    settings.resolve({});
+    await retried;
+    expect(state()).toMatchObject({ status: 'ready', ready: true, draft: { projectId: 'p1' } });
+  });
 
-    request.resolve({});
+  it('does not bring back a draft cleared meanwhile', async () => {
+    const settings = holdSettings();
+    const result = initializeDraft(args);
+    useNewThreadReady.getState().clearReady(ID);
+    settings.resolve({});
     await result;
+    expect(state()).toEqual({ status: 'idle', ready: false, draft: undefined });
   });
 
-  it('does not resurrect a draft cleared while initialization is pending', async () => {
-    const request = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValue(request.promise);
-    const result = initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
+  it('takes nothing from a cancelled setup whose settings arrive before its replacement’s', async () => {
+    const [oldSettings, settings] = [holdSettings(), holdSettings()];
+    const old = initializeDraft(args);
+    const { attempt } = useNewThreadReady.getState().getInitialization(ID);
+    useNewThreadReady.getState().cancelInitialization(ID, attempt!);
+    const current = initializeDraft(args);
+    oldSettings.resolve({ claude: { defaultMode: 'yolo' } });
+    await old;
+    expect(state()).toEqual({ status: 'initializing', ready: false, draft: undefined });
 
-    useNewThreadReady.getState().clearReady('__LOCALID_1');
-    request.resolve({});
-    await result;
-
-    expect(getDraftConfig('__LOCALID_1')).toBeUndefined();
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('idle');
+    settings.resolve({ claude: { defaultMode: 'acceptEdits' } });
+    await current;
+    expect(state()).toMatchObject({ status: 'ready', ready: true, draft: { permissionMode: 'acceptEdits' } });
   });
 
-  it('ignores an old response after cancellation and replacement initialization', async () => {
-    const oldRequest = deferred<Record<string, ProviderConfig>>();
-    const replacementRequest = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(replacementRequest.promise);
-    const args = {
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    };
-
-    const oldResult = initializeDraft(args);
-    const oldAttempt = useNewThreadReady.getState().getInitialization(args.localId).attempt;
-    if (oldAttempt == null) throw new Error('Expected old initialization attempt');
-    useNewThreadReady.getState().cancelInitialization(args.localId, oldAttempt);
-    const replacementResult = initializeDraft(args);
-    oldRequest.resolve({ claude: { defaultMode: 'yolo' } });
-    await oldResult;
-
-    expect(getDraftConfig(args.localId)).toBeUndefined();
-    expect(useNewThreadReady.getState().isReady(args.localId)).toBe(false);
-
-    replacementRequest.resolve({ claude: { defaultMode: 'acceptEdits' } });
-    await replacementResult;
-    expect(getDraftConfig(args.localId)).toMatchObject({ permissionMode: 'acceptEdits' });
-    expect(useNewThreadReady.getState().isReady(args.localId)).toBe(true);
-  });
-
-  it('stores an immutable snapshot of the resolved provider settings', async () => {
-    const provider: ProviderConfig = { defaultMode: 'acceptEdits', defaultEffort: 'low' };
-    getProviderSettings.mockResolvedValue({ claude: provider });
-
-    await initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
-    provider.defaultEffort = 'medium';
-
-    expect(getDraftConfig('__LOCALID_1')).toMatchObject({ effort: 'low' });
-  });
-});
-
-describe('initializeDraft — "No project" (todo #346)', () => {
-  it('stores projectId: null on the snapshot for a no-project draft', async () => {
-    getProviderSettings.mockResolvedValue({});
-
-    await initializeDraft({
-      localId: '__LOCALID_np',
-      projectId: null,
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
-
-    expect(getDraftConfig('__LOCALID_np')).toMatchObject({ projectId: null });
-  });
-});
-
-describe('initializeDraft — temporary passed in atomically (todo #346)', () => {
-  it('bakes temporary:true into the stored snapshot when passed', async () => {
-    getProviderSettings.mockResolvedValue({});
-
-    await initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-      temporary: true,
-    });
-
-    expect(getDraftConfig('__LOCALID_1')).toMatchObject({ temporary: true });
-  });
-
-  it('omits temporary from the stored snapshot when not passed', async () => {
-    getProviderSettings.mockResolvedValue({});
-
-    await initializeDraft({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-    });
-
-    expect('temporary' in (getDraftConfig('__LOCALID_1') ?? {})).toBe(false);
-  });
-
-  it("never leaks a superseded call's temporary:true onto the winning call's snapshot", async () => {
-    const supersededRequest = deferred<Record<string, ProviderConfig>>();
-    const winningRequest = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValueOnce(supersededRequest.promise).mockReturnValueOnce(winningRequest.promise);
-    const base = { localId: '__LOCALID_1', projectId: 'p1', port: 31415, defaultAdapterId: null, adapters };
-
-    // The superseded call captured temporary:true from a draft that existed
-    // before it started; the winning call (e.g. a fresh, non-temporary New)
-    // starts and resolves BEFORE the superseded one settles.
-    const supersededResult = initializeDraft({ ...base, temporary: true });
-    winningRequest.resolve({});
-    await initializeDraft(base);
-
-    // The superseded call's response arrives last — it must not overwrite the
-    // winner's snapshot with its captured `temporary: true`.
-    supersededRequest.resolve({});
-    await supersededResult;
-
-    expect('temporary' in (getDraftConfig('__LOCALID_1') ?? {})).toBe(false);
-  });
-});
-
-describe('reinitializeDraftAdapter — preserves temporary across an adapter switch (todo #346)', () => {
-  it('keeps temporary:true on the replacement snapshot', async () => {
-    const prior: DraftCfg = { ...expectedCompleteSnapshot, temporary: true };
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', prior);
-    useNewThreadReady.getState().markReady('__LOCALID_1');
-    getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
-
-    await reinitializeDraftAdapter({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'codex',
-    });
-
-    expect(getDraftConfig('__LOCALID_1')).toMatchObject({ adapterId: 'codex', temporary: true });
-  });
-
-  it('leaves temporary unset on the replacement snapshot when the prior draft never set it', async () => {
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', expectedCompleteSnapshot);
-    useNewThreadReady.getState().markReady('__LOCALID_1');
-    getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
-
-    await reinitializeDraftAdapter({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'codex',
-    });
-
-    expect('temporary' in (getDraftConfig('__LOCALID_1') ?? {})).toBe(false);
+  it('takes nothing from a superseded setup whose settings arrive last, temporary least of all', async () => {
+    const [oldSettings, settings] = [holdSettings(), holdSettings()];
+    const old = initializeDraft({ ...args, temporary: true });
+    settings.resolve({ claude: { defaultMode: 'acceptEdits' } });
+    await initializeDraft(args);
+    oldSettings.resolve({ claude: { defaultMode: 'yolo' } });
+    await old;
+    expect(state()).toMatchObject({ status: 'ready', ready: true, draft: { permissionMode: 'acceptEdits' } });
+    expect(getDraftConfig(ID)).not.toHaveProperty('temporary');
   });
 });
 
 describe('reinitializeDraftAdapter', () => {
-  it('keeps the complete snapshot ready while switching and after a rejection', async () => {
-    const prior = { ...expectedCompleteSnapshot };
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', prior);
-    useNewThreadReady.getState().markReady('__LOCALID_1');
-    const request = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValue(request.promise);
+  const open = (draft: DraftCfg) => {
+    setDraftConfig(ID, draft);
+    useNewThreadReady.getState().markReady(ID);
+  };
 
-    const result = reinitializeDraftAdapter({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'codex',
-    });
+  it('keeps the draft ready as it was while switching, and after a failure', async () => {
+    open(SNAPSHOT);
+    const settings = holdSettings();
+    const result = reinitializeDraftAdapter({ ...args, adapterId: 'codex' });
+    expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
 
-    expect(getDraftConfig('__LOCALID_1')).toEqual(prior);
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('ready');
-
-    request.reject(new Error('settings unavailable'));
+    settings.reject(new Error('settings unavailable'));
     await expect(result).rejects.toThrow('settings unavailable');
-    expect(getDraftConfig('__LOCALID_1')).toEqual(prior);
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
-    expect(useNewThreadReady.getState().getInitialization('__LOCALID_1').status).toBe('ready');
+    expect(state()).toEqual({ status: 'ready', ready: true, draft: SNAPSHOT });
   });
 
-  it('atomically replaces config and preserves draft-scoped worktree selections', async () => {
-    const prior: DraftCfg = {
-      ...expectedCompleteSnapshot,
+  it('takes the new adapter’s settings, and keeps the worktree and temporary', async () => {
+    const chosen = {
       worktreePath: '/repo/.worktrees/feature',
       branchName: 'feature',
       pendingWorktree: { baseBranch: 'main', branchName: 'feature-next' },
+      temporary: true,
     };
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', prior);
-    useNewThreadReady.getState().markReady('__LOCALID_1');
-    const request = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValue(request.promise);
-
-    const result = reinitializeDraftAdapter({
-      localId: '__LOCALID_1',
-      projectId: 'p1',
-      port: 31415,
-      defaultAdapterId: null,
-      adapters,
-      adapterId: 'codex',
+    open({ ...SNAPSHOT, ...chosen });
+    getProviderSettings.mockResolvedValue({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
+    await reinitializeDraftAdapter({ ...args, adapterId: 'codex' });
+    expect(state()).toEqual({
+      status: 'ready',
+      ready: true,
+      draft: { ...SNAPSHOT, ...chosen, adapterId: 'codex', permissionMode: 'yolo', planMode: false, effort: 'high' },
     });
-    expect(getDraftConfig('__LOCALID_1')).toEqual(prior);
-
-    request.resolve({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
-    await result;
-
-    expect(getDraftConfig('__LOCALID_1')).toEqual({
-      projectId: 'p1',
-      adapterId: 'codex',
-      model: 'default',
-      permissionMode: 'yolo',
-      planMode: false,
-      effort: 'high',
-      fast: false,
-      ultracode: false,
-      adaptiveThinking: false,
-      worktreePath: '/repo/.worktrees/feature',
-      branchName: 'feature',
-      pendingWorktree: { baseBranch: 'main', branchName: 'feature-next' },
-    });
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
   });
 
-  it('prevents a stale adapter response from winning over a newer switch', async () => {
-    useDraftConfigStore.getState().setDraft('__LOCALID_1', expectedCompleteSnapshot);
-    useNewThreadReady.getState().markReady('__LOCALID_1');
-    const oldRequest = deferred<Record<string, ProviderConfig>>();
-    const latestRequest = deferred<Record<string, ProviderConfig>>();
-    getProviderSettings.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(latestRequest.promise);
-    const base = { localId: '__LOCALID_1', projectId: 'p1', port: 31415, defaultAdapterId: null, adapters };
+  it('lets the latest switch win, adding nothing the draft did not have', async () => {
+    open(SNAPSHOT);
+    const [oldSettings, settings] = [holdSettings(), holdSettings()];
+    const old = reinitializeDraftAdapter({ ...args, adapterId: 'codex' });
+    const latest = reinitializeDraftAdapter({ ...args, adapterId: 'claude' });
+    settings.resolve({ claude: { defaultMode: 'acceptEdits', defaultEffort: 'medium' } });
+    await latest;
+    oldSettings.resolve({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
+    await old;
 
-    const oldResult = reinitializeDraftAdapter({ ...base, adapterId: 'codex' });
-    const latestResult = reinitializeDraftAdapter({ ...base, adapterId: 'claude' });
-    latestRequest.resolve({ claude: { defaultMode: 'acceptEdits', defaultEffort: 'medium' } });
-    await latestResult;
-    oldRequest.resolve({ codex: { defaultMode: 'yolo', defaultEffort: 'high' } });
-    await oldResult;
-
-    expect(getDraftConfig('__LOCALID_1')).toMatchObject({ adapterId: 'claude', effort: 'medium' });
-    expect(useNewThreadReady.getState().isReady('__LOCALID_1')).toBe(true);
+    expect(getDraftConfig(ID)).toStrictEqual({ ...SNAPSHOT, planMode: false, effort: 'medium' });
+    expect(state().ready).toBe(true);
   });
 });

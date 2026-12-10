@@ -1,9 +1,16 @@
 /** A pending file or image (C14): its tile's name, detail, lead and controls. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-let attachment: { name: string; type: string; file?: { size: number }; status?: { type: string; message?: string } };
+interface Pending {
+  name: string;
+  type?: string;
+  file?: { size: number; type?: string };
+  status?: { type: string; message?: string };
+}
+
+let attachment: Pending;
 let src: string | undefined;
 const remove = vi.fn();
 
@@ -24,7 +31,7 @@ vi.mock('@/components/ui/assistant-ui/attachment', () => ({
 
 import { ComposerAttachments } from '../ComposerAttachmentStrip';
 
-const images: { onload?: () => void; naturalWidth: number; naturalHeight: number }[] = [];
+const images: FakeImage[] = [];
 class FakeImage {
   onload?: () => void;
   src = '';
@@ -35,8 +42,8 @@ class FakeImage {
   }
 }
 
-const tile = (next: typeof attachment, imageSrc?: string) => {
-  attachment = next;
+function tile(next: Pending, imageSrc?: string) {
+  attachment = { type: 'document', ...next };
   src = imageSrc;
   render(
     <TooltipProvider>
@@ -44,7 +51,7 @@ const tile = (next: typeof attachment, imageSrc?: string) => {
     </TooltipProvider>,
   );
   return screen.getByTestId('composer-attachment-tile');
-};
+}
 
 beforeEach(() => {
   images.length = 0;
@@ -52,68 +59,59 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('a file', () => {
-  it('shows its extension, name and size', () => {
-    const el = tile({ name: 'quota-trace.log', type: 'document', file: { size: 14 * 1024 } });
-    expect(el).toHaveTextContent('log');
-    expect(el).toHaveTextContent('quota-trace.log');
-    expect(el).toHaveTextContent('14 KB');
-    expect(screen.queryByTestId('composer-attachment-preview')).toBeNull();
-  });
-
-  it('cuts a long extension to four letters', () => {
-    expect(tile({ name: 'a.properties', type: 'document' }).querySelector('[aria-hidden]')).toHaveTextContent(/^prop$/);
-  });
-
-  it('has no extension to show for a name without one', () => {
-    const el = tile({ name: 'Makefile', type: 'document', file: { size: 2048 } });
-    expect(el.querySelector('[aria-hidden] svg')).not.toBeNull();
-    expect(el).toHaveTextContent('2 KB');
-  });
-
-  it('says what it is when the size is unknown', () => {
-    expect(tile({ name: 'notes.md', type: 'document' })).toHaveTextContent('Markdown');
-  });
+it.each<[string, Pending, { lead: string; detail: string; state?: string }]>([
+  ['a file', { name: 'quota-trace.log', file: { size: 14 * 1024 } }, { lead: 'log', detail: '14 KB' }],
+  [
+    'a long extension, cut to four letters',
+    { name: 'a.properties', file: { size: 2048 } },
+    { lead: 'prop', detail: '2 KB' },
+  ],
+  ['no extension, shown as an icon', { name: 'Makefile', file: { size: 2048 } }, { lead: '', detail: '2 KB' }],
+  ['an unknown size, named by its kind', { name: 'notes.md' }, { lead: 'md', detail: 'Markdown' }],
+  [
+    'an upload whose name only looks pasted',
+    { name: 'pasted-text-1.txt', file: { size: 1024, type: 'text/plain' } },
+    { lead: 'txt', detail: '1 KB' },
+  ],
+  [
+    'a read in progress',
+    { name: 'a.txt', status: { type: 'running' } },
+    { lead: 'txt', detail: 'Reading file…', state: 'processing' },
+  ],
+  [
+    'a failed read',
+    { name: 'a.txt', status: { type: 'incomplete' } },
+    { lead: 'txt', detail: 'Read failed', state: 'error' },
+  ],
+  [
+    'a failed read with a reason',
+    { name: 'a.txt', status: { type: 'incomplete', message: 'Could not read the file' } },
+    { lead: 'txt', detail: 'Could not read the file', state: 'error' },
+  ],
+])('shows %s, with nothing to preview', (_case, pending, { lead, detail, state = 'done' }) => {
+  const el = tile(pending);
+  const leadBox = el.querySelector('[aria-hidden]')!;
+  expect(leadBox.textContent).toBe(lead);
+  expect(leadBox.querySelector('svg') !== null).toBe(lead === '');
+  expect(el).toHaveTextContent(`${lead}${pending.name}${detail}`);
+  expect(el).toHaveAttribute('data-slot', 'attachment');
+  expect(el).toHaveAttribute('data-state', state);
+  expect(screen.queryByTestId('composer-attachment-preview')).toBeNull();
 });
 
-describe('an image', () => {
-  it('shows its thumbnail, dimensions and size, and opens', async () => {
-    const el = tile({ name: 'capsule.png', type: 'image', file: { size: 88 * 1024 } }, 'blob:1');
-    expect(el.querySelector('img')).toHaveAttribute('src', 'blob:1');
-    expect(el).toHaveTextContent('88 KB');
-    act(() => images[0]!.onload!());
-    await waitFor(() => expect(el).toHaveTextContent('1280×800 · 88 KB'));
-    expect(screen.getByRole('button', { name: 'Preview capsule.png' })).toBeInTheDocument();
-  });
+it('shows an image as its thumbnail, dimensions and size, and opens it', async () => {
+  const el = tile({ name: 'capsule.png', type: 'image', file: { size: 88 * 1024 } }, 'blob:1');
+  expect(el.querySelector('img')).toHaveAttribute('src', 'blob:1');
+  expect(el).toHaveTextContent('88 KB');
+  act(() => images[0]!.onload!());
+  await waitFor(() => expect(el).toHaveTextContent('1280×800 · 88 KB'));
+  expect(screen.getByRole('button', { name: 'Preview capsule.png' })).toBeInTheDocument();
 });
 
-it('can remove a pasted-text tile through the attachment primitive', () => {
-  tile({
-    name: 'pasted-text-1.txt',
-    type: 'document',
-    file: new File(['text'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' }),
-  });
+it('previews pasted text, and removes the tile through the attachment primitive', () => {
+  const file = new File(['text'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' });
+  tile({ name: file.name, file });
   expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
   expect(remove).toHaveBeenCalledOnce();
-});
-
-it('does not preview a manual upload with a generated-looking name', () => {
-  tile({
-    name: 'pasted-text-1.txt',
-    type: 'document',
-    file: new File(['text'], 'pasted-text-1.txt', { type: 'text/plain' }),
-  });
-  expect(screen.queryByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeNull();
-});
-
-it.each([
-  ['running', 'processing', 'Reading file…'],
-  ['incomplete', 'error', 'Read failed'],
-  ['incomplete', 'error', 'Could not read the file', 'Could not read the file'],
-])('shows %s as a shared attachment state', (type, state, detail, message?: string) => {
-  const el = tile({ name: 'sample.txt', type: 'document', status: { type, message } });
-  expect(el).toHaveAttribute('data-slot', 'attachment');
-  expect(el).toHaveAttribute('data-state', state);
-  expect(el).toHaveTextContent(detail);
 });

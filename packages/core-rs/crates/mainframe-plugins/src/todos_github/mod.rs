@@ -13,47 +13,19 @@ pub(crate) mod store;
 pub(crate) mod touch;
 
 #[cfg(test)]
-#[path = "acceptance_tests_mod.rs"]
-mod acceptance_tests;
-
-#[cfg(test)]
-mod atomicity_tests;
-
-#[cfg(test)]
-mod fake_github;
-
-#[cfg(test)]
-mod labels_tests;
+pub(crate) mod fake_github;
 
 #[cfg(test)]
 mod pairing_tests;
 
 #[cfg(test)]
-#[path = "reconcile_tests_mod.rs"]
-mod reconcile_tests;
-
-#[cfg(test)]
-mod run_cancel_tests;
-
-#[cfg(test)]
-mod run_failure_tests;
-
-#[cfg(test)]
-mod run_test_support;
-
-#[cfg(test)]
 mod run_tests;
 
 #[cfg(test)]
-#[path = "routes_tests_mod.rs"]
-mod routes_tests;
+mod sync_table;
 
 #[cfg(test)]
-#[path = "store_tests_mod.rs"]
-mod store_tests;
-
-#[cfg(test)]
-mod test_support;
+mod sync_tests;
 
 #[cfg(test)]
 mod touch_tests;
