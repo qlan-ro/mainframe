@@ -167,16 +167,10 @@ impl ChatsRepository {
         value: &T,
     ) -> Result<(), DbError> {
         let sql = format!("UPDATE chats SET {column} = ? WHERE id = ?");
-        let changed = self.db.execute(
+        self.db.execute(
             &sql,
             rusqlite::params![serde_json::to_string(value)?, chat_id],
         )?;
-        if changed == 0 {
-            return Err(DbError::NotFound {
-                entity: "Chat",
-                id: chat_id.to_string(),
-            });
-        }
         Ok(())
     }
 

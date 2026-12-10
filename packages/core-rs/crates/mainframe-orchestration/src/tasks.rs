@@ -35,6 +35,12 @@ impl OrchestrationService {
         self.active_children.lock_recover().remove(child_chat_id);
     }
 
+    pub(crate) fn untrack_task(&self, task_id: &str) {
+        self.active_children
+            .lock_recover()
+            .retain(|_, tracked| tracked != task_id);
+    }
+
     pub(crate) fn tracked_task(&self, child_chat_id: &str) -> Option<String> {
         self.active_children
             .lock_recover()
