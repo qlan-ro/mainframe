@@ -1,7 +1,9 @@
 use super::*;
 use crate::process::fake::{EVERY_FILE, FakeProcess, FakeProcesses};
 use crate::tracker::TaskSeed;
-use mainframe_types::background_task::{BackgroundTaskToolName, BackgroundWorkKind};
+use mainframe_types::background_task::{
+    BackgroundTask, BackgroundTaskToolName, BackgroundWorkKind,
+};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
@@ -38,15 +40,33 @@ impl Fixture {
         self.output.ancestors().nth(2).unwrap()
     }
 
+    fn worktree(&self) -> PathBuf {
+        fs::canonicalize(self.dir.path().join("my_app v2")).unwrap()
+    }
+
     async fn sweep(&self, tracker: &BackgroundTaskTracker) -> Vec<SweptEntry> {
-        let worktree = self.dir.path().join("my_app v2");
         sweep_worktree(
             tracker,
-            worktree.to_str().unwrap(),
+            "c1",
+            self.worktree().to_str().unwrap(),
             &self.dir.path().join("spool"),
         )
         .await
     }
+}
+
+fn start(tracker: &BackgroundTaskTracker, chat_id: &str, fixture: &Fixture) -> BackgroundTask {
+    let seed = TaskSeed {
+        id: "leftover".to_string(),
+        kind: BackgroundWorkKind::Bash,
+        tool_name: BackgroundTaskToolName::Bash,
+        tool_use_id: String::new(),
+        command: String::new(),
+        description: String::new(),
+        workflow_name: None,
+    };
+    let output = fixture.output.to_str().unwrap().to_string();
+    tracker.start(chat_id, seed, output)
 }
 
 fn writer_everywhere(writer: FakeProcess) -> Arc<FakeProcesses> {
@@ -126,17 +146,7 @@ async fn a_recovered_tasks_file_is_spared_even_after_its_chat_is_removed() {
     let fixture = Fixture::new();
     let processes = writer_everywhere(FakeProcess::new());
     let tracker = BackgroundTaskTracker::with_processes(processes.clone());
-    let seed = TaskSeed {
-        id: "leftover".to_string(),
-        kind: BackgroundWorkKind::Bash,
-        tool_name: BackgroundTaskToolName::Bash,
-        tool_use_id: String::new(),
-        command: String::new(),
-        description: String::new(),
-        workflow_name: None,
-    };
-    let output = fixture.output.to_str().unwrap().to_string();
-    let mut task = tracker.start("seed-chat", seed, output);
+    let mut task = start(&tracker, "seed-chat", &fixture);
     task.recovered = Some(true);
     tracker.remove_chat("seed-chat");
     tracker.adopt("side-chat", task);
@@ -144,4 +154,25 @@ async fn a_recovered_tasks_file_is_spared_even_after_its_chat_is_removed() {
 
     assert!(fixture.sweep(&tracker).await.is_empty());
     assert!(processes.probes().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_chats_task_is_stopped_only_if_it_runs_in_the_removed_worktree() {
+    let fixture = Fixture::new();
+    let inside = fixture.worktree().join("src");
+    let colliding = fixture.worktree().with_file_name("my-app-v2");
+    for (cwd, owner, swept) in [
+        (&inside, "c2", 1),
+        (&colliding, "c2", 0),
+        (&colliding, "c1", 1),
+    ] {
+        let writer = FakeProcess::new().working_in(cwd.to_str().unwrap());
+        let tracker = BackgroundTaskTracker::with_processes(writer_everywhere(writer));
+        start(&tracker, owner, &fixture);
+        assert_eq!(
+            fixture.sweep(&tracker).await.len(),
+            swept,
+            "{owner} {cwd:?}"
+        );
+    }
 }

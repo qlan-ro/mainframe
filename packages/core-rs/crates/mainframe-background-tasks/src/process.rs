@@ -21,7 +21,8 @@ pub(crate) use lsof::Writers;
 
 pub(crate) trait ProcessOps: Send + Sync {
     /// The pids holding each of `files` open for writing. A file that no
-    /// longer exists is left out of the answer.
+    /// longer exists or could not be probed is left out; `Err` means that no
+    /// file got an answer.
     fn writers(&self, files: Vec<String>) -> BoxFuture<'_, Result<Writers, LsofError>>;
 
     fn inspect(&self, pid: u32) -> Inspection;
@@ -33,6 +34,9 @@ pub(crate) trait ProcessOps: Send + Sync {
     fn signal(&self, identity: ProcessIdentity, signal: Signal) -> io::Result<bool>;
 
     fn command_name(&self, pid: u32) -> BoxFuture<'_, String>;
+
+    /// The resolved working directory of `pid`.
+    fn cwd(&self, pid: u32) -> BoxFuture<'_, Option<String>>;
 
     fn is_running(&self, identity: ProcessIdentity) -> Result<bool, InspectionError> {
         let found = self.inspect(identity.pid)?;
@@ -97,5 +101,9 @@ impl ProcessOps for OsProcesses {
                 .await
                 .unwrap_or_else(|| "unknown".to_owned())
         })
+    }
+
+    fn cwd(&self, pid: u32) -> BoxFuture<'_, Option<String>> {
+        Box::pin(inspect::cwd(pid, Some(&self.path)))
     }
 }

@@ -50,7 +50,7 @@ pub(super) async fn kill_tasks_for_chat_under(
         }
     }
     if let Some(worktree_path) = args.worktree_path {
-        result.swept = sweep_worktree(args.tracker, worktree_path, spool_root).await;
+        result.swept = sweep_worktree(args.tracker, args.chat_id, worktree_path, spool_root).await;
     }
     result
 }

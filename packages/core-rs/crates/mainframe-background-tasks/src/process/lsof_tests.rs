@@ -107,3 +107,24 @@ async fn warns_once_per_tracker_when_lsof_is_missing() {
         vec![(tracing::Level::WARN, "lsof_missing".to_string())]
     );
 }
+
+#[tokio::test]
+async fn one_file_failing_a_run_leaves_the_other_answers_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["good", "vanished"].map(|name| path_of(&dir, name));
+    let [good, vanished] = files.clone();
+    let inode = File::create(&good).unwrap().metadata().unwrap().ino();
+    File::create(&vanished).unwrap();
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in\n  *vanished*) echo 'status error' >&2; exit 1 ;;\nesac\n\
+         printf 'p12\\nf1\\naw\\ni{inode}\\n'\n"
+    );
+    let lsof = dir.path().join("lsof");
+    mainframe_runtime::test_support::write_shell_script(&lsof, &script).unwrap();
+    let path = ResolvedPath::from_value(format!("{}:/usr/bin:/bin", dir.path().display()));
+
+    let answer = writers(&path, files.to_vec()).await;
+    assert_eq!(answer, Ok(Writers::from([(good, vec![12])])));
+    let alone = writers(&path, vec![vanished]).await;
+    assert_eq!(alone, Err(LsofError::Exited(1)));
+}

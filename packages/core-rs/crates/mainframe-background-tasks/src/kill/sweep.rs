@@ -2,12 +2,12 @@
 //! worktree is removed.
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mainframe_types::paths::encode_claude_project_path;
 
 use super::terminate::{pin_writers, terminate};
-use crate::process::{LsofError, ProcessOps};
+use crate::process::LsofError;
 use crate::spool_walker::{SpoolTaskEntry, walk_spool_tasks};
 use crate::tracker::BackgroundTaskTracker;
 
@@ -26,67 +26,124 @@ pub(super) struct SweptEntry {
 /// encoded directory, tracked or not, except for recovered tasks.
 pub(super) async fn sweep_worktree(
     tracker: &BackgroundTaskTracker,
+    chat_id: &str,
     worktree_path: &str,
     spool_root: &Path,
 ) -> Vec<SweptEntry> {
-    let mut swept = Vec::new();
-    let real_worktree = match tokio::fs::canonicalize(worktree_path).await {
+    let worktree = match tokio::fs::canonicalize(worktree_path).await {
         Ok(path) => path,
         Err(error) => {
-            tracing::warn!(%error, worktree_path, "worktree sweep aborted");
-            return swept;
+            tracing::warn!(chat_id, %error, worktree_path, "worktree sweep aborted");
+            return Vec::new();
         }
     };
-    let cwd_seg = encode_claude_project_path(&real_worktree.to_string_lossy());
+    let cwd_seg = encode_claude_project_path(&worktree.to_string_lossy());
     let mut entries = walk_spool_tasks(spool_root, Some(&cwd_seg)).await;
     entries.retain(|entry| !tracker.is_recovered_output(&entry.fp));
+    let mut sweep = Sweep {
+        tracker,
+        chat_id,
+        worktree,
+        swept: Vec::new(),
+    };
     for batch in entries.chunks(OPEN_FILES) {
-        if let Err(error) = sweep_batch(tracker.processes(), spool_root, batch, &mut swept).await {
-            tracing::warn!(%error, worktree_path, "worktree sweep could not probe spool files");
-        }
+        let outputs = batch
+            .iter()
+            .filter_map(|entry| PinnedOutput::open(spool_root, entry));
+        sweep.stop_writers(outputs.collect()).await;
     }
-    swept
+    sweep.swept
 }
 
-async fn sweep_batch(
-    processes: &dyn ProcessOps,
-    spool_root: &Path,
-    entries: &[SpoolTaskEntry],
-    swept: &mut Vec<SweptEntry>,
-) -> Result<(), LsofError> {
-    let outputs: Vec<_> = entries
-        .iter()
-        .filter_map(|entry| PinnedOutput::open(spool_root, entry))
-        .collect();
-    if outputs.is_empty() {
-        return Ok(());
+struct Sweep<'a> {
+    tracker: &'a BackgroundTaskTracker,
+    chat_id: &'a str,
+    worktree: PathBuf,
+    swept: Vec<SweptEntry>,
+}
+
+impl Sweep<'_> {
+    async fn stop_writers(&mut self, outputs: Vec<PinnedOutput>) {
+        if outputs.is_empty() {
+            return;
+        }
+        let chat_id = self.chat_id;
+        let probe_paths = outputs.iter().map(|output| output.probe_path.clone());
+        let writers = match self
+            .tracker
+            .processes()
+            .writers(probe_paths.collect())
+            .await
+        {
+            Ok(writers) => writers,
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "worktree sweep could not probe spool files");
+                return;
+            }
+        };
+        for output in &outputs {
+            let pids = writers.get(&output.probe_path).cloned().unwrap_or_default();
+            if pids.is_empty() {
+                continue;
+            }
+            if let Err(error) = self.stop_writers_of(output, pids).await {
+                let file = &output.spool_path;
+                tracing::warn!(chat_id, file, %error, "worktree sweep could not confirm writers");
+            }
+        }
     }
-    let probe_paths = outputs.iter().map(|output| output.probe_path.clone());
-    let writers = processes.writers(probe_paths.collect()).await?;
-    for (file, pids) in writers.into_iter().filter(|(_, pids)| !pids.is_empty()) {
-        let pinned = pin_writers(processes, &file, pids).await?;
+
+    async fn stop_writers_of(
+        &mut self,
+        output: &PinnedOutput,
+        pids: Vec<u32>,
+    ) -> Result<(), LsofError> {
+        let (chat_id, file) = (self.chat_id, &output.spool_path);
+        let processes = self.tracker.processes();
+        let pinned = pin_writers(processes, &output.probe_path, pids).await?;
         for error in pinned.unverified {
-            tracing::warn!(file, error, "worktree sweep skipped unverified writer");
+            tracing::warn!(
+                chat_id,
+                file,
+                error,
+                "worktree sweep skipped unverified writer"
+            );
         }
         for writer in pinned.verified {
             let pid = writer.pid;
+            if self.belongs_to_another_worktree(file, pid).await {
+                continue;
+            }
             let command = processes.command_name(pid).await;
             match terminate(processes, writer).await {
-                Ok(warning) => swept.push(SweptEntry {
+                Ok(warning) => self.swept.push(SweptEntry {
                     pid,
                     command,
                     warning,
                 }),
-                Err(error) => tracing::warn!(pid, file, %error, "worktree sweep left a writer"),
+                Err(error) => {
+                    tracing::warn!(chat_id, pid, file, %error, "worktree sweep left a writer");
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
+
+    /// The CLI gives worktrees such as `feat_x` and `feat-x` the same spool
+    /// directory, so another chat's task here may run in a worktree that stays.
+    async fn belongs_to_another_worktree(&self, file: &str, pid: u32) -> bool {
+        if !self.tracker.is_output_of_another_chat(self.chat_id, file) {
+            return false;
+        }
+        let cwd = self.tracker.processes().cwd(pid).await;
+        !cwd.is_some_and(|cwd| Path::new(&cwd).starts_with(&self.worktree))
+    }
 }
 
 /// A spool file opened without following any symlink, kept open so the path
 /// `lsof` gets keeps naming this file even if the spool path changes.
 struct PinnedOutput {
+    spool_path: String,
     probe_path: String,
     _file: File,
 }
@@ -114,6 +171,7 @@ impl PinnedOutput {
             .into();
         let metadata = file.metadata().ok()?;
         metadata.is_file().then(|| Self {
+            spool_path: entry.fp.clone(),
             probe_path: pinned_path(&file, &metadata),
             _file: file,
         })

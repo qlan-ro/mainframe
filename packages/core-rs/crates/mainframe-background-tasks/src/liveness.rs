@@ -1,7 +1,7 @@
 //! Periodic check that running shell tasks still have a process writing their
 //! spool file, so a task whose shell died without a CLI notification stops.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,13 +24,14 @@ const WAKE_DELTA_MULT: i64 = 2;
 const BACKOFF_AGE_MS: i64 = 60_000;
 const BACKOFF_MS: i64 = 30_000;
 
-/// One run of a task. A task that starts again keeps its id, not its start
-/// time.
+/// What one probe history is about. A task that starts again or moves to
+/// another file begins a new one.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Run {
     chat_id: String,
     task_id: String,
     started_at: i64,
+    file: String,
 }
 
 struct Probe {
@@ -75,57 +76,57 @@ async fn run_liveness_sweep(
     now: i64,
     woke: bool,
 ) {
-    let running: HashMap<Run, String> = tracker
+    let running: HashSet<Run> = tracker
         .running_bash()
         .into_iter()
         .filter_map(|(chat_id, task)| {
-            let run = Run {
+            Some(Run {
                 chat_id,
                 task_id: task.id,
                 started_at: task.started_at,
-            };
-            Some((run, task.output_path?))
+                file: task.output_path?,
+            })
         })
         .collect();
-    probes.retain(|run, _| running.contains_key(run));
+    probes.retain(|run, _| running.contains(run));
     let due: Vec<_> = running
         .into_iter()
-        .filter(|(run, _)| is_due(run, probes.get(run), now, woke))
+        .filter(|run| is_due(run, probes.get(run), now, woke))
         .collect();
     if due.is_empty() {
         return;
     }
-    let files = due.iter().map(|(_, file)| file.clone()).collect();
+    let files = due.iter().map(|run| run.file.clone()).collect();
     let writers = tracker
         .processes()
         .writers(files)
         .await
         .inspect_err(|error| tracing::debug!(%error, "liveness probe failed"))
         .unwrap_or_default();
-    for (run, file) in due {
+    for run in due {
         let probe = probes.entry(run.clone()).or_insert(Probe {
             at: now,
             missing: false,
         });
         probe.at = now;
         // No answer for a file proves nothing; never stop a task on it.
-        let Some(pids) = writers.get(&file) else {
+        let Some(pids) = writers.get(&run.file) else {
             continue;
         };
         let was_missing = std::mem::replace(&mut probe.missing, pids.is_empty());
         if pids.is_empty() && (woke || was_missing) {
-            stop_if_current(tracker, &run, file);
+            stop_if_current(tracker, run);
         }
     }
 }
 
 /// Mark the probed run stopped, unless it ended, restarted or moved to
 /// another file while the probe ran.
-fn stop_if_current(tracker: &BackgroundTaskTracker, run: &Run, file: String) {
+fn stop_if_current(tracker: &BackgroundTaskTracker, run: Run) {
     let current = tracker.get(&run.chat_id, &run.task_id).is_some_and(|task| {
         task.started_at == run.started_at
             && task.status == BackgroundTaskStatus::Running
-            && task.output_path.as_deref() == Some(file.as_str())
+            && task.output_path.as_deref() == Some(run.file.as_str())
     });
     if current {
         tracker.end(
@@ -133,7 +134,7 @@ fn stop_if_current(tracker: &BackgroundTaskTracker, run: &Run, file: String) {
             &run.task_id,
             TerminalUpdate {
                 status: BackgroundTaskStatus::Stopped,
-                output_path: file,
+                output_path: run.file,
                 summary: "process gone (liveness sweep)".to_string(),
                 usage: None,
             },

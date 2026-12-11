@@ -111,20 +111,14 @@ impl BackgroundTaskTracker {
                 .or_else(|| existing.workflow_name.clone());
         }
         chat.insert(task.id.clone(), task.clone());
+        let started = task.clone();
         let chat_id = chat_id.to_string();
-        let event_task = task.clone();
         self.emit(if resumed {
-            TaskEvent::Updated {
-                chat_id,
-                task: event_task,
-            }
+            TaskEvent::Updated { chat_id, task }
         } else {
-            TaskEvent::Started {
-                chat_id,
-                task: event_task,
-            }
+            TaskEvent::Started { chat_id, task }
         });
-        task
+        started
     }
 
     /// Move a running task to a terminal status and emit `Ended`. Returns
@@ -250,6 +244,17 @@ impl BackgroundTaskTracker {
 
     pub(crate) fn is_recovered_output(&self, path: &str) -> bool {
         self.recovered_outputs.contains(path)
+    }
+
+    /// Whether a running task of a chat other than `chat_id` spools to `path`.
+    pub(crate) fn is_output_of_another_chat(&self, chat_id: &str, path: &str) -> bool {
+        let spools_here = |task: &BackgroundTask| {
+            task.status == BackgroundTaskStatus::Running
+                && task.output_path.as_deref() == Some(path)
+        };
+        self.by_chat
+            .iter()
+            .any(|chat| chat.key() != chat_id && chat.values().any(spools_here))
     }
 
     /// Forget a deleted chat's tasks without ending them.

@@ -10,11 +10,11 @@ use mainframe_runtime::process::{ExecError, run_captured};
 use tokio::process::Command;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
-/// Files per `lsof` run. One run over many files costs the same as a run over
-/// one, so this only keeps the argument list short.
-const BATCH: usize = 256;
+/// Files per `lsof` run. A run over many files costs the same as a run over
+/// one; the limit bounds the retries when one of them makes a run fail.
+const BATCH: usize = 64;
 
-/// Each probed file's writer pids; empty when nothing writes it.
+/// Each answered file's writer pids; empty when nothing writes it.
 pub(crate) type Writers = HashMap<String, Vec<u32>>;
 
 /// Why a probe gave no answer. It never means that a file has no writer.
@@ -36,19 +36,32 @@ pub enum LsofError {
 
 pub(super) async fn writers(path: &ResolvedPath, files: Vec<String>) -> Result<Writers, LsofError> {
     let mut writers = Writers::new();
+    let mut failure = None;
     for batch in files.chunks(BATCH) {
-        probe(path, batch, &mut writers).await?;
+        match probe(path, batch).await {
+            Ok(found) => writers.extend(found),
+            // One file vanishing mid-run fails the whole run.
+            Err(LsofError::Exited(_)) if batch.len() > 1 => {
+                for file in batch.chunks(1) {
+                    match probe(path, file).await {
+                        Ok(found) => writers.extend(found),
+                        Err(error) => failure = Some(error),
+                    }
+                }
+            }
+            Err(error) => failure = Some(error),
+        }
     }
-    Ok(writers)
+    match failure {
+        Some(error) if writers.is_empty() => Err(error),
+        _ => Ok(writers),
+    }
 }
 
 /// `lsof` prints each file under its resolved path, so its answers are
-/// matched to `files` by inode.
-async fn probe(
-    path: &ResolvedPath,
-    files: &[String],
-    writers: &mut Writers,
-) -> Result<(), LsofError> {
+/// matched to `files` by inode. Spool files share one directory tree, so an
+/// inode names one file.
+async fn probe(path: &ResolvedPath, files: &[String]) -> Result<Writers, LsofError> {
     let mut inodes = Vec::with_capacity(files.len());
     for file in files {
         if let Ok(metadata) = tokio::fs::metadata(file).await {
@@ -56,7 +69,7 @@ async fn probe(
         }
     }
     if inodes.is_empty() {
-        return Ok(());
+        return Ok(Writers::new());
     }
     let mut command = Command::new("lsof");
     // `-w` drops warnings about unrelated unreadable mounts, which would
@@ -66,11 +79,11 @@ async fn probe(
     path.apply(&mut command);
     let stdout = lsof_stdout(run_captured(command, Some(TIMEOUT)).await)?;
     let found = parse_writers(&stdout);
-    writers.extend(inodes.into_iter().map(|(file, inode)| {
+    let answer = inodes.into_iter().map(|(file, inode)| {
         let pids = found.get(&inode).cloned().unwrap_or_default();
         (file.clone(), pids)
-    }));
-    Ok(())
+    });
+    Ok(answer.collect())
 }
 
 /// lsof exits 1 when no process has one of the files open: an answer, not a

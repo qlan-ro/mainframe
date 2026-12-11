@@ -112,6 +112,9 @@ async fn a_task_that_changed_files_during_the_probe_is_left_running() {
     });
     fixture.sweep_at(20_000, true).await;
     assert_eq!(fixture.status(), BackgroundTaskStatus::Running);
+    // The old file's empty probe does not count against the new one.
+    fixture.sweep_at(25_000, false).await;
+    assert_eq!(fixture.status(), BackgroundTaskStatus::Running);
 }
 
 #[tokio::test]

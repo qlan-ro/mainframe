@@ -29,6 +29,7 @@ pub(crate) struct FakeProcess {
     parent: u32,
     started: u64,
     writes: Vec<String>,
+    cwd: Option<String>,
     on_term: OnTerm,
     protected: bool,
     unverifiable: bool,
@@ -40,6 +41,7 @@ impl FakeProcess {
             parent: INIT,
             started: 100,
             writes: Vec::new(),
+            cwd: None,
             on_term: OnTerm::Exit,
             protected: false,
             unverifiable: false,
@@ -48,6 +50,11 @@ impl FakeProcess {
 
     pub(crate) fn writes(mut self, file: &str) -> Self {
         self.writes.push(file.to_owned());
+        self
+    }
+
+    pub(crate) fn working_in(mut self, dir: &str) -> Self {
+        self.cwd = Some(dir.to_owned());
         self
     }
 
@@ -245,5 +252,10 @@ impl ProcessOps for FakeProcesses {
 
     fn command_name(&self, _pid: u32) -> BoxFuture<'_, String> {
         Box::pin(async { "node".to_owned() })
+    }
+
+    fn cwd(&self, pid: u32) -> BoxFuture<'_, Option<String>> {
+        let cwd = self.table().processes.get(&pid).and_then(|p| p.cwd.clone());
+        Box::pin(async { cwd })
     }
 }
