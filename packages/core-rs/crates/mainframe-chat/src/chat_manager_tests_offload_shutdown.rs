@@ -184,6 +184,7 @@ mod codex_resume {
     fn session(dir: &Path) -> Arc<CodexSession> {
         let session = Arc::new(CodexSession::new(
             SessionOptions {
+                codex_home: None,
                 project_path: dir.to_string_lossy().into_owned(),
                 chat_id: Some("thread-1".into()),
                 mainframe_chat_id: "c1".into(),

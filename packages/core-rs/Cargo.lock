@@ -1639,6 +1639,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
  "tracing",
 ]
 
@@ -1694,13 +1695,11 @@ dependencies = [
 name = "mainframe-background-tasks"
 version = "0.0.0"
 dependencies = [
- "chrono",
  "dashmap",
  "libproc",
  "mainframe-runtime",
  "mainframe-types",
  "rustix",
- "serde",
  "serde_json",
  "tempfile",
  "thiserror",

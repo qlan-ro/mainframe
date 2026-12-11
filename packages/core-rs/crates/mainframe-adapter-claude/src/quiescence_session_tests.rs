@@ -36,6 +36,7 @@ impl SessionSink for WakeSink {
 fn stdout_events_drive_the_session_quiescence_and_wake() {
     let session = std::sync::Arc::new(ClaudeSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "quiescence-chat".into(),
@@ -77,6 +78,7 @@ fn stdout_events_drive_the_session_quiescence_and_wake() {
 fn a_background_shell_keeps_the_work_busy_through_its_follow_up_turn() {
     let session = std::sync::Arc::new(ClaudeSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "quiescence-shell-chat".into(),

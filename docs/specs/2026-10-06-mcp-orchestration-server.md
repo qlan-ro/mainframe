@@ -81,10 +81,12 @@ lands inside a running turn. "now" aborts in-flight tool batches (t3code #15892,
 `terminal_reason: "aborted_tools"`). The message body is a task-result marker per task:
 
 ```text
-<mainframe-task-result task="<taskId>" chat="<childChatId>" status="completed">
+<mainframe-task-result task="<taskId>" chat="<childChatId>" status="completed" effort="high">
 <summary, or the error for failed/interrupted tasks>
 </mainframe-task-result>
 ```
+
+`effort` is the reasoning effort the child ran at. It is left out when the daemon does not know it.
 
 A delivery is acknowledged and not sent when the parent already received the terminal result as a tool
 result from `delegate_task` (wait mode, or a retry with the same `clientRequestId`), `task_status` or
@@ -94,6 +96,16 @@ daemon restart: deliveries still owed at boot are held until the parent's CLI ha
 since boot, typically by the user's next message. This stops a restart from waking every parent at once.
 A delivery that fails (the CLI does not start) is held the same way, until the chat spawns, runs a turn,
 or is sent another message. A task whose own chat cannot be reached that way fails.
+A result handed to an idle parent waits in the parent's chat queue as `queued`, and becomes `delivered`
+only when the parent's provider takes it. A Stop holds it there until the user sends a turn past the
+Stop (recorded with the pause, so it survives a restart; a later Stop holds results again), or until the
+user retries it from its stalled notice. The user's queued prompts stay paused either way. A parent that
+reads a queued result through `task_status` withdraws it from the queue, recording `acknowledged` in the
+same write, unless it was already written or its batch's blocks can't be told apart (a result can quote
+another's markers); such a result is still delivered.
+Ending or archiving the parent records `dropped` only for a result known to be unsent. It waits out a write
+in flight, and settles a result written without a receipt once the provider has closed, by its receipt or
+its final transcript.
 
 ### Stop cascade
 
@@ -388,19 +400,21 @@ Shared definitions (JSON Schema draft 2020-12; every object has `additionalPrope
 `{chatId, projectId, title, adapterId, model, permissionMode, planMode, state, parentChatId, lineage: "fork"|"delegated"|null, createdByChatId, taskId, worktreePath, branchName, createdAt, updatedAt}`.
 
 `TaskResult`:
-`{taskId, childChatId, title, role, status, workState, adapterId, model, permissionMode, planMode, depth, summary, error, waitReturned, createdAt, completedAt}`.
-`summary`, `error`, `waitReturned`, and `completedAt` may be `null`.
+`{taskId, childChatId, title, role, status, workState, adapterId, model, permissionMode, planMode, depth, effort, summary, error, waitReturned, createdAt, completedAt}`.
+`effort`, `summary`, `error`, `waitReturned`, and `completedAt` may be `null`. `effort` is what the
+provider last accepted from the child's session, after clamping and `ultracode` (which runs at `xhigh`),
+so it can differ from the effort asked for. `null` means it is not known, or not confirmed yet.
 
 | Tool | Input (`properties`; required in **bold**) | Result |
 |---|---|---|
-| `capabilities` | `{}` | `{caller:{chatId,projectId,adapterId,model,permissionMode,planMode,depth}, adapters:[{id,name,installed,available,unavailableReason,models:[{id,label}],steer:bool}], allowedPermissionModes:{[adapterId]:[PermissionMode]}, permissionModeMeanings:{[adapterId]:{[PermissionMode]:string}}, limits:{maxDepth,maxActiveTasksPerTree,activeTasksInTree,launchesRemaining,defaultWaitMs,maxWaitMs,maxSingleWaitMs,readMaxItems,readMaxChars}}`. `allowedPermissionModes` is keyed by adapter id, not one flat list: the ceiling compares *effective* privilege (Security), which a mode's label does not carry across providers, so the same caller's allowed set can differ by target adapter. `permissionModeMeanings` carries the same keys, one-line each (e.g. Codex `default`: "asks before writes and network; reads run free in the read-only sandbox") — a static string table (`policy::mode_meaning`), not a live probe, so an agent can tell what a mode actually does on a given adapter before choosing to override the caller's inherited one. `maxSingleWaitMs` is the per-call cap every blocking wait tool actually honors (see `chat_wait`), so an agent reading `timeoutMs`/`waitMs` back lower than it asked for knows why. |
+| `capabilities` | `{}` | `{caller:{chatId,projectId,adapterId,model,permissionMode,planMode,depth}, adapters:[{id,name,installed,available,unavailableReason,models:[{id,label,supportedEfforts,defaultEffort}],steer:bool,defaultEffort,defaultUltracode}], allowedPermissionModes:{[adapterId]:[PermissionMode]}, permissionModeMeanings:{[adapterId]:{[PermissionMode]:string}}, limits:{maxDepth,maxActiveTasksPerTree,activeTasksInTree,launchesRemaining,defaultWaitMs,maxWaitMs,maxSingleWaitMs,readMaxItems,readMaxChars}}`. `allowedPermissionModes` is keyed by adapter id, not one flat list: the ceiling compares *effective* privilege (Security), which a mode's label does not carry across providers, so the same caller's allowed set can differ by target adapter. `permissionModeMeanings` carries the same keys, one-line each (e.g. Codex `default`: "asks before writes and network; reads run free in the read-only sandbox") — a static string table (`policy::mode_meaning`), not a live probe, so an agent can tell what a mode actually does on a given adapter before choosing to override the caller's inherited one. The adapter's `defaultEffort` is what its user configured where the caller runs: the Mainframe provider setting, else the CLI's own configuration (Codex `config/read`). `null` means neither sets one, so the model's `defaultEffort` applies; `"unknown"` means the CLI configuration could not be read. `defaultUltracode: true` runs models that support it at `xhigh` whatever `effort` says. Both are present only on an available adapter. `maxSingleWaitMs` is the per-call cap every blocking wait tool actually honors (see `chat_wait`), so an agent reading `timeoutMs`/`waitMs` back lower than it asked for knows why. |
 | `chat_list` | `projectId: Id` (default: caller's), `status: "active"\|"archived"\|"all"` (default active), `titleContains: string ≤200`, `includeDelegated: bool` (default true), `limit: 1–100` (default 50), `offset: ≥0` | `{projectId, chats:[ChatSummary], total, nextOffset\|null}`. Side chats, temporary chats, and automation chats are excluded. |
 | `chat_read` | **`chatId: Id`**, `view: "messages"\|"activity"` (default messages), `cursor: string ≤400`, `limit: 1–100` (default 20), `maxChars: 200–8000` (default 2000), `fromEnd: bool` (default true when no cursor), `messageId: string ≤200` + `textOffset: ≥0` (continue one truncated item, with the view it was read in) | `{chatId, state, items:[{position, messageId, role:"user"\|"assistant"\|"tool"\|"system"\|"error"\|"permission", origin:"human"\|"agent"\|"provider"\|"mainframe", toolName\|null, text, textTruncated, nextTextOffset\|null, timestamp}], nextCursor\|null, lastPosition}` |
 | `chat_wait` | **`chatId: Id`**, `until: ["idle","waiting_for_permission","ended"]` subset (default all), `timeoutMs: TimeoutMs` (default 600000); the caller may not name its own `chatId` (`invalid_request`) | `{chatId, state, matched, waitTimedOut, stillWaiting, remainingMs\|null, lastAssistantText\|null (≤4000), pendingPermission:{toolName,summary}\|null}`. Each call actually blocks for at most `policy::MAX_SINGLE_WAIT_MS` (45 s), well under `timeoutMs`; see Security. A call that returns before `timeoutMs` has elapsed because it hit that cap, not because anything happened, reports `stillWaiting: true`, `waitTimedOut: false`, and `remainingMs` set to what is left of the *original* `timeoutMs` — call again with `timeoutMs: remainingMs` to keep waiting against the same overall budget, not a fresh one; passing the same `timeoutMs` back on every call instead would make `stillWaiting` true forever, since every call would then recompute against a full, unspent-looking budget. `waitTimedOut: true` (with `remainingMs: null`) means a call's own (possibly already-reduced) `timeoutMs` is itself now exhausted with nothing happening. |
-| `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project) | `{chatId, projectId, adapterId, model, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"none"}` |
+| `chat_launch` | `projectId: Id` (default caller's; `"no-project"` allowed), `prompt: Text100k`, `title: string ≤200`, `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (default `project_root`; `inherit` only within the caller's project) | `{chatId, projectId, adapterId, model, effort\|null, permissionMode, planMode, worktreePath, branchName, state, promptDelivery:"started"\|"none"}` |
 | `chat_send` | **`chatId: Id`**, **`message: Text100k`**, `mode: "auto"\|"queue"\|"steer"` (default auto) | `{chatId, delivery:"started"\|"queued"\|"steered", outboxEntryId\|null, state}` |
 | `chat_interrupt` | **`chatId: Id`**, `reason: string ≤500` | `{chatId, interrupted:bool, state, cancelledTaskIds:[Id]}` |
-| `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
+| `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `effort: string ≤20`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
 | `task_status` | `taskId: Id` (omitted: list the caller's newest tasks, at most 50 and within the result budget, with `summary` and `error` cut to 200 characters; a list acknowledges nothing), `waitMs: 0–3600000` (default 0; only with `taskId`) | `TaskResult`, or `{tasks:[TaskResult]}` |
 | `task_cancel` | **`taskId: Id`**, `reason: string ≤500` | `TaskResult` plus `cancelledDescendantTaskIds:[Id]` |
 | `html_render` | **`html: string`** (non-empty, ≤262144 UTF-8 bytes), `title: string ≤120` | `{previewId, title\|null, bytes}`. The preview is stored once in `html_previews`, bound to the caller's chat and to the provider's id for the publishing tool call, read from the request's `_meta` (Claude Code: `claudecode/toolUseId`; Codex: `callId`). A call without one is refused (`invalid_request`), and each call publishes at most one preview. The id is a digest of chat, call, title and document, so a retry of the same call returns the same reference. A chat holds at most 4 MiB of previews (`preview_limit_exceeded`). Clients resolve the reference through authenticated `POST /api/chats/{chatId}/html-previews/{previewId}?toolCallId=…`, which issues a single-use, 60-second ticket only for the publishing chat and call. On supported clients an inline sandboxed iframe loads `GET /api/html-preview-document/{previewId}?ticket=…`, which serves the HTML with its own CSP. The iframe has an empty `allow` attribute, so it requests no feature delegation. Browser defaults and inherited Permissions Policy still apply. Deleting the chat deletes its previews. |
@@ -427,6 +441,13 @@ its queue (`supports_replay_ack`, `send_queue.rs`). Codex has no queue.
 stdin user messages is flag-gated in 2.1.292: it falls back to `next`, which folds mid-turn, or to
 `later`. The outbox gives the documented "after the active turn" contract on both adapters.
 
+**`effort`.** `delegate_task` and `chat_launch` store it as the new chat's own effort, which wins over
+every default. It is checked against the model the chat will run on, also when `model` is omitted,
+before any chat, worktree or task row exists. An unsupported value is refused, not clamped, and so is
+any value on a model the catalog does not list. When `model` is omitted, the workspace is validated,
+the adapter's CLI reports its model there (for `new_worktree`, in the project root), and the new chat
+is fixed to that model.
+
 **`delegate_task` idempotency.** `clientRequestId` is unique per parent. A retry with the same key
 returns the existing task. Without a key, every call creates new work. `chat_launch` has no retry key,
 as in t3code. The description tells agents to `chat_list` before retrying a lost launch.
@@ -440,6 +461,7 @@ as in t3code. The description tells agents to `chat_list` before retrying a lost
 | `caller_not_active` | A mutating tool was called while the caller is not `working`, or while it is stopping |
 | `permission_mode_escalation_denied` / `plan_mode_escalation_denied` | Ceiling violation |
 | `adapter_unavailable` / `model_unavailable` | Adapter not installed or not registered; model not advertised |
+| `effort_unsupported` | The model the chat would run on lacks that effort (the message lists the ones it has), or has no effort setting |
 | `chat_not_sendable` / `no_active_turn` / `not_steerable` | See the send table; `chat_interrupt` on an idle chat returns `no_active_turn` |
 | `invalid_cursor` | Unrecoverable `chat_read` cursor |
 | `workspace_invalid` | Bad branch name, missing base branch, or a path that is not a worktree of the project |
@@ -469,13 +491,15 @@ CREATE TABLE IF NOT EXISTS delegated_tasks (
   summary           TEXT,
   error             TEXT,
   cancel_reason     TEXT,
-  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|delivered|acknowledged|dropped
+  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|queued|delivered|acknowledged|dropped
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_delegated_tasks_parent ON delegated_tasks(parent_chat_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_delegated_tasks_request
   ON delegated_tasks(parent_chat_id, client_request_id) WHERE client_request_id IS NOT NULL;
 ```
+
+Migration 44 adds `effort TEXT`, the effort the child ran at. The effort asked for is on the child chat.
 
 Children are inserted with `temporary = 0`. The side-chat invariant `idx_chats_one_side_chat ON
 chats(parent_chat_id) WHERE temporary = 1` would otherwise reject a second child, and would let a

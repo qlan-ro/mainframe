@@ -5,6 +5,7 @@
     reason = "Test assertions and scenarios"
 )]
 
+use mainframe_types::adapter::EffortLevel;
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskRole, TaskStatus};
 
 use crate::support::{memory_db, new_chat};
@@ -26,6 +27,7 @@ fn task(id: &str, parent: &str, child: &str, created_at: &str) -> DelegatedTask 
         created_at: created_at.into(),
         updated_at: created_at.into(),
         completed_at: None,
+        effort: None,
     }
 }
 
@@ -49,6 +51,7 @@ fn insert_get_update_and_list_round_trip() {
         None
     );
 
+    row.effort = Some(EffortLevel::Xhigh);
     row.status = TaskStatus::Completed;
     row.summary = Some("done".into());
     row.delivery = TaskDelivery::Owed;

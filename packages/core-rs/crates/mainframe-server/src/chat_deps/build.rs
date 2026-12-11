@@ -17,6 +17,13 @@ pub struct ChatManagerParams {
 }
 
 pub fn build_chat_manager(params: ChatManagerParams) -> Arc<ChatManager> {
+    build_with_codex_owner(params, mainframe_adapter_codex::home::owner_home())
+}
+
+pub(crate) fn build_with_codex_owner(
+    params: ChatManagerParams,
+    codex_owner_home: Option<std::path::PathBuf>,
+) -> Arc<ChatManager> {
     let ChatManagerParams {
         db,
         adapters,
@@ -54,6 +61,7 @@ pub fn build_chat_manager(params: ChatManagerParams) -> Arc<ChatManager> {
         quota,
         claude_workflows,
         data_dir,
+        codex_owner_home,
     });
     let mut manager = ChatManager::new(deps.clone()).with_external_sessions(deps);
     if let Some(surface) = chat_surface {

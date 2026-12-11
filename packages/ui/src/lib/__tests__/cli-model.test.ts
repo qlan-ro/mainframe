@@ -162,7 +162,7 @@ it('inherits the configured CLI model without pinning it or hiding explicit choi
   const adapter = withCliModel(models, 'claude-fable-5-1');
   expect(resolveDraftDefaults('project', adapter, undefined, 'claude-fable-5-1')).toMatchObject({
     model: 'default',
-    effort: 'high',
+    effort: null,
   });
   expect(resolveDraftDefaults('project', adapter, { defaultModel: 'claude-opus-5' }).model).toBe('claude-opus-5');
 });

@@ -1,7 +1,5 @@
 use super::*;
-use crate::{
-    RegistryLaunchStopper, RegistryScopeTunnelStopper, build_chat_manager, build_orchestration,
-};
+use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
 impl AppCtxBuilder {
@@ -140,24 +138,27 @@ impl AppCtxBuilder {
     ) -> ChatCtx {
         let facade_hub = self.facade_hub.take().unwrap_or_default();
         let chat_manager = self.chat_manager.take().unwrap_or_else(|| {
-            build_chat_manager(crate::ChatManagerParams {
-                db: core.db.clone(),
-                adapters: core.adapter_registry.clone(),
-                background_tasks: core.background_tasks.clone(),
-                attachments: services.attachments.clone(),
-                push: services.push.clone(),
-                git: core.git,
-                broadcast: core.broadcast.clone(),
-                launch: Arc::new(RegistryLaunchStopper::new(infra.launch_registry.clone())),
-                scope_tunnels: Arc::new(RegistryScopeTunnelStopper::new(
-                    infra.port_tunnels.clone(),
-                    core.db.clone(),
-                )),
-                quota,
-                claude_workflows: core.claude_workflows.clone(),
-                chat_surface: Some(facade_hub.as_chat_surface()),
-                data_dir: core.data_dir.clone(),
-            })
+            crate::chat_deps::build_with_codex_owner(
+                crate::ChatManagerParams {
+                    db: core.db.clone(),
+                    adapters: core.adapter_registry.clone(),
+                    background_tasks: core.background_tasks.clone(),
+                    attachments: services.attachments.clone(),
+                    push: services.push.clone(),
+                    git: core.git,
+                    broadcast: core.broadcast.clone(),
+                    launch: Arc::new(RegistryLaunchStopper::new(infra.launch_registry.clone())),
+                    scope_tunnels: Arc::new(RegistryScopeTunnelStopper::new(
+                        infra.port_tunnels.clone(),
+                        core.db.clone(),
+                    )),
+                    quota,
+                    claude_workflows: core.claude_workflows.clone(),
+                    chat_surface: Some(facade_hub.as_chat_surface()),
+                    data_dir: core.data_dir.clone(),
+                },
+                Some(core.data_dir.join("codex-owner")),
+            )
         });
         let orchestration = self.orchestration.take().unwrap_or_else(|| {
             build_orchestration(

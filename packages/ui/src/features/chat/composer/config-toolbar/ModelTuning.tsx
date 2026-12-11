@@ -5,7 +5,7 @@
  * (C5). Every control keeps the menu open, so several can be set in one visit.
  */
 
-import type { AdapterModel, Chat, EffortLevel, FeatureKey, ProviderConfig } from '@qlan-ro/mainframe-types';
+import type { AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
@@ -14,13 +14,19 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { displayEffort, effectiveFeature, effortOptions, visibleFeatures } from '@/lib/model-tuning';
+import {
+  displayEffort,
+  effectiveFeature,
+  effortOptions,
+  visibleFeatures,
+  type TuningDefaults,
+} from '@/lib/model-tuning';
 
 export interface ModelTuningProps {
   model: AdapterModel;
   disabled?: boolean;
   chat: Chat;
-  providerDefaults?: ProviderConfig;
+  providerDefaults?: TuningDefaults;
   setEffort: (effort: EffortLevel) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
 }
@@ -40,7 +46,7 @@ export function ModelTuning({ model, chat, disabled, providerDefaults, setEffort
         <>
           <DropdownMenuLabel>Effort</DropdownMenuLabel>
           <DropdownMenuRadioGroup
-            value={effort}
+            value={effort ?? ''}
             onValueChange={(level) => !disabled && setEffort(level as EffortLevel)}
             className="flex gap-0.5 px-1 pt-0.5 pb-1"
           >

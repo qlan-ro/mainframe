@@ -34,6 +34,7 @@ impl CodexSession {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
         self.start_turn(&client, p, uuid.as_deref()).await?;
+        self.accepted.lock_recover().effort = Some(cfg.tuning.and_then(|t| t.effort));
 
         self.touch_activity();
         self.report_undeliverable(&undeliverable);
@@ -77,15 +78,15 @@ impl CodexSession {
     }
 
     fn resolve_prompt_model(&self, model: Option<&str>) -> Result<(String, String), AdapterError> {
+        let reported = self.accepted.lock_recover().model.clone();
+        let resolved_model = resolve_turn_model(model, reported.as_deref()).inspect_err(|err| {
+            tracing::error!(
+                session_id = %self.id,
+                error = %err,
+                "cannot start turn without a model"
+            );
+        })?;
         let mut state = self.state.lock_recover();
-        let resolved_model = resolve_turn_model(model, state.reported_model.as_deref())
-            .inspect_err(|err| {
-                tracing::error!(
-                    session_id = %self.id,
-                    error = %err,
-                    "cannot start turn without a model"
-                );
-            })?;
         state.resolved_turn_model = Some(resolved_model.clone());
         Ok((state.thread_id.clone().unwrap_or_default(), resolved_model))
     }

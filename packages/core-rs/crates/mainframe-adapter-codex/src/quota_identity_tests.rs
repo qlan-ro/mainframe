@@ -49,3 +49,29 @@ async fn each_kind_of_account_names_its_own_quota_bucket() {
         assert_eq!(identity, expected, "{name}");
     }
 }
+
+#[tokio::test]
+async fn the_disk_identity_comes_from_the_owner_codex_home() {
+    let user = tempfile::tempdir().unwrap();
+    let custom = tempfile::tempdir().unwrap();
+    std::fs::create_dir(user.path().join(".codex")).unwrap();
+    for (dir, account) in [
+        (user.path().join(".codex"), "acct-default"),
+        (custom.path().to_path_buf(), "acct-custom"),
+    ] {
+        let auth = json!({"tokens":{"account_id":account}});
+        std::fs::write(dir.join("auth.json"), auth.to_string()).unwrap();
+    }
+    for (case, env, expected) in [
+        (
+            "CODEX_HOME set",
+            Some(custom.path().as_os_str()),
+            "acct-custom",
+        ),
+        ("CODEX_HOME empty", Some("".as_ref()), "acct-default"),
+        ("CODEX_HOME unset", None, "acct-default"),
+    ] {
+        let owner = crate::home::owner_home_from(env.map(Into::into), Some(user.path().into()));
+        assert_eq!(identity_from_owner_home(owner).await, expected, "{case}");
+    }
+}

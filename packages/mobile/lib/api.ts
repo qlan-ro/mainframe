@@ -64,6 +64,9 @@ export const switchChatProvider = (chatId: string, body: SwitchProviderBody) =>
 
 export const getAdapters = () => withDaemon((http) => createAdaptersApi(http, createQuery).getAdapters(0));
 
+export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: string) =>
+  withDaemon((http) => createAdaptersApi(http, createQuery).getCliDefaults(0, adapterId, projectId, chatId));
+
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
 
 export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));

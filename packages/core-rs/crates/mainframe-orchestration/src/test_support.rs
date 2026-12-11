@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
+use mainframe_types::adapter::{AdapterModel, EffortLevel};
 use mainframe_types::chat::{Chat, ChatStatus};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::model_choice::unlisted_model;
 use mainframe_types::settings::ExecutionMode;
 use serde_json::json;
 
@@ -21,6 +23,7 @@ pub fn chat_view(id: &str) -> ChatView {
         title: Some(format!("Chat {id}")),
         adapter_id: "claude".into(),
         model: Some("default".into()),
+        effort: None,
         permission_mode: ExecutionMode::Default,
         plan_mode: false,
         status: ChatStatus::Active,
@@ -37,6 +40,13 @@ pub fn chat_view(id: &str) -> ChatView {
         branch_name: None,
         created_at: "2026-10-06T00:00:00.000Z".into(),
         updated_at: "2026-10-06T00:00:00.000Z".into(),
+    }
+}
+
+pub fn model(id: &str, supported_efforts: &[EffortLevel]) -> AdapterModel {
+    AdapterModel {
+        supported_efforts: Some(supported_efforts.to_vec()),
+        ..unlisted_model(id)
     }
 }
 
@@ -72,6 +82,7 @@ pub(crate) fn service_with_stores(
     previews: FakePreviews,
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
+    port.lock().queued_tasks = Some(tasks.clone());
     let svc = Arc::new(OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),

@@ -1,6 +1,7 @@
 import type { ComposerAdapter } from '../../../store/adapters';
 import type { EffortLevel, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { MV_ADAPTERS, MV_DARK } from '../../../theme/tokens';
+import { matchCatalogModel } from '../../../lib/model-catalog';
 
 /** Neutral provider dot when an adapter isn't in the fetched catalog. */
 export const FALLBACK_ADAPTER_COLOR = MV_DARK.accent;
@@ -9,6 +10,8 @@ export interface CatalogModel {
   id: string;
   label: string;
   isDefault?: boolean;
+  /** The concrete model an alias row runs. */
+  resolvedModel?: string;
   supportedEfforts: EffortLevel[];
   defaultEffort?: EffortLevel;
   supportsFast?: boolean;
@@ -38,6 +41,7 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
         id: m.id,
         label: m.label ?? m.id,
         isDefault: m.isDefault,
+        resolvedModel: m.resolvedModel,
         supportedEfforts: m.supportedEfforts ?? [],
         defaultEffort: m.defaultEffort,
         supportsFast: m.supportsFast,
@@ -49,7 +53,7 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
 
 /**
  * Resolve the EFFECTIVE model for a chat, mirroring the desktop cascade:
- * chat.model → provider default → the adapter's `isDefault` model → its first model.
+ * chat.model (unless it is `default` and the CLI's model is known) → `cliModelId` → provider default → the adapter's `isDefault` model → its first model.
  * Returns a concrete model whenever the adapter has any, so the chip shows a real
  * name (never a bare "Default" placeholder) and the sheet can highlight it — even
  * when the session inherits the adapter default (`chat.model` unset).
@@ -59,12 +63,16 @@ export function resolveModel(
   adapterId: string | undefined,
   modelId: string | undefined,
   defaultModelId: string | undefined,
+  cliModelId?: string | null,
 ): { provider: CatalogProvider; model: CatalogModel | undefined } | null {
   const provider = providers.find((p) => p.id === adapterId) ?? (adapterId ? undefined : providers[0]);
   if (!provider) return null;
   const models = provider.models;
   const model =
-    (modelId ? models.find((m) => m.id === modelId) : undefined) ??
+    (modelId && (modelId !== 'default' || !cliModelId) ? models.find((m) => m.id === modelId) : undefined) ??
+    (cliModelId
+      ? (matchCatalogModel(models, cliModelId) ?? { id: cliModelId, label: cliModelId, supportedEfforts: [] })
+      : undefined) ??
     (defaultModelId ? models.find((m) => m.id === defaultModelId) : undefined) ??
     models.find((m) => m.isDefault) ??
     models[0];

@@ -15,6 +15,9 @@ mod support;
 use std::time::Duration;
 
 use mainframe_runtime::test_support::poll_until;
+use mainframe_types::adapter::EffortLevel;
+use mainframe_types::chat::SessionTuning;
+use mainframe_types::chat_patch::ChatPatch;
 use support::WsClient;
 
 use model_session::{ModelSession, SESSION_ID};
@@ -143,6 +146,29 @@ async fn chat_override_wins_over_provider_settings_and_cli_configuration_on_resu
     assert_eq!(fixture.saved_model().await, "claude-haiku-4-5");
     assert_eq!(fixture.running_model().await, "claude-haiku-4-5");
     fixture.stop().await;
+}
+
+#[tokio::test]
+async fn ultracode_is_applied_and_reported_as_xhigh_over_the_chats_own_effort() {
+    let fixture = ModelSession::cold(Some("opus"), None, "").await;
+    let id = fixture.0.chat_id.clone();
+    let patch = ChatPatch {
+        tuning: SessionTuning {
+            effort: Some(Some(EffortLevel::Low)),
+            ultracode: Some(Some(true)),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let core = &fixture.0.server.ctx.core;
+    let saved = core.db.call(move |db| db.chats.update(&id, &patch)).await;
+    saved.unwrap();
+    fixture.resume().await;
+    let sent = std::fs::read_to_string(core.data_dir.join("flag-settings.json")).unwrap();
+    assert!(sent.contains(r#""effortLevel": "xhigh""#), "{sent}");
+    let session = fixture.manager().get_session_for_chat(&fixture.0.chat_id);
+    let effort = session.unwrap().effort();
+    assert_eq!(effort.applied, Some(Some(EffortLevel::Xhigh)));
 }
 
 const QUESTION_HISTORY: &str = concat!(

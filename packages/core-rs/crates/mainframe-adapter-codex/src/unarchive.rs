@@ -13,12 +13,14 @@ pub(crate) async fn unarchive_thread(
     cwd: &str,
     executable: &str,
     resolved_path: &str,
+    codex_home: Option<&std::path::Path>,
 ) -> Result<(), AdapterError> {
     let temp = spawn_temp_app_server(
         executable,
         Some(std::path::Path::new(cwd)),
         true,
         resolved_path,
+        codex_home,
     )
     .await?;
     let result = temp

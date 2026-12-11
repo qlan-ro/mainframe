@@ -164,6 +164,7 @@ async fn open(
     let session: Arc<dyn AdapterSession> =
         mainframe_adapter_claude::adapter::ClaudeAdapter::default().create_session(
             mainframe_types::adapter::SessionOptions {
+                codex_home: None,
                 project_path: dir.path().to_string_lossy().into_owned(),
                 chat_id: Some(SESSION.into()),
                 session_file_path: Some(path.to_string_lossy().into_owned()),

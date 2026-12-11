@@ -31,6 +31,7 @@ fn get_tool_categories_matches_the_catalog() {
 fn the_adapter_keeps_its_sessions_and_handles_plan_mode() {
     let adapter = ClaudeAdapter::default();
     let session = adapter.create_session(SessionOptions {
+        codex_home: None,
         project_path: "/tmp".to_string(),
         chat_id: Some("chat-1".to_string()),
         mainframe_chat_id: "mf".to_string(),
