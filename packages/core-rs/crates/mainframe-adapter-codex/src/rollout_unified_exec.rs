@@ -125,41 +125,21 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn extracts_a_string_command() {
-        let inner = json!({"cmd": "gh pr create --title x", "workdir": "/tmp"}).to_string();
-        let input = format!("const r = await tools.exec_command({inner}); text(r.output);");
-        assert_eq!(
-            extract_unified_exec_command(&input),
-            Some("gh pr create --title x".to_string())
-        );
-    }
-
-    #[test]
-    fn joins_an_array_command_with_spaces() {
-        let inner =
-            json!({"cmd": ["gh", "pr", "create", "--title", "x"], "workdir": "/tmp"}).to_string();
-        let input = format!("const r = await tools.exec_command({inner}); text(r.output);");
-        assert_eq!(
-            extract_unified_exec_command(&input),
-            Some("gh pr create --title x".to_string())
-        );
-    }
-
-    #[test]
-    fn returns_none_for_a_malformed_wrapper() {
-        assert_eq!(
-            extract_unified_exec_command("not a parseable exec_command wrapper"),
-            None
-        );
-    }
-
-    #[test]
-    fn brace_matches_past_a_quoted_brace() {
-        let inner = json!({"cmd": "echo '{'", "workdir": "/tmp"}).to_string();
-        let input = format!("const r = await tools.exec_command({inner}); text(r.output);");
-        assert_eq!(
-            extract_unified_exec_command(&input),
-            Some("echo '{'".to_string())
-        );
+    fn the_command_is_read_out_of_the_exec_wrapper() {
+        let wrapped = |cmd: &str| {
+            let inner = json!({"cmd": cmd, "workdir": "/tmp"});
+            format!("const r = await tools.exec_command({inner}); text(r.output);")
+        };
+        for (input, expected) in [
+            (
+                wrapped("gh pr create --title x"),
+                Some("gh pr create --title x"),
+            ),
+            (wrapped("echo '{'"), Some("echo '{'")),
+            ("not a parseable exec_command wrapper".into(), None),
+        ] {
+            let command = extract_unified_exec_command(&input);
+            assert_eq!(command.as_deref(), expected, "{input}");
+        }
     }
 }

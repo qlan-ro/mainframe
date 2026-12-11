@@ -1,250 +1,136 @@
 use super::*;
 use serde_json::json;
 
-fn attachment_entry(over: Value, attachment_over: Value) -> Value {
+fn convert(entry: &Value) -> Option<ChatMessage> {
+    convert_history_entry(entry, "c1", &mut Default::default())
+}
+
+fn queued(fields: Value) -> Value {
     let mut attachment = json!({
-        "type": "queued_command",
-        "prompt": [{ "type": "text", "text": "original queued text" }],
-        "source_uuid": "u-src",
-        "commandMode": "prompt",
-        "timestamp": "2026-07-04T00:00:00Z"
+        "type": "queued_command", "prompt": "string prompt", "source_uuid": "u-src",
+        "commandMode": "prompt", "timestamp": "2026-07-04T00:00:00Z"
     });
-    if let Some(o) = attachment_over.as_object() {
-        for (k, v) in o {
-            attachment[k] = v.clone();
-        }
-    }
-    let mut entry = json!({
-        "type": "attachment",
-        "uuid": "e1",
-        "timestamp": "2026-07-04T00:00:01Z",
-        "attachment": attachment
-    });
-    if let Some(o) = over.as_object() {
-        for (k, v) in o {
-            entry[k] = v.clone();
-        }
-    }
-    entry
+    let fields = fields.as_object().unwrap().clone();
+    attachment.as_object_mut().unwrap().extend(fields);
+    json!({"type": "attachment", "uuid": "e1", "timestamp": "2026-07-04T00:00:01Z", "attachment": attachment})
 }
 
 #[test]
-fn converts_prompt_mode_queued_command_with_original_text() {
-    let msg = convert_history_entry(
-        &attachment_entry(json!({}), json!({})),
-        "c1",
-        &mut std::collections::HashSet::new(),
-    )
-    .unwrap();
-    assert_eq!(msg.r#type, ChatMessageType::User);
-    assert_eq!(
-        msg.content,
-        vec![text_block("original queued text".to_string())]
-    );
-    assert_eq!(msg.id, "e1");
-    assert_eq!(msg.timestamp, "2026-07-04T00:00:01Z");
-    assert_eq!(msg.metadata.unwrap().get("steered"), Some(&json!(true)));
-}
-
-#[test]
-fn skips_signature_only_empty_thinking_blocks_in_assistant_history() {
-    let entry = json!({
-        "type": "assistant",
-        "uuid": "a1",
-        "timestamp": "2026-07-04T00:00:01Z",
-        "message": { "content": [
-            { "type": "thinking", "thinking": "   ", "signature": "sig" },
-            { "type": "thinking", "thinking": "real plan" },
-            { "type": "text", "text": "hi" },
-        ]}
-    });
-    let msg = convert_history_entry(&entry, "c1", &mut std::collections::HashSet::new()).unwrap();
-    let thinkings: Vec<&str> = msg
-        .content
-        .iter()
-        .filter_map(|b| match b {
-            MessageContent::Leaf(LeafContent::Thinking { thinking, .. }) => Some(thinking.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(thinkings, vec!["real plan"]);
-}
-
-#[test]
-fn handles_a_plain_string_prompt() {
-    let msg = convert_history_entry(
-        &attachment_entry(json!({}), json!({ "prompt": "string prompt" })),
-        "c1",
-        &mut std::collections::HashSet::new(),
-    )
-    .unwrap();
-    assert_eq!(msg.content, vec![text_block("string prompt".to_string())]);
-}
-
-#[test]
-fn returns_null_for_task_notification_command_mode() {
-    assert!(
-        convert_history_entry(
-            &attachment_entry(json!({}), json!({ "commandMode": "task-notification" })),
-            "c1",
-            &mut std::collections::HashSet::new()
-        )
-        .is_none()
-    );
-}
-
-#[test]
-fn returns_null_for_non_queued_command_attachments() {
-    assert!(
-        convert_history_entry(
-            &attachment_entry(json!({}), json!({ "type": "edited_text_file" })),
-            "c1",
-            &mut std::collections::HashSet::new()
-        )
-        .is_none()
-    );
-}
-
-#[test]
-fn converts_the_real_captured_fixture_entry() {
-    let raw = include_str!("__fixtures__/queued-command-attachment.jsonl");
-    let entry = raw
+fn a_queued_command_is_a_steered_user_message() {
+    let recorded = include_str!("__fixtures__/queued-command-attachment.jsonl");
+    let recorded = recorded
         .lines()
-        .filter(|l| !l.is_empty())
-        .map(|l| serde_json::from_str::<Value>(l).unwrap())
-        .find(|e| {
-            e.get("type").and_then(Value::as_str) == Some("attachment")
-                && e.get("attachment")
-                    .and_then(|a| a.get("type"))
-                    .and_then(Value::as_str)
-                    == Some("queued_command")
-        })
-        .expect("fixture must contain a queued_command attachment entry");
-    let msg = convert_history_entry(&entry, "c1", &mut std::collections::HashSet::new()).unwrap();
-    assert_eq!(msg.r#type, ChatMessageType::User);
-    let text: String = msg
-        .content
-        .iter()
-        .map(|b| match b {
-            MessageContent::Leaf(LeafContent::Text { text, .. }) => text.as_str(),
-            _ => "",
-        })
-        .collect();
-    assert!(!text.is_empty());
-    assert!(!text.contains("queued_command"));
-}
-
-fn assert_command_error(entry: Value, command: &str, explanation: &str) {
-    let messages = synthesize_command_error(&entry, "c1").unwrap();
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[0].r#type, ChatMessageType::User);
-    assert_eq!(messages[0].content, vec![text_block(command.to_owned())]);
-    assert_eq!(messages[1].r#type, ChatMessageType::System);
-    assert_eq!(
-        messages[1].content,
-        vec![text_block(explanation.to_owned())]
-    );
-}
-
-#[test]
-fn synthesizes_unknown_command_error() {
-    let explanation = "Unknown command: /typo";
-    assert_command_error(
-        json!({"type":"user","uuid":"u1","message":{"role":"user","content":explanation}}),
-        "/typo",
-        explanation,
-    );
-}
-
-#[test]
-fn synthesizes_policy_disabled_command_error() {
-    let explanation = "/usage isn't available in this session.";
-    assert_command_error(
-        json!({"type":"user","uuid":"u1","message":{"role":"user","content":explanation}}),
-        "/usage",
-        explanation,
-    );
-}
-
-#[test]
-fn synthesizes_setup_disabled_command_error() {
-    for explanation in [
-        "/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.",
-        "/artifacts isn't available while DISABLE_TELEMETRY is set.",
-        "/artifacts isn't available with Bedrock. See https://code.claude.com/docs/en/feature-availability",
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok());
+    let mut recorded = recorded.filter(|entry| entry["attachment"]["type"] == "queued_command");
+    let blocks = json!([{"type": "text", "text": "original queued text"}]);
+    let cases = [
+        (queued(json!({})), "string prompt"),
+        (queued(json!({"prompt": blocks})), "original queued text"),
+        (
+            recorded.next_back().unwrap(),
+            "When you get a chance, say the exact words QUEUED-B-SEEN.",
+        ),
+    ];
+    for (entry, prompt) in cases {
+        let message = convert(&entry).unwrap();
+        assert_eq!(message.r#type, ChatMessageType::User, "{prompt}");
+        assert_eq!(message.content, [text_block(prompt.to_string())]);
+        assert_eq!(entry["uuid"], message.id, "{prompt}");
+        assert_eq!(entry["timestamp"], message.timestamp, "{prompt}");
+        assert_eq!(message.metadata.unwrap()["steered"], true, "{prompt}");
+    }
+    for other in [
+        json!({"commandMode": "task-notification"}),
+        json!({"type": "edited_text_file"}),
     ] {
-        assert_command_error(
-            json!({"type":"system","subtype":"informational","level":"warning","isMeta":false,
-                   "uuid":"u1","content":explanation}),
-            "/artifacts",
-            explanation,
+        assert!(convert(&queued(other.clone())).is_none(), "{other}");
+    }
+}
+
+#[test]
+fn only_what_the_transcript_shows_is_converted() {
+    let text = |text: &str| json!([{"type": "text", "text": text}]);
+    let user = |content: &Value, field: &str, value: Value| json!({"type": "user", field: value, "message": {"role": "user", "content": content}});
+    let compacted = "<local-command-stdout>Compacted </local-command-stdout>";
+    let quoting = format!("Explain {compacted} in the transcript.");
+    let wrapper = "<local-command-stdout>Example</local-command-stdout>";
+    let mut cases = vec![
+        (
+            user(&text(&quoting), "uuid", json!("u1")),
+            Some(text(&quoting)),
+        ),
+        // An empty thinking block carries only a signature.
+        (
+            json!({"type": "assistant", "uuid": "a1", "message": {"content": [
+                {"type": "thinking", "thinking": "   ", "signature": "sig"},
+                {"type": "thinking", "thinking": "real plan"},
+                {"type": "text", "text": "hi"}
+            ]}}),
+            Some(
+                json!([{"type": "thinking", "thinking": "real plan"}, {"type": "text", "text": "hi"}]),
+            ),
+        ),
+        // The daemon stores the page once (todo #437).
+        (
+            json!({"type": "assistant", "uuid": "a1", "message": {"content": [{
+                "type": "tool_use", "id": "t1", "name": "mcp__mainframe__html_render",
+                "input": {"html": "<p>x</p>", "title": "Chart"}
+            }]}}),
+            Some(
+                json!([{"type": "tool_use", "id": "t1", "name": "mcp__mainframe__html_render",
+                "input": {"title": "Chart", "htmlBytes": 8}}]),
+            ),
+        ),
+    ];
+    for shape in [
+        |text: &str| json!(text),
+        |text: &str| json!([{"type": "text", "text": text}]),
+    ] {
+        cases.push((user(&shape(compacted), "uuid", json!("u1")), None));
+        // A person's prompt survives even when it is nothing but a wrapper.
+        for (field, value) in [
+            ("promptSource", json!("sdk")),
+            ("origin", json!({"kind": "human"})),
+        ] {
+            cases.push((user(&shape(wrapper), field, value), Some(text(wrapper))));
+        }
+    }
+    for (entry, expected) in cases {
+        let content = convert(&entry).map(|message| json!(message.content));
+        assert_eq!(content, expected, "{entry}");
+    }
+}
+
+#[test]
+fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
+    let user = |text: &str| json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": text}});
+    let notice = |text: &str| json!({"type": "system", "subtype": "informational", "level": "warning", "isMeta": false, "uuid": "u1", "content": text});
+    let unset = "/artifacts isn't available while DISABLE_TELEMETRY is set.";
+    let subscription =
+        "/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.";
+    let bedrock = "/artifacts isn't available with Bedrock. See https://code.claude.com/docs/en/feature-availability";
+    let unknown = "Unknown command: /typo";
+    let policy = "/usage isn't available in this session.";
+    for (entry, command, reason) in [
+        (user(unknown), "/typo", unknown),
+        (user(policy), "/usage", policy),
+        (notice(subscription), "/artifacts", subscription),
+        (notice(unset), "/artifacts", unset),
+        (notice(bedrock), "/artifacts", bedrock),
+    ] {
+        let messages = synthesize_command_error(&entry, "c1").unwrap();
+        let shown: Vec<_> = messages
+            .into_iter()
+            .map(|m| (m.r#type, m.content))
+            .collect();
+        let text = |text: &str| vec![text_block(text.to_string())];
+        assert_eq!(
+            shown,
+            [
+                (ChatMessageType::User, text(command)),
+                (ChatMessageType::System, text(reason))
+            ]
         );
     }
-    let prompt = json!({"type":"user","message":{"role":"user",
-                       "content":"/artifacts isn't available while DISABLE_TELEMETRY is set."}});
-    assert!(synthesize_command_error(&prompt, "c1").is_none());
-}
-
-/// History replays an `html_render` call (todo #437) without its document,
-/// as the live stream does.
-#[test]
-fn drops_the_document_from_an_html_render_call_in_history() {
-    let entry = json!({
-        "type": "assistant",
-        "uuid": "a1",
-        "timestamp": "2026-12-01T00:00:01Z",
-        "message": { "content": [{
-            "type": "tool_use", "id": "toolu_1", "name": "mcp__mainframe__html_render",
-            "input": { "html": "<p>x</p>", "title": "Chart" }
-        }]}
-    });
-    let msg = convert_history_entry(&entry, "c1", &mut std::collections::HashSet::new()).unwrap();
-    assert_eq!(
-        serde_json::to_value(&msg.content[0]).unwrap()["input"],
-        json!({ "title": "Chart", "htmlBytes": 8 })
-    );
-}
-
-#[test]
-fn compact_stdout_echo_is_hidden_in_history() {
-    let stdout = "<local-command-stdout>Compacted </local-command-stdout>";
-    let prompt = format!("Explain {stdout} in the transcript.");
-    let mut seen = std::collections::HashSet::new();
-    for content in [json!(stdout), json!([{"type": "text", "text": stdout}])] {
-        let entry = json!({"type": "user", "message": {"role": "user", "content": content}});
-        assert!(convert_history_entry(&entry, "test-chat", &mut seen).is_none());
-    }
-    let entry = json!({
-        "type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}
-    });
-    let message = convert_history_entry(&entry, "test-chat", &mut seen).unwrap();
-    assert_eq!(message.content, vec![text_block(prompt)]);
-}
-
-#[test]
-fn keeps_wrapper_only_string_prompt_in_history() {
-    assert_wrapper_only_prompt_survives_history(false);
-}
-
-#[test]
-fn keeps_wrapper_only_text_block_prompt_in_history() {
-    assert_wrapper_only_prompt_survives_history(true);
-}
-
-fn assert_wrapper_only_prompt_survives_history(text_block_content: bool) {
-    let stdout = "<local-command-stdout>Example</local-command-stdout>";
-    let content = if text_block_content {
-        json!([{"type": "text", "text": stdout}])
-    } else {
-        json!(stdout)
-    };
-    for (field, value) in [
-        ("promptSource", json!("sdk")),
-        ("origin", json!({"kind": "human"})),
-    ] {
-        let mut entry = json!({"type": "user", "message": {"role": "user", "content": content}});
-        entry[field] = value;
-        let message = convert_history_entry(&entry, "test-chat", &mut Default::default()).unwrap();
-        assert_eq!(message.content, vec![text_block(stdout.to_string())]);
-    }
+    assert!(synthesize_command_error(&user(unset), "c1").is_none());
 }

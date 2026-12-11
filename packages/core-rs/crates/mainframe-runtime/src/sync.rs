@@ -1,4 +1,4 @@
-pub use mainframe_types::sync::{LockExt, RwLockExt};
+use mainframe_types::sync::LockExt;
 
 mod keyed_mutex;
 mod single_flight;

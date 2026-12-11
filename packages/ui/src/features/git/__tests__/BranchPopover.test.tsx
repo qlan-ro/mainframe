@@ -1,534 +1,137 @@
-/**
- * BranchPopover.test.tsx — render + routing + testids, on the native
- * DropdownMenu rebuild: branch rows are DropdownMenuSubTriggers (flyout opens
- * on click, data-state marks the open row), New Branch / Rename are v2
- * Dialogs, and a conflict swaps the menu for the conflict Dialog.
- *
- * Behaviors covered:
- *  1.  open=false: git-branch-popover is NOT in the DOM.
- *  2.  open=true, no conflict: shows the menu body (git-branch-search).
- *  3.  open=true, branches loaded: shows local branch rows.
- *  4.  Clicking a branch row opens its git-submenu flyout.
- *  5.  Clicking "New branch…" opens the git-new-branch-dialog Dialog.
- *  6.  Cancel in the New Branch dialog closes it; the menu body remains.
- *  7.  Conflict files present: the conflict Dialog replaces the menu.
- *  8.  activeOperation='merge': same conflict routing.
- *  9.  Abort fires gitAbort.
- * 10.  The flyout has no back control (dismiss is native menu behavior).
- * 11.  Native sub state: the open row carries data-state="open"; clicking a
- *      different row moves the flyout to it.
- * 12.  Trigger tooltip + aria-expanded through the Hint wrapper.
- * 13.  Reopen race: a stale first-open response must not clobber a reopen.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+/** What the branch menu shows: the list, each branch's flyout, the conflict dialog and the trigger. */
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { expect, it, vi } from 'vitest';
+import { ConflictView } from '../ConflictView';
+import {
+  BRANCHES,
+  click,
+  get,
+  git,
+  openFlyout,
+  popover,
+  query,
+  raised,
+  renderPopover,
+  type,
+} from './branch-popover-fixture';
 
-// ---------------------------------------------------------------------------
-// Mock @assistant-ui/react — BranchPopover uses useAuiState for adapterId.
-// useWorktreeSession (use-worktree-session.ts) uses useAui.
-// ---------------------------------------------------------------------------
-
-vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (selector: (s: { threadListItem: null; threads: { threadItems: [] } }) => unknown) =>
-    selector({ threadListItem: null, threads: { threadItems: [] } }),
-  useAui: () => ({
-    threads: {
-      reload: vi.fn().mockResolvedValue(undefined),
-      switchToThread: vi.fn(),
-    },
-  }),
-}));
-
-// ---------------------------------------------------------------------------
-// Mock use-worktree-session to avoid runtime dependency
-// ---------------------------------------------------------------------------
-
-vi.mock('../use-worktree-session', () => ({
-  useWorktreeSession: () => vi.fn().mockResolvedValue(undefined),
-}));
-
-// ---------------------------------------------------------------------------
-// Mock activeSessionCustom — returns null so adapterId falls back to 'claude'
-// ---------------------------------------------------------------------------
-
-vi.mock('@/features/sessions/view-model/chat-to-thread-custom', () => ({
-  activeSessionCustom: () => null,
-}));
-
-// ---------------------------------------------------------------------------
-// Mock API
-// ---------------------------------------------------------------------------
-
-const mockGetGitBranches = vi.fn();
-const mockGetGitStatus = vi.fn();
-const mockGitAbort = vi.fn();
-const mockGitCheckout = vi.fn();
-const mockGitCreateBranch = vi.fn();
-const mockGitFetch = vi.fn();
-const mockGitPull = vi.fn();
-const mockGitPush = vi.fn();
-const mockGitMerge = vi.fn();
-const mockGitRebase = vi.fn();
-const mockGitRenameBranch = vi.fn();
-const mockGitDeleteBranch = vi.fn();
-const mockGitUpdateAll = vi.fn();
-const mockGetProjectWorktrees = vi.fn();
-const mockDeleteWorktree = vi.fn();
-
-vi.mock('@/lib/api/git', () => ({
-  getGitBranches: (...args: unknown[]) => mockGetGitBranches(...args),
-  getGitStatus: (...args: unknown[]) => mockGetGitStatus(...args),
-  gitAbort: (...args: unknown[]) => mockGitAbort(...args),
-  gitCheckout: (...args: unknown[]) => mockGitCheckout(...args),
-  gitCreateBranch: (...args: unknown[]) => mockGitCreateBranch(...args),
-  gitFetch: (...args: unknown[]) => mockGitFetch(...args),
-  gitPull: (...args: unknown[]) => mockGitPull(...args),
-  gitPush: (...args: unknown[]) => mockGitPush(...args),
-  gitMerge: (...args: unknown[]) => mockGitMerge(...args),
-  gitRebase: (...args: unknown[]) => mockGitRebase(...args),
-  gitRenameBranch: (...args: unknown[]) => mockGitRenameBranch(...args),
-  gitDeleteBranch: (...args: unknown[]) => mockGitDeleteBranch(...args),
-  gitUpdateAll: (...args: unknown[]) => mockGitUpdateAll(...args),
-  getProjectWorktrees: (...args: unknown[]) => mockGetProjectWorktrees(...args),
-  deleteWorktree: (...args: unknown[]) => mockDeleteWorktree(...args),
-}));
-
-// ---------------------------------------------------------------------------
-// Mock confirm bridge
-// ---------------------------------------------------------------------------
-
-vi.mock('../git-confirm', () => ({
-  requestGitConfirm: vi.fn().mockResolvedValue(true),
-  useGitConfirm: { getState: () => ({ request: vi.fn().mockResolvedValue(true) }) },
-}));
-
-// ---------------------------------------------------------------------------
-// Mock sonner
-// ---------------------------------------------------------------------------
-
-vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), custom: vi.fn(), dismiss: vi.fn() },
-}));
-
-// ---------------------------------------------------------------------------
-// Import after mocks
-// ---------------------------------------------------------------------------
-
-import { BranchPopover, type BranchPopoverProps } from '../BranchPopover';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-const PORT = 31415;
-const PROJECT_ID = 'proj-abc';
-
-const BRANCH_LIST = {
-  current: 'main',
-  local: [
-    { name: 'main', current: true },
-    { name: 'feat/login', current: false },
-  ],
-  remote: ['origin/main'],
-  worktrees: [],
-  activeOperation: undefined,
-};
-
-const BRANCH_LIST_WITH_CONFLICT = {
-  ...BRANCH_LIST,
-  activeOperation: 'merge' as const,
-};
-
-// ---------------------------------------------------------------------------
-// Reset
-// ---------------------------------------------------------------------------
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  mockGetGitBranches.mockResolvedValue(BRANCH_LIST);
-  mockGetGitStatus.mockResolvedValue([]);
-  mockGetProjectWorktrees.mockResolvedValue([]);
-  mockGitAbort.mockResolvedValue(undefined);
-  mockGitCheckout.mockResolvedValue(undefined);
-  mockGitCreateBranch.mockResolvedValue(undefined);
-});
-
-// ---------------------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------------------
-
-function renderPopover(props: Partial<BranchPopoverProps> = {}) {
-  const merged: BranchPopoverProps = {
-    port: PORT,
-    projectId: PROJECT_ID,
-    chatId: 'chat-1',
-    open: true,
-    onOpenChange: vi.fn(),
-    onBranchChanged: vi.fn(),
-    ...props,
-  };
-  return render(
-    <TooltipProvider>
-      <BranchPopover {...merged} />
-    </TooltipProvider>,
+const list = () =>
+  [...get('branch-list').querySelectorAll('[data-testid]')].map((node) =>
+    (node as HTMLElement).dataset.testid!.replace(/^git-(branch-)?/, ''),
   );
-}
 
-// ---------------------------------------------------------------------------
-// 1. open=false: popover not in DOM
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — open=false', () => {
-  it('does not render git-branch-popover when open=false', () => {
-    renderPopover({ open: false });
-    expect(screen.queryByTestId('git-branch-popover')).toBeNull();
+it('groups branches by prefix and worktree, and narrows local and remote ones by a case-blind search', async () => {
+  const local = ['main', 'feat', 'feat/a', 'fix/b', 'feat/c'].map((name) => ({ name, current: name === 'main' }));
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [...local, { name: 'feat/wt', current: false, worktree: 'wt-dir' }],
+    remote: ['origin/main', 'origin/feat'],
   });
+  await renderPopover();
+  const tree = ['section-toggle-local-branches', 'row-main', 'row-feat', 'group-feat', 'row-feat/a', 'row-feat/c'];
+  const worktree = ['worktree-row-wt-dir', 'row-feat/wt'];
+  expect(list()).toEqual([...tree, 'group-fix', 'row-fix/b', ...worktree, 'section-toggle-remote']);
+
+  // Real keystrokes: the menu's typeahead must not take them.
+  await userEvent.type(get('branch-search'), 'FEAT');
+  const matches = tree.filter((name) => name !== 'row-main');
+  expect(list()).toEqual([...matches, ...worktree, 'section-toggle-remote', 'row-origin/feat']);
+
+  type('branch-search', 'zzz');
+  expect(list()).toEqual([]);
+  expect(get('branch-list')).toHaveTextContent('No matching branches');
 });
 
-// ---------------------------------------------------------------------------
-// 2. open=true: list view rendered
-// ---------------------------------------------------------------------------
+it.each([
+  ['feat/login', 'new-branch-from checkout pull push merge rebase rename delete', '', ''],
+  ['main', 'new-branch-from pull push rename', 'checkout merge rebase delete', ''],
+  ['topic', 'new-branch-from push merge rebase', 'checkout pull rename delete', ' new-session delete-worktree'],
+  ['origin/main', 'checkout new-branch-from merge rebase delete', '', ''],
+])(
+  'offers %s "%s", disables "%s", and keeps only its new branch%s while git runs',
+  async (branch, on, off, worktree) => {
+    await renderPopover();
+    openFlyout(branch);
+    const items = (selector: string) =>
+      [...get('submenu').querySelectorAll<HTMLElement>(`[role=menuitem]${selector}`)]
+        .map((item) => item.dataset.testid!.replace('git-submenu-', ''))
+        .join(' ');
+    expect(items(':not([aria-disabled])')).toBe(on + worktree);
+    expect(items('[aria-disabled=true]')).toBe(off);
 
-describe('BranchPopover — open=true shows list view', () => {
-  it('renders git-branch-search when open=true', async () => {
-    renderPopover({ open: true });
-    await waitFor(() => {
-      expect(screen.getByTestId('git-branch-search')).toBeTruthy();
-    });
-  });
+    git.gitFetch.mockReturnValue(new Promise(() => {}));
+    click('fetch');
+    expect(items(':not([aria-disabled])')).toBe(`new-branch-from${worktree}`);
+  },
+);
+
+it('keeps the list beside an open flyout, and moves the flyout to the branch clicked next', async () => {
+  await renderPopover();
+  click('branch-row-feat/login');
+  expect(get('submenu')).toBeInTheDocument();
+  expect(get('branch-search')).toBeInTheDocument();
+  expect(get('branch-row-feat/login')).toHaveAttribute('data-state', 'open');
+  expect(get('branch-row-main')).toHaveAttribute('data-state', 'closed');
+
+  // The old row's `closed` flip rides Radix's pointer-grace polygon, which jsdom's zero rects make degenerate.
+  click('branch-row-main');
+  expect(get('branch-row-main')).toHaveAttribute('data-state', 'open');
 });
 
-// ---------------------------------------------------------------------------
-// 3. open=true: loaded branches visible via testids
-// ---------------------------------------------------------------------------
+it.each([
+  ['Merge / Rebase Conflicts', undefined, ['src/a.ts', 'src/b.ts']],
+  ['Merge in Progress', 'merge', []],
+  ['Rebase in Progress', 'rebase', []],
+] as const)('swaps the menu for "%s", and closes it after an abort', async (header, activeOperation, files) => {
+  const status = ['UU', 'AA'].map((code, index) => ({ path: files[index]!, status: code })).filter(({ path }) => path);
+  git.getGitStatus.mockResolvedValueOnce([...status, { path: 'src/edited.ts', status: 'M' }]);
+  git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
+  const onOpenChange = vi.fn();
+  render(popover({ onOpenChange }));
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent(header);
+  expect(screen.queryAllByText(/^src\//).map((file) => file.textContent)).toEqual(files);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
 
-describe('BranchPopover — shows loaded branch names', () => {
-  it('renders branch row testids after loading', async () => {
-    renderPopover({ open: true });
-    await waitFor(() => {
-      // 'main' is ungrouped → renders as full name; 'feat/login' is grouped → shows 'login'
-      expect(screen.getByTestId('git-branch-row-main')).toBeTruthy();
-      expect(screen.getByTestId('git-branch-row-feat/login')).toBeTruthy();
-    });
-  });
+  click('conflict-abort');
+  await waitFor(() => expect(query('conflict-view')).not.toBeInTheDocument());
+  expect(git.gitAbort).toHaveBeenCalledExactlyOnceWith(1, 'project', 'chat');
+  expect(raised).toEqual(['success: Aborted']);
 });
 
-// ---------------------------------------------------------------------------
-// 4. View routing: branch click → submenu
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — clicking a branch opens the submenu', () => {
-  it('renders git-submenu after clicking a branch row', async () => {
-    renderPopover({ open: true });
-
-    // Wait for branches to load
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('git-submenu')).toBeTruthy();
-    });
-  });
+it('refuses a second abort while one is running', () => {
+  render(<ConflictView conflictFiles={[]} activeOperation="merge" onAbort={vi.fn()} aborting />);
+  expect(get('conflict-abort')).toBeDisabled();
+  expect(get('conflict-abort')).toHaveTextContent('Aborting...');
 });
 
-// ---------------------------------------------------------------------------
-// 5. View routing: New Branch → new-branch-dialog
-// ---------------------------------------------------------------------------
+it('labels its trigger with a tooltip, and tells it whether the menu is open', async () => {
+  // The expanded state only reaches the button while Hint wraps the menu trigger, not the other way round.
+  const trigger = { triggerLabel: 'Switch branch', children: <button>main</button> };
+  const { rerender } = render(popover({ ...trigger, open: false }));
+  const button = screen.getByRole('button', { name: 'main' });
+  await userEvent.hover(button);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Switch branch');
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(query('branch-popover')).not.toBeInTheDocument();
+  expect(git.getGitBranches).not.toHaveBeenCalled();
 
-describe('BranchPopover — clicking New Branch navigates to new-branch dialog', () => {
-  it('renders git-new-branch-dialog after clicking git-new-branch', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-new-branch'));
-
-    await userEvent.click(screen.getByTestId('git-new-branch'));
-
-    expect(screen.getByTestId('git-new-branch-dialog')).toBeTruthy();
-  });
+  rerender(popover(trigger));
+  await screen.findByTestId('git-branch-row-main');
+  expect(button).toHaveAttribute('aria-expanded', 'true');
 });
 
-// ---------------------------------------------------------------------------
-// 6. Back from new-branch → list
-// ---------------------------------------------------------------------------
+it('does not let a stale first-open response overwrite a fresher reopen', async () => {
+  const only = (name: string) => ({ ...BRANCHES, local: [{ name, current: false }] });
+  let resolveFirst!: (stale: typeof BRANCHES) => void;
+  git.getGitBranches.mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)));
+  const { rerender } = render(popover());
+  rerender(popover({ open: false }));
+  git.getGitBranches.mockResolvedValueOnce(only('fresh'));
+  rerender(popover());
+  await screen.findByTestId('git-branch-row-fresh');
 
-describe('BranchPopover — cancelling the new-branch dialog', () => {
-  it('closes git-new-branch-dialog on Cancel and keeps the menu body', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-new-branch'));
-    await userEvent.click(screen.getByTestId('git-new-branch'));
-    expect(screen.getByTestId('git-new-branch-dialog')).toBeTruthy();
-
-    await userEvent.click(screen.getByTestId('git-new-branch-cancel'));
-    await waitFor(() => {
-      expect(screen.queryByTestId('git-new-branch-dialog')).toBeNull();
-    });
-    expect(screen.getByTestId('git-branch-search')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. open=true with conflict files → conflict view
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — opens into conflict view when conflict files exist', () => {
-  it('renders git-conflict-view when getGitStatus returns conflict-status files', async () => {
-    mockGetGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'UU' }]);
-
-    renderPopover({ open: true });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('git-conflict-view')).toBeTruthy();
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 8. open=true with activeOperation='merge' → conflict view
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — opens into conflict view when activeOperation is set', () => {
-  it('renders git-conflict-view when branches.activeOperation is "merge"', async () => {
-    mockGetGitBranches.mockResolvedValue(BRANCH_LIST_WITH_CONFLICT);
-
-    renderPopover({ open: true });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('git-conflict-view')).toBeTruthy();
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 9. Abort in conflict view
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — Abort in conflict view fires handleAbort then returns to list', () => {
-  it('calls gitAbort and navigates back to list view after abort', async () => {
-    mockGetGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'UU' }]);
-    mockGetGitBranches.mockResolvedValue(BRANCH_LIST); // reload returns clean state
-
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-conflict-abort'));
-
-    // After abort, getGitStatus returns clean → list view
-    mockGetGitStatus.mockResolvedValue([]);
-
-    await act(async () => {
-      await userEvent.click(screen.getByTestId('git-conflict-abort'));
-    });
-
-    await waitFor(() => {
-      expect(mockGitAbort).toHaveBeenCalledTimes(1);
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 10. No back/close control in submenu (finding 10.9) — closes via row re-click
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — submenu has no back/close control', () => {
-  it('does not render git-submenu-back', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-    await waitFor(() => screen.getByTestId('git-submenu'));
-
-    expect(screen.queryByTestId('git-submenu-back')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 11–14. Side-by-side submenu behaviour (rework from drill-in to side-by-side)
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — native sub flyout', () => {
-  it('list stays visible beside the flyout after opening a branch', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('git-submenu')).toBeTruthy();
-      expect(screen.getByTestId('git-branch-search')).toBeTruthy();
-    });
-  });
-
-  it('the open row carries data-state="open"; other rows stay closed', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-
-    await waitFor(() => screen.getByTestId('git-submenu'));
-
-    expect(screen.getByTestId('git-branch-row-feat/login')).toHaveAttribute('data-state', 'open');
-    expect(screen.getByTestId('git-branch-row-main')).toHaveAttribute('data-state', 'closed');
-  });
-
-  it('clicking a different branch row moves the flyout to it', async () => {
-    renderPopover({ open: true });
-
-    await waitFor(() => screen.getByTestId('git-branch-row-feat/login'));
-    await userEvent.click(screen.getByTestId('git-branch-row-feat/login'));
-    await waitFor(() => screen.getByTestId('git-submenu'));
-
-    await userEvent.click(screen.getByTestId('git-branch-row-main'));
-
-    // Only the NEW row's open state is asserted. The old row's `closed` flip
-    // rides Radix's pointer-grace polygon, which runs on real coordinates —
-    // jsdom's all-zero rects make it degenerate and on slow runners (CI) the
-    // previous sub can stay open forever. Single-open-per-level is Radix's
-    // own invariant; the move is verified live.
-    await waitFor(() => {
-      expect(screen.getByTestId('git-branch-row-main')).toHaveAttribute('data-state', 'open');
-    });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 12. Trigger tooltip — BranchPopover owns the Hint wrapping via `triggerLabel`,
-// so callers never have to interpose Hint inside `children` themselves.
-//
-// Radix's PopoverTrigger (asChild) clones its `children` element in place,
-// merging in `ref`/`aria-expanded`/`data-state` so Popper can anchor the
-// content to a real DOM node. If a caller instead wraps its trigger button in
-// `Hint` (a plain function component, no forwardRef) BEFORE handing it to
-// BranchPopover as `children`, that clone lands on Hint's props instead of
-// the underlying DOM button — the merged props are silently dropped, the
-// trigger ref stays null, and Popper can never measure a reference element
-// (the content is stuck at its un-positioned placeholder transform). The fix
-// is for BranchPopover to accept the bare trigger as `children` and apply the
-// tooltip itself via a `triggerLabel` prop, wrapping Hint OUTSIDE
-// PopoverTrigger — mirroring the `NewSessionPickerPopover` pattern.
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — trigger tooltip via triggerLabel (Hint wraps PopoverTrigger)', () => {
-  it('shows the triggerLabel tooltip on hover of the bare trigger child', async () => {
-    const user = userEvent.setup();
-    renderPopover({
-      open: false,
-      triggerLabel: 'Switch branch',
-      children: <button data-testid="branch-trigger-btn">main</button>,
-    });
-
-    const trigger = screen.getByTestId('branch-trigger-btn');
-    await user.hover(trigger);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Switch branch');
-  });
-
-  it('still forwards Radix Popover state (aria-expanded) onto the real trigger button through the Hint wrapper', async () => {
-    // aria-expanded is recomputed from Popover context on every render and set
-    // directly on the real DOM node via the trigger ref; it only reaches the
-    // button if that ref chain (TooltipTrigger asChild -> PopoverTrigger
-    // asChild -> button) stays intact. If BranchPopover wrapped Hint the wrong
-    // way around (inside PopoverTrigger, over the child) this would stay
-    // 'false' regardless of `open`.
-    renderPopover({
-      open: true,
-      triggerLabel: 'Switch branch',
-      children: <button data-testid="branch-trigger-btn">main</button>,
-    });
-
-    const trigger = await screen.findByTestId('branch-trigger-btn');
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 11. Reopen race: a stale response from the FIRST open must not clobber the
-// data from a SECOND, fresher open (reopen-hang regression).
-//
-// Sequence: open (fetch #1 kicked off, left pending) -> close -> reopen
-// (fetch #2 kicked off, resolves immediately with fresh data) -> fetch #1
-// finally resolves with stale data. Without a request-generation guard,
-// fetch #1's stale `setBranches`/`setConflictFiles` calls land LAST and
-// silently overwrite the freshly-reopened popover's correct state — in the
-// worst case flipping `hasConflict` back on from stale conflict-status data
-// and permanently stranding the reopened popover on the conflict view with
-// no way back except Abort, which reads exactly like a "hang" from the
-// outside (nothing in the list view responds because the list view is gone).
-// ---------------------------------------------------------------------------
-
-describe('BranchPopover — reopen race', () => {
-  it('does not let a stale first-open response overwrite a fresher reopen', async () => {
-    let resolveFirstLoad: (value: typeof BRANCH_LIST) => void = () => {};
-    const firstLoad = new Promise<typeof BRANCH_LIST>((resolve) => {
-      resolveFirstLoad = resolve;
-    });
-
-    const STALE_BRANCHES = {
-      ...BRANCH_LIST,
-      local: [
-        { name: 'main', current: true },
-        { name: 'feat/stale-only', current: false },
-      ],
-    };
-    const FRESH_BRANCHES = {
-      ...BRANCH_LIST,
-      local: [
-        { name: 'main', current: true },
-        { name: 'feat/fresh-only', current: false },
-      ],
-    };
-
-    // First open's getGitBranches call hangs until we resolve it manually below.
-    mockGetGitBranches.mockReturnValueOnce(firstLoad);
-
-    const { rerender } = renderPopover({ open: true });
-
-    // First load is in flight — never resolved yet.
-    await waitFor(() => expect(mockGetGitBranches).toHaveBeenCalledTimes(1));
-
-    // Close before the first load resolves.
-    rerender(
-      <TooltipProvider>
-        <BranchPopover
-          port={PORT}
-          projectId={PROJECT_ID}
-          chatId="chat-1"
-          open={false}
-          onOpenChange={vi.fn()}
-          onBranchChanged={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
-
-    // Reopen — a second, independent getGitBranches call, resolved immediately
-    // with fresh data (distinct from the still-pending first call).
-    mockGetGitBranches.mockResolvedValueOnce(FRESH_BRANCHES);
-    rerender(
-      <TooltipProvider>
-        <BranchPopover
-          port={PORT}
-          projectId={PROJECT_ID}
-          chatId="chat-1"
-          open
-          onOpenChange={vi.fn()}
-          onBranchChanged={vi.fn()}
-        />
-      </TooltipProvider>,
-    );
-
-    await waitFor(() => expect(mockGetGitBranches).toHaveBeenCalledTimes(2));
-    await waitFor(() => {
-      expect(screen.getByTestId('git-branch-row-feat/fresh-only')).toBeTruthy();
-    });
-
-    // Now let the stale FIRST load finally resolve — it must be ignored.
-    resolveFirstLoad(STALE_BRANCHES);
-
-    // Give the stale promise's .then a tick to (wrongly) apply, if it were going to.
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(screen.getByTestId('git-branch-row-feat/fresh-only')).toBeTruthy();
-    expect(screen.queryByTestId('git-branch-row-feat/stale-only')).toBeNull();
-  });
+  await act(async () => resolveFirst(only('stale')));
+  expect(get('branch-row-fresh')).toBeInTheDocument();
+  expect(query('branch-row-stale')).not.toBeInTheDocument();
 });

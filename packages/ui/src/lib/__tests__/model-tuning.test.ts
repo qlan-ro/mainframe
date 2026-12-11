@@ -1,82 +1,106 @@
-import { describe, it, expect } from 'vitest';
+import { expect, it } from 'vitest';
 import type { AdapterModel } from '@qlan-ro/mainframe-types';
-import { effortOptions, visibleFeatures, displayEffort } from '../model-tuning.js';
+import { displayEffort, effortOptions, visibleFeatures } from '../model-tuning.js';
 
-describe('model-tuning helpers', () => {
-  it('effortOptions maps supportedEfforts to labelled options', () => {
-    const opts = effortOptions({ id: 'm', label: 'M', supportedEfforts: ['low', 'xhigh', 'max'] });
-    expect(opts.map((o) => o.id)).toEqual(['low', 'xhigh', 'max']);
-    expect(opts.find((o) => o.id === 'xhigh')!.label).toBe('Extra-high');
-  });
-  it('visibleFeatures gates by capability', () => {
-    expect(visibleFeatures({ id: 'm', label: 'M', supportsFast: true }).map((f) => f.key)).toEqual(['fast']);
-  });
-  it('displayEffort locks to xhigh under ultracode without changing stored effort', () => {
-    const model = {
-      id: 'm',
-      label: 'M',
-      supportedEfforts: ['low', 'xhigh'],
-      supportsUltracode: true,
-    } satisfies AdapterModel;
-    expect(displayEffort({ effort: 'low', ultracode: true }, model)).toEqual({ value: 'xhigh', locked: true });
-    expect(displayEffort({ effort: 'low' }, model)).toEqual({ value: 'low', locked: false });
-  });
+const model = (capabilities: Partial<AdapterModel>): AdapterModel => ({ id: 'm', label: 'M', ...capabilities });
 
-  it('does NOT lock to xhigh when the model lacks ultracode support (mirrors resolver clamp)', () => {
-    const noUltra = { id: 'm', label: 'M', supportedEfforts: ['low', 'high'] } satisfies AdapterModel; // no supportsUltracode
-    expect(displayEffort({ effort: 'low', ultracode: true }, noUltra)).toEqual({ value: 'low', locked: false });
-  });
+it('offers only the efforts and features the model advertises, with labels', () => {
+  const efforts = effortOptions(model({ supportedEfforts: ['low', 'xhigh', 'max', 'ultra'] }));
+  expect(efforts.map(({ id, label }) => [id, label])).toEqual([
+    ['low', 'Low'],
+    ['xhigh', 'Extra-high'],
+    ['max', 'Maximum'],
+    ['ultra', 'Ultra'],
+  ]);
+  expect(efforts.every(({ description }) => description.length > 0)).toBe(true);
+  expect(visibleFeatures(model({ supportsFast: true })).map(({ key }) => key)).toEqual(['fast']);
+});
 
-  it('clamps displayed effort to supportedEfforts', () => {
-    const model = {
-      id: 'm',
-      label: 'M',
-      supportedEfforts: ['low', 'high'],
-      defaultEffort: 'high',
-    } satisfies AdapterModel;
-    // provider default 'xhigh' isn't supported → falls back to the supported default
-    expect(displayEffort({}, model, { defaultEffort: 'xhigh' }).value).toBe('high');
-  });
-
-  it('mirrors the resolver: highest supported <= requested when there is no valid defaultEffort', () => {
-    // Sonnet-like: supports low/medium/high/max but NOT xhigh, and no defaultEffort.
-    // Inherited provider 'xhigh' must display 'high' (highest <= xhigh) — same as the
-    // server resolver — NOT 'low' (the lowest supported).
-    const sonnet = { id: 'm', label: 'M', supportedEfforts: ['low', 'medium', 'high', 'max'] } satisfies AdapterModel;
-    expect(displayEffort({}, sonnet, { defaultEffort: 'xhigh' }).value).toBe('high');
-  });
-
-  it('effortOptions labels ultra when the model advertises it (red: EFFORT_META has no ultra entry yet)', () => {
-    const opts = effortOptions({
-      id: 'gpt',
-      label: 'GPT',
-      supportedEfforts: ['high', 'xhigh', 'ultra'],
-    });
-    const ultra = opts.find((o) => o.id === 'ultra')!;
-    expect(ultra.label).toBe('Ultra');
-    expect(ultra.description).toBeTruthy();
-  });
-
-  it('effortOptions omits ultra when the model does not advertise it (pin, green today)', () => {
-    const opts = effortOptions({ id: 'm', label: 'M', supportedEfforts: ['low', 'high', 'max'] });
-    expect(opts.find((o) => o.id === 'ultra')).toBeUndefined();
-  });
-
-  it('displayEffort passes ultra through when the model supports it (pin, green today)', () => {
-    const model = {
-      id: 'gpt',
-      label: 'GPT',
-      supportedEfforts: ['high', 'ultra'],
-    } satisfies AdapterModel;
-    expect(displayEffort({ effort: 'ultra' }, model)).toEqual({ value: 'ultra', locked: false });
-  });
-
-  it('displayEffort downgrades ultra to the highest supported level (red: falls through to low today)', () => {
-    const claudeLike = {
-      id: 'claude',
-      label: 'Claude',
-      supportedEfforts: ['low', 'medium', 'high', 'max'],
-    } satisfies AdapterModel;
-    expect(displayEffort({ effort: 'ultra' }, claudeLike)).toEqual({ value: 'max', locked: false });
-  });
+it.each<[string, ...Parameters<typeof displayEffort>, ReturnType<typeof displayEffort>]>([
+  [
+    'ultracode locks to xhigh',
+    { effort: 'low', ultracode: true },
+    model({ supportedEfforts: ['low', 'xhigh'], supportsUltracode: true }),
+    undefined,
+    { value: 'xhigh', locked: true },
+  ],
+  [
+    'the chat’s own effort without ultracode',
+    { effort: 'low' },
+    model({ supportedEfforts: ['low', 'xhigh'], supportsUltracode: true }),
+    undefined,
+    { value: 'low', locked: false },
+  ],
+  [
+    'ultracode is ignored on a model without it',
+    { effort: 'low', ultracode: true },
+    model({ supportedEfforts: ['low', 'high'] }),
+    undefined,
+    { value: 'low', locked: false },
+  ],
+  [
+    'an unsupported provider default falls back to the model default',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'medium' }),
+    { defaultEffort: 'xhigh' },
+    { value: 'medium', locked: false },
+  ],
+  [
+    'with no model default, the highest supported level below the request',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high', 'max'] }),
+    { defaultEffort: 'xhigh' },
+    { value: 'high', locked: false },
+  ],
+  [
+    'the CLI configuration before the model default',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { configuredEffort: 'high' },
+    { value: 'high', locked: false },
+  ],
+  [
+    'the provider default before the CLI configuration',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { defaultEffort: 'medium', configuredEffort: 'high' },
+    { value: 'medium', locked: false },
+  ],
+  [
+    'nothing rather than the model default while the CLI configuration is unknown',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { configuredEffort: 'unknown' },
+    { value: null, locked: false },
+  ],
+  [
+    'the live session’s effort before anything chosen or configured since',
+    { effort: 'low', sessionEffort: 'high' },
+    model({ supportedEfforts: ['low', 'medium', 'high'], supportsUltracode: true }),
+    { defaultEffort: 'medium', defaultUltracode: 'true' },
+    { value: 'high', locked: true },
+  ],
+  [
+    'nothing while the live session cannot tell what it runs at',
+    { sessionEffort: null },
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { defaultEffort: 'medium' },
+    { value: null, locked: false },
+  ],
+  [
+    'nothing for such a session whatever the chat chose, still locked by ultracode',
+    { sessionEffort: null, effort: 'low', ultracode: true },
+    model({ supportedEfforts: ['low', 'xhigh'], supportsUltracode: true }),
+    undefined,
+    { value: null, locked: true },
+  ],
+  [
+    'ultra downgrades to the highest supported level',
+    { effort: 'ultra' },
+    model({ supportedEfforts: ['low', 'medium', 'high', 'max'] }),
+    undefined,
+    { value: 'max', locked: false },
+  ],
+])('displays the effort that will run: %s', (_name, chat, shown, provider, expected) => {
+  expect(displayEffort(chat, shown, provider)).toEqual(expected);
 });

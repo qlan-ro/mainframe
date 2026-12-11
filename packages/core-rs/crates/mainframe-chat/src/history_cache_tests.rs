@@ -9,184 +9,113 @@ fn msg(id: &str) -> ChatMessage {
     .unwrap()
 }
 
-async fn source_file(dir: &tempfile::TempDir, name: &str, contents: &str) -> PathBuf {
+fn source_file(dir: &tempfile::TempDir, name: &str) -> PathBuf {
     let path = dir.path().join(name);
-    tokio::fs::write(&path, contents).await.unwrap();
+    std::fs::write(&path, name).unwrap();
     path
 }
 
-// ── fingerprint ───────────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn fingerprint_is_none_for_no_sources() {
-    assert!(HistoryFingerprint::compute(&[]).await.is_none());
+async fn fingerprint(dir: &tempfile::TempDir) -> HistoryFingerprint {
+    HistoryFingerprint::compute(&[source_file(dir, "parent.jsonl")])
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
-async fn fingerprint_is_none_when_a_source_is_missing() {
+async fn a_fingerprint_needs_every_source_and_ignores_their_order() {
     let dir = tempfile::tempdir().unwrap();
-    let missing = dir.path().join("nope.jsonl");
-    assert!(HistoryFingerprint::compute(&[missing]).await.is_none());
+    let (a, b) = (source_file(&dir, "a.jsonl"), source_file(&dir, "b.jsonl"));
+    let forward = HistoryFingerprint::compute(&[a.clone(), b.clone()]).await;
+    assert!(forward.is_some());
+    assert_eq!(forward, HistoryFingerprint::compute(&[b, a.clone()]).await);
+    for sources in [vec![], vec![a, dir.path().join("missing.jsonl")]] {
+        assert!(
+            HistoryFingerprint::compute(&sources).await.is_none(),
+            "{sources:?}"
+        );
+    }
 }
 
 #[tokio::test]
-async fn identical_sources_fingerprint_equal() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = source_file(&dir, "a.jsonl", "line one").await;
-    let fp1 = HistoryFingerprint::compute(std::slice::from_ref(&path))
-        .await
-        .unwrap();
-    let fp2 = HistoryFingerprint::compute(&[path]).await.unwrap();
-    assert_eq!(fp1, fp2);
-}
-
-#[tokio::test]
-async fn a_changed_source_fingerprints_differently() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = source_file(&dir, "a.jsonl", "line one").await;
-    let before = HistoryFingerprint::compute(std::slice::from_ref(&path))
-        .await
-        .unwrap();
-    // A different length always moves the fingerprint even on filesystems
-    // with coarse mtime resolution.
-    tokio::fs::write(&path, "line one, extended").await.unwrap();
-    let after = HistoryFingerprint::compute(&[path]).await.unwrap();
-    assert_ne!(before, after);
-}
-
-#[tokio::test]
-async fn source_order_does_not_affect_the_fingerprint() {
-    let dir = tempfile::tempdir().unwrap();
-    let a = source_file(&dir, "a.jsonl", "a").await;
-    let b = source_file(&dir, "b.jsonl", "b").await;
-    let forward = HistoryFingerprint::compute(&[a.clone(), b.clone()])
-        .await
-        .unwrap();
-    let backward = HistoryFingerprint::compute(&[b, a]).await.unwrap();
-    assert_eq!(forward, backward);
-}
-
-// ── read/write (hit, miss, corrupt, mismatch) ────────────────────────────
-
-#[tokio::test]
-async fn a_chat_with_no_snapshot_file_is_a_miss() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = HistorySnapshotCache::new(dir.path().to_path_buf());
-    let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
-        .await
-        .unwrap();
-    assert!(cache.read("missing-chat", &fp).await.is_none());
-}
-
-#[tokio::test]
-async fn a_written_snapshot_is_a_hit_under_the_same_fingerprint() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = HistorySnapshotCache::new(dir.path().to_path_buf());
-    let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
-        .await
-        .unwrap();
-    let messages = vec![msg("m1"), msg("m2")];
-    cache
-        .write("c1", fp.clone(), messages.clone())
-        .await
-        .unwrap();
-    assert_eq!(cache.read("c1", &fp).await, Some(messages));
-}
-
-#[tokio::test]
-async fn a_fingerprint_mismatch_is_a_miss() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = HistorySnapshotCache::new(dir.path().to_path_buf());
-    let source = source_file(&dir, "a.jsonl", "x").await;
-    let written_fp = HistoryFingerprint::compute(std::slice::from_ref(&source))
-        .await
-        .unwrap();
-    cache
-        .write("c1", written_fp, vec![msg("m1")])
-        .await
-        .unwrap();
-
-    tokio::fs::write(&source, "x, but changed").await.unwrap();
-    let fresh_fp = HistoryFingerprint::compute(&[source]).await.unwrap();
-    assert!(cache.read("c1", &fresh_fp).await.is_none());
-}
-
-#[tokio::test]
-async fn a_corrupt_snapshot_file_is_a_miss_not_a_panic() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = HistorySnapshotCache::new(dir.path().to_path_buf());
-    let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
-        .await
-        .unwrap();
-    tokio::fs::write(dir.path().join("c1.json"), b"not json at all")
-        .await
-        .unwrap();
-    assert!(cache.read("c1", &fp).await.is_none());
-}
-
-#[tokio::test]
-async fn write_in_background_eventually_lands_a_hit() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = Arc::new(HistorySnapshotCache::new(dir.path().to_path_buf()));
-    let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
-        .await
-        .unwrap();
-    cache.write_in_background(
-        "c1".to_string(),
-        Snapshot {
-            fingerprint: fp.clone(),
-            messages: vec![msg("m1")],
-            dependencies: Vec::new(),
-            adapter_state: serde_json::Value::Null,
-            history_files: None,
-        },
-    );
-
-    cache.flush().await;
-    assert_eq!(cache.read("c1", &fp).await, Some(vec![msg("m1")]));
-}
-
-#[tokio::test]
-async fn child_only_edits_and_deletions_invalidate_a_history_snapshot() {
+async fn an_older_format_and_a_changed_or_deleted_child_are_misses() {
     let dir = tempfile::tempdir().unwrap();
     let cache = HistorySnapshotCache::new(dir.path().join("cache"));
-    let parent = source_file(&dir, "parent.jsonl", "parent").await;
-    let child = source_file(&dir, "child.jsonl", "child").await;
-    let fp = HistoryFingerprint::compute(&[parent]).await.unwrap();
+    let fp = fingerprint(&dir).await;
+    let older = HistoryFingerprint {
+        format_version: 6,
+        ..fp.clone()
+    };
+    cache.write("old", older, vec![msg("m1")]).await.unwrap();
+    assert!(cache.read("old", &fp).await.is_none(), "older format");
+
+    let child = source_file(&dir, "child.jsonl");
     let dependency = mainframe_adapter_api::HistoryDependency::capture(child.clone())
         .await
         .unwrap();
-    cache
-        .write_snapshot(
-            "c1",
-            Snapshot {
-                fingerprint: fp.clone(),
-                messages: vec![msg("m1")],
-                dependencies: vec![dependency],
-                adapter_state: serde_json::Value::Null,
-                history_files: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert!(cache.read("c1", &fp).await.is_some());
-    tokio::fs::write(&child, "child changed independently")
-        .await
-        .unwrap();
-    assert!(cache.read("c1", &fp).await.is_none());
-    tokio::fs::remove_file(&child).await.unwrap();
-    assert!(cache.read("c1", &fp).await.is_none());
+    let snapshot = Snapshot {
+        fingerprint: fp.clone(),
+        messages: vec![msg("m1")],
+        dependencies: vec![dependency],
+        adapter_state: serde_json::Value::Null,
+        history_files: None,
+    };
+    cache.write_snapshot("c1", snapshot).await.unwrap();
+    assert_eq!(cache.read("c1", &fp).await, Some(vec![msg("m1")]));
+    std::fs::write(&child, "child changed independently").unwrap();
+    assert!(cache.read("c1", &fp).await.is_none(), "changed child");
+    std::fs::remove_file(&child).unwrap();
+    assert!(cache.read("c1", &fp).await.is_none(), "deleted child");
 }
 
-// ── pruning ───────────────────────────────────────────────────────────────
+#[tokio::test]
+async fn the_peek_finds_a_fingerprint_before_the_messages_and_inside_the_read_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HistorySnapshotCache::new(dir.path().join("cache"));
+    let fp = fingerprint(&dir).await;
+    cache
+        .write("c1", fp.clone(), vec![msg("m1")])
+        .await
+        .unwrap();
+    let path = cache.snapshot_path("c1");
+    let written = std::fs::read_to_string(&path).unwrap();
+    let head = &written[..written.find(",\"messages\"").unwrap()];
+
+    let json = serde_json::to_string(&fp).unwrap();
+    let (big, small) = ("s".repeat(2 << 20), "s");
+    let leading = |state: &str| format!(r#"{{"fingerprint":{json},"adapter_state":"{state}"}}"#);
+    let trailing = |state: &str| format!(r#"{{"adapter_state":"{state}","fingerprint":{json}}}"#);
+    for (case, text, found) in [
+        (
+            "nothing after the head parses",
+            format!("{head}\u{1} not json"),
+            true,
+        ),
+        ("leading, over the limit", leading(&big), true),
+        ("trailing, inside the limit", trailing(small), true),
+        ("trailing, over the limit", trailing(&big), false),
+        (
+            "after the messages",
+            format!(r#"{{"messages":[],"fingerprint":{json}}}"#),
+            false,
+        ),
+        ("not json", "not json".into(), false),
+    ] {
+        std::fs::write(&path, text).unwrap();
+        let expected = found.then(|| fp.clone());
+        assert_eq!(cache.peek_fingerprint("c1").await, expected, "{case}");
+    }
+    assert!(
+        written.starts_with(r#"{"fingerprint":"#),
+        "a snapshot is written fingerprint first"
+    );
+    assert_eq!(cache.peek_fingerprint("missing").await, None);
+}
 
 #[tokio::test]
 async fn pruning_keeps_only_the_newest_snapshots_by_mtime() {
     let dir = tempfile::tempdir().unwrap();
     let cache = HistorySnapshotCache::with_max_snapshots(dir.path().to_path_buf(), 2);
-    let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
-        .await
-        .unwrap();
+    let fp = fingerprint(&dir).await;
 
     for (index, id) in ["oldest", "middle", "newest"].into_iter().enumerate() {
         cache.write(id, fp.clone(), vec![msg(id)]).await.unwrap();
@@ -256,38 +185,3 @@ async fn claude_history_files_survive_cache_hits_and_appends() {
         assert_eq!(files.skills.len(), if pass == 2 { 2 } else { 1 });
     }
 }
-
-#[tokio::test]
-async fn a_snapshot_hit_hands_the_session_the_files_its_miss_collected() {
-    use mainframe_adapter_api::AdapterSession as _;
-    use mainframe_adapter_api::test_support::FakeSession;
-    let dir = tempfile::tempdir().unwrap();
-    let source = source_file(&dir, "a.jsonl", "x").await;
-    let files = mainframe_adapter_api::CollectedHistoryFiles {
-        plans: vec!["/plan.md".into()],
-        skill_names: vec!["example".into()],
-        sources: Some(Vec::new()),
-    };
-    let cache = Arc::new(HistorySnapshotCache::new(dir.path().join("cache")));
-    let miss = FakeSession {
-        history: vec![msg("m1")],
-        history_sources: vec![source.clone()],
-        history_files: std::sync::Mutex::new(Some(files.clone())),
-        ..FakeSession::default()
-    };
-    cache.load("c1", &miss, Some("ctx")).await.unwrap();
-    cache.flush().await;
-
-    let hit = FakeSession {
-        history_sources: vec![source],
-        ..FakeSession::default()
-    };
-    assert_eq!(
-        cache.load("c1", &hit, Some("ctx")).await.unwrap(),
-        vec![msg("m1")]
-    );
-    assert_eq!(hit.peek_history_files(), Some(files));
-}
-
-#[path = "history_cache_upgrade_tests.rs"]
-mod upgrade;

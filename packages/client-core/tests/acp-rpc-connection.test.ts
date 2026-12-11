@@ -1,93 +1,82 @@
-import { runtime } from './runtime';
-import type { ClientSocket } from '../src/endpoint';
-/**
- * RpcConnection — deadline + close-rejects-pending behavior tests
- * (todo #350 plan review fixes, T29, R3.8).
- */
-import { NotSentError } from '../src/not-sent-error';
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { RpcConnection } from '../src/acp-rpc-connection';
+import { RpcError } from '../src/acp-rpc-error';
+import { NotSentError } from '../src/not-sent-error';
+import { FakeSocket } from './fake-socket';
+import { runtime } from './runtime';
 
-class FakeSocket implements ClientSocket {
-  onopen: (() => void) | null = null;
-  onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: ClientSocket['onerror'] | null = null;
-  sent: unknown[] = [];
+afterEach(() => vi.useRealTimers());
 
-  send(data: string): void {
-    this.sent.push(JSON.parse(data));
-  }
-  close(): void {
-    this.onclose?.();
-  }
-}
-
-async function openConnection(): Promise<{ conn: RpcConnection; socket: FakeSocket }> {
+async function opened() {
+  vi.useFakeTimers();
   const socket = new FakeSocket();
-  const conn = new RpcConnection('ws://test', () => socket, runtime);
-  const openPromise = conn.open();
-  socket.onopen?.();
-  await openPromise;
-  return { conn, socket };
+  const connection = new RpcConnection('ws://test', () => socket, runtime);
+  const ready = connection.open();
+  socket.open();
+  await ready;
+  return { socket, connection };
 }
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-describe('RpcConnection — close rejects pending requests', () => {
-  it('a request in flight rejects when close() is called', async () => {
-    const { conn } = await openConnection();
-    const req = conn.sendRequest('session/prompt', {});
-
-    conn.close();
-
-    const error = await req.catch((reason: unknown) => reason);
-    expect(error).toMatchObject({ code: -32000 });
-    // It was written: the daemon may have it.
-    expect(error).not.toBeInstanceOf(NotSentError);
-  });
-
-  it('a request made after close() rejects immediately instead of writing to a dead connection', async () => {
-    const { conn } = await openConnection();
-    conn.close();
-
-    const error = await conn.sendRequest('session/prompt', {}).catch((reason: unknown) => reason);
-    expect(error).toMatchObject({ code: -32000 });
-    expect(error).toBeInstanceOf(NotSentError);
-  });
-});
-
-describe('RpcConnection — request deadline', () => {
-  it('a request with no reply times out and rejects', async () => {
-    vi.useFakeTimers();
-    const { conn } = await openConnection();
-
-    const req = conn.sendRequest('session/prompt', {});
-    const assertion = expect(req).rejects.toMatchObject({ code: -32000 });
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await assertion;
-  });
-
-  it('a reply before the deadline clears the timer — no late rejection', async () => {
-    vi.useFakeTimers();
-    const { conn, socket } = await openConnection();
-
-    const req = conn.sendRequest('session/prompt', {});
-    const sent = socket.sent[socket.sent.length - 1] as { id: number };
-    socket.onmessage?.({ data: JSON.stringify({ jsonrpc: '2.0', id: sent.id, result: { ok: true } }) });
-    await vi.advanceTimersByTimeAsync(30_000);
-
-    await expect(req).resolves.toEqual({ ok: true });
-  });
-});
 
 it('uses the socket error message when opening fails', async () => {
   const socket = new FakeSocket();
-  const connection = new RpcConnection('ws://test', () => socket, runtime);
-  const opening = connection.open();
+  const opening = new RpcConnection('ws://test', () => socket, runtime).open();
   socket.onerror?.({ message: 'connection refused' });
   await expect(opening).rejects.toThrow('connection refused');
+});
+
+it('sends a request, hands the reply to its observer, then later messages, then the caller, and drops the deadline', async () => {
+  const { socket, connection } = await opened();
+  const events: unknown[] = [];
+  connection.onNotification(() => events.push('notification'));
+  const settled = connection
+    .sendRequest('initialize', {}, () => events.push('accepted'))
+    .then((result) => events.push(result));
+  expect(socket.sent).toEqual([{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }]);
+  socket.receive({ jsonrpc: '2.0', id: 1, result: { ok: true } });
+  socket.receive({ jsonrpc: '2.0', method: 'next', params: {} });
+  expect(events).toEqual(['accepted', 'notification']);
+  expect(vi.getTimerCount()).toBe(0);
+  await settled;
+  expect(events).toEqual(['accepted', 'notification', { ok: true }]);
+});
+
+it('rejects once on an observer failure, and on an RPC error without calling the observer', async () => {
+  const { socket, connection } = await opened();
+  const throwing = vi.fn(() => {
+    throw new Error('invalid initialization');
+  });
+  const unaccepted = expect(connection.sendRequest('initialize', {}, throwing)).rejects.toThrow(
+    'invalid initialization',
+  );
+  expect(() => socket.receive({ jsonrpc: '2.0', id: 1, result: {} })).not.toThrow();
+  await unaccepted;
+  socket.receive({ jsonrpc: '2.0', id: 1, result: {} });
+  expect(throwing).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+
+  const observer = vi.fn();
+  const refused = connection.sendRequest('initialize', {}, observer).catch((reason: unknown) => reason);
+  socket.receive({ jsonrpc: '2.0', id: 2, error: { code: -32001, message: 'unsupported' } });
+  expect(await refused).toBeInstanceOf(RpcError);
+  expect(await refused).toMatchObject({ code: -32001, message: 'unsupported' });
+  expect(observer).not.toHaveBeenCalled();
+});
+
+it('rejects an unanswered request at its deadline or on close, and says when it was never sent', async () => {
+  const { connection } = await opened();
+  const request = () => connection.sendRequest('session/prompt', {}).catch((reason: unknown) => reason);
+
+  const lost = request();
+  await vi.advanceTimersByTimeAsync(30_000);
+  await expect(lost).resolves.toMatchObject({ code: -32000, message: 'request timed out' });
+
+  const inFlight = request();
+  connection.close();
+  // It was written: the daemon may have it.
+  expect(await inFlight).not.toBeInstanceOf(NotSentError);
+  expect(await inFlight).toMatchObject({ code: -32000 });
+
+  const late = await request();
+  expect(late).toBeInstanceOf(NotSentError);
+  expect(late).toMatchObject({ code: -32000 });
 });

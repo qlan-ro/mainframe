@@ -273,4 +273,4 @@ mod registration;
 #[cfg(test)]
 mod automations_tests;
 #[cfg(test)]
-mod registration_tests;
+mod webhook_tests;

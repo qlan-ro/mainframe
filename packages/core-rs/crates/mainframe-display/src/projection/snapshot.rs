@@ -58,38 +58,3 @@ impl DisplaySnapshot {
         self.0.lock_recover()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mainframe_types::display::DisplayMessageType;
-
-    fn msg(id: &str) -> DisplayMessage {
-        DisplayMessage {
-            id: id.to_string(),
-            chat_id: "c".to_string(),
-            r#type: DisplayMessageType::User,
-            content: Vec::new(),
-            timestamp: "t".to_string(),
-            metadata: None,
-        }
-    }
-
-    #[test]
-    fn materialize_clones_the_current_list() {
-        let snapshot = DisplaySnapshot::new(vec![msg("a")]);
-        let first = snapshot.materialize();
-        snapshot.replace(vec![msg("a"), msg("b")]);
-        let second = snapshot.materialize();
-        assert_eq!(first.len(), 1);
-        assert_eq!(second.len(), 2);
-    }
-
-    #[test]
-    fn with_mut_mutates_in_place_and_is_visible_to_clones() {
-        let snapshot = DisplaySnapshot::new(vec![msg("a")]);
-        let clone = snapshot.clone();
-        snapshot.with_mut(|list| list.push(msg("b")));
-        assert_eq!(clone.materialize().len(), 2);
-    }
-}

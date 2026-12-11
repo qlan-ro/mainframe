@@ -153,54 +153,7 @@ fn convert_assistant_message(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::{Value, json};
-
-    fn txt(t: &str) -> Value {
-        json!({ "type": "text", "text": t })
-    }
-    fn tu(id: &str, name: &str, input: Value) -> Value {
-        json!({ "type": "tool_use", "id": id, "name": name, "input": input })
-    }
-    fn tr(tool_use_id: &str, content: &str, is_error: bool) -> Value {
-        json!({ "type": "tool_result", "toolUseId": tool_use_id, "content": content, "isError": is_error })
-    }
-
-    fn raw_msg(counter: &mut i64, t: &str, content: Vec<Value>, overrides: Value) -> ChatMessage {
-        *counter += 1;
-        let mut obj = json!({
-            "id": format!("msg-{}", *counter),
-            "chatId": "chat-1",
-            "type": t,
-            "content": content,
-            "timestamp": format!("2026-01-01T00:00:{:02}.000Z", *counter),
-        });
-        if let (Value::Object(map), Value::Object(over)) = (&mut obj, overrides) {
-            for (k, v) in over {
-                map.insert(k, v);
-            }
-        }
-        serde_json::from_value(obj).unwrap()
-    }
-
-    fn test_categories() -> ToolCategories {
-        serde_json::from_value(json!({
-            "explore": ["Read", "Glob", "Grep"],
-            "hidden": ["TodoWrite", "Skill"],
-            "progress": ["TaskCreate", "TaskUpdate"],
-            "subagent": ["Task"],
-        }))
-        .unwrap()
-    }
-
-    fn content_json(m: &DisplayMessage) -> Value {
-        serde_json::to_value(&m.content).unwrap()
-    }
-
-    include!("display_pipeline_tests_basic.rs");
-    include!("display_pipeline_tests_markers.rs");
-    include!("display_pipeline_tests_attachments.rs");
-}
+#[path = "display_pipeline_tests.rs"]
+mod tests;
 #[cfg(test)]
 mod tool_timing_tests;

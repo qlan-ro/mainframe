@@ -1,139 +1,85 @@
-import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
-/**
- * useForkChat — forks via the daemon, opens the result in the workspace beside
- * the conversation (W9), and reports failure. `useAui` and the daemon port are
- * module-mocked.
- */
+/** Where a fork opens, and what its failure says. */
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-const switchToThread = vi.fn();
-let threadItems: { id: string; remoteId: string }[] = [];
-let mainThreadId: string | null = 'chat-parent';
-const reload = vi.fn().mockResolvedValue(undefined);
-const forkChatMock = vi.fn();
-const toastError = vi.fn();
-
-vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId, threadItems }) } }),
+const { aui, forkChat, toastError } = vi.hoisted(() => ({
+  aui: { switchToThread: vi.fn(), reload: vi.fn(), state: {} as { mainThreadId: string; threadItems: unknown[] } },
+  forkChat: vi.fn(),
+  toastError: vi.fn(),
 }));
-vi.mock('@/lib/api/chats', () => ({ forkChat: (...args: unknown[]) => forkChatMock(...args) }));
-vi.mock('@/lib/toast', () => ({ mfToast: { error: (...args: unknown[]) => toastError(...args) } }));
+vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({ threads: { ...aui, getState: () => aui.state } }),
+}));
+vi.mock('@/lib/api/chats', () => ({ forkChat }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError } }));
 vi.mock('../runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
+import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
 import { useLayoutStore } from '@/store/layout';
-import { useForkChat } from '../use-fork-chat';
+import { useForkChat, type ForkFromMessage } from '../use-fork-chat';
 
-beforeEach(() => {
-  switchToThread.mockReset();
-  reload.mockReset().mockResolvedValue(undefined);
-  forkChatMock.mockReset();
-  toastError.mockReset();
-  useLayoutStore.setState({
-    layout: { top: ['chat'], topFlex: {} },
-    run: null,
-    sessions: new Map(),
-    activeSessionId: 'chat-parent',
-  });
-  mainThreadId = 'chat-parent';
-  threadItems = [];
-});
-
+const openNative = vi.fn();
+const inNativeApp = ({ children }: { children: ReactNode }) => (
+  <NativeSessionNavigation.Provider value={openNative}>{children}</NativeSessionNavigation.Provider>
+);
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs) ?? [];
 
-describe('useForkChat', () => {
-  it('opens the fork as a tab beside its parent, which stays the conversation', async () => {
-    forkChatMock.mockResolvedValue({ id: 'chat-fork-1', title: 'Try it another way' });
-    const { result } = renderHook(() => useForkChat());
+function viewing(mainThreadId: string, threadItems: unknown[] = [], activeSessionId = mainThreadId) {
+  aui.state = { mainThreadId, threadItems };
+  const layout = { top: ['chat' as const], topFlex: {} };
+  useLayoutStore.setState({ layout, run: null, sessions: new Map(), activeSessionId });
+}
+async function fork(from?: ForkFromMessage, wrapper?: typeof inNativeApp) {
+  const { result } = renderHook(() => useForkChat(), { wrapper });
+  await act(() => result.current('chat-parent', from));
+}
 
-    await act(() => result.current('chat-parent'));
-
-    expect(forkChatMock).toHaveBeenCalledWith(31415, 'chat-parent');
-    expect(tabs()).toEqual([
-      { id: 'chat-chat-fork-1', kind: 'chat', title: 'Try it another way', chatId: 'chat-fork-1', role: 'fork' },
-    ]);
-    expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
-    expect(switchToThread).not.toHaveBeenCalled();
-    expect(reload).toHaveBeenCalledTimes(1);
-    expect(toastError).not.toHaveBeenCalled();
-  });
-
-  it('opens it beside the conversation on screen when the parent is another session', async () => {
-    mainThreadId = '__LOCALID_current';
-    threadItems = [{ id: mainThreadId, remoteId: 'chat-current' }];
-    useLayoutStore.setState({ activeSessionId: 'chat-current' });
-    forkChatMock.mockResolvedValue({ id: 'chat-fork-1' });
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent'));
-
-    expect(tabs().map((tab) => tab.chatId)).toEqual(['chat-fork-1']);
-    expect(switchToThread).not.toHaveBeenCalled();
-  });
-
-  it('opens it in the chat column when only an unsent draft is in view', async () => {
-    mainThreadId = '__LOCALID_1';
-    forkChatMock.mockResolvedValue({ id: 'chat-fork-1' });
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent'));
-
-    expect(tabs()).toEqual([]);
-    expect(switchToThread).toHaveBeenCalledWith('chat-fork-1');
-  });
-
-  it('shows the daemon failure message as a toast and switches nothing on failure', async () => {
-    forkChatMock.mockRejectedValue(new Error('Nothing to fork yet'));
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent'));
-
-    expect(toastError).toHaveBeenCalledWith('Nothing to fork yet');
-    expect(switchToThread).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
-    expect(tabs()).toEqual([]);
-  });
-
-  it('sends fromMessageId and opens the fork', async () => {
-    forkChatMock.mockResolvedValue({ id: 'chat-fork-2' });
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent', { fromMessageId: 'msg-2' }));
-
-    expect(forkChatMock).toHaveBeenCalledWith(31415, 'chat-parent', { fromMessageId: 'msg-2' });
-    expect(tabs().map((tab) => tab.chatId)).toEqual(['chat-fork-2']);
-  });
-
-  it('does not switch when a from-message fork fails', async () => {
-    forkChatMock.mockRejectedValue(new Error('Nothing before this message to fork'));
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent', { fromMessageId: 'msg-1' }));
-
-    expect(toastError).toHaveBeenCalledWith('Nothing before this message to fork');
-    expect(switchToThread).not.toHaveBeenCalled();
-  });
-
-  it('falls back to a generic message for a non-Error rejection', async () => {
-    forkChatMock.mockRejectedValue('boom');
-    const { result } = renderHook(() => useForkChat());
-
-    await act(() => result.current('chat-parent'));
-
-    expect(toastError).toHaveBeenCalledWith('Fork failed');
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  viewing('chat-parent');
+  forkChat.mockResolvedValue({ id: 'chat-fork', title: 'Another way' });
 });
 
-it('opens a fork through native navigation without creating a tab', async () => {
-  const open = vi.fn();
-  forkChatMock.mockResolvedValue({ id: 'chat-fork-1' });
-  const { result } = renderHook(useForkChat, {
-    wrapper: ({ children }) => (
-      <NativeSessionNavigation.Provider value={open}>{children}</NativeSessionNavigation.Provider>
-    ),
-  });
-  await act(() => result.current('chat-parent'));
-  expect(open).toHaveBeenCalledWith('chat-fork-1', 'fork');
+it.each<[string, () => void, ForkFromMessage?]>([
+  ['its parent', () => {}],
+  ['another session', () => viewing('__LOCALID_1', [{ id: '__LOCALID_1', remoteId: 'chat-other' }], 'chat-other')],
+  ['its parent, from one of its messages', () => {}, { fromMessageId: 'msg-2' }],
+])('opens as a tab beside %s, which stays the conversation', async (_conversation, view, from) => {
+  view();
+  await fork(from);
+  expect(forkChat.mock.calls).toEqual([[31415, 'chat-parent', ...(from ? [from] : [])]]);
+  expect(tabs()).toEqual([
+    { id: 'chat-chat-fork', kind: 'chat', title: 'Another way', chatId: 'chat-fork', role: 'fork' },
+  ]);
+  expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
+  expect(aui.switchToThread).not.toHaveBeenCalled();
+  expect(aui.reload).toHaveBeenCalledOnce();
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+it('opens in the chat column when only an unsent draft is in view', async () => {
+  viewing('__LOCALID_1');
+  await fork();
   expect(tabs()).toEqual([]);
-  expect(switchToThread).not.toHaveBeenCalled();
+  expect(aui.switchToThread).toHaveBeenCalledExactlyOnceWith('chat-fork');
+});
+
+it('opens through native navigation, without a tab', async () => {
+  await fork(undefined, inNativeApp);
+  expect(openNative).toHaveBeenCalledExactlyOnceWith('chat-fork', 'fork');
+  expect(tabs()).toEqual([]);
+  expect(aui.switchToThread).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the daemon’s own message', new Error('Nothing to fork yet'), 'Nothing to fork yet'],
+  ['a generic one without it', 'boom', 'Fork failed'],
+])('says %s when it fails, and opens nothing', async (_what, error, message) => {
+  forkChat.mockRejectedValue(error);
+  await fork();
+  expect(toastError).toHaveBeenCalledExactlyOnceWith(message);
+  expect(tabs()).toEqual([]);
+  expect(aui.switchToThread).not.toHaveBeenCalled();
+  expect(aui.reload).not.toHaveBeenCalled();
 });

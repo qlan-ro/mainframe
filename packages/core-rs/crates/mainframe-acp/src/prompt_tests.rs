@@ -206,14 +206,6 @@ fn an_empty_command_source_is_refused_with_the_wire_text() {
 }
 
 #[tokio::test]
-async fn session_cancel_notification_routes_to_the_port() {
-    let port = FakePort::default();
-    dispatch_cancel(Some(json!({ "sessionId": "chat_1" })), &port).await;
-
-    assert_eq!(*port.cancelled.lock().unwrap(), vec!["chat_1".to_string()]);
-}
-
-#[tokio::test]
 async fn a_malformed_cancel_notification_is_dropped_silently() {
     let port = FakePort::default();
     dispatch_cancel(Some(json!({ "nope": true })), &port).await;

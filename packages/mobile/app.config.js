@@ -3,20 +3,24 @@ const { darkBackground, lightBackground } = require('./scripts/generate-theme.cj
 
 module.exports = ({ config }) => {
   const backgroundColor = darkBackground();
-  const splash = { ...config.splash, backgroundColor: lightBackground() };
-  const themedSplash = { ...splash, dark: { image: splash.image, backgroundColor } };
+  const splash = {
+    image: './assets/splash-icon.png',
+    resizeMode: 'contain',
+    backgroundColor: lightBackground(),
+    dark: { image: './assets/splash-icon.png', backgroundColor },
+  };
   config = {
     ...config,
-    plugins: (config.plugins ?? []).map((plugin) =>
-      Array.isArray(plugin) && plugin[0] === 'expo-notifications'
-        ? [plugin[0], { ...plugin[1], color: backgroundColor }]
-        : plugin,
-    ),
-    splash,
-    ios: { ...config.ios, splash: themedSplash },
+    plugins: [
+      ...(config.plugins ?? []).map((plugin) =>
+        Array.isArray(plugin) && plugin[0] === 'expo-notifications'
+          ? [plugin[0], { ...plugin[1], color: backgroundColor }]
+          : plugin,
+      ),
+      ['expo-splash-screen', splash],
+    ],
     android: {
       ...config.android,
-      splash: themedSplash,
       adaptiveIcon: { ...config.android.adaptiveIcon, backgroundColor },
     },
   };

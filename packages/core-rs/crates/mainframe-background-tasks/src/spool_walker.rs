@@ -13,12 +13,19 @@ fn is_task_id(id: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SpoolTaskEntry {
-    /// The encoded working directory (`encode_cwd_segment`).
+    /// The encoded working directory (`encode_claude_project_path`).
     pub cwd_seg: String,
     /// The CLI's session id.
     pub sess: String,
     pub task_id: String,
     pub fp: String,
+}
+
+impl SpoolTaskEntry {
+    /// The CLI starts workflow ids with `w` and shell ids with `b`.
+    pub(crate) fn is_workflow(&self) -> bool {
+        self.task_id.starts_with('w')
+    }
 }
 
 /// Every `<task_id>.output` under `root` with a valid task id, limited to one

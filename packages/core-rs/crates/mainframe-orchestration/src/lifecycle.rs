@@ -7,6 +7,7 @@ use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use mainframe_types::orchestration::{AgentOutboxEntry, OutboxDelivery, TaskDelivery};
 use tokio::sync::broadcast::error::RecvError;
 
+use crate::errors::ErrorCode;
 use crate::service::OrchestrationService;
 use crate::waiter::event_chat_id;
 
@@ -87,8 +88,11 @@ impl OrchestrationService {
     }
 
     async fn advance_or_warn(&self, task_id: &str, reason: Option<ChatUpdatedReason>) {
-        if let Err(err) = self.advance(task_id, reason).await {
-            tracing::warn!(task_id, error = %err, "failed to advance a delegated task");
+        match self.advance(task_id, reason).await {
+            Ok(_) => {}
+            // Deleting a chat deletes its task rows, so there is nothing left to advance.
+            Err(err) if err.code == ErrorCode::TaskNotFound => self.untrack_task(task_id),
+            Err(err) => tracing::warn!(task_id, error = %err, "failed to advance a delegated task"),
         }
     }
 

@@ -1,222 +1,93 @@
-//! Route-level device-flow tests. The HTTP semantics of `start`/`poll_once`
-//! itself (interval, slow_down, expired_token, access_denied...) are covered
-//! against a mock GitHub in `mainframe-github`'s `device_tests`;
-//! this file covers the route's own job: outcome→response mapping and that
-//! a `Connected` poll persists the token without echoing it back.
+//! What the device-flow routes make of each GitHub outcome. `start` and
+//! `poll_once` themselves are covered in `mainframe-github`'s `device_tests`.
 
+use axum::http::StatusCode;
 use mainframe_github::device::GithubDeviceFlow;
+use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{device_flow_status_for, poll_and_respond, start_response};
-use crate::routes::automations_test_support::automations_ctx;
-
+use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx};
 use crate::test_support::body_json;
 
-fn epoch_ms_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64
-}
-
 #[tokio::test]
-async fn device_status_reports_unconfigured_when_no_client_id_is_set() {
-    // Injects an empty client ID rather than reading the shipped constant:
-    // this pins the UNCONFIGURED contract, which must keep holding after an
-    // app is registered — a test that breaks the day the product is
-    // configured is testing the constant, not the behaviour.
-    let (status, body) = body_json(device_flow_status_for("")).await.unwrap();
-
-    assert_eq!(status, axum::http::StatusCode::OK);
-    assert_eq!(body["data"]["configured"], false);
-}
-
-#[tokio::test]
-async fn device_status_reports_configured_once_a_client_id_ships() {
-    let (status, body) = body_json(device_flow_status_for("Iv23lixxxxxxxxxxxxxx"))
-        .await
-        .unwrap();
-
-    assert_eq!(status, axum::http::StatusCode::OK);
-    assert_eq!(body["data"]["configured"], true);
-}
-
-#[tokio::test]
-async fn start_reports_not_configured_when_no_client_id_is_set() {
-    // Injected, not the shipped constant — a build with no app registered
-    // must read as "unavailable" rather than a generic failure, and that has
-    // to stay true regardless of whether this repo's own app is configured.
-    let flow =
-        GithubDeviceFlow::with_urls("http://unused/code", "http://unused/token", "").unwrap();
+async fn sign_in_is_offered_only_in_a_build_with_a_client_id() {
+    // The client ID is injected: the shipped constant may or may not be set.
+    for (client_id, configured) in [("", false), ("Iv23lixxxxxxxxxxxxxx", true)] {
+        let answer = body_json(device_flow_status_for(client_id)).await.unwrap();
+        let expected = json!({ "success": true, "data": { "configured": configured } });
+        assert_eq!(answer, (StatusCode::OK, expected), "{client_id:?}");
+    }
+    let flow = GithubDeviceFlow::with_urls("http://unused", "http://unused", "").unwrap();
     let (status, body) = body_json(start_response(flow.start().await)).await.unwrap();
-
-    assert_eq!(status, axum::http::StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
     assert_eq!(body["success"], false);
     assert!(body["error"].as_str().unwrap().contains("client ID"));
 }
 
-#[tokio::test]
-async fn poll_connected_persists_the_token_and_never_echoes_it() {
-    let harness = automations_ctx().await;
+/// Polls once against a GitHub that answers `reply`.
+async fn poll(h: &AutomationsHarness, reply: &Value) -> Value {
     let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "access_token": "ghu_secret",
-        })))
-        .mount(&server)
-        .await;
-    let flow = GithubDeviceFlow::with_urls(
-        format!("{}/device", server.uri()),
-        format!("{}/token", server.uri()),
-        "test-client",
-    )
-    .unwrap();
-
-    let (status, body) = body_json(poll_and_respond(&flow, "dc-1", &harness.engine).await)
-        .await
-        .unwrap();
-
-    assert_eq!(status, axum::http::StatusCode::OK);
-    assert_eq!(
-        body,
-        serde_json::json!({"success": true, "data": {"status": "connected"}})
-    );
-    assert_eq!(
-        harness.engine.credential_labels().await,
-        vec!["github".to_string()]
-    );
-    // The GET credential route deliberately never returns the value; check
-    // the same invariant against the store the route just wrote through.
-    let kind = harness.engine.credential_kind("github").await.unwrap();
-    assert_eq!(
-        serde_json::to_value(kind).unwrap(),
-        serde_json::json!("token")
-    );
+    let token = Mock::given(method("POST")).and(path("/token"));
+    let reply = ResponseTemplate::new(200).set_body_json(reply);
+    token.respond_with(reply).mount(&server).await;
+    let url = |path: &str| format!("{}/{path}", server.uri());
+    let flow = GithubDeviceFlow::with_urls(url("device"), url("token"), "client").unwrap();
+    let response = poll_and_respond(&flow, "dc-1", &h.engine).await;
+    let (status, body) = body_json(response).await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    body
 }
 
 #[tokio::test]
-async fn poll_connected_for_a_github_app_persists_the_refresh_token_and_expiry() {
-    let harness = automations_ctx().await;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "access_token": "ghu_secret",
-            "refresh_token": "ghr_secret",
-            "expires_in": 28800,
-        })))
-        .mount(&server)
-        .await;
-    let flow = GithubDeviceFlow::with_urls(
-        format!("{}/device", server.uri()),
-        format!("{}/token", server.uri()),
-        "test-client",
-    )
-    .unwrap();
-
-    let before = epoch_ms_now();
-    let (status, _body) = body_json(poll_and_respond(&flow, "dc-1", &harness.engine).await)
-        .await
-        .unwrap();
-    assert_eq!(status, axum::http::StatusCode::OK);
-
-    let creds = harness.engine.credentials().get("github").await.unwrap();
-    assert_eq!(creds.refresh_token, Some("ghr_secret".to_string()));
-    let expires_at = creds
-        .expires_at
-        .expect("expires_at set for a GitHub App token");
-    let expected = before + 28_800_000;
-    assert!(
-        (expected - 5_000..=expected + 5_000).contains(&expires_at),
-        "expires_at {expires_at} not within 5s of expected {expected}"
-    );
-}
-
-#[tokio::test]
-async fn poll_pending_reports_status_without_touching_the_credential_store() {
-    let harness = automations_ctx().await;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "error": "authorization_pending",
-        })))
-        .mount(&server)
-        .await;
-    let flow = GithubDeviceFlow::with_urls(
-        format!("{}/device", server.uri()),
-        format!("{}/token", server.uri()),
-        "test-client",
-    )
-    .unwrap();
-
-    let (status, body) = body_json(poll_and_respond(&flow, "dc-1", &harness.engine).await)
-        .await
-        .unwrap();
-
-    assert_eq!(status, axum::http::StatusCode::OK);
-    assert_eq!(body["data"]["status"], "pending");
-    assert!(harness.engine.credential_labels().await.is_empty());
-}
-
-#[tokio::test]
-async fn poll_slow_down_reports_the_new_interval() {
-    let harness = automations_ctx().await;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "error": "slow_down",
-            "interval": 5,
-        })))
-        .mount(&server)
-        .await;
-    let flow = GithubDeviceFlow::with_urls(
-        format!("{}/device", server.uri()),
-        format!("{}/token", server.uri()),
-        "test-client",
-    )
-    .unwrap();
-
-    let (_status, body) = body_json(poll_and_respond(&flow, "dc-1", &harness.engine).await)
-        .await
-        .unwrap();
-
-    assert_eq!(
-        body["data"],
-        serde_json::json!({"status": "slow_down", "interval": 10})
-    );
-}
-
-#[tokio::test]
-async fn poll_expired_and_denied_report_distinct_statuses() {
-    let harness = automations_ctx().await;
-    for (error_code, expected_status) in [("expired_token", "expired"), ("access_denied", "denied")]
-    {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/token"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                "error": error_code,
-            })))
-            .mount(&server)
-            .await;
-        let flow = GithubDeviceFlow::with_urls(
-            format!("{}/device", server.uri()),
-            format!("{}/token", server.uri()),
-            "test-client",
-        )
-        .unwrap();
-
-        let (_status, body) = body_json(poll_and_respond(&flow, "dc-1", &harness.engine).await)
-            .await
-            .unwrap();
-
-        assert_eq!(
-            body["data"]["status"], expected_status,
-            "for error {error_code}"
-        );
+async fn an_unfinished_sign_in_reports_its_state_and_stores_nothing() {
+    let h = automations_ctx().await;
+    for (reply, data) in [
+        (
+            json!({ "error": "authorization_pending" }),
+            json!({ "status": "pending" }),
+        ),
+        (
+            json!({ "error": "slow_down", "interval": 5 }),
+            json!({ "status": "slow_down", "interval": 10 }),
+        ),
+        (
+            json!({ "error": "expired_token" }),
+            json!({ "status": "expired" }),
+        ),
+        (
+            json!({ "error": "access_denied" }),
+            json!({ "status": "denied" }),
+        ),
+    ] {
+        assert_eq!(poll(&h, &reply).await["data"], data, "{reply}");
     }
+    assert!(h.engine.credential_labels().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_finished_sign_in_stores_the_token_and_never_echoes_it() {
+    let h = automations_ctx().await;
+    let reply = json!({
+        "access_token": "ghu_secret", "refresh_token": "ghr_secret", "expires_in": 28800,
+    });
+    let expiry = mainframe_types::time::now_ms() + 28_800_000;
+    let connected = json!({ "success": true, "data": { "status": "connected" } });
+    assert_eq!(poll(&h, &reply).await, connected);
+
+    let kind = h.engine.credential_kind("github").await.unwrap();
+    assert_eq!(serde_json::to_value(kind).unwrap(), "token");
+    let stored = h.engine.credentials().get("github").await.unwrap();
+    assert_eq!(stored.token, "ghu_secret");
+    assert_eq!(stored.refresh_token.as_deref(), Some("ghr_secret"));
+    let drift = stored.expires_at.unwrap() - expiry;
+    assert!((0..5_000).contains(&drift), "expiry is off by {drift} ms");
+
+    // A classic token neither expires nor refreshes.
+    let reply = json!({ "access_token": "ghu_classic" });
+    assert_eq!(poll(&h, &reply).await, connected);
+    let stored = h.engine.credentials().get("github").await.unwrap();
+    assert_eq!(stored.token, "ghu_classic");
+    assert_eq!((stored.refresh_token, stored.expires_at), (None, None));
 }

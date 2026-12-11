@@ -2,7 +2,7 @@ import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
 import { Image as ImageIcon, Camera, FileText } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet } from '../ui/sheet';
 
@@ -25,7 +25,7 @@ function AttachTile({
   onPress: () => void;
   testID: string;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Pressable

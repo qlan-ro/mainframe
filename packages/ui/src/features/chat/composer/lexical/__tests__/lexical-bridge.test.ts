@@ -1,46 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createLexicalComposerBridge } from '../lexical-bridge';
 
 const REQUEST = { char: '@', item: { id: 'a.ts', type: 'file', label: 'a.ts' }, directive: '@a.ts', appendSpace: true };
 
-describe('createLexicalComposerBridge', () => {
-  it('reports no insertion while no field is attached', () => {
-    expect(createLexicalComposerBridge().insertPick(REQUEST)).toBe(false);
-  });
+it('routes picks, mentions and focus to the field attached last, whatever an older one detaches', () => {
+  const bridge = createLexicalComposerBridge();
+  expect(bridge.insertPick(REQUEST)).toBe(false);
 
-  it('routes picks, mentions and focus to the attached field', () => {
-    const bridge = createLexicalComposerBridge();
-    const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn() };
-    bridge.attach(field);
+  const detachOld = bridge.attach({ insertPick: () => false, focus: () => {}, openMention: () => {} });
+  const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn() };
+  bridge.attach(field);
+  detachOld();
 
-    expect(bridge.insertPick(REQUEST)).toBe(true);
-    bridge.openMention();
-    bridge.focus();
+  expect(bridge.insertPick(REQUEST)).toBe(true);
+  bridge.openMention();
+  bridge.focus();
+  expect(field.insertPick).toHaveBeenCalledExactlyOnceWith(REQUEST);
+  expect(field.openMention).toHaveBeenCalledOnce();
+  expect(field.focus).toHaveBeenCalledOnce();
+});
 
-    expect(field.insertPick).toHaveBeenCalledWith(REQUEST);
-    expect(field.focus).toHaveBeenCalledOnce();
-    expect(field.openMention).toHaveBeenCalledTimes(1);
-  });
+it('notifies subscribers only when the masked text changes', () => {
+  const bridge = createLexicalComposerBridge();
+  const listener = vi.fn();
+  bridge.subscribe(listener);
 
-  it('a stale detach leaves the newer field attached', () => {
-    const bridge = createLexicalComposerBridge();
-    const detachOld = bridge.attach({ insertPick: () => false, focus: () => {}, openMention: () => {} });
-    bridge.attach({ insertPick: () => true, focus: () => {}, openMention: () => {} });
+  bridge.setMaskedText('see       ');
+  bridge.setMaskedText('see       ');
 
-    detachOld();
-
-    expect(bridge.insertPick(REQUEST)).toBe(true);
-  });
-
-  it('notifies subscribers only when the masked text changes', () => {
-    const bridge = createLexicalComposerBridge();
-    const listener = vi.fn();
-    bridge.subscribe(listener);
-
-    bridge.setMaskedText('see       ');
-    bridge.setMaskedText('see       ');
-
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(bridge.getMaskedText()).toBe('see       ');
-  });
+  expect(listener).toHaveBeenCalledOnce();
+  expect(bridge.getMaskedText()).toBe('see       ');
 });

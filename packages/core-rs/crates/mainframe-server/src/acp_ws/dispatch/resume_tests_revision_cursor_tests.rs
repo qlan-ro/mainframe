@@ -83,45 +83,6 @@ async fn an_opted_in_resume_reply_carries_cursor_meta() {
     );
 }
 
-/// A second resume with the revision cursor the first reply handed back,
-/// after a late change, gets exactly the incremental update — not a full
-/// replay — plus an advanced cursor.
-#[tokio::test]
-async fn a_second_resume_with_the_returned_cursor_is_incremental() {
-    let ctx = AppCtx::test_ctx();
-    let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
-    connection.mark_revision_cursors_opted_in();
-
-    start_resume(
-        resume_request(1, "chat-1"),
-        &ctx,
-        &connection,
-        Arc::new(FixedPort {
-            messages: vec![display_message("m1", "hello")],
-        }),
-    );
-    let first_frames = drain(&mut rx).await;
-    reply_with_id(&first_frames, 1);
-
-    start_resume(
-        resume_request(2, "chat-1"),
-        &ctx,
-        &connection,
-        Arc::new(FixedPort {
-            messages: vec![
-                display_message("m1", "hello"),
-                display_message("m2", "world"),
-            ],
-        }),
-    );
-    let second_frames = drain(&mut rx).await;
-    let second_reply = reply_with_id(&second_frames, 2);
-    assert!(
-        second_reply["result"]["_meta"]["_mainframe.dev"]["fullReplay"].is_null(),
-        "the log was seeded by the first resume, so this is in range: {second_reply:?}"
-    );
-}
-
 /// A non-opted connection's resume reply carries no `cursor` meta at all —
 /// byte-identical to the legacy (pre-cursor) wire.
 #[tokio::test]

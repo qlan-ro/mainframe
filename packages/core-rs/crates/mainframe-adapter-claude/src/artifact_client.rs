@@ -199,61 +199,48 @@ impl ArtifactClient {
 mod tests {
     use super::*;
 
-    fn tool_response(text: &str) -> Value {
-        json!({ "id": 1, "result": { "content": [{ "type": "text", "text": text }] } })
+    fn payload(text: &str) -> Result<Value, AdapterError> {
+        tool_payload(&json!({"id": 1, "result": {"content": [{"type": "text", "text": text}]}}))
     }
 
     #[test]
     fn reads_a_file_listing() {
-        let text = r#"{"file_list":{"url":"u","ver":"179-0618","from_type":true,"files":[
+        let typed = r#"{"file_list":{"url":"u","ver":"179-0618","from_type":true,"files":[
             {"path":"project/canvas.json","content_type":"application/json","size_bytes":361,"sha256":"a"}]}}"#;
-        let listing =
-            parse_listing(tool_payload(&tool_response(text)).expect("payload")).expect("listing");
-        assert_eq!(listing.version, "179-0618");
-        assert!(listing.from_type);
-        assert_eq!(listing.files[0].path, "project/canvas.json");
-        assert_eq!(listing.files[0].size_bytes, 361);
-    }
-
-    #[test]
-    fn an_untyped_artifact_lists_no_type_and_no_files() {
-        let text = r#"{"file_list":{"ver":"1","files":[]}}"#;
-        let listing =
-            parse_listing(tool_payload(&tool_response(text)).expect("payload")).expect("listing");
-        assert!(!listing.from_type);
-        assert!(listing.files.is_empty());
+        let untyped = r#"{"file_list":{"ver":"1","files":[]}}"#;
+        for (text, version, from_type, files) in [
+            (typed, "179-0618", true, vec![("project/canvas.json", 361)]),
+            (untyped, "1", false, vec![]),
+        ] {
+            let listing = parse_listing(payload(text).unwrap()).unwrap();
+            assert_eq!(listing.version, version);
+            assert_eq!(listing.from_type, from_type, "{version}");
+            let listed = listing
+                .files
+                .iter()
+                .map(|f| (f.path.as_str(), f.size_bytes));
+            assert_eq!(listed.collect::<Vec<_>>(), files, "{version}");
+        }
     }
 
     #[test]
     fn reads_where_files_were_saved() {
         let text = r#"{"files_read":{"url":"u","title":"Coffee","ver":"1","saved_dir":"/tmp/a",
             "files":[{"path":"project/Main.dc.html","saved_to":"/tmp/a/project/Main.dc.html"}]}}"#;
-        let saved =
-            parse_saved(tool_payload(&tool_response(text)).expect("payload")).expect("saved");
+        let saved = parse_saved(payload(text).unwrap()).unwrap();
         assert_eq!(saved.title.as_deref(), Some("Coffee"));
-        assert_eq!(saved.saved_dir, PathBuf::from("/tmp/a"));
-        assert_eq!(
-            saved.files[0].saved_to,
-            PathBuf::from("/tmp/a/project/Main.dc.html")
-        );
+        assert_eq!(saved.saved_dir, Path::new("/tmp/a"));
+        let file = Path::new("/tmp/a/project/Main.dc.html");
+        assert_eq!(saved.files[0].saved_to, file);
     }
 
     #[test]
-    fn a_tool_error_is_reported_with_its_text() {
-        let response = json!({ "id": 1, "result": {
-            "isError": true, "content": [{ "type": "text", "text": "No Artifact at that url" }] } });
-        let error = tool_payload(&response).expect_err("tool error");
-        assert!(error.to_string().contains("No Artifact at that url"));
-    }
-
-    #[test]
-    fn a_protocol_error_is_reported() {
-        let response = json!({ "id": 1, "error": { "code": -32601, "message": "nope" } });
-        assert!(tool_payload(&response).is_err());
-    }
-
-    #[test]
-    fn a_non_json_reply_is_an_error_not_a_panic() {
-        assert!(tool_payload(&tool_response("Sign in to continue")).is_err());
+    fn a_failed_call_is_an_error() {
+        let refused = json!({"result": {
+            "isError": true, "content": [{"type": "text", "text": "No Artifact at that url"}]}});
+        let error = tool_payload(&refused).unwrap_err().to_string();
+        assert!(error.contains("No Artifact at that url"), "{error}");
+        assert!(tool_payload(&json!({"error": {"code": -32601, "message": "nope"}})).is_err());
+        assert!(payload("Sign in to continue").is_err());
     }
 }

@@ -12,6 +12,7 @@ mod v39_html_previews;
 mod v40_turn_bookmarks;
 mod v41_automation_delegates;
 mod v42_fork_segments;
+mod v43_chat_children;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -256,6 +257,17 @@ const MIGRATIONS: &[Migration] = &[
         version: 42,
         up: v42_fork_segments::up,
     },
+    Migration {
+        version: 43,
+        up: v43_chat_children::up,
+    },
+    // What a delegated child ran at, kept after its session is gone.
+    column!(
+        44,
+        "delegated_tasks",
+        "effort",
+        "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

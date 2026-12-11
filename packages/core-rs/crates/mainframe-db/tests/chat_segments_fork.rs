@@ -7,7 +7,7 @@
 
 use mainframe_db::{DatabaseManager, ForkInsert, PendingFork};
 use mainframe_types::adapter::ForkSource;
-use mainframe_types::chat::{Chat, NewChat};
+use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::segment::{
     BorrowConversion, ClosedSnapshot, ForkPlan, ForkSegmentPlan, ForkSegmentRole, HandoffRecord,
@@ -15,12 +15,7 @@ use mainframe_types::segment::{
     SegmentLayout, SwitchCommit, SwitchSettings,
 };
 
-fn open() -> (tempfile::TempDir, DatabaseManager, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();
-    let project_id = db.projects.create("/project/forks", None).unwrap().id;
-    (dir, db, project_id)
-}
+use crate::support::{new_chat, open};
 
 fn set_session(db: &DatabaseManager, chat_id: &str, session: &str) {
     let update = ChatPatch {
@@ -83,12 +78,7 @@ fn delivered_handoff(chat_id: &str, segment: &str) -> HandoffRecord {
 
 /// Claude (c-sess), then Codex (x-sess) with a delivered handoff; Codex active.
 fn claude_then_codex(db: &DatabaseManager, project_id: &str) -> (Chat, SegmentLayout) {
-    let new = NewChat {
-        project_id: project_id.to_string(),
-        adapter_id: "claude".to_string(),
-        ..Default::default()
-    };
-    let parent = db.chats.create(&new).unwrap();
+    let parent = db.chats.create(&new_chat(project_id)).unwrap();
     set_session(db, &parent.id, "c-sess");
     let delta = mainframe_db::SegmentResultDelta {
         cost: 1.0,

@@ -77,23 +77,35 @@ function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
 
 const frame = () => screen.queryByTestId<HTMLIFrameElement>('html-preview-hr-frame');
 
-it('mounts only after positive intersection and unmounts when it leaves', async () => {
-  show();
+it('mounts in a sandbox only while it shows in the chat in front, and stops loading when it leaves', async () => {
+  const setActive = show();
+  const loads = api.getHtmlPreviewUrl.mock.calls;
   expect(screen.queryByTestId('chat-row-hr')).toBeNull();
   act(() => report(true, 0));
   expect(frame()).toBeNull();
-  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+  expect(loads).toHaveLength(0);
   act(() => report(true));
   expect(frame()).toBeNull();
   const iframe = await screen.findByTestId('html-preview-hr-frame');
   expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
   expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
   expect(iframe).toHaveAttribute('allow', '');
-  expect(iframe.getAttribute('src')).toBe(PREVIEW_URL);
-  expect(api.getHtmlPreviewUrl).toHaveBeenCalledWith(expect.any(String), 'hp_0123', 'hr', expect.any(AbortSignal));
+  expect(iframe).toHaveAttribute('src', PREVIEW_URL);
+  expect(loads[0]).toEqual([expect.any(String), 'hp_0123', 'hr', expect.any(AbortSignal)]);
   act(() => report(true, 0));
   expect(frame()).toBeNull();
-  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
+  expect(loads[0]![3].aborted).toBe(true);
+
+  act(() => report(true));
+  const shownAgain = await screen.findByTestId('html-preview-hr-frame');
+  setActive(false);
+  expect(frame()).toBeNull();
+  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
+  expect(loads[1]![3].aborted).toBe(true);
+  setActive(true);
+  expect(frame()).toBeNull();
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-frame')).not.toBe(shownAgain);
 });
 
 it('keeps the borderless preview inline when the finished work folds', async () => {
@@ -113,29 +125,20 @@ it('keeps the borderless preview inline when the finished work folds', async () 
   expect(frame()).toBe(iframe);
 });
 
-it('unmounts the preview when switching away from a still-mounted chat', async () => {
-  const setActive = show();
-  act(() => report(true));
-  const iframe = await screen.findByTestId('html-preview-hr-frame');
-
-  setActive(false);
-  expect(frame()).toBeNull();
-  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
-  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
-
-  setActive(true);
-  expect(frame()).toBeNull();
-  act(() => report(true));
-  expect(await screen.findByTestId('html-preview-hr-frame')).not.toBe(iframe);
-});
-
-it('shows a fetch failure inline', async () => {
+it('says in its place why a preview is not shown, and retries one that could not be fetched', async () => {
+  const unavailable = () => screen.findByTestId('html-preview-hr-unavailable');
   api.getHtmlPreviewUrl.mockRejectedValueOnce(new Error('offline'));
   show();
   act(() => report(true));
-  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent("The preview couldn't be loaded.");
+  expect(await unavailable()).toHaveTextContent("The preview couldn't be loaded.");
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByTitle('Counter')).toBeInTheDocument();
+
+  act(() => report(false));
+  api.getHtmlPreviewUrl.mockRejectedValueOnce(new ApiRequestError('Not found', [], 404));
+  act(() => report(true));
+  expect(await unavailable()).toHaveTextContent('This preview is no longer available.');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 });
 
 it('validates, throttles and clamps frame heights', async () => {
@@ -178,15 +181,6 @@ it('replaces an unresponsive frame with an inline error', () => {
   } finally {
     vi.useRealTimers();
   }
-});
-
-it('reports a deleted or mismatched preview as unavailable', async () => {
-  api.getHtmlPreviewUrl.mockRejectedValueOnce(new ApiRequestError('Not found', [], 404));
-  show();
-  act(() => report(true));
-  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent(
-    'This preview is no longer available.',
-  );
 });
 
 it.each([

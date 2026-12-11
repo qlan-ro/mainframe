@@ -1,5 +1,6 @@
 /**
- * A web link (T1d, #341): where a click opens it, and its context menu.
+ * A web link (T1d, #341): where it opens, its context menu, tooltip and
+ * keyboard; and a footnote, which jumps inside its own reply.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -9,289 +10,210 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { HostProvider } from '@/lib/host';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { httpLinkHref } from '../../parts/link-menu-actions';
 
-const emitSurfaceIntent = vi.fn();
-vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (intent: unknown) => emitSurfaceIntent(intent) }));
-
-const startPortTunnel = vi.fn();
-const prepareArtifactPreview = vi.fn();
-vi.mock('@/lib/api/artifacts', () => ({ prepareArtifactPreview: (url: string) => prepareArtifactPreview(url) }));
-vi.mock('@/lib/api/tunnel-ports', () => ({
-  startPortTunnel: (port: number, body: unknown) => startPortTunnel(port, body),
-  stopPortTunnel: vi.fn(),
-  listPortTunnels: vi.fn(),
-}));
+const f = vi.hoisted(() => ({ tab: vi.fn(), preparePreview: vi.fn() }));
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: f.tab }));
+vi.mock('@/lib/api/artifacts', () => ({ prepareArtifactPreview: f.preparePreview }));
 
 import { markdownComponents } from '../../parts/markdown-text';
+import { WebLink } from '../WebLink';
 
 const A = markdownComponents.a as React.ComponentType<React.AnchorHTMLAttributes<HTMLAnchorElement>>;
 
 let fake: FakeHostBridge;
-
-function mountLink(href: string) {
+function show(content: React.ReactNode) {
   fake = new FakeHostBridge();
   vi.spyOn(fake.shell, 'openExternal').mockResolvedValue(undefined);
   render(
     <HostProvider host={fake}>
-      <TooltipProvider>
-        <A href={href}>link text</A>
-      </TooltipProvider>
+      <TooltipProvider delayDuration={0}>{content}</TooltipProvider>
     </HostProvider>,
   );
 }
-
-function renderLink(href: string) {
-  mountLink(href);
-  fireEvent.contextMenu(screen.getByRole('link', { name: 'link text' }));
-}
+const link = () => screen.getByRole('link', { name: 'link text' });
 
 beforeEach(() => {
-  emitSurfaceIntent.mockReset();
-  startPortTunnel.mockReset();
+  vi.clearAllMocks();
   useUiPrefs.setState({ openLinksIn: 'workspace' });
 });
 
-describe('artifact links', () => {
+describe('where it opens', () => {
+  const WEB = 'https://example.com';
   const ARTIFACT = 'https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2';
-  const READY = { status: 'ready', path: '/api/artifact-preview/V1/179/index', title: 'Coffee Pricing' };
-
-  beforeEach(() => {
-    prepareArtifactPreview.mockReset();
-    prepareArtifactPreview.mockResolvedValue(READY);
-  });
-
-  it('opens the local preview, not claude.ai, on a plain click', async () => {
-    mountLink(ARTIFACT);
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
-
-    // The fake host has no webview, so the preview opens as a browser tab.
-    await vi.waitFor(() => expect(fake.shell.openExternal).toHaveBeenCalledWith(expect.stringContaining(READY.path)));
-    expect(prepareArtifactPreview).toHaveBeenCalledWith(ARTIFACT);
-  });
-
-  it('keeps Open in browser pointing at claude.ai', () => {
-    renderLink(ARTIFACT);
-    fireEvent.click(screen.getByTestId('chat-link-open'));
-
-    expect(fake.shell.openExternal).toHaveBeenCalledWith(ARTIFACT);
-    expect(prepareArtifactPreview).not.toHaveBeenCalled();
-  });
-
-  it('goes to claude.ai when links open in the browser', () => {
-    useUiPrefs.setState({ openLinksIn: 'browser' });
-    mountLink(ARTIFACT);
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
-    expect(fake.shell.openExternal).toHaveBeenCalledWith(ARTIFACT);
-    expect(prepareArtifactPreview).not.toHaveBeenCalled();
-  });
-});
-
-describe('Open links in', () => {
-  it('opens a workspace tab by default', () => {
-    mountLink('https://example.com');
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-url-tab', url: 'https://example.com' });
-    expect(fake.shell.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('opens the browser when the setting says so', () => {
-    useUiPrefs.setState({ openLinksIn: 'browser' });
-    mountLink('https://example.com');
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
-    expect(fake.shell.openExternal).toHaveBeenCalledWith('https://example.com');
-    expect(emitSurfaceIntent).not.toHaveBeenCalled();
-  });
-
-  it('hands a link the workspace cannot show to the system', () => {
-    mountLink('mailto:a@b.com');
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
-    expect(fake.shell.openExternal).toHaveBeenCalledWith('mailto:a@b.com');
-  });
-});
-
-describe('the tooltip', () => {
-  const CSS = readFileSync('src/styles/globals.css', 'utf8');
-  /** The rule that takes the transcript's fade mask away, which would cut the tooltip off. */
-  const unmask = /\n(\[data-mf-chat-thread\]:has\([^{]*) \{\s*mask-image: none;\s*\}/.exec(CSS)!;
-
-  function mount() {
-    fake = new FakeHostBridge();
-    render(
-      <HostProvider host={fake}>
-        <TooltipProvider delayDuration={0}>
-          <div data-mf-chat-thread="" data-testid="thread">
-            <A href="https://example.com/a">link text</A>
-          </div>
-        </TooltipProvider>
-      </HostProvider>,
-    );
-    return screen.getByTestId('thread');
-  }
-
-  it('lifts the transcript’s mask while it is open, and only then', async () => {
-    const thread = mount();
-    expect(thread.matches(unmask[1]!)).toBe(false);
-    act(() => screen.getByRole('link').focus());
-    const tip = await waitFor(() => document.querySelector('[data-chat-link-tooltip]')!);
-    expect(thread).toContainElement(tip as HTMLElement);
-    expect(thread.matches(unmask[1]!)).toBe(true);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(thread.matches(unmask[1]!)).toBe(false));
-  });
-
-  it('wins over the mask’s utility, which lies in a layer', () => {
-    const before = CSS.slice(0, unmask.index);
-    expect(before.split('{').length).toBe(before.split('}').length);
-    expect(CSS).toMatch(/@utility scroll-fade-sticky/);
-  });
-
-  it('is marked by every link of a reply, and by no other tooltip', async () => {
-    const thread = mount();
-    await userEvent.hover(screen.getByRole('link'));
-    await waitFor(() => expect(thread.querySelectorAll('[data-chat-link-tooltip]')).toHaveLength(1));
-    expect(document.querySelectorAll('[data-slot="tooltip-content"]:not([data-chat-link-tooltip])')).toHaveLength(0);
-  });
-});
-
-describe('footnotes', () => {
-  it('jump to their note inside the same reply', () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    render(
-      <>
-        <div className="aui-md">
-          <p id="user-content-fn-1">Another reply’s note</p>
-        </div>
-        <div className="aui-md">
-          <A href="#user-content-fn-1">1</A>
-          <p id="user-content-fn-1">This reply’s note</p>
-        </div>
-      </>,
-    );
-    fireEvent.click(screen.getByRole('link', { name: '1' }));
-    expect(screen.getByText('This reply’s note')).toHaveFocus();
-  });
-});
-
-describe('httpLinkHref', () => {
+  const PREVIEW = '/api/artifact-preview/V1/179/index';
+  const click = () => fireEvent.click(link());
+  const pick = (row: string) => () => {
+    fireEvent.contextMenu(link());
+    fireEvent.click(screen.getByTestId(row));
+  };
   it.each([
-    ['https://example.com', 'https://example.com'],
-    ['http://localhost:5173/app', 'http://localhost:5173/app'],
-  ])('accepts %s', (href, expected) => {
-    expect(httpLinkHref(href)).toBe(expected);
-  });
-
-  it.each([['mailto:a@b.com'], ['/docs'], ['README.md'], [undefined]])('rejects %s', (href) => {
-    expect(httpLinkHref(href)).toBeNull();
-  });
-});
-
-describe('the link menu (#341)', () => {
-  it('lists Open in Mainframe, then Open in browser, then Copy link for an http(s) link', () => {
-    renderLink('https://example.com');
-
-    const inApp = screen.getByTestId('chat-link-open-in-app');
-    const browser = screen.getByTestId('chat-link-open');
-    const copy = screen.getByTestId('chat-link-copy');
-
-    expect(inApp.compareDocumentPosition(browser) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(browser.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(inApp).toHaveTextContent('Open in Mainframe');
-    expect(browser).toHaveTextContent('Open in browser');
-  });
-
-  it('the in-app row emits one open-url-tab intent with the href and starts no tunnel or external open', () => {
-    renderLink('https://example.com');
-
-    fireEvent.click(screen.getByTestId('chat-link-open-in-app'));
-
-    expect(emitSurfaceIntent).toHaveBeenCalledTimes(1);
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-url-tab', url: 'https://example.com' });
-    expect(startPortTunnel).not.toHaveBeenCalled();
-    expect(fake.shell.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('omits the in-app row for a non-http(s) href, keeping copy and external open', () => {
-    renderLink('mailto:a@b.com');
-
-    expect(screen.queryByTestId('chat-link-open-in-app')).toBeNull();
-    expect(screen.getByTestId('chat-link-open')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-link-copy')).toBeInTheDocument();
-  });
-});
-
-it('logs only scheme and host when opening a link fails', async () => {
-  useUiPrefs.setState({ openLinksIn: 'browser' });
-  mountLink('https://user:secret@example.com:8443/private?token=secret#private');
-  vi.mocked(fake.shell.openExternal).mockRejectedValueOnce(new Error('private URL'));
-  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    fireEvent.click(screen.getByRole('link', { name: 'link text' }));
+    ['a web page in a workspace tab by default', WEB, 'workspace', click, { tab: WEB }],
+    ['a web page in the browser when the setting says so', WEB, 'browser', click, { external: WEB }],
+    ['a web page in a tab from the menu', WEB, 'browser', pick('chat-link-open-in-app'), { tab: WEB }],
+    [
+      'what the workspace cannot show through the system',
+      'mailto:a@b.com',
+      'workspace',
+      click,
+      { external: 'mailto:' },
+    ],
+    // The fake host has no webview, so the local preview opens as a browser tab.
+    ['an artifact as its local preview', ARTIFACT, 'workspace', click, { external: PREVIEW, prepared: ARTIFACT }],
+    ['an artifact on claude.ai from the menu', ARTIFACT, 'workspace', pick('chat-link-open'), { external: ARTIFACT }],
+    ['an artifact on claude.ai by the setting', ARTIFACT, 'browser', click, { external: ARTIFACT }],
+  ] as const)('opens %s', async (_name, href, openLinksIn, gesture, opened) => {
+    useUiPrefs.setState({ openLinksIn });
+    f.preparePreview.mockResolvedValue({ status: 'ready', path: PREVIEW, title: 'Coffee Pricing' });
+    show(<A href={href}>link text</A>);
+    gesture();
+    const { tab, external, prepared } = { tab: undefined, external: undefined, prepared: undefined, ...opened };
     await waitFor(() =>
-      expect(warning).toHaveBeenCalledWith('[links] openExternal failed', 'https:', 'example.com:8443'),
+      expect(vi.mocked(fake.shell.openExternal).mock.calls).toEqual(
+        external ? [[expect.stringContaining(external)]] : [],
+      ),
     );
-  } finally {
+    expect(f.tab.mock.calls).toEqual(tab ? [[{ type: 'open-url-tab', url: tab }]] : []);
+    expect(f.preparePreview.mock.calls).toEqual(prepared ? [[prepared]] : []);
+  });
+
+  it.each([
+    [WEB, ['Open in Mainframe', 'Open in browser', 'Copy link']],
+    ['mailto:a@b.com', ['Open in browser', 'Copy link']],
+    ['/docs', ['Open in browser', 'Copy link']],
+    ['README.md', ['Open in browser', 'Copy link']],
+  ])('offers for %s: %j', (href, rows) => {
+    show(<WebLink href={href}>link text</WebLink>);
+    fireEvent.contextMenu(link());
+    expect(screen.getAllByRole('menuitem').map((row) => row.textContent)).toEqual(rows);
+  });
+
+  it('logs only scheme and host when opening a link fails', async () => {
+    useUiPrefs.setState({ openLinksIn: 'browser' });
+    show(<A href="https://user:secret@example.com:8443/private?token=secret#private">link text</A>);
+    vi.mocked(fake.shell.openExternal).mockRejectedValueOnce(new Error('private URL'));
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    click();
+    await waitFor(() =>
+      expect(warning.mock.calls).toEqual([['[links] openExternal failed', 'https:', 'example.com:8443']]),
+    );
     warning.mockRestore();
-  }
+  });
 });
 
-describe('the keyboard', () => {
+it('lifts the transcript’s fade mask, which would cut its tooltip off, while that is open', async () => {
+  const css = readFileSync('src/styles/globals.css', 'utf8');
+  const unmask = /\n(\[data-mf-chat-thread\]:has\([^{]*) \{\s*mask-image: none;\s*\}/.exec(css)!;
+  // Outside every `@layer`, so it wins over the mask's utility, which lies in one.
+  const before = css.slice(0, unmask.index);
+  expect(before.split('{').length).toBe(before.split('}').length);
+  expect(css).toMatch(/@utility scroll-fade-sticky/);
+
+  show(
+    <div data-mf-chat-thread="" data-testid="thread">
+      <A href="https://example.com/a">link text</A>
+    </div>,
+  );
+  const thread = screen.getByTestId('thread');
+  expect(thread.matches(unmask[1]!)).toBe(false);
+  await userEvent.hover(link());
+  await waitFor(() => expect(thread.querySelectorAll('[data-chat-link-tooltip]')).toHaveLength(1));
+  expect(document.querySelectorAll('[data-slot="tooltip-content"]:not([data-chat-link-tooltip])')).toHaveLength(0);
+  expect(thread.matches(unmask[1]!)).toBe(true);
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(thread.matches(unmask[1]!)).toBe(false));
+});
+
+it('is walked with Tab: every link, its Copy, and back; Copy returns to its link on Shift+Tab or Escape', async () => {
   const hrefs = ['https://one.test', 'https://two.test', 'https://three.test'];
-  function mountThree() {
-    render(
-      <HostProvider host={new FakeHostBridge()}>
-        <TooltipProvider>
-          <button>before</button>
-          <p>
-            {hrefs.map((href) => (
-              <A key={href} href={href}>
-                {href}/
-              </A>
-            ))}
-          </p>
-          <button>after</button>
-        </TooltipProvider>
-      </HostProvider>,
-    );
-    return userEvent.setup();
-  }
+  show(
+    <>
+      <button>before</button>
+      <p>
+        {hrefs.map((href) => (
+          <A key={href} href={href}>
+            {href}/
+          </A>
+        ))}
+      </p>
+      <button>after</button>
+    </>,
+  );
+  const keys = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
   const focused = () => document.activeElement?.textContent;
-
-  it('tabs through every link, its Copy and what follows, and back', async () => {
-    const keys = mountThree();
+  const walk = async (steps: number, shift = false) => {
     const stops: (string | null | undefined)[] = [];
-    for (let step = 0; step < 8; step++) {
-      await keys.tab();
+    for (let step = 0; step < steps; step++) {
+      await keys.tab({ shift });
       stops.push(focused());
-      // Copy belongs to the link before it.
-      if (focused() === 'Copy') expect(screen.getByRole('tooltip')).toHaveTextContent(hrefs[(step - 2) / 2]!);
     }
-    const [one, two, three] = hrefs.map((href) => `${href}/`);
-    expect(stops).toEqual(['before', one, 'Copy', two, 'Copy', three, 'Copy', 'after']);
-    expect(screen.queryByRole('tooltip')).toBeNull();
-    const back: (string | null | undefined)[] = [];
-    for (let step = 0; step < 4; step++) {
-      await keys.tab({ shift: true });
-      back.push(focused());
-    }
-    expect(back).toEqual([three, two, one, 'before']);
-  });
+    return stops;
+  };
+  const [one, two, three] = hrefs.map((href) => `${href}/`);
+  expect(await walk(3)).toEqual(['before', one, 'Copy']);
+  expect(screen.getByRole('tooltip')).toHaveTextContent(hrefs[0]!);
+  expect(await walk(2)).toEqual([two, 'Copy']);
+  expect(screen.getByRole('tooltip')).toHaveTextContent(hrefs[1]!);
+  expect(await walk(3)).toEqual([three, 'Copy', 'after']);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(await walk(4, true)).toEqual([three, two, one, 'before']);
 
-  it('copies, and goes back from Copy to its link with Shift+Tab or Escape', async () => {
-    const keys = mountThree();
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-    await keys.tab();
-    await keys.tab();
-    await keys.tab();
-    await keys.keyboard('{Enter}');
-    expect(writeText).toHaveBeenCalledWith(hrefs[0]);
-    await keys.tab({ shift: true });
-    expect(focused()).toBe(`${hrefs[0]}/`);
-    await keys.tab();
-    await keys.keyboard('{Escape}');
-    expect(focused()).toBe(`${hrefs[0]}/`);
+  expect(await walk(2)).toEqual([one, 'Copy']);
+  await keys.keyboard('{Enter}');
+  expect(writeText).toHaveBeenCalledWith(hrefs[0]);
+  expect(await walk(1, true)).toEqual([one]);
+  expect(await walk(1)).toEqual(['Copied']);
+  await keys.keyboard('{Escape}');
+  expect(focused()).toBe(one);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(await walk(1)).toEqual([two]);
+});
+
+it('a footnote previews and jumps to the note of its own reply, also one that streams in after it', async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.useFakeTimers();
+  const replies = (note?: React.ReactNode) => (
+    <>
+      <div className="aui-md">
+        <p id="fn-1">Another reply’s note</p>
+      </div>
+      <div className="aui-md">
+        <A href="#fn-1" data-footnote-ref="">
+          1
+        </A>
+        {note}
+      </div>
+    </>
+  );
+  try {
+    const { rerender } = render(replies());
+    const marker = screen.getByRole('link', { name: '1' });
+    expect(marker).toHaveAccessibleDescription('Footnote unavailable');
+    await act(async () =>
+      rerender(
+        replies(
+          <p id="fn-1">
+            This reply’s note{' '}
+            <A href="#fnref-1" data-footnote-backref="">
+              ↩
+            </A>
+          </p>,
+        ),
+      ),
+    );
+    expect(marker).toHaveAccessibleDescription('This reply’s note');
+    expect(screen.getByRole('link', { name: '↩' })).not.toHaveAccessibleDescription();
+
+    fireEvent.pointerEnter(marker);
+    fireEvent.focus(marker);
+    expect(screen.getByRole('tooltip', { name: 'Footnote 1' })).toHaveTextContent('This reply’s note');
+    fireEvent.keyDown(marker, { key: 'Escape' });
+    // The hover's own timer must not bring back what Escape dismissed.
+    act(() => vi.advanceTimersByTime(250));
     expect(screen.queryByRole('tooltip')).toBeNull();
-    await keys.tab();
-    expect(focused()).toBe(`${hrefs[1]}/`);
-  });
+    fireEvent.click(marker);
+    expect(document.activeElement).toHaveTextContent('This reply’s note ↩');
+  } finally {
+    vi.useRealTimers();
+  }
 });

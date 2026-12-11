@@ -1,271 +1,193 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import { useComposerSegments } from '../segment-store';
+/** The one submit path: what makes a draft sendable, the body it becomes, and what is left of it after. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 
 const THREAD_ID = 'thread-1';
+const RUN_CONFIG = { custom: { effort: 'high' } };
 
-let liveText = '';
-let liveAttachments: unknown[] = [];
-let liveRunConfig: unknown = { custom: { effort: 'high' } };
-
-const appendSpy = vi.fn();
-const resetSpy = vi.fn();
-const callOrder: string[] = [];
-
-const runtimeGetState = vi.fn(() => ({
-  text: liveText,
-  attachments: liveAttachments,
-  runConfig: liveRunConfig,
+const { composer, append, reset } = vi.hoisted(() => ({
+  composer: { text: '', attachments: [] as unknown[], runConfig: null as unknown },
+  append: vi.fn(),
+  reset: vi.fn(),
 }));
-
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({
-    thread: {
-      append: (...args: unknown[]) => {
-        callOrder.push('append');
-        appendSpy(...args);
-      },
-    },
-    composer: {
-      __internal_getRuntime: () => ({ getState: runtimeGetState }),
-      getState: runtimeGetState,
-      reset: () => {
-        callOrder.push('reset');
-        resetSpy();
-        // Mirrors the real ComposerRuntime: reset() clears the composer's
-        // entire state, including runConfig, for any FUTURE read.
-        liveRunConfig = null;
-        liveAttachments = [];
-        liveText = '';
-        return Promise.resolve();
-      },
-    },
-  }),
-  useAuiState: (sel: (s: Record<string, unknown>) => unknown) =>
-    sel({
-      threadListItem: { id: THREAD_ID },
-      composer: { text: liveText, attachments: liveAttachments },
-    }),
+  useAui: () => {
+    const getState = () => ({ ...composer });
+    return { thread: { append }, composer: { __internal_getRuntime: () => ({ getState }), getState, reset } };
+  },
+  useAuiState: (select: (state: unknown) => unknown) => select({ threadListItem: { id: THREAD_ID }, composer }),
 }));
 
-import { useSubmitComposition, useCanSubmit } from '../use-submit-composition';
+import { useComposerSegments } from '../segment-store';
+import type { Composition } from '../segment-model';
+import { useCanSubmit, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
-import { draftItemsOf, restoreSentCapture, useDraftContent } from '../../draft-content/draft-content-store';
+import {
+  draftItemsOf,
+  restoreSentCapture,
+  useDraftContent,
+  type NewDraftItem,
+} from '../../draft-content/draft-content-store';
+
+const CAPTURE: NewDraftItem = {
+  kind: 'capture',
+  type: 'element',
+  imageDataUrl: 'data:image/png;base64,AA',
+  selector: '.btn',
+  note: 'wide',
+};
+const CODE: NewDraftItem = {
+  kind: 'code',
+  filePath: 'a.ts',
+  startLine: 1,
+  endLine: 1,
+  lineContent: 'see @Quota',
+  note: 'why',
+};
+/** As a picked file sits in the composer: read, and waiting for the send. */
+const FILE = {
+  id: 'file',
+  type: 'document',
+  name: 'notes.txt',
+  contentType: 'text/plain',
+  content: [{ type: 'text', text: 'data:text/plain;base64,aGk=' }],
+  status: { type: 'requires-action', reason: 'composer-send' },
+};
+
+const clearComposer = () => Object.assign(composer, { text: '', attachments: [], runConfig: null });
+const compose = (composition: Partial<Composition>) =>
+  useComposerSegments.setState({ byThread: { [THREAD_ID]: { committed: [], liveQuote: null, ...composition } } });
+const refer = (label: string, path: string) => useSessionReferences.getState().record(THREAD_ID, label, path);
+const addItem = (item: NewDraftItem) => useDraftContent.getState().add(THREAD_ID, [item]);
+const submit = () => {
+  const { result } = renderHook(() => useSubmitComposition());
+  act(() => result.current());
+};
+const sent = () => append.mock.calls[0]![0] as { content: { text: string }[]; attachments: { id: string }[] };
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  callOrder.length = 0;
-  liveText = '';
-  liveAttachments = [];
-  liveRunConfig = { custom: { effort: 'high' } };
+  vi.resetAllMocks();
+  reset.mockImplementation(clearComposer);
+  clearComposer();
+  composer.runConfig = RUN_CONFIG;
   useComposerSegments.setState({ byThread: {} });
   useSessionReferences.setState({ byThread: {} });
   useDraftContent.setState({ byThread: {} });
 });
 
-describe('useSubmitComposition — append shape', () => {
-  it('appends once with the serialized composition, resolved attachments, and live runConfig', () => {
-    useComposerSegments.getState().append(THREAD_ID, { quote: 'Q1', liveText: '' });
-    liveText = 'hello there';
-    liveAttachments = [
+it('sends the draft whole, as it was before the reset, and leaves nothing of it', () => {
+  compose({ liveQuote: { id: 'live', text: 'Q1' } });
+  refer('Foo', '/tmp/foo.jsonl');
+  composer.text = 'hello @Foo';
+  composer.attachments = [FILE];
+  submit();
+
+  expect(append).toHaveBeenCalledExactlyOnceWith({
+    role: 'user',
+    content: [
+      { type: 'text', text: 'Referenced session @session[Foo]: /tmp/foo.jsonl\n\n> Q1\n\nhello @session[Foo]' },
+    ],
+    attachments: [{ ...FILE, status: { type: 'complete' } }],
+    runConfig: RUN_CONFIG,
+  });
+  expect(reset).toHaveBeenCalledOnce();
+  expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
+  expect(useSessionReferences.getState().byThread[THREAD_ID]).toEqual({});
+});
+
+it.each<[string, () => void, string | null]>([
+  ['nothing', () => {}, null],
+  ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), null],
+  ['text', () => (composer.text = 'typed'), 'typed'],
+  ['a committed segment', () => compose({ committed: [{ id: 's0', quote: 'Q1', text: 'prose' }] }), '> Q1\n\nprose'],
+  ['a file', () => (composer.attachments = [FILE]), ''],
+  ['a code annotation', () => addItem(CODE), expect.stringContaining('File: `a.ts`')],
+  ['a running upload', () => Object.assign(composer, { text: 'typed', attachments: [upload('running')] }), null],
+  ['a failed upload', () => Object.assign(composer, { text: 'typed', attachments: [upload('incomplete')] }), null],
+])('Send and submit() agree on a draft with %s', (_name, arrange, body) => {
+  arrange();
+  expect(renderHook(() => useCanSubmit()).result.current).toBe(body !== null);
+  submit();
+  expect(append.mock.calls.map(([message]) => message.content[0].text)).toEqual(body === null ? [] : [body]);
+  expect(reset).toHaveBeenCalledTimes(body === null ? 0 : 1);
+});
+
+function upload(type: string) {
+  return { ...FILE, status: { type } };
+}
+
+describe('the body', () => {
+  it.each<[string, Partial<Composition>, string, string]>([
+    [
+      'keeps quotes over their comments, in order',
       {
-        id: 'att-1',
-        type: 'document',
-        name: 'notes.txt',
-        contentType: 'text/plain',
-        content: [{ type: 'text', text: 'data:text/plain;base64,aGk=' }],
-        status: { type: 'requires-action', reason: 'composer-send' },
+        committed: [
+          { id: 's0', quote: 'quote A', text: 'first' },
+          { id: 's1', quote: 'quote B\nline two', text: 'second' },
+        ],
       },
-    ];
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(appendSpy).toHaveBeenCalledExactlyOnceWith({
-      role: 'user',
-      content: [{ type: 'text', text: '> Q1\n\nhello there' }],
-      attachments: [
-        {
-          id: 'att-1',
-          type: 'document',
-          name: 'notes.txt',
-          contentType: 'text/plain',
-          content: [{ type: 'text', text: 'data:text/plain;base64,aGk=' }],
-          status: { type: 'complete' },
-        },
-      ],
-      runConfig: { custom: { effort: 'high' } },
-    });
-  });
-});
-
-describe('useSubmitComposition — runConfig/attachments are read before reset()', () => {
-  it('the appended runConfig is the PRE-reset value, not the post-reset null', () => {
-    liveText = 'draft text';
-    const preResetRunConfig = liveRunConfig;
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    const [callArg] = appendSpy.mock.calls[0] as [{ runConfig: unknown }];
-    expect(callArg.runConfig).toBe(preResetRunConfig);
-    expect(callArg.runConfig).not.toBeNull();
-  });
-
-  it('the appended attachments are resolved from the PRE-reset value, not the post-reset empty array', () => {
-    liveText = 'draft text';
-    liveAttachments = [
-      {
-        id: 'att-keep',
-        type: 'document',
-        name: 'keep.txt',
-        contentType: 'text/plain',
-        content: [],
-        status: { type: 'requires-action', reason: 'composer-send' },
-      },
-    ];
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    const [callArg] = appendSpy.mock.calls[0] as [{ attachments: unknown }];
-    expect(callArg.attachments).toEqual([
-      {
-        id: 'att-keep',
-        type: 'document',
-        name: 'keep.txt',
-        contentType: 'text/plain',
-        content: [],
-        status: { type: 'complete' },
-      },
-    ]);
-  });
-});
-
-describe('useSubmitComposition — reset() and clear() run synchronously right after append', () => {
-  it('calls append, then reset, in that order, without awaiting', () => {
-    liveText = 'draft text';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(callOrder).toEqual(['append', 'reset']);
-    expect(resetSpy).toHaveBeenCalledOnce();
-  });
-
-  it("clears the addressed thread's segment store synchronously", () => {
-    useComposerSegments.getState().append(THREAD_ID, { quote: 'Q1', liveText: '' });
-    liveText = 'draft text';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(useComposerSegments.getState().byThread[THREAD_ID]).toEqual({ committed: [], liveQuote: null });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Session references (#240) — the body that reaches the daemon is also the body
-// the optimistic echo renders, so the reference lines are prepended ONCE, here,
-// before append. Only labels the draft actually still mentions survive.
-// ---------------------------------------------------------------------------
-
-describe('useSubmitComposition — session reference lines', () => {
-  it('prepends one reference line per referenced label and clears the store', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Foo refactor', '/tmp/a.jsonl');
-    liveText = 'compare with @session[Foo refactor] please';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    const [callArg] = appendSpy.mock.calls[0] as [{ content: { text: string }[] }];
-    expect(callArg.content[0]!.text).toBe(
-      'Referenced session @session[Foo refactor]: /tmp/a.jsonl\n\ncompare with @session[Foo refactor] please',
-    );
-    expect(useSessionReferences.getState().byThread[THREAD_ID]).toEqual({});
-  });
-
-  it('drops a recorded reference whose token the user deleted from the draft', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Foo refactor', '/tmp/a.jsonl');
-    liveText = 'never mind';
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    const [callArg] = appendSpy.mock.calls[0] as [{ content: { text: string }[] }];
-    expect(callArg.content[0]!.text).toBe('never mind');
-  });
-
-  it('does not send on a draft that is nothing but a stale reference record', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Foo refactor', '/tmp/a.jsonl');
-
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-
-    expect(appendSpy).not.toHaveBeenCalled();
-  });
-});
-
-describe('captures and code annotations (C14)', () => {
-  const sent = () => appendSpy.mock.calls[0]![0] as { content: { text: string }[]; attachments: { id: string }[] };
-  const submit = () => {
-    const { result } = renderHook(() => useSubmitComposition());
-    act(() => result.current());
-  };
-  const addCapture = () =>
-    useDraftContent
-      .getState()
-      .add(THREAD_ID, [
-        { kind: 'capture', type: 'element', imageDataUrl: 'data:image/png;base64,AA', selector: '.btn', note: 'wide' },
-      ]);
-  const addCode = () =>
-    useDraftContent
-      .getState()
-      .add(THREAD_ID, [
-        { kind: 'code', filePath: 'a.ts', startLine: 1, endLine: 1, lineContent: 'see @Quota', note: 'why' },
-      ]);
-
-  it('go with the text, the captures’ images ahead of the files, and the draft is empty after', () => {
-    addCapture();
-    const { id } = draftItemsOf(THREAD_ID)[0]!;
-    liveText = 'Fix it';
-    liveAttachments = [
-      { id: 'file', type: 'document', name: 'a.txt', content: [], status: { type: 'requires-action' } },
-    ];
+      '',
+      '> quote A\n\nfirst\n\n> quote B\n> line two\n\nsecond',
+    ],
+    [
+      'puts prose before the quote that came after it, and no ">" on it',
+      { committed: [{ id: 's0', quote: null, text: 'intro' }], liveQuote: { id: 'live', text: 'Q' } },
+      '',
+      'intro\n\n> Q',
+    ],
+    [
+      'quotes every line',
+      { liveQuote: { id: 'live', text: 'line one\nline two' } },
+      'why',
+      '> line one\n> line two\n\nwhy',
+    ],
+  ])('%s', (_name, composition, text, body) => {
+    compose(composition);
+    composer.text = text;
     submit();
-    expect(sent().attachments.map((a) => a.id)).toEqual([id, 'file']);
-    expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
-    expect(draftItemsOf(THREAD_ID)).toEqual([]);
+    expect(sent().content[0]!.text).toBe(body);
   });
 
-  it('are enough on their own', () => {
-    addCode();
+  const FOO = 'Referenced session @session[Foo bar]: /tmp/foo.jsonl';
+  const BAZ = 'Referenced session @session[Baz]: /tmp/baz.jsonl';
+  it.each([
+    ['names the path of a picked session', 'look at @Foo bar now', `${FOO}\n\nlook at @session[Foo bar] now`],
+    ['names it once', '@session[Foo bar], @session[Foo bar]', `${FOO}\n\n@session[Foo bar], @session[Foo bar]`],
+    ['names each session', '@session[Foo bar] or @Baz', `${FOO}\n${BAZ}\n\n@session[Foo bar] or @session[Baz]`],
+    ['leaves a mention of no recorded session', 'ask @Somebody else', 'ask @Somebody else'],
+    ['leaves a hand-typed token', 'see @session[Nonexistent] please', 'see @session[Nonexistent] please'],
+    ['keeps a command on line 1', '/review @Foo bar', `/review @session[Foo bar]\n\n${FOO}`],
+    ['keeps what follows a command', '/review @Foo bar\nand this', `/review @session[Foo bar]\n\n${FOO}\nand this`],
+  ])('%s', (_name, text, body) => {
+    refer('Foo bar', '/tmp/foo.jsonl');
+    refer('Baz', '/tmp/baz.jsonl');
+    composer.text = text;
     submit();
-    expect(sent().content[0]!.text).toContain('File: `a.ts`');
+    expect(sent().content[0]!.text).toBe(body);
   });
 
-  it('make Send ready', () => {
-    expect(renderHook(() => useCanSubmit()).result.current).toBe(false);
-    addCode();
-    expect(renderHook(() => useCanSubmit()).result.current).toBe(true);
-  });
-
-  it('are not read as session mentions, and the text’s mentions still are', () => {
-    useSessionReferences.getState().record(THREAD_ID, 'Quota', '/x/quota.jsonl');
-    addCode();
-    liveText = 'Like @Quota';
+  it('does not read an annotation’s code as a session mention, while the text’s mentions still are', () => {
+    refer('Quota', '/x/quota.jsonl');
+    addItem(CODE);
+    composer.text = 'Like @Quota';
     submit();
     const { text } = sent().content[0]!;
+    expect(text.startsWith('Referenced session @session[Quota]: /x/quota.jsonl')).toBe(true);
     expect(text).toContain('Like @session[Quota]');
     expect(text).toContain('see @Quota');
-    expect(text.startsWith('Referenced session @session[Quota]: /x/quota.jsonl')).toBe(true);
   });
+});
 
-  it('are kept until the send settles, so a failed one gives the captures back', () => {
-    addCapture();
-    const [item] = draftItemsOf(THREAD_ID);
-    submit();
-    expect(restoreSentCapture(item!.id)).toBe(true);
-    expect(draftItemsOf(THREAD_ID)).toEqual([item]);
-  });
+it('sends captures ahead of the files, and gives them back when the send fails', () => {
+  addItem(CAPTURE);
+  const [capture] = draftItemsOf(THREAD_ID);
+  composer.text = 'Fix it';
+  composer.attachments = [FILE];
+  submit();
+  expect(sent().attachments.map((a) => a.id)).toEqual([capture!.id, 'file']);
+  expect(sent().content[0]!.text).toContain('> - `element1` — selector `.btn` — "wide"\n\nFix it');
+  expect(draftItemsOf(THREAD_ID)).toEqual([]);
+
+  expect(restoreSentCapture(capture!.id)).toBe(true);
+  expect(draftItemsOf(THREAD_ID)).toEqual([capture]);
 });

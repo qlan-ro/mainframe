@@ -5,7 +5,6 @@ use mainframe_types::{sync::LockExt, time::now_ms};
 use serde_json::{Map, Value};
 use std::fs;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -83,19 +82,4 @@ fn read_editable(path: &Path) -> Result<Map<String, Value>, ConfigError> {
 fn parse_editable(content: &[u8]) -> serde_json::Result<Map<String, Value>> {
     serde_json::from_slice::<PartialMainframeConfig>(content)?;
     serde_json::from_slice(content)
-}
-
-/// Restricts a `config.json` left readable by other local users. Earlier
-/// releases wrote it with the default mode.
-pub(super) fn restrict_config_file(dir: &Path) {
-    let path = dir.join(CONFIG_FILE);
-    let Ok(metadata) = fs::metadata(&path) else {
-        return;
-    };
-    if metadata.permissions().mode() & 0o077 == 0 {
-        return;
-    }
-    if let Err(error) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600)) {
-        tracing::warn!(%error, path = %path.display(), "config file permissions not restricted");
-    }
 }

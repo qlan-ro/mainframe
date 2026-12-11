@@ -240,15 +240,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 #[cfg(test)]
-#[path = "adapter_catalog/agent_tests.rs"]
-mod agent_tests;
-#[cfg(test)]
-#[path = "adapter_catalog/skill_tests.rs"]
-mod skill_tests;
-
-#[cfg(test)]
-#[path = "adapter_catalog/parity_tests.rs"]
-mod parity_tests;
+#[path = "adapter_catalog/catalog_tests.rs"]
+mod tests;
 
 async fn create_item<const SKILL: bool>(
     provider: &dyn mainframe_adapter_api::SkillsProvider,

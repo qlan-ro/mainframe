@@ -12,7 +12,7 @@ export function useNativeMessageActions(
   document: string,
   generation: string,
   opened: RefObject<string>,
-  web: RefObject<WebView | null>,
+  web: RefObject<WebView<unknown> | null>,
   chatId?: string,
 ) {
   const active = useRef<object | undefined>(undefined);

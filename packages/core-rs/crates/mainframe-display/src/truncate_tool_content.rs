@@ -85,15 +85,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn returns_content_unchanged_below_threshold_no_flag() {
-        let small = "line\n".repeat(10);
-        let r = truncate_tool_content(&small);
-        assert!(!r.truncated);
-        assert_eq!(r.content, small);
-        assert_eq!(r.full_bytes, None);
-    }
-
-    #[test]
     fn truncates_above_threshold_to_head_100_marker_tail_100() {
         let big = (0..5000)
             .map(|i| format!("row {i}"))
@@ -112,15 +103,11 @@ mod tests {
     }
 
     #[test]
-    fn treats_a_string_just_over_the_byte_threshold_as_truncated() {
-        let just_over = "x".repeat(TRUNCATE_THRESHOLD_BYTES + 1);
-        assert!(truncate_tool_content(&just_over).truncated);
-    }
-
-    #[test]
     fn treats_a_string_exactly_at_the_threshold_as_untruncated() {
         let exact = "x".repeat(TRUNCATE_THRESHOLD_BYTES);
         assert!(!truncate_tool_content(&exact).truncated);
+        let just_over = "x".repeat(TRUNCATE_THRESHOLD_BYTES + 1);
+        assert!(truncate_tool_content(&just_over).truncated);
     }
 
     #[test]

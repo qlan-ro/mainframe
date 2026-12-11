@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use mainframe_adapter_codex::CodexAdapter;
 use mainframe_runtime::test_support::poll_until;
 use mainframe_types::events::DaemonEvent;
 
@@ -29,8 +30,9 @@ pub(super) async fn until(mut done: impl FnMut() -> bool) {
     poll_until(WAIT, POLL, async || done()).await.unwrap();
 }
 
-/// Reports every adapter installed, so the launch tools may pick it.
-struct Installed;
+/// Reports every adapter installed, so the launch tools may pick it, with
+/// Codex at the given path.
+struct Installed(Option<String>);
 impl mainframe_adapter_api::Runner for Installed {
     fn run(
         &self,
@@ -49,9 +51,9 @@ impl mainframe_adapter_api::Runner for Installed {
 impl mainframe_adapter_api::RefreshDeps for Installed {
     fn resolve_executable_path(
         &self,
-        _: String,
+        adapter_id: String,
     ) -> mainframe_adapter_api::BoxFuture<'_, Option<String>> {
-        Box::pin(async { None })
+        Box::pin(async move { self.0.clone().filter(|_| adapter_id == "codex") })
     }
     fn emit_event(&self, _: mainframe_types::events::DaemonEvent) {}
 }
@@ -73,6 +75,15 @@ impl Drop for Handoff {
 impl Handoff {
     /// A parent mid-turn that has delegated one task, whose child is working.
     pub(super) async fn start(replay_ack: bool) -> (Self, DelegatedTask) {
+        let handoff = Self::parent(replay_ack, None).await;
+        let task = handoff.delegate(&handoff.parent, "claude").await;
+        until(|| handoff.live().has_sink(&task.child_chat_id)).await;
+        (handoff, task)
+    }
+
+    /// A parent mid-turn, beside a real Codex adapter when `codex` names its
+    /// executable.
+    pub(super) async fn parent(replay_ack: bool, codex: Option<String>) -> Self {
         let ctx = AppCtx::test_ctx();
         let adapter = StubAdapter::live("claude");
         adapter
@@ -83,7 +94,15 @@ impl Handoff {
             .store(replay_ack, Ordering::SeqCst);
         let registry = &ctx.core.adapter_registry;
         registry.register(adapter.clone());
-        registry.configure_refresh(Arc::new(Installed));
+        if let Some(path) = codex.clone() {
+            registry.register(Arc::new(CodexAdapter::default()));
+            let stored = ctx
+                .core
+                .db
+                .call(move |d| d.settings.set("provider", "codex.executablePath", &path));
+            stored.await.unwrap();
+        }
+        registry.configure_refresh(Arc::new(Installed(codex)));
         registry.seed_static_snapshots();
         registry.allow_refresh();
         registry.refresh_all().await;
@@ -111,16 +130,13 @@ impl Handoff {
             .await
             .unwrap();
         let pump = ctx.chat.orchestration.spawn_event_loop();
-        let handoff = Self {
+        Self {
             store: DbTaskStore::new(ctx.core.db.clone()),
             ctx,
             adapter,
             parent,
             pump,
-        };
-        let task = handoff.delegate(&handoff.parent, "claude").await;
-        until(|| handoff.live().has_sink(&task.child_chat_id)).await;
-        (handoff, task)
+        }
     }
 
     pub(super) async fn stop_event_pump(&mut self) {
@@ -149,6 +165,13 @@ impl Handoff {
     }
 
     pub(super) async fn call(&self, chat_id: &str, name: &str, arguments: Value) -> Value {
+        let result = self.reply(chat_id, name, arguments).await;
+        assert_ne!(result["isError"], true, "{result}");
+        result["structuredContent"].clone()
+    }
+
+    /// The call's raw result, an error included.
+    pub(super) async fn reply(&self, chat_id: &str, name: &str, arguments: Value) -> Value {
         let svc = &self.ctx.chat.orchestration;
         let session = self
             .ctx
@@ -166,12 +189,7 @@ impl Handoff {
         else {
             panic!("{name} was not answered");
         };
-        assert_ne!(
-            reply.pointer("/result/isError"),
-            Some(&json!(true)),
-            "{reply}"
-        );
-        reply["result"]["structuredContent"].clone()
+        reply["result"].clone()
     }
 
     pub(super) async fn task(&self, id: &str) -> DelegatedTask {
@@ -190,6 +208,12 @@ impl Handoff {
         let chat = self.ctx.chat.chat_manager.get_chat(chat_id).unwrap();
         let event = DaemonEvent::ChatUpdated { chat, reason: None };
         self.ctx.chat.orchestration.on_event(&event).await;
+    }
+
+    /// Waits until the daemon has taken in the end of `chat_id`'s turn.
+    pub(super) async fn until_idle(&self, chat_id: &str) {
+        let chats = &self.ctx.chat.chat_manager;
+        until(|| chats.get_chat(chat_id).unwrap().is_running != Some(true)).await;
     }
 
     /// The parent's maintenance claim, once no other flight holds the chat

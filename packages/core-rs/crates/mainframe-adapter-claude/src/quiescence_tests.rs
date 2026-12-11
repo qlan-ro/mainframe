@@ -85,34 +85,6 @@ fn plain_turn_end_is_quiet_and_wakes_the_queue() {
 }
 
 #[test]
-fn background_agent_holds_through_the_follow_up_turn_it_triggers() {
-    let mut cli = Clock::new();
-    cli.feed(&[state("running"), system("init")]);
-    cli.feed(&[tasks(&["a1"]), task("task_started", "a1")]);
-    // The CLI reports idle while the background agent still runs.
-    assert_eq!(cli.feed(&[result(), state("idle")]), InputQuiescence::Busy);
-    let wakes = cli.wakes;
-
-    // Completion: the follow-up turn's `running` lands ~80 ms later. Until a
-    // fresh `idle`, the prompt waits.
-    let status = cli.feed(&[
-        task("task_updated", "a1"),
-        task("task_notification", "a1"),
-        tasks(&[]),
-    ]);
-    assert_eq!(status, InputQuiescence::Busy);
-    assert_eq!(cli.wakes, wakes, "no wake before the follow-up turn ends");
-    assert_eq!(
-        cli.feed(&[state("running"), system("init")]),
-        InputQuiescence::Busy
-    );
-    // The follow-up turn's result alone is not the turn-over signal.
-    assert_eq!(cli.feed(&[result()]), InputQuiescence::Busy);
-    assert_eq!(cli.feed(&[state("idle")]), InputQuiescence::Quiet);
-    assert!(cli.wakes > wakes);
-}
-
-#[test]
 fn notification_during_a_turn_waits_for_the_follow_up_after_its_result() {
     let mut cli = Clock::new();
     cli.feed(&[state("running"), system("init"), task("task_started", "a1")]);

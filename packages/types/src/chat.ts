@@ -49,6 +49,8 @@ export interface Chat {
   model?: string;
   permissionMode?: ExecutionMode;
   effectivePermissionMode?: PermissionMode;
+  /** What the live session's next turn runs at; null while it cannot tell, absent without one. */
+  sessionEffort?: EffortLevel | null;
   planMode?: boolean;
   status: 'active' | 'paused' | 'ended' | 'archived';
   createdAt: string;

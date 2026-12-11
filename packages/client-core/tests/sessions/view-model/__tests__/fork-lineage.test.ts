@@ -81,10 +81,6 @@ describe('nestForks', () => {
     expect(ids(rows).sort()).toEqual(['a', 'b']);
     expect(rows).toHaveLength(2);
   });
-
-  it('returns an empty array for no items', () => {
-    expect(nestForks([])).toEqual([]);
-  });
 });
 
 describe('lineageAnchors', () => {

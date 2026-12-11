@@ -1,0 +1,118 @@
+//! Drives the mounted app over loopback HTTP, so a route test covers the path,
+//! query and body parsing together with the handler.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use mainframe_types::chat::{Chat, NewChat, Project};
+use reqwest::{RequestBuilder, StatusCode};
+use serde_json::{Value, json};
+
+use crate::chat_test_support::StubAdapter;
+use crate::ctx::AppCtx;
+
+pub(crate) struct RouteClient {
+    pub(crate) ctx: Arc<AppCtx>,
+    base: String,
+    http: reqwest::Client,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for RouteClient {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+impl RouteClient {
+    pub(crate) async fn start(ctx: Arc<AppCtx>) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let service = crate::http::build_app(Arc::clone(&ctx))
+            .into_make_service_with_connect_info::<SocketAddr>();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        Self {
+            ctx,
+            base,
+            http: reqwest::Client::new(),
+            server,
+        }
+    }
+
+    /// A daemon with one chat on the stub Claude adapter.
+    pub(crate) async fn with_chat() -> (Self, Project, Chat) {
+        let client = Self::start(AppCtx::test_ctx()).await;
+        let project = create_project(&client.ctx, "default").await;
+        let chat = create_chat(&client.ctx, new_chat(&project.id)).await;
+        (client, project, chat)
+    }
+
+    /// `route` is `"METHOD /path"`.
+    pub(crate) fn request(&self, route: &str) -> RequestBuilder {
+        let (method, path) = route.split_once(' ').unwrap();
+        let url = format!("{}{path}", self.base);
+        self.http.request(method.parse().unwrap(), url)
+    }
+
+    pub(crate) async fn send(&self, route: &str, body: impl ToString) -> (StatusCode, Value) {
+        answer(self.request(route).body(body.to_string())).await
+    }
+
+    /// The `data` of a request that must succeed.
+    pub(crate) async fn data(&self, route: &str, body: impl ToString) -> Value {
+        let (status, mut envelope) = self.send(route, body).await;
+        assert_eq!(status, StatusCode::OK, "{route}: {envelope}");
+        assert_eq!(envelope["success"], true, "{route}");
+        envelope["data"].take()
+    }
+
+    /// Each line of `cases` is `METHOD /path | body | error`, and `#` starts a
+    /// comment. The whole refusal envelope must match.
+    pub(crate) async fn assert_refused(&self, status: u16, cases: &str) {
+        for case in cases.lines().map(str::trim) {
+            if case.is_empty() || case.starts_with('#') {
+                continue;
+            }
+            let [route, body, error] = case.splitn(3, '|').collect::<Vec<_>>()[..] else {
+                panic!("not a refusal case: {case}");
+            };
+            let (got, envelope) = self.send(route.trim(), body.trim()).await;
+            let expected = json!({ "success": false, "error": error.trim() });
+            assert_eq!((got.as_u16(), envelope), (status, expected), "{case}");
+        }
+    }
+}
+
+/// The status and JSON body of the answer; a body that isn't JSON is null.
+pub(crate) async fn answer(request: RequestBuilder) -> (StatusCode, Value) {
+    let response = request.send().await.unwrap();
+    let status = response.status();
+    let text = response.text().await.unwrap();
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+/// A project on a directory that exists, so its chats are not degraded.
+pub(crate) async fn create_project(ctx: &AppCtx, name: &str) -> Project {
+    let dir = std::env::temp_dir().join(format!("mf-route-project-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.to_string_lossy().into_owned();
+    let created = ctx.core.db.call(move |db| db.projects.create(&path, None));
+    created.await.unwrap()
+}
+
+pub(crate) fn new_chat(project_id: &str) -> NewChat {
+    NewChat {
+        project_id: project_id.into(),
+        adapter_id: "claude".into(),
+        ..Default::default()
+    }
+}
+
+/// A chat made by the real `ChatManager` on a stub adapter.
+pub(crate) async fn create_chat(ctx: &AppCtx, chat: NewChat) -> Chat {
+    let registry = &ctx.core.adapter_registry;
+    if registry.get(&chat.adapter_id).is_none() {
+        registry.register(StubAdapter::new(&chat.adapter_id, false));
+    }
+    ctx.chat.chat_manager.create_chat(chat).await.unwrap()
+}

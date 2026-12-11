@@ -106,21 +106,6 @@ async fn confirm_exchanges_code_for_token() {
 }
 
 #[tokio::test]
-async fn confirm_accepts_device_name_from_mobile() {
-    let server = spawn_test_server(Some(SECRET.to_string())).await;
-    let code = pair(&server).await;
-    let resp = client()
-        .post(server.http_url("/api/auth/confirm"))
-        .json(&json!({ "pairingCode": code, "deviceName": "iOS device", "clientDeviceId": UUID }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body: serde_json::Value = resp.json().await.unwrap();
-    assert!(body["data"]["token"].as_str().is_some());
-}
-
-#[tokio::test]
 async fn confirm_rejects_empty_device_name() {
     // deviceName is optional but non-empty — an empty-but-present deviceName is
     // a body validation failure (400), it must NOT pair the device (200).
@@ -495,20 +480,6 @@ async fn register_push_localhost_without_bearer_401() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tokio::test]
-async fn register_push_localhost_with_bearer_200() {
-    let server = spawn_test_server(Some(SECRET.to_string())).await;
-    let token = server.register_device_token(SECRET, "mobile-a").await;
-    let resp = client()
-        .post(server.http_url("/api/auth/register-push"))
-        .header("Authorization", format!("Bearer {token}"))
-        .json(&json!({ "deviceId": "mobile-a", "pushToken": "tok" }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────────

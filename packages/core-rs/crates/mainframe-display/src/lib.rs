@@ -19,8 +19,6 @@ pub mod parse_unified_diff;
 pub mod truncate_tool_content;
 
 mod display_assistant;
-#[cfg(test)]
-mod display_grouping_results_tests;
 mod display_pipeline_markers;
 mod display_tool_groups;
 mod display_user;

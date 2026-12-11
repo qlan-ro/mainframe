@@ -22,12 +22,13 @@ export function resolveDraftDefaults(
     features[feature.key] = Boolean(model[feature.capability] && provider?.[feature.providerDefault] === 'true');
   }
 
-  const requestedEffort = provider?.defaultEffort ?? model.defaultEffort ?? 'medium';
+  // Unchosen stays null, so the daemon resolves it: the CLI's own configuration outranks the catalog.
+  const chosen = provider?.defaultEffort ?? null;
   const effort = features.ultracode
     ? 'xhigh'
-    : model.supportedEfforts
-      ? clampEffortToSupported(requestedEffort, model.supportedEfforts, model.defaultEffort)
-      : (provider?.defaultEffort ?? null);
+    : chosen && model.supportedEfforts
+      ? clampEffortToSupported(chosen, model.supportedEfforts, model.defaultEffort)
+      : chosen;
 
   return {
     projectId,

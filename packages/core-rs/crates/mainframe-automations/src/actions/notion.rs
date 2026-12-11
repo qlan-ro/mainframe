@@ -127,26 +127,19 @@ impl Action for NotionAddRowAction {
 
 #[cfg(test)]
 mod tests {
+    use super::super::http_tests::ctx;
     use super::*;
 
     #[tokio::test]
-    async fn initialization_failure_is_an_action_error_without_a_fallback_request() {
+    async fn a_failed_client_build_is_the_step_error_not_a_bare_client() {
         let action = NotionAddRowAction {
             base: "http://127.0.0.1:1".to_string(),
             client: mainframe_runtime::http::builder()
                 .user_agent("invalid\nagent")
                 .build(),
         };
-        assert!(action.client.is_err());
-        let ctx = ActionCtx {
-            creds: None,
-            credential_label: None,
-            idempotency_key: "run:step".to_string(),
-            project_root: "/project".to_string(),
-            worktree_path: None,
-        };
         let error = action
-            .execute(&json!({"databaseId": "db-1", "Name": "row"}), &ctx)
+            .execute(&json!({"databaseId": "db-1"}), &ctx("/tmp"))
             .await
             .unwrap_err();
         assert_eq!(error.0, "HTTP client initialization failed: builder error");

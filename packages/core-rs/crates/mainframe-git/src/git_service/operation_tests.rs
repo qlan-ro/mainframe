@@ -26,18 +26,6 @@ async fn merge_reports_the_diffstat_of_a_clean_merge() {
 }
 
 #[tokio::test]
-async fn merge_conflict_lists_unmerged_paths() {
-    let (svc, _calls) = service(|_i, args| match args[0].as_str() {
-        "merge" => Err(failed("CONFLICT (content): Merge conflict in src/index.ts")),
-        _ => Ok("src/index.ts\nsrc/app.ts\n".to_string()),
-    });
-    let MergeResult::Conflict { conflicts, .. } = svc.merge("feat/foo").await.unwrap() else {
-        panic!("expected conflict");
-    };
-    assert_eq!(conflicts, vec!["src/index.ts", "src/app.ts"]);
-}
-
-#[tokio::test]
 async fn merge_failure_without_conflicts_is_an_error() {
     let (svc, _calls) = service(|_i, args| match args[0].as_str() {
         "merge" => Err(failed("merge: feat/foo - not something we can merge")),

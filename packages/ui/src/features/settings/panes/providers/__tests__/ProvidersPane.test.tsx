@@ -1,98 +1,46 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { ProvidersPane } from '../ProvidersPane';
-import { useSettingsStore } from '../../../../../store/settings';
-import { seedAdapters, resetAdapters } from '../../../../../store/adapters';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import { useSettingsStore } from '@/store/settings';
+import { resetAdapters, seedAdapters } from '@/store/adapters';
+import { ProvidersPane } from '../ProvidersPane';
 
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { onEvent: () => () => {} } }));
-const updateGeneralSettings = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../../../lib/api/settings', () => ({
-  updateProviderSettings: vi.fn().mockResolvedValue(undefined),
-  getConfigConflicts: vi.fn().mockResolvedValue([]),
-  updateGeneralSettings: (...a: unknown[]) => updateGeneralSettings(...a),
-}));
+const updateGeneralSettings = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings, getConfigConflicts: () => Promise.resolve([]) }));
 
-const claudeAdapter = {
-  id: 'claude',
-  name: 'Claude',
-  description: '',
-  installed: true,
-  capabilities: { planMode: true },
-  models: [{ id: 'opus', label: 'Opus', isDefault: true }],
-} as unknown as AdapterInfo;
-
-const geminiAdapter = {
-  id: 'gemini',
-  name: 'Gemini',
-  description: '',
-  installed: false,
-  capabilities: { planMode: false },
-  models: [],
-} as unknown as AdapterInfo;
+const adapter = (id: string, name: string, installed: boolean) =>
+  ({ id, name, installed, capabilities: {}, models: [] }) as unknown as AdapterInfo;
 
 beforeEach(() => {
-  useSettingsStore.setState({
-    providers: {},
-    selectedProvider: 'claude',
-    general: { ...useSettingsStore.getState().general, defaultAdapterId: null },
-  });
   resetAdapters();
-});
-afterEach(() => vi.clearAllMocks());
-
-describe('ProvidersPane header', () => {
-  it('renders an avatar tile with the provider initial and "Detected on PATH" when installed', async () => {
-    seedAdapters([claudeAdapter]);
-    render(<ProvidersPane port={31415} />);
-    const header = await screen.findByTestId('settings-provider-header-claude');
-    expect(header).toHaveTextContent('C');
-    expect(header).toHaveTextContent('Claude');
-    expect(header).toHaveTextContent('Detected on PATH');
-  });
-
-  it('shows "Not installed" status when the adapter is not installed', async () => {
-    useSettingsStore.setState({ providers: {}, selectedProvider: 'gemini' });
-    seedAdapters([geminiAdapter]);
-    render(<ProvidersPane port={31415} />);
-    const header = await screen.findByTestId('settings-provider-header-gemini');
-    await waitFor(() => expect(header).toHaveTextContent('Not installed'));
-  });
+  seedAdapters([adapter('claude', 'Claude', true), adapter('gemini', 'Gemini', false)]);
+  useSettingsStore.setState({ providers: {}, selectedProvider: 'claude' });
 });
 
-describe('ProvidersPane — default provider picker', () => {
-  it('lists only installed adapters plus an "Auto" option', () => {
-    seedAdapters([claudeAdapter, geminiAdapter]);
-    render(<ProvidersPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-default-provider-select'));
-    expect(screen.getByTestId('settings-default-provider-option-auto')).toBeTruthy();
-    expect(screen.getByTestId('settings-default-provider-option-claude')).toBeTruthy();
-    expect(screen.queryByTestId('settings-default-provider-option-gemini')).toBeNull();
-  });
+it.each([
+  ['claude', 'CClaudeDetected on PATH'],
+  ['gemini', 'GGeminiNot installed'],
+])('heads the %s pane with "%s"', async (id, text) => {
+  useSettingsStore.setState({ selectedProvider: id });
+  await act(async () => render(<ProvidersPane port={31415} />));
+  expect(screen.getByTestId(`settings-provider-header-${id}`).textContent).toBe(text);
+});
 
-  it('reflects the stored defaultAdapterId as the selected value', () => {
-    useSettingsStore.setState({ general: { ...useSettingsStore.getState().general, defaultAdapterId: 'claude' } });
-    seedAdapters([claudeAdapter]);
-    render(<ProvidersPane port={31415} />);
-    expect(screen.getByTestId('settings-default-provider-select')).toHaveTextContent(claudeAdapter.name);
-  });
+it('picks the default provider among the installed ones, or clears it with Auto', async () => {
+  await act(async () => render(<ProvidersPane port={31415} />));
+  const select = screen.getByTestId('settings-default-provider-select');
+  const choose = (name: string) => act(async () => fireEvent.click(screen.getByRole('option', { name })));
+  expect(select).toHaveTextContent('Auto (first installed)');
 
-  it('selecting a provider PUTs the patch and updates the store optimistically', async () => {
-    seedAdapters([claudeAdapter]);
-    render(<ProvidersPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-default-provider-select'));
-    fireEvent.click(screen.getByTestId('settings-default-provider-option-claude'));
-    expect(updateGeneralSettings).toHaveBeenCalledWith(31415, { defaultAdapterId: 'claude' });
-    await waitFor(() => expect(useSettingsStore.getState().general.defaultAdapterId).toBe('claude'));
-  });
+  fireEvent.click(select);
+  expect(screen.getAllByRole('option').map((item) => item.textContent)).toEqual(['Auto (first installed)', 'Claude']);
+  await choose('Claude');
+  expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: 'claude' });
+  expect(useSettingsStore.getState().general.defaultAdapterId).toBe('claude');
+  expect(select).toHaveTextContent('Claude');
 
-  it('selecting "Auto" clears the setting back to null', async () => {
-    useSettingsStore.setState({ general: { ...useSettingsStore.getState().general, defaultAdapterId: 'claude' } });
-    seedAdapters([claudeAdapter]);
-    render(<ProvidersPane port={31415} />);
-    fireEvent.click(screen.getByTestId('settings-default-provider-select'));
-    fireEvent.click(screen.getByTestId('settings-default-provider-option-auto'));
-    expect(updateGeneralSettings).toHaveBeenCalledWith(31415, { defaultAdapterId: null });
-    await waitFor(() => expect(useSettingsStore.getState().general.defaultAdapterId).toBeNull());
-  });
+  fireEvent.click(select);
+  await choose('Auto (first installed)');
+  expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: null });
+  expect(useSettingsStore.getState().general.defaultAdapterId).toBeNull();
 });

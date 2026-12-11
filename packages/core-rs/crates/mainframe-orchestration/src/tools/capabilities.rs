@@ -13,16 +13,19 @@ use crate::policy::{
     DEFAULT_WAIT_MS, MAX_ACTIVE_TASKS_PER_TREE, MAX_DEPTH, MAX_SINGLE_WAIT_MS, MAX_WAIT_MS,
     READ_MAX_CHARS, READ_MAX_ITEMS, effective_mode_rank, mode_label_supported, mode_meaning,
 };
-use crate::ports::AdapterView;
+use crate::ports::{AdapterView, ChatView, LaunchWorkspace};
 use crate::service::OrchestrationService;
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Mainframe capabilities",
         description: "Describe the calling chat (adapter, model, permission mode, plan mode, \
-            orchestration depth), the installed adapters and their models, the permission modes \
-            this chat may grant on each adapter, and the orchestration limits. Call this before \
-            launching or delegating to pick a valid adapter and model.",
+            orchestration depth), the installed adapters with their models and reasoning efforts, \
+            the permission modes this chat may grant on each adapter, and the orchestration \
+            limits. Call this before launching or delegating to pick a valid adapter, model and \
+            effort. An adapter's defaultEffort is what its user configured (null: each model's own \
+            defaultEffort applies; unknown: it could not be read); defaultUltracode true runs \
+            models that support it at xhigh whatever effort you pass.",
         input_schema: object_schema(json!({}), &[]),
         read_only: true,
         destructive: false,
@@ -69,6 +72,10 @@ pub(super) async fn run(
         allowed_modes.insert(adapter.id.clone(), json!(allowed));
         mode_meanings.insert(adapter.id.clone(), meanings.into());
     }
+    let mut adapter_entries = Vec::with_capacity(adapters.len());
+    for adapter in &adapters {
+        adapter_entries.push(adapter_json(svc, adapter, &caller).await?);
+    }
     Ok(json!({
         "caller": {
             "chatId": caller.id,
@@ -79,20 +86,24 @@ pub(super) async fn run(
             "planMode": caller.plan_mode,
             "depth": depth,
         },
-        "adapters": adapters.iter().map(adapter_json).collect::<Vec<_>>(),
+        "adapters": adapter_entries,
         "allowedPermissionModes": allowed_modes,
         "permissionModeMeanings": mode_meanings,
-        "limits": {
-            "maxDepth": MAX_DEPTH,
-            "maxActiveTasksPerTree": MAX_ACTIVE_TASKS_PER_TREE,
-            "activeTasksInTree": svc.open_tasks_in_tree(&caller.id).await?,
-            "launchesRemaining": svc.limiter.remaining(&caller.id),
-            "defaultWaitMs": DEFAULT_WAIT_MS,
-            "maxWaitMs": MAX_WAIT_MS,
-            "maxSingleWaitMs": MAX_SINGLE_WAIT_MS,
-            "readMaxItems": READ_MAX_ITEMS,
-            "readMaxChars": READ_MAX_CHARS,
-        },
+        "limits": limits(svc, &caller.id).await?,
+    }))
+}
+
+async fn limits(svc: &OrchestrationService, caller_id: &str) -> Result<Value, ToolError> {
+    Ok(json!({
+        "maxDepth": MAX_DEPTH,
+        "maxActiveTasksPerTree": MAX_ACTIVE_TASKS_PER_TREE,
+        "activeTasksInTree": svc.open_tasks_in_tree(caller_id).await?,
+        "launchesRemaining": svc.limiter.remaining(caller_id),
+        "defaultWaitMs": DEFAULT_WAIT_MS,
+        "maxWaitMs": MAX_WAIT_MS,
+        "maxSingleWaitMs": MAX_SINGLE_WAIT_MS,
+        "readMaxItems": READ_MAX_ITEMS,
+        "readMaxChars": READ_MAX_CHARS,
     }))
 }
 
@@ -105,18 +116,56 @@ fn allowed_modes_on(adapter: &AdapterView, caller_rank: u8) -> Vec<ExecutionMode
         .collect()
 }
 
-fn adapter_json(adapter: &AdapterView) -> Value {
-    json!({
+async fn adapter_json(
+    svc: &OrchestrationService,
+    adapter: &AdapterView,
+    caller: &ChatView,
+) -> Result<Value, ToolError> {
+    let mut entry = json!({
         "id": adapter.id,
         "name": adapter.name,
         "installed": adapter.installed,
         "available": adapter.available,
         "unavailableReason": adapter.unavailable_reason,
         "models": adapter.models.iter()
-            .map(|m| json!({ "id": m.id, "label": m.label }))
+            .map(|m| json!({
+                "id": m.id,
+                "label": m.label,
+                "supportedEfforts": m.supported_efforts.as_deref().unwrap_or_default(),
+                "defaultEffort": m.default_effort,
+            }))
             .collect::<Vec<_>>(),
         "steer": adapter.steer,
-    })
+    });
+    if adapter.available {
+        let defaults = svc.port.launch_defaults(&adapter.id).await;
+        entry["defaultEffort"] = match defaults.effort {
+            Some(effort) => json!(effort),
+            None => configured_effort(svc, adapter, caller).await?,
+        };
+        entry["defaultUltracode"] = json!(defaults.ultracode);
+    }
+    Ok(entry)
+}
+
+/// The effort the adapter's CLI is configured for where the caller runs.
+async fn configured_effort(
+    svc: &OrchestrationService,
+    adapter: &AdapterView,
+    caller: &ChatView,
+) -> Result<Value, ToolError> {
+    let workspace = match &caller.worktree_path {
+        Some(path) => LaunchWorkspace::Shared {
+            worktree_path: Some(path.clone()),
+            branch_name: caller.branch_name.clone(),
+        },
+        None => LaunchWorkspace::ProjectRoot,
+    };
+    let cli = svc
+        .port
+        .cli_defaults(&adapter.id, &caller.project_id, &workspace)
+        .await?;
+    Ok(cli.map_or_else(|| json!("unknown"), |cli| json!(cli.effort)))
 }
 
 #[cfg(test)]

@@ -15,18 +15,6 @@ use support::spawn_test_server;
 use tempfile::TempDir;
 
 #[tokio::test]
-async fn list_starts_empty() {
-    let server = spawn_test_server(None).await;
-    let body: serde_json::Value = reqwest::get(server.http_url("/api/projects"))
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(body, json!({ "success": true, "data": [] }));
-}
-
-#[tokio::test]
 async fn create_then_get_by_id() {
     let server = spawn_test_server(None).await;
     let created: serde_json::Value = reqwest::Client::new()

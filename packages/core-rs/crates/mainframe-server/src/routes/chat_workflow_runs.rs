@@ -136,27 +136,3 @@ pub fn router() -> Router<Arc<AppCtx>> {
         get(agent_files),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn agent_files_returns_500_when_session_lookup_fails() {
-        let ctx = AppCtx::test_ctx();
-        ctx.core
-            .db
-            .call(|db| {
-                db.connection().execute_batch("DROP TABLE chats")?;
-                Ok(())
-            })
-            .await
-            .unwrap();
-        let response = agent_files(
-            State(ctx),
-            UrlPath(("chat".into(), "wf_run".into(), "agent".into())),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
-}

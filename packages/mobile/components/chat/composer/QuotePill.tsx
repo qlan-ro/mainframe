@@ -1,12 +1,12 @@
 import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { Quote, X } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 
 /** Preview of the text the next send will quote, shown atop the composer card. */
 export function QuotePill({ quote, onDismiss }: { quote: string; onDismiss: () => void }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

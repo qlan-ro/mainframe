@@ -2,7 +2,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
 import { ArrowUp, Check, Plus, Shield, ClipboardCheck, ClipboardList, Square } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 import { ComposerChip } from './ComposerChip';
 import { Spin } from '../../ui/spin';
@@ -69,7 +69,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
 }
 
 function ContextGauge({ percent }: { percent: number }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const circumference = 2 * Math.PI * 7;
   const usage = Math.max(0, Math.min(100, percent));
@@ -107,7 +107,7 @@ function ToolbarControls({
   onOpenSheet,
   compactModel,
 }: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'> & { compactModel: boolean }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <>
@@ -199,7 +199,7 @@ function PrimaryAction({
   isStopping,
   onStop,
 }: ComposerToolbarProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const showStop = isWorking && !hasContent && !isEditing;
   const size = touch ? 44 : 32;
@@ -231,7 +231,7 @@ function PrimaryAction({
 }
 
 function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'>) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const size = touch ? 44 : 32;
   return (

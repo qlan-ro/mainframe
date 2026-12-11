@@ -15,7 +15,6 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
-use mainframe_background_tasks::encoding::encode_cwd_segment;
 use mainframe_background_tasks::spool_root::spool_root;
 use mainframe_background_tasks::tracker::{BackgroundTaskTracker, TaskSeed, TerminalUpdate};
 use mainframe_claude_workflows::reconcile::{RecordLocation, spawn_terminal_reconcile};
@@ -26,6 +25,7 @@ use mainframe_claude_workflows::store::{ClaudeWorkflowStore, ProgressUsage};
 use mainframe_types::background_task::{
     BackgroundTaskToolName, BackgroundTaskUsage, BackgroundWorkKind,
 };
+use mainframe_types::paths::encode_claude_project_path;
 
 use crate::workflow_events::TaskUpdatedPayload;
 
@@ -205,7 +205,7 @@ impl ClaudeTaskEvents {
         let output_path = format!(
             "{}/{}/{}/tasks/{}.output",
             spool_root().to_string_lossy(),
-            encode_cwd_segment(&ctx.real_cwd),
+            encode_claude_project_path(&ctx.real_cwd),
             ctx.vendor_session_id,
             payload.task_id
         );

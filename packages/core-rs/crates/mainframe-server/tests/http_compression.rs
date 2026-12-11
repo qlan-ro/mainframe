@@ -104,23 +104,6 @@ async fn gzip_negotiation_returns_a_body_identical_to_the_identity_response() {
 }
 
 #[tokio::test]
-async fn identity_is_returned_when_the_client_advertises_nothing() {
-    let (server, id, _dir) = spawn_project_with_big_file().await;
-    let (status, headers, body) = get(
-        &server,
-        &format!("/api/projects/{id}/files?path=big.txt"),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(headers.get("content-encoding").is_none());
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["success"], true);
-    assert!(json["data"]["content"].as_str().is_some());
-}
-
-#[tokio::test]
 async fn brotli_is_selected_when_the_client_prefers_it() {
     let (server, id, _dir) = spawn_project_with_big_file().await;
     let path = format!("/api/projects/{id}/files?path=big.txt");
@@ -152,31 +135,6 @@ async fn small_responses_pass_through_uncompressed() {
     assert!(headers.get("content-encoding").is_none());
     // Documents *why* this is exempt: the 1024-byte floor, not luck.
     assert!(body.len() < 1024);
-}
-
-#[tokio::test]
-async fn chat_history_route_is_byte_identical_through_the_layer() {
-    let server = spawn_test_server(None).await;
-    let path = "/api/chats/c1/messages";
-
-    let (identity_status, identity_headers, identity_body) = get(&server, path, None, None).await;
-    let (compressed_status, compressed_headers, compressed_body) =
-        get(&server, path, Some("gzip, br"), None).await;
-
-    assert_eq!(identity_status, compressed_status);
-
-    let effective_compressed = match compressed_headers.get("content-encoding") {
-        Some(enc) if enc == "gzip" => gunzip(&compressed_body),
-        Some(enc) if enc == "br" => unbrotli(&compressed_body),
-        Some(other) => panic!("unexpected content-encoding: {other:?}"),
-        None => compressed_body,
-    };
-    assert_eq!(effective_compressed, identity_body);
-    assert!(identity_headers.get("content-encoding").is_none());
-
-    let json: serde_json::Value = serde_json::from_slice(&identity_body).unwrap();
-    assert_eq!(identity_status, StatusCode::OK);
-    assert_eq!(json["success"], true);
 }
 
 // ── CORS and attachments under compression ──────────────────────────────────

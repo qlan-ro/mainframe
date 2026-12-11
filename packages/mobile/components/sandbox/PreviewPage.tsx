@@ -5,7 +5,7 @@ import { Text } from '../ui/text';
 import { WebView } from 'react-native-webview';
 import type { WebViewErrorEvent, WebViewHttpErrorEvent } from 'react-native-webview/lib/WebViewTypes';
 import { WifiOff, Play } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useSandboxStore } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 import { Spin } from '../ui/spin';
@@ -24,7 +24,7 @@ function isLiveTunnelUrl(url: string): boolean {
 }
 
 function FrameLabel({ configName, testID }: { configName: string; testID: string }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View
@@ -54,7 +54,7 @@ function EmptyState({
   testID: string;
   children?: ReactNode;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View
@@ -93,7 +93,7 @@ function EmptyState({
 }
 
 export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }: PreviewPageProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const webViewRef = useRef<WebView>(null);
   const [webViewKey, setWebViewKey] = useState(0);

@@ -24,7 +24,7 @@ fn unknown(observed_at: i64) -> ProviderQuota {
     }
 }
 
-/// Parse `claude -p "/usage"` prose into a `ProviderQuota`. Mirrors `parseClaudeUsage`.
+/// Parse `claude -p "/usage"` prose into a `ProviderQuota`.
 pub(crate) fn parse_claude_usage(text: &str, now: i64) -> ProviderQuota {
     let mut session: Option<QuotaWindow> = None;
     let mut weekly: Option<QuotaWindow> = None;
@@ -62,6 +62,10 @@ pub(crate) fn parse_claude_usage(text: &str, now: i64) -> ProviderQuota {
                 return fail_closed(line, now);
             };
             model_windows.push(w);
+        } else if saw_window {
+            let label = line.split_once(':').map_or("", |(label, _)| label);
+            tracing::debug!(label, len = line.len(), "skipping unrecognised /usage line");
+            continue;
         } else {
             tracing::warn!(line, "unclassifiable line, failing provider to unknown");
             return unknown(now);

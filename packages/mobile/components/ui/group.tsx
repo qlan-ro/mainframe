@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from './text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { ChevronRight } from 'lucide-react-native';
 import { MV_LIGHT, MV_DARK, MV_MONO } from '../../theme/tokens';
 import { Toggle } from './toggle';
@@ -66,7 +66,7 @@ export function GroupRow({
   last,
   testID = 'group-row',
 }: GroupRowProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const Container = onPress ? Pressable : View;

@@ -115,140 +115,99 @@ fn counters(usage: Option<&Value>) -> (bool, bool) {
         positive("ephemeral_5m_input_tokens"),
     )
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use CacheClassification::{Claude1h, Claude5m, Unknown};
     use serde_json::json;
-    #[test]
-    fn usage_wins_and_zero_retains_until_account_changes() {
-        let mut c = CacheEvidence::default();
-        c.observe(
-            &json!({"subtype":"init","account":{"subscriptionType":"max"}}),
-            false,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-        c.observe(
-            &json!({"type":"assistant","message":{"usage":{"cache_creation":{"ephemeral_5m_input_tokens":1}}}}),
-            false,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude5m);
-        c.observe(
-            &json!({"type":"result","usage":{"cache_creation":{"ephemeral_1h_input_tokens":0}}}),
-            false,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude5m);
-        c.observe(
-            &json!({"subtype":"init","account":{"subscriptionType":"pro"}}),
-            true,
-        );
-        assert_eq!(c.classification, CacheClassification::Unknown);
-        c.observe(
-            &json!({"type":"result","usage":{"cache_creation":{"ephemeral_1h_input_tokens":2}}}),
-            true,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-    }
-    #[test]
-    fn mixed_and_api_key_conflict_are_conservative() {
-        let mut c = CacheEvidence::default();
-        c.observe(
-            &json!({"subtype":"init","apiKeySource":"user","account":{"subscriptionType":"max"}}),
-            false,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude5m);
-        c.observe(&json!({"type":"result","usage":{"cache_creation":{"ephemeral_1h_input_tokens":2,"ephemeral_5m_input_tokens":1}}}),false);
-        assert_eq!(c.classification, CacheClassification::Claude5m);
-    }
-}
 
-#[cfg(test)]
-mod fallback_tests {
-    use super::*;
-    use serde_json::json;
-    #[test]
-    fn unknown_sources_do_not_infer_subscription_and_missing_usage_retains_policy() {
-        let mut c = CacheEvidence::default();
-        c.observe(&json!({"subtype":"init","apiKeySource":"unrecognized","account":{"subscriptionType":"max"}}),false);
-        assert_eq!(c.classification, CacheClassification::Unknown);
-        c.observe(
-            &json!({"type":"result","usage":{"cache_creation":{"ephemeral_1h_input_tokens":1}}}),
-            false,
-        );
-        c.observe(&json!({"type":"result","usage":{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0}}}),false);
-        c.observe(
-            &json!({"type":"result","usage":{"input_tokens":0,"cache_read_input_tokens":100}}),
-            false,
-        );
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-        c.observe(&json!({"subtype":"init","apiKeySource":"unrecognized","account":{"subscriptionType":"max"}}),false);
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-        c.observe(&json!({"subtype":"init","apiKeySource":"unrecognized","account":{"subscriptionType":"max"}}),true);
-        assert_eq!(c.classification, CacheClassification::Unknown);
+    fn wrote(hour: u64, short: u64) -> Value {
+        json!({"cache_creation": {"ephemeral_1h_input_tokens": hour, "ephemeral_5m_input_tokens": short}})
     }
-}
 
-#[cfg(test)]
-mod account_tests {
-    use super::*;
-    use serde_json::json;
     #[test]
-    fn nested_account_response_combines_with_init_without_erasing_key_evidence() {
-        let mut c = CacheEvidence::default();
-        c.observe(
-            &json!({"type":"system","subtype":"init","apiKeySource":"user"}),
-            false,
-        );
-        c.observe(&json!({"type":"control_response","response":{"response":{"account":{"subscriptionType":"max","apiKeySource":"none"}}}}),false);
-        assert_eq!(c.classification, CacheClassification::Claude5m);
-        let mut c = CacheEvidence::default();
-        c.observe(&json!({"response":{"response":{"account":{"subscriptionType":"max","apiKeySource":"none"}}}}),false);
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-        c.observe(&json!({"subtype":"init","apiKeySource":"none"}), false);
-        assert_eq!(c.classification, CacheClassification::Claude1h);
-    }
-}
-
-#[cfg(test)]
-mod envelope_tests {
-    use super::*;
-    use serde_json::json;
-    #[test]
-    fn only_recognized_usage_envelopes_classify_cache() {
-        let usage = json!({"cache_creation":{"ephemeral_1h_input_tokens":1}});
-        let invalid = [
-            json!({"type":"assistant","message":{"content":[{"type":"tool_use","input":usage}]}}),
-            json!({"type":"user","message":{"content":[{"type":"tool_result","content":usage}]}}),
-            json!({"type":"control_response","response":{"usage":usage}}),
-            json!({"type":"system","usage":usage}),
-            json!({"type":"result","content":usage}),
-        ];
-        for event in invalid {
-            for routed in [false, true] {
-                let mut c = CacheEvidence::default();
-                c.observe(
-                    &json!({"type":"system","subtype":"init","apiKeySource":"user"}),
-                    routed,
-                );
-                let before = c.classification;
-                c.observe(&event, routed);
-                c.observe(
-                    &json!({"type":"result","usage":{"input_tokens":10}}),
-                    routed,
-                );
-                assert_eq!(c.classification, before, "{event}");
+    fn usage_decides_until_the_account_changes() {
+        let account = |plan| json!({"subtype": "init", "account": {"subscriptionType": plan}});
+        let init = |source| json!({"subtype": "init", "apiKeySource": source});
+        let keyed = |source| json!({"subtype": "init", "apiKeySource": source, "account": {"subscriptionType": "max"}});
+        let reply = json!({"type": "control_response", "response": {"response":
+            {"account": {"subscriptionType": "max", "apiKeySource": "none"}}}});
+        let used = |usage| json!({"type": "result", "usage": usage});
+        let no_writes = used(json!({"input_tokens": 0, "cache_read_input_tokens": 100}));
+        for (case, steps) in [
+            (
+                "a subscription, then usage, then another account",
+                vec![
+                    (account("max"), false, Claude1h),
+                    (used(wrote(0, 1)), false, Claude5m),
+                    (used(wrote(0, 0)), false, Claude5m),
+                    (account("pro"), true, Unknown),
+                    (used(wrote(2, 0)), true, Claude1h),
+                ],
+            ),
+            (
+                "an API key beside a subscription, then mixed usage",
+                vec![
+                    (keyed("user"), false, Claude5m),
+                    (used(wrote(2, 1)), false, Claude5m),
+                ],
+            ),
+            (
+                "an unknown key source",
+                vec![
+                    (keyed("unrecognized"), false, Unknown),
+                    (used(wrote(1, 0)), false, Claude1h),
+                    (used(wrote(0, 0)), false, Claude1h),
+                    (no_writes, false, Claude1h),
+                    (keyed("unrecognized"), false, Claude1h),
+                    (keyed("unrecognized"), true, Unknown),
+                ],
+            ),
+            (
+                "an account reply after a key",
+                vec![
+                    (init("user"), false, Claude5m),
+                    (reply.clone(), false, Claude5m),
+                ],
+            ),
+            (
+                "an account reply, then no key",
+                vec![(reply, false, Claude1h), (init("none"), false, Claude1h)],
+            ),
+        ] {
+            let mut evidence = CacheEvidence::default();
+            for (index, (event, routed, expected)) in steps.into_iter().enumerate() {
+                evidence.observe(&event, routed);
+                assert_eq!(evidence.classification, expected, "{case}, step {index}");
             }
         }
-        let valid = [
-            json!({"type":"assistant","message":{"usage":usage}}),
-            json!({"type":"result","usage":usage}),
-            json!({"type":"result","modelUsage":{"model":usage}}),
-            json!({"type":"stream_event","event":{"type":"message_start","message":{"usage":usage}}}),
-            json!({"type":"stream_event","event":{"type":"message_delta","usage":usage}}),
+    }
+
+    #[test]
+    fn only_recognized_usage_envelopes_classify_cache() {
+        let usage = wrote(1, 0);
+        #[rustfmt::skip]
+        let envelopes = [
+            (json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "input": usage}]}}), false),
+            (json!({"type": "user", "message": {"content": [{"type": "tool_result", "content": usage}]}}), false),
+            (json!({"type": "control_response", "response": {"usage": usage}}), false),
+            (json!({"type": "system", "usage": usage}), false),
+            (json!({"type": "result", "content": usage}), false),
+            (json!({"type": "assistant", "message": {"usage": usage}}), true),
+            (json!({"type": "result", "usage": usage}), true),
+            (json!({"type": "result", "modelUsage": {"model": usage}}), true),
+            (json!({"type": "stream_event", "event": {"type": "message_start", "message": {"usage": usage}}}), true),
+            (json!({"type": "stream_event", "event": {"type": "message_delta", "usage": usage}}), true),
         ];
-        for event in valid {
-            let mut c = CacheEvidence::default();
-            c.observe(&event, true);
-            assert_eq!(c.classification, CacheClassification::Claude1h, "{event}");
+        for (event, decides) in envelopes {
+            for (routed, known) in [(false, Claude5m), (true, Unknown)] {
+                let mut evidence = CacheEvidence::default();
+                evidence.observe(&json!({"type": "system", "apiKeySource": "user"}), routed);
+                evidence.observe(&event, routed);
+                let expected = if decides { Claude1h } else { known };
+                assert_eq!(evidence.classification, expected, "{event}");
+            }
         }
     }
 }

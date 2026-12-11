@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { Check, Lock, MoreHorizontal, Pencil, Plus, Server, Trash2 } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useServersStore, type Server as ServerEntry } from '../../store/servers';
 import { switchServer } from '../../lib/switch-server';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
@@ -24,7 +24,7 @@ interface DaemonRowProps {
 }
 
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const dim = status === 'unreachable';
   const toneColor = statusTone(t, status);
@@ -89,7 +89,7 @@ export function DaemonSheet({
   onRemove,
   testID = 'daemon-sheet',
 }: DaemonSheetProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);

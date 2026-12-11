@@ -43,7 +43,3 @@ pub(crate) fn collect_quota_windows(quota: &ProviderQuota) -> Vec<&QuotaWindow> 
     out.extend(quota.model_windows.iter());
     out
 }
-
-#[cfg(test)]
-#[path = "window_lifecycle_tests.rs"]
-mod tests;

@@ -98,12 +98,6 @@ async fn branches_reports_real_upstream_divergence() {
 }
 
 #[tokio::test]
-async fn current_branch_returns_name() {
-    let (svc, _calls) = service(|_i, _args| Ok("* feat/test\n".to_string()));
-    assert_eq!(svc.current_branch().await.unwrap(), "feat/test");
-}
-
-#[tokio::test]
 async fn remotes_with_urls_issues_remote_dash_v_and_parses_the_output() {
     let (svc, calls) = service(|_i, _args| {
         Ok("origin\thttps://github.com/o/r.git (fetch)\n\

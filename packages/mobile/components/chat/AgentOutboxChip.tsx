@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Bot, X } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { cancelAgentOutboxEntry } from '../../lib/api';
@@ -25,7 +25,7 @@ export function outboxHeadline(entries: readonly AgentOutboxEntry[], titleOf: (c
  * `chat.updated` that follows removes the row.
  */
 export function AgentOutboxChip({ chatId }: { chatId: string }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const chats = useChatsStore((s) => s.chats);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());

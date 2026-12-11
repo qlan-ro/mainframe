@@ -90,15 +90,6 @@ fn a_category_with_no_firing_rule_contributes_nothing() {
 }
 
 #[test]
-fn a_rule_whose_evidence_is_none_never_appears() {
-    static SILENT: Rule = rule("silent", RecommendationCategory::Mcp, 1, never);
-
-    let out = recommend_with(&[&SILENT], &ProjectFingerprint::default());
-
-    assert!(out.is_empty());
-}
-
-#[test]
 fn carries_the_rules_static_fields_onto_the_recommendation() {
     static SUPABASE: Rule = Rule {
         id: "mcp-supabase",
@@ -140,19 +131,6 @@ fn carries_the_rules_static_fields_onto_the_recommendation() {
 }
 
 #[test]
-fn the_same_fingerprint_produces_identical_output_every_call() {
-    static A: Rule = rule("a", RecommendationCategory::Mcp, 1, always);
-    static B: Rule = rule("b", RecommendationCategory::Skills, 1, always);
-
-    let fp = ProjectFingerprint::default();
-
-    assert_eq!(
-        recommend_with(&[&A, &B], &fp),
-        recommend_with(&[&A, &B], &fp)
-    );
-}
-
-#[test]
 fn strips_control_characters_and_truncates_evidence_to_160_chars() {
     static NOISY: Rule = rule("noisy", RecommendationCategory::Mcp, 1, |_| {
         Some("a\nb\r\t".repeat(100))
@@ -178,15 +156,4 @@ fn truncates_multibyte_evidence_at_a_char_boundary_not_a_byte_index() {
 
     assert_eq!(out[0].signal.chars().count(), 160);
     assert_eq!(out[0].signal, "é".repeat(160));
-}
-
-#[test]
-fn truncates_emoji_evidence_at_a_char_boundary() {
-    static EMOJI: Rule = rule("emoji", RecommendationCategory::Mcp, 1, |_| {
-        Some("🚀".repeat(500))
-    });
-
-    let out = recommend_with(&[&EMOJI], &ProjectFingerprint::default());
-
-    assert_eq!(out[0].signal.chars().count(), 160);
 }

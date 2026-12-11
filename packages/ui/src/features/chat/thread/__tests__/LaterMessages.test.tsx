@@ -1,105 +1,73 @@
-// @vitest-environment jsdom
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { LaterMessages } from '../LaterMessages';
-import { TranscriptScrollProvider, type TranscriptScrollController } from '../transcript-scroll-context';
+import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
 const f = vi.hoisted(() => ({
-  detached: undefined as { hasBefore: boolean; hasAfter: boolean; loadingAfter: boolean } | undefined,
+  detached: undefined as undefined | { hasAfter: boolean; loadingAfter: boolean },
   loadLater: vi.fn(async () => true),
 }));
 vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({
-    state: { historyWindow: { hasMore: true, loading: false, detached: f.detached } },
-    loadLater: f.loadLater,
-  }),
+  useChatExtras: () => ({ state: { historyWindow: { detached: f.detached } }, loadLater: f.loadLater }),
 }));
 
 const viewport = document.createElement('div');
-const owned: TranscriptScrollController = {
+let left = 0;
+Object.defineProperties(viewport, {
+  clientHeight: { value: 500 },
+  scrollHeight: { value: 3000 },
+  scrollTop: { get: () => 3000 - 500 - left },
+});
+const controller = {
   owned: true,
   viewportElement: { current: viewport },
   isFollowing: () => false,
   beginInteraction: () => () => undefined,
 };
-let left = 5000;
-Object.defineProperties(viewport, {
-  clientHeight: { get: () => 500 },
-  scrollHeight: { get: () => 3000 },
-  scrollTop: { get: () => 3000 - 500 - left, configurable: true },
-});
-
-function show() {
-  return render(
-    <TranscriptScrollProvider value={owned}>
+const show = (detached: typeof f.detached) => {
+  f.detached = detached;
+  render(
+    <TranscriptScrollProvider value={controller}>
       <LaterMessages />
     </TranscriptScrollProvider>,
   );
-}
-const state = () => screen.getByTestId('chat-later-boundary').getAttribute('data-state');
+};
+beforeEach(() => f.loadLater.mockClear());
 
-beforeEach(() => {
-  f.detached = { hasBefore: true, hasAfter: true, loadingAfter: false };
-  f.loadLater.mockClear();
-  left = 5000;
+it('is absent at the live tail', () => {
+  show(undefined);
+  expect(screen.queryByTestId('chat-later-boundary')).toBeNull();
 });
 
-describe('the bottom of a window around a jump target', () => {
-  it('is absent at the live tail', () => {
-    f.detached = undefined;
-    show();
-    expect(screen.queryByTestId('chat-later-boundary')).toBeNull();
-  });
+it.each([
+  ['more', true, false, 'Later messages'],
+  ['end', false, false, 'Back to latest'],
+  ['loading', true, true, 'Loading later messages'],
+])('says what is below a window around a jump target (%s)', (state, hasAfter, loadingAfter, text) => {
+  show({ hasAfter, loadingAfter });
+  const boundary = screen.getByTestId('chat-later-boundary');
+  expect(boundary).toHaveAttribute('data-state', state);
+  expect(boundary).toHaveTextContent(text);
+  expect(screen.queryByTestId('chat-later-spinner') !== null).toBe(loadingAfter);
+  const button = screen.queryByTestId('chat-load-later');
+  if (button) fireEvent.click(button);
+  expect(f.loadLater).toHaveBeenCalledTimes(loadingAfter ? 0 : 1);
+});
 
-  it('offers later messages while the window ends before the chat does, and loads them on click', () => {
-    show();
-    expect(state()).toBe('more');
-    fireEvent.click(screen.getByTestId('chat-load-later'));
-    expect(f.loadLater).toHaveBeenCalledTimes(1);
-  });
-
-  it('offers the way back to the latest messages where the window reaches the end', () => {
-    f.detached = { hasBefore: true, hasAfter: false, loadingAfter: false };
-    show();
-    expect(state()).toBe('end');
-    expect(screen.getByTestId('chat-load-later')).toHaveTextContent('Back to latest');
-  });
-
-  it('shows a spinner while the next items load', () => {
-    f.detached = { hasBefore: true, hasAfter: true, loadingAfter: true };
-    show();
-    expect(state()).toBe('loading');
-    expect(screen.getByTestId('chat-later-spinner')).toBeVisible();
-  });
-
-  it('loads the next items on downward input within a viewport of the bottom, not before', () => {
-    show();
-    left = 2000;
-    fireEvent.wheel(viewport, { deltaY: 40 });
-    expect(f.loadLater).not.toHaveBeenCalled();
-    left = 400;
-    fireEvent.wheel(viewport, { deltaY: 40 });
-    expect(f.loadLater).toHaveBeenCalledTimes(1);
-  });
-
-  it('ignores upward input and keys that do not scroll down', () => {
-    show();
-    left = 100;
-    fireEvent.wheel(viewport, { deltaY: -40 });
-    fireEvent.keyDown(viewport, { key: 'ArrowUp' });
-    expect(f.loadLater).not.toHaveBeenCalled();
-    act(() => void fireEvent.keyDown(viewport, { key: 'PageDown' }));
-    expect(f.loadLater).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns to the tail only at the very bottom of a window that reaches the end', () => {
-    f.detached = { hasBefore: true, hasAfter: false, loadingAfter: false };
-    show();
-    left = 300;
-    fireEvent.wheel(viewport, { deltaY: 40 });
-    expect(f.loadLater).not.toHaveBeenCalled();
-    left = 0;
-    fireEvent.wheel(viewport, { deltaY: 40 });
-    expect(f.loadLater).toHaveBeenCalledTimes(1);
-  });
+const down = () => fireEvent.wheel(viewport, { deltaY: 40 });
+const up = () => fireEvent.wheel(viewport, { deltaY: -40 });
+const key = (name: string) => () => fireEvent.keyDown(viewport, { key: name });
+it.each<[string, string, boolean, number, () => void, number]>([
+  ['loads', 'downward input within a viewport of the bottom', true, 400, down, 1],
+  ['loads', 'a key that scrolls down', true, 100, key('PageDown'), 1],
+  ['does not load', 'downward input further up', true, 2000, down, 0],
+  ['does not load', 'upward input', true, 100, up, 0],
+  ['does not load', 'a key that scrolls up', true, 100, key('ArrowUp'), 0],
+  ['loads', 'downward input at the very bottom of the last window', false, 0, down, 1],
+  ['does not load', 'downward input short of the bottom of the last window', false, 300, down, 0],
+])('%s on %s', (_, __, hasAfter, px, input, loads) => {
+  left = px;
+  show({ hasAfter, loadingAfter: false });
+  input();
+  expect(f.loadLater).toHaveBeenCalledTimes(loads);
 });

@@ -1,139 +1,193 @@
 use super::*;
-use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::ChatStatus;
+use mainframe_types::adapter::EffortLevel::{self, High, Low, Max, Medium, Xhigh};
 use mainframe_types::settings_kv::MemorySettings;
 
-fn chat_with(model: &str, effort: EffortLevel) -> Chat {
-    Chat {
-        id: "c".to_string(),
-        adapter_id: "claude".to_string(),
-        project_id: "p".to_string(),
-        title: None,
-        vendor_session_id: None,
-        session_file_path: None,
-        model: Some(model.to_string()),
-        permission_mode: None,
-        plan_mode: None,
-        status: ChatStatus::Active,
-        created_at: String::new(),
-        updated_at: String::new(),
-        total_cost: 0.0,
-        total_tokens_input: 0,
-        total_tokens_output: 0,
-        last_context_tokens_input: 0,
-        last_context_total_tokens: None,
-        last_context_max_tokens: None,
-        context_files: None,
-        mentions: None,
-        modified_files: None,
-        worktree_path: None,
-        branch_name: None,
-        base_branch: None,
-        process_state: None,
-        display_status: None,
-        is_running: None,
-        background_activity: None,
-        worktree_missing: None,
-        directory_missing: None,
-        missing_directory_path: None,
-        transcript_missing: None,
-        todos: None,
-        pinned: None,
-        tuning: mainframe_types::chat::SessionTuning {
-            effort: Some(Some(effort)),
-            fast: None,
-            ultracode: None,
-            adaptive_thinking: None,
-        },
-        detected_prs: None,
-        tags: None,
-        automation_run_id: None,
-        temporary: false,
-        no_project: false,
-        context_lost_at: None,
-        effective_permission_mode: None,
-        vendor_session_ephemeral: false,
-        scratch_path: None,
-        parent_chat_id: None,
-        side_chat_id: None,
-        side_chat_waiting: None,
-        orchestration: Default::default(),
-    }
-}
-
-struct TestDeps {
-    models: Vec<AdapterModel>,
-    chat: Chat,
-    settings: MemorySettings,
-}
-
 fn model(id: &str, is_default: bool, supported: &[EffortLevel]) -> AdapterModel {
-    AdapterModel {
-        id: id.to_string(),
-        label: id.to_string(),
-        description: None,
-        resolved_model: None,
-        context_window: None,
-        is_default: if is_default { Some(true) } else { None },
-        is_older: None,
-        group: None,
-        supported_efforts: Some(supported.to_vec()),
-        default_effort: None,
-        supports_fast: None,
-        supports_ultracode: None,
-        supports_adaptive_thinking: None,
-        supports_personality: None,
+    serde_json::from_value(serde_json::json!({
+        "id": id, "label": id, "isDefault": is_default, "supportedEfforts": supported
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_effort_is_the_chats_own_or_the_stored_default_on_the_probed_model() {
+    let full = [Low, Medium, High, Xhigh, Max];
+    for (case, probed, chat_model, own, expected) in [
+        (
+            "supported by the model",
+            model("opus[1m]", false, &full),
+            "opus[1m]",
+            Some(Xhigh),
+            Xhigh,
+        ),
+        (
+            "alias of the default model",
+            model("claude-x", true, &[Low, High]),
+            "default",
+            Some(Low),
+            Low,
+        ),
+        (
+            "no effort of its own",
+            model("opus", false, &[Low, High]),
+            "opus",
+            None,
+            High,
+        ),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.model = Some(chat_model.to_string());
+        chat.tuning.effort = own.map(Some);
+        let settings = MemorySettings::default().with("provider", "claude.defaultEffort", "high");
+        let cli = async {
+            assert_eq!(chat_model, "default", "read although nothing depends on it");
+            None
+        };
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &[probed], cli).await;
+        assert_eq!(tuning.effort, Some(expected), "{case}");
     }
 }
 
 #[tokio::test]
-async fn keeps_xhigh_when_the_probed_model_supports_it() {
-    let models = vec![model(
-        "opus[1m]",
-        false,
-        &[
-            EffortLevel::Low,
-            EffortLevel::Medium,
-            EffortLevel::High,
-            EffortLevel::Xhigh,
-            EffortLevel::Max,
-        ],
-    )];
-    let deps = TestDeps {
-        models,
-        chat: chat_with("opus[1m]", EffortLevel::Xhigh),
-        settings: MemorySettings::default(),
+async fn a_codex_effort_is_the_chats_own_then_the_clis_then_that_of_the_model_codex_runs() {
+    let config = |model: Option<&str>, effort| {
+        Some(CliDefaults {
+            model: model.map(str::to_string),
+            effort,
+        })
     };
-    let t = Some(resolve_tuning_for_chat(&deps.chat, &deps.settings, &deps.models).await);
-    assert_eq!(t.map(|t| t.effort), Some(Some(EffortLevel::Xhigh)));
+    let mut small = model("small", true, &[Low, High]);
+    small.default_effort = Some(Low);
+    let mut big = model("big", false, &[Medium, Xhigh]);
+    big.default_effort = Some(Medium);
+    let models = [small, big];
+    for (case, chat_model, own, cli, expected) in [
+        (
+            "configured",
+            "small",
+            None,
+            config(None, Some(High)),
+            Some(High),
+        ),
+        (
+            "configured above what the model supports",
+            "small",
+            None,
+            config(None, Some(Max)),
+            Some(Low),
+        ),
+        (
+            "not configured",
+            "small",
+            None,
+            config(None, None),
+            Some(Low),
+        ),
+        ("unreadable", "small", None, None, None),
+        (
+            "configured model, no configured effort",
+            "default",
+            None,
+            config(Some("big"), None),
+            Some(Medium),
+        ),
+        (
+            "own effort, only the configured model supports it",
+            "default",
+            Some(Xhigh),
+            config(Some("big"), None),
+            Some(Xhigh),
+        ),
+        (
+            "own effort, unreadable model",
+            "default",
+            Some(Xhigh),
+            None,
+            Some(Xhigh),
+        ),
+        (
+            "configured model outside the catalog",
+            "default",
+            None,
+            config(Some("custom"), Some(Max)),
+            Some(Max),
+        ),
+        (
+            "configured model outside the catalog, no effort",
+            "default",
+            None,
+            config(Some("custom"), None),
+            None,
+        ),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.adapter_id = "codex".into();
+        chat.model = Some(chat_model.into());
+        chat.tuning.effort = own.map(Some);
+        let settings = MemorySettings::default();
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &models, async { cli }).await;
+        assert_eq!(tuning.effort, expected, "{case}");
+    }
 }
 
 #[tokio::test]
-async fn falls_back_to_the_is_default_probed_model_for_an_alias_id() {
-    let models = vec![model(
-        "claude-x",
-        true,
-        &[EffortLevel::Low, EffortLevel::High],
-    )];
-    let deps = TestDeps {
-        models,
-        chat: chat_with("default", EffortLevel::High),
-        settings: MemorySettings::default(),
-    };
-    let t = Some(resolve_tuning_for_chat(&deps.chat, &deps.settings, &deps.models).await);
-    assert_eq!(t.map(|t| t.effort), Some(Some(EffortLevel::High)));
+async fn an_effort_is_clamped_to_the_model_the_session_runs() {
+    let mut big = model("big", false, &[Low, Xhigh]);
+    big.resolved_model = Some("concrete".into());
+    let models = [model("small", true, &[Low, High]), big];
+    for (case, own_model, session_model, expected) in [
+        ("the chat's own", Some("small"), Some("big"), High),
+        ("its concrete id", Some("concrete"), None, Xhigh),
+        ("the session's, none stored", None, Some("big"), Xhigh),
+        (
+            "the session's, left open",
+            Some("default"),
+            Some("big"),
+            Xhigh,
+        ),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.model = own_model.map(str::to_string);
+        chat.tuning.effort = Some(Some(Xhigh));
+        let settings = MemorySettings::default();
+        let cli = async { panic!("{case}: nothing is left to the CLI") };
+        let tuning = resolve_tuning_for_chat(&chat, session_model, &settings, &models, cli).await;
+        assert_eq!(tuning.effort, Some(expected), "{case}");
+    }
 }
 
 #[tokio::test]
-async fn a_chat_without_its_own_effort_takes_the_stored_provider_default() {
-    let models = vec![model("opus", false, &[EffortLevel::Low, EffortLevel::High])];
-    let mut chat = chat_with("opus", EffortLevel::Low);
-    chat.tuning.effort = None;
-    let deps = TestDeps {
-        models,
-        chat,
-        settings: MemorySettings::default().with("provider", "claude.defaultEffort", "high"),
-    };
-    let t = Some(resolve_tuning_for_chat(&deps.chat, &deps.settings, &deps.models).await);
-    assert_eq!(t.map(|t| t.effort), Some(Some(EffortLevel::High)));
+async fn a_running_model_outside_the_catalog_keeps_the_effort_chosen_for_it() {
+    let mut small = model("small", true, &[Low, High]);
+    small.default_effort = Some(Low);
+    for (case, own_model, own, configured, expected) in [
+        ("the CLI's", "default", None, Some(Xhigh), Some(Xhigh)),
+        ("the chat's own", "custom", Some(Xhigh), None, Some(Xhigh)),
+        ("none anywhere", "custom", None, None, None),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.adapter_id = "codex".into();
+        chat.model = Some(own_model.into());
+        chat.tuning.effort = own.map(Some);
+        let cli = async {
+            Some(CliDefaults {
+                model: Some("custom".into()),
+                effort: configured,
+            })
+        };
+        let settings = MemorySettings::default();
+        let models = [small.clone()];
+        let tuning = resolve_tuning_for_chat(&chat, Some("custom"), &settings, &models, cli).await;
+        assert_eq!(tuning.effort, expected, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn ultracode_runs_at_xhigh_whatever_the_cli_is_configured_for() {
+    let mut probed = model("opus", true, &[Low, High, Xhigh]);
+    probed.supports_ultracode = Some(true);
+    let chat = crate::test_support::test_chat("c");
+    let settings = MemorySettings::default().with("provider", "claude.defaultUltracode", "true");
+    let tuning = resolve_tuning_for_chat(&chat, None, &settings, &[probed], async { None }).await;
+    assert_eq!((tuning.ultracode, tuning.effort), (true, Some(Xhigh)));
 }

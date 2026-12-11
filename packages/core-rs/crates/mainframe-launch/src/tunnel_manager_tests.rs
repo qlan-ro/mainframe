@@ -6,44 +6,30 @@ use crate::test_support::{
 };
 use std::sync::Mutex;
 
-fn stopped_broadcasts(events: &Arc<Mutex<Vec<DaemonEvent>>>) -> usize {
+fn stopped_labels(events: &Arc<Mutex<Vec<DaemonEvent>>>) -> Vec<String> {
     events
         .lock()
         .unwrap()
         .iter()
-        .filter(|e| {
-            matches!(
-                e,
-                DaemonEvent::TunnelStatus {
-                    state: TunnelState::Stopped,
-                    ..
-                }
-            )
+        .filter_map(|e| match e {
+            DaemonEvent::TunnelStatus {
+                state: TunnelState::Stopped,
+                label,
+                ..
+            } => Some(label.clone()),
+            _ => None,
         })
-        .count()
+        .collect()
 }
 
-/// Serve `count`-bounded canned HTTP responses, returning the base URL and a
-/// shared hit counter. Each connection gets one response with `Connection:
-/// close` so reqwest opens a fresh connection per request.
-async fn serve_canned(
-    status_line: &'static str,
-    body: &'static str,
-) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+/// Serve one canned HTTP response per connection, returning the base URL.
+async fn serve_canned(status_line: &'static str, body: &'static str) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let hits = Arc::new(AtomicUsize::new(0));
-    let hits2 = hits.clone();
     tokio::spawn(async move {
-        loop {
-            let Ok((mut socket, _)) = listener.accept().await else {
-                return;
-            };
-            hits2.fetch_add(1, Ordering::SeqCst);
+        while let Ok((mut socket, _)) = listener.accept().await {
             let mut buf = [0u8; 1024];
             let _ = socket.read(&mut buf).await;
             let response = format!(
@@ -54,7 +40,7 @@ async fn serve_canned(
             let _ = socket.shutdown().await;
         }
     });
-    (format!("http://{addr}"), hits)
+    format!("http://{addr}")
 }
 
 fn insert_ready(manager: &TunnelManager, label: &str, url: &str) {

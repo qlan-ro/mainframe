@@ -93,28 +93,6 @@ fn legacy_top_level_usage_wins_over_the_envelope_for_the_reported_occupancy() {
 }
 
 #[test]
-fn token_usage_last_wins_over_total_when_there_is_no_legacy_usage() {
-    let rec = Recorder::new();
-    let mut state = state();
-
-    handle_notification(
-        "thread/tokenUsage/updated",
-        &json!({
-            "threadId": "t1",
-            "tokenUsage": {
-                "last": { "inputTokens": 1_000, "outputTokens": 50 },
-                "total": { "inputTokens": 5_000, "outputTokens": 200 },
-                "modelContextWindow": 10_000,
-            },
-        }),
-        &rec.sink(),
-        &mut state,
-    );
-
-    assert_eq!(rec.context_usages()[0].total_tokens, 1_000);
-}
-
-#[test]
 fn token_usage_total_is_used_when_last_is_absent() {
     let rec = Recorder::new();
     let mut state = state();

@@ -1,34 +1,169 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+/** The Remote Access pane over its real sections and tunnel state; only the daemon's API and socket are faked. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { DaemonEvent } from '@qlan-ro/mainframe-types';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { applyPortTunnelEvent, resetPortTunnels } from '@/store/port-tunnels';
 import { RemoteAccessPane } from '../RemoteAccessPane';
-import type { UseTunnelStatusResult } from '../use-tunnel-status';
 
-const mockUseTunnelStatus = vi.fn<() => UseTunnelStatusResult>();
-vi.mock('../use-tunnel-status', () => ({
-  useTunnelStatus: () => mockUseTunnelStatus(),
+const api = vi.hoisted(() => ({
+  getTunnelStatus: vi.fn(),
+  getTunnelConfig: vi.fn(),
+  startTunnel: vi.fn(),
+  stopTunnel: vi.fn(),
+  getDevices: vi.fn(),
+  removeDevice: vi.fn(),
+  generatePairingCode: vi.fn(),
 }));
-vi.mock('../TunnelControl', () => ({ TunnelControl: () => null }));
+const stopPortTunnel = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const ws = vi.hoisted(() => ({ emit: (_event: object) => {} }));
+vi.mock('@/lib/api/remote-access', () => api);
+vi.mock('@/lib/api/tunnel-ports', () => ({ stopPortTunnel }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: {
+    onEvent: (handler: (event: object) => void) => {
+      ws.emit = handler;
+      return () => {};
+    },
+  },
+}));
 
-function makeTunnel(over: Partial<UseTunnelStatusResult> = {}): UseTunnelStatusResult {
-  return {
-    state: 'idle',
-    url: null,
-    errorMsg: null,
-    loading: false,
-    togglingAction: null,
-    running: false,
-    verified: false,
-    start: vi.fn(),
-    stop: vi.fn(),
-    retryVerify: vi.fn(),
-    ...over,
-  };
+const URL = 'https://mainframe.example.com';
+const NO_CONFIG = { hasToken: false, url: null };
+const SAVED = { hasToken: true, url: URL };
+
+const has = (id: string) => screen.queryByTestId(id) !== null;
+const click = (id: string) => act(async () => fireEvent.click(screen.getByTestId(id)));
+/** A fresh mount, which reads the daemon again. */
+async function openPane() {
+  const view = render(<RemoteAccessPane port={31415} />, { wrapper: TooltipProvider });
+  await act(async () => {});
+  return view;
+}
+/** The saved configuration and the setup form exclude each other; a quick tunnel is offered only without the former. */
+function expectSaved(saved: boolean) {
+  const shown = ['named-tunnel-clear-config', 'named-tunnel-toggle', 'named-tunnel-save', 'quick-tunnel-toggle'].map(
+    has,
+  );
+  expect(shown).toEqual([saved, saved, !saved, !saved]);
 }
 
-describe('RemoteAccessPane heading', () => {
-  it('draws no pane title of its own — the settings surface owns the one title', () => {
-    mockUseTunnelStatus.mockReturnValue(makeTunnel());
-    render(<RemoteAccessPane port={31415} />);
-    expect(screen.queryByText('Remote Access')).toBeNull();
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  api.getTunnelStatus.mockReset().mockResolvedValue({ running: false, url: null, verified: false });
+  api.getTunnelConfig.mockReset().mockResolvedValue(NO_CONFIG);
+  api.getDevices.mockResolvedValue([]);
+  resetPortTunnels();
+});
+
+it('tells a running tunnel from a saved one, and keeps the form to save again (#438)', async () => {
+  const saveError = 'config I/O error: disk full';
+  api.startTunnel.mockResolvedValueOnce({ url: URL, saved: false, saveError });
+  api.startTunnel.mockResolvedValueOnce({ url: URL, saved: true });
+  const view = await openPane();
+  expect(screen.queryByText('Remote Access')).toBeNull();
+  expectSaved(false);
+  fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
+  fireEvent.change(screen.getByTestId('named-tunnel-url-input'), { target: { value: URL } });
+  await click('named-tunnel-save');
+  expect(
+    screen.getByText(`The tunnel is running, but its configuration wasn’t saved: ${saveError}`),
+  ).toBeInTheDocument();
+  expect(screen.getByTestId('named-tunnel-token-input')).toHaveValue('connector-token');
+  expectSaved(false);
+
+  await click('named-tunnel-save');
+  expectSaved(true);
+  view.unmount();
+  api.getTunnelConfig.mockResolvedValue(SAVED);
+  await openPane();
+  expectSaved(true);
+});
+
+it.each([
+  ['cleared', () => Promise.resolve({ saved: true }), NO_CONFIG, null],
+  ['not reached', () => Promise.reject(new Error('Network request failed')), SAVED, 'Network request failed'],
+  [
+    'stopped but not cleared',
+    () => Promise.resolve({ saved: false, saveError: 'disk full' }),
+    SAVED,
+    'The tunnel stopped, but its configuration wasn’t cleared: disk full',
+  ],
+  ['cleared before failing', () => Promise.reject(new Error('read-only')), NO_CONFIG, 'read-only'],
+])('after Clear Configuration, shows what the daemon kept when it was %s', async (_name, stop, kept, message) => {
+  api.getTunnelConfig.mockResolvedValueOnce(SAVED).mockResolvedValue(kept);
+  api.stopTunnel.mockImplementation(stop);
+  const view = await openPane();
+  expectSaved(true);
+  await click('named-tunnel-clear-config');
+  expect(api.stopTunnel).toHaveBeenCalledWith(31415, { clearConfig: true });
+  expect(document.querySelector('.text-fail')?.textContent ?? null).toBe(message);
+  expectSaved(kept.hasToken);
+  expect(screen.queryByText(URL) !== null).toBe(kept.hasToken);
+  view.unmount();
+  await openPane();
+  expectSaved(kept.hasToken);
+});
+
+it('starts a quick tunnel and follows it through every state the daemon reports', async () => {
+  const url = 'https://t.example.com';
+  api.startTunnel.mockResolvedValue({ url, saved: true });
+  await openPane();
+  const section = screen.getByTestId('settings-remote-access-quick-tunnel-section');
+  const row = () => section.children[1]?.textContent;
+  const status = (event: object) => {
+    act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', ...event }));
+    return [row(), section.querySelector('.animate-spin') !== null];
+  };
+  expect(row()).toBeUndefined();
+  expect(status({ state: 'starting' })).toEqual(['Starting tunnel…', true]);
+  expect(status({ state: 'ready' })).toEqual(['Verifying DNS…', true]);
+  expect(status({ state: 'ready', url })).toEqual([`Verifying DNS for ${url}…`, true]);
+  expect(status({ state: 'dns_verified', url, dnsVerified: true })).toEqual([url, false]);
+  expect(has('tunnel-url-copy-ready')).toBe(true);
+  expect(status({ state: 'error', error: 'boom' })).toEqual(['boom', false]);
+  status({ state: 'dns_verified', url, dnsVerified: false });
+  expect(row()).toContain(`${url}DNS not yet propagated`);
+
+  api.getTunnelStatus.mockResolvedValue({ running: true, url, verified: true });
+  await click('tunnel-recheck-verify');
+  expect(has('tunnel-url-copy-ready')).toBe(true);
+  expect(status({ state: 'stopped' })).toEqual([undefined, false]);
+
+  await click('quick-tunnel-toggle');
+  expect(api.startTunnel).toHaveBeenCalledTimes(1);
+  expect(has('tunnel-url-copy-ready')).toBe(true);
+});
+
+it('removes a paired device from the list at once', async () => {
+  api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
+  api.removeDevice.mockReturnValue(new Promise(() => {}));
+  await openPane();
+  expect(screen.getByText('iPhone')).toBeInTheDocument();
+  await click('remote-access-device-remove-d1');
+  expect(api.removeDevice).toHaveBeenCalledWith(31415, 'd1');
+  expect(screen.queryByText('iPhone')).toBeNull();
+});
+
+it('lists the active port tunnels, and drops one only when the daemon says it stopped', async () => {
+  await openPane();
+  const emit = (event: object) => act(() => applyPortTunnelEvent({ type: 'tunnel:status', ...event } as DaemonEvent));
+  const section = () => screen.queryByTestId('settings-remote-access-port-tunnels-section')?.textContent;
+  emit({ state: 'ready', label: 'daemon', url: 'https://daemon.example' });
+  emit({ state: 'ready', label: 'preview:web', url: 'https://preview.example' });
+  expect(section()).toBeUndefined();
+
+  emit({ state: 'starting', label: 'port:5173' });
+  expect(section()).toBe('Active Port TunnelsPort 5173Starting…');
+  emit({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' });
+  emit({ state: 'ready', label: 'port:8080', url: 'https://b.trycloudflare.com' });
+  const both = 'Active Port TunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
+  expect(section()).toBe(both);
+
+  await click('remote-access-port-tunnel-stop-5173');
+  expect(stopPortTunnel).toHaveBeenCalledExactlyOnceWith(31415, 5173);
+  expect(section()).toBe(both);
+  emit({ state: 'stopped', label: 'port:5173' });
+  expect(section()).toBe('Active Port TunnelsPort 8080https://b.trycloudflare.com');
 });

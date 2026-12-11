@@ -58,7 +58,7 @@ impl mainframe_adapter_api::Runner for DefaultRunner {
                 &cmd,
                 &args,
                 timeout,
-                path.as_deref(),
+                path.as_ref().map(mainframe_runtime::ResolvedPath::as_str),
             )
             .await
         })

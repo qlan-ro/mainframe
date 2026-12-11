@@ -181,17 +181,17 @@ fn saved_file_is_owner_only_even_when_it_was_not() {
 }
 
 #[test]
-fn restricting_an_existing_file_keeps_its_contents_and_tolerates_a_missing_one() {
+fn restricting_a_chosen_dir_touches_only_its_config_file() {
     let dir = tempdir().unwrap();
-    restrict_config_file(dir.path());
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o770)).unwrap();
+    restrict_config_dir(dir.path());
     let path = dir.path().join(CONFIG_FILE);
     fs::write(&path, r#"{"authSecret":"s"}"#).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    restrict_config_file(dir.path());
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
+    restrict_config_dir(dir.path());
+    assert_eq!(mode(dir.path()), 0o770);
+    assert_eq!(mode(&path), 0o600);
     assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"authSecret":"s"}"#);
 }
 

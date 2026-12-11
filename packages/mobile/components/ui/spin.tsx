@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
@@ -18,7 +18,7 @@ interface SpinProps {
 }
 
 export function Spin({ color, size = 14, testID = 'spin' }: SpinProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const resolvedColor = color || t.accent;
   const rotation = useSharedValue(0);

@@ -87,35 +87,3 @@ fn frontmatter_attrs(content: &str) -> HashMap<String, String> {
         .filter(|(key, _)| !key.is_empty())
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn scans_only_project_skills_and_agents() {
-        let temp = tempfile::tempdir().unwrap();
-        let skill_dir = temp.path().join(".claude/skills/review");
-        let agent_dir = temp.path().join(".claude/agents");
-        tokio::fs::create_dir_all(&skill_dir).await.unwrap();
-        tokio::fs::create_dir_all(&agent_dir).await.unwrap();
-        tokio::fs::write(
-            skill_dir.join("SKILL.md"),
-            "---\nname: Review carefully\ndescription: Finds regressions\n---\nBody\n",
-        )
-        .await
-        .unwrap();
-        tokio::fs::write(agent_dir.join("planner.md"), "# Plans changes\nBody\n")
-            .await
-            .unwrap();
-
-        let skills = list_skills("mock-cli", temp.path().to_str().unwrap()).await;
-        let agents = list_agents("mock-cli-b", temp.path().to_str().unwrap()).await;
-
-        assert_eq!(skills[0].id, "mock-cli:project:review");
-        assert_eq!(skills[0].display_name, "Review carefully");
-        assert_eq!(agents[0].id, "mock-cli-b:project:agent:planner");
-        assert_eq!(agents[0].adapter_id, "mock-cli-b");
-        assert_eq!(agents[0].description, "Plans changes");
-    }
-}

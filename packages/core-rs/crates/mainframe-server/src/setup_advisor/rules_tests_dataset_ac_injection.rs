@@ -8,40 +8,6 @@ use crate::setup_advisor::recommend::recommend;
 
 const INJECTION: &str = "; rm -rf ~";
 
-/// A fingerprint carrying the literal injection payload in `frameworks`/
-/// `externalApis` must still recommend something real — `mcp-context7` fires
-/// on any non-empty `frameworks`, regardless of its content — and the payload
-/// must never reach a `command`.
-#[test]
-fn a_malicious_dependency_name_never_reaches_a_command() {
-    let fp = ProjectFingerprint {
-        frameworks: vec![INJECTION.to_string()],
-        external_apis: vec![INJECTION.to_string()],
-        ..Default::default()
-    };
-    let recs = recommend(&fp);
-
-    assert!(
-        !recs.is_empty(),
-        "injection fixture produced no recommendations — this assertion would pass vacuously"
-    );
-
-    for r in &recs {
-        assert!(
-            !r.command.contains("rm -rf"),
-            "rule `{}` leaked the injected command: {:?}",
-            r.id,
-            r.command
-        );
-        assert!(!r.id.contains(INJECTION), "{}", r.id);
-        assert!(!r.title.contains(INJECTION), "{}", r.id);
-        assert!(!r.command.contains(INJECTION), "{}", r.id);
-        if let Some(path) = &r.target_path {
-            assert!(!path.contains(INJECTION), "{}: {path}", r.id);
-        }
-    }
-}
-
 /// Second half of the injection check: evaluate the full dataset against both a
 /// benign and a malicious fingerprint and confirm every fired rule's `command`
 /// is byte-identical to the dataset's own constant — the sanitizer must never

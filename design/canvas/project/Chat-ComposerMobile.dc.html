@@ -18,6 +18,8 @@ header { padding: 18px 14px; border-bottom: 1px solid #e6e6e8; font-weight: 600;
 .tasks-bar .chevron { margin-left:auto; }
 article { flex: 1; padding: 16px; }
 article p { margin: 0 0 16px; }
+.transition-viewport { width: 375px; flex: none; overflow: hidden; background: #f1f1f3; }
+.transition-viewport > section { transform: translateX(26%); border-inline-start: 1px solid #e6e6e8; }
 .card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: #ffffff; box-shadow: 0 3px 10px rgba(0,0,0,.05); }
 .queued { display: flex; align-items: center; margin: 0 8px; padding: 0 8px; border-radius: 8px; background: #fafafa; }
 .queued span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -60,6 +62,20 @@ article p { margin: 0 0 16px; }
 </div>
 </div>
 </section>
+<div class="transition-viewport">
+<section style="width: 375px" aria-label="Chat during a native slide, with header, transcript and composer moving together">
+<header>‹ &nbsp; Market schedule</header>
+<article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
+<div class="card">
+<div class="input placeholder">Reply to Mainframe…</div>
+<div class="toolbar">
+<div class="chip icon">+</div>
+<div class="config"><div class="chip model-chip"><span class="model">Opus 5.5 <span class="effort">· High</span></span><span class="chevron">⌄</span></div><div class="chip permission" aria-label="Unattended"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#525259" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div><div class="chip icon" aria-label="Plan mode">▤</div></div>
+<div class="actions"><svg class="gauge" viewBox="0 0 18 18" aria-label="Context used: 28 percent"><circle cx="9" cy="9" r="7" fill="none" stroke="#cfcfd4" stroke-width="2"/><circle cx="9" cy="9" r="7" fill="none" stroke="#525259" stroke-width="2" stroke-dasharray="12.3 44" transform="rotate(-90 9 9)"/></svg><div class="chip icon send-disabled">↑</div></div>
+</div>
+</div>
+</section>
+</div>
 <section style="width: 430px" aria-label="430 point focused chat">
 <header>‹ &nbsp; Market schedule</header>
 <article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>

@@ -1,82 +1,112 @@
-/**
- * RED phase (Group `clipboard-core-tests`): `../copy-image` does not exist
- * yet. Every case below fails on module resolution until Group `clipboard-lib`
- * adds it — that failure, and only that failure, is expected here.
- *
- * `../write-image` is mocked; per D11 `copy-image.ts` does no host/source-kind
- * checking of its own (that gate is `canCopyImage`'s), so no DOM is needed.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { copyImageToClipboard } from '../copy-image';
-import { writeImageToClipboard } from '../write-image';
+import { canCopyImage } from '../image-source';
 
-vi.mock('../write-image');
-
-const PNG_DATA_URI =
+const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const PNG_BYTE_LENGTH = 70;
+const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+const REENCODED = new Blob(['fake-png-bytes'], { type: 'image/png' });
 
-const mockedWrite = vi.mocked(writeImageToClipboard);
+class FakeClipboardItem {
+  constructor(readonly values: Record<string, Blob | Promise<Blob>>) {}
+}
 
-describe('copyImageToClipboard', () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
+// Like the browser, `write` settles with the item's PNG, so a failed re-encode reaches the caller.
+const write = vi.fn<(items: FakeClipboardItem[]) => Promise<void>>();
+const copiedBlob = () => Promise.resolve(write.mock.calls[0]![0][0]!.values['image/png']!);
+const drawImage = vi.fn();
+let decode: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
-    // `restoreAllMocks` restores spies but leaves a vi.mock'ed module fn's call
-    // history, which the synchronous-call count below reads.
-    mockedWrite.mockReset();
-    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  });
+beforeEach(() => {
+  write.mockReset().mockImplementation(async ([item]) => void (await item!.values['image/png']));
+  drawImage.mockReset();
+  vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+  vi.stubGlobal('navigator', { clipboard: { write } });
+  decode = vi.fn().mockResolvedValue(undefined);
+  HTMLImageElement.prototype.decode = decode as () => Promise<void>;
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(2);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(1);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(REENCODED));
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(HTMLImageElement.prototype, 'decode');
+});
 
-  it('resolves { ok: true } and forwards src unchanged as the only argument', async () => {
-    mockedWrite.mockResolvedValue(undefined);
+it('writes a PNG’s own bytes inside the click', async () => {
+  const outcome = copyImageToClipboard(PNG);
+  // WebKit only allows the write while the click is being handled.
+  expect(write).toHaveBeenCalledTimes(1);
+  await expect(outcome).resolves.toEqual({ ok: true });
 
-    const result = await copyImageToClipboard(PNG_DATA_URI);
+  const blob = await copiedBlob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  expect(blob.type).toBe('image/png');
+  expect(bytes).toHaveLength(PNG_BYTE_LENGTH);
+  expect([...bytes.slice(0, 8)]).toEqual(PNG_SIGNATURE);
+  expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
+});
 
-    expect(mockedWrite.mock.calls[0]).toEqual([PNG_DATA_URI]);
-    expect(mockedWrite).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ ok: true });
-  });
+it('re-encodes another format as PNG through a canvas, still inside the click', async () => {
+  const outcome = copyImageToClipboard(JPEG);
+  expect(write).toHaveBeenCalledTimes(1);
+  await expect(outcome).resolves.toEqual({ ok: true });
+  expect(await copiedBlob()).toBe(REENCODED);
+  expect((decode.mock.contexts[0] as HTMLImageElement).src).toBe(JPEG);
+  expect(drawImage).toHaveBeenCalledTimes(1);
+});
 
-  it('calls writeImageToClipboard synchronously, before the returned promise settles', () => {
-    mockedWrite.mockResolvedValue(undefined);
+it.each<[string, string, () => void, string, number]>([
+  ['a malformed PNG', 'data:image/png;base64,!!!', () => {}, 'That image could not be decoded.', 0],
+  ['an undecodable image', JPEG, () => decode.mockRejectedValue(new Error('decode failed')), 'decode failed', 1],
+  [
+    'a canvas without a 2D context',
+    JPEG,
+    () => vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null),
+    'This browser has no 2D canvas context.',
+    1,
+  ],
+  [
+    'a canvas that yields no blob',
+    JPEG,
+    () => vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((done) => done(null)),
+    'The image could not be re-encoded as PNG.',
+    1,
+  ],
+  ['a refusal without an Error', PNG, () => write.mockRejectedValue('nope'), 'The clipboard refused the image.', 1],
+])('reports and logs %s', async (_name, src, breakIt, message, writes) => {
+  breakIt();
+  await expect(copyImageToClipboard(src)).resolves.toEqual({ ok: false, message });
+  expect(write).toHaveBeenCalledTimes(writes);
+  expect(console.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('[copy-image]'), expect.anything());
+});
 
-    const promise = copyImageToClipboard(PNG_DATA_URI);
+it.each([
+  [PNG, true],
+  [JPEG, true],
+  ['http://example.com/image.png', false],
+  ['https://example.com/image.png', false],
+  ['file:///Users/x/image.png', false],
+  ['blob:https://example.com/1234-uuid', false],
+  ['asset://localhost/image.png', false],
+  ['data:text/plain;base64,aGVsbG8=', false],
+  ['data:image/svg+xml,<svg/>', false],
+  ['', false],
+])('offers to copy "%s": %s', (src, copyable) => {
+  expect(canCopyImage(src)).toBe(copyable);
+});
 
-    expect(mockedWrite).toHaveBeenCalledTimes(1);
-    return promise;
-  });
-
-  it('turns a synchronous throw into a failure result and logs one tagged warning', async () => {
-    mockedWrite.mockImplementation(() => {
-      throw new Error('bad source');
-    });
-
-    const result = await copyImageToClipboard(PNG_DATA_URI);
-
-    expect(result).toEqual({ ok: false, message: 'bad source' });
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(String(warnSpy.mock.calls[0]![0])).toContain('[copy-image]');
-  });
-
-  it('turns a rejection into a failure result and logs one tagged warning', async () => {
-    mockedWrite.mockRejectedValue(new Error('boom'));
-
-    const result = await copyImageToClipboard(PNG_DATA_URI);
-
-    expect(result).toEqual({ ok: false, message: 'boom' });
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('produces a non-empty message for a non-Error rejection', async () => {
-    mockedWrite.mockRejectedValue('nope');
-
-    const result = await copyImageToClipboard(PNG_DATA_URI);
-
-    expect(result.ok).toBe(false);
-    expect(result.message).toBeTruthy();
-  });
+it('offers nothing on a host that cannot write images', () => {
+  vi.stubGlobal('navigator', { clipboard: {} });
+  expect(canCopyImage(PNG)).toBe(false);
+  vi.stubGlobal('navigator', { clipboard: { write } });
+  vi.stubGlobal('ClipboardItem', undefined);
+  expect(canCopyImage(PNG)).toBe(false);
 });

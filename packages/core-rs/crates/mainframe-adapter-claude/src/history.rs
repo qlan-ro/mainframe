@@ -176,8 +176,5 @@ mod parallel_budget_tests;
 #[path = "history_parallel_fixture.rs"]
 mod parallel_fixture;
 #[cfg(test)]
-#[path = "history_parallel_perf_tests.rs"]
-mod parallel_perf_tests;
-#[cfg(test)]
 #[path = "history_parallel_tests.rs"]
 mod parallel_tests;

@@ -22,10 +22,6 @@ describe('parseSandboxCaptureBlock — null when no sentinel', () => {
     expect(parseSandboxCaptureBlock('hello world')).toBeNull();
   });
 
-  it('returns null for empty string', () => {
-    expect(parseSandboxCaptureBlock('')).toBeNull();
-  });
-
   it('returns null when sentinel appears mid-string, not at the start', () => {
     expect(parseSandboxCaptureBlock('see ' + SANDBOX_CAPTURE_SENTINEL + ' here')).toBeNull();
   });

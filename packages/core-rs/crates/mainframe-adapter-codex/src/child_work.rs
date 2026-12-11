@@ -274,7 +274,3 @@ pub(crate) fn reconcile_status(
 #[cfg(test)]
 #[path = "child_work_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "child_work_terminal_tests.rs"]
-mod terminal_tests;

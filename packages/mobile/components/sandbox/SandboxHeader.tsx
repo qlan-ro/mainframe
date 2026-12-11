@@ -1,7 +1,7 @@
 import { View, Pressable, Platform } from 'react-native';
 import { Text } from '../ui/text';
 import { BlurView } from 'expo-blur';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { ChevronLeft, RefreshCw, Maximize2, Play, Square, RotateCcw } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,7 +48,7 @@ function ChromeBtn({
   onPress?: () => void;
   testID: string;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Pressable
@@ -86,7 +86,7 @@ export function SandboxHeader({
   testID = 'sandbox-header',
 }: SandboxHeaderProps) {
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   if (isFullscreen) return null;
@@ -221,7 +221,7 @@ export function SandboxHeader({
       testID={testID}
       intensity={40}
       tint={colorScheme === 'dark' ? 'dark' : 'light'}
-      className="overflow-hidden"
+      style={{ overflow: 'hidden' }}
     >
       {chrome}
     </BlurView>

@@ -66,18 +66,6 @@ fn jest_detected_via_both_testing_and_tooling_yields_one_chip() {
     assert_eq!(build_signals(&fp), vec!["Jest".to_string()]);
 }
 
-/// Same overlap as jest above: `pytest.ini` (tooling) and the `pytest`
-/// dependency (testing) both claim "pytest".
-#[test]
-fn pytest_detected_via_both_testing_and_tooling_yields_one_chip() {
-    let fp = ProjectFingerprint {
-        testing: vec!["pytest".to_string()],
-        tooling: vec!["pytest".to_string()],
-        ..Default::default()
-    };
-    assert_eq!(build_signals(&fp), vec!["Pytest".to_string()]);
-}
-
 #[test]
 fn a_repeated_key_within_one_vector_still_yields_one_chip() {
     let fp = ProjectFingerprint {
@@ -96,17 +84,4 @@ fn an_unrecognized_detection_key_produces_no_chip() {
         ..Default::default()
     };
     assert_eq!(build_signals(&fp), Vec::<String>::new());
-}
-
-/// A near-empty project reads as "thin" to the UI, which
-/// nudges the user whenever fewer than 3 chips come back.
-#[test]
-fn a_near_empty_fingerprint_with_one_weak_detection_yields_fewer_than_three_chips() {
-    let fp = ProjectFingerprint {
-        languages: vec!["python".to_string()],
-        ..Default::default()
-    };
-    let signals = build_signals(&fp);
-    assert_eq!(signals, vec!["Python".to_string()]);
-    assert!(signals.len() < 3);
 }

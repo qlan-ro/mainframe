@@ -297,5 +297,25 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 #[cfg(test)]
-#[path = "chat_commands_tests.rs"]
-mod tests;
+mod tests {
+    use super::*;
+    use mainframe_chat::chat_manager::QueuedCancel;
+    use serde_json::json;
+
+    #[test]
+    fn queue_cancel_body_names_the_reason_only_when_not_cancelled() {
+        for (outcome, expected) in [
+            (QueuedCancel::Cancelled, json!({"cancelled": true})),
+            (
+                QueuedCancel::Sent,
+                json!({"cancelled": false, "reason": "sent"}),
+            ),
+            (
+                QueuedCancel::Unknown,
+                json!({"cancelled": false, "reason": "unknown"}),
+            ),
+        ] {
+            assert_eq!(queue_cancel_body(outcome), expected);
+        }
+    }
+}

@@ -102,7 +102,9 @@ impl TunnelManager {
         build_cloudflared_command(
             &self.config.cloudflared_bin,
             &args,
-            self.resolved_path.as_deref(),
+            self.resolved_path
+                .as_ref()
+                .map(mainframe_runtime::ResolvedPath::as_str),
         )
         .spawn()
         .map_err(|err| {

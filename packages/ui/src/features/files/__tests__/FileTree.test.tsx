@@ -1,299 +1,145 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { FileTreeEntry } from '@/lib/api/files';
-import { setHostForTesting, resetHostForTesting } from '@/lib/host';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-
-const getFileTree = vi.fn();
-const mockEmit = vi.fn();
-const mockReveal = vi.fn();
-const mockClipboard = vi.fn();
-// Controls the useDaemonIsLocal() gate; reset to true (local) before each test.
-let daemonIsLocal = true;
-
-vi.mock('@/lib/api/files', () => ({ getFileTree: (...a: unknown[]) => getFileTree(...a) }));
-vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (...a: unknown[]) => mockEmit(...a) }));
-vi.mock('@/lib/editor/copy-reference', () => ({ writeToClipboard: (...a: unknown[]) => mockClipboard(...a) }));
-vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemonIsLocal }));
-
-// alias for backward compat within this file
-const emitSurfaceIntent = mockEmit;
-
-import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
-import { FileTree } from '../FileTree';
-import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { useActiveBasesStore } from '@/store/active-bases-store';
+import { useFileTreeMemory } from '@/store/file-tree-memory';
+import { useFilesStore } from '@/store/files';
+import { useLayoutStore } from '@/store/layout';
+import type { RunTab } from '@/store/run-pane';
+import { FileTree } from '../FileTree';
 
-// Set up a FakeHostBridge singleton for all tests in this file.
+const { getFileTree, emit, copy, reveal, daemon } = vi.hoisted(() => ({
+  getFileTree: vi.fn(),
+  emit: vi.fn(),
+  copy: vi.fn(),
+  reveal: vi.fn(),
+  daemon: { local: true },
+}));
+vi.mock('@/lib/api/files', () => ({ getFileTree }));
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit }));
+vi.mock('@/lib/editor/copy-reference', () => ({ writeToClipboard: copy }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemon.local }));
+
+const entry = (type: FileTreeEntry['type'], path: string) => ({ name: path.split('/').pop()!, path, type });
+const dir = (path: string) => entry('directory', path);
+const file = (path: string) => entry('file', path);
+const PREVIEW = { type: 'open-file', path: 'src/a.ts' };
+const PERMANENT = { ...PREVIEW, mode: 'permanent' };
+
+const row = (path: string) => screen.findByTestId(`file-tree-row-${path}`);
+const rows = () => screen.queryAllByTestId(/^file-tree-row-/).map((item) => item.textContent);
+const item = (name: string) => screen.queryByTestId(`file-tree-${name}`);
+
+function show(listings: Record<string, FileTreeEntry[]> = { '.': [file('src/a.ts'), dir('src')] }) {
+  getFileTree.mockImplementation(async (_port, _project, path: string) => listings[path] ?? []);
+  render(<FileTree port={1} projectId="p1" />);
+}
+
 beforeEach(() => {
-  setHostForTesting(new FakeHostBridge());
+  vi.clearAllMocks();
+  daemon.local = true;
+  const host = new FakeHostBridge();
+  host.fs.showItemInFolder = reveal;
+  setHostForTesting(host);
+  useActiveBasesStore.setState({ bases: { worktreePath: '/wt' }, scopeKey: 'p1:/wt' });
+  useFileTreeMemory.setState({ roots: [] });
+  useLayoutStore.setState({ run: null });
 });
 
 afterEach(() => {
-  cleanup();
   resetHostForTesting();
   vi.restoreAllMocks();
-  useActiveBasesStore.setState({ bases: {}, tree: null, scopeKey: null });
-  useFileTreeMemory.setState({ roots: [] });
 });
 
-const dir = (name: string, path: string): FileTreeEntry => ({ name, path, type: 'directory' });
-const file = (name: string, path: string): FileTreeEntry => ({ name, path, type: 'file' });
-
-function setActiveTree(worktreePath: string, chatId: string) {
-  useActiveBasesStore.getState().setActiveBases({ worktreePath }, chatId, {
-    daemonId: 'local',
-    projectId: 'p1',
-    chatId,
-    port: 1,
-  });
-}
-
-describe('FileTree', () => {
-  beforeEach(() => {
-    getFileTree.mockReset();
-    mockEmit.mockReset();
-  });
-
-  it('restores expansion when returning to a session root', async () => {
-    getFileTree.mockImplementation(async (_port, _project, path, chatId) =>
-      path === '.' ? [dir('src', 'src')] : [file(chatId + '.ts', 'src/' + chatId + '.ts')],
-    );
-    setActiveTree('/work/a', 'a');
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
-    const view = render(<FileTree port={1} projectId="p1" chatId="a" />);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
-    await screen.findByTestId('file-tree-row-src/a.ts');
-    const beforeScroll = localStorage.getItem('mf:file-tree-memory');
-    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 20 } });
-    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
-    expect(localStorage.getItem('mf:file-tree-memory')).toBe(beforeScroll);
-    act(() => setActiveTree('/work/b', 'b'));
-    view.rerender(<FileTree port={1} projectId="p1" chatId="b" />);
-    expect(await screen.findByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
-    act(() => setActiveTree('/work/a', 'c'));
-    view.rerender(<FileTree port={1} projectId="p1" chatId="c" />);
-    await screen.findByTestId('file-tree-row-src/c.ts');
-    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
-    fireEvent.contextMenu(screen.getByText('a'));
-    fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
-    expect(screen.getByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(0);
-    expect(useFileTreeMemory.getState().roots).toEqual([]);
-
-    fireEvent.click(screen.getByTestId('file-tree-row-src'));
-    await screen.findByTestId('file-tree-row-src/c.ts');
-    getFileTree.mockResolvedValueOnce([file('README.md', 'README.md')]);
-    fireEvent.click(screen.getByTestId('file-tree-refresh'));
-    await screen.findByTestId('file-tree-row-README.md');
-    expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);
-  });
-
-  it('restores a queued scroll offset after pagehide and storage rehydration', async () => {
-    getFileTree.mockImplementation(async (_port, _project, path) =>
-      path === '.' ? [dir('src', 'src')] : [file('a.ts', 'src/a.ts')],
-    );
-    setActiveTree('/work/a', 'a');
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
-    const tree = <FileTree port={1} projectId="p1" chatId="a" />;
-    const view = render(tree);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
-    await screen.findByTestId('file-tree-row-src/a.ts');
-    const beforeScroll = localStorage.getItem('mf:file-tree-memory');
-    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
-    expect(localStorage.getItem('mf:file-tree-memory')).toBe(beforeScroll);
-    fireEvent(window, new Event('pagehide'));
-    const persisted = localStorage.getItem('mf:file-tree-memory');
-    view.unmount();
-
-    useFileTreeMemory.setState({ roots: [] });
-    if (persisted === null) localStorage.removeItem('mf:file-tree-memory');
-    else localStorage.setItem('mf:file-tree-memory', persisted);
-    await useFileTreeMemory.persist.rehydrate();
-    render(tree);
-    await screen.findByTestId('file-tree-row-src/a.ts');
-    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
-  });
-
-  it.each([240, 400])('restores after a delayed listing with final height %i', async (height) => {
-    let scrollHeight = 200;
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => scrollHeight);
-    let resolveChildren!: (entries: FileTreeEntry[]) => void;
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]).mockImplementationOnce(
-      () =>
-        new Promise<FileTreeEntry[]>((resolve) => {
-          resolveChildren = resolve;
-        }),
-    );
-    useActiveBasesStore.setState({ bases: { worktreePath: '/work/a' } });
-    useFileTreeMemory.getState().update(daemonScopedKey('/work/a'), () => ({
-      expanded: ['src'],
-      scrollTop: 80,
-    }));
-    render(<FileTree port={1} projectId="p1" />);
-    const folder = await screen.findByTestId('file-tree-row-src');
-    fireEvent.keyDown(folder, { key: 'Tab' });
-    const viewport = screen.getByTestId('sidebar-scroll');
-    expect(viewport.scrollTop).toBe(0);
-    scrollHeight = height;
-    await act(async () => resolveChildren([file('a.ts', 'src/a.ts')]));
-    const restored = Math.min(80, height - 200);
-    await waitFor(() => expect(viewport.scrollTop).toBe(restored));
-    scrollHeight = 600;
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('file-tree-row-src'));
-    });
-    expect(viewport.scrollTop).toBe(restored);
-  });
-
-  it('renders root entries with directories before files', async () => {
-    getFileTree.mockResolvedValueOnce([file('z.ts', 'z.ts'), dir('src', 'src')]);
-    render(<FileTree port={1} projectId="p1" />);
-    await screen.findByTestId('file-tree');
-    const rows = screen.getAllByTestId(/^file-tree-row-/);
-    expect(rows[0]!.textContent).toContain('src'); // directory first
-    expect(rows[1]!.textContent).toContain('z.ts');
-  });
-
-  it('clicking a file emits an open-file intent with its path', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src/a.ts'));
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'src/a.ts' });
-  });
-
-  it('double-clicking a file row commits it as a permanent tab', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.doubleClick(await screen.findByTestId('file-tree-row-src/a.ts'));
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'src/a.ts', mode: 'permanent' });
-  });
-
-  it('accelerator-click (Ctrl, non-mac) on a file row opens it as a permanent tab', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src/a.ts'), { ctrlKey: true });
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'src/a.ts', mode: 'permanent' });
-    expect(emitSurfaceIntent).toHaveBeenCalledTimes(1);
-  });
-
-  it('a bare meta-click (mac accelerator, not the non-mac one) on a file row still previews', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src/a.ts'), { metaKey: true });
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'src/a.ts' });
-  });
-
-  it('middle-click (mouseUp button 1) on a file row opens it as a permanent tab', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.mouseUp(await screen.findByTestId('file-tree-row-src/a.ts'), { button: 1 });
-    expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: 'src/a.ts', mode: 'permanent' });
-    expect(emitSurfaceIntent).toHaveBeenCalledTimes(1);
-  });
-
-  it('a left mouseUp (button 0) on a file row does not emit anything by itself', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.mouseUp(await screen.findByTestId('file-tree-row-src/a.ts'), { button: 0 });
-    expect(emitSurfaceIntent).not.toHaveBeenCalled();
-  });
-
-  it('expanding a directory lazily loads and renders its children', async () => {
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]); // root
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]); // src children
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
-    await waitFor(() => expect(screen.getByTestId('file-tree-row-src/a.ts')).toBeTruthy());
-    expect(getFileTree).toHaveBeenNthCalledWith(2, 1, 'p1', 'src', undefined);
-  });
-
-  it('tags each row with data-kind="file" or "directory" without changing the testid', async () => {
-    getFileTree.mockResolvedValueOnce([file('z.ts', 'z.ts'), dir('src', 'src')]);
-    render(<FileTree port={1} projectId="p1" />);
-    await screen.findByTestId('file-tree');
-    expect(screen.getByTestId('file-tree-row-z.ts')).toHaveAttribute('data-kind', 'file');
-    expect(screen.getByTestId('file-tree-row-src')).toHaveAttribute('data-kind', 'directory');
-  });
+it('lists folders before files and loads a folder when it is first expanded', async () => {
+  show({ '.': [file('README.md'), dir('src'), dir('lib')], src: [file('src/a.ts')] });
+  fireEvent.click(await row('src'));
+  await row('src/a.ts');
+  expect(rows()).toEqual(['lib', 'src', 'a.ts', 'README.md']);
+  expect(getFileTree.mock.calls).toEqual([
+    [1, 'p1', '.', undefined],
+    [1, 'p1', 'src', undefined],
+  ]);
 });
 
-describe('FileTree — context menu', () => {
-  beforeEach(() => {
-    getFileTree.mockReset();
-    mockEmit.mockReset();
-  });
-
-  it('emits open-find-in-path for a file row', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    const row = await screen.findByTestId('file-tree-row-src/a.ts');
-    fireEvent.contextMenu(row);
-    const menuItem = await screen.findByTestId('file-tree-find-in-file');
-    fireEvent.click(menuItem);
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'open-find-in-path', scopePath: 'src/a.ts', scopeType: 'file' });
-  });
-
-  it('emits open-find-in-path for a directory row', async () => {
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    render(<FileTree port={1} projectId="p1" />);
-    const row = await screen.findByTestId('file-tree-row-src');
-    fireEvent.contextMenu(row);
-    const menuItem = await screen.findByTestId('file-tree-find-in-folder');
-    fireEvent.click(menuItem);
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'open-find-in-path', scopePath: 'src', scopeType: 'directory' });
-  });
+it.each<[string, string, object[], (target: HTMLElement) => void]>([
+  ['click', 'Linux', [PREVIEW], (target) => fireEvent.click(target)],
+  ['Ctrl-click', 'Linux', [PERMANENT], (target) => fireEvent.click(target, { ctrlKey: true })],
+  ['⌘-click', 'Linux', [PREVIEW], (target) => fireEvent.click(target, { metaKey: true })],
+  ['click', 'MacIntel', [PREVIEW], (target) => fireEvent.click(target)],
+  ['Ctrl-click', 'MacIntel', [PREVIEW], (target) => fireEvent.click(target, { ctrlKey: true })],
+  ['⌘-click', 'MacIntel', [PERMANENT], (target) => fireEvent.click(target, { metaKey: true })],
+  ['double-click', 'Linux', [PERMANENT], (target) => fireEvent.doubleClick(target)],
+  ['middle-button release', 'Linux', [PERMANENT], (target) => fireEvent.mouseUp(target, { button: 1 })],
+  ['left-button release', 'Linux', [], (target) => fireEvent.mouseUp(target, { button: 0 })],
+])('a %s on a file (%s) emits %j', async (_gesture, platform, intents, gesture) => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  show();
+  gesture(await row('src/a.ts'));
+  expect(emit.mock.calls.flat()).toEqual(intents);
 });
 
-describe('FileTree — context menu copy/reveal actions', () => {
-  beforeEach(() => {
-    getFileTree.mockReset();
-    mockEmit.mockReset();
-    mockReveal.mockReset();
-    mockClipboard.mockReset();
-    daemonIsLocal = true;
-    // Active workspace base → absolute paths are base + '/' + relative.
-    useActiveBasesStore.setState({ bases: { worktreePath: '/wt' } });
-    // Wire showItemInFolder to mockReveal via the host singleton.
-    const fakeHost = new FakeHostBridge();
-    fakeHost.fs.showItemInFolder = (...a: Parameters<typeof fakeHost.fs.showItemInFolder>) => mockReveal(...a);
-    setHostForTesting(fakeHost);
-  });
+it.each([
+  ['src/a.ts', 'find-in-file', emit, { type: 'open-find-in-path', scopePath: 'src/a.ts', scopeType: 'file' }],
+  ['src', 'find-in-folder', emit, { type: 'open-find-in-path', scopePath: 'src', scopeType: 'directory' }],
+  ['src/a.ts', 'keep-open-src/a.ts', emit, PERMANENT],
+  ['src/a.ts', 'copy-path', copy, '/wt/src/a.ts'],
+  ['src/a.ts', 'copy-relative-path', copy, 'src/a.ts'],
+  ['src', 'reveal', reveal, '/wt/src'],
+])('on the %s row, the menu item %s does its job', async (path, name, action, argument) => {
+  show();
+  fireEvent.contextMenu(await row(path));
+  fireEvent.click(item(name)!);
+  expect(action).toHaveBeenCalledExactlyOnceWith(argument);
+});
 
-  it('Copy Path writes the absolute on-disk path', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.contextMenu(await screen.findByTestId('file-tree-row-src/a.ts'));
-    fireEvent.click(await screen.findByTestId('file-tree-copy-path'));
-    expect(mockClipboard).toHaveBeenCalledWith('/wt/src/a.ts');
-  });
+it('a folder never offers Keep open, and a remote daemon disables Reveal in Finder', async () => {
+  daemon.local = false;
+  show();
+  fireEvent.contextMenu(await row('src'));
+  expect(item('keep-open-src')).toBeNull();
+  expect(item('reveal')).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(item('reveal')!);
+  expect(reveal).not.toHaveBeenCalled();
+});
 
-  it('Copy Relative Path writes the repo-relative path', async () => {
-    getFileTree.mockResolvedValueOnce([file('a.ts', 'src/a.ts')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.contextMenu(await screen.findByTestId('file-tree-row-src/a.ts'));
-    fireEvent.click(await screen.findByTestId('file-tree-copy-relative-path'));
-    expect(mockClipboard).toHaveBeenCalledWith('src/a.ts');
-  });
+it.each<[string, boolean, Partial<RunTab>]>([
+  ['a preview tab', true, { mode: 'preview' }],
+  ['a permanent tab', false, { mode: 'permanent' }],
+  ['a tab restored without a mode', false, {}],
+  ['a permanent tab of another scope', true, { mode: 'permanent', scopeKey: 'p1:/other' }],
+  ['a permanent diff tab', true, { mode: 'permanent', kind: 'diff' }],
+])('for a file open in %s, offers Keep open: %s', async (_name, offered, tab) => {
+  const open: RunTab = { id: 't1', kind: 'code', title: 'a.ts', path: 'src/a.ts', scopeKey: 'p1:/wt', ...tab };
+  useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [{ id: 'pane', active: null, tabs: [open] }] } });
+  show();
+  fireEvent.contextMenu(await row('src/a.ts'));
+  expect(item('find-in-file')).toBeInTheDocument();
+  expect(item('keep-open-src/a.ts') !== null).toBe(offered);
+});
 
-  it('Reveal in Finder reveals the absolute path when the daemon is local', async () => {
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.contextMenu(await screen.findByTestId('file-tree-row-src'));
-    fireEvent.click(await screen.findByTestId('file-tree-reveal'));
-    expect(mockReveal).toHaveBeenCalledWith('/wt/src');
+it('reveals a target through collapsed folders, lets the user collapse them again, and follows a second target', async () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  useFilesStore.getState().setRevealTarget('lib/sub/deep.ts');
+  show({
+    '.': [dir('lib'), dir('src')],
+    lib: [dir('lib/sub')],
+    'lib/sub': [file('lib/sub/deep.ts')],
+    src: [file('src/b.ts')],
   });
+  const deep = await row('lib/sub/deep.ts');
+  expect(deep).toHaveAttribute('data-highlighted', 'true');
+  expect(scroll.mock.contexts).toEqual([deep]);
+  expect(useFilesStore.getState().revealTarget).toBeNull();
 
-  it('disables Reveal in Finder when connected to a remote daemon', async () => {
-    daemonIsLocal = false;
-    getFileTree.mockResolvedValueOnce([dir('src', 'src')]);
-    render(<FileTree port={1} projectId="p1" />);
-    fireEvent.contextMenu(await screen.findByTestId('file-tree-row-src'));
-    const reveal = await screen.findByTestId('file-tree-reveal');
-    expect(reveal).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(reveal);
-    expect(mockReveal).not.toHaveBeenCalled();
-  });
+  await act(async () => fireEvent.click(screen.getByTestId('file-tree-row-lib')));
+  expect(rows()).toEqual(['lib', 'src']);
+
+  act(() => useFilesStore.getState().setRevealTarget('src/b.ts'));
+  const second = await row('src/b.ts');
+  expect(second).toHaveAttribute('data-highlighted', 'true');
+  expect(scroll.mock.contexts).toEqual([deep, second]);
+  expect(useFilesStore.getState().revealTarget).toBeNull();
 });

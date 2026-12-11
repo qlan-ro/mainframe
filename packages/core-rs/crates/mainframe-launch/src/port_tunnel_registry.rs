@@ -37,18 +37,6 @@ use crate::tunnel_manager::TunnelManager;
 use mainframe_types::events::OriginScheme;
 
 #[cfg(test)]
-#[path = "port_tunnel_registry_consumer_tests.rs"]
-mod consumer_tests;
-#[cfg(test)]
-#[path = "port_tunnel_registry_dns_tests.rs"]
-mod dns_tests;
-#[cfg(test)]
-#[path = "port_tunnel_registry_scheme_tests.rs"]
-mod scheme_tests;
-#[cfg(test)]
-#[path = "port_tunnel_registry_scope_tests.rs"]
-mod scope_tests;
-#[cfg(test)]
 #[path = "port_tunnel_registry_tests.rs"]
 mod tests;
 

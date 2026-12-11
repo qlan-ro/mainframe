@@ -1,67 +1,32 @@
 /**
- * useSessionTabsSync — upgrade from split chats (W9). A v3 `mf:session-tabs`
- * payload holds the open pair's `zones`; v4 has none. Each member's workspace
- * gets the other as a chat tab, so opening either still shows both, and the pair
- * is dropped from storage.
- *
- * (The preview slot and the v1/v2 payloads live in
- * use-session-tabs-sync.preview.test.tsx.)
+ * useSessionTabsSync — upgrade from split chats (W9). A v3 payload holds the
+ * open pair's `zones`; v4 has none. Each member's workspace gets the other as a
+ * chat tab, once, and the pair is dropped from storage.
  */
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
-import { SESSION_TABS_STORAGE_KEY } from '../tabs-model';
 import { useSessionTabsStore } from '../store';
+import { aui, persist, readPersisted, resetTabs, settledList, switchToThread } from './harness';
 
-let itemsValue: Array<{ id: string; status?: string; custom?: unknown; remoteId?: string; title?: string }>;
-let isLoadingValue: boolean;
-let mainThreadIdValue: string | null;
-const switchToThread = vi.fn();
-
-vi.mock('@assistant-ui/react', async () => {
-  const actual = await vi.importActual<typeof import('@assistant-ui/react')>('@assistant-ui/react');
-  // ONE stable client across renders: `aui` is a dependency of the hydration
-  // effect, so a fresh object per render would re-run the restore.
-  const auiClient = { threads: { switchToThread: (id: string) => switchToThread(id) } };
-  return {
-    ...actual,
-    useAui: () => auiClient,
-    useAuiState: (
-      sel: (s: {
-        threads: { threadItems: typeof itemsValue; isLoading: boolean; mainThreadId: string | null };
-      }) => unknown,
-    ) => sel({ threads: { threadItems: itemsValue, isLoading: isLoadingValue, mainThreadId: mainThreadIdValue } }),
-  };
-});
+vi.mock('@assistant-ui/react', async (orig) => (await import('./aui-mock')).mockAui(await orig()));
 
 import { useSessionTabsSync } from '../use-session-tabs-sync';
-
-function readPersisted(): unknown {
-  const raw = localStorage.getItem(SESSION_TABS_STORAGE_KEY);
-  return raw === null ? null : JSON.parse(raw);
-}
-
-/** A settled, real list: what `adapter.list()` returning looks like to the hook. */
-function settledList(items: typeof itemsValue): void {
-  itemsValue = items;
-  isLoadingValue = false;
-  useSessionListLoadState.setState({ loaded: true });
-}
 
 const SESSION_A = { id: 'chat-a', status: 'regular', custom: {}, title: 'Fix the parser' };
 const SESSION_B = { id: 'chat-b', status: 'regular', custom: {}, title: 'Write the docs' };
 /** A session created THIS run: it answers to a local id but has a remote one. */
 const SESSION_LOCAL_B = { id: '__LOCALID_5', status: 'regular', custom: {}, remoteId: 'chat-b', title: 'Fresh' };
-
 const V3_PAIR = { v: 3, ids: ['chat-a', 'chat-b'], preview: null, zones: ['chat-a', 'chat-b'], zonesFrac: 0.62 };
-const persist = (payload: unknown) => localStorage.setItem(SESSION_TABS_STORAGE_KEY, JSON.stringify(payload));
+const NOTHING = { tabs: [], front: null, lit: false };
+
+const render = () => renderHook(() => useSessionTabsSync());
+const chatIds = (sessionId: string) => workspaceOf(sessionId).tabs.map((tab) => tab.chatId);
 
 /** What a session's workspace holds once it is the one on screen. */
 function workspaceOf(sessionId: string): { tabs: RunTab[]; front: string | null; lit: boolean } {
-  const store = useLayoutStore.getState();
-  store.setActiveSession(sessionId);
+  useLayoutStore.getState().setActiveSession(sessionId);
   const { run, layout } = useLayoutStore.getState();
   return {
     tabs: run?.panes.flatMap((pane) => pane.tabs) ?? [],
@@ -71,13 +36,7 @@ function workspaceOf(sessionId: string): { tabs: RunTab[]; front: string | null;
 }
 
 beforeEach(() => {
-  itemsValue = [];
-  isLoadingValue = true;
-  mainThreadIdValue = null;
-  switchToThread.mockReset();
-  localStorage.clear();
-  useSessionTabsStore.setState({ tabIds: [], previewId: null, hydrated: false });
-  useSessionListLoadState.setState({ loaded: false });
+  resetTabs();
   useLayoutStore.setState({
     layout: { top: ['chat'], topFlex: {} },
     run: null,
@@ -86,113 +45,101 @@ beforeEach(() => {
   });
 });
 
-describe('a persisted split pair', () => {
-  it('becomes a chat tab, in front, in each of its sessions’ workspaces', () => {
-    persist(V3_PAIR);
-    settledList([SESSION_A, SESSION_B]);
-    mainThreadIdValue = 'chat-a';
+it('becomes a chat tab, in front, in each member’s workspace, and is written back without the pair', () => {
+  persist(V3_PAIR);
+  settledList([SESSION_A, SESSION_B]);
+  aui.mainThreadId = 'chat-a';
 
-    renderHook(() => useSessionTabsSync());
+  render();
 
-    const a = workspaceOf('chat-a');
-    expect(a.lit).toBe(true);
-    expect(a.front).toBe('chat-chat-b');
-    expect(a.tabs).toEqual([
-      {
-        id: 'chat-chat-b',
-        kind: 'chat',
-        title: 'Write the docs',
-        chatId: 'chat-b',
-        role: 'session',
-        // Restored at boot, so its composer leaves focus with the main conversation.
-        suppressComposerAutofocus: true,
-      },
-    ]);
-    const b = workspaceOf('chat-b');
-    expect(b.lit).toBe(true);
-    expect(b.tabs.map((tab) => tab.chatId)).toEqual(['chat-a']);
-  });
+  const a = workspaceOf('chat-a');
+  expect(a).toMatchObject({ lit: true, front: 'chat-chat-b' });
+  expect(a.tabs).toEqual([
+    {
+      id: 'chat-chat-b',
+      kind: 'chat',
+      title: 'Write the docs',
+      chatId: 'chat-b',
+      role: 'session',
+      // Restored at boot, so its composer leaves focus with the main conversation.
+      suppressComposerAutofocus: true,
+    },
+  ]);
+  expect(workspaceOf('chat-b').lit).toBe(true);
+  expect(chatIds('chat-b')).toEqual(['chat-a']);
+  expect(readPersisted()).toEqual({ v: 4, ids: ['chat-a', 'chat-b'], preview: null });
+  expect(switchToThread).not.toHaveBeenCalled();
+});
 
-  it('keeps what the workspaces already held', () => {
-    persist(V3_PAIR);
-    settledList([SESSION_A, SESSION_B]);
-    const file: RunTab = { id: 'code-1', kind: 'code', title: 'a.ts', path: 'a.ts' };
-    useLayoutStore.getState().setActiveSession('chat-a');
-    useLayoutStore.getState().addRunTab(file);
+it('keeps what the workspaces already held', () => {
+  persist(V3_PAIR);
+  settledList([SESSION_A, SESSION_B]);
+  useLayoutStore.getState().setActiveSession('chat-a');
+  useLayoutStore.getState().addRunTab({ id: 'code-1', kind: 'code', title: 'a.ts', path: 'a.ts' });
 
-    renderHook(() => useSessionTabsSync());
+  render();
 
-    expect(workspaceOf('chat-a').tabs.map((tab) => tab.id)).toEqual(['code-1', 'chat-chat-b']);
-  });
+  expect(workspaceOf('chat-a').tabs.map((tab) => tab.id)).toEqual(['code-1', 'chat-chat-b']);
+});
 
-  it('keeps both members as pinned session tabs, even one whose own tab was not stored', () => {
-    persist({ ...V3_PAIR, ids: ['chat-a'], preview: 'chat-b' });
-    settledList([SESSION_A, SESSION_B]);
-    mainThreadIdValue = 'chat-a';
+it('keeps both members as pinned session tabs, even one whose own tab was not stored', () => {
+  persist({ ...V3_PAIR, ids: ['chat-a'], preview: 'chat-b' });
+  settledList([SESSION_A, SESSION_B]);
+  aui.mainThreadId = 'chat-a';
 
-    renderHook(() => useSessionTabsSync());
+  render();
 
-    expect(useSessionTabsStore.getState().tabIds).toEqual(['chat-a', 'chat-b']);
-    expect(useSessionTabsStore.getState().previewId).toBeNull();
-  });
+  expect(useSessionTabsStore.getState()).toMatchObject({ tabIds: ['chat-a', 'chat-b'], previewId: null });
+});
 
-  it('names a fork as one', () => {
-    persist(V3_PAIR);
-    settledList([SESSION_A, { ...SESSION_B, custom: { parentChatId: 'chat-a' } }]);
+it('names a fork as one', () => {
+  persist(V3_PAIR);
+  settledList([SESSION_A, { ...SESSION_B, custom: { parentChatId: 'chat-a' } }]);
 
-    renderHook(() => useSessionTabsSync());
+  render();
 
-    expect(workspaceOf('chat-a').tabs[0]!.role).toBe('fork');
-    expect(workspaceOf('chat-b').tabs[0]!.role).toBe('session');
-  });
+  expect(workspaceOf('chat-a').tabs[0]!.role).toBe('fork');
+  expect(workspaceOf('chat-b').tabs[0]!.role).toBe('session');
+});
 
-  it('is keyed by daemon ids, whatever this boot calls the sessions', () => {
-    persist(V3_PAIR);
-    settledList([SESSION_A, SESSION_LOCAL_B]);
+it('is keyed by daemon ids, whatever this boot calls the sessions', () => {
+  persist(V3_PAIR);
+  settledList([SESSION_A, SESSION_LOCAL_B]);
 
-    renderHook(() => useSessionTabsSync());
+  render();
 
-    expect(workspaceOf('chat-a').tabs.map((tab) => tab.chatId)).toEqual(['chat-b']);
-    expect(workspaceOf('chat-b').tabs.map((tab) => tab.chatId)).toEqual(['chat-a']);
-  });
+  expect(chatIds('chat-a')).toEqual(['chat-b']);
+  expect(chatIds('chat-b')).toEqual(['chat-a']);
+});
 
-  it('is written back without the pair, so it happens once', () => {
-    persist(V3_PAIR);
-    settledList([SESSION_A, SESSION_B]);
-    mainThreadIdValue = 'chat-a';
-    renderHook(() => useSessionTabsSync());
-    expect(readPersisted()).toEqual({ v: 4, ids: ['chat-a', 'chat-b'], preview: null });
-    expect(switchToThread).not.toHaveBeenCalled();
-  });
+it('waits for the real list: nothing is migrated, and nothing lost, while it loads', () => {
+  persist(V3_PAIR);
+  aui.items = [SESSION_A, SESSION_B];
+  const { rerender } = render();
+  expect(readPersisted()).toEqual(V3_PAIR);
 
-  it('waits for the real list: nothing is migrated, and nothing lost, while it loads', () => {
-    persist(V3_PAIR);
-    itemsValue = [SESSION_A, SESSION_B];
-    const { rerender } = renderHook(() => useSessionTabsSync());
-    expect(readPersisted()).toEqual(V3_PAIR);
+  settledList([SESSION_A, SESSION_B]);
+  rerender();
+  expect(chatIds('chat-a')).toEqual(['chat-b']);
+});
 
-    settledList([SESSION_A, SESSION_B]);
-    rerender();
-    expect(workspaceOf('chat-a').tabs.map((tab) => tab.chatId)).toEqual(['chat-b']);
-  });
+it.each<[string, unknown, string[]]>([
+  [
+    'a pair one of whose members is gone',
+    { ...V3_PAIR, ids: ['chat-a'], zones: ['chat-a', 'chat-vanished'] },
+    ['chat-a'],
+  ],
+  [
+    'a v2 payload, which restores its tabs as before',
+    { v: 2, ids: ['chat-a', 'chat-b'], preview: null },
+    ['chat-a', 'chat-b'],
+  ],
+])('migrates nothing for %s', (_, payload, tabIds) => {
+  persist(payload);
+  settledList([SESSION_A, SESSION_B]);
 
-  it('has nothing to show once one of the two is gone', () => {
-    persist({ ...V3_PAIR, ids: ['chat-a'], zones: ['chat-a', 'chat-vanished'] });
-    settledList([SESSION_A, SESSION_B]);
+  render();
 
-    renderHook(() => useSessionTabsSync());
-
-    expect(workspaceOf('chat-a')).toEqual({ tabs: [], front: null, lit: false });
-    expect(useSessionTabsStore.getState().tabIds).toEqual(['chat-a']);
-  });
-
-  it('is absent from a v2 payload, which restores its tabs as before', () => {
-    persist({ v: 2, ids: ['chat-a', 'chat-b'], preview: null });
-    settledList([SESSION_A, SESSION_B]);
-
-    renderHook(() => useSessionTabsSync());
-
-    expect(useSessionTabsStore.getState().tabIds).toEqual(['chat-a', 'chat-b']);
-    expect(workspaceOf('chat-a').tabs).toEqual([]);
-  });
+  expect(workspaceOf('chat-a')).toEqual(NOTHING);
+  expect(useSessionTabsStore.getState().tabIds).toEqual(tabIds);
 });

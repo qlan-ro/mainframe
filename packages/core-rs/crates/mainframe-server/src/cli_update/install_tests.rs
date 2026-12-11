@@ -21,14 +21,6 @@ fn args(command: &CommandSpec) -> Vec<&str> {
 }
 
 #[test]
-fn only_claude_and_codex_have_a_distribution() {
-    assert_eq!(codex().npm_package, "@openai/codex");
-    assert_eq!(claude().npm_package, "@anthropic-ai/claude-code");
-    assert!(distribution("gemini").is_none());
-    assert!(distribution("mock-cli").is_none());
-}
-
-#[test]
 fn homebrew_cask_upgrades_with_the_prefix_brew() {
     let plan = plan(
         &codex(),

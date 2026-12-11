@@ -12,9 +12,10 @@ use mainframe_types::background_task::BackgroundTaskStatus;
 use mainframe_types::claude_workflow::ClaudeWorkflowRunStatus;
 
 #[test]
-fn task_update_action_ignores_pending_and_running() {
+fn task_update_action_ignores_pending_running_and_paused() {
     assert_eq!(task_update_action("pending"), TaskUpdateAction::Ignore);
     assert_eq!(task_update_action("running"), TaskUpdateAction::Ignore);
+    assert_eq!(task_update_action("paused"), TaskUpdateAction::Ignore);
 }
 
 #[test]
@@ -34,11 +35,7 @@ fn task_update_action_ends_completed_failed_and_killed() {
 }
 
 #[test]
-fn task_update_action_ends_paused_and_stopped_as_stopped() {
-    assert_eq!(
-        task_update_action("paused"),
-        TaskUpdateAction::End(BackgroundTaskStatus::Stopped)
-    );
+fn task_update_action_ends_stopped_as_stopped() {
     assert_eq!(
         task_update_action("stopped"),
         TaskUpdateAction::End(BackgroundTaskStatus::Stopped)
@@ -66,31 +63,6 @@ fn terminal_task_status_collapses_ignore_rows_to_stopped() {
 }
 
 #[test]
-fn terminal_task_status_matches_the_same_table_for_end_rows() {
-    assert_eq!(
-        terminal_task_status("completed"),
-        BackgroundTaskStatus::Completed
-    );
-    assert_eq!(terminal_task_status("failed"), BackgroundTaskStatus::Failed);
-    assert_eq!(
-        terminal_task_status("killed"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("paused"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("stopped"),
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        terminal_task_status("nonsense"),
-        BackgroundTaskStatus::Stopped
-    );
-}
-
-#[test]
 fn run_status_maps_pending_and_running_to_running() {
     assert_eq!(
         run_status("pending"),
@@ -113,16 +85,13 @@ fn run_status_maps_completed_failed_and_killed() {
 }
 
 #[test]
-fn run_status_maps_paused_distinctly_from_stopped_while_the_tracker_still_ends_it() {
+fn run_status_maps_paused_distinctly_from_stopped_while_the_tracker_keeps_it_open() {
     assert_eq!(run_status("paused"), Some(ClaudeWorkflowRunStatus::Paused));
     assert_eq!(
         run_status("stopped"),
         Some(ClaudeWorkflowRunStatus::Stopped)
     );
-    assert_eq!(
-        task_update_action("paused"),
-        TaskUpdateAction::End(BackgroundTaskStatus::Stopped)
-    );
+    assert_eq!(task_update_action("paused"), TaskUpdateAction::Ignore);
 }
 
 #[test]

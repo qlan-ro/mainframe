@@ -24,9 +24,7 @@ pub use boot::build_credential_store;
 pub use refreshing::RefreshingCredentialStore;
 
 #[cfg(test)]
-mod boot_tests;
-#[cfg(test)]
-mod keyring_store_tests;
+mod keyring_tests;
 #[cfg(test)]
 mod refreshing_tests;
 

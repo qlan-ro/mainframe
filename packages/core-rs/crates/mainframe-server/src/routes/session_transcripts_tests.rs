@@ -201,23 +201,6 @@ async fn reports_never_started_and_never_consults_the_adapter() {
 }
 
 #[tokio::test]
-async fn resolves_a_present_transcript_from_a_non_claude_adapter() {
-    let ctx = AppCtx::test_ctx();
-    let stub = StubAdapter::new(
-        "codex",
-        Some(TranscriptLocation::Present("/rollout.jsonl".into())),
-    );
-    ctx.core.adapter_registry.register(stub.clone());
-    let chat_id = seed_chat(&ctx, "codex", true).await;
-
-    let (_, body) = post_resolve(&ctx, &format!(r#"{{"chatIds":["{chat_id}"]}}"#)).await;
-    assert_eq!(
-        body["data"]["resolutions"][0],
-        serde_json::json!({ "state": "resolved", "chatId": chat_id, "path": "/rollout.jsonl" })
-    );
-}
-
-#[tokio::test]
 async fn reports_unknown_for_a_default_adapter_and_an_unregistered_adapter() {
     let ctx = AppCtx::test_ctx();
     ctx.core

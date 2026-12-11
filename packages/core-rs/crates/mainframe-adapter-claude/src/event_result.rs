@@ -48,7 +48,7 @@ pub(super) fn handle_result_event(
                 .and_then(Value::as_str)
                 .map(str::to_string)
         },
-        result: None,
+        result: result_errors_detail(event),
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();
@@ -95,6 +95,26 @@ fn surface_command_error(event: &Value, sink: &dyn SessionSink) {
     }
 }
 
+fn result_errors_detail(event: &Value) -> Option<String> {
+    if event.get("is_error").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let errors: Vec<&str> = event
+        .get("errors")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .collect();
+    let headline = (*errors.last()?).to_owned();
+    if errors.len() == 1 {
+        return Some(headline);
+    }
+    let body: Vec<String> = errors.iter().map(|entry| format!("- {entry}")).collect();
+    Some(format!("{headline}\n\n{}", body.join("\n")))
+}
+
 fn total_input_tokens(usage: &MessageUsage) -> i64 {
     usage
         .input_tokens
@@ -102,7 +122,3 @@ fn total_input_tokens(usage: &MessageUsage) -> i64 {
         .saturating_add(usage.cache_creation_input_tokens.unwrap_or(0))
         .saturating_add(usage.cache_read_input_tokens.unwrap_or(0))
 }
-
-#[cfg(test)]
-#[path = "event_result_tests_usage.rs"]
-mod tests_usage;

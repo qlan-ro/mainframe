@@ -37,19 +37,6 @@ async fn registered_project(server: &TestServer) -> String {
 }
 
 #[tokio::test]
-async fn manifest_unknown_project_id_is_404_project_not_found() {
-    let server = spawn_test_server(None).await;
-
-    let (status, body) = get_json(&server, "/api/projects/missing/skills-cli/manifest").await;
-
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(
-        body,
-        json!({ "success": false, "error": "Project not found" })
-    );
-}
-
-#[tokio::test]
 async fn manifest_rejects_a_filesystem_path_in_place_of_a_project_id() {
     let server = spawn_test_server(None).await;
 

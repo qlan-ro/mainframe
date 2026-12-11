@@ -1,310 +1,100 @@
 /**
- * Behavior tests for the optimistic-send reconcile (judo-A, load-bearing
- * behavior #1): count-aware, server-authoritative, oldest-first, each server
- * copy clears at most one pending; no time window, no empty-text wildcard,
- * no over-clearing of legitimate duplicate sends.
- *
- * The mechanism moved from a `display.message.added`/`display.messages.set`
- * DaemonEvent handler to `AcpChatController.dispatchFromPlane`: every ACP
- * `transcript.updated` re-runs `reconcilePendings` against the user messages
- * the plane has not fed it before (raw text, sentinels intact). Server echoes
- * are simulated here as `user_message` SessionUpdates on the fake ACP client.
+ * When the daemon's copy of a message replaces the optimistic one: matched by text, oldest first, one
+ * for one, however late it comes, and never against a message that was already in the history.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 
-vi.mock('../../../../lib/api/attachments', () => ({
-  uploadAttachments: vi.fn().mockResolvedValue(['id-1']),
-}));
+vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn().mockResolvedValue(['id-1']) }));
 vi.mock('../../../../lib/api/chats', () => ({
-  getChat: vi.fn().mockResolvedValue({ id: 'chat-abc', adapterId: 'claude' }),
+  getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
-  resumeChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(undefined),
-  editQueuedMessage: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('../../../../lib/api/git', () => ({
-  acceptWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-  dismissWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('@/lib/toast', () => ({
-  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
-import {
-  createChatThreadState,
-  reduceChatThreadState,
-} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { STAGED } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 
-function pendingTexts(ctrl: ReturnType<typeof makeController>['ctrl']): string[] {
-  return Object.values(ctrl.getState().pendingUserMessages).map((p) => p.text);
-}
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
-function userEcho(messageId: string, text: string) {
-  return { sessionUpdate: 'user_message' as const, messageId, content: [{ type: 'text' as const, text }] };
-}
+const created = { _meta: { '_mainframe.dev': { created: true } } };
+/** `null` is a message of one image and no text. */
+const echo = (messageId: string, text: string | null): SessionUpdate => ({
+  sessionUpdate: 'user_message',
+  messageId,
+  content: [text === null ? { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' } : { type: 'text', text }],
+  ...created,
+});
 
-function imageOnlyEcho(messageId: string) {
-  return {
-    sessionUpdate: 'user_message' as const,
-    messageId,
-    content: [{ type: 'image' as const, mimeType: 'image/png', data: 'aGVsbG8=' }],
+it.each<[string, { sent: Array<string | null>; echoed: Array<string | null>; left: number[] }]>([
+  ['an image by an image', { sent: [null], echoed: [null], left: [] }],
+  ['no image by a text', { sent: [null], echoed: ['some other message'], left: [0] }],
+  ['no text by an image', { sent: ['hello'], echoed: [null], left: [0] }],
+  ['a text whatever its spacing', { sent: ['  Hello   World  '], echoed: ['Hello World'], left: [] }],
+  ['no text by another', { sent: ['hello'], echoed: ['goodbye'], left: [0] }],
+  ['the oldest of two equals by one echo', { sent: ['same', ' same '], echoed: ['same'], left: [1] }],
+  ['both by two', { sent: ['same', 'same'], echoed: ['same', 'same'], left: [] }],
+  ['the one that echoed', { sent: ['first', 'second'], echoed: ['second'], left: [0] }],
+])('replaces %s, even minutes later', async (_name, { sent, echoed, left }) => {
+  const { ctrl, acpClient } = makeController();
+  for (const text of sent) {
+    await ctrl.sendMessage(text === null ? makeMsg('', [makeCompleteAttachment('photo.png')]) : makeMsg(text));
+  }
+  const pending = Object.keys(ctrl.getState().pendingUserMessages);
+  expect(pending).toHaveLength(sent.length);
+
+  vi.advanceTimersByTime(11 * 60 * 1000);
+  for (const [index, text] of echoed.entries()) acpClient.emitUpdate(CHAT_ID, echo(`srv-${index}`, text));
+
+  expect(Object.keys(ctrl.getState().pendingUserMessages)).toEqual(left.map((index) => pending[index]));
+});
+
+it.each([
+  ['without markers', null],
+  ['with staged replays', STAGED],
+])('does not take the history for an echo, replayed or not (a daemon %s)', async (_name, capabilities) => {
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities });
+  const pending = () => Object.values(ctrl.getState().pendingUserMessages).map(({ text, status }) => [text, status]);
+  const replayHistory = async () => {
+    await flushMicrotasks();
+    acpClient.emitUpdate(CHAT_ID, echo('hist-1', 'hello'));
+    acpClient.emitUpdate(CHAT_ID, echo('hist-2', 'continue'));
   };
-}
+  const loading = ctrl.load();
+  await replayHistory();
+  if (capabilities) acpClient.emitReplayComplete(CHAT_ID);
+  await loading;
+  await ctrl.sendMessage(makeMsg('continue'));
 
-beforeEach(() => {
-  vi.clearAllMocks();
+  // Any other update converts the whole transcript again.
+  acpClient.emitUpdate(CHAT_ID, {
+    sessionUpdate: 'agent_message',
+    messageId: 'a1',
+    content: [{ type: 'text', text: 'thinking…' }],
+    ...created,
+  });
+  expect(pending()).toEqual([['continue', 'pending']]);
+  acpClient.emitResync(CHAT_ID);
+  await replayHistory();
+  expect(pending()).toEqual([['continue', 'pending']]);
+  if (capabilities) acpClient.emitReplayComplete(CHAT_ID);
+  expect(pending()).toEqual([['continue', 'pending']]);
+
+  acpClient.emitUpdate(CHAT_ID, echo('live-1', 'continue'));
+  expect(pending()).toEqual([]);
 });
 
-describe('reconcile — attachment-only optimistic send', () => {
-  it('clears the pending when the echo has only an image block (no text)', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('', [makeCompleteAttachment('photo.png')]));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(1);
+it('still shows a send as failed when its echo had already replaced it', async () => {
+  const { ctrl, acpClient } = makeController();
+  acpClient.prompt = async () => {
+    acpClient.emitUpdate(CHAT_ID, echo('srv-1', 'flaky send'));
+    expect(ctrl.getState().pendingUserMessages).toEqual({});
+    throw new Error('socket closed');
+  };
 
-    acpClient.emitUpdate(CHAT_ID, imageOnlyEcho('srv-1'));
+  await expect(ctrl.sendMessage(makeMsg('flaky send'))).rejects.toThrow('socket closed');
 
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-
-  it('does NOT clear an attachment-only pending when the echo carries text', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('', [makeCompleteAttachment('photo.png')]));
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-2', 'some text from another message'));
-
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(1);
-  });
-
-  it('does NOT clear a text pending when the echo has no text block', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('hello world'));
-
-    acpClient.emitUpdate(CHAT_ID, imageOnlyEcho('srv-3'));
-
-    expect(pendingTexts(ctrl)).toEqual(['hello world']);
-  });
-});
-
-describe('reconcile — text fingerprint match', () => {
-  it('clears a pending when the echoed text normalizes to the same fingerprint', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('  Hello   World  '));
-    expect(pendingTexts(ctrl)).toEqual(['Hello   World']);
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-4', 'Hello   World'));
-
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-
-  it('does not clear when the fingerprints differ', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('hello'));
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-5', 'goodbye'));
-
-    expect(pendingTexts(ctrl)).toEqual(['hello']);
-  });
-});
-
-describe('reconcile — count-aware (identical text)', () => {
-  it('clears exactly one pending when two identical sends have only one server echo', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('ask me two questions'));
-    await ctrl.sendMessage(makeMsg(' ask me two questions '));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(2);
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-dbl-1', 'ask me two questions'));
-
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(1);
-  });
-
-  it('clears both pendings when two identical sends have two server echoes', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('ask me two questions'));
-    await ctrl.sendMessage(makeMsg('ask me two questions'));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(2);
-
-    acpClient.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'user_message',
-      messageId: 's1',
-      content: [{ type: 'text', text: 'ask me two questions' }],
-    });
-    acpClient.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'user_message',
-      messageId: 's2',
-      content: [{ type: 'text', text: 'ask me two questions' }],
-    });
-
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-});
-
-describe('reconcile — partial match: one cleared, one retained', () => {
-  it('clears only the pending whose text echoed, leaving the other intact', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('first question'));
-    await ctrl.sendMessage(makeMsg('second question'));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(2);
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-p1', 'first question'));
-
-    expect(pendingTexts(ctrl)).toEqual(['second question']);
-  });
-});
-
-describe('reconcile — no time window', () => {
-  it('clears a pending regardless of elapsed time since it was sent', async () => {
-    vi.useFakeTimers();
-    try {
-      const { ctrl, acpClient } = makeController();
-      await ctrl.sendMessage(makeMsg('delayed echo message'));
-      expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(1);
-
-      vi.advanceTimersByTime(11 * 60 * 1000);
-
-      acpClient.emitUpdate(CHAT_ID, userEcho('srv-late-1', 'delayed echo message'));
-
-      expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-describe('reconcile — oldest-first', () => {
-  it('reconciles the oldest matching pending first when only one server copy arrives', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.sendMessage(makeMsg('same text'));
-    const firstClientId = Object.keys(ctrl.getState().pendingUserMessages)[0]!;
-    await ctrl.sendMessage(makeMsg('same text'));
-
-    acpClient.emitUpdate(CHAT_ID, userEcho('srv-oldest', 'same text'));
-
-    const remaining = Object.keys(ctrl.getState().pendingUserMessages);
-    expect(remaining).toHaveLength(1);
-    expect(remaining).not.toContain(firstClientId);
-  });
-});
-
-describe('reconcile — suffix-only feed, not the whole history (T25, R3.3, blocker)', () => {
-  it('a history duplicate does not satisfy a new pending — only the live echo does', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    // A prior "continue" already sits in the loaded transcript, before any pending exists.
-    acpClient.emitUpdate(CHAT_ID, userEcho('hist-1', 'continue'));
-
-    await ctrl.sendMessage(makeMsg('continue'));
-    const [pendingId] = Object.keys(ctrl.getState().pendingUserMessages);
-    expect(pendingId).toBeDefined();
-
-    // An unrelated transcript.updated (no new user message) must not
-    // re-match the pending against the OLD historical "continue".
-    acpClient.emitUpdate(CHAT_ID, {
-      sessionUpdate: 'agent_message_chunk',
-      messageId: 'a1',
-      content: { type: 'text', text: 'thinking…' },
-    });
-    expect(ctrl.getState().pendingUserMessages[pendingId!]?.status).toBe('pending');
-
-    // The real echo finally arrives.
-    acpClient.emitUpdate(CHAT_ID, userEcho('live-1', 'continue'));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-});
-
-describe('reconcile — a replay of the same history feeds the matcher nothing (R3.3)', () => {
-  it('a resync replay leaves the new pending outstanding; only the live echo clears it', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    // Two prior user messages already sit in the loaded transcript, before
-    // any pending exists — the duplicate is the SECOND, so re-baselining on
-    // the first replayed frame alone would still feed it to the matcher.
-    acpClient.emitUpdate(CHAT_ID, userEcho('hist-1', 'hello'));
-    acpClient.emitUpdate(CHAT_ID, userEcho('hist-2', 'continue'));
-
-    await ctrl.sendMessage(makeMsg('continue'));
-    const [pendingId] = Object.keys(ctrl.getState().pendingUserMessages);
-    expect(pendingId).toBeDefined();
-
-    // `_mainframe.dev/resync` → reattach(): the accumulator is reset and the
-    // daemon re-replays the SAME history, one frame per item, under the same
-    // stable item ids.
-    acpClient.emitResync(CHAT_ID);
-    await flushMicrotasks();
-    acpClient.emitUpdate(CHAT_ID, userEcho('hist-1', 'hello'));
-    acpClient.emitUpdate(CHAT_ID, userEcho('hist-2', 'continue'));
-
-    expect(ctrl.getState().pendingUserMessages[pendingId!]?.status).toBe('pending');
-
-    // The pending's own echo finally arrives, under an id never seen before.
-    acpClient.emitUpdate(CHAT_ID, userEcho('live-2', 'continue'));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-
-  it('the same resync case in staged mode (D4): the pending stays outstanding until the replay publishes and the live echo arrives', async () => {
-    const { ctrl, acpClient } = makeController(CHAT_ID, {
-      capabilities: { itemCreationMarkers: true, replayComplete: true },
-    });
-    const creationMeta = { '_mainframe.dev': { created: true } };
-    const createdUserEcho = (messageId: string, text: string) => ({
-      ...userEcho(messageId, text),
-      _meta: creationMeta,
-    });
-
-    const loading = ctrl.load();
-    await flushMicrotasks();
-    acpClient.emitUpdate(CHAT_ID, createdUserEcho('hist-1', 'hello'));
-    acpClient.emitUpdate(CHAT_ID, createdUserEcho('hist-2', 'continue'));
-    acpClient.emitReplayComplete(CHAT_ID);
-    await loading;
-
-    await ctrl.sendMessage(makeMsg('continue'));
-    const [pendingId] = Object.keys(ctrl.getState().pendingUserMessages);
-    expect(pendingId).toBeDefined();
-
-    // The resync stages the same history off-screen — the pending must not
-    // be fed by the staged frames, only by what eventually publishes.
-    acpClient.emitResync(CHAT_ID);
-    await flushMicrotasks();
-    acpClient.emitUpdate(CHAT_ID, createdUserEcho('hist-1', 'hello'));
-    acpClient.emitUpdate(CHAT_ID, createdUserEcho('hist-2', 'continue'));
-    expect(ctrl.getState().pendingUserMessages[pendingId!]?.status).toBe('pending');
-
-    acpClient.emitReplayComplete(CHAT_ID);
-    expect(ctrl.getState().pendingUserMessages[pendingId!]?.status).toBe('pending');
-
-    // The pending's own echo finally arrives, under an id never seen before.
-    acpClient.emitUpdate(CHAT_ID, createdUserEcho('live-2', 'continue'));
-    expect(Object.keys(ctrl.getState().pendingUserMessages)).toHaveLength(0);
-  });
-});
-
-describe('reconcile — a failed send keeps its failure indicator (T25, R3.3)', () => {
-  it('local.message.failed re-creates a failed entry even when the pending was already removed from state', () => {
-    const state = createChatThreadState('chat-1');
-    const pending = {
-      clientId: 'client-gone',
-      chatId: 'chat-1',
-      text: 'flaky send',
-      createdAt: 1_700_000_000_000,
-      status: 'pending' as const,
-    };
-
-    // No 'local.message.queued' was dispatched onto this state — clientId
-    // is not present, simulating a pending that a correct reconcile already
-    // cleared (or one that never made it into this exact state snapshot).
-    const next = reduceChatThreadState(state, {
-      type: 'local.message.failed',
-      clientId: pending.clientId,
-      error: new Error('socket closed'),
-      stage: 'send',
-      pending,
-    });
-
-    expect(next.pendingUserMessages[pending.clientId]).toMatchObject({
-      status: 'failed',
-      text: 'flaky send',
-    });
-  });
+  expect(Object.values(ctrl.getState().pendingUserMessages)).toEqual([
+    expect.objectContaining({ status: 'failed', text: 'flaky send' }),
+  ]);
 });

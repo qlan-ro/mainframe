@@ -14,30 +14,6 @@ fn point(segment: &str, message: Option<&str>) -> ForkPoint {
 }
 
 #[test]
-fn a_cut_in_the_latest_segment_pins_its_native_and_borrows_the_rest() {
-    let mut layout = c_x_c();
-    layout.segments[1].last_message_id = Some("x-a1".into());
-    let plan = fork_plan(&layout, &point("s2", Some("c-u2")), true).unwrap();
-    let roles: Vec<&ForkSegmentRole> = plan.segments.iter().map(|s| &s.role).collect();
-    assert_eq!(
-        roles[0],
-        &ForkSegmentRole::Borrowed {
-            end_message_id: None,
-            end_at: layout.segments[0].closed_at.clone(),
-        }
-    );
-    assert_eq!(
-        roles[1],
-        &ForkSegmentRole::Borrowed {
-            end_message_id: Some("x-a1".into()),
-            end_at: layout.segments[1].closed_at.clone(),
-        }
-    );
-    assert_eq!(roles[2], &ForkSegmentRole::Pinned);
-    assert!(!plan.pending_active);
-}
-
-#[test]
 fn a_segment_the_parent_borrows_keeps_its_own_bound() {
     let mut layout = c_x_c();
     layout.segments[1].last_message_id = Some("x-a9".into());

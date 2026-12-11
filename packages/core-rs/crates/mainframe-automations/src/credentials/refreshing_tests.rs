@@ -1,11 +1,10 @@
-//! `RefreshingCredentialStore` over wiremock (`notion_ado_tests.rs`-style):
-//! refresh-near-expiry, the stampede lock, refresh failure, and the PAT
-//! passthrough that must stay untouched.
+//! `RefreshingCredentialStore` against a fake token endpoint: when it refreshes, that concurrent
+//! readers share one refresh, and what a failed refresh says.
 
 use std::sync::Arc;
 
 use chrono::DateTime;
-use tempfile::tempdir;
+use tempfile::{TempDir, tempdir};
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -15,184 +14,118 @@ use crate::testkit::FakeClock;
 use super::RefreshingCredentialStore;
 
 const NOW_MS: i64 = 1_700_000_000_000;
+const SKEW_MS: i64 = 5 * 60 * 1000;
 
-fn now_clock() -> Arc<FakeClock> {
-    let now = DateTime::from_timestamp_millis(NOW_MS).unwrap();
-    Arc::new(FakeClock(now.fixed_offset()))
+fn github_creds(refresh_token: Option<&str>, expires_at: Option<i64>) -> Credentials {
+    Credentials {
+        kind: CredentialKind::Token,
+        token: "stale".to_string(),
+        extra: None,
+        refresh_token: refresh_token.map(str::to_string),
+        expires_at,
+    }
 }
 
-async fn inner_store_with(label: &str, creds: Credentials) -> Arc<FileCredentialStore> {
+/// A store holding `creds` under `github`, refreshing against `server`.
+async fn store_with(
+    creds: Option<Credentials>,
+    server: &MockServer,
+) -> (
+    Arc<RefreshingCredentialStore>,
+    Arc<FileCredentialStore>,
+    TempDir,
+) {
     let dir = tempdir().unwrap();
-    let store = Arc::new(FileCredentialStore::load(dir.path().join("creds.json")).await);
-    store.set(label, creds).await.unwrap();
-    store
-}
-
-fn expiring_soon(refresh_token: &str) -> Credentials {
-    Credentials {
-        kind: CredentialKind::Token,
-        token: "ghu_stale".to_string(),
-        extra: None,
-        refresh_token: Some(refresh_token.to_string()),
-        // One minute out — inside the 5-minute skew window.
-        expires_at: Some(NOW_MS + 60_000),
+    let inner = Arc::new(FileCredentialStore::load(dir.path().join("creds.json")).await);
+    if let Some(creds) = creds {
+        inner.set("github", creds).await.unwrap();
     }
+    let now = DateTime::from_timestamp_millis(NOW_MS).unwrap();
+    let store = RefreshingCredentialStore::with_token_url(
+        inner.clone(),
+        Arc::new(FakeClock(now.fixed_offset())),
+        format!("{}/token", server.uri()),
+        "test-client",
+    );
+    (Arc::new(store), inner, dir)
 }
 
-fn pat_with_no_expiry() -> Credentials {
-    Credentials {
-        kind: CredentialKind::Token,
-        token: "ghp_pasted".to_string(),
-        extra: None,
-        refresh_token: None,
-        expires_at: None,
-    }
-}
-
+/// GitHub kills the old refresh token once a new one is issued, so a second refresh from a
+/// concurrent reader would log the user out.
 #[tokio::test]
-async fn refreshes_a_credential_expiring_within_the_skew_window() {
+async fn concurrent_reads_at_the_expiry_window_share_one_persisted_refresh() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/token"))
+        .and(body_string_contains("client_id=test-client"))
         .and(body_string_contains("grant_type=refresh_token"))
         .and(body_string_contains("refresh_token=old-refresh"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "access_token": "ghu_fresh",
-            "refresh_token": "ghr_fresh",
-            "expires_in": 28800,
+            "access_token": "ghu_fresh", "refresh_token": "ghr_fresh", "expires_in": 28800
         })))
         .expect(1)
         .mount(&server)
         .await;
-    let inner = inner_store_with("github", expiring_soon("old-refresh")).await;
-    let store = RefreshingCredentialStore::with_token_url(
-        inner.clone(),
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    );
+    let expiring = github_creds(Some("old-refresh"), Some(NOW_MS + SKEW_MS));
+    let (store, inner, _dir) = store_with(Some(expiring), &server).await;
 
-    let refreshed = store.get("github").await.unwrap().unwrap();
-
-    assert_eq!(refreshed.token, "ghu_fresh");
-    assert_eq!(refreshed.refresh_token, Some("ghr_fresh".to_string()));
-    assert_eq!(refreshed.expires_at, Some(NOW_MS + 28_800_000));
-    // Persisted through the inner store, not just returned.
-    assert_eq!(inner.get("github").await.unwrap().token, "ghu_fresh");
-}
-
-#[tokio::test]
-async fn concurrent_get_refreshes_exactly_once() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "access_token": "ghu_fresh",
-            "refresh_token": "ghr_fresh",
-            "expires_in": 28800,
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let inner = inner_store_with("github", expiring_soon("old-refresh")).await;
-    let store = Arc::new(RefreshingCredentialStore::with_token_url(
-        inner,
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    ));
-
-    let tasks: Vec<_> = (0..5)
+    let readers: Vec<_> = (0..5)
         .map(|_| {
             let store = store.clone();
-            tokio::spawn(async move { store.get("github").await.unwrap().unwrap().token })
+            tokio::spawn(async move { store.get("github").await.unwrap() })
         })
         .collect();
-    let mut results = Vec::new();
-    for task in tasks {
-        results.push(task.await.unwrap());
-    }
 
-    assert!(results.iter().all(|token| token == "ghu_fresh"));
-    // `.expect(1)` above is verified when `server` drops at the end of this
-    // test — without the per-label lock, all 5 tasks would refresh
-    // concurrently and this assertion (and the mock's expectation) would fail.
+    let fresh = Some(Credentials {
+        token: "ghu_fresh".to_string(),
+        ..github_creds(Some("ghr_fresh"), Some(NOW_MS + 28_800_000))
+    });
+    for reader in readers {
+        assert_eq!(reader.await.unwrap(), fresh);
+    }
+    assert_eq!(
+        inner.get("github").await,
+        fresh,
+        "the rotated token must be persisted"
+    );
 }
 
 #[tokio::test]
-async fn refresh_failure_produces_an_actionable_error_naming_the_credential() {
+async fn credentials_that_need_no_refresh_never_call_the_token_endpoint() {
+    // Nothing is mounted, so a refresh attempt fails the read.
+    let server = MockServer::start().await;
+    for (name, creds) in [
+        ("a pasted PAT", Some(github_creds(None, None))),
+        (
+            "an expiry just outside the window",
+            Some(github_creds(
+                Some("old-refresh"),
+                Some(NOW_MS + SKEW_MS + 1),
+            )),
+        ),
+        ("an unknown label", None),
+    ] {
+        let (store, _inner, _dir) = store_with(creds.clone(), &server).await;
+        assert_eq!(store.get("github").await.unwrap(), creds, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_refresh_names_the_credential_and_how_to_fix_it() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(path("/token"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "error": "bad_refresh_token",
-            "error_description": "The refresh token passed is incorrect or expired.",
+            "error_description": "The refresh token passed is incorrect or expired."
         })))
         .mount(&server)
         .await;
-    let inner = inner_store_with("github", expiring_soon("old-refresh")).await;
-    let store = RefreshingCredentialStore::with_token_url(
-        inner,
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    );
-
-    let err = store.get("github").await.unwrap_err();
+    let expiring = github_creds(Some("old-refresh"), Some(NOW_MS));
+    let (store, _inner, _dir) = store_with(Some(expiring), &server).await;
 
     assert_eq!(
-        err.to_string(),
-        "credential 'github' expired and refresh failed: The refresh token passed is incorrect or expired. — reconnect GitHub in Settings"
+        store.get("github").await.unwrap_err().to_string(),
+        "credential 'github' expired and refresh failed: The refresh token passed is incorrect or \
+         expired. — reconnect GitHub in Settings"
     );
-}
-
-#[tokio::test]
-async fn a_pat_with_no_expiry_never_attempts_refresh() {
-    let server = MockServer::start().await;
-    // No mock mounted — a request here would panic wiremock's unhandled-call guard.
-    let inner = inner_store_with("github", pat_with_no_expiry()).await;
-    let store = RefreshingCredentialStore::with_token_url(
-        inner,
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    );
-
-    let creds = store.get("github").await.unwrap().unwrap();
-
-    assert_eq!(creds.token, "ghp_pasted");
-}
-
-#[tokio::test]
-async fn a_credential_expiring_well_outside_the_skew_window_is_left_alone() {
-    let server = MockServer::start().await;
-    // No mock mounted — refreshing this far ahead of expiry would be a bug.
-    let mut creds = expiring_soon("old-refresh");
-    creds.expires_at = Some(NOW_MS + 60 * 60 * 1000); // one hour out
-    let inner = inner_store_with("github", creds).await;
-    let store = RefreshingCredentialStore::with_token_url(
-        inner,
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    );
-
-    let result = store.get("github").await.unwrap().unwrap();
-
-    assert_eq!(result.token, "ghu_stale");
-}
-
-#[tokio::test]
-async fn a_missing_label_returns_none_without_attempting_refresh() {
-    let server = MockServer::start().await;
-    let dir = tempdir().unwrap();
-    let inner = Arc::new(FileCredentialStore::load(dir.path().join("creds.json")).await);
-    let store = RefreshingCredentialStore::with_token_url(
-        inner,
-        now_clock(),
-        format!("{}/token", server.uri()),
-        "test-client",
-    );
-
-    assert_eq!(store.get("github").await.unwrap(), None);
 }

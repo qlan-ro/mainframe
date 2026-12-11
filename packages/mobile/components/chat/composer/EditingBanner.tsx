@@ -1,12 +1,12 @@
 import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { Check, X } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 
 /** Amber "Editing queued message" strip shown atop the composer card during a queued-edit. */
 export function EditingBanner({ onCancel }: { onCancel: () => void }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

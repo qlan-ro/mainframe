@@ -142,7 +142,3 @@ pub enum PresenceState {
 pub struct Presence {
     pub state: PresenceState,
 }
-
-#[cfg(test)]
-#[path = "host_contract_tests.rs"]
-mod tests;

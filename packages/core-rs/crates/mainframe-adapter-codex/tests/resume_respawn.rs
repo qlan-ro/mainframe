@@ -2,7 +2,7 @@
 //! (an idle exit, a daemon restart) must report only the resumed thread's
 //! real id — never the spawn-time placeholder `self.id` mints for every
 //! session. A placeholder reported here would make
-//! `mainframe_db::chat_segments::record_native_id` see a differing id on a
+//! `SegmentsRepository::record_native_id` see a differing id on a
 //! segment that has already run a turn and open a spurious `context_reset`
 //! segment plus a false "context reset" divider on every respawn.
 #![cfg(unix)]

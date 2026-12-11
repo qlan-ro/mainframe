@@ -27,7 +27,7 @@ for line in sys.stdin:
         print(json.dumps({{'id':req['id'],'error':{{'message':'handshake rejected'}}}}),flush=True)
         continue
     result = {{}}
-    if method == 'config/read': result = {{'config':{{'model':None if os.path.exists('no-config') else 'cli-configured'}}}}
+    if method == 'config/read': result = {{'config':{{}} if os.path.exists('no-config') else {{'model':'cli-configured','model_reasoning_effort':'high'}}}}
     if method in ('thread/start','thread/resume','thread/fork'):
         model = params.get('model') or ('old-session-model' if method != 'thread/start' else ('cli-native' if os.path.exists('no-config') else 'cli-configured'))
         result = {{'thread':{{'id':'thread-1','forkedFromId':'parent-thread' if method == 'thread/fork' else None}},'model':model}}
@@ -48,6 +48,10 @@ for line in sys.stdin:
     }
     pub fn executable(&self) -> String {
         self.dir.path().join("codex").to_string_lossy().into_owned()
+    }
+    /// Turns on one of the script's failure modes.
+    pub fn flag(&self, name: &str) {
+        fs::write(self.dir.path().join(name), "").unwrap();
     }
     pub fn requests(&self) -> Vec<Value> {
         fs::read_to_string(self.dir.path().join("capture.jsonl"))

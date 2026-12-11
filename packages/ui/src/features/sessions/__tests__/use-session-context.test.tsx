@@ -1,18 +1,19 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonEvent, SessionContext } from '@qlan-ro/mainframe-types';
 
-const getSessionContext = vi.fn();
-const useActiveIdentity = vi.fn();
-let emit: (e: DaemonEvent) => void = () => {};
-
-vi.mock('@/lib/api/context', () => ({ getSessionContext: (...a: unknown[]) => getSessionContext(...a) }));
+const fake = vi.hoisted(() => ({
+  getSessionContext: vi.fn(),
+  chatId: 'chat-1',
+  emit: (_event: DaemonEvent) => {},
+}));
+vi.mock('@/lib/api/context', () => ({ getSessionContext: fake.getSessionContext }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => useActiveIdentity() }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ chatId: fake.chatId }) }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
-    onEvent: (handler: (e: DaemonEvent) => void) => {
-      emit = handler;
+    onEvent: (handler: typeof fake.emit) => {
+      fake.emit = handler;
       return () => {};
     },
   },
@@ -20,62 +21,36 @@ vi.mock('@/lib/daemon/ws-client', () => ({
 
 import { useSessionContext } from '../use-session-context';
 
-const EMPTY: SessionContext = {
-  globalFiles: [],
-  projectFiles: [],
-  mentions: [],
-  attachments: [],
-  modifiedFiles: [],
-  skillFiles: [],
-};
+const context = (file: string) => ({ projectFiles: [{ path: file }] }) as SessionContext;
 
 beforeEach(() => {
-  getSessionContext.mockReset().mockResolvedValue(EMPTY);
-  useActiveIdentity.mockReset();
   vi.useFakeTimers();
+  fake.getSessionContext.mockReset().mockResolvedValue(context('AGENTS.md'));
+  fake.chatId = 'chat-1';
 });
-
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('useSessionContext', () => {
-  it('fetches context for the active chat', () => {
-    useActiveIdentity.mockReturnValue({ projectName: 'X', chatId: 'chat-1' });
-    renderHook(() => useSessionContext());
-    // fetchContext runs synchronously in the mount effect.
-    expect(getSessionContext).toHaveBeenCalledWith(31415, 'chat-1');
-  });
+it('reads the active chat’s context, and again (debounced) only when that chat’s changes', () => {
+  renderHook(() => useSessionContext());
+  expect(fake.getSessionContext).toHaveBeenCalledExactlyOnceWith(31415, 'chat-1');
 
-  it('refetches (debounced) only on a context.updated for the active chat', () => {
-    useActiveIdentity.mockReturnValue({ projectName: 'X', chatId: 'chat-1' });
-    renderHook(() => useSessionContext());
-    expect(getSessionContext).toHaveBeenCalledTimes(1);
+  act(() => fake.emit({ type: 'context.updated', chatId: 'other' } as DaemonEvent));
+  act(() => vi.advanceTimersByTime(600));
+  expect(fake.getSessionContext).toHaveBeenCalledTimes(1);
 
-    act(() => emit({ type: 'context.updated', chatId: 'other' } as DaemonEvent));
-    act(() => vi.advanceTimersByTime(600));
-    expect(getSessionContext).toHaveBeenCalledTimes(1);
-
-    act(() => emit({ type: 'context.updated', chatId: 'chat-1' } as DaemonEvent));
-    act(() => vi.advanceTimersByTime(600));
-    expect(getSessionContext).toHaveBeenCalledTimes(2);
-  });
+  act(() => fake.emit({ type: 'context.updated', chatId: 'chat-1' } as DaemonEvent));
+  act(() => vi.advanceTimersByTime(600));
+  expect(fake.getSessionContext).toHaveBeenCalledTimes(2);
 });
 
-it('ignores a Claude context response after switching to Codex', async () => {
-  let resolveClaude!: (value: SessionContext) => void;
-  getSessionContext.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        resolveClaude = resolve;
-      }),
-  );
-  useActiveIdentity.mockReturnValue({ chatId: 'claude-chat' });
+it('ignores a response that arrives after switching to another chat', async () => {
+  let answerOld!: (value: SessionContext) => void;
+  fake.getSessionContext.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
   const { result, rerender } = renderHook(() => useSessionContext());
-  useActiveIdentity.mockReturnValue({ chatId: 'codex-chat' });
+  fake.chatId = 'chat-2';
   await act(async () => rerender());
-  await act(async () =>
-    resolveClaude({ ...EMPTY, projectFiles: [{ path: 'CLAUDE.md', content: 'old', source: 'project' }] }),
-  );
-  expect(result.current.context).toEqual(EMPTY);
+  await act(async () => answerOld(context('CLAUDE.md')));
+  expect(result.current.context).toEqual(context('AGENTS.md'));
 });

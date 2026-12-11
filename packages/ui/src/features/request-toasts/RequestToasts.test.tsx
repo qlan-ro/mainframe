@@ -29,10 +29,6 @@ const expectToasts = (count: number) =>
   waitFor(() =>
     expect(liveToasts().map((toast) => toast.querySelector('[data-title]')?.textContent)).toHaveLength(count),
   );
-const requestNode = (chatId: string, requestId: string) =>
-  [...document.querySelectorAll<HTMLElement>('[data-request-key]')].find(
-    (node) => node.getAttribute('data-request-key') === JSON.stringify([chatId, 'gate', requestId]),
-  )!;
 const groupToast = (title: string) =>
   liveToasts().find((toast) => toast.querySelector('[data-title]')?.textContent === title);
 
@@ -155,8 +151,12 @@ describe('request toast sync', () => {
     },
   );
 
-  it('closes on session end and hides the foreground session’s requests', async () => {
+  it('shows a session’s request once despite a stale local alias, hides it in the foreground, and closes it when the session ends', async () => {
+    const current = session('background');
+    const alias = { ...current, id: '__LOCALID_old', custom: { ...current.custom, hasPending: false } };
+    source.items = [current, alias];
     const view = render(app());
+    expect(await screen.findByText('Tool Request · background')).toBeInTheDocument();
     await expectToasts(1);
     source.active = 'background';
     view.rerender(app());
@@ -170,70 +170,45 @@ describe('request toast sync', () => {
     await expectToasts(0);
   });
 
-  it.each([
-    ['Switch session', 'acceptWorktreeOffer'],
-    ['Stay here', 'dismissWorktreeOffer'],
-  ] as const)('keeps an active session offer visible and handles %s', async (label, action) => {
-    source.active = 'background';
-    const original = source.controllers.get('background') as { getState(): object };
-    const handler = vi.fn(async () => {});
-    const state = {
-      ...original.getState(),
-      worktreeOffers: {
-        '/tmp/design': { branchName: 'design', worktreePath: '/tmp/design', detectedAt: 1 },
-      },
-    };
-    source.controllers.set('background', { ...original, getState: () => state, [action]: handler });
-    const view = render(app());
-    expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
-    source.active = 'foreground';
-    view.rerender(app());
-    fireEvent.click(await screen.findByRole('button', { name: label }));
-    expect(handler).toHaveBeenCalledExactlyOnceWith('/tmp/design');
-  });
-
-  it('discovers a cold idle offer and shows restart progress until settlement', async () => {
+  it('offers a worktree found by an idle session, active or not, and shows the switch until it settles', async () => {
     source.items = [{ ...session('background'), custom: { status: 'active', hasPending: false } }];
-    const path = '/tmp/design';
-    const offer = { branchName: 'design', worktreePath: path, detectedAt: 1 };
+    source.active = 'background';
+    const offer = { branchName: 'design', worktreePath: '/tmp/design', detectedAt: 1 };
     const listeners = new Set<() => void>();
-    let offers: Record<string, typeof offer> = {};
-    let switching: { phase: 'restarting' | 'settled'; worktreePath: string } | null = null;
-    const publish = () => listeners.forEach((listener) => listener());
+    const state = { interactions: { permissions: {} }, worktreeOffers: {}, switching: null as object | null };
+    const set = (next: Partial<typeof state>) => {
+      Object.assign(state, next);
+      listeners.forEach((listener) => listener());
+    };
+    const dismissWorktreeOffer = vi.fn(async () => {});
     source.controllers.set('background', {
-      getState: () => ({ interactions: { permissions: emptyPermissions }, worktreeOffers: offers, switching }),
+      getState: () => state,
       subscribeState: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
       subscribeLive: () => {
-        offers = { [path]: offer };
-        publish();
+        set({ worktreeOffers: { [offer.worktreePath]: offer } });
         return () => {};
       },
-      acceptWorktreeOffer: async () => {
-        switching = { phase: 'restarting', worktreePath: path };
-        publish();
-      },
-      clearWorktreeSwitch: () => {
-        switching = null;
-        publish();
-      },
+      dismissWorktreeOffer,
+      acceptWorktreeOffer: async (worktreePath: string) => set({ switching: { phase: 'restarting', worktreePath } }),
+      clearWorktreeSwitch: () => set({ switching: null }),
     });
-    const emptyPermissions = {};
-    render(app());
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch session' }));
-    expect(await screen.findByRole('button', { name: 'Stay here' })).toBeDisabled();
-    act(() => {
-      offers = {};
-      publish();
-    });
+    const view = render(app());
+    expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
+    source.active = 'foreground';
+    view.rerender(app());
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay here' })));
+    expect(dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith('/tmp/design');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
     expect(await screen.findByText('Switching worktree · background')).toBeInTheDocument();
-    act(() => {
-      switching = { phase: 'settled', worktreePath: path };
-      publish();
-    });
-    expect(switching).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
+    act(() => set({ worktreeOffers: {} }));
+    expect(await screen.findByText('Switching worktree · background')).toBeInTheDocument();
+    act(() => set({ switching: { phase: 'settled', worktreePath: '/tmp/design' } }));
+    expect(state.switching).toBeNull();
     await expectToasts(0);
   });
 
@@ -291,49 +266,28 @@ describe('request toast sync', () => {
     expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
   });
 
-  it('moves focus to the session summary when a focused card becomes grouped', async () => {
-    source.items = [session('background'), session('other')];
-    controller('background', request('a'), request('b', 2));
-    const publish = controller('other', request('c', 3));
-    render(app());
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(3));
-    requestNode('background', 'a').querySelector('button')!.focus();
-    act(() => publish(request('c', 3), request('d', 4)));
-    await waitFor(() => expect(groupToast('background')?.querySelector('summary')).toHaveFocus());
-  });
-
-  it('reads the canonical status when a stale local alias shares the session id', async () => {
-    const current = session('background');
-    source.items = [
-      current,
-      {
-        ...current,
-        id: '__LOCALID_old',
-        custom: { ...current.custom, hasPending: false },
-      },
-    ];
-    render(app());
-    expect(await screen.findByText('Tool Request · background')).toBeInTheDocument();
-  });
-
-  it('groups multiple requests by session and preserves their order', async () => {
+  it('shows three requests apart and folds a fourth into one group per session, oldest first, keeping the focus', async () => {
     source.items = [session('background'), session('other')];
     controller('background', request('b', 3), request('a', 1));
-    controller('other', request('d', 4), request('c', 2));
+    const publish = controller('other', request('c', 2));
+    const order = (root: ParentNode) =>
+      [...root.querySelectorAll('[data-request-key]')].map(
+        (node) => JSON.parse(node.getAttribute('data-request-key')!)[2],
+      );
     render(app());
-    await waitFor(() => expect(screen.getAllByTestId('request-toast-session-group')).toHaveLength(2));
+    await waitFor(() => expect(order(document)).toEqual(['b', 'c', 'a']));
+    expect(screen.queryByTestId('request-toast-session-group')).toBeNull();
+
+    screen.getAllByRole('button', { name: 'Allow once' })[2]!.focus();
+    act(() => publish(request('d', 4), request('c', 2)));
+    await waitFor(() => expect(groupToast('background')?.querySelector('summary')).toHaveFocus());
     const groups = ['background', 'other'].map((chat) => {
       const toast = groupToast(chat)!;
-      return {
-        summary: toast.querySelector('summary')!.textContent,
-        order: [...toast.querySelectorAll('[data-request-key]')].map(
-          (node) => JSON.parse(node.getAttribute('data-request-key')!)[2],
-        ),
-      };
+      return [toast.querySelector('summary')!.textContent, ...order(toast)];
     });
     expect(groups).toEqual([
-      { summary: '2 pending requests', order: ['a', 'b'] },
-      { summary: '2 pending requests', order: ['c', 'd'] },
+      ['2 pending requests', 'a', 'b'],
+      ['2 pending requests', 'c', 'd'],
     ]);
   });
 });

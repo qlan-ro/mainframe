@@ -5,7 +5,7 @@ import { Text } from '../ui/text';
 import { BlurView } from 'expo-blur';
 import { usePathname } from 'expo-router';
 import { Lock, RefreshCw, Server } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Btn } from '../ui/btn';
 import { Spin } from '../ui/spin';
 import { DaemonSheet } from './DaemonSheet';
@@ -18,12 +18,14 @@ import { useServersStore, type Server as ServerModel } from '../../store/servers
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
 function Frame({ children }: { children: ReactNode }) {
+  const { theme } = useUniwind();
+  const palette = theme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     // No zIndex: paint order already puts this above the screens, and a zIndex here would
     // also lift it above the sheet portal host — hiding the switcher this overlay opens.
     <View testID="daemon-overlays" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
       {Platform.OS === 'ios' ? (
-        <BlurView intensity={40} tint="default" className="flex-1 bg-mv-window-bg/55">
+        <BlurView intensity={40} tint="default" style={{ flex: 1, backgroundColor: hexAlpha(palette.windowBg, 0.55) }}>
           {children}
         </BlurView>
       ) : (
@@ -34,7 +36,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function HostCapsule({ host, badge }: { host: string; badge?: ReactNode }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View
@@ -57,7 +59,7 @@ function UnreachablePanel({
   onRetry: () => void;
   onSwitch: () => void;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View testID="daemon-overlays-unreachable" className="items-center px-7">
@@ -101,7 +103,7 @@ function NeedsRepairPanel({
   onRepair: () => void;
   onSwitch: () => void;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View testID="daemon-overlays-needs-repair" className="items-center px-7">

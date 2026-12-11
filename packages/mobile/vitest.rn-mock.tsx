@@ -52,6 +52,7 @@ export const View = ({
   accessibilityLabel,
   accessibilityRole,
   accessibilityState,
+  importantForAccessibility,
   pointerEvents,
   onLayout,
   ref,
@@ -72,6 +73,7 @@ export const View = ({
     data-accessibility-label={accessibilityLabel as string | undefined}
     data-accessibility-role={accessibilityRole as string | undefined}
     data-accessibility-busy={(accessibilityState as { busy?: boolean } | undefined)?.busy}
+    data-important-for-accessibility={importantForAccessibility as string | undefined}
     data-pointer-events={pointerEvents as string | undefined}
   >
     {children}
