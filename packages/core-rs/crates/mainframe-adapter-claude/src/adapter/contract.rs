@@ -119,7 +119,7 @@ impl Adapter for ClaudeAdapter {
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());
-                *dynamic.lock_recover() = Some(merge_older_models(enriched));
+                *dynamic.lock_recover() = Some(merge_older_models(clamp_fast_to_catalog(enriched)));
             }
             *proxy.lock_recover() = crate::cliproxy::probe_catalog().await;
 

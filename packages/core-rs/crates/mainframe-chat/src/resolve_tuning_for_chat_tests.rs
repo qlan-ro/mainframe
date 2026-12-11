@@ -191,3 +191,22 @@ async fn ultracode_runs_at_xhigh_whatever_the_cli_is_configured_for() {
     let tuning = resolve_tuning_for_chat(&chat, None, &settings, &[probed], async { None }).await;
     assert_eq!((tuning.ultracode, tuning.effort), (true, Some(Xhigh)));
 }
+
+#[tokio::test]
+async fn ignores_stored_fast_on_a_claude_model_without_fast_mode() {
+    use mainframe_adapter_api::Adapter;
+    let models = mainframe_adapter_claude::adapter::ClaudeAdapter::default().catalog();
+    let settings = MemorySettings::default();
+    let mut chat = crate::test_support::test_chat("c");
+    chat.adapter_id = "claude".into();
+    chat.tuning.fast = Some(Some(true));
+    for (id, fast) in [
+        ("claude-opus-4-8", false),
+        ("claude-opus-4-7", false),
+        ("claude-opus-5", true),
+    ] {
+        chat.model = Some(id.into());
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &models, async { None }).await;
+        assert_eq!(tuning.fast, fast, "{id}");
+    }
+}
