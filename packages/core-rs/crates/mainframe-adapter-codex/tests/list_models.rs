@@ -20,7 +20,7 @@ use tempfile::tempdir;
 /// beside it.
 const FAKE_APP_SERVER: &str = r#"#!/bin/sh
 IFS= read -r _initialize
-printf '{"id":1,"result":{"userAgent":"codex/0.144.1","codexHome":"/tmp/.codex"}}\n'
+printf '{"id":1,"result":{"userAgent":"codex/0.177.1","codexHome":"/tmp/.codex"}}\n'
 IFS= read -r _initialized
 IFS= read -r _model_list
 cat "$(dirname "$0")/model-list.json"
@@ -29,7 +29,6 @@ cat >/dev/null
 
 const MODEL_LIST: &str = r#"{"id":2,"result":{"data":[{"id":"gpt-5.6-sol","displayName":"GPT-5.6-Sol","hidden":false,"isDefault":true},{"id":"gpt-6.1-terra","model":"gpt-6.1-terra","displayName":"GPT-6.1 Terra","hidden":false,"isDefault":false},{"id":"hidden-model","displayName":"Hidden","hidden":true,"isDefault":false}],"nextCursor":null}}"#;
 
-/// Lists models through a fake app-server answering `response`, counting unknown-effort warnings.
 async fn list_with(response: &Value) -> (Vec<AdapterModel>, usize) {
     let dir = tempdir().unwrap();
     let body = format!("{}\n", serde_json::to_string(response).unwrap());
