@@ -2,6 +2,47 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Proposal-ModelPicker-Flow.dc.html": {
+      "h": 820,
+      "is_interactive": true,
+      "page": "proposals",
+      "title": "Model picker · try it",
+      "w": 1240,
+      "x": 3764,
+      "y": 3200
+    },
+    "Proposal-ModelPicker-Compare.dc.html": {
+      "h": 2196,
+      "page": "proposals",
+      "title": "Model picker · today and proposed",
+      "w": 1708,
+      "x": 5164,
+      "y": 3200
+    },
+    "Proposal-ModelPicker-States.dc.html": {
+      "h": 3366,
+      "page": "proposals",
+      "title": "Model picker · model and effort states",
+      "w": 1576,
+      "x": 7032,
+      "y": 3200
+    },
+    "Proposal-ModelPicker-Permissions.dc.html": {
+      "h": 1594,
+      "page": "proposals",
+      "title": "Model picker · permission states",
+      "w": 1576,
+      "x": 8768,
+      "y": 3200
+    },
+    "Proposal-ModelPicker-Narrow.dc.html": {
+      "h": 1744,
+      "page": "proposals",
+      "title": "Model picker · narrow composer and mobile sheet",
+      "w": 2084,
+      "x": 10504,
+      "y": 3200
+    },
     "Proposal-TranscriptMarkersDark.dc.html": {
       "h": 1120,
       "page": "proposals",
@@ -793,7 +834,12 @@
     "Chat-RequestToasts.dc.html",
     "Chat-RequestToastsGrouped.dc.html",
     "Shell-Graphite.dc.html",
-    "Settings-RequestToasts.dc.html"
+    "Settings-RequestToasts.dc.html",
+    "Proposal-ModelPicker-Flow.dc.html",
+    "Proposal-ModelPicker-Compare.dc.html",
+    "Proposal-ModelPicker-States.dc.html",
+    "Proposal-ModelPicker-Permissions.dc.html",
+    "Proposal-ModelPicker-Narrow.dc.html"
   ],
   "pages": [
     {

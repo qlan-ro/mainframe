@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model picker: narrow composer and mobile sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.mp {
+  --ground: #fafafa;
+  --card: #fff;
+  --ink: #1f1f1f;
+  --ink2: #48484a;
+  --meta: #5c5c61;
+  --faint: #a1a1a6;
+  --hair: #e5e5e5;
+  --hair2: #cfcfd4;
+  --hover: color-mix(in srgb, var(--ink) 3.5%, #fafafa);
+  --press: #e2e2e6;
+  --chip: color-mix(in srgb, var(--ink) 5%, var(--card));
+  --well: color-mix(in srgb, var(--ink) 6%, transparent);
+  --fill: color-mix(in srgb, var(--ink) 10%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 18%, transparent);
+  --focus: #0b6fdc;
+  --accent-ink: #0063cc;
+  --accent-fill: #0063cc;
+  --warn: #8a4b00;
+  --warn-bg: rgba(217, 119, 6, 0.13);
+  --warn-bd: rgba(138, 75, 0, 0.35);
+  --warn-dot: #b45f06;
+  --thumb: #fff;
+  --code: rgba(0, 0, 0, 0.06);
+  --tip: #1f1f1f;
+  --tipink: #fff;
+  --scrim: rgba(0, 0, 0, 0.1);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.04), 0 3px 10px rgba(0, 0, 0, 0.05);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font:
+    13px/18px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+}
+.mp[data-mode='dark'] {
+  --ground: #1d1d1d;
+  --card: #262626;
+  --ink: #ececec;
+  --ink2: #c7c7cc;
+  --meta: #aeaeb4;
+  --faint: #5f5f64;
+  --hair: #333336;
+  --hair2: #454549;
+  --hover: color-mix(in srgb, var(--ink) 6%, #262626);
+  --press: #303033;
+  --fill: color-mix(in srgb, var(--ink) 13%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 24%, transparent);
+  --focus: #3d9bff;
+  --accent-ink: #5aaeff;
+  --accent-fill: #0a6fd6;
+  --warn: #f0b35a;
+  --warn-bg: rgba(240, 179, 90, 0.12);
+  --warn-bd: rgba(240, 179, 90, 0.38);
+  --warn-dot: #e08a1e;
+  --thumb: #57575c;
+  --code: rgba(255, 255, 255, 0.09);
+  --tip: #ececec;
+  --tipink: #1f1f1f;
+  --scrim: rgba(0, 0, 0, 0.3);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.25);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.mp *,
+.mp {
+  box-sizing: border-box;
+}
+.mp :is(p, h1, h2, h3, h4) {
+  margin: 0;
+}
+.mp button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.mp .ic {
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mp i {
+  font-style: normal;
+}
+.mp .dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97757;
+}
+.mp .dot[data-provider='codex'] {
+  background: #19c37d;
+}
+.mp kbd {
+  font:
+    11px/15px ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--code);
+  color: var(--meta);
+}
+.mp :is(button, input, [tabindex]):focus {
+  outline: none;
+}
+.mp :is(button, .row, .fold):focus-visible,
+.mp .is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.pop {
+  container-type: inline-size;
+  position: relative;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+.pop.model {
+  width: 340px;
+}
+.pop.permissions {
+  width: 320px;
+}
+.pop hr {
+  height: 1px;
+  margin: 4px 6px;
+  border: 0;
+  background: var(--hair);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0 0 4px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--meta);
+}
+.find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  padding: 0;
+}
+.find input::placeholder {
+  color: var(--meta);
+  opacity: 1;
+}
+.find:focus-within,
+.find.is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  height: 32px;
+  margin: 4px 6px 6px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
+}
+.mp .tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: 7px;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 20px;
+}
+.mp .tabs button[aria-selected='true'] {
+  background: var(--thumb);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.mp .tabs button:disabled {
+  opacity: 0.5;
+}
+.tabs .dot {
+  width: 7px;
+  height: 7px;
+}
+.mp .info {
+  padding: 0 10px 6px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--meta);
+}
+.list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 6px;
+}
+.list > :first-child {
+  margin-top: calc(var(--from, 0) * -28px);
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+.row,
+.fold {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+}
+.row {
+  font-weight: 500;
+}
+.row.is-lit,
+.fold.is-lit {
+  background: var(--hover);
+}
+.is-waiting :is(.row, .fold) {
+  opacity: 0.5;
+}
+.row .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.row .ck {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  width: 24px;
+  color: var(--ink2);
+}
+.lv {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  opacity: 0;
+}
+.lv.is-shown {
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+.lv > span:first-child {
+  display: flex;
+  min-width: 60px;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.lv[data-mode='inherited'] {
+  color: var(--meta);
+}
+.lv[data-mode='sweep'] {
+  color: var(--ink);
+}
+.bars {
+  display: flex;
+  height: 28px;
+}
+.bars i {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 9px;
+  height: 28px;
+  padding-bottom: 7px;
+  cursor: pointer;
+}
+.bars b {
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--rest);
+}
+.bars .is-on b {
+  background: var(--ink2);
+}
+.bars[data-mode='sweep'] .is-on b {
+  background: var(--ink);
+}
+.bars[data-mode='inherited'] .is-on b {
+  background: var(--meta);
+}
+.fold {
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--meta);
+}
+.fold .ic {
+  transition: transform 0.12s ease-out;
+}
+.fold[aria-expanded='true'] .ic {
+  transform: rotate(90deg);
+}
+.fold .count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.group {
+  padding: 8px 10px 3px;
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--meta);
+}
+.mp .none {
+  padding: 18px 10px;
+  text-align: center;
+  color: var(--meta);
+}
+.tune {
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  padding: 4px 10px 6px;
+}
+.tune.is-busy {
+  opacity: 0.5;
+}
+.mp .tune .note {
+  margin: auto 0;
+  color: var(--ink2);
+  text-align: center;
+  text-wrap: balance;
+  padding: 0 16px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.head .lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.head .from {
+  flex: none;
+}
+.mp .head .link {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-right: -4px;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: var(--meta);
+}
+.mp .head .link:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.track {
+  position: relative;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--well);
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.mp .track:focus-visible,
+.mp .track.is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.step .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(28px + (100% - 28px) * var(--p));
+  border-radius: 8px;
+  background: var(--fill);
+  transition:
+    width 0.16s ease-out,
+    background-color 0.16s;
+}
+.step .stop,
+.step .ask,
+.step .thumb {
+  position: absolute;
+  top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.step .stop,
+.step .ask {
+  left: calc(2px + (100% - 28px) * var(--i));
+}
+.step .stop {
+  color: var(--meta);
+}
+.step .stop:empty::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.step .stop.is-origin::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--hair2);
+}
+.step .thumb {
+  left: calc(2px + (100% - 28px) * var(--p));
+  border-radius: 6px;
+  background: var(--thumb);
+  box-shadow: var(--seg);
+  color: var(--ink);
+  transition: left 0.16s ease-out;
+}
+.step .ask {
+  border-radius: 6px;
+  border: 1.5px solid var(--ink2);
+  background: var(--card);
+  color: var(--ink2);
+  transition: left 0.16s ease-out;
+}
+.step .ask[data-tone] {
+  border-color: var(--warn-dot);
+  color: var(--warn);
+}
+.step[data-drag] :is(.fill, .thumb) {
+  transition: none;
+}
+.step[data-tone='warn'] .fill {
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.step[data-tone='warn'] .thumb {
+  color: var(--warn);
+}
+.step[data-look='inherit'] .fill,
+.step[data-look='unknown'] .fill {
+  display: none;
+}
+.step[data-look='inherit'] .thumb {
+  background: var(--card);
+  box-shadow: none;
+  border: 1.5px dashed var(--meta);
+}
+.step[data-look='locked'] .track {
+  cursor: default;
+}
+.step[data-look='locked'] .thumb {
+  color: var(--meta);
+}
+.step[data-look='off'] .track {
+  cursor: default;
+}
+.step .inside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--meta);
+}
+.names {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--meta);
+}
+.names span {
+  position: absolute;
+  left: calc(14px + (100% - 28px) * var(--i));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.names .is-first,
+.names .is-last {
+  min-width: 28px;
+  text-align: center;
+  transform: none;
+}
+.names .is-first {
+  left: 0;
+}
+.names .is-last {
+  left: auto;
+  right: 0;
+}
+.names .is-on {
+  font-weight: 500;
+  color: var(--ink);
+}
+.step[data-tone='warn'] .names .is-on {
+  color: var(--warn);
+}
+@container (max-width:310px) {
+  .names span:not(.is-on, .is-first, .is-last),
+  .perm .names span:not(.is-on) {
+    display: none;
+  }
+}
+.opts {
+  display: flex;
+  gap: 4px;
+  margin: 8px -4px 0;
+}
+.mp .opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.mp .opt .ic {
+  color: var(--meta);
+}
+.mp .opt:not(:disabled):hover {
+  background: var(--hover);
+}
+.mp .opt[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--ink);
+}
+.mp .opt[aria-pressed='true'] .ic {
+  color: var(--ink);
+}
+.mp .opt:disabled {
+  opacity: 0.5;
+}
+.perm {
+  padding: 6px 10px 6px;
+}
+.mp .perm .hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+.mp .perm .hint.is-warn {
+  color: var(--warn);
+}
+.spin {
+  animation: mp-spin 1s linear infinite;
+}
+@keyframes mp-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.cmp {
+  position: relative;
+}
+.card {
+  position: relative;
+  padding: 10px 10px 8px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+.card:focus-within:has(textarea:focus) {
+  outline: 2px solid var(--focus);
+}
+.card textarea {
+  display: block;
+  width: 100%;
+  height: 31px;
+  padding: 2px 4px 8px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font:
+    14px/21px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+.card textarea::placeholder {
+  color: var(--meta);
+  opacity: 1;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.bar .gap {
+  flex: 1;
+}
+.mp .tb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.mp .tb.round {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+.mp .tb:hover {
+  background: var(--hover);
+}
+.mp .tb[data-open] {
+  background: var(--press);
+}
+.mp .tb[aria-disabled]:hover {
+  background: none;
+}
+.tb .tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb .sub {
+  color: var(--meta);
+  font-weight: 400;
+}
+.mp .tb.pm {
+  font-weight: 500;
+}
+.tb > .ic:last-child {
+  color: var(--meta);
+}
+.mp .tb[data-tone='warn'] {
+  color: var(--warn);
+}
+.mp .tb[data-tone='chip'] {
+  color: var(--warn);
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.mp .tb[data-tone='plan'] {
+  color: var(--accent-ink);
+}
+.tb[data-tone]:is([data-tone='warn'], [data-tone='chip']) > .ic:last-child {
+  color: var(--warn);
+}
+.tb .differs {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-dot);
+}
+.ctx {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--meta);
+}
+.mp .send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--hair2);
+  color: var(--faint);
+}
+.mp .send.is-stop {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.send b {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--card);
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 38px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--tip);
+  color: var(--tipink);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  z-index: 3;
+}
+.anchor {
+  position: relative;
+  flex: none;
+}
+:is(.cmp, .anchor) > .pop {
+  position: absolute;
+  z-index: 2;
+}
+.cmp > .pop {
+  bottom: 44px;
+  left: 38px;
+}
+.anchor > .pop {
+  bottom: 34px;
+  left: 0;
+}
+.mp .pop > .info:first-child {
+  padding-top: 6px;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--scrim);
+  border-radius: inherit;
+}
+.dlg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 448px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+.dlg h4 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mp .dlg p {
+  margin-top: 8px;
+  color: var(--ink2);
+  line-height: 19px;
+}
+.dlg .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.dlg .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.dlg .act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.mp .btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.mp .btn:focus-visible,
+.mp .btn.is-focus {
+  outline-offset: 2px;
+}
+.mp .btn.line {
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.mp .btn.blue {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.mp .btn.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.dlg.ask-run {
+  translate: none;
+  width: 300px;
+  padding: 14px 14px 12px;
+}
+.mp .ask-run p {
+  margin-top: 4px;
+}
+.ask-run .act {
+  margin-top: 12px;
+}
+.mp .ask-run .btn {
+  height: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp * {
+    transition: none !important;
+    animation-duration: 3s !important;
+  }
+}
+body {
+  margin: 0;
+}
+.board {
+  position: relative;
+  padding: 36px 48px 48px;
+  background: #f3f3f5;
+}
+.board[data-mode='dark'] {
+  background: #101011;
+}
+.board > h1 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.board > h1 + p {
+  margin-top: 4px;
+  color: var(--meta);
+  max-width: 900px;
+}
+.board h2 {
+  margin: 36px 0 14px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px 28px;
+}
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.state > p {
+  min-height: 36px;
+  max-width: var(--w, 340px);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+.state > p b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--hair);
+  background: var(--sheet, #fff);
+}
+.mp[data-mode='dark'] .frame {
+  --sheet: #171717;
+}
+.frame .cmp {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+}
+.snip {
+  width: 340px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--hair);
+}
+.snip.tune {
+  min-height: 0;
+  padding: 8px 14px 8px;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+  color: var(--ink2);
+  line-height: 19px;
+}
+.notes b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.now-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.now-item span {
+  flex: 1;
+  min-width: 0;
+}
+.now-item b {
+  display: block;
+  font-weight: 500;
+}
+.now-item b.is-warn {
+  color: var(--warn);
+}
+.now-item small {
+  display: block;
+  font-size: 12px;
+  line-height: 16.2px;
+  font-weight: 400;
+  color: var(--meta);
+}
+.now-item .ic {
+  margin-top: 2px;
+  color: var(--ink2);
+}
+.now-label {
+  padding: 8px 10px 3px;
+  font-size: 11.5px;
+  line-height: 16.7px;
+  font-weight: 600;
+  color: var(--meta);
+}
+.now-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 17.4px;
+  font-weight: 500;
+  color: var(--meta);
+}
+.now-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+.now-seg span {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now-seg .is-on {
+  background: color-mix(in srgb, var(--ink) 5%, #fafafa);
+}
+.mp[data-mode='dark'] .now-seg .is-on {
+  background: var(--press);
+}
+.mp .now-foot {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--meta);
+}
+.lean .state > p {
+  min-height: 18px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.tight {
+  position: absolute;
+  inset: auto 12px 12px;
+}
+.frame .tight .cmp {
+  position: relative;
+  left: 0;
+  bottom: 0;
+}
+.tight .cmp > .pop {
+  left: -4px;
+  bottom: 44px;
+  width: min(340px, 100% + 8px);
+}
+.tight .card {
+  padding: 8px;
+}
+.tight .bar .tb:not(.round) {
+  padding: 0 6px;
+  overflow: hidden;
+}
+.tight .tb .two {
+  display: flex;
+  min-width: 0;
+}
+.tight .tb .pm {
+  flex: none;
+}
+.phone {
+  position: relative;
+  width: 375px;
+  height: 700px;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #8e8e92;
+}
+.m-sheet {
+  position: absolute;
+  inset: 56px 0 0;
+  border-radius: 18px 18px 0 0;
+  background: #e9e7e2;
+  color: #1c1c1e;
+  overflow: hidden;
+}
+.m-grab {
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 6px auto;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.2);
+}
+.m-title {
+  padding: 6px 16px 14px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  text-align: center;
+}
+.m-tabs {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  margin: 0 16px 14px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.06);
+}
+.m-tabs span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.m-tabs .is-on {
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+.m-card {
+  margin: 0 16px 14px;
+  border-radius: 13px;
+  background: #fff;
+  overflow: hidden;
+}
+.m-row + .m-row,
+.m-drill + .m-drill {
+  box-shadow: inset 0 0.5px 0 rgba(0, 0, 0, 0.12);
+}
+.m-main {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding-left: 12px;
+}
+.m-ck {
+  flex: none;
+  width: 28px;
+  color: #0a84ff;
+}
+.m-nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+}
+.mp .m-lv {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 14px 0 10px;
+  font-size: 14px;
+  color: #5e5d5a;
+}
+.m-lv .bars {
+  width: 30px;
+  height: 16px;
+}
+.m-lv .bars i {
+  width: 5px;
+  height: 16px;
+  padding: 0;
+}
+.m-lv .ic {
+  color: #92918d;
+  transition: transform 0.16s;
+}
+.m-lv[aria-expanded='true'] .ic {
+  transform: rotate(180deg);
+}
+.m-row.is-open {
+  background: #f8f6f2;
+}
+.m-slide {
+  padding: 2px 12px 12px;
+}
+.mp :is(.m-slide, .m-pad) p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #5e5d5a;
+}
+.m-slide u {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -14px 0;
+  text-decoration: none;
+  color: #0063cc;
+  font-weight: 500;
+}
+:is(.m-slide, .m-pad) .track {
+  height: 44px;
+  border-radius: 12px;
+}
+:is(.m-slide, .m-pad) .fill {
+  width: calc(44px + (100% - 44px) * var(--p));
+  border-radius: 12px;
+}
+:is(.m-slide, .m-pad) :is(.stop, .ask, .thumb) {
+  width: 40px;
+  height: 40px;
+}
+:is(.m-slide, .m-pad) :is(.ask, .thumb) {
+  border-radius: 10px;
+}
+:is(.m-slide, .m-pad) :is(.stop, .ask) {
+  left: calc(2px + (100% - 44px) * var(--i));
+}
+:is(.m-slide, .m-pad) .thumb {
+  left: calc(2px + (100% - 44px) * var(--p));
+}
+:is(.m-slide, .m-pad) .names {
+  height: 18px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+:is(.m-slide, .m-pad) .names span {
+  left: calc(22px + (100% - 44px) * var(--i));
+}
+:is(.m-slide, .m-pad) .names :is(.is-first, .is-last) {
+  min-width: 44px;
+}
+:is(.m-slide, .m-pad) .names .is-first {
+  left: 0;
+}
+:is(.m-slide, .m-pad) .names .is-last {
+  left: auto;
+}
+.step[data-look='offer'] .fill {
+  display: none;
+}
+.step[data-look='offer'] .thumb {
+  background: none;
+  box-shadow: none;
+  border: 1.5px solid #5e5d5a;
+}
+.m-pad {
+  padding: 14px 12px;
+}
+.m-drill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 12px 0 16px;
+  font-size: 16px;
+}
+.m-drill span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #5e5d5a;
+}
+.m-scrim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.28);
+}
+.m-alert {
+  width: 270px;
+  border-radius: 14px;
+  background: #fff;
+  color: #1c1c1e;
+  text-align: center;
+  overflow: hidden;
+}
+.m-alert h4 {
+  padding: 18px 16px 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.mp .m-alert p {
+  padding: 4px 16px 16px;
+  font-size: 13px;
+  line-height: 17px;
+}
+.m-alert div {
+  display: flex;
+  border-top: 0.5px solid rgba(0, 0, 0, 0.2);
+}
+.m-alert div span {
+  flex: 1;
+  height: 44px;
+  line-height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0a84ff;
+}
+.m-alert div span + span {
+  border-left: 0.5px solid rgba(0, 0, 0, 0.2);
+  font-weight: 400;
+}
+.m-alert .is-warn {
+  color: #8a4b00;
+}
+.m-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0 16px 10px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 16px;
+  color: #5e5d5a;
+}
+.m-ck.is-fold {
+  color: #92918d;
+}
+.m-count {
+  padding-right: 16px;
+  font-size: 14px;
+  color: #5e5d5a;
+}
+.mp .m-lv .bars[data-mode='inherited'] .is-on b {
+  background: #92918d;
+}
+</style>
+</helmet>
+<main class="mp board" data-mode="{{ mode }}" style="width:2084px;min-height:1744px">
+<h1>Model picker: narrow composer and mobile sheet</h1>
+<h2>Below 400 px, one chip</h2>
+<div class="grid">
+<div class="state"><p><b>384 px.</b> The chip opens one menu: model, effort, then permissions.</p><div class="frame" style="width:408px;height:700px"><div class="tight"><div class="cmp" data-k="cmp" style="width:384px"><div class="pop model" data-k="model" role="dialog" aria-label="Model and effort"><div class="tabs" data-k="tabs" role="tablist" aria-label="Provider"><button type="button" data-k="claude" data-act="tab" data-id="claude" role="tab" aria-selected="true" tabindex="0" ><i class="dot" data-provider="claude"></i>Claude</button><button type="button" data-k="codex" data-act="tab" data-id="codex" role="tab" aria-selected="false" tabindex="-1" ><i class="dot" data-provider="codex"></i>Codex</button></div><div class="list" data-k="list" role="listbox" aria-label="Claude models" style="height:308px;--from:0"><div class="row" data-k="default" data-act="row" data-id="default" role="option" aria-selected="false" aria-label="Use CLI setting · Opus 5.5, High" tabindex="-1" ><span class="nm" data-k="nm">Use CLI setting · Opus 5.5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="opus-5-5" data-act="row" data-id="opus-5-5" role="option" aria-selected="true" aria-label="Opus 5.5, High, selected" tabindex="0" ><span class="nm" data-k="nm">Opus 5.5</span><span class="lv is-shown" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></div><div class="row" data-k="opus-5" data-act="row" data-id="opus-5" role="option" aria-selected="false" aria-label="Opus 5, High" tabindex="-1" ><span class="nm" data-k="nm">Opus 5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="fable-5-2" data-act="row" data-id="fable-5-2" role="option" aria-selected="false" aria-label="Fable 5.2, High" tabindex="-1" ><span class="nm" data-k="nm">Fable 5.2</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="fable-5-1" data-act="row" data-id="fable-5-1" role="option" aria-selected="false" aria-label="Fable 5.1, High" tabindex="-1" ><span class="nm" data-k="nm">Fable 5.1</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="fable-5" data-act="row" data-id="fable-5" role="option" aria-selected="false" aria-label="Fable 5, High" tabindex="-1" ><span class="nm" data-k="nm">Fable 5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="sonnet-5-5" data-act="row" data-id="sonnet-5-5" role="option" aria-selected="false" aria-label="Sonnet 5.5, High" tabindex="-1" ><span class="nm" data-k="nm">Sonnet 5.5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="sonnet-5" data-act="row" data-id="sonnet-5" role="option" aria-selected="false" aria-label="Sonnet 5, High" tabindex="-1" ><span class="nm" data-k="nm">Sonnet 5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="haiku-5-5" data-act="row" data-id="haiku-5-5" role="option" aria-selected="false" aria-label="Haiku 5.5, High" tabindex="-1" ><span class="nm" data-k="nm">Haiku 5.5</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="haiku-4-5" data-act="row" data-id="haiku-4-5" role="option" aria-selected="false" aria-label="Haiku 4.5" tabindex="-1" ><span class="nm" data-k="nm">Haiku 4.5</span><span class="ck" data-k="ck"></span></div><div class="fold" data-k="fold:older" data-act="fold" data-id="older" role="button" aria-expanded="false" tabindex="-1"><svg class="ic " style="width:12px;height:12px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span>Older models</span><span class="count">7</span></div></div><hr data-k="hr"><div class="tune" data-k="tune"><div class="head" data-k="head"><span class="lbl" data-k="lbl">Effort for Opus 5.5</span><button type="button" data-k="reset" class="link" data-act="reset" title="High, from Settings"><svg class="ic " style="width:12px;height:12px" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Use default</button></div><div class="step" data-k="effort" data-slider="effort" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Effort for Opus 5.5" aria-valuemin="0" aria-valuemax="4" aria-valuenow="2" aria-valuetext="High" aria-orientation="horizontal"   style="--p:0.5">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"></i><i class="stop" data-k="s1" style="--i:0.25"></i><i class="stop" data-k="s2" style="--i:0.5"></i><i class="stop" data-k="s3" style="--i:0.75"></i><i class="stop" data-k="s4" style="--i:1"></i>
+
+<i class="thumb" data-k="thumb"></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Low</span><span data-k="n1" class=" " style="--i:0.25">Medium</span><span data-k="n2" class="is-on " style="--i:0.5">High</span><span data-k="n3" class=" " style="--i:0.75">Extra-high</span><span data-k="n4" class=" is-last" style="--i:1">Max</span></div>
+
+</div><div class="opts" data-k="opts"><button type="button" class="opt" data-k="fast" data-act="opt" data-id="fast" aria-pressed="false" title="Faster output; may draw on usage credits" ><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>Fast</button><button type="button" class="opt" data-k="ultracode" data-act="opt" data-id="ultracode" aria-pressed="false" title="Extra-high effort and dynamic workflows" ><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>Ultracode</button><button type="button" class="opt" data-k="adaptive" data-act="opt" data-id="adaptive" aria-pressed="false" title="Claude decides when and how much to think" ><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.464"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/></svg>Adaptive thinking</button></div></div><hr data-k="hr2"><div class="perm" data-k="perm"><div class="head" data-k="head"><span class="lbl">Permissions</span><span class="from"></span></div><div class="step" data-k="perm" data-slider="perm" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Permissions" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" aria-valuetext="Auto-Edits" aria-orientation="horizontal"  aria-describedby="perm-hint" style="--p:0.3333333333333333">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></i><i class="stop" data-k="s1" style="--i:0.3333333333333333"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i><i class="stop" data-k="s2" style="--i:0.6666666666666666"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></i><i class="stop" data-k="s3" style="--i:1"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></i>
+
+<i class="thumb" data-k="thumb"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Interactive</span><span data-k="n1" class="is-on " style="--i:0.3333333333333333">Auto-Edits</span><span data-k="n2" class=" " style="--i:0.6666666666666666">Auto</span><span data-k="n3" class=" is-last" style="--i:1">Unattended</span></div>
+
+</div><p class="hint" data-k="hint" id="perm-hint">Edits applied, commands ask.</p></div></div>
+<div class="card" data-k="card"><textarea data-k="field" data-act="field" rows="1" placeholder="Reply to the agent…" aria-label="Message"></textarea>
+<div class="bar" data-k="bar"><button type="button" class="tb round" data-k="add" aria-label="Add"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button type="button" class="tb" data-k="both" data-act="open" data-id="model" data-tone="" data-open aria-label="Model and permissions"><i class="dot" data-provider="claude"></i><span class="two"><span class="tx">Opus 5.5&nbsp;·&nbsp;</span><span class="pm">Auto-Edits</span></span></button><span class="gap"></span><span class="ctx">38% context</span><button type="button" class="send" data-k="send" aria-label="Send"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div></div></div></div></div></div>
+<div class="state"><p><b>280 px.</b> Below 320 px the chip is the mode alone, as today. The sliders name the ends and the choice.</p><div class="frame" style="width:304px;height:700px"><div class="tight"><div class="cmp" data-k="cmp" style="width:280px"><div class="pop model" data-k="model" role="dialog" aria-label="Model and effort"><div class="tabs" data-k="tabs" role="tablist" aria-label="Provider"><button type="button" data-k="claude" data-act="tab" data-id="claude" role="tab" aria-selected="false" tabindex="-1" ><i class="dot" data-provider="claude"></i>Claude</button><button type="button" data-k="codex" data-act="tab" data-id="codex" role="tab" aria-selected="true" tabindex="0" ><i class="dot" data-provider="codex"></i>Codex</button></div><div class="list" data-k="list" role="listbox" aria-label="Codex models" style="height:224px;--from:0"><div class="row" data-k="gpt-6.2-sol" data-act="row" data-id="gpt-6.2-sol" role="option" aria-selected="true" aria-label="GPT-6.2-Sol, Extra-high, selected" tabindex="0" ><span class="nm" data-k="nm">GPT-6.2-Sol</span><span class="lv is-shown" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></div><div class="row" data-k="gpt-6.2-astra" data-act="row" data-id="gpt-6.2-astra" role="option" aria-selected="false" aria-label="GPT-6.2-Astra, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6.2-Astra</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-6.1-terra" data-act="row" data-id="gpt-6.1-terra" role="option" aria-selected="false" aria-label="GPT-6.1 Terra, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6.1 Terra</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-6.1-sol" data-act="row" data-id="gpt-6.1-sol" role="option" aria-selected="false" aria-label="GPT-6.1-Sol, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6.1-Sol</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-6-astra" data-act="row" data-id="gpt-6-astra" role="option" aria-selected="false" aria-label="GPT-6-Astra, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6-Astra</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-6-sol" data-act="row" data-id="gpt-6-sol" role="option" aria-selected="false" aria-label="GPT-6-Sol, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6-Sol</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-6-luna" data-act="row" data-id="gpt-6-luna" role="option" aria-selected="false" aria-label="GPT-6-Luna, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-6-Luna</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div><div class="row" data-k="gpt-5.6-luna" data-act="row" data-id="gpt-5.6-luna" role="option" aria-selected="false" aria-label="GPT-5.6-Luna, Extra-high" tabindex="-1" ><span class="nm" data-k="nm">GPT-5.6-Luna</span><span class="lv" data-k="lv" data-mode="set"><span data-k="name">Extra-high</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span></span><span class="ck" data-k="ck"></span></div></div><hr data-k="hr"><div class="tune" data-k="tune"><div class="head" data-k="head"><span class="lbl" data-k="lbl">Effort for GPT-6.2-Sol</span><button type="button" data-k="reset" class="link" data-act="reset" title="High, from your Codex config"><svg class="ic " style="width:12px;height:12px" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Use default</button></div><div class="step" data-k="effort" data-slider="effort" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Effort for GPT-6.2-Sol" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3" aria-valuetext="Extra-high" aria-orientation="horizontal"   style="--p:0.6">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"></i><i class="stop" data-k="s1" style="--i:0.2"></i><i class="stop" data-k="s2" style="--i:0.4"></i><i class="stop" data-k="s3" style="--i:0.6"></i><i class="stop" data-k="s4" style="--i:0.8"></i><i class="stop" data-k="s5" style="--i:1"></i>
+
+<i class="thumb" data-k="thumb"></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Low</span><span data-k="n1" class=" " style="--i:0.2">Medium</span><span data-k="n2" class=" " style="--i:0.4">High</span><span data-k="n3" class="is-on " style="--i:0.6">Extra-high</span><span data-k="n4" class=" " style="--i:0.8">Max</span><span data-k="n5" class=" is-last" style="--i:1">Ultra</span></div>
+
+</div><div class="opts" data-k="opts"><button type="button" class="opt" data-k="fast" data-act="opt" data-id="fast" aria-pressed="false" title="Faster output; may draw on usage credits" ><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>Fast</button></div></div><hr data-k="hr2"><div class="perm" data-k="perm"><div class="head" data-k="head"><span class="lbl">Permissions</span><span class="from"></span></div><div class="step" data-k="perm" data-slider="perm" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Permissions" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" aria-valuetext="Auto-Edits" aria-orientation="horizontal"  aria-describedby="perm-hint" style="--p:0.3333333333333333">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></i><i class="stop" data-k="s1" style="--i:0.3333333333333333"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i><i class="stop" data-k="s2" style="--i:0.6666666666666666"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></i><i class="stop" data-k="s3" style="--i:1"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></i>
+
+<i class="thumb" data-k="thumb"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Interactive</span><span data-k="n1" class="is-on " style="--i:0.3333333333333333">Auto-Edits</span><span data-k="n2" class=" " style="--i:0.6666666666666666">Auto</span><span data-k="n3" class=" is-last" style="--i:1">Unattended</span></div>
+
+</div><p class="hint" data-k="hint" id="perm-hint">Edits applied, commands ask.</p></div></div>
+<div class="card" data-k="card"><textarea data-k="field" data-act="field" rows="1" placeholder="Reply to the agent…" aria-label="Message"></textarea>
+<div class="bar" data-k="bar"><button type="button" class="tb round" data-k="add" aria-label="Add"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button type="button" class="tb" data-k="both" data-act="open" data-id="model" data-tone="" data-open aria-label="Model and permissions"><i class="dot" data-provider="codex"></i><span class="two"><span class="pm">Auto-Edits</span></span></button><span class="gap"></span><span class="ctx">38% context</span><button type="button" class="send" data-k="send" aria-label="Send"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div></div></div></div></div></div>
+<div class="state"><p><b>While a turn runs.</b> Only permissions are left to change.</p><div class="frame" style="width:408px;height:280px"><div class="tight"><div class="cmp" data-k="cmp" style="width:384px"><div class="pop model" data-k="model"><p class="info">Model changes apply after this turn</p><hr><div class="perm" data-k="perm"><div class="head" data-k="head"><span class="lbl">Permissions</span><span class="from"></span></div><div class="step" data-k="perm" data-slider="perm" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Permissions" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" aria-valuetext="Auto-Edits" aria-orientation="horizontal"  aria-describedby="perm-hint" style="--p:0.3333333333333333">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></i><i class="stop" data-k="s1" style="--i:0.3333333333333333"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i><i class="stop" data-k="s2" style="--i:0.6666666666666666"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></i><i class="stop" data-k="s3" style="--i:1"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></i>
+
+<i class="thumb" data-k="thumb"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Interactive</span><span data-k="n1" class="is-on " style="--i:0.3333333333333333">Auto-Edits</span><span data-k="n2" class=" " style="--i:0.6666666666666666">Auto</span><span data-k="n3" class=" is-last" style="--i:1">Unattended</span></div>
+
+</div><p class="hint" data-k="hint" id="perm-hint">Edits applied, commands ask.</p></div></div>
+<div class="card" data-k="card"><textarea data-k="field" data-act="field" rows="1" placeholder="Queue a message for when the agent finishes…" aria-label="Message"></textarea>
+<div class="bar" data-k="bar"><button type="button" class="tb round" data-k="add" aria-label="Add"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button type="button" class="tb" data-k="both" data-act="open" data-id="model" data-tone="" data-open aria-label="Model and permissions"><i class="dot" data-provider="claude"></i><span class="two"><span class="tx">Opus 5.5&nbsp;·&nbsp;</span><span class="pm">Auto-Edits</span></span></button><span class="gap"></span><span class="ctx">38% context</span><button type="button" class="send is-stop" data-k="send" aria-label="Stop"><b></b></button></div></div></div></div></div></div>
+</div>
+<h2>Mobile sheet, light</h2>
+<div class="grid">
+<div class="state" style="--w:375px"><p><b>Open.</b> Tap a name: that model at the level on its right.</p><div class="phone"><div class="m-sheet"><i class="m-grab"></i><div class="m-title">Select model</div><div class="m-tabs"><span class=""><i class="dot" data-provider="claude"></i>Claude</span><span class="is-on"><i class="dot" data-provider="codex"></i>Codex</span></div><div class="m-card"><div class="m-row"><div class="m-main"><span class="m-ck"><svg class="ic " style="width:19px;height:19px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="m-nm">GPT-6.2-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.2-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.2-Astra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.2-Astra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1 Terra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1 Terra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Astra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Astra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Luna effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-5.6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-5.6-Luna effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div></div>
+<div class="m-card"><div class="m-drill"><span>Permission mode</span><span>Auto-Edits<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="m-drill"><span>Features</span><span>Off<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div></div></div></div></div>
+<div class="state" style="--w:375px"><p><b>Levels open.</b> Tap the level on the right of a row. Nothing has changed yet.</p><div class="phone"><div class="m-sheet"><i class="m-grab"></i><div class="m-title">Select model</div><div class="m-tabs"><span class=""><i class="dot" data-provider="claude"></i>Claude</span><span class="is-on"><i class="dot" data-provider="codex"></i>Codex</span></div><div class="m-card"><div class="m-row"><div class="m-main"><span class="m-ck"><svg class="ic " style="width:19px;height:19px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="m-nm">GPT-6.2-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.2-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row is-open"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.2-Astra</span><button type="button" class="m-lv" aria-expanded="true" aria-label="GPT-6.2-Astra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><div class="m-slide"><div class="step" data-k="effort" data-slider="effort" data-look="offer"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Effort for GPT-6.2-Astra" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2" aria-valuetext="High" aria-orientation="horizontal"   style="--p:0.4">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"></i><i class="stop" data-k="s1" style="--i:0.2"></i><i class="stop" data-k="s2" style="--i:0.4"></i><i class="stop" data-k="s3" style="--i:0.6"></i><i class="stop" data-k="s4" style="--i:0.8"></i><i class="stop" data-k="s5" style="--i:1"></i>
+
+<i class="thumb" data-k="thumb"></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Low</span><span data-k="n1" class=" " style="--i:0.2">Medium</span><span data-k="n2" class="is-on " style="--i:0.4">High</span><span data-k="n3" class=" " style="--i:0.6">Extra-high</span><span data-k="n4" class=" " style="--i:0.8">Max</span><span data-k="n5" class=" is-last" style="--i:1">Ultra</span></div>
+
+</div><p>Tap a level to switch to GPT-6.2-Astra.</p></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1 Terra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1 Terra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Astra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Astra effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Sol effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Luna effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-5.6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-5.6-Luna effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div></div>
+<div class="m-card"><div class="m-drill"><span>Permission mode</span><span>Auto-Edits<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="m-drill"><span>Features</span><span>Off<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div></div></div></div></div>
+<div class="state" style="--w:375px"><p><b>Level tapped.</b> One change: model and effort.</p><div class="phone"><div class="m-sheet"><i class="m-grab"></i><div class="m-title">Select model</div><div class="m-tabs"><span class=""><i class="dot" data-provider="claude"></i>Claude</span><span class="is-on"><i class="dot" data-provider="codex"></i>Codex</span></div><div class="m-card"><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.2-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.2-Sol effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row is-open"><div class="m-main"><span class="m-ck"><svg class="ic " style="width:19px;height:19px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="m-nm">GPT-6.2-Astra</span><button type="button" class="m-lv" aria-expanded="true" aria-label="GPT-6.2-Astra effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><div class="m-slide"><div class="step" data-k="effort" data-slider="effort" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Effort for GPT-6.2-Astra" aria-valuemin="0" aria-valuemax="5" aria-valuenow="4" aria-valuetext="Max" aria-orientation="horizontal"   style="--p:0.8">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"></i><i class="stop" data-k="s1" style="--i:0.2"></i><i class="stop" data-k="s2" style="--i:0.4"></i><i class="stop" data-k="s3" style="--i:0.6"></i><i class="stop" data-k="s4" style="--i:0.8"></i><i class="stop" data-k="s5" style="--i:1"></i>
+
+<i class="thumb" data-k="thumb"></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Low</span><span data-k="n1" class=" " style="--i:0.2">Medium</span><span data-k="n2" class=" " style="--i:0.4">High</span><span data-k="n3" class=" " style="--i:0.6">Extra-high</span><span data-k="n4" class="is-on " style="--i:0.8">Max</span><span data-k="n5" class=" is-last" style="--i:1">Ultra</span></div>
+
+</div><p><u>Use default</u></p></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1 Terra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1 Terra effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6.1-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6.1-Sol effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Astra</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Astra effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Sol</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Sol effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:9px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:10px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:12px"></b></i><i data-k="ultra" data-act="bar" data-level="ultra" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-6-Luna effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">GPT-5.6-Luna</span><button type="button" class="m-lv" aria-expanded="false" aria-label="GPT-5.6-Luna effort: Max"><span>Max</span><span class="bars" data-k="bars" data-mode="set"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class="is-on"><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class="is-on"><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div></div>
+<div class="m-card"><div class="m-drill"><span>Permission mode</span><span>Auto-Edits<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="m-drill"><span>Features</span><span>Off<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div></div></div></div></div>
+<div class="state" style="--w:375px"><p><b>41 models, effort not chosen.</b> Same folds and search as desktop. Grey bars are the default.</p><div class="phone"><div class="m-sheet"><i class="m-grab"></i><div class="m-title">Select model</div><div class="m-find"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>Search models</div><div class="m-tabs"><span class="is-on"><i class="dot" data-provider="claude"></i>Claude</span><span class=""><i class="dot" data-provider="codex"></i>Codex</span></div><div class="m-card"><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Use CLI setting · Opus 5.5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Use CLI setting · Opus 5.5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"><svg class="ic " style="width:19px;height:19px" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><span class="m-nm">Opus 5.5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Opus 5.5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Opus 5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Opus 5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Fable 5.2</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Fable 5.2 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Fable 5.1</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Fable 5.1 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Fable 5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Fable 5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Sonnet 5.5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Sonnet 5.5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Sonnet 5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Sonnet 5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Haiku 5.5</span><button type="button" class="m-lv" aria-expanded="false" aria-label="Haiku 5.5 effort: High"><span>High</span><span class="bars" data-k="bars" data-mode="inherited"><i data-k="low" data-act="bar" data-level="low" class="is-on"><b style="height:5px"></b></i><i data-k="medium" data-act="bar" data-level="medium" class="is-on"><b style="height:7px"></b></i><i data-k="high" data-act="bar" data-level="high" class="is-on"><b style="height:10px"></b></i><i data-k="xhigh" data-act="bar" data-level="xhigh" class=""><b style="height:12px"></b></i><i data-k="max" data-act="bar" data-level="max" class=""><b style="height:14px"></b></i></span><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="m-row"><div class="m-main"><span class="m-ck"></span><span class="m-nm">Haiku 4.5</span></div></div><div class="m-row"><div class="m-main"><span class="m-ck is-fold"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><span class="m-nm">Older models</span><span class="m-count">7</span></div></div><div class="m-row"><div class="m-main"><span class="m-ck is-fold"><svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><span class="m-nm">CLIProxyAPI</span><span class="m-count">24</span></div></div></div>
+<div class="m-card"><div class="m-drill"><span>Permission mode</span><span>Auto-Edits<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="m-drill"><span>Features</span><span>Off<svg class="ic " style="width:16px;height:16px" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div></div></div></div></div>
+<div class="state" style="--w:375px"><p><b>Going Unattended.</b> The slider, then the same question as on desktop. Mobile does not ask today.</p><div class="phone"><div class="m-sheet"><i class="m-grab"></i><div class="m-title">Permission mode</div><div class="m-card m-pad"><div class="step" data-k="perm" data-slider="perm" data-look="set"  >
+<div class="track" data-k="track" role="slider" tabindex="0" aria-label="Permissions" aria-valuemin="0" aria-valuemax="3" aria-valuenow="3" aria-valuetext="Unattended" aria-orientation="horizontal"   style="--p:0.3333333333333333">
+<i class="fill" data-k="fill"></i>
+<i class="stop" data-k="s0" style="--i:0"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></i><i class="stop" data-k="s1" style="--i:0.3333333333333333"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i><i class="stop" data-k="s2" style="--i:0.6666666666666666"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg></i><i class="stop" data-k="s3" style="--i:1"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></i>
+<i class="ask" data-k="ask" data-tone="warn" style="--i:1"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></i>
+<i class="thumb" data-k="thumb"><svg class="ic " style="width:14px;height:14px" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></i>
+</div>
+<div class="names" data-k="names" aria-hidden="true"><span data-k="n0" class=" is-first" style="--i:0">Interactive</span><span data-k="n1" class=" " style="--i:0.3333333333333333">Auto-Edits</span><span data-k="n2" class=" " style="--i:0.6666666666666666">Auto</span><span data-k="n3" class="is-on is-last" style="--i:1">Unattended</span></div>
+
+</div><p>Runs without prompts.</p></div></div><div class="m-scrim"><div class="m-alert"><h4>Run this session unattended?</h4><p>The agent will run commands, edit files and use the network without asking you. It stops only when the turn ends or you stop it.</p><div><span>Cancel</span><span class="is-warn">Run unattended</span></div></div></div></div></div>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":2084,"height":1744}}'>
+class Component extends DCLogic {
+  renderVals() { return { mode: this.props.mode ?? 'light' }; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+.mp {
+  --ground: #fafafa;
+  --card: #fff;
+  --ink: #1f1f1f;
+  --ink2: #48484a;
+  --meta: #5c5c61;
+  --faint: #a1a1a6;
+  --hair: #e5e5e5;
+  --hair2: #cfcfd4;
+  --hover: color-mix(in srgb, var(--ink) 3.5%, #fafafa);
+  --press: #e2e2e6;
+  --chip: color-mix(in srgb, var(--ink) 5%, var(--card));
+  --well: color-mix(in srgb, var(--ink) 6%, transparent);
+  --fill: color-mix(in srgb, var(--ink) 10%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 18%, transparent);
+  --focus: #0b6fdc;
+  --accent-ink: #0063cc;
+  --accent-fill: #0063cc;
+  --warn: #8a4b00;
+  --warn-bg: rgba(217, 119, 6, 0.13);
+  --warn-bd: rgba(138, 75, 0, 0.35);
+  --warn-dot: #b45f06;
+  --thumb: #fff;
+  --code: rgba(0, 0, 0, 0.06);
+  --tip: #1f1f1f;
+  --tipink: #fff;
+  --scrim: rgba(0, 0, 0, 0.1);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.04), 0 3px 10px rgba(0, 0, 0, 0.05);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font:
+    13px/18px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+}
+.mp[data-mode='dark'] {
+  --ground: #1d1d1d;
+  --card: #262626;
+  --ink: #ececec;
+  --ink2: #c7c7cc;
+  --meta: #aeaeb4;
+  --faint: #5f5f64;
+  --hair: #333336;
+  --hair2: #454549;
+  --hover: color-mix(in srgb, var(--ink) 6%, #262626);
+  --press: #303033;
+  --fill: color-mix(in srgb, var(--ink) 13%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 24%, transparent);
+  --focus: #3d9bff;
+  --accent-ink: #5aaeff;
+  --accent-fill: #0a6fd6;
+  --warn: #f0b35a;
+  --warn-bg: rgba(240, 179, 90, 0.12);
+  --warn-bd: rgba(240, 179, 90, 0.38);
+  --warn-dot: #e08a1e;
+  --thumb: #57575c;
+  --code: rgba(255, 255, 255, 0.09);
+  --tip: #ececec;
+  --tipink: #1f1f1f;
+  --scrim: rgba(0, 0, 0, 0.3);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.25);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.mp *,
+.mp {
+  box-sizing: border-box;
+}
+.mp :is(p, h1, h2, h3, h4) {
+  margin: 0;
+}
+.mp button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.mp .ic {
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mp i {
+  font-style: normal;
+}
+.mp .dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97757;
+}
+.mp .dot[data-provider='codex'] {
+  background: #19c37d;
+}
+.mp kbd {
+  font:
+    11px/15px ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--code);
+  color: var(--meta);
+}
+.mp :is(button, input, [tabindex]):focus {
+  outline: none;
+}
+.mp :is(button, .row, .fold):focus-visible,
+.mp .is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

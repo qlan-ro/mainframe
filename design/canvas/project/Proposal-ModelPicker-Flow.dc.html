@@ -1,0 +1,2028 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Model picker: try it</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.mp {
+  --ground: #fafafa;
+  --card: #fff;
+  --ink: #1f1f1f;
+  --ink2: #48484a;
+  --meta: #5c5c61;
+  --faint: #a1a1a6;
+  --hair: #e5e5e5;
+  --hair2: #cfcfd4;
+  --hover: color-mix(in srgb, var(--ink) 3.5%, #fafafa);
+  --press: #e2e2e6;
+  --chip: color-mix(in srgb, var(--ink) 5%, var(--card));
+  --well: color-mix(in srgb, var(--ink) 6%, transparent);
+  --fill: color-mix(in srgb, var(--ink) 10%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 18%, transparent);
+  --focus: #0b6fdc;
+  --accent-ink: #0063cc;
+  --accent-fill: #0063cc;
+  --warn: #8a4b00;
+  --warn-bg: rgba(217, 119, 6, 0.13);
+  --warn-bd: rgba(138, 75, 0, 0.35);
+  --warn-dot: #b45f06;
+  --thumb: #fff;
+  --code: rgba(0, 0, 0, 0.06);
+  --tip: #1f1f1f;
+  --tipink: #fff;
+  --scrim: rgba(0, 0, 0, 0.1);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.04), 0 3px 10px rgba(0, 0, 0, 0.05);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+  font:
+    13px/18px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+}
+.mp[data-mode='dark'] {
+  --ground: #1d1d1d;
+  --card: #262626;
+  --ink: #ececec;
+  --ink2: #c7c7cc;
+  --meta: #aeaeb4;
+  --faint: #5f5f64;
+  --hair: #333336;
+  --hair2: #454549;
+  --hover: color-mix(in srgb, var(--ink) 6%, #262626);
+  --press: #303033;
+  --fill: color-mix(in srgb, var(--ink) 13%, transparent);
+  --rest: color-mix(in srgb, var(--ink) 24%, transparent);
+  --focus: #3d9bff;
+  --accent-ink: #5aaeff;
+  --accent-fill: #0a6fd6;
+  --warn: #f0b35a;
+  --warn-bg: rgba(240, 179, 90, 0.12);
+  --warn-bd: rgba(240, 179, 90, 0.38);
+  --warn-dot: #e08a1e;
+  --thumb: #57575c;
+  --code: rgba(255, 255, 255, 0.09);
+  --tip: #ececec;
+  --tipink: #1f1f1f;
+  --scrim: rgba(0, 0, 0, 0.3);
+  --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.25);
+  --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --seg: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.mp *,
+.mp {
+  box-sizing: border-box;
+}
+.mp :is(p, h1, h2, h3, h4) {
+  margin: 0;
+}
+.mp button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+.mp .ic {
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mp i {
+  font-style: normal;
+}
+.mp .dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d97757;
+}
+.mp .dot[data-provider='codex'] {
+  background: #19c37d;
+}
+.mp kbd {
+  font:
+    11px/15px ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--code);
+  color: var(--meta);
+}
+.mp :is(button, input, [tabindex]):focus {
+  outline: none;
+}
+.mp :is(button, .row, .fold):focus-visible,
+.mp .is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.pop {
+  container-type: inline-size;
+  position: relative;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+.pop.model {
+  width: 340px;
+}
+.pop.permissions {
+  width: 320px;
+}
+.pop hr {
+  height: 1px;
+  margin: 4px 6px;
+  border: 0;
+  background: var(--hair);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0 0 4px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--meta);
+}
+.find input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  padding: 0;
+}
+.find input::placeholder {
+  color: var(--meta);
+  opacity: 1;
+}
+.find:focus-within,
+.find.is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  height: 32px;
+  margin: 4px 6px 6px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
+}
+.mp .tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: 7px;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 20px;
+}
+.mp .tabs button[aria-selected='true'] {
+  background: var(--thumb);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+.mp .tabs button:disabled {
+  opacity: 0.5;
+}
+.tabs .dot {
+  width: 7px;
+  height: 7px;
+}
+.mp .info {
+  padding: 0 10px 6px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--meta);
+}
+.list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 6px;
+}
+.list > :first-child {
+  margin-top: calc(var(--from, 0) * -28px);
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+.row,
+.fold {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: default;
+  user-select: none;
+}
+.row {
+  font-weight: 500;
+}
+.row.is-lit,
+.fold.is-lit {
+  background: var(--hover);
+}
+.is-waiting :is(.row, .fold) {
+  opacity: 0.5;
+}
+.row .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.row .ck {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  width: 24px;
+  color: var(--ink2);
+}
+.lv {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+  opacity: 0;
+}
+.lv.is-shown {
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+.lv > span:first-child {
+  display: flex;
+  min-width: 60px;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.lv[data-mode='inherited'] {
+  color: var(--meta);
+}
+.lv[data-mode='sweep'] {
+  color: var(--ink);
+}
+.bars {
+  display: flex;
+  height: 28px;
+}
+.bars i {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 9px;
+  height: 28px;
+  padding-bottom: 7px;
+  cursor: pointer;
+}
+.bars b {
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--rest);
+}
+.bars .is-on b {
+  background: var(--ink2);
+}
+.bars[data-mode='sweep'] .is-on b {
+  background: var(--ink);
+}
+.bars[data-mode='inherited'] .is-on b {
+  background: var(--meta);
+}
+.fold {
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--meta);
+}
+.fold .ic {
+  transition: transform 0.12s ease-out;
+}
+.fold[aria-expanded='true'] .ic {
+  transform: rotate(90deg);
+}
+.fold .count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.group {
+  padding: 8px 10px 3px;
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--meta);
+}
+.mp .none {
+  padding: 18px 10px;
+  text-align: center;
+  color: var(--meta);
+}
+.tune {
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  padding: 4px 10px 6px;
+}
+.tune.is-busy {
+  opacity: 0.5;
+}
+.mp .tune .note {
+  margin: auto 0;
+  color: var(--ink2);
+  text-align: center;
+  text-wrap: balance;
+  padding: 0 16px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.head .lbl {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.head .from {
+  flex: none;
+}
+.mp .head .link {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin-right: -4px;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: var(--meta);
+}
+.mp .head .link:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.track {
+  position: relative;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--well);
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.mp .track:focus-visible,
+.mp .track.is-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.step .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(28px + (100% - 28px) * var(--p));
+  border-radius: 8px;
+  background: var(--fill);
+  transition:
+    width 0.16s ease-out,
+    background-color 0.16s;
+}
+.step .stop,
+.step .ask,
+.step .thumb {
+  position: absolute;
+  top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.step .stop,
+.step .ask {
+  left: calc(2px + (100% - 28px) * var(--i));
+}
+.step .stop {
+  color: var(--meta);
+}
+.step .stop:empty::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.step .stop.is-origin::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--hair2);
+}
+.step .thumb {
+  left: calc(2px + (100% - 28px) * var(--p));
+  border-radius: 6px;
+  background: var(--thumb);
+  box-shadow: var(--seg);
+  color: var(--ink);
+  transition: left 0.16s ease-out;
+}
+.step .ask {
+  border-radius: 6px;
+  border: 1.5px solid var(--ink2);
+  background: var(--card);
+  color: var(--ink2);
+  transition: left 0.16s ease-out;
+}
+.step .ask[data-tone] {
+  border-color: var(--warn-dot);
+  color: var(--warn);
+}
+.step[data-drag] :is(.fill, .thumb) {
+  transition: none;
+}
+.step[data-tone='warn'] .fill {
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.step[data-tone='warn'] .thumb {
+  color: var(--warn);
+}
+.step[data-look='inherit'] .fill,
+.step[data-look='unknown'] .fill {
+  display: none;
+}
+.step[data-look='inherit'] .thumb {
+  background: var(--card);
+  box-shadow: none;
+  border: 1.5px dashed var(--meta);
+}
+.step[data-look='locked'] .track {
+  cursor: default;
+}
+.step[data-look='locked'] .thumb {
+  color: var(--meta);
+}
+.step[data-look='off'] .track {
+  cursor: default;
+}
+.step .inside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--meta);
+}
+.names {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--meta);
+}
+.names span {
+  position: absolute;
+  left: calc(14px + (100% - 28px) * var(--i));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.names .is-first,
+.names .is-last {
+  min-width: 28px;
+  text-align: center;
+  transform: none;
+}
+.names .is-first {
+  left: 0;
+}
+.names .is-last {
+  left: auto;
+  right: 0;
+}
+.names .is-on {
+  font-weight: 500;
+  color: var(--ink);
+}
+.step[data-tone='warn'] .names .is-on {
+  color: var(--warn);
+}
+@container (max-width:310px) {
+  .names span:not(.is-on, .is-first, .is-last),
+  .perm .names span:not(.is-on) {
+    display: none;
+  }
+}
+.opts {
+  display: flex;
+  gap: 4px;
+  margin: 8px -4px 0;
+}
+.mp .opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+.mp .opt .ic {
+  color: var(--meta);
+}
+.mp .opt:not(:disabled):hover {
+  background: var(--hover);
+}
+.mp .opt[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--ink);
+}
+.mp .opt[aria-pressed='true'] .ic {
+  color: var(--ink);
+}
+.mp .opt:disabled {
+  opacity: 0.5;
+}
+.perm {
+  padding: 6px 10px 6px;
+}
+.mp .perm .hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink2);
+}
+.mp .perm .hint.is-warn {
+  color: var(--warn);
+}
+.spin {
+  animation: mp-spin 1s linear infinite;
+}
+@keyframes mp-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.cmp {
+  position: relative;
+}
+.card {
+  position: relative;
+  padding: 10px 10px 8px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+.card:focus-within:has(textarea:focus) {
+  outline: 2px solid var(--focus);
+}
+.card textarea {
+  display: block;
+  width: 100%;
+  height: 31px;
+  padding: 2px 4px 8px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font:
+    14px/21px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+.card textarea::placeholder {
+  color: var(--meta);
+  opacity: 1;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.bar .gap {
+  flex: 1;
+}
+.mp .tb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.mp .tb.round {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+.mp .tb:hover {
+  background: var(--hover);
+}
+.mp .tb[data-open] {
+  background: var(--press);
+}
+.mp .tb[aria-disabled]:hover {
+  background: none;
+}
+.tb .tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb .sub {
+  color: var(--meta);
+  font-weight: 400;
+}
+.mp .tb.pm {
+  font-weight: 500;
+}
+.tb > .ic:last-child {
+  color: var(--meta);
+}
+.mp .tb[data-tone='warn'] {
+  color: var(--warn);
+}
+.mp .tb[data-tone='chip'] {
+  color: var(--warn);
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.mp .tb[data-tone='plan'] {
+  color: var(--accent-ink);
+}
+.tb[data-tone]:is([data-tone='warn'], [data-tone='chip']) > .ic:last-child {
+  color: var(--warn);
+}
+.tb .differs {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-dot);
+}
+.ctx {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--meta);
+}
+.mp .send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--hair2);
+  color: var(--faint);
+}
+.mp .send.is-stop {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.send b {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--card);
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 38px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--tip);
+  color: var(--tipink);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  z-index: 3;
+}
+.anchor {
+  position: relative;
+  flex: none;
+}
+:is(.cmp, .anchor) > .pop {
+  position: absolute;
+  z-index: 2;
+}
+.cmp > .pop {
+  bottom: 44px;
+  left: 38px;
+}
+.anchor > .pop {
+  bottom: 34px;
+  left: 0;
+}
+.mp .pop > .info:first-child {
+  padding-top: 6px;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--scrim);
+  border-radius: inherit;
+}
+.dlg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 448px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+.dlg h4 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mp .dlg p {
+  margin-top: 8px;
+  color: var(--ink2);
+  line-height: 19px;
+}
+.dlg .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.dlg .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.dlg .act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.mp .btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.mp .btn:focus-visible,
+.mp .btn.is-focus {
+  outline-offset: 2px;
+}
+.mp .btn.line {
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.mp .btn.blue {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.mp .btn.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.dlg.ask-run {
+  translate: none;
+  width: 300px;
+  padding: 14px 14px 12px;
+}
+.mp .ask-run p {
+  margin-top: 4px;
+}
+.ask-run .act {
+  margin-top: 12px;
+}
+.mp .ask-run .btn {
+  height: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp * {
+    transition: none !important;
+    animation-duration: 3s !important;
+  }
+}
+body {
+  margin: 0;
+}
+.board {
+  position: relative;
+  padding: 36px 48px 48px;
+  background: #f3f3f5;
+}
+.board[data-mode='dark'] {
+  background: #101011;
+}
+.board > h1 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.board > h1 + p {
+  margin-top: 4px;
+  color: var(--meta);
+  max-width: 900px;
+}
+.board h2 {
+  margin: 36px 0 14px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px 28px;
+}
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.state > p {
+  min-height: 36px;
+  max-width: var(--w, 340px);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+.state > p b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--hair);
+  background: var(--sheet, #fff);
+}
+.mp[data-mode='dark'] .frame {
+  --sheet: #171717;
+}
+.frame .cmp {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+}
+.snip {
+  width: 340px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--hair);
+}
+.snip.tune {
+  min-height: 0;
+  padding: 8px 14px 8px;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+  color: var(--ink2);
+  line-height: 19px;
+}
+.notes b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.now-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.now-item span {
+  flex: 1;
+  min-width: 0;
+}
+.now-item b {
+  display: block;
+  font-weight: 500;
+}
+.now-item b.is-warn {
+  color: var(--warn);
+}
+.now-item small {
+  display: block;
+  font-size: 12px;
+  line-height: 16.2px;
+  font-weight: 400;
+  color: var(--meta);
+}
+.now-item .ic {
+  margin-top: 2px;
+  color: var(--ink2);
+}
+.now-label {
+  padding: 8px 10px 3px;
+  font-size: 11.5px;
+  line-height: 16.7px;
+  font-weight: 600;
+  color: var(--meta);
+}
+.now-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 17.4px;
+  font-weight: 500;
+  color: var(--meta);
+}
+.now-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+.now-seg span {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 28px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 20px;
+  font-weight: 500;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now-seg .is-on {
+  background: color-mix(in srgb, var(--ink) 5%, #fafafa);
+}
+.mp[data-mode='dark'] .now-seg .is-on {
+  background: var(--press);
+}
+.mp .now-foot {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--meta);
+}
+.lean .state > p {
+  min-height: 18px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.flow {
+  display: flex;
+  gap: 32px;
+  margin-top: 20px;
+}
+.flow .frame {
+  flex: none;
+  width: 788px;
+  height: 660px;
+}
+.flow .talk {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.mp .talk .me {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+.flow aside {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.flow aside h3 {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--meta);
+}
+.flow aside h3:first-child {
+  margin-top: 0;
+}
+.flow .setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 28px;
+}
+.mp .setup button,
+.mp .restart {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--hair2);
+  font-weight: 500;
+  font-size: 12.5px;
+}
+.mp .restart {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+.log {
+  min-height: 114px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.log .sub,
+.flow dd {
+  color: var(--meta);
+}
+.log li:first-child:not(.sub) {
+  font-weight: 600;
+}
+.flow dl {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.flow dt {
+  font-weight: 500;
+}
+.flow dd {
+  margin: 0 0 6px;
+}
+</style>
+</helmet>
+<main class="mp board" data-mode="{{ mode }}" style="width:1240px;min-height:820px">
+<h1>Model picker: try it</h1>
+<p>Open the model or the permissions, with the pointer or the keyboard. The list on the right shows each change the app would send.</p>
+<div class="flow" ref="{{ mount }}"></div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1240,"height":820}}'>
+// Lucide paths (ISC), the icon set packages/ui draws.
+const ICONS = {
+  hand: '<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+  pencil:
+    '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  shield:
+    '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  'list-checks':
+    '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+  search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  'loader-circle': '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  monitor:
+    '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  workflow:
+    '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  brain:
+    '<path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.464"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/>',
+};
+
+const icon = (name, size = 16, cls = '') =>
+  `<svg class="ic ${cls}" style="width:${size}px;height:${size}px" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// Level lists follow the adapters' catalogs: models_catalog.rs for Claude, `model/list` for Codex.
+const EFFORTS = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra-high',
+  max: 'Max',
+  ultra: 'Ultra',
+};
+const RANK = Object.keys(EFFORTS);
+const TO_HIGH = ['low', 'medium', 'high'];
+const TO_MAX = [...TO_HIGH, 'max'];
+const TO_XHIGH = [...TO_HIGH, 'xhigh', 'max'];
+const TO_ULTRA = [...TO_XHIGH, 'ultra'];
+
+const model = (id, label, efforts = [], more = {}) => ({ id, label, efforts, features: [], ...more });
+const claude = (id, label, efforts, more) => {
+  const features = [...(efforts?.includes('xhigh') ? ['ultracode'] : []), ...(efforts ? ['adaptive'] : [])];
+  return model(id, label, efforts, { features: more?.fast ? ['fast', ...features] : features, older: more?.older });
+};
+const codex = (id, label, efforts = TO_ULTRA) => model(id, label, efforts, { features: ['fast'] });
+
+const CLAUDE_MODELS = [
+  claude('default', 'Use CLI setting · Opus 5.5', TO_XHIGH, { fast: true }),
+  claude('opus-5-5', 'Opus 5.5', TO_XHIGH, { fast: true }),
+  claude('opus-5', 'Opus 5', TO_XHIGH, { fast: true }),
+  claude('fable-5-2', 'Fable 5.2', TO_XHIGH),
+  claude('fable-5-1', 'Fable 5.1', TO_XHIGH),
+  claude('fable-5', 'Fable 5', TO_XHIGH),
+  claude('sonnet-5-5', 'Sonnet 5.5', TO_XHIGH),
+  claude('sonnet-5', 'Sonnet 5', TO_XHIGH),
+  claude('haiku-5-5', 'Haiku 5.5', TO_XHIGH),
+  claude('haiku-4-5', 'Haiku 4.5'),
+  claude('opus-4-8', 'Opus 4.8', TO_XHIGH, { older: true }),
+  claude('opus-4-7', 'Opus 4.7', TO_XHIGH, { older: true }),
+  claude('opus-4-6', 'Opus 4.6', TO_MAX, { older: true }),
+  claude('sonnet-4-6', 'Sonnet 4.6', TO_MAX, { older: true }),
+  claude('opus-4-5', 'Opus 4.5', TO_HIGH, { older: true }),
+  claude('sonnet-4-5', 'Sonnet 4.5', undefined, { older: true }),
+  claude('opus-4-1', 'Opus 4.1', undefined, { older: true }),
+];
+
+const PROXY_GROUP = 'CLIProxyAPI';
+const PROXY_LABELS = [
+  ...['6.2 Astra', '6.2 Sol', '6.1 Terra', '6.1 Sol', '6 Astra', '6 Sol', '6 Luna', '5.6 Luna'].map(
+    (name) => `OpenAI - GPT ${name}`,
+  ),
+  ...['Thinking', 'Plain', 'Code', 'Code Highspeed'].map((cut) => `Moonshot - Kimi K3 ${cut}`.replace(' Plain', '')),
+  ...['Code', 'Code Highspeed'].map((cut) => `Moonshot - Kimi K2.7 ${cut}`),
+  ...['4.2 Thinking', '4.2', '4.2 Fast', 'Code Fast 2'].map((name) => `xAI - Grok ${name}`),
+  ...['5.2', '5.2 Air', '5.1'].map((name) => `Z.ai - GLM ${name}`),
+  ...['V4 Thinking', 'V4', 'V4 Flash'].map((name) => `DeepSeek - DeepSeek ${name}`),
+];
+const PROXY_MODELS = PROXY_LABELS.map((label) =>
+  model(`proxy-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, [], { group: PROXY_GROUP }),
+);
+
+const CODEX_MODELS = [
+  codex('gpt-6.2-sol', 'GPT-6.2-Sol'),
+  codex('gpt-6.2-astra', 'GPT-6.2-Astra'),
+  codex('gpt-6.1-terra', 'GPT-6.1 Terra'),
+  codex('gpt-6.1-sol', 'GPT-6.1-Sol'),
+  codex('gpt-6-astra', 'GPT-6-Astra'),
+  codex('gpt-6-sol', 'GPT-6-Sol'),
+  codex('gpt-6-luna', 'GPT-6-Luna', TO_XHIGH),
+  codex('gpt-5.6-luna', 'GPT-5.6-Luna', TO_XHIGH),
+];
+
+/** `fallback`: the effort a chat gets while nobody chose one, and who set it. */
+const PROVIDERS = {
+  claude: { id: 'claude', name: 'Claude', models: CLAUDE_MODELS, fallback: { level: 'high', from: 'Settings' } },
+  codex: { id: 'codex', name: 'Codex', models: CODEX_MODELS, fallback: { level: 'high', from: 'your Codex config' } },
+};
+
+const FEATURES = {
+  fast: { label: 'Fast', name: 'Fast mode', icon: 'zap', hint: 'Faster output; may draw on usage credits' },
+  ultracode: {
+    label: 'Ultracode',
+    name: 'Ultracode',
+    icon: 'workflow',
+    hint: 'Extra-high effort and dynamic workflows',
+  },
+  adaptive: {
+    label: 'Adaptive thinking',
+    name: 'Adaptive thinking',
+    icon: 'brain',
+    hint: 'Claude decides when and how much to think',
+  },
+};
+
+const PERMISSIONS = [
+  { id: 'default', label: 'Interactive', icon: 'hand', hint: 'Approve every action' },
+  { id: 'acceptEdits', label: 'Auto-Edits', icon: 'pencil', hint: 'Edits applied, commands ask' },
+  { id: 'auto', label: 'Auto', icon: 'bot', hint: 'The agent decides what needs approval', tone: 'warn' },
+  { id: 'yolo', label: 'Unattended', icon: 'zap', hint: 'Runs without prompts', tone: 'warn' },
+];
+const permission = (id) => PERMISSIONS.find((mode) => mode.id === id);
+
+const providers = (proxy) => [
+  proxy ? { ...PROVIDERS.claude, models: [...CLAUDE_MODELS, ...PROXY_MODELS] } : PROVIDERS.claude,
+  PROVIDERS.codex,
+];
+
+/** The daemon's clamp: the level itself, else the next one below that the model has. */
+function clampEffort(level, efforts) {
+  if (efforts.length === 0) return null;
+  if (efforts.includes(level)) return level;
+  const below = efforts.filter((effort) => RANK.indexOf(effort) <= RANK.indexOf(level));
+  return below.at(-1) ?? efforts[0];
+}
+
+
+const at = (index, count) => (count > 1 ? index / (count - 1) : 0);
+
+/** Every name up to six stops; from seven on, the ends and the shown one. */
+const named = (index, count, shown) => count <= 6 || index === 0 || index === count - 1 || index === shown;
+
+/**
+ * One track for effort and permissions.
+ * A solid thumb is what applies. A dashed one is inherited. `ask` draws an outline on a stop that is not applied yet.
+ * `drag` (0–1) is the pointer's place before release.
+ */
+function stepSlider({ id, label, stops, value, ask, drag, look = 'set', note, focus, describedBy }) {
+  const count = stops.length;
+  const index = stops.findIndex((stop) => stop.id === value);
+  const askIndex = ask ? stops.findIndex((stop) => stop.id === ask) : -1;
+  const shown = drag != null ? Math.round(drag * (count - 1)) : askIndex >= 0 ? askIndex : index;
+  const progress = drag ?? at(index, count);
+  const stop = stops[shown];
+  const applied = drag != null ? stop : stops[index];
+  const thumbed = index >= 0 && look !== 'unknown';
+  const origin = drag != null && shown !== index && index >= 0;
+  return `<div class="step" data-k="${id}" data-slider="${id}" data-look="${look}" ${drag != null ? 'data-drag' : ''} ${applied?.tone ? `data-tone="${applied.tone}"` : ''}>
+<div class="track${focus ? ' is-focus' : ''}" data-k="track" role="slider" tabindex="${look === 'locked' ? -1 : 0}" aria-label="${label}" aria-valuemin="0" aria-valuemax="${count - 1}" ${shown >= 0 ? `aria-valuenow="${shown}"` : ''} aria-valuetext="${stop?.label ?? 'Not set'}" aria-orientation="horizontal" ${look === 'locked' ? 'aria-disabled="true"' : ''} ${describedBy ? `aria-describedby="${describedBy}"` : ''} style="--p:${progress}">
+<i class="fill" data-k="fill"></i>
+${stops.map((item, i) => `<i class="stop${origin && i === index ? ' is-origin' : ''}" data-k="s${i}" style="--i:${at(i, count)}">${item.icon ? icon(item.icon, 14) : ''}</i>`).join('')}
+${askIndex >= 0 ? `<i class="ask" data-k="ask" ${stops[askIndex].tone ? `data-tone="${stops[askIndex].tone}"` : ''} style="--i:${at(askIndex, count)}">${stops[askIndex].icon ? icon(stops[askIndex].icon, 14) : ''}</i>` : ''}
+${thumbed ? `<i class="thumb" data-k="thumb">${look === 'locked' ? icon('lock', 12) : applied?.icon ? icon(applied.icon, 14) : ''}</i>` : ''}
+</div>
+<div class="names" data-k="names" aria-hidden="true">${stops
+    .map((item, i) =>
+      named(i, count, shown)
+        ? `<span data-k="n${i}" class="${i === shown && look !== 'unknown' ? 'is-on' : ''} ${i === 0 ? 'is-first' : i === count - 1 ? 'is-last' : ''}" style="--i:${at(i, count)}">${item.label}</span>`
+        : '',
+    )
+    .join('')}</div>
+${note ?? ''}
+</div>`;
+}
+
+/** The same box with nothing to slide: no levels, or a single one. */
+const emptySlider = (text) =>
+  `<div class="step" data-k="effort" data-look="off"><div class="track" data-k="track"><span class="inside" data-k="inside">${text}</span></div><div class="names" data-k="names"></div></div>`;
+
+const bars = (levels, level, mode) => {
+  const index = levels.indexOf(level);
+  return `<span class="bars" data-k="bars" data-mode="${mode}">${levels
+    .map(
+      (id, i) =>
+        `<i data-k="${id}" data-act="bar" data-level="${id}" class="${i <= index ? 'is-on' : ''}"><b style="height:${5 + Math.round((9 * i) / (levels.length - 1))}px"></b></i>`,
+    )
+    .join('')}</span>`;
+};
+
+
+const SEARCH_FROM = 20;
+const ROW = 28;
+const MAX_ROWS = 12;
+
+const find = (s, adapter, id) =>
+  providers(s.proxy)
+    .find((provider) => provider.id === adapter)
+    .models.find((model) => model.id === id);
+/** `levels` stands in for a ladder no shipped model has. */
+const current = (s) => ({ ...find(s, s.adapter, s.model), ...(s.levels && { efforts: s.levels }) });
+const provider = (s, id) => providers(s.proxy).find((item) => item.id === id);
+const hasSearch = (s) => providers(s.proxy).some((item) => item.models.length > SEARCH_FROM);
+
+/** What picking `model` from its row gives: the chat's effort, clamped; else the provider's own. */
+function carried(s, adapter, model) {
+  const locked = s.ultracode && model.features.includes('ultracode');
+  if (locked) return { level: 'xhigh', locked };
+  const own = s.effort ?? provider(s, adapter).fallback.level;
+  return { level: clampEffort(own, model.efforts), inherited: s.effort == null };
+}
+
+function sections(s) {
+  const models = provider(s, s.browse ?? s.adapter).models;
+  const query = (s.query ?? '').trim().toLowerCase();
+  const hits = query
+    ? models.filter((model) => query.split(/\s+/).every((word) => model.label.toLowerCase().includes(word)))
+    : models;
+  return [
+    { id: 'main', rows: hits.filter((model) => !model.older && !model.group) },
+    { id: 'older', label: 'Older models', rows: hits.filter((model) => model.older) },
+    { id: 'group', label: PROXY_GROUP, rows: hits.filter((model) => model.group) },
+  ]
+    .filter((section) => section.rows.length > 0)
+    .map((section) => ({ ...section, open: section.id === 'main' || query !== '' || Boolean(s.folds?.[section.id]) }));
+}
+
+/** Focusable ids, top to bottom. */
+const stopsOf = (s) =>
+  sections(s).flatMap((section) => [
+    ...(section.label && !s.query ? [`fold:${section.id}`] : []),
+    ...(section.open ? section.rows.map((model) => model.id) : []),
+  ]);
+
+function tabs(s) {
+  const shown = s.browse ?? s.adapter;
+  return `<div class="tabs" data-k="tabs" role="tablist" aria-label="Provider">${providers(s.proxy)
+    .map((item) => {
+      const off = s.blocked && item.id !== s.adapter;
+      return `<button type="button" data-k="${item.id}" data-act="tab" data-id="${item.id}" role="tab" aria-selected="${item.id === shown}" tabindex="${item.id === shown ? 0 : -1}" ${off ? 'disabled' : ''}><i class="dot" data-provider="${item.id}"></i>${item.name}</button>`;
+    })
+    .join('')}</div>`;
+}
+
+function row(s, model) {
+  const adapter = s.browse ?? s.adapter;
+  const selected = adapter === s.adapter && model.id === s.model;
+  const lit = s.hi === model.id;
+  const { level, locked, inherited } = carried(s, adapter, model);
+  const swept = lit && s.sweep ? s.sweep : null;
+  const mode = swept ? 'sweep' : inherited ? 'inherited' : 'set';
+  const pending = s.pending === model.id;
+  const spoken = [model.label, level && EFFORTS[swept ?? level], selected && 'selected'].filter(Boolean).join(', ');
+  const levels =
+    model.efforts.length === 0
+      ? ''
+      : `<span class="lv${lit || selected ? ' is-shown' : ''}" data-k="lv" data-mode="${mode}"><span data-k="name">${locked ? icon('lock', 12) : ''}${EFFORTS[swept ?? level]}</span>${locked || model.efforts.length === 1 ? '' : bars(model.efforts, swept ?? level, mode)}</span>`;
+  return `<div class="row${lit ? ' is-lit' : ''}${lit && s.byKeys ? ' is-focus' : ''}" data-k="${model.id}" data-act="row" data-id="${model.id}" role="option" aria-selected="${selected}" aria-label="${spoken}" tabindex="${lit || (!s.hi && selected) ? 0 : -1}" ${s.pending ? 'aria-disabled="true"' : ''}><span class="nm" data-k="nm">${model.label}</span>${levels}<span class="ck" data-k="ck">${pending ? icon('loader-circle', 14, 'spin') : selected && !s.pending ? icon('check', 16) : ''}</span></div>`;
+}
+
+function list(s) {
+  const found = sections(s);
+  const body = found
+    .map((section) => {
+      const id = `fold:${section.id}`;
+      const head = !section.label
+        ? ''
+        : s.query
+          ? `<div class="group" data-k="${id}">${section.label}</div>`
+          : `<div class="fold${s.hi === id ? ` is-lit${s.byKeys ? ' is-focus' : ''}` : ''}" data-k="${id}" data-act="fold" data-id="${section.id}" role="button" aria-expanded="${section.open}" tabindex="${s.hi === id ? 0 : -1}">${icon('chevron-right', 12)}<span>${section.label}</span><span class="count">${section.rows.length}</span></div>`;
+      return head + (section.open ? section.rows.map((model) => row(s, model)).join('') : '');
+    })
+    .join('');
+  const name = provider(s, s.browse ?? s.adapter).name;
+  const none = `<p class="none" data-k="none" role="status">No ${name} model matches “${s.query}”.</p>`;
+  const rows = Math.min(Math.max(s.rows ?? 0, stopsOf(s).length, 3), MAX_ROWS);
+  return `<div class="list${s.pending ? ' is-waiting' : ''}" data-k="list" role="listbox" aria-label="${name} models" style="height:${rows * ROW}px;--from:${s.from ?? 0}">${body || none}</div>`;
+}
+
+function effortSide(s, model) {
+  if (s.ultracode && model.features.includes('ultracode'))
+    return `<span data-k="side" class="from">Set by Ultracode</span>`;
+  if (s.ask && !s.confirm) return `<span data-k="side" class="from"><kbd>↵</kbd> apply <kbd>esc</kbd> undo</span>`;
+  if (s.unknown) return `<span data-k="side" class="from">Codex decides when it starts</span>`;
+  if (s.effort == null) return `<span data-k="side" class="from">From ${provider(s, s.adapter).fallback.from}</span>`;
+  return `<button type="button" data-k="reset" class="link" data-act="reset" title="${EFFORTS[clampEffort(provider(s, s.adapter).fallback.level, model.efforts)]}, from ${provider(s, s.adapter).fallback.from}">${icon('rotate-ccw', 12)}Use default</button>`;
+}
+
+function effortSection(s) {
+  const model = current(s);
+  const locked = s.ultracode && model.features.includes('ultracode');
+  const { level } = carried(s, s.adapter, model);
+  const slider =
+    model.efforts.length === 0
+      ? emptySlider('No effort levels')
+      : model.efforts.length === 1
+        ? emptySlider(`${EFFORTS[level]} is the only level`)
+        : stepSlider({
+            id: 'effort',
+            label: `Effort for ${model.label}`,
+            stops: model.efforts.map((id) => ({ id, label: EFFORTS[id] })),
+            value: s.unknown ? null : level,
+            ask: s.ask,
+            drag: s.drag,
+            focus: s.focus === 'effort',
+            look: locked ? 'locked' : s.unknown ? 'unknown' : s.effort == null && s.drag == null ? 'inherit' : 'set',
+          });
+  return `<div class="head" data-k="head"><span class="lbl" data-k="lbl">Effort for ${model.label}</span>${model.efforts.length > 1 ? effortSide(s, model) : ''}</div>${slider}`;
+}
+
+function options(s) {
+  const model = current(s);
+  const offered = Object.keys(FEATURES).filter((key) =>
+    provider(s, s.adapter).models.some((item) => item.features.includes(key)),
+  );
+  return `<div class="opts" data-k="opts">${offered
+    .map((key) => {
+      const able = model.features.includes(key);
+      const on = able && Boolean(s[key]);
+      const hint = able ? FEATURES[key].hint : `${model.label} has no ${FEATURES[key].name}`;
+      return `<button type="button" class="opt" data-k="${key}" data-act="opt" data-id="${key}" aria-pressed="${on}" title="${hint}" ${able ? '' : 'disabled'}>${icon(on ? 'check' : FEATURES[key].icon, 14)}${FEATURES[key].label}</button>`;
+    })
+    .join('')}</div>`;
+}
+
+function tune(s) {
+  if (s.browse && s.browse !== s.adapter) {
+    const name = provider(s, s.browse).name;
+    return `<div class="tune" data-k="tune"><p class="note" data-k="note">${s.mid ? `Picking a model switches this chat to ${name}. It gets the history with your next message.` : `Picking a model starts this chat with ${name}.`}</p></div>`;
+  }
+  return `<div class="tune${s.pending ? ' is-busy' : ''}" data-k="tune">${effortSection(s)}${options(s)}</div>`;
+}
+
+function modelMenu(s) {
+  const search = hasSearch(s)
+    ? `<label class="find" data-k="find">${icon('search', 14)}<input data-k="input" data-act="search" type="text" placeholder="Search models" aria-label="Search models" value="${s.query ?? ''}"></label>`
+    : '';
+  const running = s.running
+    ? `<p class="info" data-k="run">Current: ${find(s, s.adapter, s.running).label} · Selected: ${current(s).label}</p>`
+    : '';
+  return `<div class="pop model" data-k="model" role="dialog" aria-label="Model and effort">${search}${s.side ? '' : tabs(s)}${s.blocked ? `<p class="info" data-k="blocked">${s.blocked}</p>` : ''}${running}${list(s)}<hr data-k="hr">${tune(s)}${s.combined ? `<hr data-k="hr2">${permissionSection(s)}` : ''}${s.footer ?? ''}</div>`;
+}
+
+function permissionSection(s) {
+  const offered = PERMISSIONS.filter((mode) => mode.id !== 'auto' || !s.noAuto);
+  const asked =
+    s.permDrag != null ? offered[Math.round(s.permDrag * (offered.length - 1))] : permission(s.permAsk ?? s.perm);
+  const side = s.permAsk && !s.confirm ? '<kbd>↵</kbd> apply <kbd>esc</kbd> undo' : s.plan ? 'After the plan' : '';
+  const line = s.plan
+    ? `${asked.hint}, after the plan.`
+    : s.effective
+      ? `This session is running as ${permission(s.effective).label}.`
+      : `${asked.hint}.`;
+  return `<div class="perm" data-k="perm"><div class="head" data-k="head"><span class="lbl">Permissions</span><span class="from">${side}</span></div>${stepSlider(
+    {
+      id: 'perm',
+      label: 'Permissions',
+      stops: offered,
+      value: s.perm,
+      ask: s.permAsk,
+      drag: s.permDrag,
+      focus: s.focus === 'perm',
+      describedBy: 'perm-hint',
+    },
+  )}<p class="hint${s.effective ? ' is-warn' : ''}" data-k="hint" id="perm-hint">${line}</p></div>`;
+}
+
+const permissionMenu = (s) =>
+  `<div class="pop permissions" data-k="permissions" role="dialog" aria-label="Permissions">${permissionSection(s)}</div>`;
+
+
+const effortWord = (s) => {
+  const { level } = carried(s, s.adapter, current(s));
+  return level && !s.unknown ? EFFORTS[level] : '';
+};
+
+const permissionName = (s) => {
+  const label = permission(s.effective ?? s.perm).label;
+  return s.plan ? `Planning<span class="sub"> · then ${label}</span>` : label;
+};
+
+const permissionTone = (s) =>
+  s.plan ? 'plan' : (s.effective ?? s.perm) === 'yolo' ? 'chip' : (permission(s.effective ?? s.perm).tone ?? '');
+
+const mismatch = (s) => (s.effective ? '<i class="differs"></i>' : '');
+
+function controls(s, menu) {
+  const model = `<i class="dot" data-provider="${s.adapter}"></i><span class="tx"><span>${current(s).label}</span><span class="sub"> ${effortWord(s)}</span></span>`;
+  if (s.narrow)
+    return `<button type="button" class="tb" data-k="both" data-act="open" data-id="model" data-tone="${permissionTone(s)}" ${s.open ? 'data-open' : ''} aria-label="Model and permissions"><i class="dot" data-provider="${s.adapter}"></i><span class="two">${(s.width ?? 400) < 320 ? '' : `<span class="tx">${current(s).label}&nbsp;·&nbsp;</span>`}<span class="pm">${permissionName(s)}</span></span>${mismatch(s)}</button>`;
+  return `<button type="button" class="tb" data-k="model" data-act="open" data-id="model" ${s.open === 'model' ? 'data-open' : ''} ${s.turn ? 'aria-disabled="true"' : ''} aria-haspopup="dialog" aria-expanded="${s.open === 'model'}">${model}${s.turn ? '' : icon('chevron-down', 12)}</button>
+<span class="anchor" data-k="anchor">${menu}<button type="button" class="tb pm" data-k="perm" data-act="open" data-id="perm" data-tone="${permissionTone(s)}" ${s.open === 'perm' ? 'data-open' : ''} aria-haspopup="dialog" aria-expanded="${s.open === 'perm'}">${icon(s.plan ? 'list-checks' : 'shield', 16)}<span>${permissionName(s)}</span>${mismatch(s)}${icon('chevron-down', 12)}</button></span>`;
+}
+
+function composer(s, menu = s.open === 'model' ? modelMenu(s) : s.open === 'perm' ? permissionMenu(s) : '') {
+  const anchored = s.open === 'perm' && !s.narrow;
+  const hint = s.turn
+    ? 'Queue a message for when the agent finishes…'
+    : s.mid
+      ? 'Reply to the agent…'
+      : 'Ask anything, @ to mention, / for actions';
+  return `<div class="cmp" data-k="cmp" style="width:${s.width ?? 740}px">${anchored ? '' : menu}${s.tip ? `<span class="tip" data-k="tip" role="status">${s.tip}</span>` : ''}
+<div class="card" data-k="card"><textarea data-k="field" data-act="field" rows="1" placeholder="${hint}" aria-label="Message"></textarea>
+<div class="bar" data-k="bar"><button type="button" class="tb round" data-k="add" aria-label="Add">${icon('plus', 16)}</button>${controls(s, anchored ? menu : '')}<span class="gap"></span><span class="ctx">${s.mid ? '38%' : '0%'} context</span><button type="button" class="send${s.turn ? ' is-stop' : ''}" data-k="send" aria-label="${s.turn ? 'Stop' : 'Send'}">${s.turn ? '<b></b>' : icon('arrow-up', 16)}</button></div></div></div>`;
+}
+
+const SUBJECT = { model: 'model', effort: 'effort', both: 'model and effort' };
+const subject = (change) => SUBJECT[change.kind] ?? FEATURES[change.kind].name;
+
+/** The two questions that exist today, over the menu that asked. */
+function confirmDialog(s) {
+  if (!s.confirm) return '';
+  if (s.confirm === 'yolo')
+    return `<div class="scrim" data-k="scrim"><div class="dlg ask-run" data-k="yolo" role="alertdialog" aria-label="Run this session unattended?"><h4>Run this session unattended?</h4><p>The agent will run commands, edit files and use the network without asking you. It stops only when the turn ends or you stop it.</p><div class="act"><button type="button" class="btn line" data-act="cancel">Cancel</button><button type="button" class="btn warn" data-act="confirm">Run unattended</button></div></div></div>`;
+  const what = subject(s.confirm);
+  return `<div class="scrim" data-k="scrim"><div class="dlg" data-k="tuning" role="alertdialog" aria-label="Change ${what} for this session?"><h4>Change ${what} for this session?</h4><p>Changing model or reasoning effort will invalidate cached context, so your next message re-sends the conversation (~84k tokens) as new input, contributing to your usage or cost.</p><label class="chk"><input type="checkbox" data-act="suppress">Don't warn again</label><div class="act"><button type="button" class="btn line" data-act="cancel">Cancel</button><button type="button" class="btn blue" data-act="confirm">Change ${what}</button></div></div></div>`;
+}
+
+/** Redraws `host` from HTML, keeping nodes so focus, scroll, pointer capture and transitions survive. */
+function morph(host, html) {
+  const next = document.createElement('template');
+  next.innerHTML = html;
+  children(host, next.content);
+}
+
+const keyOf = (node) => (node.nodeType === 1 ? `${node.nodeName}:${node.getAttribute('data-k') ?? ''}` : '#text');
+
+function children(live, next) {
+  const pool = [...live.childNodes];
+  let cursor = live.firstChild;
+  for (const want of [...next.childNodes]) {
+    const at = pool.findIndex((node) => keyOf(node) === keyOf(want));
+    const node = at < 0 ? want : pool.splice(at, 1)[0];
+    if (at >= 0) sync(node, want);
+    if (node !== cursor) live.insertBefore(node, cursor);
+    else cursor = cursor.nextSibling;
+  }
+  for (const node of pool) node.remove();
+}
+
+function sync(live, next) {
+  if (live.nodeType !== 1) {
+    if (live.data !== next.data) live.data = next.data;
+    return;
+  }
+  for (const { name } of [...live.attributes]) if (!next.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name, value } of [...next.attributes])
+    if (live.getAttribute(name) !== value) live.setAttribute(name, value);
+  children(live, next);
+}
+
+
+const START = {
+  proxy: true,
+  adapter: 'claude',
+  model: 'opus-5-5',
+  effort: 'high',
+  perm: 'acceptEdits',
+  mid: true,
+  folds: {},
+  log: [],
+};
+
+/** The proposal's behaviour on plain state. `draw(state)` returns the board's HTML. */
+class Picker {
+  constructor(host, draw) {
+    this.host = host;
+    this.draw = draw;
+    this.s = { ...START };
+    for (const type of [
+      'click',
+      'pointerdown',
+      'pointermove',
+      'pointerup',
+      'pointercancel',
+      'pointerover',
+      'keydown',
+      'input',
+      'focusout',
+    ])
+      host.addEventListener(type, (event) => this[type]?.(event));
+    host.addEventListener('pointerleave', () => this.set({ sweep: null }));
+    this.set({});
+  }
+
+  set(patch, focus) {
+    Object.assign(this.s, patch);
+    morph(this.host, this.draw(this.s));
+    this.placeQuestion();
+    if (focus) this.focus(focus);
+  }
+
+  /** Above the menu that asked, so both stay readable. */
+  placeQuestion() {
+    const question = this.host.querySelector('.ask-run');
+    if (!question) return;
+    const menu = this.host.querySelector('.pop').getBoundingClientRect();
+    const frame = question.parentElement.getBoundingClientRect();
+    question.style.left = `${menu.left - frame.left}px`;
+    question.style.top = `${menu.top - frame.top - question.offsetHeight - 8}px`;
+  }
+
+  focus(selector) {
+    const target = this.host.querySelector(selector);
+    target?.focus({ preventScroll: true });
+    target?.closest('.list') && target.scrollIntoView({ block: 'nearest' });
+  }
+
+  light(id, extra = {}) {
+    this.set({ hi: id, sweep: null, ...extra }, id && `[data-k="${CSS.escape(id)}"]`);
+  }
+
+  open(which) {
+    const { s } = this;
+    if (s.open === which || (which === 'model' && s.turn)) return this.close();
+    const own = current(s);
+    const folds = { older: Boolean(own.older), group: Boolean(own.group) };
+    this.set({
+      open: which,
+      browse: null,
+      query: '',
+      folds,
+      hi: s.model,
+      sweep: null,
+      ask: null,
+      permAsk: null,
+      rows: 0,
+    });
+    this.focus(which === 'perm' ? '.perm .track' : '.row[aria-selected=true]');
+  }
+
+  close() {
+    const trigger = this.s.open;
+    this.set(
+      { open: null, hi: null, sweep: null, ask: null, permAsk: null, confirm: null },
+      trigger && `.tb[data-k=${trigger}]`,
+    );
+  }
+
+  // ── changes ──
+  change(next, back) {
+    const { s } = this;
+    const moved = next.model && (next.model !== s.model || next.adapter !== s.adapter);
+    const from = carried(s, s.adapter, current(s)).level;
+    const model = moved ? find(s, next.adapter, next.model) : current(s);
+    const after = { ...s, ...next };
+    const to = carried(after, after.adapter, model).level;
+    const stepped = 'effort' in next && to !== from;
+    const toggled = Object.keys(FEATURES).find((key) => key in next);
+    if (!moved && !stepped && !toggled && next.effort === s.effort) return this.set({ ask: null, sweep: null });
+    const kind = toggled ?? (moved && stepped ? 'both' : moved ? 'model' : 'effort');
+    const switching = moved && next.adapter !== s.adapter;
+    if (s.mid && !s.quiet && !switching && (moved || stepped || toggled))
+      return this.set({ confirm: { kind, next, back } }, '[data-act=cancel]');
+    this.apply(next, back);
+  }
+
+  apply(next, back) {
+    const { s } = this;
+    const after = { ...s, ...next };
+    const model = current(after);
+    const level = carried(after, after.adapter, model).level;
+    const toggled = Object.keys(FEATURES).find((key) => key in next);
+    const said = toggled
+      ? `${FEATURES[toggled].name} ${next[toggled] ? 'on' : 'off'}`
+      : [
+          next.model && model.label,
+          'effort' in next ? (next.effort ? EFFORTS[level] : `default effort (${EFFORTS[level]})`) : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
+    const moved = next.adapter && next.adapter !== s.adapter;
+    this.set(
+      {
+        ...next,
+        confirm: null,
+        ask: null,
+        sweep: null,
+        browse: null,
+        log: [`${moved ? `Switch to ${provider(s, next.adapter).name}: ` : ''}${said}`, ...s.log],
+      },
+      back,
+    );
+  }
+
+  pick(id, level) {
+    const { s } = this;
+    if (s.browse && s.browse !== s.adapter && s.blocked) return;
+    const next = { adapter: s.browse ?? s.adapter, model: id, ...(level ? { effort: level } : {}) };
+    if (level) this.set({ hi: id, sweep: level });
+    this.change(next, `.row[data-id="${CSS.escape(id)}"]`);
+  }
+
+  permit(id) {
+    const { s } = this;
+    if (id === s.perm) return this.set({ permAsk: null });
+    if (id === 'yolo' && !s.trusted) return this.set({ permAsk: 'yolo', confirm: 'yolo' }, '[data-act=cancel]');
+    this.set({ perm: id, permAsk: null, confirm: null, log: [`Permissions: ${permission(id).label}`, ...s.log] });
+  }
+
+  answer(yes) {
+    const { confirm } = this.s;
+    if (confirm === 'yolo') {
+      this.set({ confirm: null });
+      if (yes) {
+        this.s.trusted = true;
+        this.permit('yolo');
+      } else this.set({ permAsk: null, log: ['Unattended cancelled: nothing sent', ...this.s.log] });
+      return this.focus('.perm .track');
+    }
+    if (!yes)
+      return this.set(
+        { confirm: null, ask: null, sweep: null, log: ['Cancelled: nothing sent', ...this.s.log] },
+        confirm.back,
+      );
+    if (this.host.querySelector('[data-act=suppress]').checked) this.s.quiet = true;
+    this.apply(confirm.next, confirm.back);
+  }
+
+  // ── sliders ──
+  stops(kind) {
+    return kind === 'perm' ? PERMISSIONS.map((mode) => mode.id) : current(this.s).efforts;
+  }
+  commit(kind, id) {
+    if (kind === 'perm') this.permit(id);
+    else this.change({ effort: id }, '[data-slider=effort] .track');
+  }
+  place(event) {
+    const box = this.drag.track.getBoundingClientRect();
+    return Math.min(Math.max((event.clientX - box.left - 14) / (box.width - 28), 0), 1);
+  }
+  pointerdown(event) {
+    const step = event.target.closest('.step');
+    if (!step || !event.target.closest('.track,.names') || ['locked', 'off'].includes(step.dataset.look)) return;
+    event.preventDefault();
+    this.drag = { kind: step.dataset.slider, track: step.querySelector('.track'), id: event.pointerId };
+    step.setPointerCapture(event.pointerId);
+    this.drag.track.focus({ preventScroll: true });
+    this.slide(event);
+  }
+  slide(event) {
+    const p = this.place(event);
+    this.set(this.drag.kind === 'perm' ? { permDrag: p, permAsk: null } : { drag: p, ask: null });
+  }
+  pointermove(event) {
+    if (this.drag) this.slide(event);
+  }
+  pointerup(event) {
+    if (!this.drag) return;
+    const { kind } = this.drag;
+    const stops = this.stops(kind);
+    const id = stops[Math.round(this.place(event) * (stops.length - 1))];
+    this.drag = null;
+    this.s.drag = this.s.permDrag = null;
+    if (kind === 'effort') this.s.ask = id;
+    this.commit(kind, id);
+  }
+  pointercancel() {
+    this.drag = null;
+    this.set({ drag: null, permDrag: null });
+  }
+  focusout(event) {
+    const { s } = this;
+    if (this.drag || s.confirm || !event.target.matches?.('.track') || !event.relatedTarget) return;
+    if (s.permAsk) this.commit('perm', s.permAsk);
+    else if (s.ask) this.commit('effort', s.ask);
+  }
+
+  // ── pointer and keys ──
+  pointerover(event) {
+    if (this.drag || this.s.confirm || !this.s.open) return;
+    const target = event.target.closest('.row,.fold');
+    const id = target?.dataset.k ?? null;
+    const sweep = event.target.closest('[data-act=bar]')?.dataset.level ?? null;
+    if (id === this.s.hi && sweep === (this.s.sweep ?? null)) return;
+    const held = document.activeElement?.closest('.list');
+    if (!id && held) return this.set({ sweep: null });
+    this.set({ hi: id, sweep }, held && id && `[data-k="${CSS.escape(id)}"]`);
+  }
+  click(event) {
+    const hit = event.target.closest('[data-act],[data-set]');
+    if (!hit)
+      return this.s.open && !this.s.confirm && !event.target.closest('.pop') ? this.set({ open: null }) : undefined;
+    const { act, id, level, set } = hit.dataset;
+    if (set) return this.setup(set);
+    const { s } = this;
+    if (act === 'open') this.open(id);
+    else if (act === 'bar') this.pick(hit.closest('.row').dataset.id, level);
+    else if (act === 'row') this.pick(id);
+    else if (act === 'fold') this.fold(id);
+    else if (act === 'tab') this.tab(id);
+    else if (act === 'opt') this.change({ [id]: !s[id] }, `[data-k=${id}]`);
+    else if (act === 'reset') this.change({ effort: null }, '[data-slider=effort] .track');
+    else if (act === 'cancel') this.answer(false);
+    else if (act === 'confirm') this.answer(true);
+  }
+  fold(id, open = !this.s.folds[id]) {
+    this.light(`fold:${id}`, { folds: { ...this.s.folds, [id]: open } });
+  }
+  /** The list never shrinks while the menu is open, so the tabs stay under the pointer. */
+  tab(id) {
+    this.set(
+      { browse: id, query: '', hi: null, sweep: null, rows: Math.max(this.s.rows, stopsOf(this.s).length) },
+      `.tabs [data-id=${id}]`,
+    );
+    const input = this.host.querySelector('.find input');
+    if (input) input.value = '';
+  }
+  setup(key) {
+    const { s } = this;
+    if (key === 'restart') {
+      this.s = { ...START };
+      return this.set({});
+    }
+    const reset = key === 'proxy' ? { model: 'opus-5-5', adapter: 'claude' } : {};
+    this.set({ [key]: !s[key], open: null, ...reset });
+  }
+  input(event) {
+    if (!event.target.matches('.find input')) return;
+    const query = event.target.value;
+    this.s.query = query;
+    this.s.rows = Math.max(this.s.rows, this.host.querySelector('.list').offsetHeight / 28);
+    this.set({ hi: query ? (stopsOf(this.s)[0] ?? null) : this.s.model, sweep: null });
+  }
+}
+
+
+const ANNOUNCE_MS = 1400;
+
+/** Every path through the picker without a pointer. */
+class KeyedPicker extends Picker {
+  keydown(event) {
+    const { s } = this;
+    const on = (selector) => event.target.closest(selector);
+    const slider = on('[data-slider]')?.dataset.slider;
+    const done =
+      (event.key === 'Escape' && s.confirm && (this.answer(false), true)) ||
+      (event.key === 'Tab' && s.confirm && this.trap(event)) ||
+      (slider && this.slideKey(event, slider)) ||
+      (event.key === 'Escape' && s.open && (s.sweep ? this.set({ sweep: null }) : this.close(), true)) ||
+      (on('.list') && this.listKey(event)) ||
+      (on('.find') && this.findKey(event)) ||
+      (on('.tabs') && this.tabKey(event)) ||
+      (on('textarea') && event.key === 'Tab' && event.shiftKey && this.cycle());
+    if (done) event.preventDefault();
+  }
+  slideKey(event, kind) {
+    const { s } = this;
+    const key = kind === 'perm' ? 'permAsk' : 'ask';
+    const stops = this.stops(kind);
+    const value = kind === 'perm' ? s.perm : carried(s, s.adapter, current(s)).level;
+    const here = stops.indexOf(s[key] ?? value);
+    const to = {
+      ArrowLeft: here - 1,
+      ArrowDown: here - 1,
+      ArrowRight: here + 1,
+      ArrowUp: here + 1,
+      Home: 0,
+      End: stops.length - 1,
+    }[event.key];
+    const locked = kind === 'effort' && carried(s, s.adapter, current(s)).locked;
+    if (to != null && !locked) {
+      const next = stops[Math.min(Math.max(to, 0), stops.length - 1)];
+      const same = next === value && (kind === 'perm' || s.effort != null);
+      this.set({ [key]: same ? null : next });
+    } else if (event.key === 'Enter' && s[key]) this.commit(kind, s[key]);
+    else if (event.key === 'Escape' && s[key]) this.set({ [key]: null });
+    else return false;
+    return true;
+  }
+  trap() {
+    const buttons = [...this.host.querySelectorAll('.dlg :is(button,input)')];
+    buttons[(buttons.indexOf(document.activeElement) + 1) % buttons.length].focus();
+    return true;
+  }
+  listKey(event) {
+    const { s } = this;
+    const stops = stopsOf(s);
+    const here = stops.indexOf(s.hi);
+    const to = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: stops.length - 1 }[event.key];
+    if (event.key === 'ArrowUp' && here === 0 && hasSearch(s)) return (this.focus('.find input'), true);
+    if (to != null) return (this.light(stops[Math.min(Math.max(to, 0), stops.length - 1)]), true);
+    const fold = s.hi?.startsWith('fold:') && s.hi.slice(5);
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const enter = event.key === 'Enter' || event.key === ' ';
+    if (fold && (side || enter)) return (this.fold(fold, side ? side > 0 : undefined), true);
+    if (side) return this.stepRow(side);
+    if (enter) return (this.pick(s.hi, s.sweep), true);
+    return this.jump(event);
+  }
+  stepRow(side) {
+    const { s } = this;
+    const adapter = s.browse ?? s.adapter;
+    const model = find(s, adapter, s.hi);
+    const { level, locked } = carried(s, adapter, model);
+    if (locked || model.efforts.length < 2) return true;
+    const at = model.efforts.indexOf(s.sweep ?? level) + side;
+    this.set({ sweep: model.efforts[Math.min(Math.max(at, 0), model.efforts.length - 1)] });
+    return true;
+  }
+  /** Letters go to the search field, or jump to a model where there is none. */
+  jump(event) {
+    if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return false;
+    const input = this.host.querySelector('.find input');
+    if (input) {
+      input.focus();
+      return false;
+    }
+    const names = sections(this.s).flatMap((section) => (section.open ? section.rows : []));
+    const after = [...names.slice(names.findIndex((model) => model.id === this.s.hi) + 1), ...names];
+    const hit = after.find((model) => model.label.toLowerCase().startsWith(event.key.toLowerCase()));
+    if (hit) this.light(hit.id);
+    return true;
+  }
+  findKey(event) {
+    const { s } = this;
+    if (event.key === 'ArrowDown') return (this.light(s.query ? stopsOf(s)[0] : (s.hi ?? s.model)), true);
+    if (event.key === 'Enter' && s.query && s.hi) return (this.pick(s.hi), true);
+    return false;
+  }
+  tabKey(event) {
+    const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (event.key === 'ArrowDown') return (this.light(stopsOf(this.s)[0]), true);
+    if (!side) return false;
+    const tabs = [...this.host.querySelectorAll('.tabs button:not(:disabled)')];
+    tabs[(tabs.indexOf(document.activeElement) + side + tabs.length) % tabs.length].focus();
+    return true;
+  }
+  cycle() {
+    const { s } = this;
+    const perm = s.perm === 'default' ? 'acceptEdits' : 'default';
+    this.set({
+      perm,
+      tip: `Permissions: ${permission(perm).label}${s.plan ? ', after the plan' : ''} · ⇧⇥ to switch`,
+      log: [`Permissions: ${permission(perm).label}`, ...s.log],
+    });
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.set({ tip: null }), ANNOUNCE_MS);
+    return true;
+  }
+}
+
+
+const toggle = (s, key, on, off) =>
+  `<div class="setup"><span>${on[0]}</span><button type="button" data-k="${key}" data-set="${key}" aria-pressed="${Boolean(s[key])}">${s[key] ? on[1] : off}</button></div>`;
+
+const TRY = [
+  ['Hover a model, sweep its bars, click one.', 'Model and effort in one change.'],
+  ['Drag the effort slider.', 'One change, on release.'],
+  ['↑↓ rows, ←→ level, ↵ pick.', 'Type to search.'],
+  ['Tab to the slider, ←→ then ↵.', 'Esc takes it back.'],
+  ['Slide permissions to Unattended.', 'It asks first. Cancel keeps the old mode.'],
+  ['⇧⇥ in the message field.', 'Cycles permissions, as today.'],
+];
+
+const flowView = (
+  s,
+) => `<div class="frame" data-k="frame"><div class="talk" data-k="talk"><p class="me">The checkout test fails about one run in ten. Find out why.</p><p>The retry timer and the payment stub share a clock, so the stub can answer before the timer is armed. I can give the stub its own clock, or wait for the timer before the first call.</p></div>${composer(s)}${confirmDialog(s)}</div>
+<aside data-k="aside"><h3>Chat</h3>${toggle(s, 'mid', ['Messages', 'Mid-chat: changes warn'], 'New chat: no warning')}${toggle(s, 'proxy', ['Claude models', '41, with a proxy'], '17, no proxy')}${toggle(s, 'plan', ['Plan mode', 'On'], 'Off')}${toggle(s, 'turn', ['Turn', 'Running'], 'Idle')}
+<h3>Changes sent</h3><ol data-k="log" class="log" aria-live="polite">${
+  s.log.length
+    ? s.log
+        .slice(0, 6)
+        .map((line, i) => `<li data-k="l${s.log.length - i}">${line}</li>`)
+        .join('')
+    : '<li class="sub">None yet</li>'
+}</ol>
+<h3>Try</h3><dl>${TRY.map(([what, gives]) => `<dt>${what}</dt><dd>${gives}</dd>`).join('')}</dl><button type="button" class="restart" data-set="restart">Start over</button></aside>`;
+
+class Component extends DCLogic {
+  constructor(props) { super(props); this.mount = (node) => { if (node && !node.picker) node.picker = new KeyedPicker(node, flowView); }; }
+  renderVals() { return { mode: this.props.mode ?? 'light', mount: this.mount }; }
+}
+</script>
+</body>
+</html>
