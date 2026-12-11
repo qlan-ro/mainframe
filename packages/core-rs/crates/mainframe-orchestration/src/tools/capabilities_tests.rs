@@ -1,7 +1,10 @@
+use mainframe_types::adapter::EffortLevel::{High, Low};
+use mainframe_types::model_choice::CliDefaults;
 use serde_json::json;
 
 use super::*;
 use crate::input::golden::{fixture_keys, schema_properties};
+use crate::ports::LaunchDefaults;
 use crate::test_support::{FakePort, service_with};
 
 #[test]
@@ -89,4 +92,40 @@ async fn allowed_permission_modes_are_per_adapter_not_one_flat_list() {
         out["allowedPermissionModes"]["claude"],
         json!(["default", "acceptEdits"])
     );
+}
+
+#[tokio::test]
+async fn each_model_lists_its_efforts_and_each_adapter_the_effort_its_user_configured() {
+    let cli = |effort| {
+        Some(CliDefaults {
+            model: None,
+            effort,
+        })
+    };
+    let port = FakePort::new();
+    port.add_chat("caller");
+    port.lock().adapters[0].models[0].default_effort = Some(Low);
+    let (svc, ctx) = service_with(port.clone(), "caller");
+    for (case, effort, cli, expected) in [
+        ("provider setting", Some(Low), cli(Some(High)), json!("low")),
+        ("CLI configuration", None, cli(Some(High)), json!("high")),
+        ("nothing configured", None, cli(None), Value::Null),
+        ("unreadable", None, None, json!("unknown")),
+    ] {
+        let ultracode = effort.is_some();
+        let defaults = LaunchDefaults {
+            effort,
+            cli,
+            ultracode,
+            ..Default::default()
+        };
+        port.lock().defaults.insert("claude".into(), defaults);
+        let out = run(&svc, &ctx, json!({})).await.unwrap();
+        let adapter = &out["adapters"][0];
+        assert_eq!(adapter["defaultEffort"], expected, "{case}");
+        assert_eq!(adapter["defaultUltracode"], ultracode, "{case}");
+        let model = &adapter["models"][0];
+        assert_eq!(model["supportedEfforts"], json!(["low", "high"]));
+        assert_eq!(model["defaultEffort"], "low");
+    }
 }

@@ -34,7 +34,11 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => ({ ...extras, state: { ...extras.state } }) }));
 vi.mock('@/lib/api/chats', () => ({ setChatTuning: vi.fn(), setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolvedValue({}) }));
-vi.mock('@/lib/api/adapters', () => ({ getAdapters: vi.fn(), getEffectiveModel: vi.fn() }));
+vi.mock('@/lib/api/adapters', () => ({
+  getAdapters: vi.fn(),
+  getEffectiveModel: vi.fn(),
+  getConfiguredEffort: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 import { getEffectiveModel } from '@/lib/api/adapters';

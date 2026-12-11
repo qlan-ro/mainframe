@@ -1,21 +1,23 @@
 'use client';
 
 /**
- * useProviderDefaults — the requested adapter's saved ProviderConfig (a structural
- * TuningDefaults, D-D), read live from the shared settings store.
+ * What a chat inherits when it chose nothing: the adapter's saved ProviderConfig,
+ * read live from the shared settings store, and the CLI's own configured effort.
  *
  * Lives apart from useComposerTuning so that file keeps room for the tuning-warning
- * wiring; the hook itself is unchanged and is still re-exported from there.
+ * wiring; useProviderDefaults is still re-exported from there.
  */
 
-import { useEffect } from 'react';
-import type { ProviderConfig } from '@qlan-ro/mainframe-types';
+import { useEffect, useMemo } from 'react';
+import type { Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
+import type { TuningDefaults } from '@/lib/model-tuning';
+import { useConfiguredEffort } from '@/lib/use-configured-effort';
 import { getProviderSettings } from '@/lib/api/settings';
 import { useSettingsStore } from '@/store/settings';
 import { useChatExtras } from '../../runtime/chat-extras';
 
 /**
- * Returns this adapter's ProviderConfig (a structural TuningDefaults, D-D) live from
+ * Returns this adapter's ProviderConfig live from
  * the shared settings store, or undefined while loading, on error, or when the adapter
  * has no saved config. The Settings pane writes the same store optimistically on every
  * edit, so provider-default changes reflect here without a reload. Seeds the store with
@@ -35,4 +37,19 @@ export function useProviderDefaults(adapterId: string | null): ProviderConfig | 
   }, [port]);
 
   return config;
+}
+
+/** The provider defaults of `chat`, with the CLI's configured effort behind them. */
+export function useTuningDefaults(port: number | null, chat: Chat | null): TuningDefaults | undefined {
+  const provider = useProviderDefaults(chat?.adapterId ?? null);
+  const chosen = chat?.effort ?? provider?.defaultEffort;
+  const draft = chat?.id.startsWith('__LOCALID_');
+  const configuredEffort = useConfiguredEffort(
+    port,
+    chosen ? undefined : chat?.adapterId,
+    chat?.projectId,
+    draft ? undefined : chat?.id,
+    JSON.stringify([chat?.worktreePath, chat?.processState]),
+  );
+  return useMemo(() => (configuredEffort ? { ...provider, configuredEffort } : provider), [provider, configuredEffort]);
 }

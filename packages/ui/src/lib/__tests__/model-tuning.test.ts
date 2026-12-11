@@ -53,6 +53,27 @@ it.each<[string, ...Parameters<typeof displayEffort>, ReturnType<typeof displayE
     { value: 'high', locked: false },
   ],
   [
+    'the CLI configuration before the model default',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { configuredEffort: 'high' },
+    { value: 'high', locked: false },
+  ],
+  [
+    'the provider default before the CLI configuration',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { defaultEffort: 'medium', configuredEffort: 'high' },
+    { value: 'medium', locked: false },
+  ],
+  [
+    'nothing rather than the model default while the CLI configuration is unknown',
+    {},
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { configuredEffort: 'unknown' },
+    { value: null, locked: false },
+  ],
+  [
     'ultra downgrades to the highest supported level',
     { effort: 'ultra' },
     model({ supportedEfforts: ['low', 'medium', 'high', 'max'] }),

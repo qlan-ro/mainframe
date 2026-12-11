@@ -3,11 +3,16 @@
 //! plan mode, title, and agent provenance.
 
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
-use mainframe_orchestration::ports::{ChatView, LaunchRequest, LaunchWorkspace};
-use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
+use mainframe_orchestration::ports::{ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace};
+use mainframe_services::settings::get_provider_config;
+use mainframe_types::adapter::EffortLevel;
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat, SessionTuning};
+use mainframe_types::chat_patch::ChatPatch;
+use mainframe_types::settings::BoolString;
 
 use super::chat_port::DaemonOrchestrationPort;
 use super::workspace::{check_new_worktree, invalid};
+use crate::cli_defaults::{self, Place};
 use crate::worktree_membership::check_existing_worktree;
 
 /// Where the new chat's row points before any worktree is provisioned.
@@ -110,8 +115,36 @@ impl DaemonOrchestrationPort {
         })
     }
 
-    /// Plan mode, title, and provenance, then the chat as it now stands.
+    /// The provider settings, and the CLI configuration behind whatever they
+    /// leave open.
+    pub(super) async fn defaults_for(
+        &self,
+        adapter_id: &str,
+        project_id: &str,
+        directory: Option<&str>,
+    ) -> LaunchDefaults {
+        let settings = get_provider_config(&self.db, adapter_id).await;
+        let place = Place {
+            project_id: Some(project_id),
+            directory,
+        };
+        LaunchDefaults {
+            model: settings.default_model,
+            effort: settings.default_effort,
+            ultracode: settings.default_ultracode == Some(BoolString::True),
+            cli: cli_defaults::read(&self.db, &self.adapters, adapter_id, place).await,
+        }
+    }
+
+    /// Effort, plan mode, title, and provenance, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
+        if let Some(effort) = request.effort
+            && let Err(err) = self.store_effort(chat_id, effort).await
+        {
+            tracing::warn!(chat_id, error = %err, "setting the effort failed; archiving the new chat");
+            self.chats.archive_chat(chat_id, false).await;
+            return Err(err);
+        }
         if request.plan_mode
             && let Err(err) = self
                 .chats
@@ -153,5 +186,23 @@ impl DaemonOrchestrationPort {
             .get_chat(chat_id)
             .ok_or_else(|| PortError::Internal(format!("launched chat {chat_id} vanished")))?;
         Ok(self.view(chat).await)
+    }
+
+    /// The chat's own tuning, which the resolver reads first.
+    async fn store_effort(&self, chat_id: &str, effort: EffortLevel) -> Result<(), PortError> {
+        let patch = ChatPatch {
+            tuning: SessionTuning {
+                effort: Some(Some(effort)),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let (id, stored) = (chat_id.to_string(), patch.clone());
+        self.db
+            .call(move |d| d.chats.update(&id, &stored))
+            .await
+            .map_err(|err| PortError::Internal(format!("set effort: {err}")))?;
+        self.chats.sync_chat_fields(chat_id, patch);
+        Ok(())
     }
 }

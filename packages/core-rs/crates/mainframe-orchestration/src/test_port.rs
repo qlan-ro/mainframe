@@ -1,6 +1,5 @@
 //! In-memory `OrchestrationPort` for the tool tests.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use mainframe_types::chat::ChatMessage;
@@ -10,8 +9,8 @@ use tokio::sync::broadcast;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::ports::{
-    AdapterView, BoxFuture, ChatView, LaunchRequest, LaunchWorkspace, ModelView, OrchestrationPort,
-    SteerOutcome, SteerReceipt,
+    AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+    OrchestrationPort, SteerOutcome, SteerReceipt,
 };
 pub use crate::test_port_state::FakeState;
 pub use crate::test_port_steer::FakeSteer;
@@ -26,26 +25,8 @@ pub struct FakePort {
 impl FakePort {
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(64);
-        let state = FakeState {
-            adapters: vec![AdapterView {
-                id: "claude".into(),
-                name: "Claude".into(),
-                installed: true,
-                available: true,
-                unavailable_reason: None,
-                models: vec![ModelView {
-                    id: "default".into(),
-                    label: "Default".into(),
-                }],
-                steer: true,
-                auto_mode: true,
-            }],
-            projects: HashSet::from(["p".to_string()]),
-            send_marks_working: true,
-            ..FakeState::default()
-        };
         Self {
-            state: Arc::new(Mutex::new(state)),
+            state: Arc::new(Mutex::new(FakeState::with_claude())),
             tx,
         }
     }
@@ -136,6 +117,18 @@ impl OrchestrationPort for FakePort {
         Box::pin(async move { self.lock().adapters.clone() })
     }
 
+    fn launch_defaults<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        _project_id: &'a str,
+        _directory: Option<&'a str>,
+    ) -> BoxFuture<'a, LaunchDefaults> {
+        Box::pin(async move {
+            let state = self.lock();
+            state.defaults.get(adapter_id).cloned().unwrap_or_default()
+        })
+    }
+
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>> {
         Box::pin(async move {
             if let LaunchWorkspace::ExistingWorktree { worktree_path } = &request.workspace
@@ -183,10 +176,10 @@ impl OrchestrationPort for FakePort {
                 return Err(PortError::Internal("spawn failed".into()));
             }
             state.sent.push((chat_id.into(), text.into()));
-            if state.send_marks_working
-                && let Some(chat) = state.chats.get_mut(chat_id)
-            {
-                chat.working = true;
+            let (working, effort) = (state.send_marks_working, state.send_runs_at);
+            if let Some(chat) = state.chats.get_mut(chat_id) {
+                chat.working |= working;
+                chat.effort = effort;
             }
             Ok(())
         })

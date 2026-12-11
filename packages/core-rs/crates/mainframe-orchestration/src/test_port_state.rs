@@ -3,16 +3,19 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::ChatMessage;
 
-use crate::ports::{AdapterView, BoxFuture, ChatView, LaunchRequest};
+use crate::ports::{AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest};
 use crate::test_port_steer::FakeSteering;
+use crate::test_support::model;
 
 #[derive(Default)]
 pub struct FakeState {
     pub chats: HashMap<String, ChatView>,
     pub messages: HashMap<String, Vec<ChatMessage>>,
     pub adapters: Vec<AdapterView>,
+    pub defaults: HashMap<String, LaunchDefaults>,
     pub projects: HashSet<String>,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
@@ -25,6 +28,8 @@ pub struct FakeState {
     pub ignore_interrupt: bool,
     pub launched: Vec<LaunchRequest>,
     pub send_marks_working: bool,
+    /// The effort a `send` makes its chat's session run at.
+    pub send_runs_at: Option<EffortLevel>,
     /// `send` fails for these chats (their CLI does not start).
     pub send_fails: HashSet<String>,
     /// Every failed `send`.
@@ -47,4 +52,25 @@ pub struct FakeState {
     pub before_interrupt: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
+}
+
+impl FakeState {
+    /// Project `p` and one available adapter, `claude`.
+    pub fn with_claude() -> Self {
+        Self {
+            adapters: vec![AdapterView {
+                id: "claude".into(),
+                name: "Claude".into(),
+                installed: true,
+                available: true,
+                unavailable_reason: None,
+                models: vec![model("default", &[EffortLevel::Low, EffortLevel::High])],
+                steer: true,
+                auto_mode: true,
+            }],
+            projects: HashSet::from(["p".to_string()]),
+            send_marks_working: true,
+            ..Self::default()
+        }
+    }
 }

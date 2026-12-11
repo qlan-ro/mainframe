@@ -13,7 +13,6 @@ import type {
   EffortLevel,
   ExecutionMode,
   FeatureKey,
-  ProviderConfig,
   SessionTuning,
 } from '@qlan-ro/mainframe-types';
 import { setChatTuning, setChatConfig, type ChatConfigPatch } from '@/lib/api/chats';
@@ -21,9 +20,10 @@ import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/dr
 import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
 import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
+import type { TuningDefaults } from '@/lib/model-tuning';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
-import { useProviderDefaults } from './use-provider-defaults';
+import { useProviderDefaults, useTuningDefaults } from './use-provider-defaults';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
 
 // ---------------------------------------------------------------------------
@@ -46,7 +46,7 @@ export interface ComposerTuningHook {
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
   runningModel: AdapterModel | null;
-  providerDefaults: ProviderConfig | undefined;
+  providerDefaults: TuningDefaults | undefined;
   setEffort: (effort: EffortLevel) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;
@@ -99,7 +99,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
 
   const catalog: AdapterInfo | null = chat != null ? (adapters.find((a) => a.id === chat.adapterId) ?? null) : null;
 
-  const providerDefaults = useProviderDefaults(catalog?.id ?? null);
+  const providerDefaults = useTuningDefaults(port, chat);
   const { adapter, model, runningModel } = useSessionModel(
     port,
     catalog,

@@ -205,7 +205,9 @@ impl ClaudeSession {
             json!({ "subtype": "apply_flag_settings", "settings": tuning_to_flag_settings(&tuning) }),
             "apply_flag_settings",
         )
-        .await
+        .await?;
+        *self.applied_effort.lock_recover() = tuning.effort;
+        Ok(())
     }
 }
 

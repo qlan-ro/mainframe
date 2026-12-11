@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolDef;
+use super::effort::{check_length, effort_schema, resolve_effort};
 use super::launch_common::{
     admit_creation, resolve_adapter, resolve_privileges, resolve_project, resolve_workspace,
 };
@@ -25,10 +26,12 @@ use crate::state::{AgentMessageKind, wrap_agent_message};
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Launch a Mainframe chat",
-        description: "Create a new top-level chat the user can open, optionally sending it a \
-            first prompt. Defaults: the caller's project, adapter, model, permission mode, and \
-            plan mode; workspace project_root. Overrides may only narrow privileges. There is \
-            no retry key: if a launch result is lost, call chat_list before launching again.",
+        description: "Create a new top-level chat the user can open, optionally sending it a first \
+            prompt. Set effort to what the work needs. Defaults: the caller's project, \
+            adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
+            may only narrow privileges. The result's effort is null until a prompt has started \
+            the chat. There is no retry key: if a launch result is lost, call chat_list before \
+            launching again.",
         input_schema: object_schema(
             json!({
                 "projectId": id_schema("Project id, or \"no-project\". Default: the caller's."),
@@ -36,6 +39,7 @@ pub(super) fn definition() -> ToolDef {
                 "title": string_schema(TITLE_MAX, "Chat title."),
                 "adapterId": id_schema("Adapter id from capabilities."),
                 "model": string_schema(200, "Model id from capabilities."),
+                "effort": effort_schema(),
                 "permissionMode": permission_mode_schema(),
                 "planMode": { "type": "boolean" },
                 "workspace": workspace_schema(
@@ -59,6 +63,7 @@ struct Input {
     title: Option<String>,
     adapter_id: Option<String>,
     model: Option<String>,
+    effort: Option<String>,
     permission_mode: Option<ExecutionMode>,
     plan_mode: Option<bool>,
     workspace: Option<WorkspaceInput>,
@@ -73,6 +78,7 @@ impl Validate for Input {
         check_opt_len("title", self.title.as_deref(), TITLE_MAX)?;
         check_opt_id("adapterId", self.adapter_id.as_deref())?;
         check_opt_len("model", self.model.as_deref(), 200)?;
+        check_length(self.effort.as_deref())?;
         self.workspace.as_ref().map_or(Ok(()), Validate::validate)
     }
 }
@@ -94,6 +100,7 @@ pub(super) async fn run(
         "projectId": chat.project_id,
         "adapterId": chat.adapter_id,
         "model": chat.model,
+        "effort": chat.effort,
         "permissionMode": chat.permission_mode,
         "planMode": chat.plan_mode,
         "worktreePath": chat.worktree_path,
@@ -110,7 +117,7 @@ async fn build_request(
     caller: &ChatView,
 ) -> Result<LaunchRequest, ToolError> {
     let project_id = resolve_project(svc, input.project_id.as_deref(), caller).await?;
-    let (adapter_id, model, adapter_auto_mode) = resolve_adapter(
+    let target = resolve_adapter(
         svc,
         input.adapter_id.as_deref(),
         input.model.as_deref(),
@@ -118,8 +125,8 @@ async fn build_request(
     )
     .await?;
     let privileges = resolve_privileges(
-        &adapter_id,
-        adapter_auto_mode,
+        &target.adapter.id,
+        target.adapter.auto_mode,
         input.permission_mode,
         input.plan_mode,
         caller,
@@ -130,10 +137,19 @@ async fn build_request(
         caller,
         &project_id,
     )?;
+    let effort = resolve_effort(
+        svc,
+        input.effort.as_deref(),
+        &target,
+        &project_id,
+        &workspace,
+    )
+    .await?;
     Ok(LaunchRequest {
         project_id,
-        adapter_id,
-        model,
+        adapter_id: target.adapter.id,
+        model: target.model,
+        effort,
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: input.title.clone(),

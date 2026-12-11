@@ -22,7 +22,7 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn() }));
 vi.mock('@/lib/api/chats', () => chats);
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null }));
+vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel: async () => null, getConfiguredEffort: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => view.extras }));
 vi.mock('@/features/sessions/runtime/draft-config', () => ({
@@ -33,6 +33,7 @@ vi.mock('@/features/sessions/new-thread/initialize-draft', () => ({ reinitialize
 
 import { useComposerTuning, useProviderDefaults, type ComposerTuningHook } from '../use-composer-tuning';
 import { displayEffort, effectiveFeature } from '@/lib/model-tuning';
+import { getConfiguredEffort } from '@/lib/api/adapters';
 import { getProviderSettings } from '@/lib/api/settings';
 import { useSettingsStore } from '@/store/settings';
 
@@ -81,6 +82,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   for (const request of Object.values(chats)) request.mockResolvedValue(undefined);
   vi.mocked(getProviderSettings).mockResolvedValue({});
+  vi.mocked(getConfiguredEffort).mockResolvedValue(null);
   view.thread = { isRunning: false, messages: [] };
   view.draft = DRAFT;
   loadProviders({});
@@ -237,6 +239,32 @@ describe('provider defaults', () => {
     act(() => useSettingsStore.getState().setProviderConfig('claude', { defaultEffort: 'low' }));
     expect(result.current).toEqual({ defaultEffort: 'low' });
     expect(getProviderSettings).not.toHaveBeenCalled();
+  });
+
+  it('a Codex chat that chose no effort inherits the Codex config, unknown until it is read', async () => {
+    showChat({ adapterId: 'codex' });
+    vi.mocked(getConfiguredEffort).mockRejectedValueOnce(new Error('502')).mockResolvedValue('high');
+    const { result, rerender } = renderTuning();
+    await act(async () => {});
+    expect(result.current.providerDefaults?.configuredEffort).toBe('unknown');
+
+    showChat({ adapterId: 'codex', processState: 'working' });
+    rerender();
+    await waitFor(() => expect(result.current.providerDefaults?.configuredEffort).toBe('high'));
+    expect(getConfiguredEffort).toHaveBeenLastCalledWith(PORT, 'codex', 'proj-1', CHAT_ID);
+  });
+
+  it.each([
+    ['chose one', { adapterId: 'codex', effort: 'low' as const }, {}],
+    ['has a provider setting', { adapterId: 'codex' }, { codex: { defaultEffort: 'low' as const } }],
+    ['runs on Claude', {}, {}],
+  ])('does not read the Codex config when the chat %s', async (_name, chat, providers) => {
+    loadProviders(providers);
+    showChat(chat);
+    const { result } = renderTuning();
+    await act(async () => {});
+    expect(getConfiguredEffort).not.toHaveBeenCalled();
+    expect(result.current.providerDefaults?.configuredEffort).toBeUndefined();
   });
 
   it('a chat that set nothing shows the provider’s tuning, then the model’s', () => {

@@ -261,6 +261,13 @@ const MIGRATIONS: &[Migration] = &[
         version: 43,
         up: v43_chat_children::up,
     },
+    // What a delegated child ran at, kept after its session is gone.
+    column!(
+        44,
+        "delegated_tasks",
+        "effort",
+        "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

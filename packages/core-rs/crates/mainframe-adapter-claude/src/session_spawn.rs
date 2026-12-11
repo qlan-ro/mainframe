@@ -107,6 +107,7 @@ impl ClaudeSession {
     }
     fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
         if let Some(tuning) = &options.tuning {
+            *self.applied_effort.lock_recover() = tuning.effort;
             let settings = tuning_to_flag_settings(tuning);
             if !settings.is_empty() {
                 self.send_control(

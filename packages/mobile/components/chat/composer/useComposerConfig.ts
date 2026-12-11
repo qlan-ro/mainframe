@@ -7,6 +7,7 @@ import { useProviderSettingsStore } from '../../../store/provider-settings';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { patchChatConfig, patchChatEffort, patchChatTuning } from './config-api';
 import { useProviderSwitchSupport } from './useProviderSwitchSupport';
+import { useTuningDefaults } from './useTuningDefaults';
 import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
 import { switchProviderWithConfirm } from '../../../lib/switch-provider';
 import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
@@ -21,9 +22,10 @@ import {
   type PermModeDef,
 } from './config-data';
 
+/** Null while the effort the chat inherits is unknown. */
 export interface ModelEffort {
-  value: EffortLevel;
-  label: string;
+  value: EffortLevel | null;
+  label: string | null;
   locked: boolean;
 }
 
@@ -83,6 +85,7 @@ export function useComposerConfig(
   const isDraft = chatId === DRAFT_CHAT_ID;
   const realChat = useChatsStore(useShallow((s) => s.chats.find((c) => c.id === chatId)));
   const draftChat = useDraftSessionStore((s) => s.config);
+  const draftProjectId = useDraftSessionStore((s) => s.projectId);
   const chat = isDraft ? draftChat : realChat;
   const adapters = useAdaptersStore((s) => s.adapters);
   const allSettings = useProviderSettingsStore((s) => s.settings);
@@ -94,7 +97,7 @@ export function useComposerConfig(
 
   const adapterId = chat?.adapterId;
   const modelId = chat?.model;
-  const providerDefaults = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
+  const providerDefaults = useTuningDefaults(chat, (isDraft ? draftProjectId : realChat?.projectId) ?? undefined);
 
   const match = useMemo(
     () => resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel),
@@ -105,8 +108,7 @@ export function useComposerConfig(
   const model = match?.model;
   const supportedEfforts = model?.supportedEfforts ?? [];
 
-  // Effort resolves to a concrete value for display (chat → provider default →
-  // model default → medium), mirroring the daemon resolver incl. the ultracode lock.
+  // Mirrors the daemon resolver, including the ultracode lock.
   const effortDisplay = model ? displayEffort(chat ?? {}, model, providerDefaults) : null;
   const effort = effortDisplay && supportedEfforts.length > 0 ? effortDisplay.value : null;
 
@@ -126,7 +128,7 @@ export function useComposerConfig(
     (m: CatalogModel): ModelEffort | null => {
       if (!m.supportedEfforts || m.supportedEfforts.length === 0) return null;
       const d = displayEffort(chat ?? {}, m, providerDefaults);
-      return { value: d.value, label: EFFORT_LABELS[d.value], locked: d.locked };
+      return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
     },
     [chat, providerDefaults],
   );

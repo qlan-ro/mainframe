@@ -459,6 +459,7 @@ plugin/task concepts.
 |---|---|---|---|
 | `GET /api/adapters` | List registered adapters with install/version probing | — | `AdapterInfo[]` |
 | `GET /api/commands` | Built-in Mainframe slash commands | — | Command list |
+| `GET /api/adapters/{adapterId}/configured-effort` | The reasoning effort the CLI's own configuration sets where a chat, or a new chat in a project, runs (Codex `model_reasoning_effort`) | `?projectId=` or `?chatId=` | Effort level, or `null` when it sets none; `502` when the configuration cannot be read |
 | `GET /api/adapters/{adapterId}/agents` | List an adapter's subagents for a project | `?projectPath=` | Agent list — only `claude` (and the `mock-cli` test adapter) support this; any other adapter id 404s |
 | `POST /api/adapters/{adapterId}/agents` | Create a subagent | `{ projectPath?, name?, description?, content?, scope? }` | Created agent |
 | `PUT /api/adapters/{adapterId}/agents/{id}` | Update a subagent | — | Updated agent |

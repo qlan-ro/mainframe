@@ -147,7 +147,7 @@ impl ChatRow {
     }
 }
 
-fn parse_effort(value: Option<String>) -> Option<EffortLevel> {
+pub(crate) fn parse_effort(value: Option<String>) -> Option<EffortLevel> {
     SqlEnum::or_default(value, None)
 }
 

@@ -9,6 +9,8 @@ use crate::model_support;
 
 use mainframe_adapter_api::{Adapter, AdapterSession};
 use mainframe_adapter_codex::CodexAdapter;
+use mainframe_types::adapter::EffortLevel;
+use mainframe_types::model_choice::CliDefaults;
 use model_support::Fixture;
 
 #[tokio::test]
@@ -96,11 +98,7 @@ async fn pending_switch_reports_the_live_model_until_the_next_turn() {
 #[tokio::test]
 async fn no_configured_model_is_resolved_by_the_cli_without_starting_a_turn() {
     let fixture = Fixture::new();
-    std::fs::write(
-        std::path::Path::new(&fixture.project()).join("no-config"),
-        "",
-    )
-    .unwrap();
+    fixture.flag("no-config");
     let model = CodexAdapter::default()
         .configured_model(fixture.project(), Some(fixture.executable()))
         .await;
@@ -190,11 +188,7 @@ async fn inherited_fork_keeps_the_cli_configuration_on_later_turns() {
 #[tokio::test]
 async fn inherited_model_without_a_cli_report_never_uses_a_provider_catalog_hint() {
     let fixture = Fixture::new();
-    std::fs::write(
-        std::path::Path::new(&fixture.project()).join("missing-model"),
-        "",
-    )
-    .unwrap();
+    fixture.flag("missing-model");
     let session = fixture.session_with_hint("default", "provider-hint").await;
     assert!(
         session
@@ -209,4 +203,23 @@ async fn inherited_model_without_a_cli_report_never_uses_a_provider_catalog_hint
             .any(|v| v["method"] == "turn/start")
     );
     session.kill().await.unwrap();
+}
+
+#[tokio::test]
+async fn cli_defaults_tell_an_unset_effort_from_an_unreadable_configuration() {
+    let read = async |fixture: &Fixture| {
+        CodexAdapter::default()
+            .cli_defaults(fixture.project(), Some(fixture.executable()))
+            .await
+    };
+    let fixture = Fixture::new();
+    let configured = CliDefaults {
+        model: Some("cli-configured".into()),
+        effort: Some(EffortLevel::High),
+    };
+    assert_eq!(read(&fixture).await.unwrap(), configured);
+    fixture.flag("no-config");
+    assert_eq!(read(&fixture).await.unwrap(), CliDefaults::default());
+    fixture.flag("handshake-error");
+    assert!(read(&fixture).await.is_err());
 }

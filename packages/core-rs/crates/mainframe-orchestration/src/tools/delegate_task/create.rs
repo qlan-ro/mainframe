@@ -11,6 +11,7 @@ use crate::ports::{ChatView, LaunchRequest, LaunchWorkspace};
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, wrap_agent_message};
 use crate::tasks::now;
+use crate::tools::effort::resolve_effort;
 use crate::tools::launch_common::{
     admit_creation, resolve_adapter, resolve_privileges, resolve_workspace,
 };
@@ -83,7 +84,7 @@ async fn build_request(
     input: &Input,
     caller: &ChatView,
 ) -> Result<LaunchRequest, ToolError> {
-    let (adapter_id, model, adapter_auto_mode) = resolve_adapter(
+    let target = resolve_adapter(
         svc,
         input.adapter_id.as_deref(),
         input.model.as_deref(),
@@ -91,8 +92,8 @@ async fn build_request(
     )
     .await?;
     let privileges = resolve_privileges(
-        &adapter_id,
-        adapter_auto_mode,
+        &target.adapter.id,
+        target.adapter.auto_mode,
         input.permission_mode,
         input.plan_mode,
         caller,
@@ -103,14 +104,23 @@ async fn build_request(
         caller,
         &caller.project_id,
     )?;
+    let effort = resolve_effort(
+        svc,
+        input.effort.as_deref(),
+        &target,
+        &caller.project_id,
+        &workspace,
+    )
+    .await?;
     let title = input
         .title
         .clone()
         .unwrap_or_else(|| default_title(&input.task));
     Ok(LaunchRequest {
         project_id: caller.project_id.clone(),
-        adapter_id,
-        model,
+        adapter_id: target.adapter.id,
+        model: target.model,
+        effort,
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: Some(title),
@@ -146,6 +156,7 @@ async fn record(
         role: input.role.unwrap_or(TaskRole::General),
         status: TaskStatus::Queued,
         depth: parent_depth + 1,
+        effort: None,
         summary: None,
         error: None,
         cancel_reason: None,

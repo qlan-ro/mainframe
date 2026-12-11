@@ -4,8 +4,8 @@
  * Every visible control is a pure function of the SELECTED model's advertised
  * capabilities (`supportedEfforts`, `supports*`) — nothing hardcoded per provider.
  * Mirrors the daemon resolver's clamp + ultracode→xhigh coercion + inherit
- * precedence (chat → provider default → model default) so the chip can never
- * disagree with what actually spawns.
+ * precedence (chat → provider default → CLI configuration → model default) so
+ * the chip can never disagree with what actually spawns.
  *
  * Ported from `packages/ui/.../lib/model-tuning.ts` (desktop). Only depends on
  * `@qlan-ro/mainframe-types`; keep the two in sync until they're lifted to a
@@ -35,6 +35,12 @@ export function visibleFeatures(model: AdapterModel): VisibleFeature[] {
     .map((f) => ({ key: f.key, ...FEATURE_LABELS[f.key] }));
 }
 
+/** What a chat that chose nothing runs at. */
+export type TuningDefaults = ProviderConfig & {
+  /** The effort set in the CLI's own configuration; absent when it sets none. */
+  configuredEffort?: EffortLevel | 'unknown';
+};
+
 type ChatTuningFields = {
   effort?: EffortLevel | null;
   fast?: boolean | null;
@@ -45,7 +51,7 @@ type ChatTuningFields = {
 /** Effective value of a boolean feature for DISPLAY: chat override → provider default → off. */
 export function effectiveFeature(
   chat: ChatTuningFields,
-  provider: ProviderConfig | undefined,
+  provider: TuningDefaults | undefined,
   key: FeatureKey,
 ): boolean {
   const own = chat[key];
@@ -57,19 +63,22 @@ export function effectiveFeature(
 
 /**
  * Display-only effort for the chip/sheet. Mirrors the resolver's ultracode→xhigh
- * coercion and the inherit precedence (chat → provider default → model default →
- * medium) for presentation WITHOUT persisting it. When ultracode is effectively
- * on, the value is forced to xhigh and locked.
+ * coercion and the inherit precedence (chat → provider default → CLI
+ * configuration → model default → medium) for presentation WITHOUT persisting
+ * it. When ultracode is effectively on, the value is forced to xhigh and locked.
+ * The value is null while the CLI configuration it depends on is unknown.
  */
 export function displayEffort(
   chat: ChatTuningFields,
   model: AdapterModel,
-  provider?: ProviderConfig,
-): { value: EffortLevel; locked: boolean } {
+  provider?: TuningDefaults,
+): { value: EffortLevel | null; locked: boolean } {
   if (effectiveFeature(chat, provider, 'ultracode') && model.supportsUltracode) {
     return { value: 'xhigh', locked: true };
   }
-  const requested = chat.effort ?? provider?.defaultEffort ?? model.defaultEffort ?? 'medium';
+  const inherited = chat.effort ?? provider?.defaultEffort ?? provider?.configuredEffort;
+  if (inherited === 'unknown') return { value: null, locked: false };
+  const requested = inherited ?? model.defaultEffort ?? 'medium';
   const value = clampEffortToSupported(requested, model.supportedEfforts ?? [], model.defaultEffort) ?? requested;
   return { value, locked: false };
 }

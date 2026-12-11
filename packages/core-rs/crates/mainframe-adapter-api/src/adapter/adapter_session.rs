@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::adapter::EffortLevel;
 use std::path::PathBuf;
 
 #[path = "session_history.rs"]
@@ -8,6 +9,14 @@ pub use session_history::*;
 #[path = "queued_input.rs"]
 mod queued_input;
 pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
+
+/// Result of `AdapterSession::stop_background_task`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StopBackgroundTaskResult {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
 
 /// A live adapter session, stored as `Arc<dyn AdapterSession>`. Everything
 /// async returns a hand-rolled `BoxFuture`.
@@ -275,5 +284,11 @@ pub trait AdapterSession: Send + Sync {
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         let _ = tuning;
         Box::pin(async { Ok(()) })
+    }
+
+    /// The effort the provider was last told to run at. `None` before that,
+    /// and when it was left to the provider.
+    fn applied_effort(&self) -> Option<EffortLevel> {
+        None
     }
 }

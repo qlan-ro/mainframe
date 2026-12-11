@@ -4,6 +4,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api', () => ({
   getChatSegments: vi.fn().mockRejectedValue(new Error('HTTP 404')),
+  getConfiguredEffort: vi.fn().mockResolvedValue('high'),
   switchChatProvider: vi.fn(),
 }));
 
@@ -16,7 +17,7 @@ vi.mock('../config-api', () => ({
 }));
 
 import { patchChatConfig, patchChatEffort, patchChatTuning } from '../config-api';
-import { getChatSegments } from '../../../../lib/api';
+import { getChatSegments, getConfiguredEffort } from '../../../../lib/api';
 import { switchProviderWithConfirm } from '../../../../lib/switch-provider';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore } from '../../../../store/adapters';
@@ -63,6 +64,23 @@ it('shows the reported mode and keeps Auto as the request when the snapshot chan
   act(() => useChatsStore.getState().applyChatSnapshot(requested));
   expect(result.current.effectivePermissionLabel).toBeUndefined();
   expect(result.current.permissionMode).toBe('auto');
+});
+
+it('shows the Codex config’s effort for a chat that chose none, and nothing before it is read', async () => {
+  const model = {
+    id: 'gpt',
+    label: 'GPT',
+    supportedEfforts: ['low' as const, 'high' as const],
+    defaultEffort: 'low' as const,
+  };
+  useAdaptersStore.setState({ adapters: [{ id: 'codex', name: 'Codex', models: [model] }] });
+  useChatsStore.setState({ chats: [{ ...chat, adapterId: 'codex', model: 'gpt' }] });
+  const { result } = renderHook(() => useComposerConfig('chat-1'));
+  expect(result.current.effortLabel).toBeNull();
+
+  await act(async () => {});
+  expect(result.current.effortLabel).toBe('High');
+  expect(getConfiguredEffort).toHaveBeenCalledWith('codex', 'proj-1', 'chat-1');
 });
 
 describe('useComposerConfig', () => {

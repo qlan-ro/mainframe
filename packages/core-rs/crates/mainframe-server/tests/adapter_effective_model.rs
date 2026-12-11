@@ -7,6 +7,7 @@
 use crate::support;
 
 use mainframe_adapter_claude::adapter::ClaudeAdapter;
+use mainframe_adapter_codex::CodexAdapter;
 use serde_json::Value;
 use std::sync::Arc;
 use support::spawn_test_server;
@@ -117,4 +118,55 @@ async fn provider_read_preserves_a_model_missing_from_the_catalog() {
         .await
         .unwrap();
     assert_eq!(response["data"]["claude"]["defaultModel"], "custom-opus");
+}
+
+/// A failed read answers with an error, not with `null`: "not configured"
+/// means the catalog default runs.
+#[tokio::test]
+async fn configured_effort_tells_an_unset_effort_from_an_unreadable_configuration() {
+    let server = spawn_test_server(None).await;
+    let registry = &server.ctx.core.adapter_registry;
+    registry.register(Arc::new(CodexAdapter::default()));
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("codex-stub");
+    mainframe_runtime::test_support::write_python_script(
+        &exe,
+        r#"import json
+for line in sys.stdin:
+    req = json.loads(line)
+    if 'id' not in req: continue
+    reply = {'id': req['id'], 'result': {}}
+    if req['method'] == 'config/read':
+        config = open('config.json').read()
+        if config: reply['result'] = {'config': json.loads(config)}
+        else: reply = {'id': req['id'], 'error': {'message': 'unreadable'}}
+    print(json.dumps(reply), flush=True)
+"#,
+    )
+    .unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let executable = exe.to_string_lossy().into_owned();
+    let project = server.ctx.core.db.call(move |db| {
+        db.settings
+            .set("provider", "codex.executablePath", &executable)?;
+        db.projects.create(&path, None)
+    });
+    let project = project.await.unwrap().id;
+    let get = async |query: String| {
+        let url = format!("/api/adapters/codex/configured-effort?{query}");
+        let response = reqwest::get(server.http_url(&url)).await.unwrap();
+        let status = response.status().as_u16();
+        let body: Value = response.json().await.unwrap();
+        (status, body["data"].clone())
+    };
+    for (config, expected) in [
+        (r#"{"model_reasoning_effort":"high"}"#, (200, "high".into())),
+        ("{}", (200, Value::Null)),
+        ("", (502, Value::Null)),
+    ] {
+        std::fs::write(dir.path().join("config.json"), config).unwrap();
+        let answer = get(format!("projectId={project}")).await;
+        assert_eq!(answer, expected, "{config}");
+    }
+    assert_eq!(get("projectId=missing".into()).await.0, 404);
 }

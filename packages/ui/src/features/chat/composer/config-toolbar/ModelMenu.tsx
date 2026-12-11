@@ -8,18 +8,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type {
-  AdapterInfo,
-  AdapterModel,
-  Chat,
-  EffortLevel,
-  FeatureKey,
-  ProviderConfig,
-} from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import { displayEffort, effortOptions, EFFORT_META } from '@/lib/model-tuning';
+import { displayEffort, effortOptions, EFFORT_META, type TuningDefaults } from '@/lib/model-tuning';
 import { ModelMenuRow } from './ModelMenuRow';
 import { ModelTuning } from './ModelTuning';
 import { groupSlug, modelRows, partitionModels } from './model-menu-rows';
@@ -41,7 +34,7 @@ export interface ModelMenuProps {
   /** Why switching providers is unavailable right now (shown on the tabs), or null. */
   switchBlockedReason?: string | null;
   onSwitchProvider?: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
-  providerDefaults?: ProviderConfig;
+  providerDefaults?: TuningDefaults;
   setAdapter: (adapterId: string) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;
   draftMode?: boolean;
@@ -56,7 +49,7 @@ interface ActiveModel {
   active: AdapterInfo | null;
   currentModelId: string;
   modelLabel: string;
-  /** Null for a model with no effort axis. */
+  /** Null for a model with no effort axis, or while the effort is unknown. */
   effortLabel: string | null;
 }
 
@@ -76,10 +69,11 @@ export function activeModel({
     runningModel?.label ??
     modelRows(active, currentModelId).find((m) => m.id === currentModelId)?.label ??
     (currentModelId || (active?.name ?? ''));
-  const effortLabel =
+  const effort =
     displayed != null && effortOptions(displayed).length > 0
-      ? EFFORT_META[displayEffort(chat, displayed, providerDefaults).value].label
+      ? displayEffort(chat, displayed, providerDefaults).value
       : null;
+  const effortLabel = effort ? EFFORT_META[effort].label : null;
   return { activeId: chat.adapterId ?? active?.id ?? '', active, currentModelId, modelLabel, effortLabel };
 }
 

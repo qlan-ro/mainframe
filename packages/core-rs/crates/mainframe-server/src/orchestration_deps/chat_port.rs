@@ -6,7 +6,7 @@ use mainframe_adapter_api::AdapterRegistry;
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_orchestration::errors::{PortError, cap_chars};
 use mainframe_orchestration::ports::{
-    AdapterView, BoxFuture, ChatView, LaunchRequest, ModelView, OrchestrationPort,
+    AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, OrchestrationPort,
     PendingPermissionView, SteerOutcome, SteerReceipt,
 };
 use mainframe_types::adapter::ControlRequest;
@@ -25,7 +25,7 @@ const PERMISSION_SUMMARY_CHARS: usize = 200;
 pub struct DaemonOrchestrationPort {
     pub(super) chats: Arc<ChatManager>,
     pub(super) db: Db,
-    adapters: Arc<AdapterRegistry>,
+    pub(super) adapters: Arc<AdapterRegistry>,
     broadcast: broadcast::Sender<DaemonEvent>,
 }
 
@@ -55,14 +55,14 @@ impl DaemonOrchestrationPort {
     pub(super) async fn view(&self, chat: Chat) -> ChatView {
         let pending = self.pending_permission(&chat.id).await;
         let queued = self.chats.queued_message_count(&chat.id);
-        let provider_busy = self
-            .chats
-            .get_session_for_chat(&chat.id)
-            .is_some_and(|session| {
-                session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
-            });
+        let session = self.chats.get_session_for_chat(&chat.id);
+        let provider_busy = session.as_ref().is_some_and(|session| {
+            session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
+        });
+        let effort = session.and_then(|session| session.applied_effort());
         let mut view = chat_view(chat, pending, queued);
         view.background_work |= provider_busy;
+        view.effort = effort;
         view
     }
 }
@@ -88,6 +88,7 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         title: chat.title,
         adapter_id: chat.adapter_id,
         model: chat.model,
+        effort: None,
         permission_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
         plan_mode: chat.plan_mode.unwrap_or(false),
         status: chat.status,
@@ -180,17 +181,19 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                     id: info.id,
                     name: info.name,
                     installed: info.installed,
-                    models: info
-                        .models
-                        .into_iter()
-                        .map(|m| ModelView {
-                            id: m.id,
-                            label: m.label,
-                        })
-                        .collect(),
+                    models: info.models,
                 })
                 .collect()
         })
+    }
+
+    fn launch_defaults<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        project_id: &'a str,
+        directory: Option<&'a str>,
+    ) -> BoxFuture<'a, LaunchDefaults> {
+        Box::pin(self.defaults_for(adapter_id, project_id, directory))
     }
 
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>> {

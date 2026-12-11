@@ -9,6 +9,7 @@ use mainframe_types::settings_kv::SettingsKv as _;
 use serde::Deserialize;
 
 use crate::{
+    cli_defaults::{self, Place},
     ctx::AppCtx,
     respond::{fail, ok},
 };
@@ -41,6 +42,45 @@ pub(super) async fn resolve(
         Err(err) => return crate::async_err::internal_error("get provider executable", &err),
     };
     ok(adapter.configured_model(cwd, executable).await)
+}
+
+/// The effort the CLI's own configuration sets where a chat (or a new chat in
+/// a project) runs; `null` when it sets none. A failed read is an error, so a
+/// client can tell it from "not configured".
+pub(super) async fn configured_effort(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(adapter_id): Path<String>,
+    Query(query): Query<ModelQuery>,
+) -> Response {
+    if ctx.core.adapter_registry.get(&adapter_id).is_none() {
+        return fail(StatusCode::NOT_FOUND, "Adapter not found");
+    }
+    let chat = match &query.chat_id {
+        Some(id) => match ctx.require_chat(id).await {
+            Ok(chat) => Some(chat),
+            Err(error) => return error.into_response(),
+        },
+        None => None,
+    };
+    if let Some(id) = &query.project_id
+        && let Err(error) = ctx.require_project(id).await
+    {
+        return error.into_response();
+    }
+    let place = chat.as_ref().map_or(
+        Place {
+            project_id: query.project_id.as_deref(),
+            directory: None,
+        },
+        Place::of,
+    );
+    match cli_defaults::read(&ctx.core.db, &ctx.core.adapter_registry, &adapter_id, place).await {
+        Some(defaults) => ok(defaults.effort),
+        None => fail(
+            StatusCode::BAD_GATEWAY,
+            "Could not read the CLI configuration",
+        ),
+    }
 }
 
 async fn observed_model(

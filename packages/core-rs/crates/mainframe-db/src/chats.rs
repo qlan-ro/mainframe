@@ -3,7 +3,7 @@ mod fork_input;
 mod fork_insert;
 mod json_columns;
 mod query;
-mod row;
+pub(crate) mod row;
 
 pub use branch_base::ClearedWorktreeBase;
 pub use fork_input::ForkCreateInput;

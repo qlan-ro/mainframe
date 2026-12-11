@@ -101,7 +101,9 @@ impl AdapterPort for DaemonChatDeps {
                 }
                 None => Vec::new(),
             };
-            Some(resolve_tuning_for_chat(&chat, &self.db, &models).await)
+            let place = crate::cli_defaults::Place::of(&chat);
+            let cli = crate::cli_defaults::read(&self.db, &self.adapters, &chat.adapter_id, place);
+            Some(resolve_tuning_for_chat(&chat, &self.db, &models, cli).await)
         })
     }
     fn generate_title<'a>(

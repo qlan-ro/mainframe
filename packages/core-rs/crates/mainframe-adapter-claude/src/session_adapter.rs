@@ -283,6 +283,9 @@ impl AdapterSession for ClaudeSession {
     ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
         Box::pin((ClaudeSession::stop_background_task(self, task_id)).instrument(self.span.clone()))
     }
+    fn applied_effort(&self) -> Option<mainframe_types::adapter::EffortLevel> {
+        *self.applied_effort.lock_recover()
+    }
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::apply_tuning(self, tuning)).instrument(self.span.clone()))
     }
