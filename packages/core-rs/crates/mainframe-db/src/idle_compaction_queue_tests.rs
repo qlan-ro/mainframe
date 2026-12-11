@@ -152,12 +152,20 @@ fn durable_fifo_keeps_payload_and_updates_without_reordering() {
         items[0].command.as_ref().unwrap().args.as_deref(),
         Some("args")
     );
-    assert_eq!(
-        pause_reason(db.connection(), "c").unwrap().as_deref(),
-        Some("Stopped")
-    );
+    let paused = |admits_results| {
+        Some(QueuePause {
+            reason: "Stopped".into(),
+            admits_results,
+        })
+    };
+    assert_eq!(pause(db.connection(), "c").unwrap(), paused(false));
+    admit_results(db.connection(), "c").unwrap();
+    assert_eq!(pause(db.connection(), "c").unwrap(), paused(true));
+    set_pause(db.connection(), "c", Some("Stopped")).unwrap();
+    assert_eq!(pause(db.connection(), "c").unwrap(), paused(false));
     set_pause(db.connection(), "c", None).unwrap();
-    assert_eq!(pause_reason(db.connection(), "c").unwrap(), None);
+    admit_results(db.connection(), "c").unwrap();
+    assert_eq!(pause(db.connection(), "c").unwrap(), None);
     assert!(remove(db.connection(), "c", "one").unwrap());
     assert!(!remove(db.connection(), "c", "one").unwrap());
     assert_eq!(list(db.connection(), "c").unwrap()[0].uuid, "two");

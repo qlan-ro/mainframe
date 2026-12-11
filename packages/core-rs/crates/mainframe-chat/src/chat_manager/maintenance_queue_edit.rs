@@ -14,18 +14,39 @@ pub(super) enum MaintenanceEdit {
 }
 
 impl ChatManager {
-    fn update_queued_ref_text(&self, uuid: &str, content: &str) {
+    /// Stores `input` with `content` in place of its text, keeping its delivery.
+    pub(super) fn rewrite_queued_input(
+        &self,
+        chat_id: &str,
+        input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
+        content: &str,
+    ) -> Result<(), SendError> {
+        edit_input(input, content);
+        self.shared.deps.idle_queue_put(chat_id, input)?;
+        self.shared
+            .messages
+            .lock_recover()
+            .update_in_place(chat_id, |message| {
+                if message.id != input.message.id {
+                    return false;
+                }
+                *message = input.message.clone();
+                true
+            });
         for r in self
             .shared
             .queued_refs
             .lock_recover()
             .iter_mut()
-            .filter(|r| r.uuid == uuid)
+            .filter(|r| r.uuid == input.uuid)
         {
             r.content = content.to_owned();
-            r.delivery = None;
-            r.attempt = None;
+            r.delivery = input.delivery.recovery_label();
+            if r.delivery.is_none() {
+                r.attempt = None;
+            }
         }
+        Ok(())
     }
 
     pub(super) async fn edit_maintenance_input(
@@ -49,19 +70,14 @@ impl ChatManager {
         };
         let retry = input.delivery == DeliveryState::Rejected;
         if let Some(content) = content {
-            edit_input(&mut input, content)?;
-            self.shared.deps.idle_queue_put(chat_id, &input)?;
-            self.shared
-                .messages
-                .lock_recover()
-                .update_in_place(chat_id, |message| {
-                    if message.id != message_id {
-                        return false;
-                    }
-                    *message = input.message.clone();
-                    true
-                });
-            self.update_queued_ref_text(&input.uuid, content);
+            if input.delivery == DeliveryState::Unconfirmed {
+                return Err(AdapterError::Unavailable(
+                    "Delivery is uncertain. Resolve this queued prompt before editing it.",
+                )
+                .into());
+            }
+            input.set_delivery(DeliveryState::Pending);
+            self.rewrite_queued_input(chat_id, &mut input, content)?;
         } else {
             let outcome = self.dismiss_maintenance_input(chat_id, &input)?;
             if outcome != MaintenanceEdit::Done {
@@ -113,7 +129,7 @@ impl ChatManager {
 
     /// Removes `input`, disarmed under the chat's write gate first, so a
     /// final check cannot admit it meanwhile.
-    fn dismiss_maintenance_input(
+    pub(super) fn dismiss_maintenance_input(
         &self,
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
@@ -144,17 +160,7 @@ impl ChatManager {
     }
 }
 
-fn edit_input(
-    input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
-    content: &str,
-) -> Result<(), SendError> {
-    if matches!(input.delivery, DeliveryState::Unconfirmed) {
-        return Err(AdapterError::Unavailable(
-            "Delivery is uncertain. Resolve this queued prompt before editing it.",
-        )
-        .into());
-    }
-    input.set_delivery(DeliveryState::Pending);
+fn edit_input(input: &mut mainframe_db::idle_compaction_queue::QueuedInput, content: &str) {
     if !input.content.is_empty()
         && input.message.content.last().is_some_and(|c| {
             matches!(c,
@@ -178,5 +184,4 @@ fn edit_input(
         (false, false) => format!("{}\n\n{content}", input.text_prefix),
     };
     input.content = content.to_owned();
-    Ok(())
 }

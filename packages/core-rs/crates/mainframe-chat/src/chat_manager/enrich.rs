@@ -49,14 +49,11 @@ impl ChatShared {
         if let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
             outbox.extend(queue.into_iter().filter_map(|input| {
                 let title = input.task_result_title()?.to_owned();
+                let from = input.result_tasks().into_iter().next();
                 Some(mainframe_types::orchestration::AgentOutboxEntry {
                     delivery: self.task_result_delivery(&chat.id, &input),
                     entry_id: input.uuid,
-                    from_chat_id: input
-                        .task_results
-                        .first()
-                        .map(|result| result.child_chat_id.clone())
-                        .unwrap_or_default(),
+                    from_chat_id: from.map(|result| result.child_chat_id).unwrap_or_default(),
                     preview: title,
                     system_originated: true,
                 })

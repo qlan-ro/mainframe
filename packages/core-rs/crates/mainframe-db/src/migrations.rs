@@ -261,6 +261,13 @@ const MIGRATIONS: &[Migration] = &[
         version: 43,
         up: v43_chat_children::up,
     },
+    // Set when the user sends a turn past the pause: task results pass it.
+    column!(
+        44,
+        "chats",
+        "queue_pause_admits_results",
+        "ALTER TABLE chats ADD COLUMN queue_pause_admits_results INTEGER NOT NULL DEFAULT 0"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

@@ -53,7 +53,10 @@ impl ChatManager {
             return Ok(None);
         }
         let priority = queue.iter().position(|input| {
-            input.delivery.ready_to_dispatch() && input.task_result_title().is_some()
+            input.delivery.ready_to_dispatch()
+                && input
+                    .task_result_uuid()
+                    .is_some_and(|uuid| !self.shared.queue_input_paused(chat_id, Some(uuid)))
         });
         let head = priority
             .map(|index| queue.remove(index))

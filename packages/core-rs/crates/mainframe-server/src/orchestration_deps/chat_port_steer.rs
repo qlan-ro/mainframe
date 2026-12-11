@@ -1,14 +1,40 @@
-//! Task-result steers over the live daemon (orchestration's
-//! `steer_delivery.rs`): the provider input each goes as, its receipt, and
-//! the provider's own transcript when the receipt was lost.
+//! Task results over the live daemon: queued for the parent's next turn, or
+//! steered into its running one (orchestration's `steer_delivery.rs`) with
+//! the provider input each goes as, its receipt, and the provider's own
+//! transcript when the receipt was lost.
 
 use mainframe_chat::chat_manager::{InputReceipt, SteerHandoff};
 use mainframe_orchestration::errors::PortError;
 use mainframe_orchestration::ports::{SteerOutcome, SteerReceipt};
 
+use mainframe_types::orchestration::QueuedTaskResult;
+
 use super::DaemonOrchestrationPort;
 
 impl DaemonOrchestrationPort {
+    pub(super) async fn queue_result(
+        &self,
+        chat_id: &str,
+        text: &str,
+        title: &str,
+        results: &[QueuedTaskResult],
+    ) -> Result<(), PortError> {
+        self.chats
+            .enqueue_task_result(chat_id, text, title, results)
+            .await
+            .map_err(|err| PortError::Internal(err.to_string()))
+    }
+
+    pub(super) async fn withdraw_result(&self, chat_id: &str, task_id: &str) -> bool {
+        self.chats
+            .withdraw_queued_task_result(chat_id, task_id)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(chat_id, task_id, %error, "queued task result not withdrawn");
+                false
+            })
+    }
+
     pub(super) async fn steer_input(
         &self,
         chat_id: &str,

@@ -76,7 +76,7 @@ async fn cold_restore_leaves_task_result_dispatchable() {
         .unwrap();
     manager.shared.merge_idle_history("c", Vec::new()).unwrap();
     assert!(!manager.shared.queue_pauses.contains_key("c"));
-    assert_eq!(deps.idle_queue_pause_reason("c").unwrap(), None);
+    assert_eq!(deps.idle_queue_pause("c").unwrap(), None);
     manager.shared.pause_maintenance_queue("c", "Session ended");
     finish_turn(&session, false);
     manager.drain_scheduled_queue("c").await.unwrap();

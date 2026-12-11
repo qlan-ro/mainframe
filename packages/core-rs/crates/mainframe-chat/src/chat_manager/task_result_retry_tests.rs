@@ -4,10 +4,11 @@ use super::maintenance_queue_payload::tests::task;
 use super::maintenance_queue_quiescence::tests::{claude, sent};
 use super::*;
 use mainframe_db::idle_compaction_queue::DeliveryState;
-use mainframe_types::orchestration::OutboxDelivery;
+use mainframe_types::chat::ChatStatus;
+use mainframe_types::orchestration::{OutboxDelivery, QueuedTaskResult};
 use mainframe_types::sync::LockExt as _;
 
-fn result_uuid(deps: &crate::test_support::FakeDeps) -> String {
+pub(super) fn result_uuid(deps: &crate::test_support::FakeDeps) -> String {
     let queue = deps.idle_queue_list("c").unwrap();
     let row = queue
         .iter()
@@ -68,10 +69,11 @@ async fn retry_resends_a_rejected_result_once() {
         .enqueue_task_result("c", "result", "Review", &task())
         .await
         .unwrap();
-    assert!(manager.drain_scheduled_queue("c").await.is_err());
+    // The drain enqueueing scheduled may meet the rejection first.
+    let _ = manager.drain_scheduled_queue("c").await;
+    let row = || deps.idle_queue_list("c").unwrap()[0].delivery;
+    eventually("write rejected", || row() == DeliveryState::Rejected).await;
     let uuid = result_uuid(&deps);
-    let rejected = deps.idle_queue_list("c").unwrap()[0].delivery;
-    assert_eq!(rejected, DeliveryState::Rejected);
     assert_eq!(delivery(&deps), "queued");
 
     let retried = manager.retry_queued_task_result("c", &uuid);
@@ -128,7 +130,7 @@ async fn retry_of_an_unconfirmed_result_resends_only_what_the_provider_lacks() {
     }
 }
 
-fn seed_provider_history(
+pub(super) fn seed_provider_history(
     manager: &ChatManager,
     deps: &crate::test_support::FakeDeps,
     input: Option<&str>,
@@ -145,4 +147,91 @@ fn seed_provider_history(
     };
     let history = input.into_iter().map(message).collect();
     *deps.adapters.history.lock_recover() = Some(history);
+}
+
+/// Seeds a second owed task, `task2`, delegated by "c" to "child2".
+pub(super) fn owe_second_task(deps: &crate::test_support::FakeDeps) -> [QueuedTaskResult; 1] {
+    let db = deps.store.idle_db.get().unwrap();
+    db.call_blocking(|d| {
+        d.connection().execute_batch(
+            "INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
+             VALUES ('task2','c','child2','completed',1,'owed','','')",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    [QueuedTaskResult {
+        task_id: "task2".into(),
+        child_chat_id: "child2".into(),
+    }]
+}
+
+async fn paused_results(
+    manager: &ChatManager,
+    deps: &crate::test_support::FakeDeps,
+) -> (String, String) {
+    manager.shared.pause_maintenance_queue("c", "Stopped");
+    let second = owe_second_task(deps);
+    for (content, tasks) in [("first", &task()), ("second", &second)] {
+        let queued = manager.enqueue_task_result("c", content, "Review", tasks);
+        queued.await.unwrap();
+    }
+    let queue = deps.idle_queue_list("c").unwrap();
+    (queue[0].uuid.clone(), queue[1].uuid.clone())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn retry_sends_the_selected_result_past_an_earlier_held_one() {
+    let (manager, deps, session) = fixture(claude()).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    let (_, second) = paused_results(&manager, &deps).await;
+
+    let retried = manager.retry_queued_task_result("c", &second);
+    assert_eq!(retried.await.unwrap(), Some(true));
+    let queue = || deps.idle_queue_list("c").unwrap();
+    eventually("selected result taken", || queue().len() == 1).await;
+    assert_eq!(sent(&session), ["second"]);
+    assert_eq!(queue()[0].content, "first");
+    assert_eq!(delivery(&deps), "queued");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_since_the_retry_began_keeps_the_result_held() {
+    let (manager, deps, session) = fixture(claude()).await;
+    let (first, _) = paused_results(&manager, &deps).await;
+    let read = deps.idle_queue_list("c").unwrap().remove(0);
+    let epoch = manager.shared.pause_epoch("c");
+    manager.stop_chat("c").await.unwrap();
+
+    let released = manager.release_queued_task_result("c", &read, epoch);
+    assert_eq!(released.await.unwrap(), Some(false));
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert!(sent(&session).is_empty());
+    assert!(manager.shared.queue_input_paused("c", Some(&first)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn retry_restarts_an_offloaded_parent_and_stays_retryable_when_it_cannot() {
+    let (manager, deps, session) = fixture(claude()).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    let (first, _) = paused_results(&manager, &deps).await;
+    let cell = manager.shared.active("c").unwrap();
+    cell.lock_recover().chat.status = ChatStatus::Archived;
+    let archived = manager.retry_queued_task_result("c", &first).await;
+    assert_eq!(archived.unwrap(), Some(false), "archived");
+    cell.lock_recover().chat.status = ChatStatus::Active;
+    manager.shared.active_chats.remove("c");
+
+    deps.set_spawn_ok(false);
+    assert!(manager.retry_queued_task_result("c", &first).await.is_err());
+    let entry = outbox(&manager).remove(0);
+    assert_eq!(entry.delivery, Some(OutboxDelivery::Stalled));
+    assert_eq!(delivery(&deps), "queued");
+
+    deps.set_spawn_ok(true);
+    deps.set_session_to_return(session.clone());
+    let retried = manager.retry_queued_task_result("c", &first);
+    assert_eq!(retried.await.unwrap(), Some(true));
+    eventually("result sent", || sent(&session) == ["first"]).await;
+    eventually("task delivered", || delivery(&deps) == "delivered").await;
 }

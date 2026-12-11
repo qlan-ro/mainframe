@@ -1,7 +1,7 @@
 use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
-use mainframe_db::idle_compaction_queue::QueuedInput;
+use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput};
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
@@ -31,11 +31,19 @@ impl ChatStore for DaemonChatDeps {
             .map_err(SeamError::new)
     }
 
-    fn idle_queue_pause_reason(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
+    fn idle_queue_pause(&self, chat_id: &str) -> Result<Option<QueuePause>, SeamError> {
         let chat_id = chat_id.to_owned();
         self.db
             .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::pause_reason(d.connection(), &chat_id)
+                mainframe_db::idle_compaction_queue::pause(d.connection(), &chat_id)
+            })
+            .map_err(SeamError::new)
+    }
+    fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
+        let chat_id = chat_id.to_owned();
+        self.db
+            .call_blocking(move |d| {
+                mainframe_db::idle_compaction_queue::admit_results(d.connection(), &chat_id)
             })
             .map_err(SeamError::new)
     }

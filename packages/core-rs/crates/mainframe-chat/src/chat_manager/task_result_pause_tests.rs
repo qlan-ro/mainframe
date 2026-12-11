@@ -26,54 +26,87 @@ pub(in crate::chat_manager) async fn eventually(what: &str, done: impl Fn() -> b
     .unwrap_or_else(|_| panic!("{what}"));
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn idle_parent_receives_task_result_after_a_turn_sent_past_a_stop() {
-    let (manager, deps, session) = fixture(claude()).await;
-    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
-    manager
-        .send_message("c", "first", None, None)
-        .await
-        .unwrap();
-    manager.stop_chat("c").await.unwrap();
-    finish_turn(&session, false);
-    manager.send_message("c", "next", None, None).await.unwrap();
-    finish_turn(&session, false);
+#[derive(Clone, Copy, Debug)]
+enum Then {
+    Nothing,
+    /// The daemon restarts after the turn: only the store remembers the pause.
+    Restart,
+    /// The user stops the turn sent past the pause too.
+    StopAgain,
+}
 
-    manager
-        .enqueue_task_result("c", "result", "Review", &task())
-        .await
-        .unwrap();
-    manager.drain_scheduled_queue("c").await.unwrap();
-    eventually("result sent", || sent(&session).len() == 3).await;
-    assert_eq!(sent(&session), ["first", "next", "result"]);
-    eventually("task delivered", || delivery(&deps) == "delivered").await;
-    assert!(deps.idle_queue_list("c").unwrap().is_empty());
-    assert!(!manager.shared.queue_pauses.contains_key("c"));
+/// A Stop, then a turn the user sends past its pause, then a task result.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_sent_past_a_stop_lets_task_results_through_until_the_next_stop() {
+    let cases = [
+        ("idle parent", false, Then::Nothing, true),
+        ("after a restart", false, Then::Restart, true),
+        ("with the user's prompt held", true, Then::Nothing, true),
+        ("stopped again", false, Then::StopAgain, false),
+    ];
+    for (case, held_prompt, then, result_sent) in cases {
+        let (manager, deps, session) = fixture(claude()).await;
+        assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+        manager
+            .send_message("c", "first", None, None)
+            .await
+            .unwrap();
+        if held_prompt {
+            let held = manager.enqueue_maintenance_input("c", "held", None, None);
+            held.await.unwrap();
+        }
+        manager.stop_chat("c").await.unwrap();
+        finish_turn(&session, false);
+        manager.send_message("c", "next", None, None).await.unwrap();
+        if matches!(then, Then::StopAgain) {
+            manager.stop_chat("c").await.unwrap();
+        }
+        finish_turn(&session, false);
+        if matches!(then, Then::Restart) {
+            manager.shared.queue_pauses.clear();
+            manager.shared.pause_overrides.admits_results.clear();
+        }
+
+        manager
+            .enqueue_task_result("c", "result", "Review", &task())
+            .await
+            .unwrap();
+        manager.drain_scheduled_queue("c").await.unwrap();
+        let (sends, settled) = if result_sent {
+            eventually(case, || sent(&session).len() == 3).await;
+            eventually(case, || delivery(&deps) == "delivered").await;
+            (vec!["first", "next", "result"], "delivered")
+        } else {
+            (vec!["first", "next"], "queued")
+        };
+        assert_eq!(sent(&session), sends, "{case}");
+        assert_eq!(delivery(&deps), settled, "{case}");
+        let queue: Vec<_> = deps.idle_queue_list("c").unwrap();
+        let held: Vec<_> = queue.iter().map(|input| input.content.as_str()).collect();
+        let expected_queue = match (held_prompt, result_sent) {
+            (true, _) => vec!["held"],
+            (false, true) => vec![],
+            (false, false) => vec!["result"],
+        };
+        assert_eq!(held, expected_queue, "{case}");
+        assert!(manager.shared.queue_input_paused("c", None), "{case}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_completed_turn_keeps_a_pause_that_holds_the_users_prompts() {
+async fn resume_ends_a_pause_with_what_let_results_past_it() {
     let (manager, deps, session) = fixture(claude()).await;
-    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
-    manager
-        .enqueue_maintenance_input("c", "held", None, None)
-        .await
-        .unwrap();
     manager.shared.pause_maintenance_queue("c", "Stopped");
     manager.send_message("c", "next", None, None).await.unwrap();
     finish_turn(&session, false);
-    manager
-        .enqueue_task_result("c", "result", "Review", &task())
-        .await
-        .unwrap();
-    manager.drain_scheduled_queue("c").await.unwrap();
-    let overrides = &manager.shared.pause_overrides;
-    eventually("pause kept", || !overrides.resumed.contains("c")).await;
+    manager.shared.release_task_result("c", "row");
+    let epoch = manager.shared.pause_epoch("c");
 
-    assert_eq!(sent(&session), ["next"]);
-    assert_eq!(delivery(&deps), "queued");
-    assert_eq!(
-        manager.get_queued_for_chat("c")[0].pause_reason.as_deref(),
-        Some("Stopped")
-    );
+    manager.resume_maintenance_queue("c").await.unwrap();
+    manager.shared.pause_maintenance_queue("c", "Stopped");
+
+    assert!(manager.shared.queue_input_paused("c", Some("row")));
+    assert!(manager.shared.pause_epoch("c") > epoch);
+    let pause = deps.idle_queue_pause("c").unwrap().unwrap();
+    assert!(!pause.admits_results);
 }

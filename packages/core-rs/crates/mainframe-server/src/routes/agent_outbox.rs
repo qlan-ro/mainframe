@@ -6,7 +6,7 @@
 //!   is gone, e.g. already delivered).
 //! - `POST /api/chats/{id}/agent-outbox/{entryId}` retries task results,
 //!   held here or in the chat's queue (409 when the selected result is
-//!   still queued).
+//!   still queued, 503 when its parent chat cannot start).
 
 use std::sync::Arc;
 
@@ -55,6 +55,10 @@ async fn retry(
         Ok(Some(true)) => ok_empty(),
         Ok(Some(false)) => fail(StatusCode::CONFLICT, "Task result is still queued"),
         Ok(None) => fail(StatusCode::NOT_FOUND, "No such pending task result"),
+        Err(mainframe_chat::chat_manager::SendError::NotRunning(_)) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The chat could not start; the task result stays queued",
+        ),
         Err(err) => crate::respond::fail_internal(
             format!("task result retry failed chat_id={chat_id}"),
             &err,
@@ -133,15 +137,15 @@ mod tests {
         client.data(&route, "").await;
         assert!(orchestration.agent_outbox(&parent).is_empty());
 
-        // Now in the parent's queue, owed to it until its provider takes it.
+        // Now in the parent's queue, owed to it until its provider takes it;
+        // a parent that cannot start keeps it there to retry.
         let (queued, task) = queued_result(&client.ctx, &parent).await;
         assert_eq!(task, TaskDelivery::Queued);
-        client
-            .data(
-                &format!("POST /api/chats/{parent}/agent-outbox/{queued}"),
-                "",
-            )
-            .await;
+        let unstartable = format!(
+            "POST /api/chats/{parent}/agent-outbox/{queued} | | The chat could not start; the task result stays queued"
+        );
+        client.assert_refused(503, &unstartable).await;
+        assert_eq!(queued_result(&client.ctx, &parent).await, (queued, task));
         let missing = format!(
             "POST /api/chats/{parent}/agent-outbox/missing | | No such pending task result"
         );

@@ -80,8 +80,18 @@ impl OrchestrationService {
         if ctx.abandoned.is_cancelled() {
             return Ok(task);
         }
-        if !task.status.is_terminal() || task.delivery != TaskDelivery::Owed {
+        if !task.status.is_terminal() {
             return Ok(task);
+        }
+        match task.delivery {
+            TaskDelivery::Owed => {}
+            // Unless it already went out, when it settles as delivered.
+            TaskDelivery::Queued
+                if self
+                    .port
+                    .withdraw_task_result(&task.parent_chat_id, &task.id)
+                    .await => {}
+            _ => return Ok(task),
         }
         task.delivery = TaskDelivery::Acknowledged;
         task.updated_at = now();

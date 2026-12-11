@@ -214,6 +214,14 @@ impl OrchestrationPort for FakePort {
         })
     }
 
+    fn withdraw_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        task_id: &'a str,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(self.lock().withdraw(chat_id, task_id)))
+    }
+
     fn steer<'a>(
         &'a self,
         chat_id: &'a str,
@@ -266,18 +274,7 @@ impl OrchestrationPort for FakePort {
             if let Some(hook) = hook {
                 hook();
             }
-            let mut state = self.lock();
-            state.interrupted.push(chat_id.into());
-            if !state.ignore_interrupt
-                && let Some(chat) = state.chats.get_mut(chat_id)
-            {
-                chat.working = false;
-                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
-            } else {
-                Err(PortError::Internal(
-                    "Turn termination was not confirmed".into(),
-                ))
-            }
+            self.lock().interrupt(chat_id)
         })
     }
 

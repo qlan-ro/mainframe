@@ -13,10 +13,17 @@ pub trait ChatStore: Send + Sync {
         Ok(Vec::new())
     }
 
-    fn idle_queue_pause_reason(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+    fn idle_queue_pause(
+        &self,
+        _chat_id: &str,
+    ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuePause>, SeamError> {
         Ok(None)
     }
     fn idle_queue_set_pause(&self, _chat_id: &str, _reason: Option<&str>) -> Result<(), SeamError> {
+        Ok(())
+    }
+    /// Lets task results past the chat's current pause.
+    fn idle_queue_admit_results(&self, _chat_id: &str) -> Result<(), SeamError> {
         Ok(())
     }
 

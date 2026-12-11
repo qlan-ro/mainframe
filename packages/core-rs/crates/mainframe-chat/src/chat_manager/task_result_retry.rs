@@ -1,6 +1,9 @@
-//! The user's retry of a task result stalled in the chat's queue.
+//! A task result in the chat's queue: the user's retry of a stalled one,
+//! and withdrawing one its parent already read through a tool.
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_types::chat::ChatStatus;
+use mainframe_types::orchestration::QueuedTaskResult;
 
 impl ChatManager {
     /// `None` if absent, `Some(false)` while undecidable, else settled or released.
@@ -9,21 +12,23 @@ impl ChatManager {
         chat_id: &str,
         uuid: &str,
     ) -> Result<Option<bool>, SendError> {
+        let epoch = self.shared.pause_epoch(chat_id);
         let Some(input) = self.queued_task_result(chat_id, uuid)? else {
             return Ok(None);
         };
+        if self
+            .get_chat(chat_id)
+            .is_none_or(|chat| chat.status != ChatStatus::Active)
+        {
+            return Ok(Some(false));
+        }
         if input.delivery == DeliveryState::Unconfirmed {
             let working = self.get_chat(chat_id).is_some_and(|chat| is_working(&chat));
             if working || self.shared.awaiting_queue_echo(chat_id, &input) {
                 return Ok(Some(false));
             }
-            let markers: Vec<String> = input
-                .task_results
-                .iter()
-                .map(|result| format!("<mainframe-task-result task=\"{}\"", result.task_id))
-                .collect();
             if self
-                .provider_received_input(chat_id, uuid, &markers)
+                .provider_received_input(chat_id, uuid, &result_markers(&input))
                 .await?
             {
                 self.confirm_uncertain_input(chat_id, &input.message.id)
@@ -33,7 +38,8 @@ impl ChatManager {
                 return Ok(Some(true));
             }
         }
-        self.release_queued_task_result(chat_id, &input).await
+        self.release_queued_task_result(chat_id, &input, epoch)
+            .await
     }
 
     fn queued_task_result(
@@ -49,11 +55,13 @@ impl ChatManager {
             .find(|input| input.task_result_uuid() == Some(uuid)))
     }
 
-    /// Back to Pending past any pause, unless the row moved on since `read`.
-    async fn release_queued_task_result(
+    /// Back to Pending past the pause it was read under, unless the row
+    /// moved on or a newer pause (a Stop) landed since.
+    pub(super) async fn release_queued_task_result(
         &self,
         chat_id: &str,
         read: &QueuedInput,
+        epoch: u64,
     ) -> Result<Option<bool>, SendError> {
         let _lock = self
             .handoff_locks
@@ -65,6 +73,14 @@ impl ChatManager {
         if input.delivery != read.delivery || input.attempt != read.attempt {
             return Ok(Some(false));
         }
+        self.acquire_result_session(chat_id).await?;
+        let queue_control = self
+            .handoff_locks
+            .acquire(&format!("queue-control:{chat_id}"))
+            .await;
+        if self.shared.pause_epoch(chat_id) != epoch {
+            return Ok(Some(false));
+        }
         if input.delivery != DeliveryState::Pending {
             self.disarm_queue_write(chat_id, &input.uuid);
             input.set_delivery(DeliveryState::Pending);
@@ -73,13 +89,89 @@ impl ChatManager {
                 .idle_queue_replace(chat_id, &read.uuid, &input)?;
         }
         self.shared.release_task_result(chat_id, &input.uuid);
+        drop(queue_control);
         info!(chat_id, uuid = input.uuid, "queued task result retried");
         self.emit_chat_updated(chat_id);
         self.shared.schedule_maintenance_drain(chat_id);
         Ok(Some(true))
     }
+
+    /// Starts an offloaded parent; a failed start leaves the result as it was.
+    async fn acquire_result_session(&self, chat_id: &str) -> Result<(), SendError> {
+        if self.shared.maintenance.active(chat_id) {
+            return Ok(());
+        }
+        if !self.session_is_spawned(chat_id) {
+            self.lifecycle.start_chat(chat_id).await;
+        }
+        self.require_live_session(chat_id).map(|_| ())
+    }
+}
+
+impl ChatManager {
+    /// Takes the result of `task_id` out of the unsent row carrying it, so it
+    /// is not delivered again; its siblings in a batch stay. `false` when no
+    /// unsent row carries it.
+    pub async fn withdraw_queued_task_result(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+    ) -> Result<bool, SendError> {
+        let _lock = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        let carries = |input: &QueuedInput| input.task_results.iter().any(|r| r.task_id == task_id);
+        let Some(mut input) = self
+            .shared
+            .deps
+            .idle_queue_list(chat_id)?
+            .into_iter()
+            .find(|input| carries(input))
+        else {
+            return Ok(false);
+        };
+        if input.delivery == DeliveryState::Unconfirmed {
+            return Ok(false);
+        }
+        let (read, rest): (Vec<QueuedTaskResult>, _) = input
+            .task_results
+            .drain(..)
+            .partition(|r| r.task_id == task_id);
+        input.task_results = rest;
+        if input.task_results.is_empty() {
+            if self.dismiss_maintenance_input(chat_id, &input)?
+                != super::maintenance_queue_edit::MaintenanceEdit::Done
+            {
+                return Ok(false);
+            }
+        } else {
+            let Some(content) = read.first().and_then(|r| r.remove_from(&input.content)) else {
+                return Ok(false);
+            };
+            self.rewrite_queued_input(chat_id, &mut input, &content)?;
+        }
+        info!(chat_id, task_id, "queued task result withdrawn");
+        self.notify_queue_changed(chat_id);
+        self.event_handler.emit_display(chat_id);
+        self.refresh_agent_lineage(chat_id);
+        Ok(true)
+    }
+}
+
+/// How the provider's transcript names the results a row carries.
+pub(super) fn result_markers(input: &QueuedInput) -> Vec<String> {
+    input
+        .result_tasks()
+        .iter()
+        .map(|result| format!("<mainframe-task-result task=\"{}\"", result.task_id))
+        .collect()
 }
 
 #[cfg(test)]
 #[path = "task_result_retry_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_result_settle_tests.rs"]
+mod settle_tests;

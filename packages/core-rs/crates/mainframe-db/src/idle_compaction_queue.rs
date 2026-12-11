@@ -62,6 +62,14 @@ impl QueuedInput {
         self.task_result_title().map(|_| self.uuid.as_str())
     }
 
+    /// The tasks a task result carries; older rows name them only in their markers.
+    pub fn result_tasks(&self) -> Vec<QueuedTaskResult> {
+        if !self.task_results.is_empty() || self.task_result_title().is_none() {
+            return self.task_results.clone();
+        }
+        QueuedTaskResult::parse_all(&self.content)
+    }
+
     pub fn participates_in_dispatch(&self) -> bool {
         self.task_result_title().is_none() || self.delivery.ready_to_dispatch()
     }
@@ -117,22 +125,46 @@ pub struct QueuedCommand {
     pub args: Option<String>,
 }
 
-pub fn pause_reason(db: &Connection, chat_id: &str) -> Result<Option<String>, DbError> {
-    use rusqlite::OptionalExtension;
-    Ok(db
-        .query_row(
-            "SELECT queue_pause_reason FROM chats WHERE id = ?1",
-            [chat_id],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
+/// A chat's persisted queue pause.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuePause {
+    pub reason: String,
+    /// The user sent a turn past it, so task results pass it.
+    pub admits_results: bool,
 }
 
+pub fn pause(db: &Connection, chat_id: &str) -> Result<Option<QueuePause>, DbError> {
+    use rusqlite::OptionalExtension;
+    let row: Option<(Option<String>, bool)> = db
+        .query_row(
+            "SELECT queue_pause_reason, queue_pause_admits_results FROM chats WHERE id = ?1",
+            [chat_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.and_then(|(reason, admits_results)| {
+        Some(QueuePause {
+            reason: reason?,
+            admits_results,
+        })
+    }))
+}
+
+/// A new pause, or none; either way it holds task results again.
 pub fn set_pause(db: &Connection, chat_id: &str, reason: Option<&str>) -> Result<(), DbError> {
     db.execute(
-        "UPDATE chats SET queue_pause_reason = ?2 WHERE id = ?1",
+        "UPDATE chats SET queue_pause_reason = ?2, queue_pause_admits_results = 0 WHERE id = ?1",
         params![chat_id, reason],
+    )?;
+    Ok(())
+}
+
+/// Lets task results past the chat's current pause.
+pub fn admit_results(db: &Connection, chat_id: &str) -> Result<(), DbError> {
+    db.execute(
+        "UPDATE chats SET queue_pause_admits_results = 1
+         WHERE id = ?1 AND queue_pause_reason IS NOT NULL",
+        [chat_id],
     )?;
     Ok(())
 }
@@ -172,7 +204,7 @@ fn settle(
 ) -> Result<usize, DbError> {
     let now = mainframe_types::time::now_iso8601();
     let mut updated = 0;
-    for result in &input.task_results {
+    for result in input.result_tasks() {
         updated += db.execute(
             "UPDATE delegated_tasks SET delivery=?4, updated_at=?5
              WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3",

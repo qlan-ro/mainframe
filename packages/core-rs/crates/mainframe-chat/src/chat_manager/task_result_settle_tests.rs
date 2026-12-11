@@ -1,0 +1,119 @@
+//! A queued task result leaving the queue unsent: read through a tool, or
+//! cancelled with its chat.
+use super::idle_compaction_tests::fixture;
+use super::maintenance_queue_pause::task_result_tests::delivery;
+use super::maintenance_queue_payload::tests::task;
+use super::maintenance_queue_quiescence::tests::claude;
+use super::tests::{owe_second_task, result_uuid, seed_provider_history};
+use super::*;
+use mainframe_db::idle_compaction_queue::DeliveryState;
+use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::sync::LockExt as _;
+
+fn block(task: &str) -> String {
+    format!(
+        "<mainframe-task-result task=\"{task}\" chat=\"c-{task}\" status=\"completed\">\nok\n</mainframe-task-result>"
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
+    let (manager, deps, _session) = fixture(claude()).await;
+    manager.shared.pause_maintenance_queue("c", "Stopped");
+    let results: Vec<QueuedTaskResult> = task().into_iter().chain(owe_second_task(&deps)).collect();
+    let body = [block("task"), block("task2")].join("\n\n");
+    manager
+        .enqueue_task_result("c", &body, "Review", &results)
+        .await
+        .unwrap();
+
+    assert!(
+        !manager
+            .withdraw_queued_task_result("c", "other")
+            .await
+            .unwrap()
+    );
+    assert!(
+        manager
+            .withdraw_queued_task_result("c", "task")
+            .await
+            .unwrap()
+    );
+    let row = deps.idle_queue_list("c").unwrap().remove(0);
+    assert_eq!(row.content, block("task2"));
+    assert_eq!(row.prepared_text, block("task2"));
+    assert_eq!(row.task_results, results[1..]);
+    assert_eq!(shown(&manager, &row.message.id), Some(block("task2")));
+
+    assert!(
+        manager
+            .withdraw_queued_task_result("c", "task2")
+            .await
+            .unwrap()
+    );
+    assert!(deps.idle_queue_list("c").unwrap().is_empty());
+    assert_eq!(shown(&manager, &row.message.id), None);
+}
+
+/// The text the chat shows for its queued message `id`.
+fn shown(manager: &ChatManager, id: &str) -> Option<String> {
+    let messages = manager.shared.messages.lock_recover();
+    let message = messages.get("c")?.iter().find(|m| m.id == id)?.clone();
+    message.content.into_iter().find_map(|block| match block {
+        MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text),
+        _ => None,
+    })
+}
+
+fn unconfirmed() -> super::idle_test_session::IdleTestSession {
+    let mut fake = claude();
+    fake.acknowledge_by_echo = true;
+    fake.capture_guard = true;
+    fake
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_result_written_without_a_receipt_is_not_withdrawn() {
+    let (manager, deps, _session) = fixture(unconfirmed()).await;
+    manager
+        .enqueue_task_result("c", &block("task"), "Review", &task())
+        .await
+        .unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    let row = &deps.idle_queue_list("c").unwrap()[0];
+    assert_eq!(row.delivery, DeliveryState::Unconfirmed);
+
+    assert!(
+        !manager
+            .withdraw_queued_task_result("c", "task")
+            .await
+            .unwrap()
+    );
+    assert_eq!(deps.idle_queue_list("c").unwrap().len(), 1);
+}
+
+/// End settles a queued result by what its provider is known to hold.
+#[tokio::test(start_paused = true)]
+async fn ending_the_parent_drops_only_results_known_unsent() {
+    for (case, written, provider_has_it, settled) in [
+        ("never written", false, false, "dropped"),
+        ("written, not in the transcript", true, false, "dropped"),
+        ("written, in the transcript", true, true, "delivered"),
+    ] {
+        let (manager, deps, _session) = fixture(unconfirmed()).await;
+        if !written {
+            manager.shared.pause_maintenance_queue("c", "Stopped");
+        }
+        manager
+            .enqueue_task_result("c", &block("task"), "Review", &task())
+            .await
+            .unwrap();
+        manager.drain_scheduled_queue("c").await.unwrap();
+        let uuid = result_uuid(&deps);
+        seed_provider_history(&manager, &deps, provider_has_it.then_some(uuid.as_str()));
+
+        manager.end_chat("c").await;
+        assert!(deps.idle_queue_list("c").unwrap().is_empty(), "{case}");
+        assert_eq!(delivery(&deps), settled, "{case}");
+    }
+}

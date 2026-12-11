@@ -1,13 +1,23 @@
 macro_rules! idle_store_methods {
     () => {
-        fn idle_queue_pause_reason(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
-            crate::test_support::storage_call("idle_queue_pause_reason");
-            Ok(None)
+        fn idle_queue_pause(
+            &self,
+            chat_id: &str,
+        ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuePause>, SeamError> {
+            crate::test_support::storage_call("idle_queue_pause");
+            let Some(db) = self.store.idle_db.get() else {
+                return Ok(None);
+            };
+            let chat_id = chat_id.to_owned();
+            db.call_blocking(move |d| {
+                mainframe_db::idle_compaction_queue::pause(d.connection(), &chat_id)
+            })
+            .map_err(SeamError::new)
         }
         fn idle_queue_set_pause(
             &self,
-            _chat_id: &str,
-            _reason: Option<&str>,
+            chat_id: &str,
+            reason: Option<&str>,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_queue_set_pause");
             if crate::test_support::FAIL_QUEUE_PAUSE.get() {
@@ -15,7 +25,29 @@ macro_rules! idle_store_methods {
                     "queue store unavailable",
                 )));
             }
-            Ok(())
+            let Some(db) = self.store.idle_db.get() else {
+                return Ok(());
+            };
+            let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
+            db.call_blocking(move |d| {
+                mainframe_db::idle_compaction_queue::set_pause(
+                    d.connection(),
+                    &chat_id,
+                    reason.as_deref(),
+                )
+            })
+            .map_err(SeamError::new)
+        }
+        fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
+            crate::test_support::storage_call("idle_queue_admit_results");
+            let Some(db) = self.store.idle_db.get() else {
+                return Ok(());
+            };
+            let chat_id = chat_id.to_owned();
+            db.call_blocking(move |d| {
+                mainframe_db::idle_compaction_queue::admit_results(d.connection(), &chat_id)
+            })
+            .map_err(SeamError::new)
         }
         fn idle_markers(
             &self,

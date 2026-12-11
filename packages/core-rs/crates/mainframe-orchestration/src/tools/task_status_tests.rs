@@ -59,6 +59,33 @@ async fn reading_a_finished_task_acknowledges_its_delivery() {
     assert_eq!(listed["tasks"].as_array().unwrap().len(), 1);
 }
 
+/// A result already in the parent's chat queue when the parent reads it.
+#[tokio::test]
+async fn reading_a_queued_result_withdraws_it_unless_it_went_out() {
+    for (case, unsent, settled) in [
+        ("still unsent", true, TaskDelivery::Acknowledged),
+        ("already written", false, TaskDelivery::Queued),
+    ] {
+        let f = fixture();
+        let out = delegate(&f, &f.ctx, "t").await;
+        let task_id = out["taskId"].as_str().unwrap().to_string();
+        f.port.update("parent", |c| c.working = false);
+        finish(&f, out["childChatId"].as_str().unwrap(), "the answer").await;
+        announce(&f.svc, "parent").await;
+        let delivery = || f.tasks.find(&task_id).unwrap().delivery;
+        assert_eq!(delivery(), TaskDelivery::Queued, "{case}");
+        if unsent {
+            let held = ("parent".to_owned(), task_id.clone());
+            f.port.lock().unsent_results.push(held);
+        }
+
+        let read = run_status(&f.svc, &f.ctx, json!({ "taskId": task_id }));
+        assert_eq!(read.await.unwrap()["summary"], "the answer", "{case}");
+        assert_eq!(delivery(), settled, "{case}");
+        assert!(f.port.lock().unsent_results.is_empty(), "{case}");
+    }
+}
+
 #[tokio::test]
 async fn another_parents_task_is_not_found() {
     let f = fixture();

@@ -218,12 +218,15 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         title: &'a str,
         results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async move {
-            self.chats
-                .enqueue_task_result(chat_id, text, title, results)
-                .await
-                .map_err(|err| PortError::Internal(err.to_string()))
-        })
+        Box::pin(self.queue_result(chat_id, text, title, results))
+    }
+
+    fn withdraw_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        task_id: &'a str,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(self.withdraw_result(chat_id, task_id))
     }
 
     fn steer_task_result<'a>(

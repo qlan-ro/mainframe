@@ -47,11 +47,37 @@ pub struct FakeState {
     pub before_interrupt: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Where `send_task_result` marks tasks `queued`, as the parent's queue does.
     pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
+    /// `(chat, task)` results still unsent in a parent's queue, so withdrawable.
+    pub unsent_results: Vec<(String, String)>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
 }
 
 impl FakeState {
+    /// Takes `(chat, task)` out of `unsent_results`; `true` when it was there.
+    pub fn withdraw(&mut self, chat_id: &str, task_id: &str) -> bool {
+        let held = self.unsent_results.len();
+        self.unsent_results
+            .retain(|(chat, task)| (chat.as_str(), task.as_str()) != (chat_id, task_id));
+        self.unsent_results.len() < held
+    }
+
+    pub fn interrupt(
+        &mut self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, crate::errors::PortError> {
+        self.interrupted.push(chat_id.into());
+        match self.chats.get_mut(chat_id) {
+            Some(chat) if !self.ignore_interrupt => {
+                chat.working = false;
+                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
+            }
+            _ => Err(crate::errors::PortError::Internal(
+                "Turn termination was not confirmed".into(),
+            )),
+        }
+    }
+
     /// What the parent's chat queue records when it takes `results`.
     pub fn mark_queued(&self, results: &[mainframe_types::orchestration::QueuedTaskResult]) {
         if let Some(tasks) = &self.queued_tasks {

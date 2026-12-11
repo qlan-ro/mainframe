@@ -95,8 +95,11 @@ since boot, typically by the user's next message. This stops a restart from waki
 A delivery that fails (the CLI does not start) is held the same way, until the chat spawns, runs a turn,
 or is sent another message. A task whose own chat cannot be reached that way fails.
 A result handed to an idle parent waits in the parent's chat queue as `queued`, and becomes `delivered`
-only when the parent's provider takes it. A Stop holds it there until a turn the user starts afterwards
-completes, or until the user retries it from its stalled notice.
+only when the parent's provider takes it. A Stop holds it there until the user sends a turn past the
+Stop (recorded with the pause, so it survives a restart; a later Stop holds results again), or until the
+user retries it from its stalled notice. The user's queued prompts stay paused either way. A parent that
+reads a queued result through `task_status` withdraws it from the queue unless it was already written.
+Ending or archiving the parent records `dropped` only for a result known to be unsent.
 
 ### Stop cascade
 
