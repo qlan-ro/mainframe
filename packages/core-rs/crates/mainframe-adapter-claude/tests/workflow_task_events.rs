@@ -26,6 +26,8 @@ use mainframe_types::claude_workflow::{
 };
 use serde_json::json;
 
+// ---- pure functions ----
+
 #[test]
 fn task_updated_payload_prefers_patch_status_over_the_top_level_status() {
     let event = json!({
@@ -142,12 +144,10 @@ fn session_with_options(
 ) -> Arc<ClaudeSession> {
     let s = Arc::new(ClaudeSession::new(
         SessionOptions {
-            codex_home: None,
             project_path: project_path.to_string(),
             chat_id,
             mainframe_chat_id: CHAT.to_string(),
-            session_file_path: None,
-            fork_source: None,
+            ..Default::default()
         },
         None,
         tracker,

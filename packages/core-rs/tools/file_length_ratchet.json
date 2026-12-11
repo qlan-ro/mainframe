@@ -11,7 +11,7 @@
   "mainframe-adapter-codex/tests/external_sessions.rs": 395,
   "mainframe-adapter-codex/tests/history.rs": 564,
   "mainframe-adapter-codex/tests/rollout_reader.rs": 364,
-  "mainframe-adapter-codex/tests/turn_start_model.rs": 315,
+  "mainframe-adapter-codex/tests/turn_start_model.rs": 313,
   "mainframe-automations/src/domain/validate.rs": 357,
   "mainframe-automations/src/engine/test_support.rs": 359,
   "mainframe-automations/src/interactions_tests.rs": 447,

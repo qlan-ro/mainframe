@@ -2,10 +2,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+const AUTH: &str = "auth.json";
 const SHARED_ENTRIES: &[&str] = &[
-    "auth.json",
     "config.toml",
     "mcp-oauth-locks",
+    "AGENTS.override.md",
     "AGENTS.md",
     "agents",
     "skills",
@@ -17,11 +18,18 @@ const SHARED_ENTRIES: &[&str] = &[
     "installation_id",
 ];
 
-pub(crate) fn owner_home() -> Option<PathBuf> {
-    let path = std::env::var_os("CODEX_HOME")
+pub fn owner_home() -> Option<PathBuf> {
+    owner_home_from(std::env::var_os("CODEX_HOME"), dirs::home_dir())
+}
+
+pub(crate) fn owner_home_from(
+    codex_home: Option<std::ffi::OsString>,
+    user_home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let path = codex_home
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))?;
+        .or_else(|| user_home.map(|home| home.join(".codex")))?;
     std::path::absolute(path).ok()
 }
 
@@ -35,10 +43,8 @@ pub(crate) fn apply_home(command: &mut tokio::process::Command, home: Option<&Pa
     }
 }
 
-pub fn provision_home(data_dir: &Path) -> io::Result<bool> {
-    let owner =
-        owner_home().ok_or_else(|| io::Error::other("Cannot locate the owner Codex home"))?;
-    provision(&owner, data_dir).map(|home| home.is_some())
+pub fn provision_home(owner: &Path, data_dir: &Path) -> io::Result<bool> {
+    provision(owner, data_dir).map(|home| home.is_some())
 }
 
 fn provision(owner: &Path, data_dir: &Path) -> io::Result<Option<PathBuf>> {
@@ -61,10 +67,25 @@ fn provision(owner: &Path, data_dir: &Path) -> io::Result<Option<PathBuf>> {
         return Err(io::Error::other("Mainframe Codex home must be a directory"));
     }
 
-    for name in SHARED_ENTRIES {
-        link_entry(&owner.join(name), &home.join(name))?;
+    if matches!(
+        reconcile(&owner.join(AUTH), &home.join(AUTH))?,
+        Entry::Local | Entry::Kept
+    ) {
+        return Err(io::Error::other(
+            "Mainframe's Codex home has its own auth.json; remove it to use your Codex sign-in",
+        ));
     }
-    link_auth_locks(&owner, &home)?;
+    let locks = auth_locks(&owner, &home)?;
+    for name in SHARED_ENTRIES
+        .iter()
+        .copied()
+        .chain(locks.iter().map(String::as_str))
+    {
+        let dest = home.join(name);
+        if reconcile(&owner.join(name), &dest)? == Entry::Kept {
+            tracing::warn!(path = %dest.display(), "Keeping a local Codex home entry instead of the owner's");
+        }
+    }
     Ok(Some(home))
 }
 
@@ -87,43 +108,73 @@ fn file_credentials(owner: &Path) -> io::Result<bool> {
     Ok(mode.is_none_or(|value| value.as_str() == Some("file")))
 }
 
-fn link_auth_locks(owner: &Path, home: &Path) -> io::Result<()> {
-    let entries = match fs::read_dir(owner) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name
-            .to_str()
-            .is_some_and(|s| s.starts_with("auth") && s.ends_with(".lock"))
-        {
-            link_entry(&entry.path(), &home.join(name))?;
+fn auth_locks(owner: &Path, home: &Path) -> io::Result<Vec<String>> {
+    let mut names = std::collections::BTreeSet::new();
+    for dir in [owner, home] {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            let name = entry?.file_name().into_string().unwrap_or_default();
+            if name.starts_with("auth") && name.ends_with(".lock") {
+                names.insert(name);
+            }
         }
     }
-    Ok(())
+    Ok(names.into_iter().collect())
 }
 
-fn link_entry(source: &Path, dest: &Path) -> io::Result<()> {
-    match fs::metadata(source) {
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+#[derive(Debug, Eq, PartialEq)]
+enum Entry {
+    Linked,
+    Absent,
+    /// A real file the owner home doesn't have.
+    Local,
+    /// A real file kept in place of the owner's entry.
+    Kept,
+}
+
+/// Makes `dest` a link to `source`, or absent when `source` is; a real file stays.
+fn reconcile(source: &Path, dest: &Path) -> io::Result<Entry> {
+    let shared = match fs::metadata(source) {
+        Ok(_) => true,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(error) => return Err(error),
+    };
+    match fs::symlink_metadata(dest) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            if shared && fs::read_link(dest)? == source {
+                return Ok(Entry::Linked);
+            }
+            remove_link(dest)?;
+        }
+        Ok(_) if shared => return Ok(Entry::Kept),
+        Ok(_) => return Ok(Entry::Local),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
+    if !shared {
+        return Ok(Entry::Absent);
+    }
     match std::os::unix::fs::symlink(source, dest) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(Entry::Linked),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             if fs::read_link(dest).is_ok_and(|target| target == source) {
-                Ok(())
+                Ok(Entry::Linked)
             } else {
-                Err(io::Error::other(
-                    "Shared Codex home entry conflicts with an existing file",
-                ))
+                Err(error)
             }
         }
         Err(error) => Err(error),
+    }
+}
+
+fn remove_link(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

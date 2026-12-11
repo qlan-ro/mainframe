@@ -97,3 +97,87 @@ async fn transcript_lookup_uses_the_chat_store() {
         ))
     );
 }
+
+fn owner_with(files: &[&str]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap();
+    for name in files {
+        fs::write(path.join(name), format!("# {name}")).unwrap();
+    }
+    (dir, path)
+}
+
+#[test]
+fn switching_owner_homes_relinks_or_drops_every_entry() {
+    let data = tempfile::tempdir().unwrap();
+    let (_a, first) = owner_with(&["auth.json", "config.toml", "AGENTS.md", "auth.a.lock"]);
+    let (_b, second) = owner_with(&["auth.json", "config.toml"]);
+    let home = provision(&first, data.path()).unwrap().unwrap();
+    provision(&second, data.path()).unwrap().unwrap();
+
+    for (name, expected) in [
+        ("auth.json", Some(second.join("auth.json"))),
+        ("config.toml", Some(second.join("config.toml"))),
+        ("AGENTS.md", None),
+        ("auth.a.lock", None),
+    ] {
+        assert_eq!(fs::read_link(home.join(name)).ok(), expected, "{name}");
+    }
+    assert_eq!(fs::read_dir(&first).unwrap().count(), 4);
+}
+
+#[test]
+fn a_real_entry_codex_made_later_is_kept() {
+    let data = tempfile::tempdir().unwrap();
+    let (_owner, owner) = owner_with(&["auth.json"]);
+    let home = provision(&owner, data.path()).unwrap().unwrap();
+    fs::create_dir(home.join("mcp-oauth-locks")).unwrap();
+    fs::write(home.join("mcp-oauth-locks/server.lock"), "").unwrap();
+    fs::create_dir(owner.join("mcp-oauth-locks")).unwrap();
+
+    assert!(provision(&owner, data.path()).unwrap().is_some());
+    assert!(home.join("mcp-oauth-locks/server.lock").exists());
+    assert!(
+        fs::symlink_metadata(home.join("mcp-oauth-locks"))
+            .unwrap()
+            .is_dir()
+    );
+}
+
+#[test]
+fn a_local_auth_json_stops_provisioning() {
+    for (case, owner_files) in [
+        ("owner signed in", &["auth.json"][..]),
+        ("owner signed out", &[]),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let (_owner, owner) = owner_with(owner_files);
+        let home = provision(&owner, data.path()).unwrap().unwrap();
+        let _ = fs::remove_file(home.join("auth.json"));
+        fs::write(home.join("auth.json"), "another account").unwrap();
+
+        assert!(provision(&owner, data.path()).is_err(), "{case}");
+        for name in owner_files {
+            assert_eq!(
+                fs::read_to_string(owner.join(name)).unwrap(),
+                format!("# {name}"),
+                "{case}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_owner_instruction_override_wins_in_a_provisioned_home() {
+    let data = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let (_owner, owner) = owner_with(&["AGENTS.md", "AGENTS.override.md"]);
+    let home = provision(&owner, data.path()).unwrap().unwrap();
+
+    let files = crate::context_files::collect_codex_context_files(
+        project.path().to_str().unwrap(),
+        Some(&home),
+    );
+    assert_eq!(files.global.len(), 1);
+    assert_eq!(files.global[0].content, "# AGENTS.override.md");
+}

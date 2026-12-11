@@ -54,6 +54,10 @@ impl Adapter for StubAdapter {
         Vec::new()
     }
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
+        self.codex_homes.lock().unwrap().insert(
+            options.mainframe_chat_id.clone(),
+            options.codex_home.clone(),
+        );
         let id = options.chat_id.clone().unwrap_or_else(|| {
             let n = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
             format!("stub-sess-{n}")

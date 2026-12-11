@@ -60,7 +60,8 @@ impl AdapterPort for DaemonChatDeps {
     ) -> BoxFuture<'a, Result<(), SeamError>> {
         Box::pin(async move {
             if adapter_id == "codex" {
-                crate::codex_home::prepare_spawn(&self.db, &self.data_dir, chat_id).await?;
+                let owner = self.codex_owner_home.as_deref();
+                crate::codex_home::prepare_spawn(&self.db, &self.data_dir, owner, chat_id).await?;
             }
             Ok(())
         })
@@ -165,7 +166,7 @@ impl AdapterPort for DaemonChatDeps {
                 tracing::warn!(adapter_id, "no adapter registered");
                 return None;
             };
-            let codex_home = self.lookup_codex_home(adapter_id, chat_id).await.ok()?;
+            let codex_home = self.lookup_codex_home(adapter_id, chat_id).ok()?;
             match adapter
                 .locate_transcript(session_id, project_path, session_file_path, codex_home)
                 .await
@@ -215,7 +216,6 @@ impl AdapterPort for DaemonChatDeps {
             };
             request.codex_home = self
                 .lookup_codex_home(adapter_id, chat_id)
-                .await
                 .map_err(|error| ForkPinError::Failed(error.to_string()))?;
             adapter.pin_fork_point(request).await
         })
@@ -236,7 +236,6 @@ impl AdapterPort for DaemonChatDeps {
             };
             let codex_home = self
                 .lookup_codex_home(adapter_id, chat_id)
-                .await
                 .map_err(|error| AdapterError::Message(error.to_string()))?;
             adapter
                 .unarchive_native_session(session_id.to_string(), cwd.to_string(), codex_home)

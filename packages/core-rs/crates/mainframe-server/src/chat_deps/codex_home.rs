@@ -13,13 +13,14 @@ impl DaemonChatDeps {
             .inspect_err(|error| self.emit_storage_error(chat_id, error.clone()))
     }
 
-    pub(super) async fn lookup_codex_home(
+    pub(super) fn lookup_codex_home(
         &self,
         adapter_id: &str,
         chat_id: &str,
     ) -> Result<Option<std::path::PathBuf>, SeamError> {
-        crate::codex_home::home_for_chat(&self.db, &self.data_dir, adapter_id, chat_id)
-            .await
-            .inspect_err(|error| self.emit_storage_error(chat_id, error.clone()))
+        if adapter_id != "codex" {
+            return Ok(None);
+        }
+        self.session_codex_home(chat_id)
     }
 }

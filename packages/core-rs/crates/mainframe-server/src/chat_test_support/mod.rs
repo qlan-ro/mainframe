@@ -52,7 +52,11 @@ pub(crate) struct StubAdapter {
     pub(crate) subagent_rows: Option<Arc<Vec<ChatMessage>>>,
     /// Pages `load_history_page` serves; see `paged.rs`.
     pub(crate) pager: Option<Arc<StubHistory>>,
+    /// The `codex_home` each chat's session was created with.
+    pub(crate) codex_homes: Arc<std::sync::Mutex<CodexHomes>>,
 }
+
+pub(crate) type CodexHomes = std::collections::HashMap<String, Option<std::path::PathBuf>>;
 
 impl StubAdapter {
     pub(crate) fn new(id: &str, no_persistence: bool) -> Arc<Self> {
@@ -66,6 +70,7 @@ impl StubAdapter {
             live: None,
             subagent_rows: None,
             pager: None,
+            codex_homes: Arc::default(),
         })
     }
 
@@ -80,6 +85,7 @@ impl StubAdapter {
             live: Some(Arc::default()),
             subagent_rows: None,
             pager: None,
+            codex_homes: Arc::default(),
         })
     }
 }

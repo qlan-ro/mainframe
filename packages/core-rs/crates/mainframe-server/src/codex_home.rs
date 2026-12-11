@@ -37,6 +37,7 @@ pub(crate) async fn home_for_chat(
 pub(crate) async fn prepare_spawn(
     db: &Db,
     data_dir: &Path,
+    owner: Option<&Path>,
     chat_id: &str,
 ) -> Result<(), SeamError> {
     let store = store_for_chat(db, chat_id).await?;
@@ -44,9 +45,12 @@ pub(crate) async fn prepare_spawn(
         return Ok(());
     }
 
+    let owner = owner
+        .map(Path::to_owned)
+        .ok_or_else(|| SeamError::msg("Cannot locate the owner Codex home"))?;
     let data_dir = data_dir.to_owned();
     let isolated = tokio::task::spawn_blocking(move || {
-        mainframe_adapter_codex::home::provision_home(&data_dir)
+        mainframe_adapter_codex::home::provision_home(&owner, &data_dir)
     })
     .await
     .map_err(SeamError::new)?
@@ -75,3 +79,7 @@ pub(crate) async fn prepare_spawn(
         .await
         .map_err(SeamError::new)
 }
+
+#[cfg(test)]
+#[path = "codex_home_tests.rs"]
+mod tests;

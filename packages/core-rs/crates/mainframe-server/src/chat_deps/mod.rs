@@ -74,6 +74,8 @@ pub struct DaemonChatDeps {
     /// helper does synchronous I/O, which a request-path deps method must
     /// not do.
     data_dir: std::path::PathBuf,
+    /// The Codex home new chats share sign-in and config with.
+    codex_owner_home: Option<std::path::PathBuf>,
 }
 
 impl ChatManagerDeps for DaemonChatDeps {
@@ -94,6 +96,7 @@ mod store;
 mod store_queue;
 mod workspace;
 use bridges::AttachmentListerHandle;
+pub(crate) use build::build_with_codex_owner;
 pub use build::{ChatManagerParams, build_chat_manager};
 #[cfg(test)]
 use scan::scan_history_for_mentions;

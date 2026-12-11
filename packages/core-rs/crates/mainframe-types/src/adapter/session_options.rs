@@ -4,7 +4,7 @@ use super::ForkSource;
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionOptions {
     #[serde(skip)]
