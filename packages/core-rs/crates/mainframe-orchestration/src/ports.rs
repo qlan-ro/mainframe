@@ -2,9 +2,11 @@
 //! implements them over `ChatManager`, the DB, git, and the event broadcast
 //! (`mainframe-server/src/orchestration_deps/`); tests use in-memory fakes.
 
+use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::html_preview::HtmlPreview;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -12,6 +14,9 @@ use tokio::sync::broadcast;
 use crate::errors::PortError;
 use crate::policy::Privileges;
 
+mod catalog;
+
+pub use catalog::{AdapterView, LaunchDefaults};
 pub use mainframe_types::BoxFuture;
 
 /// A pending permission or question gate, as `chat_wait` reports it.
@@ -29,6 +34,8 @@ pub struct ChatView {
     pub title: Option<String>,
     pub adapter_id: String,
     pub model: Option<String>,
+    /// `SessionEffort::applied` of the live session; `None` without one.
+    pub effort: Option<Option<EffortLevel>>,
     pub permission_mode: ExecutionMode,
     pub plan_mode: bool,
     pub status: ChatStatus,
@@ -70,31 +77,6 @@ impl ChatView {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModelView {
-    pub id: String,
-    pub label: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdapterView {
-    pub id: String,
-    pub name: String,
-    pub installed: bool,
-    pub available: bool,
-    pub unavailable_reason: Option<String>,
-    pub models: Vec<ModelView>,
-    pub steer: bool,
-    /// Whether this adapter has a distinct `auto` permission mode
-    /// (`AdapterCapabilities::auto_mode`). Codex does not: its `default`,
-    /// `acceptEdits`, and `auto` all map to the same real privilege
-    /// (`permission_mode_policy`), the UI cannot select it, and
-    /// `switch_plan.rs` converts `auto` to `default` on a switch there —
-    /// so an inherited mode must never land on `auto` for an adapter this
-    /// is `false` for (`tools::launch_common::clamp_inherited_mode`).
-    pub auto_mode: bool,
-}
-
 /// Where a new chat runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchWorkspace {
@@ -118,6 +100,7 @@ pub struct LaunchRequest {
     pub project_id: String,
     pub adapter_id: String,
     pub model: Option<String>,
+    pub effort: Option<EffortLevel>,
     pub permission_mode: ExecutionMode,
     pub plan_mode: bool,
     pub title: Option<String>,
@@ -231,6 +214,22 @@ pub trait OrchestrationPort: Send + Sync {
     /// the chat's CLI.
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>>;
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>>;
+    fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults>;
+    /// What the adapter's CLI runs at in `workspace`, which is validated first;
+    /// `None` when it cannot tell. A new worktree reads as its project's root.
+    fn cli_defaults<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<CliDefaults>, PortError>>;
+    /// The concrete model the adapter's CLI runs in `workspace`, under the same rules.
+    fn configured_model<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<String>, PortError>>;
     /// Creates (and, for `NewWorktree`, provisions) a chat. Workspace problems
     /// come back as `PortError::Public(workspace_invalid)`.
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>>;

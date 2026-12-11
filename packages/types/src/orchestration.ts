@@ -4,6 +4,8 @@
  * child chat an agent started with `delegate_task`.
  */
 
+import type { EffortLevel } from './adapter.js';
+
 export type TaskStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 export type TaskWorkState = 'working' | 'waiting_for_children' | 'result_available';
@@ -22,6 +24,8 @@ export interface DelegatedTask {
   role: TaskRole;
   status: TaskStatus;
   depth: number;
+  /** What the child was last told to run at; absent when unknown. */
+  effort?: EffortLevel;
   summary?: string;
   error?: string;
   cancelReason?: string;

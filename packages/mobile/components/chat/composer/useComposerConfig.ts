@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../../../store/chats';
@@ -7,6 +7,7 @@ import { useProviderSettingsStore } from '../../../store/provider-settings';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { patchChatConfig, patchChatEffort, patchChatTuning } from './config-api';
 import { useProviderSwitchSupport } from './useProviderSwitchSupport';
+import { useTuningDefaults } from './useTuningDefaults';
 import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
 import { switchProviderWithConfirm } from '../../../lib/switch-provider';
 import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
@@ -21,9 +22,10 @@ import {
   type PermModeDef,
 } from './config-data';
 
+/** Null while the effort the chat inherits is unknown. */
 export interface ModelEffort {
-  value: EffortLevel;
-  label: string;
+  value: EffortLevel | null;
+  label: string | null;
   locked: boolean;
 }
 
@@ -83,6 +85,7 @@ export function useComposerConfig(
   const isDraft = chatId === DRAFT_CHAT_ID;
   const realChat = useChatsStore(useShallow((s) => s.chats.find((c) => c.id === chatId)));
   const draftChat = useDraftSessionStore((s) => s.config);
+  const draftProjectId = useDraftSessionStore((s) => s.projectId);
   const chat = isDraft ? draftChat : realChat;
   const adapters = useAdaptersStore((s) => s.adapters);
   const allSettings = useProviderSettingsStore((s) => s.settings);
@@ -94,21 +97,28 @@ export function useComposerConfig(
 
   const adapterId = chat?.adapterId;
   const modelId = chat?.model;
-  const providerDefaults = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
+  // The optimistic model is in the store before the session runs it, so its defaults are read again once it does.
+  const [modelSwitches, acknowledgeModel] = useReducer((n: number) => n + 1, 0);
+  const providerDefaults = useTuningDefaults(
+    chat,
+    (isDraft ? draftProjectId : realChat?.projectId) ?? undefined,
+    modelSwitches,
+  );
 
   const match = useMemo(
-    () => resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel),
-    [providers, adapterId, modelId, providerDefaults?.defaultModel],
+    () =>
+      resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel, providerDefaults?.configuredModel),
+    [providers, adapterId, modelId, providerDefaults?.defaultModel, providerDefaults?.configuredModel],
   );
 
   const provider = match?.provider ?? providers.find((p) => p.id === adapterId);
   const model = match?.model;
   const supportedEfforts = model?.supportedEfforts ?? [];
 
-  // Effort resolves to a concrete value for display (chat → provider default →
-  // model default → medium), mirroring the daemon resolver incl. the ultracode lock.
-  const effortDisplay = model ? displayEffort(chat ?? {}, model, providerDefaults) : null;
-  const effort = effortDisplay && supportedEfforts.length > 0 ? effortDisplay.value : null;
+  // Mirrors the daemon resolver, including the ultracode lock.
+  const effortDisplay = displayEffort(chat ?? {}, model ?? { id: '', label: '' }, providerDefaults);
+  const modelKnown = supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
+  const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
   const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
 
@@ -124,11 +134,12 @@ export function useComposerConfig(
 
   const effortForModel = useCallback(
     (m: CatalogModel): ModelEffort | null => {
-      if (!m.supportedEfforts || m.supportedEfforts.length === 0) return null;
-      const d = displayEffort(chat ?? {}, m, providerDefaults);
-      return { value: d.value, label: EFFORT_LABELS[d.value], locked: d.locked };
+      const current = m.id === model?.id;
+      if (current ? !modelKnown : m.supportedEfforts.length === 0) return null;
+      const d = displayEffort(current ? (chat ?? {}) : { ...chat, sessionEffort: undefined }, m, providerDefaults);
+      return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
     },
-    [chat, providerDefaults],
+    [chat, model?.id, modelKnown, providerDefaults],
   );
 
   const update = useCallback(
@@ -148,7 +159,7 @@ export function useComposerConfig(
       const prev = { adapterId: chat?.adapterId, model: chat?.model };
       update({ adapterId: providerId, model: nextModelId });
       if (isDraft) return;
-      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).catch((err) => {
+      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).then(acknowledgeModel, (err) => {
         console.warn('[composer] setModel failed:', err);
         update(prev);
       });
@@ -183,12 +194,12 @@ export function useComposerConfig(
 
   const setEffort = useCallback(
     (next: EffortLevel) => {
-      const prev = chat?.effort ?? null;
-      update({ effort: next });
+      const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
+      update({ effort: next, ...(chat?.sessionEffort !== undefined && { sessionEffort: next }) });
       if (isDraft) return;
       patchChatEffort(chatId, next).catch((err) => {
         console.warn('[composer] setEffort failed:', err);
-        update({ effort: prev });
+        update(prev);
       });
     },
     [isDraft, chat, chatId, update],
@@ -247,7 +258,7 @@ export function useComposerConfig(
     modelLabel: model?.label ?? modelId ?? 'Default',
     effort,
     effortLabel: effort ? EFFORT_LABELS[effort] : null,
-    effortLocked: effortDisplay?.locked ?? false,
+    effortLocked: effortDisplay.locked,
     supportedEfforts,
     effortForModel,
     permissionMode,

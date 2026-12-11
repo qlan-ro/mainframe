@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::adapter::EffortLevel;
+
 /// The env var both adapters put the raw bearer token in. Claude expands it
 /// inside `--mcp-config` headers and Codex reads it through
 /// `bearer_token_env_var`, so the token never lands in argv (which any local
@@ -201,6 +203,9 @@ pub struct DelegatedTask {
     pub role: TaskRole,
     pub status: TaskStatus,
     pub depth: u32,
+    /// The reasoning effort the child was last told to run at, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<EffortLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

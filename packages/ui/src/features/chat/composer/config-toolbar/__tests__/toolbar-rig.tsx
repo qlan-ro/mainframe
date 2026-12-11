@@ -34,10 +34,14 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => ({ ...extras, state: { ...extras.state } }) }));
 vi.mock('@/lib/api/chats', () => ({ setChatTuning: vi.fn(), setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolvedValue({}) }));
-vi.mock('@/lib/api/adapters', () => ({ getAdapters: vi.fn(), getEffectiveModel: vi.fn() }));
+vi.mock('@/lib/api/adapters', () => ({
+  getAdapters: vi.fn(),
+  getEffectiveModel: vi.fn(),
+  getCliDefaults: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
-import { getEffectiveModel } from '@/lib/api/adapters';
+import { getCliDefaults, getEffectiveModel } from '@/lib/api/adapters';
 import { setChatConfig, setChatTuning, switchChatProvider } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { ComposerToolbar, type ComposerToolbarHandle } from '../ComposerToolbar';
@@ -47,6 +51,7 @@ export const api = {
   setChatTuning: vi.mocked(setChatTuning),
   switchChatProvider: vi.mocked(switchChatProvider),
   getEffectiveModel: vi.mocked(getEffectiveModel),
+  getCliDefaults: vi.mocked(getCliDefaults),
 };
 export const toastError = vi.mocked(mfToast.error);
 
@@ -107,6 +112,7 @@ beforeEach(() => {
   api.setChatTuning.mockResolvedValue(makeChat());
   api.setChatConfig.mockResolvedValue(undefined as unknown as Chat);
   api.getEffectiveModel.mockReset().mockResolvedValue(null);
+  api.getCliDefaults.mockReset().mockResolvedValue({ model: null, effort: null });
 });
 
 /** Renders the toolbar for `chat`; null is a chat whose config has not loaded. */

@@ -14,7 +14,7 @@ use crate::test_support::{announce, call_ctx};
 #[test]
 fn schema_matches_the_input_struct() {
     let accept = json!({
-        "task": "t", "title": "x", "role": "review", "adapterId": "claude", "model": "default",
+        "task": "t", "title": "x", "role": "review", "adapterId": "claude", "model": "default", "effort": "low",
         "permissionMode": "default", "planMode": true, "workspace": { "mode": "inherit" },
         "mode": "wait", "timeoutMs": 1000, "clientRequestId": "k1"
     });
