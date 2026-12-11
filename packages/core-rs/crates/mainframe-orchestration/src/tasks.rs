@@ -164,12 +164,13 @@ impl OrchestrationService {
         ctx: &crate::calls::CallCtx,
         task_id: &str,
     ) -> Result<DelegatedTask, ToolError> {
-        let flush = self.flush_lock.lock().await;
-        let guard = self.task_lock.lock().await;
-        let task = self.advance_locked(&guard, task_id, None).await?;
-        let task = self.acknowledge_locked(ctx, task).await?;
-        drop(guard);
-        drop(flush);
+        let task = {
+            let _flush = self.flush_lock.lock().await;
+            let guard = self.task_lock.lock().await;
+            let task = self.advance_locked(&guard, task_id, None).await?;
+            self.acknowledge_locked(ctx, task).await?
+        };
+        let task = self.withdraw_read_result(ctx, task).await;
         if task.delivery == TaskDelivery::Owed {
             self.try_flush(&task.parent_chat_id).await;
         }

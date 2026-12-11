@@ -7,7 +7,7 @@ use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::model_choice::CliDefaults;
-use mainframe_types::orchestration::DelegatedTask;
+use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
@@ -239,14 +239,23 @@ pub trait OrchestrationPort: Send + Sync {
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Queues a result for the next turn boundary.
+    /// Queues a result for the next turn boundary, marking its owed tasks `queued`.
     fn send_task_result<'a>(
         &'a self,
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
-        task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>>;
+    /// Takes `task_id`'s result out of `chat_id`'s queue unless it went out or
+    /// `wanted` turned false; returns when the task was recorded `acknowledged`
+    /// in the same write.
+    fn withdraw_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        task_id: &'a str,
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>>;
 
     /// Steers task results into `chat_id`'s running turn as the provider
     /// input `input_id`, so its receipt can be matched later.

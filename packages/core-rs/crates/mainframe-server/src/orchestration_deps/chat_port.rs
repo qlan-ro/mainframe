@@ -12,6 +12,7 @@ use mainframe_orchestration::ports::{
 use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::model_choice::CliDefaults;
+use mainframe_types::orchestration::QueuedTaskResult;
 use tokio::sync::broadcast;
 
 use crate::db::Db;
@@ -190,14 +191,18 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
-        task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async move {
-            self.chats
-                .enqueue_task_result(chat_id, text, title, task_ids)
-                .await
-                .map_err(|err| PortError::Internal(err.to_string()))
-        })
+        Box::pin(self.queue_result(chat_id, text, title, results))
+    }
+
+    fn withdraw_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        task_id: &'a str,
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(self.withdraw_result(chat_id, task_id, wanted))
     }
 
     fn steer_task_result<'a>(

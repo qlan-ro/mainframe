@@ -13,7 +13,7 @@ export type TaskWorkState = 'working' | 'waiting_for_children' | 'result_availab
 export type TaskRole = 'implementation' | 'research' | 'review' | 'design' | 'test' | 'general';
 
 /** Where the parent's completion delivery stands. */
-export type TaskDelivery = 'pending' | 'owed' | 'delivered' | 'acknowledged' | 'dropped';
+export type TaskDelivery = 'pending' | 'owed' | 'queued' | 'delivered' | 'acknowledged' | 'dropped';
 
 export interface DelegatedTask {
   id: string;

@@ -67,7 +67,7 @@ async fn refused_steer_falls_back_to_one_idle_delivery() {
     assert_eq!(port.sent.iter().filter(|(id, _)| id == "parent").count(), 1);
     assert_eq!(
         f.tasks.find(&task.id).unwrap().delivery,
-        TaskDelivery::Delivered
+        TaskDelivery::Queued
     );
 }
 
@@ -92,7 +92,7 @@ async fn failed_turn_ends_task_even_when_child_has_work_left() {
     let task = f.tasks.find(&task.id).unwrap();
     assert_eq!(task.status, TaskStatus::Failed);
     assert!(task.error.is_some());
-    assert_eq!(task.delivery, TaskDelivery::Delivered);
+    assert_eq!(task.delivery, TaskDelivery::Queued);
     assert!(
         f.port.lock().sent.iter().any(|(chat, result)| {
             chat == "parent" && result.contains("The task's turn failed.")
@@ -135,7 +135,7 @@ async fn provider_exit_delivers_its_error_to_the_parent() {
 
     let saved = f.tasks.find(&task.id).unwrap();
     assert_eq!(saved.status, TaskStatus::Failed);
-    assert_eq!(saved.delivery, TaskDelivery::Delivered);
+    assert_eq!(saved.delivery, TaskDelivery::Queued);
     assert!(
         f.port
             .lock()
@@ -199,7 +199,7 @@ async fn retry_delivers_a_stalled_result_to_an_idle_parent() {
     assert!(!remaining[0].system_originated);
     assert_eq!(
         f.tasks.find(&task.id).unwrap().delivery,
-        TaskDelivery::Delivered
+        TaskDelivery::Queued
     );
     assert_eq!(
         f.svc.retry_task_delivery("parent", &entry.entry_id).await,

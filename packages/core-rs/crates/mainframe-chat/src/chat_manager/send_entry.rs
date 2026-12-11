@@ -61,6 +61,7 @@ impl ChatManager {
         };
         info!(chat_id, "user message sent");
         self.mark_turn_accepted(&post, chat_id)?;
+        self.admit_results_past_pause(chat_id).await;
 
         if let Some(cmd) = command {
             return self
