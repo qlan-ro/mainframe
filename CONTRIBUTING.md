@@ -31,7 +31,7 @@ Mainframe is a pnpm workspace with a Cargo-based Rust daemon, plus a mobile comp
 | `@qlan-ro/mainframe-e2e` | Playwright end-to-end suite |
 | `@qlan-ro/mainframe-mobile` | React Native companion app (git submodule — cross-cutting changes need their own PR there) |
 
-The daemon itself lives in `packages/core-rs` (Rust, Cargo workspace, not a pnpm package). It's an Axum HTTP + WebSocket server that the Tauri shell spawns and supervises. See the root [`CLAUDE.md`](CLAUDE.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design.
+The daemon itself lives in `packages/core-rs` (Rust, Cargo workspace, not a pnpm package). It's an Axum HTTP + WebSocket server that the Tauri shell spawns and supervises. See the root [`AGENTS.md`](AGENTS.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design.
 
 ## Development
 

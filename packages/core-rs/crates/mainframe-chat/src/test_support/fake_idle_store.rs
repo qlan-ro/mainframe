@@ -1,13 +1,19 @@
 macro_rules! idle_store_methods {
     () => {
-        fn idle_queue_pause_reason(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
-            crate::test_support::storage_call("idle_queue_pause_reason");
-            Ok(None)
+        fn idle_queue_pause(
+            &self,
+            chat_id: &str,
+        ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuePause>, SeamError> {
+            crate::test_support::storage_call("idle_queue_pause");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| {
+                mainframe_db::idle_compaction_queue::pause(d.connection(), &chat_id)
+            })
         }
         fn idle_queue_set_pause(
             &self,
-            _chat_id: &str,
-            _reason: Option<&str>,
+            chat_id: &str,
+            reason: Option<&str>,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_queue_set_pause");
             if crate::test_support::FAIL_QUEUE_PAUSE.get() {
@@ -15,35 +21,41 @@ macro_rules! idle_store_methods {
                     "queue store unavailable",
                 )));
             }
-            Ok(())
+            let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
+            self.idle_call(move |d| {
+                mainframe_db::idle_compaction_queue::set_pause(
+                    d.connection(),
+                    &chat_id,
+                    reason.as_deref(),
+                )
+            })
+        }
+        fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
+            crate::test_support::storage_call("idle_queue_admit_results");
+            let chat_id = chat_id.to_owned();
+            self.idle_call(move |d| {
+                mainframe_db::idle_compaction_queue::admit_results(d.connection(), &chat_id)
+            })
         }
         fn idle_markers(
             &self,
             chat_id: &str,
         ) -> Result<Vec<mainframe_types::chat::ChatMessage>, SeamError> {
             crate::test_support::storage_call("idle_markers");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(Vec::new());
-            };
             let chat_id = chat_id.to_owned();
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::markers(d.connection(), &chat_id)
             })
-            .map_err(SeamError::new)
         }
         fn idle_commands(
             &self,
             chat_id: &str,
         ) -> Result<Vec<mainframe_types::compaction::NativeCompactionRequest>, SeamError> {
             crate::test_support::storage_call("idle_commands");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(Vec::new());
-            };
             let chat_id = chat_id.to_owned();
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::commands(d.connection(), &chat_id)
             })
-            .map_err(SeamError::new)
         }
         fn idle_queue_put(
             &self,
@@ -51,14 +63,10 @@ macro_rules! idle_store_methods {
             input: &mainframe_db::idle_compaction_queue::QueuedInput,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_queue_put");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(());
-            };
             let (chat_id, input) = (chat_id.to_owned(), input.clone());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction_queue::put(d.connection(), &chat_id, &input)
             })
-            .map_err(SeamError::new)
         }
         fn idle_queue_replace(
             &self,
@@ -67,12 +75,9 @@ macro_rules! idle_store_methods {
             input: &mainframe_db::idle_compaction_queue::QueuedInput,
         ) -> Result<bool, SeamError> {
             crate::test_support::storage_call("idle_queue_replace");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(false);
-            };
             let (chat_id, previous, input) =
                 (chat_id.to_owned(), previous.to_owned(), input.clone());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction_queue::replace(
                     d.connection(),
                     &chat_id,
@@ -80,7 +85,6 @@ macro_rules! idle_store_methods {
                     &input,
                 )
             })
-            .map_err(SeamError::new)
         }
         fn idle_queue_put_back(
             &self,
@@ -88,14 +92,10 @@ macro_rules! idle_store_methods {
             input: &mainframe_db::idle_compaction_queue::QueuedInput,
         ) -> Result<bool, SeamError> {
             crate::test_support::storage_call("idle_queue_put_back");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(false);
-            };
             let (chat_id, input) = (chat_id.to_owned(), input.clone());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction_queue::put_back(d.connection(), &chat_id, &input)
             })
-            .map_err(SeamError::new)
         }
         fn idle_queue_list(
             &self,
@@ -107,36 +107,63 @@ macro_rules! idle_store_methods {
                     "queue store unavailable",
                 )));
             }
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(Vec::new());
-            };
             let chat_id = chat_id.to_owned();
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction_queue::list(d.connection(), &chat_id)
             })
-            .map_err(SeamError::new)
         }
         fn idle_queue_remove(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
             crate::test_support::storage_call("idle_queue_remove");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(false);
-            };
-            let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
-            db.call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::remove(d.connection(), &chat_id, &uuid)
+            self.idle_take(chat_id, uuid, false)
+        }
+        fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("idle_queue_discard");
+            self.idle_take(chat_id, uuid, true)
+        }
+        fn idle_queue_withdraw_result(
+            &self,
+            chat_id: &str,
+            read: &mainframe_db::idle_compaction_queue::QueuedInput,
+            task_id: &str,
+            rest: Option<&mainframe_db::idle_compaction_queue::QueuedInput>,
+        ) -> Result<Option<String>, SeamError> {
+            crate::test_support::storage_call("idle_queue_withdraw_result");
+            let (chat_id, read, task_id) = (chat_id.to_owned(), read.clone(), task_id.to_owned());
+            let rest = rest.cloned();
+            self.idle_call(move |d| {
+                use mainframe_db::idle_compaction_queue::withdraw_result;
+                let attempt = read.attempt.as_deref();
+                withdraw_result(
+                    d.connection(),
+                    &chat_id,
+                    &read.uuid,
+                    attempt,
+                    &task_id,
+                    rest.as_ref(),
+                )
             })
-            .map_err(SeamError::new)
+        }
+        fn enqueue_task_result(
+            &self,
+            chat_id: &str,
+            input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        ) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("enqueue_task_result");
+            let (chat_id, input) = (chat_id.to_owned(), input.clone());
+            self.idle_call(move |d| {
+                mainframe_db::idle_compaction_queue::put_task_result(
+                    d.connection(),
+                    &chat_id,
+                    &input,
+                )
+            })
         }
         fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_run_begin");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(());
-            };
             let (chat_id, generation) = (chat_id.to_owned(), generation.to_owned());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::begin(d.connection(), &chat_id, &generation)
             })
-            .map_err(SeamError::new)
         }
         fn idle_run_complete(
             &self,
@@ -145,26 +172,18 @@ macro_rules! idle_store_methods {
             at: Option<i64>,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_run_complete");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(());
-            };
             let (chat_id, generation) = (chat_id.to_owned(), generation.to_owned());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::complete(d.connection(), &chat_id, &generation, at)
             })
-            .map_err(SeamError::new)
         }
         fn idle_run_get(
             &self,
             chat_id: &str,
         ) -> Result<Option<mainframe_db::idle_compaction::RealRun>, SeamError> {
             crate::test_support::storage_call("idle_run_get");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(None);
-            };
             let chat_id = chat_id.to_owned();
-            db.call_blocking(move |d| mainframe_db::idle_compaction::get(d.connection(), &chat_id))
-                .map_err(SeamError::new)
+            self.idle_call(move |d| mainframe_db::idle_compaction::get(d.connection(), &chat_id))
         }
         fn idle_run_claim(
             &self,
@@ -199,29 +218,49 @@ macro_rules! idle_store_methods {
             metadata: &mainframe_types::compaction::CompactionMetadata,
         ) -> Result<bool, SeamError> {
             crate::test_support::storage_call("idle_record");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(false);
-            };
             let (chat_id, metadata) = (chat_id.to_owned(), metadata.clone());
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::record(d.connection(), &chat_id, &metadata)
             })
-            .map_err(SeamError::new)
         }
         fn idle_provenance(
             &self,
             chat_id: &str,
         ) -> Result<Vec<mainframe_types::compaction::CompactionMetadata>, SeamError> {
             crate::test_support::storage_call("idle_provenance");
-            let Some(db) = self.store.idle_db.get() else {
-                return Ok(Vec::new());
-            };
             let chat_id = chat_id.to_owned();
-            db.call_blocking(move |d| {
+            self.idle_call(move |d| {
                 mainframe_db::idle_compaction::provenance(d.connection(), &chat_id)
             })
-            .map_err(SeamError::new)
         }
     };
 }
 pub(crate) use idle_store_methods;
+
+impl super::FakeDeps {
+    pub(crate) fn idle_take(
+        &self,
+        chat_id: &str,
+        uuid: &str,
+        discard: bool,
+    ) -> Result<bool, mainframe_types::seam_error::SeamError> {
+        use mainframe_db::idle_compaction_queue::{discard as drop_row, remove};
+        let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
+        let take = if discard { drop_row } else { remove };
+        self.idle_call(move |d| take(d.connection(), &chat_id, &uuid))
+    }
+
+    /// Runs `call` on the queue's database; `T::default()` without one.
+    pub(crate) fn idle_call<T: Default + Send + 'static>(
+        &self,
+        call: impl FnOnce(&mainframe_db::DatabaseManager) -> Result<T, mainframe_db::DbError>
+        + Send
+        + 'static,
+    ) -> Result<T, mainframe_types::seam_error::SeamError> {
+        let Some(db) = self.store.idle_db.get() else {
+            return Ok(T::default());
+        };
+        db.call_blocking(call)
+            .map_err(mainframe_types::seam_error::SeamError::new)
+    }
+}

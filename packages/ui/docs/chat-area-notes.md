@@ -1,6 +1,6 @@
 # Chat area notes
 
-Read this when changing one of the areas below. The ownership rules are in the "assistant-ui boundary" section of [`../CLAUDE.md`](../CLAUDE.md); these notes record how each area is built today and the decisions behind it.
+Read this when changing one of the areas below. The ownership rules are in the "assistant-ui boundary" section of [`../AGENTS.md`](../AGENTS.md); these notes record how each area is built today and the decisions behind it.
 
 ## assistant-ui areas
 

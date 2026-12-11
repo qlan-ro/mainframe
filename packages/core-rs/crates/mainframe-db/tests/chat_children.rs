@@ -30,6 +30,7 @@ fn task(parent: &Chat, child: &Chat) -> DelegatedTask {
         created_at: "1".into(),
         updated_at: "1".into(),
         completed_at: None,
+        effort: None,
     }
 }
 

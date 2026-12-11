@@ -1,15 +1,15 @@
-//! Periodic check that running bash tasks still have a process writing their
+//! Periodic check that running shell tasks still have a process writing their
 //! spool file, so a task whose shell died without a CLI notification stops.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 
 use mainframe_types::background_task::BackgroundTaskStatus;
 
-use crate::lsof::lsof_writers;
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
 
 const TICK: Duration = Duration::from_secs(5);
@@ -20,16 +20,26 @@ const GRACE_MS: i64 = 10_000;
 /// slept, so one empty probe is enough to stop a task.
 const WAKE_DELTA_MULT: i64 = 2;
 
-const PROBES_PER_SWEEP: usize = 2;
+/// From this age on, a task is probed every `BACKOFF_MS`, not every tick.
 const BACKOFF_AGE_MS: i64 = 60_000;
 const BACKOFF_MS: i64 = 30_000;
 
-type Probes = HashMap<(String, String, i64), Probe>;
+/// What one probe history is about. A task that starts again or moves to
+/// another file begins a new one.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Run {
+    chat_id: String,
+    task_id: String,
+    started_at: i64,
+    file: String,
+}
 
 struct Probe {
     at: i64,
     missing: bool,
 }
+
+type Probes = HashMap<Run, Probe>;
 
 /// Aborts the sweep loop when stopped or dropped.
 pub struct LivenessSchedulerHandle {
@@ -54,92 +64,87 @@ fn is_wake(delta_ms: i64, period: Duration) -> bool {
     delta_ms > period_ms.saturating_mul(WAKE_DELTA_MULT)
 }
 
+fn is_due(run: &Run, last: Option<&Probe>, now: i64, woke: bool) -> bool {
+    let age = now - run.started_at;
+    age >= GRACE_MS
+        && (woke || age < BACKOFF_AGE_MS || last.is_none_or(|probe| now - probe.at >= BACKOFF_MS))
+}
+
 async fn run_liveness_sweep(
     tracker: &BackgroundTaskTracker,
     probes: &mut Probes,
     now: i64,
-    force_wake: bool,
+    woke: bool,
 ) {
-    let running: HashMap<_, _> = tracker
+    let running: HashSet<Run> = tracker
         .running_bash()
         .into_iter()
-        .map(|(chat, task)| ((chat, task.id.clone(), task.started_at), task))
-        .collect();
-    probes.retain(|key, _| running.contains_key(key));
-    let mut due: Vec<_> = running
-        .into_iter()
-        .filter(|(key, task)| {
-            let age = now - task.started_at;
-            age >= GRACE_MS
-                && (force_wake
-                    || age < BACKOFF_AGE_MS
-                    || probes
-                        .get(key)
-                        .is_none_or(|probe| now - probe.at >= BACKOFF_MS))
+        .filter_map(|(chat_id, task)| {
+            Some(Run {
+                chat_id,
+                task_id: task.id,
+                started_at: task.started_at,
+                file: task.output_path?,
+            })
         })
         .collect();
-    due.sort_unstable_by_key(|(key, _)| probes.get(key).map(|probe| probe.at));
-    let eligible = due.into_iter().filter_map(|(key, task)| {
-        let path = task.output_path?;
-        Some((key, path))
-    });
-    for (key, output_path) in eligible.take(PROBES_PER_SWEEP) {
-        let probe = probes.entry(key.clone()).or_insert(Probe {
+    probes.retain(|run, _| running.contains(run));
+    let due: Vec<_> = running
+        .into_iter()
+        .filter(|run| is_due(run, probes.get(run), now, woke))
+        .collect();
+    if due.is_empty() {
+        return;
+    }
+    let files = due.iter().map(|run| run.file.clone()).collect();
+    let writers = tracker
+        .processes()
+        .writers(files)
+        .await
+        .inspect_err(|error| tracing::debug!(%error, "liveness probe failed"))
+        .unwrap_or_default();
+    for run in due {
+        let probe = probes.entry(run.clone()).or_insert(Probe {
             at: now,
             missing: false,
         });
         probe.at = now;
-        probe_task(tracker, &key, output_path, probe, force_wake).await;
+        // No answer for a file proves nothing; never stop a task on it.
+        let Some(pids) = writers.get(&run.file) else {
+            continue;
+        };
+        let was_missing = std::mem::replace(&mut probe.missing, pids.is_empty());
+        if pids.is_empty() && (woke || was_missing) {
+            stop_if_current(tracker, run);
+        }
     }
 }
 
-async fn probe_task(
-    tracker: &BackgroundTaskTracker,
-    (chat_id, task_id, started_at): &(String, String, i64),
-    output_path: String,
-    probe: &mut Probe,
-    force_wake: bool,
-) {
-    // A failed probe proves nothing; never stop a task on it.
-    let Ok(pids) = lsof_writers(&tracker.process, &output_path).await else {
-        return;
-    };
-    if !tracker.get(chat_id, task_id).is_some_and(|task| {
-        task.started_at == *started_at
+/// Mark the probed run stopped, unless it ended, restarted or moved to
+/// another file while the probe ran.
+fn stop_if_current(tracker: &BackgroundTaskTracker, run: Run) {
+    let current = tracker.get(&run.chat_id, &run.task_id).is_some_and(|task| {
+        task.started_at == run.started_at
             && task.status == BackgroundTaskStatus::Running
-            && task.output_path.as_deref() == Some(output_path.as_str())
-    }) {
-        return;
-    }
-    if let Some(&pid) = pids.first() {
-        tracker.track_writer(chat_id, task_id, pid).await;
-        probe.missing = false;
-    } else if force_wake || probe.missing {
+            && task.output_path.as_deref() == Some(run.file.as_str())
+    });
+    if current {
         tracker.end(
-            chat_id,
-            task_id,
+            &run.chat_id,
+            &run.task_id,
             TerminalUpdate {
                 status: BackgroundTaskStatus::Stopped,
-                output_path,
+                output_path: run.file,
                 summary: "process gone (liveness sweep)".to_string(),
                 usage: None,
             },
         );
-    } else {
-        probe.missing = true;
     }
 }
 
 /// Sweep periodically until the returned handle is stopped or dropped.
 pub fn start_liveness_scheduler(tracker: Arc<BackgroundTaskTracker>) -> LivenessSchedulerHandle {
-    start_liveness_scheduler_every(tracker, TICK)
-}
-
-fn start_liveness_scheduler_every(
-    tracker: Arc<BackgroundTaskTracker>,
-    period: Duration,
-) -> LivenessSchedulerHandle {
-    start_liveness_scheduler_with_clock(tracker, period, mainframe_types::time::now_ms)
+    start_liveness_scheduler_with_clock(tracker, TICK, mainframe_types::time::now_ms)
 }
 
 fn start_liveness_scheduler_with_clock(
@@ -150,31 +155,21 @@ fn start_liveness_scheduler_with_clock(
     let mut events = tracker.subscribe();
     let handle = tokio::spawn(async move {
         let mut probes = Probes::new();
-        let mut last_tick = clock();
         loop {
-            if !tracker.has_running_bash() {
-                probes.clear();
-                while !tracker.has_running_bash() {
-                    if let Err(tokio::sync::broadcast::error::RecvError::Closed) =
-                        events.recv().await
-                    {
-                        return;
-                    }
+            while !tracker.has_running_bash() {
+                if let Err(RecvError::Closed) = events.recv().await {
+                    return;
                 }
-                last_tick = clock();
             }
+            let before = clock();
             tokio::time::sleep(period).await;
-            if !tracker.has_running_bash() {
-                continue;
-            }
             let now = clock();
-            let delta = now - last_tick;
-            last_tick = now;
-            let force_wake = is_wake(delta, period);
-            if force_wake {
-                tracing::info!(delta, "wake detected (wall-clock jump)");
+            let slept_ms = now - before;
+            let woke = is_wake(slept_ms, period);
+            if woke {
+                tracing::info!(slept_ms, "wake detected (wall-clock jump)");
             }
-            run_liveness_sweep(&tracker, &mut probes, now, force_wake).await;
+            run_liveness_sweep(&tracker, &mut probes, now, woke).await;
         }
     });
     LivenessSchedulerHandle { handle }

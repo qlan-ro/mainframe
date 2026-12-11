@@ -25,6 +25,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::approval_handler::{ApprovalHandler, PlanContext};
+use crate::context_files::collect_codex_context_files as collect_context_files;
 use crate::event_mapper::{CodexSessionState, handle_notification};
 use crate::fork::ThreadTarget;
 use crate::history_load::load_history_inner;
@@ -60,6 +61,17 @@ struct PendingConfig {
     orchestration_enabled: bool,
 }
 
+/// Kept apart from `CodexSessionState`, which is locked while the sink reads the session back.
+#[derive(Default)]
+struct AcceptedConfig {
+    /// The model the app-server resolved on `thread/start`/`thread/resume` — the
+    /// turn-start fallback (`turn_model::resolve_turn_model`) when the chat has no
+    /// configured model.
+    model: Option<String>,
+    /// The effort the last accepted `turn/start` carried; `None` before one.
+    effort: Option<Option<mainframe_types::adapter::EffortLevel>>,
+}
+
 impl Default for PendingConfig {
     fn default() -> Self {
         Self {
@@ -80,6 +92,20 @@ pub struct CodexScanDeps {
     /// Where answered questions are kept (`question_record`); `None` is the
     /// configured data directory.
     pub question_records: Option<std::path::PathBuf>,
+}
+
+impl CodexScanDeps {
+    fn for_home(home: &std::path::Path) -> Self {
+        Self {
+            registry: ThreadRegistryDeps {
+                db_path: Some(home.join("state_5.sqlite")),
+            },
+            rollout: RolloutReaderDeps {
+                sessions_root: Some(home.join("sessions")),
+            },
+            question_records: None,
+        }
+    }
 }
 
 type QueuedWriteGuards =
@@ -104,6 +130,7 @@ pub struct CodexSession {
     state: Arc<Mutex<CodexSessionState>>,
     queued_write_guards: Mutex<QueuedWriteGuards>,
     config: Arc<Mutex<PendingConfig>>,
+    accepted: Mutex<AcceptedConfig>,
     pid: AtomicI64,
     last_activity_ms: Arc<AtomicI64>,
     idle_intake: Mutex<Arc<idle_intake::Intake>>,
@@ -111,6 +138,7 @@ pub struct CodexSession {
     resolved_path: ResolvedPath,
     scan_deps: Arc<Mutex<Option<CodexScanDeps>>>,
     transcript_present_override: Arc<Mutex<Option<bool>>>,
+    codex_home: Option<std::path::PathBuf>,
     history_executable: Arc<Mutex<String>>,
     history_dependencies: Mutex<Option<Vec<mainframe_adapter_api::HistoryDependency>>>,
     history_state: Mutex<serde_json::Value>,
@@ -123,7 +151,9 @@ impl CodexSession {
         resolved_path: ResolvedPath,
         background_tasks: Arc<BackgroundTaskTracker>,
     ) -> Self {
+        let scan_deps = options.codex_home.as_deref().map(CodexScanDeps::for_home);
         let state = CodexSessionState {
+            registry_deps: scan_deps.as_ref().map(|deps| deps.registry.clone()),
             mainframe_chat_id: options.mainframe_chat_id.clone(),
             background_tasks: Some(background_tasks),
             ..CodexSessionState::default()
@@ -142,12 +172,14 @@ impl CodexSession {
             state: Arc::new(Mutex::new(state)),
             queued_write_guards: Default::default(),
             config: Arc::new(Mutex::new(PendingConfig::default())),
+            accepted: Mutex::default(),
             pid: AtomicI64::new(0),
             last_activity_ms: Arc::new(AtomicI64::new(mainframe_types::time::now_ms())),
             idle_intake: Mutex::new(Arc::default()),
             status: Arc::new(Mutex::new(AdapterProcessStatus::Starting)),
             resolved_path,
-            scan_deps: Arc::new(Mutex::new(None)),
+            codex_home: options.codex_home,
+            scan_deps: Arc::new(Mutex::new(scan_deps)),
             transcript_present_override: Arc::new(Mutex::new(None)),
             history_executable: Arc::new(Mutex::new("codex".to_string())),
             history_dependencies: Mutex::new(None),
@@ -191,7 +223,7 @@ mod tests {
 
     #[test]
     fn app_server_command_carries_the_resolved_path() {
-        let cmd = build_app_server_command("codex", None, "/opt/homebrew/bin:/usr/bin");
+        let cmd = build_app_server_command("codex", None, "/opt/homebrew/bin:/usr/bin", None);
         let path = cmd.as_std().get_envs().find(|(key, _)| *key == "PATH");
         let resolved = std::ffi::OsStr::new("/opt/homebrew/bin:/usr/bin");
         assert_eq!(path, Some(("PATH".as_ref(), Some(resolved))));
@@ -240,7 +272,7 @@ mod spawn;
 mod thread;
 use lifecycle::null_sink;
 #[cfg(test)]
-use spawn::build_app_server_command;
+pub(crate) use spawn::build_app_server_command;
 pub(crate) use spawn::spawn_temp_app_server;
 #[cfg(test)]
 use thread::permission_mode_policy;

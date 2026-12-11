@@ -39,8 +39,12 @@ impl OrchestrationService {
             .chain(task.summary.as_deref())
             .collect::<Vec<_>>()
             .join("\n\n");
+        let effort = task
+            .effort
+            .map(|level| format!(" effort=\"{}\"", level.as_str()))
+            .unwrap_or_default();
         let body = format!(
-            "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\">\n{text}\n</mainframe-task-result>",
+            "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
             task.id,
             task.child_chat_id,
             task.status.as_str()
@@ -65,22 +69,26 @@ impl OrchestrationService {
         ctx: &CallCtx,
         task: DelegatedTask,
     ) -> Result<DelegatedTask, ToolError> {
-        let _flush = self.flush_lock.lock().await;
-        let _task = self.task_lock.lock().await;
-        let task = self.find_task(&task.id).await?;
-        self.acknowledge_locked(ctx, task).await
+        let task = {
+            let _flush = self.flush_lock.lock().await;
+            let _task = self.task_lock.lock().await;
+            let task = self.find_task(&task.id).await?;
+            self.acknowledge_locked(ctx, task).await?
+        };
+        Ok(self.withdraw_read_result(ctx, task).await)
     }
 
+    /// Acknowledges an owed result; a queued one is [`Self::withdraw_read_result`]'s.
     pub(crate) async fn acknowledge_locked(
         &self,
         ctx: &CallCtx,
         mut task: DelegatedTask,
     ) -> Result<DelegatedTask, ToolError> {
         // With nobody left to read the reply, the message still has to come.
-        if ctx.abandoned.is_cancelled() {
-            return Ok(task);
-        }
-        if !task.status.is_terminal() || task.delivery != TaskDelivery::Owed {
+        if ctx.abandoned.is_cancelled()
+            || !task.status.is_terminal()
+            || task.delivery != TaskDelivery::Owed
+        {
             return Ok(task);
         }
         task.delivery = TaskDelivery::Acknowledged;
@@ -89,6 +97,31 @@ impl OrchestrationService {
         self.outbox.drop_task(&task.id);
         self.announce_task(&task);
         Ok(task)
+    }
+
+    /// Takes a result read here out of the parent's queue unless it went out.
+    /// Called without the flush and task locks: the queue's lock is awaited.
+    pub(crate) async fn withdraw_read_result(
+        &self,
+        ctx: &CallCtx,
+        mut task: DelegatedTask,
+    ) -> DelegatedTask {
+        if !task.status.is_terminal() || task.delivery != TaskDelivery::Queued {
+            return task;
+        }
+        let wanted = || !ctx.abandoned.is_cancelled();
+        let port = &self.port;
+        let Some(at) = port
+            .withdraw_task_result(&task.parent_chat_id, &task.id, &wanted)
+            .await
+        else {
+            return task;
+        };
+        task.delivery = TaskDelivery::Acknowledged;
+        task.updated_at = at;
+        self.outbox.drop_task(&task.id);
+        self.announce_task(&task);
+        task
     }
 
     /// Records where each task result among `entries` ended up.

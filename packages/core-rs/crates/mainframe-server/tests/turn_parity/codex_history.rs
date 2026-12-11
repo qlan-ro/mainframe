@@ -263,6 +263,7 @@ pub async fn run_history_with(
     let fake = fake_app_server(dir.path());
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: std::env::temp_dir().to_string_lossy().into_owned(),
             chat_id: Some(recording.parent.clone()),
             mainframe_chat_id: chat_id.to_string(),

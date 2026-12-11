@@ -106,6 +106,7 @@ pub(crate) async fn pin_fork_point(
         Some(std::path::Path::new(&request.cwd)),
         true,
         resolved_path,
+        request.codex_home.as_deref(),
     )
     .await
     .map_err(|e| ForkPinError::Failed(e.to_string()))?;

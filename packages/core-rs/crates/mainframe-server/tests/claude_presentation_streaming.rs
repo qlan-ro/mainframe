@@ -28,6 +28,7 @@ impl Harness {
         let sink = handler.build_sink("chat", Some("session".into()));
         let session = ClaudeSession::new(
             SessionOptions {
+                codex_home: None,
                 project_path: "/tmp".into(),
                 chat_id: None,
                 mainframe_chat_id: "chat".into(),

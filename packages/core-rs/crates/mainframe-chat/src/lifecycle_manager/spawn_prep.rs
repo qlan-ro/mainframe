@@ -211,6 +211,10 @@ impl ChatLifecycleManager {
         // along the way) and the no-persistence decision.
         let plan = self.resolve_spawn_plan(&chat, project_path).await?;
 
+        self.shared
+            .deps
+            .prepare_session_spawn(chat_id, &chat.adapter_id)
+            .await?;
         let session = self.create_start_session(chat_id, &chat, plan.cwd)?;
         cell.lock_recover().session = Some(session.clone());
 

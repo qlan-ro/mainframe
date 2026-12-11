@@ -6,37 +6,21 @@ use std::path::{Path, PathBuf};
 
 /// The CLI names its per-user temp dir after the real uid. `getuid(2)`
 /// cannot fail.
-#[cfg(unix)]
 fn claude_dir_name() -> String {
     format!("claude-{}", rustix::process::getuid().as_raw())
-}
-
-#[cfg(windows)]
-fn claude_dir_name() -> String {
-    "claude".to_string()
-}
-
-#[cfg(unix)]
-fn default_tmp_base() -> String {
-    "/tmp".to_string()
-}
-
-#[cfg(windows)]
-fn default_tmp_base() -> String {
-    std::env::temp_dir().to_string_lossy().into_owned()
 }
 
 // `std::env::set_var` is unsafe under edition 2024 and this crate forbids
 // unsafe, so tests can't pin `CLAUDE_CODE_TMPDIR` — the override is threaded
 // through this inner function instead.
 fn spool_root_with(tmpdir_override: Option<String>) -> PathBuf {
-    PathBuf::from(tmpdir_override.unwrap_or_else(default_tmp_base)).join(claude_dir_name())
+    // The CLI treats an empty override as unset.
+    let base = tmpdir_override.filter(|base| !base.is_empty());
+    PathBuf::from(base.unwrap_or_else(|| "/tmp".to_string())).join(claude_dir_name())
 }
 
-/// Absolute path of the Claude CLI's per-user spool root.
-///  - Linux/mac: `/tmp/claude-{uid}`
-///  - Win: `%TEMP%/claude`
-///  - `CLAUDE_CODE_TMPDIR` overrides the base.
+/// Absolute path of the Claude CLI's per-user spool root: `/tmp/claude-{uid}`,
+/// or the same directory under `CLAUDE_CODE_TMPDIR`.
 pub fn spool_root() -> PathBuf {
     spool_root_with(std::env::var("CLAUDE_CODE_TMPDIR").ok())
 }
@@ -76,9 +60,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn honors_claude_code_tmpdir_override() {
-        let root = spool_root_with(Some("/var/cache".into()));
-        assert_eq!(root, PathBuf::from("/var/cache").join(claude_dir_name()));
+    fn an_empty_tmpdir_override_means_the_default_base() {
+        for (tmpdir, base) in [
+            (Some("/var/cache"), "/var/cache"),
+            (Some(""), "/tmp"),
+            (None, "/tmp"),
+        ] {
+            let root = spool_root_with(tmpdir.map(str::to_owned));
+            assert_eq!(root, Path::new(base).join(claude_dir_name()), "{tmpdir:?}");
+        }
     }
 }
 
