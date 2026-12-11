@@ -37,7 +37,7 @@ vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolved
 vi.mock('@/lib/api/adapters', () => ({
   getAdapters: vi.fn(),
   getEffectiveModel: vi.fn(),
-  getConfiguredEffort: vi.fn().mockResolvedValue(null),
+  getCliDefaults: vi.fn().mockResolvedValue({ model: null, effort: null }),
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 

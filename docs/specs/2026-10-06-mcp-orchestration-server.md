@@ -392,8 +392,8 @@ Shared definitions (JSON Schema draft 2020-12; every object has `additionalPrope
 `TaskResult`:
 `{taskId, childChatId, title, role, status, workState, adapterId, model, permissionMode, planMode, depth, effort, summary, error, waitReturned, createdAt, completedAt}`.
 `effort`, `summary`, `error`, `waitReturned`, and `completedAt` may be `null`. `effort` is what the
-child's session was last told to run at, after clamping and `ultracode` (which runs at `xhigh`), so it
-can differ from the effort asked for. `null` means it is not known.
+provider last accepted from the child's session, after clamping and `ultracode` (which runs at `xhigh`),
+so it can differ from the effort asked for. `null` means it is not known, or not confirmed yet.
 
 | Tool | Input (`properties`; required in **bold**) | Result |
 |---|---|---|
@@ -433,7 +433,10 @@ stdin user messages is flag-gated in 2.1.292: it falls back to `next`, which fol
 
 **`effort`.** `delegate_task` and `chat_launch` store it as the new chat's own effort, which wins over
 every default. It is checked against the model the chat will run on, also when `model` is omitted,
-before any chat, worktree or task row exists. An unsupported value is refused, not clamped.
+before any chat, worktree or task row exists. An unsupported value is refused, not clamped, and so is
+any value on a model the catalog does not list. When `model` is omitted, the workspace is validated,
+the adapter's CLI reports its model there (for `new_worktree`, in the project root), and the new chat
+is fixed to that model.
 
 **`delegate_task` idempotency.** `clientRequestId` is unique per parent. A retry with the same key
 returns the existing task. Without a key, every call creates new work. `chat_launch` has no retry key,

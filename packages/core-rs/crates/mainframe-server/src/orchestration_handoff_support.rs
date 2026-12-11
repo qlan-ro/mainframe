@@ -165,6 +165,13 @@ impl Handoff {
     }
 
     pub(super) async fn call(&self, chat_id: &str, name: &str, arguments: Value) -> Value {
+        let result = self.reply(chat_id, name, arguments).await;
+        assert_ne!(result["isError"], true, "{result}");
+        result["structuredContent"].clone()
+    }
+
+    /// The call's raw result, an error included.
+    pub(super) async fn reply(&self, chat_id: &str, name: &str, arguments: Value) -> Value {
         let svc = &self.ctx.chat.orchestration;
         let session = self
             .ctx
@@ -182,12 +189,7 @@ impl Handoff {
         else {
             panic!("{name} was not answered");
         };
-        assert_ne!(
-            reply.pointer("/result/isError"),
-            Some(&json!(true)),
-            "{reply}"
-        );
-        reply["result"]["structuredContent"].clone()
+        reply["result"].clone()
     }
 
     pub(super) async fn task(&self, id: &str) -> DelegatedTask {

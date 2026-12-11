@@ -19,75 +19,146 @@ fn with_models(port: &FakePort) {
 
 #[tokio::test]
 async fn an_effort_the_resolved_model_lacks_creates_nothing_and_names_the_choices() {
-    let f = fixture();
-    with_models(&f.port);
-    let provider = LaunchDefaults {
-        model: Some("plain".into()),
-        ..Default::default()
-    };
-    let cli = LaunchDefaults {
-        cli: Some(CliDefaults {
-            model: Some("configured".into()),
+    let configured = |model: &str| {
+        Some(CliDefaults {
+            model: Some(model.into()),
             effort: None,
-        }),
-        ..Default::default()
+        })
     };
-    for (model, defaults, effort, message) in [
+    for (model, provider, cli, effort, message) in [
         (
             Some("default"),
-            LaunchDefaults::default(),
+            None,
+            None,
             "max",
             "Model default does not support effort max. Supported: low, high.",
         ),
         (
             Some("plain"),
-            LaunchDefaults::default(),
+            None,
+            None,
             "low",
             "Model plain has no reasoning effort setting. Omit effort.",
         ),
         (
             None,
-            provider,
+            Some("plain"),
+            None,
             "low",
             "Model plain has no reasoning effort setting. Omit effort.",
         ),
         (
             None,
-            cli,
+            None,
+            configured("configured"),
             "low",
             "Model configured does not support effort low. Supported: medium.",
         ),
+        (
+            None,
+            None,
+            configured("private"),
+            "low",
+            "The efforts of model private on adapter claude are unknown. Omit effort or name a model from capabilities.",
+        ),
+        (
+            None,
+            None,
+            None,
+            "low",
+            "The model adapter claude is configured for could not be read, so effort low cannot be checked. Omit effort or name a model from capabilities.",
+        ),
     ] {
+        let f = fixture();
+        with_models(&f.port);
         f.port.update("parent", |c| c.model = None);
+        let defaults = LaunchDefaults {
+            model: provider.map(str::to_string),
+            ..Default::default()
+        };
         f.port.lock().defaults.insert("claude".into(), defaults);
+        f.port.lock().cli.insert("claude".into(), cli);
         let args = json!({ "task": "t", "model": model, "effort": effort });
         let err = Tool::DelegateTask.run(&f.svc, &f.ctx, args).await;
         let err = err.unwrap_err();
         assert_eq!(err.code, ErrorCode::EffortUnsupported, "{message}");
         assert_eq!(err.message, message);
+        assert!(f.port.lock().launched.is_empty(), "{message}");
+        assert!(f.tasks.all().is_empty(), "{message}");
     }
-    assert!(f.port.lock().launched.is_empty());
-    assert!(f.tasks.all().is_empty());
 }
 
 #[tokio::test]
-async fn a_task_reports_the_effort_its_child_ran_at_rather_than_the_one_asked_for() {
-    // `ultracode` raises the child to xhigh whatever was asked.
-    for ran_at in [Some(Low), Some(Xhigh), None] {
+async fn the_child_is_fixed_to_the_model_its_effort_was_checked_against() {
+    for (case, provider, cli, effort, expected) in [
+        (
+            "the provider setting",
+            Some("configured"),
+            None,
+            Medium,
+            Some("configured"),
+        ),
+        (
+            "the CLI's model",
+            None,
+            Some("configured"),
+            Medium,
+            Some("configured"),
+        ),
+        ("a CLI that reports none", None, None, High, None),
+    ] {
         let f = fixture();
-        f.port.lock().send_runs_at = ran_at;
+        with_models(&f.port);
+        f.port.lock().adapters[0].models[0].is_default = Some(true);
+        f.port.update("parent", |c| c.model = None);
+        let defaults = LaunchDefaults {
+            model: provider.map(str::to_string),
+            ..Default::default()
+        };
+        let cli = CliDefaults {
+            model: cli.map(str::to_string),
+            effort: None,
+        };
+        f.port.lock().defaults.insert("claude".into(), defaults);
+        f.port.lock().cli.insert("claude".into(), Some(cli));
+        let args = json!({ "task": "t", "effort": effort });
+        Tool::DelegateTask.run(&f.svc, &f.ctx, args).await.unwrap();
+        let launched = f.port.lock().launched[0].clone();
+        assert_eq!(launched.model.as_deref(), expected, "{case}");
+        assert_eq!(launched.effort, Some(effort), "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_task_keeps_the_last_effort_its_child_was_known_to_run_at() {
+    // Each step is what the child's session reports after another turn.
+    for (case, reports, expected) in [
+        ("as asked", vec![Some(Some(Low))], Some(Low)),
+        ("raised by ultracode", vec![Some(Some(Xhigh))], Some(Xhigh)),
+        ("unknown", vec![Some(None)], None),
+        (
+            "a later turn at an unknown effort",
+            vec![Some(Some(Low)), Some(None)],
+            None,
+        ),
+        ("offloaded since", vec![Some(Some(Low)), None], Some(Low)),
+    ] {
+        let f = fixture();
+        f.port.lock().send_runs_at = reports[0];
         let args = json!({ "task": "t", "effort": "low" });
         let out = Tool::DelegateTask.run(&f.svc, &f.ctx, args).await.unwrap();
-        assert_eq!(f.port.lock().launched[0].effort, Some(Low));
-        assert_eq!(out["effort"], json!(ran_at));
+        assert_eq!(f.port.lock().launched[0].effort, Some(Low), "{case}");
+        assert_eq!(out["effort"], json!(reports[0].flatten()), "{case}");
 
         let child = out["childChatId"].as_str().unwrap();
+        for report in reports {
+            f.port.update(child, |c| c.effort = report);
+            announce(&f.svc, child).await;
+        }
         finish(&f, child, "done").await;
-        // The session, and with it the live answer, is gone once offloaded.
-        f.port.update(child, |c| c.effort = None);
         let args = json!({ "taskId": out["taskId"] });
         let status = Tool::TaskStatus.run(&f.svc, &f.ctx, args).await.unwrap();
-        assert_eq!(status["effort"], json!(ran_at));
+        assert_eq!(status["effort"], json!(expected), "{case}");
     }
 }
 
@@ -98,7 +169,7 @@ async fn a_delivered_result_carries_the_effort_when_it_is_known() {
         (None, "status=\"completed\">"),
     ] {
         let f = fixture();
-        f.port.lock().send_runs_at = ran_at;
+        f.port.lock().send_runs_at = Some(ran_at);
         let out = crate::test_fixture::delegate(&f, &f.ctx, "t").await;
         finish(&f, out["childChatId"].as_str().unwrap(), "done").await;
         f.port.update("parent", |c| c.working = false);

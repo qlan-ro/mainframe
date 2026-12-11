@@ -423,6 +423,14 @@ export function clampEffortToSupported(
   return below[0] ?? [...supported].sort((a, b) => EFFORT_RANK[a] - EFFORT_RANK[b])[0] ?? null;
 }
 
+/** What a chat that chose no model or effort runs at: its live session's values, else the CLI's own. */
+export interface CliDefaults {
+  /** Null when the adapter does not report one. */
+  model: string | null;
+  /** Null when the CLI's configuration sets none. */
+  effort: EffortLevel | null;
+}
+
 export interface ExternalSession {
   sessionId: string; // CLI's native session UUID
   adapterId: string; // Which adapter discovered this session

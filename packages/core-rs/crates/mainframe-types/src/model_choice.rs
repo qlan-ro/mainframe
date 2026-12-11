@@ -1,5 +1,7 @@
 //! What runs when a chat leaves its model or effort open.
 
+use serde::Serialize;
+
 use crate::adapter::{AdapterModel, EffortLevel};
 
 impl EffortLevel {
@@ -19,31 +21,42 @@ impl EffortLevel {
     }
 }
 
-/// The model and effort a provider's own CLI configuration sets (Codex
-/// `config.toml`). `None` fields are not configured there.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What a provider's CLI runs at when Mainframe chooses nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct CliDefaults {
+    /// `None` when the adapter does not report one.
     pub model: Option<String>,
+    /// `None` when the CLI's configuration sets none.
     pub effort: Option<EffortLevel>,
 }
 
-/// The catalog entry for a chat's stored model id. An id the catalog does not
-/// list (unset, `default`, an alias) runs what the CLI is configured for, else
-/// the catalog's default model.
+/// What a live session knows of its effort; an inner `None` is an effort left to the provider.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionEffort {
+    /// What the provider last accepted; `None` before it accepted anything.
+    pub applied: Option<Option<EffortLevel>>,
+    /// What the next turn starts at; `None` when the session does not hold it.
+    pub next: Option<Option<EffortLevel>>,
+}
+
+/// Whether a stored model id leaves the choice to the CLI.
+#[must_use]
+pub fn inherits_model(id: Option<&str>) -> bool {
+    matches!(id, None | Some("" | "default"))
+}
+
+/// The catalog entry a stored model id runs on; `None` when the CLI runs an unlisted `configured`.
 #[must_use]
 pub fn catalog_model<'a>(
     models: &'a [AdapterModel],
     id: Option<&str>,
-    cli: Option<&CliDefaults>,
+    configured: Option<&str>,
 ) -> Option<&'a AdapterModel> {
     let find = |id: &str| models.iter().find(|m| m.id == id);
-    let configured = || match id {
-        None | Some("" | "default") => cli.and_then(|c| c.model.as_deref()).and_then(find),
-        Some(_) => None,
-    };
-    id.and_then(find)
-        .or_else(configured)
-        .or_else(|| models.iter().find(|m| m.is_default == Some(true)))
+    id.and_then(find).or_else(|| match configured {
+        Some(configured) if inherits_model(id) => find(configured),
+        _ => models.iter().find(|m| m.is_default == Some(true)),
+    })
 }
 
 /// A stand-in for a model no catalog lists: it advertises no capabilities.

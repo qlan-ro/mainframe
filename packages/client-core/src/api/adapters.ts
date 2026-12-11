@@ -2,7 +2,7 @@
  * Adapter registry REST wrapper — the model capability catalog the composer
  * config toolbar reads (each adapter's models + supportedEfforts + supports*).
  */
-import type { AdapterInfo, EffortLevel } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, CliDefaults } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import type { CreateQuery } from './http-port';
 
@@ -23,9 +23,9 @@ export function createAdaptersApi(
   const getEffectiveModel = (port: number, adapterId: string, projectId?: string, chatId?: string) =>
     http.request<string | null>('GET', adapterUrl(port, adapterId, 'effective-model', projectId, chatId));
 
-  /** The effort the CLI's own configuration sets; null when it sets none. Rejects when it could not be read. */
-  const getConfiguredEffort = (port: number, adapterId: string, projectId?: string, chatId?: string) =>
-    http.request<EffortLevel | null>('GET', adapterUrl(port, adapterId, 'configured-effort', projectId, chatId));
+  /** Rejects when the CLI's configuration could not be read. */
+  const getCliDefaults = (port: number, adapterId: string, projectId?: string, chatId?: string) =>
+    http.request<CliDefaults>('GET', adapterUrl(port, adapterId, 'cli-defaults', projectId, chatId));
 
-  return { getAdapters, getEffectiveModel, getConfiguredEffort };
+  return { getAdapters, getEffectiveModel, getCliDefaults };
 }

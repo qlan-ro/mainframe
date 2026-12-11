@@ -49,7 +49,7 @@ async fn the_effort_is_the_chats_own_or_the_stored_default_on_the_probed_model()
 }
 
 #[tokio::test]
-async fn an_effort_nobody_chose_is_the_clis_own_before_the_catalogs() {
+async fn a_codex_effort_is_the_chats_own_then_the_clis_then_that_of_the_model_codex_runs() {
     let config = |model: Option<&str>, effort| {
         Some(CliDefaults {
             model: model.map(str::to_string),
@@ -61,43 +61,73 @@ async fn an_effort_nobody_chose_is_the_clis_own_before_the_catalogs() {
     let mut big = model("big", false, &[Medium, Xhigh]);
     big.default_effort = Some(Medium);
     let models = [small, big];
-    for (case, chat_model, cli, expected) in [
-        ("configured", "small", config(None, Some(High)), Some(High)),
+    for (case, chat_model, own, cli, expected) in [
+        (
+            "configured",
+            "small",
+            None,
+            config(None, Some(High)),
+            Some(High),
+        ),
         (
             "configured above what the model supports",
             "small",
+            None,
             config(None, Some(Max)),
             Some(Low),
         ),
-        ("not configured", "small", config(None, None), Some(Low)),
-        ("unreadable", "small", None, None),
         (
-            "on the model the CLI is configured for",
+            "not configured",
+            "small",
+            None,
+            config(None, None),
+            Some(Low),
+        ),
+        ("unreadable", "small", None, None, None),
+        (
+            "configured model, no configured effort",
             "default",
+            None,
             config(Some("big"), None),
             Some(Medium),
         ),
         (
-            "on a configured model outside the catalog",
+            "own effort, only the configured model supports it",
             "default",
-            config(None, Some(High)),
-            Some(High),
+            Some(Xhigh),
+            config(Some("big"), None),
+            Some(Xhigh),
+        ),
+        (
+            "own effort, unreadable model",
+            "default",
+            Some(Xhigh),
+            None,
+            Some(Xhigh),
+        ),
+        (
+            "configured model outside the catalog",
+            "default",
+            None,
+            config(Some("custom"), Some(Max)),
+            Some(Max),
+        ),
+        (
+            "configured model outside the catalog, no effort",
+            "default",
+            None,
+            config(Some("custom"), None),
+            None,
         ),
     ] {
         let mut chat = crate::test_support::test_chat("c");
         chat.adapter_id = "codex".into();
         chat.model = Some(chat_model.into());
+        chat.tuning.effort = own.map(Some);
         let settings = MemorySettings::default();
         let tuning = resolve_tuning_for_chat(&chat, &settings, &models, async { cli }).await;
         assert_eq!(tuning.effort, expected, "{case}");
     }
-
-    let mut chat = crate::test_support::test_chat("c");
-    chat.adapter_id = "codex".into();
-    let settings = MemorySettings::default();
-    let cli = config(Some("custom"), Some(High));
-    let tuning = resolve_tuning_for_chat(&chat, &settings, &[], async { cli }).await;
-    assert_eq!(tuning.effort, Some(High), "no catalog");
 }
 
 #[tokio::test]

@@ -215,8 +215,8 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
-    fn applied_effort(&self) -> Option<mainframe_types::adapter::EffortLevel> {
-        self.state.lock_recover().applied_effort
+    fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
+        self.read_effort()
     }
     fn send_command(
         &self,

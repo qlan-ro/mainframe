@@ -164,16 +164,10 @@ impl ClaudeSession {
         request: Value,
         subtype: &str,
     ) -> Result<(), AdapterError> {
-        let raw = self.await_terminal(request, subtype).await;
-        if raw
-            .as_ref()
-            .and_then(|v| v.get("subtype"))
-            .and_then(Value::as_str)
-            == Some("success")
-        {
-            return Ok(());
-        }
-        Err(control_failure(raw.as_ref(), subtype))
+        check_success(
+            self.await_terminal(request, subtype).await.as_ref(),
+            subtype,
+        )
     }
     pub async fn set_model(&self, model: String) -> Result<(), AdapterError> {
         if !self.is_spawned() {
@@ -201,13 +195,49 @@ impl ClaudeSession {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
-        self.require_success(
-            json!({ "subtype": "apply_flag_settings", "settings": tuning_to_flag_settings(&tuning) }),
-            "apply_flag_settings",
-        )
-        .await?;
-        *self.applied_effort.lock_recover() = tuning.effort;
-        Ok(())
+        let subtype = "apply_flag_settings";
+        let stdin = self.stdin_clone();
+        let raw = self
+            .control
+            .send_observed(
+                stdin.as_ref(),
+                &json!({ "subtype": subtype, "settings": tuning_to_flag_settings(&tuning) }),
+                SendAwaitingOpts {
+                    label: subtype.to_string(),
+                    timeout_ms: None,
+                    is_terminal: Some(Box::new(is_terminal_ctrl)),
+                },
+                Some(self.effort_recorder(tuning.effort)),
+            )
+            .await;
+        if raw.is_none() {
+            // Unanswered: the CLI may or may not have taken it.
+            *self.applied_effort.lock_recover() = Some(None);
+        }
+        check_success(raw.as_ref(), subtype)
+    }
+
+    /// Records `effort` once the CLI accepts it; a refusal leaves what ran before.
+    pub(super) fn effort_recorder(
+        &self,
+        effort: Option<mainframe_types::adapter::EffortLevel>,
+    ) -> crate::session_control::ResponseCallback {
+        let applied = Arc::clone(&self.applied_effort);
+        Box::new(move |raw| {
+            let mut applied = applied.lock_recover();
+            if check_success(raw.as_ref(), "apply_flag_settings").is_ok() {
+                *applied = Some(effort);
+            } else {
+                applied.get_or_insert(None);
+            }
+        })
+    }
+}
+
+fn check_success(raw: Option<&Value>, subtype: &str) -> Result<(), AdapterError> {
+    match raw.and_then(|v| v["subtype"].as_str()) {
+        Some("success") => Ok(()),
+        _ => Err(control_failure(raw, subtype)),
     }
 }
 

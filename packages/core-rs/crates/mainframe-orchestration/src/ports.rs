@@ -6,6 +6,7 @@ use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::html_preview::HtmlPreview;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::DelegatedTask;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -33,8 +34,8 @@ pub struct ChatView {
     pub title: Option<String>,
     pub adapter_id: String,
     pub model: Option<String>,
-    /// What the live session was last told to run at (`None` when unknown).
-    pub effort: Option<EffortLevel>,
+    /// `SessionEffort::applied` of the live session; `None` without one.
+    pub effort: Option<Option<EffortLevel>>,
     pub permission_mode: ExecutionMode,
     pub plan_mode: bool,
     pub status: ChatStatus,
@@ -92,17 +93,6 @@ pub enum LaunchWorkspace {
     ExistingWorktree {
         worktree_path: String,
     },
-}
-
-impl LaunchWorkspace {
-    /// The directory the chat runs in when it is not the project's own.
-    pub(crate) fn directory(&self) -> Option<&str> {
-        match self {
-            Self::Shared { worktree_path, .. } => worktree_path.as_deref(),
-            Self::ExistingWorktree { worktree_path } => Some(worktree_path),
-            Self::ProjectRoot | Self::NewWorktree { .. } => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -224,14 +214,15 @@ pub trait OrchestrationPort: Send + Sync {
     /// the chat's CLI.
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>>;
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>>;
-    /// The defaults for a chat in the project, or in `directory` when it runs
-    /// elsewhere.
-    fn launch_defaults<'a>(
+    fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults>;
+    /// What the adapter's CLI runs at in `workspace`, which is validated first;
+    /// `None` when it cannot tell. A new worktree reads as its project's root.
+    fn cli_defaults<'a>(
         &'a self,
         adapter_id: &'a str,
         project_id: &'a str,
-        directory: Option<&'a str>,
-    ) -> BoxFuture<'a, LaunchDefaults>;
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<CliDefaults>, PortError>>;
     /// Creates (and, for `NewWorktree`, provisions) a chat. Workspace problems
     /// come back as `PortError::Public(workspace_invalid)`.
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>>;

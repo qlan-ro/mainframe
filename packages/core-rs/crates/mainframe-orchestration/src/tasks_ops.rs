@@ -142,15 +142,16 @@ impl OrchestrationService {
         Ok(true)
     }
 
-    /// Keeps the effort the child runs at on the row: its session, the only
-    /// one who knows, goes away when the child offloads.
+    /// Keeps the effort on the row: the session that knows it goes away when the child offloads.
     pub(crate) async fn record_effort(
         &self,
         mut task: DelegatedTask,
         child: &ChatView,
     ) -> Result<DelegatedTask, ToolError> {
-        if child.effort.is_some() && child.effort != task.effort {
-            task.effort = child.effort;
+        if let Some(effort) = child.effort
+            && effort != task.effort
+        {
+            task.effort = effort;
             self.tasks.update(task.clone()).await?;
         }
         Ok(task)

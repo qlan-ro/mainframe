@@ -34,7 +34,7 @@ impl CodexSession {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
         self.start_turn(&client, p, uuid.as_deref()).await?;
-        self.state.lock_recover().applied_effort = cfg.tuning.and_then(|t| t.effort);
+        self.state.lock_recover().applied_effort = Some(cfg.tuning.and_then(|t| t.effort));
 
         self.touch_activity();
         self.report_undeliverable(&undeliverable);

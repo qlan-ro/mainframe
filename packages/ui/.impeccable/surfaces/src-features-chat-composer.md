@@ -26,7 +26,7 @@ The read dialog has a title, a labelled scroll region at least 64 px tall, and a
 
 The chat column owns the Changes button and the review it opens. The active writable conversation has its own composer Stop. A live read-only delegated task uses the header Stop. Focusing an Agent tab leaves the composer Stop shortcut inactive.
 
-The model control names the effort the chat runs at: its own, else the provider setting, else the one in the Codex config, else the model's default. While the Codex config is unread, or after a failed read, it names no effort and the menu selects none.
+The model control names the effort the chat runs at: its own, else the provider setting, else the one in the Codex config, else the model's default. A running Codex session shows the effort it holds, even if the config changed since. Before the first read, or after a failed one, it names no effort and the menu selects none. A re-read keeps the last label.
 
 A decorative middle dot separates the environment and branch buttons. The environment opens the worktree menu and the branch opens the branch manager. A matching live branch with a recorded creation base includes `from <base>` inside the branch button and a From row in the worktree menu.
 

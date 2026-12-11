@@ -1,8 +1,6 @@
-//! What the caller may start: the adapters, and what a chat on one gets when
-//! its model or effort is left open.
+//! What the caller may start: the adapters, and the provider settings behind them.
 
 use mainframe_types::adapter::{AdapterModel, EffortLevel};
-use mainframe_types::model_choice::CliDefaults;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterView {
@@ -23,14 +21,11 @@ pub struct AdapterView {
     pub auto_mode: bool,
 }
 
-/// What an adapter gives a chat that leaves its model or effort open: the
-/// user's Mainframe provider settings, then the CLI's own configuration.
+/// The user's Mainframe settings for chats that leave their model or effort open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaunchDefaults {
     pub model: Option<String>,
     pub effort: Option<EffortLevel>,
     /// Runs every model that supports it at `xhigh`, whatever the effort.
     pub ultracode: bool,
-    /// `None` when the configuration could not be read.
-    pub cli: Option<CliDefaults>,
 }

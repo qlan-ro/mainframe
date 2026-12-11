@@ -4,15 +4,17 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::broadcast;
 
-use crate::errors::{ErrorCode, PortError, ToolError};
+use crate::errors::PortError;
 use crate::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
     OrchestrationPort, SteerOutcome, SteerReceipt,
 };
 pub use crate::test_port_state::FakeState;
+use crate::test_port_state::check_workspace;
 pub use crate::test_port_steer::FakeSteer;
 use crate::test_support::{chat_view, wire_chat};
 
@@ -117,25 +119,28 @@ impl OrchestrationPort for FakePort {
         Box::pin(async move { self.lock().adapters.clone() })
     }
 
-    fn launch_defaults<'a>(
-        &'a self,
-        adapter_id: &'a str,
-        _project_id: &'a str,
-        _directory: Option<&'a str>,
-    ) -> BoxFuture<'a, LaunchDefaults> {
+    fn launch_defaults<'a>(&'a self, adapter_id: &'a str) -> BoxFuture<'a, LaunchDefaults> {
         Box::pin(async move {
             let state = self.lock();
             state.defaults.get(adapter_id).cloned().unwrap_or_default()
         })
     }
 
+    fn cli_defaults<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        _project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<CliDefaults>, PortError>> {
+        Box::pin(async move {
+            check_workspace(workspace)?;
+            Ok(self.lock().read_cli(adapter_id))
+        })
+    }
+
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>> {
         Box::pin(async move {
-            if let LaunchWorkspace::ExistingWorktree { worktree_path } = &request.workspace
-                && worktree_path.contains("bad")
-            {
-                return Err(ToolError::new(ErrorCode::WorkspaceInvalid, "not a worktree").into());
-            }
+            check_workspace(&request.workspace)?;
             // A deliberate scheduling point: on a cooperative (even
             // single-threaded) executor, concurrent `delegate_task` calls
             // that raced past their own checks before either reached this

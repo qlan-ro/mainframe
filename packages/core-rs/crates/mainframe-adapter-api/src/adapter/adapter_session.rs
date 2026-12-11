@@ -1,5 +1,5 @@
 use super::*;
-use mainframe_types::adapter::EffortLevel;
+use mainframe_types::model_choice::SessionEffort;
 use std::path::PathBuf;
 
 #[path = "session_history.rs"]
@@ -286,9 +286,8 @@ pub trait AdapterSession: Send + Sync {
         Box::pin(async { Ok(()) })
     }
 
-    /// The effort the provider was last told to run at. `None` before that,
-    /// and when it was left to the provider.
-    fn applied_effort(&self) -> Option<EffortLevel> {
-        None
+    /// The effort this session runs at, as far as it knows.
+    fn effort(&self) -> SessionEffort {
+        SessionEffort::default()
     }
 }

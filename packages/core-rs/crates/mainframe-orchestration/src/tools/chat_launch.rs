@@ -29,8 +29,8 @@ pub(super) fn definition() -> ToolDef {
         description: "Create a new top-level chat the user can open, optionally sending it a first \
             prompt. Set effort to what the work needs. Defaults: the caller's project, \
             adapter, model, permission mode, and plan mode; workspace project_root. Overrides \
-            may only narrow privileges. The result's effort is null until a prompt has started \
-            the chat. There is no retry key: if a launch result is lost, call chat_list before \
+            may only narrow privileges. The result's effort is null until the provider \
+            has confirmed one. There is no retry key: if a launch result is lost, call chat_list before \
             launching again.",
         input_schema: object_schema(
             json!({
@@ -100,7 +100,7 @@ pub(super) async fn run(
         "projectId": chat.project_id,
         "adapterId": chat.adapter_id,
         "model": chat.model,
-        "effort": chat.effort,
+        "effort": chat.effort.flatten(),
         "permissionMode": chat.permission_mode,
         "planMode": chat.plan_mode,
         "worktreePath": chat.worktree_path,
@@ -117,7 +117,7 @@ async fn build_request(
     caller: &ChatView,
 ) -> Result<LaunchRequest, ToolError> {
     let project_id = resolve_project(svc, input.project_id.as_deref(), caller).await?;
-    let target = resolve_adapter(
+    let mut target = resolve_adapter(
         svc,
         input.adapter_id.as_deref(),
         input.model.as_deref(),
@@ -140,7 +140,7 @@ async fn build_request(
     let effort = resolve_effort(
         svc,
         input.effort.as_deref(),
-        &target,
+        &mut target,
         &project_id,
         &workspace,
     )

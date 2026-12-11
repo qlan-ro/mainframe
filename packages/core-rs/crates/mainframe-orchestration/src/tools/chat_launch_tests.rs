@@ -39,7 +39,7 @@ async fn launches_with_caller_defaults_and_wraps_the_prompt() {
     let port = FakePort::new();
     working_caller(&port, ExecutionMode::AcceptEdits);
     let (svc, ctx) = service_with(port.clone(), "caller");
-    port.lock().send_runs_at = Some(EffortLevel::Low);
+    port.lock().send_runs_at = Some(Some(EffortLevel::Low));
     let args = json!({ "prompt": "review it", "effort": "low" });
     let out = run(&svc, &ctx, args).await.unwrap();
     assert_eq!(out["effort"], "low");

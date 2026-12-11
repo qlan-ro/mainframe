@@ -47,9 +47,8 @@ export function useTuningDefaults(port: number | null, chat: Chat | null): Tunin
   const configuredEffort = useConfiguredEffort(
     port,
     chosen ? undefined : chat?.adapterId,
-    chat?.projectId,
-    draft ? undefined : chat?.id,
-    JSON.stringify([chat?.worktreePath, chat?.processState]),
+    { projectId: chat?.projectId, chatId: draft ? undefined : chat?.id, worktreePath: chat?.worktreePath },
+    JSON.stringify([chat?.model, chat?.processState]),
   );
   return useMemo(() => (configuredEffort ? { ...provider, configuredEffort } : provider), [provider, configuredEffort]);
 }

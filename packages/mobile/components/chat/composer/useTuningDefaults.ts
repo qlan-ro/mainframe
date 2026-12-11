@@ -1,37 +1,54 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Chat } from '@qlan-ro/mainframe-types';
-import { getConfiguredEffort } from '../../../lib/api';
+import type { Chat, CliDefaults } from '@qlan-ro/mainframe-types';
+import { getCliDefaults } from '../../../lib/api';
 import type { TuningDefaults } from '../../../lib/model-tuning';
 import { useProviderSettingsStore } from '../../../store/provider-settings';
 
-type ConfiguredEffort = TuningDefaults['configuredEffort'];
+export type InheritedTuning = TuningDefaults & {
+  /** The model the CLI runs for a chat that names none; null while it is unknown. */
+  configuredModel?: string | null;
+};
+
+const inherits = (model: string | undefined) => !model || model === 'default';
 
 /**
  * What a chat inherits when it chose nothing: its provider settings and, for
- * Codex, the effort in the CLI's own configuration. `projectId` places a draft,
- * which has no chat id yet.
+ * Codex, the model and effort of the CLI's own configuration. `projectId`
+ * places a draft, which has no chat id yet.
  */
 export function useTuningDefaults(
   chat: Partial<Chat> | undefined,
   projectId: string | undefined,
-): TuningDefaults | undefined {
-  const { adapterId, id: chatId, worktreePath } = chat ?? {};
+): InheritedTuning | undefined {
+  const { adapterId, id: chatId, worktreePath, processState } = chat ?? {};
   const provider = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
-  const reads = adapterId === 'codex' && !chat?.effort && !provider?.defaultEffort;
-  const key = JSON.stringify([projectId, chatId, worktreePath]);
-  const [result, setResult] = useState<{ key: string; effort: ConfiguredEffort }>();
+  const codex = adapterId === 'codex';
+  const inheritsModel = codex && inherits(chat?.model || provider?.defaultModel);
+  const inheritsEffort = codex && !chat?.effort && !provider?.defaultEffort;
+  const reads = inheritsModel || inheritsEffort;
+  const place = JSON.stringify([projectId, chatId, worktreePath]);
+  const refresh = JSON.stringify([chat?.model, processState]);
+  const [result, setResult] = useState<{ place: string; cli: CliDefaults | null }>();
 
   useEffect(() => {
     if (!reads) return;
     let live = true;
-    getConfiguredEffort('codex', projectId, chatId)
-      .then((effort) => live && setResult({ key, effort: effort ?? undefined }))
-      .catch((err) => console.warn('[composer] configured effort failed:', err));
+    getCliDefaults('codex', projectId, chatId)
+      .then((cli) => live && setResult({ place, cli }))
+      .catch((err) => {
+        console.warn('[composer] CLI defaults failed:', err);
+        if (live) setResult({ place, cli: null });
+      });
     return () => {
       live = false;
     };
-  }, [reads, key, projectId, chatId]);
+  }, [reads, place, refresh, projectId, chatId]);
 
-  const configuredEffort = !reads ? undefined : result?.key === key ? result.effort : 'unknown';
-  return useMemo(() => (configuredEffort ? { ...provider, configuredEffort } : provider), [provider, configuredEffort]);
+  const cli = result?.place === place ? result.cli : null;
+  const configuredModel = inheritsModel ? (cli?.model ?? null) : undefined;
+  const configuredEffort = !inheritsEffort ? undefined : cli ? (cli.effort ?? undefined) : 'unknown';
+  return useMemo(
+    () => (reads ? { ...provider, configuredModel, configuredEffort } : provider),
+    [reads, provider, configuredModel, configuredEffort],
+  );
 }

@@ -8,12 +8,7 @@ use mainframe_types::settings_kv::SettingsKv;
 
 use crate::resolve_tuning::{ProviderTuningDefaults, resolve_tuning};
 
-/// The tuning `chat` runs with: its own effort, the provider setting, the
-/// CLI's own configuration, then the model's catalog default. `cli` reads that
-/// configuration and is polled only when the chat leaves its model or effort
-/// to it. When the read fails (`None`) and nothing else chose an effort, it
-/// resolves to `None`: the catalog default would be a guess. On a model no
-/// catalog lists, the CLI's own effort stands as configured.
+/// The tuning `chat` runs with; `cli` is polled only when its model or effort is left to the CLI.
 pub async fn resolve_tuning_for_chat(
     chat: &Chat,
     settings: &dyn SettingsKv,
@@ -22,26 +17,29 @@ pub async fn resolve_tuning_for_chat(
 ) -> ResolvedTuning {
     let model_id = chat.model.as_deref();
     let cfg = get_provider_config(settings, &chat.adapter_id).await;
-    let effort_chosen = chat.tuning.effort.flatten().is_some() || cfg.default_effort.is_some();
+    let chosen = chat.tuning.effort.flatten().or(cfg.default_effort);
     let model_listed = models.iter().any(|m| Some(m.id.as_str()) == model_id);
-    let cli = if effort_chosen && model_listed {
+    let cli = if chosen.is_some() && model_listed {
         Some(CliDefaults::default())
     } else {
         cli.await
     };
 
-    let cli_effort = cli.as_ref().and_then(|c| c.effort);
-    let listed = catalog_model(models, model_id, cli.as_ref());
+    let configured = cli.as_ref().and_then(|c| c.model.as_deref());
+    let listed = catalog_model(models, model_id, configured);
     let unlisted = unlisted_model(model_id.unwrap_or_default());
+    let requested = chosen.or(cli.as_ref().and_then(|c| c.effort));
     let provider = ProviderTuningDefaults {
-        default_effort: cfg.default_effort.or(cli_effort),
+        default_effort: requested,
         default_fast: cfg.default_fast,
         default_ultracode: cfg.default_ultracode,
         default_adaptive_thinking: cfg.default_adaptive_thinking,
     };
     let mut tuning = resolve_tuning(&chat.tuning, &provider, listed.unwrap_or(&unlisted));
-    if !effort_chosen && !tuning.ultracode && (cli.is_none() || listed.is_none()) {
-        tuning.effort = cli_effort;
+    // Clamping to another model's efforts, or taking its default, would be a guess.
+    let model_unknown = listed.is_none() || (cli.is_none() && !model_listed);
+    if !tuning.ultracode && (model_unknown || (cli.is_none() && requested.is_none())) {
+        tuning.effort = requested;
     }
     tuning
 }

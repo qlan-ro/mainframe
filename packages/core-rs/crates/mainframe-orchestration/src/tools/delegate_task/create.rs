@@ -84,7 +84,7 @@ async fn build_request(
     input: &Input,
     caller: &ChatView,
 ) -> Result<LaunchRequest, ToolError> {
-    let target = resolve_adapter(
+    let mut target = resolve_adapter(
         svc,
         input.adapter_id.as_deref(),
         input.model.as_deref(),
@@ -107,7 +107,7 @@ async fn build_request(
     let effort = resolve_effort(
         svc,
         input.effort.as_deref(),
-        &target,
+        &mut target,
         &caller.project_id,
         &workspace,
     )

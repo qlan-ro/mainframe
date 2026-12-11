@@ -5,6 +5,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use mainframe_types::chat::Chat;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::settings_kv::SettingsKv as _;
 use serde::Deserialize;
 
@@ -44,10 +46,9 @@ pub(super) async fn resolve(
     ok(adapter.configured_model(cwd, executable).await)
 }
 
-/// The effort the CLI's own configuration sets where a chat (or a new chat in
-/// a project) runs; `null` when it sets none. A failed read is an error, so a
-/// client can tell it from "not configured".
-pub(super) async fn configured_effort(
+/// What a chat, or a new chat in a project, that chose no model or effort runs at.
+/// A live session answers for the effort it holds; a failed read is an error, not `null`.
+pub(super) async fn cli_defaults(
     State(ctx): State<Arc<AppCtx>>,
     Path(adapter_id): Path<String>,
     Query(query): Query<ModelQuery>,
@@ -55,32 +56,60 @@ pub(super) async fn configured_effort(
     if ctx.core.adapter_registry.get(&adapter_id).is_none() {
         return fail(StatusCode::NOT_FOUND, "Adapter not found");
     }
-    let chat = match &query.chat_id {
-        Some(id) => match ctx.require_chat(id).await {
-            Ok(chat) => Some(chat),
-            Err(error) => return error.into_response(),
-        },
-        None => None,
+    let defaults = match &query.chat_id {
+        Some(id) => {
+            let chat = match ctx.require_chat(id).await {
+                Ok(chat) => chat,
+                Err(error) => return error.into_response(),
+            };
+            if query.project_id.is_some_and(|id| id != chat.project_id) {
+                return fail(StatusCode::BAD_REQUEST, "Chat does not match project");
+            }
+            chat_defaults(&ctx, &adapter_id, &chat).await
+        }
+        None => {
+            if let Some(id) = &query.project_id
+                && let Err(error) = ctx.require_project(id).await
+            {
+                return error.into_response();
+            }
+            let place = Place {
+                project_id: query.project_id.as_deref(),
+                directory: None,
+            };
+            read_defaults(&ctx, &adapter_id, place).await
+        }
     };
-    if let Some(id) = &query.project_id
-        && let Err(error) = ctx.require_project(id).await
-    {
-        return error.into_response();
-    }
-    let place = chat.as_ref().map_or(
-        Place {
-            project_id: query.project_id.as_deref(),
-            directory: None,
-        },
-        Place::of,
-    );
-    match cli_defaults::read(&ctx.core.db, &ctx.core.adapter_registry, &adapter_id, place).await {
-        Some(defaults) => ok(defaults.effort),
+    match defaults {
+        Some(defaults) => ok(defaults),
         None => fail(
             StatusCode::BAD_GATEWAY,
             "Could not read the CLI configuration",
         ),
     }
+}
+
+async fn read_defaults(ctx: &AppCtx, adapter_id: &str, place: Place<'_>) -> Option<CliDefaults> {
+    cli_defaults::read(&ctx.core.db, &ctx.core.adapter_registry, adapter_id, place).await
+}
+
+async fn chat_defaults(ctx: &AppCtx, adapter_id: &str, chat: &Chat) -> Option<CliDefaults> {
+    let session = ctx
+        .chat
+        .chat_manager
+        .get_session_for_chat(&chat.id)
+        .filter(|session| session.is_spawned() && chat.adapter_id == adapter_id);
+    let Some((session, effort)) = session.and_then(|s| s.effort().next.map(|next| (s, next)))
+    else {
+        return read_defaults(ctx, adapter_id, Place::of(chat)).await;
+    };
+    // The session was tuned without a readable configuration, so nobody knows its effort.
+    let effort = Some(effort?);
+    let model = match session.effective_model().await {
+        Some(model) => Some(model),
+        None => read_defaults(ctx, adapter_id, Place::of(chat)).await?.model,
+    };
+    Some(CliDefaults { model, effort })
 }
 
 async fn observed_model(

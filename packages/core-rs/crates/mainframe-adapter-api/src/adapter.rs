@@ -182,7 +182,7 @@ pub trait Adapter: Send + Sync {
         Box::pin(async { None })
     }
 
-    /// What the CLI's own configuration sets for a session in `project_path`.
+    /// What the CLI runs `project_path` with when Mainframe chooses nothing.
     fn cli_defaults(
         &self,
         _project_path: String,

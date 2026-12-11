@@ -27,8 +27,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
             get(super::adapter_model::resolve),
         )
         .route(
-            "/api/adapters/{adapter_id}/configured-effort",
-            get(super::adapter_model::configured_effort),
+            "/api/adapters/{adapter_id}/cli-defaults",
+            get(super::adapter_model::cli_defaults),
         )
 }
 

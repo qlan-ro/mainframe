@@ -106,24 +106,32 @@ async fn each_model_lists_its_efforts_and_each_adapter_the_effort_its_user_confi
     port.add_chat("caller");
     port.lock().adapters[0].models[0].default_effort = Some(Low);
     let (svc, ctx) = service_with(port.clone(), "caller");
-    for (case, effort, cli, expected) in [
-        ("provider setting", Some(Low), cli(Some(High)), json!("low")),
-        ("CLI configuration", None, cli(Some(High)), json!("high")),
-        ("nothing configured", None, cli(None), Value::Null),
-        ("unreadable", None, None, json!("unknown")),
+    for (case, effort, cli, expected, reads) in [
+        (
+            "provider setting",
+            Some(Low),
+            cli(Some(High)),
+            json!("low"),
+            0,
+        ),
+        ("CLI configuration", None, cli(Some(High)), json!("high"), 1),
+        ("nothing configured", None, cli(None), Value::Null, 1),
+        ("unreadable", None, None, json!("unknown"), 1),
     ] {
         let ultracode = effort.is_some();
         let defaults = LaunchDefaults {
             effort,
-            cli,
             ultracode,
             ..Default::default()
         };
         port.lock().defaults.insert("claude".into(), defaults);
+        port.lock().cli.insert("claude".into(), cli);
+        port.lock().cli_reads = 0;
         let out = run(&svc, &ctx, json!({})).await.unwrap();
         let adapter = &out["adapters"][0];
         assert_eq!(adapter["defaultEffort"], expected, "{case}");
         assert_eq!(adapter["defaultUltracode"], ultracode, "{case}");
+        assert_eq!(port.lock().cli_reads, reads, "{case}");
         let model = &adapter["models"][0];
         assert_eq!(model["supportedEfforts"], json!(["low", "high"]));
         assert_eq!(model["defaultEffort"], "low");

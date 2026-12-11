@@ -5,8 +5,12 @@ use std::sync::Arc;
 
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::ChatMessage;
+use mainframe_types::model_choice::CliDefaults;
 
-use crate::ports::{AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest};
+use crate::errors::{ErrorCode, PortError, ToolError};
+use crate::ports::{
+    AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+};
 use crate::test_port_steer::FakeSteering;
 use crate::test_support::model;
 
@@ -28,8 +32,11 @@ pub struct FakeState {
     pub ignore_interrupt: bool,
     pub launched: Vec<LaunchRequest>,
     pub send_marks_working: bool,
-    /// The effort a `send` makes its chat's session run at.
-    pub send_runs_at: Option<EffortLevel>,
+    pub cli_reads: usize,
+    /// What each adapter's CLI runs at; `None` fails the read.
+    pub cli: HashMap<String, Option<CliDefaults>>,
+    /// What a `send` makes its chat's session report as applied.
+    pub send_runs_at: Option<Option<EffortLevel>>,
     /// `send` fails for these chats (their CLI does not start).
     pub send_fails: HashSet<String>,
     /// Every failed `send`.
@@ -54,7 +61,23 @@ pub struct FakeState {
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
 }
 
+/// Any existing worktree path but one containing `bad` passes.
+pub(crate) fn check_workspace(workspace: &LaunchWorkspace) -> Result<(), PortError> {
+    match workspace {
+        LaunchWorkspace::ExistingWorktree { worktree_path } if worktree_path.contains("bad") => {
+            Err(ToolError::new(ErrorCode::WorkspaceInvalid, "not a worktree").into())
+        }
+        _ => Ok(()),
+    }
+}
+
 impl FakeState {
+    pub fn read_cli(&mut self, adapter_id: &str) -> Option<CliDefaults> {
+        self.cli_reads += 1;
+        let cli = self.cli.get(adapter_id).cloned();
+        cli.unwrap_or_else(|| Some(CliDefaults::default()))
+    }
+
     /// Project `p` and one available adapter, `claude`.
     pub fn with_claude() -> Self {
         Self {

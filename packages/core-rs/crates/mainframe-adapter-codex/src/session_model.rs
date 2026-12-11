@@ -1,4 +1,5 @@
 use mainframe_adapter_api::AdapterError;
+use mainframe_types::model_choice::SessionEffort;
 use mainframe_types::sync::LockExt as _;
 use serde_json::json;
 
@@ -33,6 +34,14 @@ impl CodexSession {
             return Ok(Some(model));
         }
         Ok(model)
+    }
+
+    pub(super) fn read_effort(&self) -> SessionEffort {
+        let tuning = self.config.lock_recover().tuning.clone();
+        SessionEffort {
+            applied: self.state.lock_recover().applied_effort,
+            next: tuning.map(|t| t.effort),
+        }
     }
 
     pub(super) async fn read_effective_model(&self) -> Option<String> {

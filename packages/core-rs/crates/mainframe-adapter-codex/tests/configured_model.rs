@@ -206,7 +206,7 @@ async fn inherited_model_without_a_cli_report_never_uses_a_provider_catalog_hint
 }
 
 #[tokio::test]
-async fn cli_defaults_tell_an_unset_effort_from_an_unreadable_configuration() {
+async fn cli_defaults_name_the_model_codex_runs_and_fail_when_it_cannot_tell() {
     let read = async |fixture: &Fixture| {
         CodexAdapter::default()
             .cli_defaults(fixture.project(), Some(fixture.executable()))
@@ -219,7 +219,13 @@ async fn cli_defaults_tell_an_unset_effort_from_an_unreadable_configuration() {
     };
     assert_eq!(read(&fixture).await.unwrap(), configured);
     fixture.flag("no-config");
-    assert_eq!(read(&fixture).await.unwrap(), CliDefaults::default());
-    fixture.flag("handshake-error");
-    assert!(read(&fixture).await.is_err());
+    let native = CliDefaults {
+        model: Some("cli-native".into()),
+        effort: None,
+    };
+    assert_eq!(read(&fixture).await.unwrap(), native);
+    for failure in ["missing-model", "handshake-error"] {
+        fixture.flag(failure);
+        assert!(read(&fixture).await.is_err(), "{failure}");
+    }
 }

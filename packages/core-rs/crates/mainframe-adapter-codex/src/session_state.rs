@@ -61,8 +61,8 @@ pub struct CodexSessionState {
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
     /// turn — the id whose window the context percentage divides by.
     pub resolved_turn_model: Option<String>,
-    /// The effort the last accepted `turn/start` carried.
-    pub applied_effort: Option<mainframe_types::adapter::EffortLevel>,
+    /// The effort the last accepted `turn/start` carried; `None` before one.
+    pub applied_effort: Option<Option<mainframe_types::adapter::EffortLevel>>,
     /// child thread id → delegation card.
     pub sub_agent_cards: HashMap<String, SubAgentCard>,
     pub raw_spawn_briefs: HashMap<String, String>,

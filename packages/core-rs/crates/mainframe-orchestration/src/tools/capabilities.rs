@@ -13,7 +13,7 @@ use crate::policy::{
     DEFAULT_WAIT_MS, MAX_ACTIVE_TASKS_PER_TREE, MAX_DEPTH, MAX_SINGLE_WAIT_MS, MAX_WAIT_MS,
     READ_MAX_CHARS, READ_MAX_ITEMS, effective_mode_rank, mode_label_supported, mode_meaning,
 };
-use crate::ports::{AdapterView, ChatView};
+use crate::ports::{AdapterView, ChatView, LaunchWorkspace};
 use crate::service::OrchestrationService;
 
 pub(super) fn definition() -> ToolDef {
@@ -74,7 +74,7 @@ pub(super) async fn run(
     }
     let mut adapter_entries = Vec::with_capacity(adapters.len());
     for adapter in &adapters {
-        adapter_entries.push(adapter_json(svc, adapter, &caller).await);
+        adapter_entries.push(adapter_json(svc, adapter, &caller).await?);
     }
     Ok(json!({
         "caller": {
@@ -120,7 +120,7 @@ async fn adapter_json(
     svc: &OrchestrationService,
     adapter: &AdapterView,
     caller: &ChatView,
-) -> Value {
+) -> Result<Value, ToolError> {
     let mut entry = json!({
         "id": adapter.id,
         "name": adapter.name,
@@ -138,19 +138,34 @@ async fn adapter_json(
         "steer": adapter.steer,
     });
     if adapter.available {
-        let directory = caller.worktree_path.as_deref();
-        let defaults = svc
-            .port
-            .launch_defaults(&adapter.id, &caller.project_id, directory)
-            .await;
-        entry["defaultEffort"] = match (defaults.effort, defaults.cli) {
-            (Some(effort), _) => json!(effort),
-            (None, Some(cli)) => json!(cli.effort),
-            (None, None) => json!("unknown"),
+        let defaults = svc.port.launch_defaults(&adapter.id).await;
+        entry["defaultEffort"] = match defaults.effort {
+            Some(effort) => json!(effort),
+            None => configured_effort(svc, adapter, caller).await?,
         };
         entry["defaultUltracode"] = json!(defaults.ultracode);
     }
-    entry
+    Ok(entry)
+}
+
+/// The effort the adapter's CLI is configured for where the caller runs.
+async fn configured_effort(
+    svc: &OrchestrationService,
+    adapter: &AdapterView,
+    caller: &ChatView,
+) -> Result<Value, ToolError> {
+    let workspace = match &caller.worktree_path {
+        Some(path) => LaunchWorkspace::Shared {
+            worktree_path: Some(path.clone()),
+            branch_name: caller.branch_name.clone(),
+        },
+        None => LaunchWorkspace::ProjectRoot,
+    };
+    let cli = svc
+        .port
+        .cli_defaults(&adapter.id, &caller.project_id, &workspace)
+        .await?;
+    Ok(cli.map_or_else(|| json!("unknown"), |cli| json!(cli.effort)))
 }
 
 #[cfg(test)]

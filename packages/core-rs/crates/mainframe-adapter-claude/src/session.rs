@@ -50,7 +50,8 @@ pub struct ClaudeSession {
     pub(crate) base_permission_mode: Mutex<String>,
     pub(crate) permission_report: Mutex<PermissionReport>,
     executable: Mutex<String>,
-    applied_effort: Mutex<Option<mainframe_types::adapter::EffortLevel>>,
+    /// Set from the CLI's answers; `None` before the first one.
+    applied_effort: Arc<Mutex<Option<Option<mainframe_types::adapter::EffortLevel>>>>,
     shared: Arc<SharedSurface>,
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,
     stdin_tx: Mutex<Option<StdinTx>>,
@@ -96,7 +97,7 @@ impl ClaudeSession {
             base_permission_mode: Mutex::new("default".to_string()),
             permission_report: Mutex::new(PermissionReport::default()),
             executable: Mutex::new("claude".to_string()),
-            applied_effort: Mutex::default(),
+            applied_effort: Default::default(),
             shared: Arc::new(SharedSurface::starting()),
             state: Arc::new(Mutex::new(ClaudeSessionState {
                 chat_id,

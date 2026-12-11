@@ -165,10 +165,10 @@ async fn ultracode_is_applied_and_reported_as_xhigh_over_the_chats_own_effort() 
     saved.unwrap();
     fixture.resume().await;
     let sent = std::fs::read_to_string(core.data_dir.join("flag-settings.json")).unwrap();
-    let sent: Value = sent.parse().unwrap();
-    assert_eq!(sent["effortLevel"], "xhigh");
+    assert!(sent.contains(r#""effortLevel": "xhigh""#), "{sent}");
     let session = fixture.manager().get_session_for_chat(&fixture.0.chat_id);
-    assert_eq!(session.unwrap().applied_effort(), Some(EffortLevel::Xhigh));
+    let effort = session.unwrap().effort();
+    assert_eq!(effort.applied, Some(Some(EffortLevel::Xhigh)));
 }
 
 const QUESTION_HISTORY: &str = concat!(

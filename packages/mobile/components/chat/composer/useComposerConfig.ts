@@ -100,8 +100,9 @@ export function useComposerConfig(
   const providerDefaults = useTuningDefaults(chat, (isDraft ? draftProjectId : realChat?.projectId) ?? undefined);
 
   const match = useMemo(
-    () => resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel),
-    [providers, adapterId, modelId, providerDefaults?.defaultModel],
+    () =>
+      resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel, providerDefaults?.configuredModel),
+    [providers, adapterId, modelId, providerDefaults?.defaultModel, providerDefaults?.configuredModel],
   );
 
   const provider = match?.provider ?? providers.find((p) => p.id === adapterId);
@@ -110,7 +111,8 @@ export function useComposerConfig(
 
   // Mirrors the daemon resolver, including the ultracode lock.
   const effortDisplay = model ? displayEffort(chat ?? {}, model, providerDefaults) : null;
-  const effort = effortDisplay && supportedEfforts.length > 0 ? effortDisplay.value : null;
+  const modelUnknown = providerDefaults?.configuredModel === null;
+  const effort = effortDisplay && supportedEfforts.length > 0 && !modelUnknown ? effortDisplay.value : null;
 
   const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
 

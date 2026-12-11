@@ -4,7 +4,7 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api', () => ({
   getChatSegments: vi.fn().mockRejectedValue(new Error('HTTP 404')),
-  getConfiguredEffort: vi.fn().mockResolvedValue('high'),
+  getCliDefaults: vi.fn(),
   switchChatProvider: vi.fn(),
 }));
 
@@ -17,10 +17,10 @@ vi.mock('../config-api', () => ({
 }));
 
 import { patchChatConfig, patchChatEffort, patchChatTuning } from '../config-api';
-import { getChatSegments, getConfiguredEffort } from '../../../../lib/api';
+import { getChatSegments, getCliDefaults } from '../../../../lib/api';
 import { switchProviderWithConfirm } from '../../../../lib/switch-provider';
 import { useChatsStore } from '../../../../store/chats';
-import { useAdaptersStore } from '../../../../store/adapters';
+import { useAdaptersStore, type ComposerAdapter } from '../../../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../../store/draft-session';
 import { useComposerConfig } from '../useComposerConfig';
 
@@ -66,21 +66,60 @@ it('shows the reported mode and keeps Auto as the request when the snapshot chan
   expect(result.current.permissionMode).toBe('auto');
 });
 
-it('shows the Codex config’s effort for a chat that chose none, and nothing before it is read', async () => {
-  const model = {
-    id: 'gpt',
-    label: 'GPT',
-    supportedEfforts: ['low' as const, 'high' as const],
-    defaultEffort: 'low' as const,
-  };
-  useAdaptersStore.setState({ adapters: [{ id: 'codex', name: 'Codex', models: [model] }] });
-  useChatsStore.setState({ chats: [{ ...chat, adapterId: 'codex', model: 'gpt' }] });
-  const { result } = renderHook(() => useComposerConfig('chat-1'));
-  expect(result.current.effortLabel).toBeNull();
+describe('a Codex chat that leaves its model or effort to the CLI', () => {
+  const small = { id: 'small', label: 'Small', isDefault: true, supportedEfforts: ['low', 'medium'], defaultEffort: 'medium' }; // prettier-ignore
+  const big = { id: 'big', label: 'Big', supportedEfforts: ['low', 'xhigh'], defaultEffort: 'low' };
+  const show = (fields: Partial<Chat>) =>
+    act(() => useChatsStore.setState({ chats: [{ ...chat, adapterId: 'codex', ...fields }] }));
+  const settle = () => act(async () => {});
 
-  await act(async () => {});
-  expect(result.current.effortLabel).toBe('High');
-  expect(getConfiguredEffort).toHaveBeenCalledWith('codex', 'proj-1', 'chat-1');
+  beforeEach(() => {
+    vi.mocked(getCliDefaults).mockReset();
+    useAdaptersStore.setState({
+      adapters: [{ id: 'codex', name: 'Codex', models: [small, big] }] as unknown as ComposerAdapter[],
+    });
+  });
+
+  it.each([
+    ['inherits both', {}, { model: 'big', effort: 'xhigh' }, 'Big', 'Extra-high'],
+    [
+      'chose an effort only the CLI’s model supports',
+      { effort: 'xhigh' },
+      { model: 'big', effort: null },
+      'Big',
+      'Extra-high',
+    ],
+    ['chose the model', { model: 'small' }, { model: 'big', effort: 'low' }, 'Small', 'Low'],
+    ['runs a model outside the catalog', {}, { model: 'private', effort: 'high' }, 'private', null],
+  ] as const)('%s', async (_name, fields, cli, modelLabel, effortLabel) => {
+    vi.mocked(getCliDefaults).mockResolvedValue(cli);
+    show(fields);
+    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    expect(result.current.effortLabel).toBeNull();
+    await settle();
+    expect(result.current.modelLabel).toBe(modelLabel);
+    expect(result.current.effortLabel).toBe(effortLabel);
+    expect(getCliDefaults).toHaveBeenCalledWith('codex', 'proj-1', 'chat-1');
+  });
+
+  it('re-reads at each turn boundary: keeps the label meanwhile, drops it on a failure, then recovers', async () => {
+    vi.mocked(getCliDefaults).mockResolvedValueOnce({ model: 'big', effort: 'xhigh' });
+    show({});
+    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    await settle();
+
+    let fail!: (error: Error) => void;
+    vi.mocked(getCliDefaults).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    show({ processState: 'working' });
+    expect(result.current.effortLabel).toBe('Extra-high');
+    await act(async () => fail(new Error('502')));
+    expect(result.current.effortLabel).toBeNull();
+
+    vi.mocked(getCliDefaults).mockResolvedValueOnce({ model: 'big', effort: 'low' });
+    show({ processState: 'idle' });
+    await settle();
+    expect(result.current.effortLabel).toBe('Low');
+  });
 });
 
 describe('useComposerConfig', () => {
