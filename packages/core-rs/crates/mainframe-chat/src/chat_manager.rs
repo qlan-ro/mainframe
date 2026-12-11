@@ -75,6 +75,7 @@ mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;
 mod maintenance_queue;
+mod maintenance_queue_close;
 mod maintenance_queue_edit;
 mod maintenance_queue_hold;
 mod maintenance_queue_pause;
@@ -87,6 +88,7 @@ mod plan_host;
 mod queued_message_actions;
 mod reads;
 mod resume_history;
+mod task_result_retry;
 pub use resume_history::HistoryRetry;
 mod send;
 mod send_entry;

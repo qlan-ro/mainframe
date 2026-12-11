@@ -681,7 +681,7 @@ Cancelling a held message (behind the normal auth layer):
 | Method & Path | Purpose | Response |
 |---|---|---|
 | `DELETE /api/chats/{id}/agent-outbox/{entryId}` | Cancel one before delivery | `okEmpty`; `404` when it is gone; `400` on an invalid id |
-| `POST /api/chats/{id}/agent-outbox/{entryId}` | Retry task-result delivery for this parent | `okEmpty` if the result left the outbox; `409` if still queued; `404` if no such pending result; `400` on an invalid id |
+| `POST /api/chats/{id}/agent-outbox/{entryId}` | Retry task-result delivery for this parent, whether the orchestration outbox or the chat's queue holds it | `okEmpty` if the result left the outbox or was released past the chat's queue pause; `409` if still queued (for a queued result written without a receipt, while the chat works, or for an archived chat, or after a newer Stop); `503` if the parent chat cannot start; `404` if no such pending result; `400` on an invalid id |
 
 ## WebSocket Protocol
 

@@ -184,3 +184,7 @@ pub(super) async fn run_cancel(
 #[cfg(test)]
 #[path = "task_status_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_status_queued_tests.rs"]
+mod queued_tests;

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::model_choice::CliDefaults;
+use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::broadcast;
 
@@ -207,9 +208,22 @@ impl OrchestrationPort for FakePort {
         chat_id: &'a str,
         text: &'a str,
         _title: &'a str,
-        _task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        self.send(chat_id, text)
+        Box::pin(async move {
+            self.send(chat_id, text).await?;
+            self.lock().mark_queued(results);
+            Ok(())
+        })
+    }
+
+    fn withdraw_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        task_id: &'a str,
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(self.withdraw_gated(chat_id, task_id, wanted))
     }
 
     fn steer<'a>(
@@ -217,15 +231,7 @@ impl OrchestrationPort for FakePort {
         chat_id: &'a str,
         text: &'a str,
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async move {
-            let mut state = self.lock();
-            state.steer_attempts += 1;
-            if state.steer_fails {
-                return Err(PortError::Internal("steer refused".into()));
-            }
-            state.steered.push((chat_id.into(), text.into()));
-            Ok(())
-        })
+        Box::pin(std::future::ready(self.lock().steer(chat_id, text)))
     }
 
     fn steer_task_result<'a>(
@@ -264,18 +270,7 @@ impl OrchestrationPort for FakePort {
             if let Some(hook) = hook {
                 hook();
             }
-            let mut state = self.lock();
-            state.interrupted.push(chat_id.into());
-            if !state.ignore_interrupt
-                && let Some(chat) = state.chats.get_mut(chat_id)
-            {
-                chat.working = false;
-                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
-            } else {
-                Err(PortError::Internal(
-                    "Turn termination was not confirmed".into(),
-                ))
-            }
+            self.lock().interrupt(chat_id)
         })
     }
 
