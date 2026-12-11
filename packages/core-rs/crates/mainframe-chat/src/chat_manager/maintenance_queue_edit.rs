@@ -15,7 +15,7 @@ pub(super) enum MaintenanceEdit {
 
 impl ChatManager {
     /// Stores `input` with `content` in place of its text, keeping its delivery.
-    pub(super) fn rewrite_queued_input(
+    fn rewrite_queued_input(
         &self,
         chat_id: &str,
         input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
@@ -23,6 +23,16 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         edit_input(input, content);
         self.shared.deps.idle_queue_put(chat_id, input)?;
+        self.show_rewritten_input(chat_id, input);
+        Ok(())
+    }
+
+    /// Shows the stored rewrite of `input` in the transcript and queue.
+    pub(super) fn show_rewritten_input(
+        &self,
+        chat_id: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) {
         self.shared
             .messages
             .lock_recover()
@@ -40,13 +50,12 @@ impl ChatManager {
             .iter_mut()
             .filter(|r| r.uuid == input.uuid)
         {
-            r.content = content.to_owned();
+            r.content.clone_from(&input.content);
             r.delivery = input.delivery.recovery_label();
             if r.delivery.is_none() {
                 r.attempt = None;
             }
         }
-        Ok(())
     }
 
     pub(super) async fn edit_maintenance_input(
@@ -134,33 +143,53 @@ impl ChatManager {
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<MaintenanceEdit, SendError> {
-        let (message_id, uuid) = (input.message.id.as_str(), input.uuid.as_str());
-        let outcome = self.shared.with_queue_write_gate(chat_id, |gate| {
+        let outcome = self.release_queued_write(chat_id, input);
+        if outcome != MaintenanceEdit::Done {
+            return Ok(outcome);
+        }
+        if !self.shared.deps.idle_queue_discard(chat_id, &input.uuid)? {
+            return Ok(MaintenanceEdit::Vanished);
+        }
+        self.forget_queued_input(chat_id, input);
+        Ok(MaintenanceEdit::Done)
+    }
+
+    /// Disarms `input`'s write unless it already went out.
+    pub(super) fn release_queued_write(
+        &self,
+        chat_id: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) -> MaintenanceEdit {
+        self.shared.with_queue_write_gate(chat_id, |gate| {
             if gate.write_completed(input) {
                 return MaintenanceEdit::Sent;
             }
             if gate.was_written(input) {
                 return MaintenanceEdit::Vanished;
             }
-            gate.disarm(uuid);
+            gate.disarm(&input.uuid);
             MaintenanceEdit::Done
-        });
-        if outcome != MaintenanceEdit::Done {
-            return Ok(outcome);
-        }
-        if !self.shared.deps.idle_queue_discard(chat_id, uuid)? {
-            return Ok(MaintenanceEdit::Vanished);
-        }
+        })
+    }
+
+    /// Drops the removed `input` from the transcript and queue.
+    pub(super) fn forget_queued_input(
+        &self,
+        chat_id: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) {
         self.shared
             .messages
             .lock_recover()
-            .remove_by_id(chat_id, message_id);
-        self.remove_queued_ref(chat_id, uuid);
-        Ok(MaintenanceEdit::Done)
+            .remove_by_id(chat_id, &input.message.id);
+        self.remove_queued_ref(chat_id, &input.uuid);
     }
 }
 
-fn edit_input(input: &mut mainframe_db::idle_compaction_queue::QueuedInput, content: &str) {
+pub(super) fn edit_input(
+    input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
+    content: &str,
+) {
     if !input.content.is_empty()
         && input.message.content.last().is_some_and(|c| {
             matches!(c,

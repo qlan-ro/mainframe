@@ -11,9 +11,19 @@ use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 
 fn block(task: &str) -> String {
+    let chat = task.replace("task", "child");
     format!(
-        "<mainframe-task-result task=\"{task}\" chat=\"c-{task}\" status=\"completed\">\nok\n</mainframe-task-result>"
+        "<mainframe-task-result task=\"{task}\" chat=\"{chat}\" status=\"completed\">\nok\n</mainframe-task-result>"
     )
+}
+
+fn delivery_of(deps: &crate::test_support::FakeDeps, task: &str) -> String {
+    let (db, task) = (deps.store.idle_db.get().unwrap(), task.to_owned());
+    db.call_blocking(move |d| {
+        let sql = "SELECT delivery FROM delegated_tasks WHERE id=?1";
+        Ok(d.connection().query_row(sql, [task], |row| row.get(0))?)
+    })
+    .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -44,6 +54,8 @@ async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
     assert_eq!(row.prepared_text, block("task2"));
     assert_eq!(row.task_results, results[1..]);
     assert_eq!(shown(&manager, &row.message.id), Some(block("task2")));
+    assert_eq!(delivery_of(&deps, "task"), "acknowledged");
+    assert_eq!(delivery_of(&deps, "task2"), "queued");
 
     assert!(
         manager
@@ -53,6 +65,7 @@ async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
     );
     assert!(deps.idle_queue_list("c").unwrap().is_empty());
     assert_eq!(shown(&manager, &row.message.id), None);
+    assert_eq!(delivery_of(&deps, "task2"), "acknowledged");
 }
 
 /// The text the chat shows for its queued message `id`.
@@ -90,6 +103,7 @@ async fn a_result_written_without_a_receipt_is_not_withdrawn() {
             .unwrap()
     );
     assert_eq!(deps.idle_queue_list("c").unwrap().len(), 1);
+    assert_eq!(delivery(&deps), "queued");
 }
 
 /// End settles a queued result by what its provider is known to hold.

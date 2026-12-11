@@ -62,12 +62,14 @@ impl QueuedInput {
         self.task_result_title().map(|_| self.uuid.as_str())
     }
 
-    /// The tasks a task result carries; older rows name them only in their markers.
+    /// The tasks a task result carries; an older row, only the one its text opens with.
     pub fn result_tasks(&self) -> Vec<QueuedTaskResult> {
         if !self.task_results.is_empty() || self.task_result_title().is_none() {
             return self.task_results.clone();
         }
-        QueuedTaskResult::parse_all(&self.content)
+        QueuedTaskResult::leading(&self.content)
+            .into_iter()
+            .collect()
     }
 
     pub fn participates_in_dispatch(&self) -> bool {
@@ -179,41 +181,6 @@ pub fn put(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<(), Db
     Ok(())
 }
 
-/// Queues a task result and marks its owed tasks `queued`; `false` writes nothing.
-pub fn put_task_result(
-    db: &Connection,
-    chat_id: &str,
-    input: &QueuedInput,
-) -> Result<bool, DbError> {
-    let tx = db.unchecked_transaction()?;
-    put(&tx, chat_id, input)?;
-    let settled = settle(&tx, chat_id, input, "owed", "queued")?;
-    if settled == 0 {
-        return Ok(false);
-    }
-    tx.commit()?;
-    Ok(true)
-}
-
-fn settle(
-    db: &Connection,
-    chat_id: &str,
-    input: &QueuedInput,
-    from: &str,
-    to: &str,
-) -> Result<usize, DbError> {
-    let now = mainframe_types::time::now_iso8601();
-    let mut updated = 0;
-    for result in input.result_tasks() {
-        updated += db.execute(
-            "UPDATE delegated_tasks SET delivery=?4, updated_at=?5
-             WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3",
-            params![result.task_id, chat_id, from, to, now],
-        )?;
-    }
-    Ok(updated)
-}
-
 pub fn replace(
     db: &Connection,
     chat_id: &str,
@@ -272,10 +239,14 @@ fn take(db: &Connection, chat_id: &str, uuid: &str, delivery: &str) -> Result<bo
         return Ok(false);
     };
     let input: QueuedInput = serde_json::from_str(&payload)?;
-    settle(&tx, chat_id, &input, "queued", delivery)?;
+    results::settle(&tx, chat_id, &input, "queued", delivery)?;
     tx.commit()?;
     Ok(true)
 }
+
+#[path = "idle_compaction_queue_results.rs"]
+mod results;
+pub use results::{put_task_result, withdraw_result};
 
 #[cfg(test)]
 #[path = "idle_compaction_queue_tests.rs"]

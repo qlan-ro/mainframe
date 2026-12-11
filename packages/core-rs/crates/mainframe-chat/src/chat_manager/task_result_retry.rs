@@ -1,5 +1,6 @@
 //! A task result in the chat's queue: the user's retry of a stalled one,
 //! and withdrawing one its parent already read through a tool.
+use super::maintenance_queue_edit::MaintenanceEdit;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::chat::ChatStatus;
@@ -122,7 +123,7 @@ impl ChatManager {
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
         let carries = |input: &QueuedInput| input.task_results.iter().any(|r| r.task_id == task_id);
-        let Some(mut input) = self
+        let Some(input) = self
             .shared
             .deps
             .idle_queue_list(chat_id)?
@@ -134,22 +135,28 @@ impl ChatManager {
         if input.delivery == DeliveryState::Unconfirmed {
             return Ok(false);
         }
-        let (read, rest): (Vec<QueuedTaskResult>, _) = input
-            .task_results
-            .drain(..)
-            .partition(|r| r.task_id == task_id);
-        input.task_results = rest;
-        if input.task_results.is_empty() {
-            if self.dismiss_maintenance_input(chat_id, &input)?
-                != super::maintenance_queue_edit::MaintenanceEdit::Done
-            {
-                return Ok(false);
-            }
-        } else {
-            let Some(content) = read.first().and_then(|r| r.remove_from(&input.content)) else {
+        let rest = if input.task_results.len() > 1 {
+            let Some(content) =
+                QueuedTaskResult::remove(&input.task_results, &input.content, task_id)
+            else {
                 return Ok(false);
             };
-            self.rewrite_queued_input(chat_id, &mut input, &content)?;
+            let mut rest = input.clone();
+            rest.task_results.retain(|r| r.task_id != task_id);
+            super::maintenance_queue_edit::edit_input(&mut rest, &content);
+            Some(rest)
+        } else if self.release_queued_write(chat_id, &input) == MaintenanceEdit::Done {
+            None
+        } else {
+            return Ok(false);
+        };
+        let deps = &self.shared.deps;
+        if !deps.idle_queue_withdraw_result(chat_id, &input.uuid, task_id, rest.as_ref())? {
+            return Ok(false);
+        }
+        match &rest {
+            Some(rest) => self.show_rewritten_input(chat_id, rest),
+            None => self.forget_queued_input(chat_id, &input),
         }
         info!(chat_id, task_id, "queued task result withdrawn");
         self.notify_queue_changed(chat_id);

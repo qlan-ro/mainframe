@@ -100,7 +100,9 @@ A result handed to an idle parent waits in the parent's chat queue as `queued`, 
 only when the parent's provider takes it. A Stop holds it there until the user sends a turn past the
 Stop (recorded with the pause, so it survives a restart; a later Stop holds results again), or until the
 user retries it from its stalled notice. The user's queued prompts stay paused either way. A parent that
-reads a queued result through `task_status` withdraws it from the queue unless it was already written.
+reads a queued result through `task_status` withdraws it from the queue, recording `acknowledged` in the
+same write, unless it was already written or its batch's blocks can't be told apart (a result can quote
+another's markers); such a result is still delivered.
 Ending or archiving the parent records `dropped` only for a result known to be unsent.
 
 ### Stop cascade

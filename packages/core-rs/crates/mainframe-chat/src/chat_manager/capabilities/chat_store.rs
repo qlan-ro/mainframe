@@ -75,6 +75,17 @@ pub trait ChatStore: Send + Sync {
     fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         self.idle_queue_remove(chat_id, uuid)
     }
+    /// Takes `task_id`'s result out of the unsent row `uuid` and acknowledges
+    /// the task in one write; `rest` replaces a row that carried more.
+    fn idle_queue_withdraw_result(
+        &self,
+        _chat_id: &str,
+        _uuid: &str,
+        _task_id: &str,
+        _rest: Option<&mainframe_db::idle_compaction_queue::QueuedInput>,
+    ) -> Result<bool, SeamError> {
+        Ok(false)
+    }
 
     fn idle_run_begin(&self, _chat_id: &str, _generation: &str) -> Result<(), SeamError> {
         Ok(())

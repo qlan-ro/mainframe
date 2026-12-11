@@ -32,6 +32,36 @@ pub(super) fn take(db: &Db, chat_id: &str, uuid: &str, discard: bool) -> Result<
         .map_err(SeamError::new)
 }
 
+/// See [`ChatStore::idle_queue_withdraw_result`].
+pub(super) fn withdraw_result(
+    db: &Db,
+    chat_id: &str,
+    uuid: &str,
+    task_id: &str,
+    rest: Option<&QueuedInput>,
+) -> Result<bool, SeamError> {
+    let (chat_id, uuid, task_id) = (chat_id.to_owned(), uuid.to_owned(), task_id.to_owned());
+    let rest = rest.cloned();
+    db.call_blocking(move |d| {
+        use mainframe_db::idle_compaction_queue::withdraw_result;
+        withdraw_result(d.connection(), &chat_id, &uuid, &task_id, rest.as_ref())
+    })
+    .map_err(SeamError::new)
+}
+
+/// Runs `call` with `chat_id` on the daemon's database.
+pub(super) fn on_chat<T: Send + 'static>(
+    db: &Db,
+    chat_id: &str,
+    call: impl FnOnce(&mainframe_db::DatabaseManager, &str) -> Result<T, mainframe_db::DbError>
+    + Send
+    + 'static,
+) -> Result<T, SeamError> {
+    let chat_id = chat_id.to_owned();
+    db.call_blocking(move |d| call(d, &chat_id))
+        .map_err(SeamError::new)
+}
+
 pub(super) fn idle_queue_replace(
     db: &Db,
     chat_id: &str,

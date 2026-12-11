@@ -32,20 +32,12 @@ impl ChatStore for DaemonChatDeps {
     }
 
     fn idle_queue_pause(&self, chat_id: &str) -> Result<Option<QueuePause>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::pause(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction_queue::pause;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| pause(d.connection(), id))
     }
     fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::admit_results(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction_queue::admit_results;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| admit_results(d.connection(), id))
     }
     fn idle_queue_set_pause(&self, chat_id: &str, reason: Option<&str>) -> Result<(), SeamError> {
         let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
@@ -98,6 +90,15 @@ impl ChatStore for DaemonChatDeps {
     }
     fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         super::store_queue::take(&self.db, chat_id, uuid, true)
+    }
+    fn idle_queue_withdraw_result(
+        &self,
+        chat_id: &str,
+        uuid: &str,
+        task_id: &str,
+        rest: Option<&QueuedInput>,
+    ) -> Result<bool, SeamError> {
+        super::store_queue::withdraw_result(&self.db, chat_id, uuid, task_id, rest)
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
