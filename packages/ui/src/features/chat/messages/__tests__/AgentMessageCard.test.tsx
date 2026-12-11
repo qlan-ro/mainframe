@@ -1,109 +1,63 @@
-/**
- * AgentMessageCard — react-markdown renders in jsdom without mocking (see
- * ReviewCommentCard.test.tsx); only the chat-title lookup, which reads the aui
- * thread list, is stubbed.
- */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AgentMessageCard } from '../AgentMessageCard';
 
 const TITLES: Record<string, string> = { parent_1: 'Fix the login flow', c1: 'Review PR 12853' };
+vi.mock('../../orchestration/use-session-items', () => ({ useChatTitle: (chatId: string) => TITLES[chatId] }));
 
-vi.mock('../../orchestration/use-session-items', () => ({
-  useChatTitle: (chatId: string) => TITLES[chatId],
-}));
+type AgentMessage = Extract<ParsedAgentText, { type: 'agent-message' }>['message'];
+
+function show(parsed: ParsedAgentText) {
+  render(
+    <TooltipProvider>
+      <AgentMessageCard messageId="m" parsed={parsed} />
+    </TooltipProvider>,
+  );
+}
+const showMessage = (message: AgentMessage) => show({ type: 'agent-message', message });
 
 describe('AgentMessageCard', () => {
-  it('names the sending chat by its id while it has no known title, and renders the body', () => {
-    render(
-      <AgentMessageCard
-        messageId="m1"
-        parsed={{ type: 'agent-message', message: { fromChatId: 'chat_1', kind: 'launch', body: 'Do **this**' } }}
-      />,
-    );
-    const card = screen.getByTestId('chat-agent-message-card-m1');
-    expect(card).toHaveTextContent('Started by chat chat_1');
+  it.each([
+    ['launch', 'chat_1', 'Started by chat chat_1'],
+    ['task', 'parent_1', 'From Fix the login flow'],
+    ['send', 'parent_1', 'From Fix the login flow'],
+  ] as const)('draws a %s from %s as an attributed user bubble', (kind, fromChatId, attribution) => {
+    showMessage({ kind, fromChatId, body: 'Do **this**' });
+    const card = screen.getByTestId('chat-agent-message-card-m');
+    expect(card).toHaveAttribute('data-align', 'end');
+    expect(card).toHaveClass('max-w-[85%]');
+    expect(screen.getByTestId('chat-agent-message-attribution').textContent).toBe(attribution);
+    expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Do this');
     expect(screen.getByText('this').tagName).toBe('STRONG');
   });
 
-  it('names the sending chat by its title when one is known', () => {
-    render(
-      <AgentMessageCard
-        messageId="m4"
-        parsed={{ type: 'agent-message', message: { fromChatId: 'parent_1', kind: 'task', body: 'Review it' } }}
-      />,
-    );
-    const card = screen.getByTestId('chat-agent-message-card-m4');
-    expect(card).toHaveTextContent('From Fix the login flow');
-    expect(card).not.toHaveTextContent('parent_1');
-  });
-
-  it('uses the shared user bubble for a send', () => {
-    render(
-      <AgentMessageCard
-        messageId="m5"
-        parsed={{ type: 'agent-message', message: { fromChatId: 'parent_1', kind: 'send', body: 'Hi' } }}
-      />,
-    );
-    const card = screen.getByTestId('chat-agent-message-card-m5');
-    expect(card).toHaveAttribute('data-align', 'end');
-    expect(card).toHaveClass('max-w-[85%]');
-    expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From Fix the login flow');
-    expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Hi');
-  });
-
   it('clamps a long task prompt and expands it on demand', () => {
-    render(
-      <AgentMessageCard
-        messageId="m6"
-        parsed={{
-          type: 'agent-message',
-          message: { fromChatId: 'parent_1', kind: 'task', body: 'Review it. '.repeat(60) },
-        }}
-      />,
-    );
+    showMessage({ kind: 'task', fromChatId: 'parent_1', body: 'Review it. '.repeat(60) });
     const toggle = screen.getByRole('button', { name: 'Read more' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('renders a dropped-send notice without attributing it to a sender', () => {
-    render(
-      <AgentMessageCard
-        messageId="m3"
-        parsed={{
-          type: 'agent-message',
-          message: { fromChatId: 'chat_2', kind: 'dropped', body: 'Your queued message to chat_2 was not delivered.' },
-        }}
-      />,
-    );
-    const card = screen.getByTestId('chat-agent-message-card-m3');
-    expect(card).toHaveTextContent('Message not delivered');
-    expect(card).toHaveTextContent('Your queued message to chat_2 was not delivered.');
-    // Unlike the other kinds, the header never attributes the notice to
-    // `fromChatId` as a speaker (it's the target chat it was headed to).
+  it('draws a dropped send as a notice: its chat is the one it was headed to, not a sender', () => {
+    const body = 'Your queued message to chat_2 was not delivered.';
+    showMessage({ kind: 'dropped', fromChatId: 'chat_2', body });
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`Message not delivered${body}`);
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });
 
   it('keeps each task result whose row is not loaded as a line that opens on it', () => {
-    render(
-      <TooltipProvider>
-        <AgentMessageCard
-          messageId="m2"
-          parsed={{
-            type: 'task-results',
-            results: [
-              { taskId: 't1', chatId: 'c1', status: 'completed', body: 'Done **well**' },
-              { taskId: 't2', chatId: 'c2', status: 'cancelled', body: '' },
-              { taskId: 't3', chatId: 'c3', status: 'waiting_for_children', body: '' },
-            ],
-          }}
-        />
-      </TooltipProvider>,
-    );
+    show({
+      type: 'task-results',
+      results: [
+        { taskId: 't1', chatId: 'c1', status: 'completed', body: 'Done **well**' },
+        { taskId: 't2', chatId: 'c2', status: 'cancelled', body: '' },
+        { taskId: 't3', chatId: 'c3', status: 'waiting_for_children', body: '' },
+      ],
+    });
     const first = screen.getByTestId('chat-task-result-t1');
     expect(first).toHaveTextContent('Task result Review PR 12853·completed');
     expect(screen.queryByText('well')).toBeNull();

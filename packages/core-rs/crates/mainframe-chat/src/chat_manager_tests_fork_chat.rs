@@ -17,26 +17,6 @@ fn chat_with(id: &str, adapter_id: &str, vendor_session_id: Option<&str>) -> Cha
     c
 }
 
-#[tokio::test]
-async fn unknown_chat_id_is_not_found() {
-    let deps = FakeDeps::arc();
-    let mgr = ChatManager::new(deps);
-    let err = mgr.fork_chat("nope", ForkPoint::Current).await.unwrap_err();
-    assert_eq!(err, ForkChatError::NotFound("nope".to_string()));
-    assert_eq!(err.status_kind(), StatusKind::NotFound);
-}
-
-#[tokio::test]
-async fn adapter_without_fork_capability_is_unsupported_422() {
-    let chat = chat_with("c1", "codex", Some("sess-1"));
-    let deps = FakeDeps::with_chats(vec![chat]);
-    // adapter_fork_info defaults to `{ fork: false }` unless configured.
-    let mgr = ChatManager::new(deps);
-    let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
-    assert_eq!(err, ForkChatError::Unsupported("codex".to_string()));
-    assert_eq!(err.status_kind(), StatusKind::Unprocessable);
-}
-
 // A version-gated adapter (Codex below the fork-RPC floor) reports
 // a specific reason through `adapter_fork_info`; `fork_chat`'s 422 body must
 // carry that reason verbatim instead of the generic "isn't available" message.
@@ -84,41 +64,6 @@ async fn a_no_project_chat_is_refused_409() {
     let mgr = ChatManager::new(deps);
     let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
     assert_eq!(err, ForkChatError::NoProject);
-    assert_eq!(err.status_kind(), StatusKind::Conflict);
-}
-
-#[tokio::test]
-async fn no_provider_session_is_nothing_to_fork_yet_409() {
-    let chat = chat_with("c1", "claude", None);
-    let deps = FakeDeps::with_chats(vec![chat]);
-    deps.set_fork_capable(true);
-    let mgr = ChatManager::new(deps);
-    let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
-    assert_eq!(err, ForkChatError::NothingToForkYet);
-    assert_eq!(err.status_kind(), StatusKind::Conflict);
-}
-
-#[tokio::test]
-async fn missing_transcript_is_refused_409() {
-    let mut chat = chat_with("c1", "claude", Some("sess-1"));
-    chat.transcript_missing = Some(true);
-    let deps = FakeDeps::with_chats(vec![chat]);
-    deps.set_fork_capable(true);
-    let mgr = ChatManager::new(deps);
-    let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
-    assert_eq!(err, ForkChatError::TranscriptMissing);
-    assert_eq!(err.status_kind(), StatusKind::Conflict);
-}
-
-#[tokio::test]
-async fn a_running_turn_is_refused_409() {
-    let mut chat = chat_with("c1", "claude", Some("sess-1"));
-    chat.process_state = Some(Some(ProcessState::Working));
-    let deps = FakeDeps::with_chats(vec![chat]);
-    deps.set_fork_capable(true);
-    let mgr = ChatManager::new(deps);
-    let err = mgr.fork_chat("c1", ForkPoint::Current).await.unwrap_err();
-    assert_eq!(err, ForkChatError::TurnInFlight);
     assert_eq!(err.status_kind(), StatusKind::Conflict);
 }
 

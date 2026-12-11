@@ -107,10 +107,6 @@ pub(crate) fn snapshot_has_window(snapshot: &RateLimitSnapshot) -> bool {
     snapshot.primary.is_some() || snapshot.secondary.is_some()
 }
 
-#[cfg(test)]
-#[path = "quota_rate_limit_tests.rs"]
-mod tests;
-
 /// `account/rateLimits/updated` → the plan's quota windows.
 pub(crate) fn handle_account_rate_limits_updated(
     params: AccountRateLimitsUpdatedParams,

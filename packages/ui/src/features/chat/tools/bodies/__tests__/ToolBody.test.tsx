@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ToolBody, hasToolBody } from '../ToolBody';
 
-vi.mock('../../chat-tool-context', () => ({
-  useChatId: () => 'chat',
-  useOpenFile: () => ({ openFile: files.openFile, revealFile: files.revealFile, openDiff: files.openDiff }),
-}));
+vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({}) }));
 vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundStart: () => background.startedAt }));
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
@@ -31,16 +28,10 @@ vi.mock('../../ToolResultExpand', () => ({
     </>
   ),
 }));
-const { background, files } = vi.hoisted(() => ({
-  background: { startedAt: undefined as number | undefined },
-  files: { openFile: vi.fn(), revealFile: vi.fn(), openDiff: vi.fn() },
-}));
+const background = vi.hoisted(() => ({ startedAt: undefined as number | undefined }));
 beforeEach(() => {
   background.startedAt = undefined;
-  vi.clearAllMocks();
 });
-const lineTexts = (frame: HTMLElement) =>
-  [...frame.querySelectorAll('[data-slot=code-block-line-content]')].map((line) => line.textContent);
 
 const part = (toolName: string, args: object, result?: unknown) =>
   ({
@@ -52,231 +43,200 @@ const part = (toolName: string, args: object, result?: unknown) =>
     result,
     status: { type: 'complete' },
   }) as unknown as ToolPart;
-const show = (value: ToolPart, status: ToolStatus = 'success') =>
-  render(
-    <TooltipProvider>
-      <ToolBody part={value} status={status} />
-    </TooltipProvider>,
-  );
-
-describe('ToolBody', () => {
-  it('offers a disclosure for an edit with no diff or output', () => {
-    const edit = part('Edit', { file_path: 'a.ts' });
-    expect(hasToolBody(edit, 'success')).toBe(true);
-    show(edit);
-    expect(screen.getByText('Diff unavailable')).toBeVisible();
-  });
-
-  it('renders tool code through focusable Code Block lines', () => {
-    show(part('Read', { file_path: 'a.ts' }, '     8→const a = 1;\n     9→'));
-    const frame = screen.getByTestId('read-card-code-preview');
-    expect(frame).toHaveAttribute('data-slot', 'code-block');
-    expect(frame.querySelector('pre')).toHaveAttribute('tabindex', '0');
-    expect(frame.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(2);
-  });
-
-  it('numbers a read file as the CLI numbered it, its reminders apart', () => {
-    const reminder = '<system-reminder>\nMind the license.\n</system-reminder>';
-    show(part('Read', { file_path: 'a.ts' }, `     8→const a = 1;\n     9→\n\n${reminder}`));
-    const frame = screen.getByTestId('read-card-code-preview');
-    // Code Block's own gutter, started at the file's line: `startLine` resets the counter one below it.
-    expect(frame.querySelector('pre')).toHaveAttribute('data-numbered', 'true');
-    expect(frame.querySelector('pre')!.style.counterReset).toBe('line 7');
-    expect(lineTexts(frame)).toEqual(['const a = 1;', '\n']);
-    expect(screen.getByTestId('chat-read-reminder')).toHaveTextContent('Mind the license.');
-    expect(screen.queryByText(/system-reminder/)).toBeNull();
-  });
-
-  it('says nothing of reminders where there are none', () => {
-    show(part('Read', { file_path: 'a.ts' }, '     1→a\n     2→b'));
-    expect(screen.queryByTestId('chat-read-reminder')).toBeNull();
-  });
-
-  it('shows an image-only read without a generic arguments body', () => {
-    show(part('Read', { file_path: 'a.png' }, { images: [{ mimeType: 'image/png', base64: 'AA==' }] }));
-    expect(screen.getByTestId('chat-tool-images')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-call-args')).toBeNull();
-  });
-
-  it('names an MCP call by its raw tool name', () => {
-    show(part('mcp__claude_ai_github__get_issue', { id: 1 }, 'ok'));
-    expect(screen.queryByTestId('chat-call-tool')).not.toBeInTheDocument();
-  });
-
-  it('offers the whole of a structured result the daemon cut short', () => {
-    const result = { content: 'Error: …', structuredPatch: [], truncated: true, fullBytes: 51_191 };
-    show(part('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }, result), 'failed');
-    expect(screen.getByTestId('expand')).toHaveTextContent('call:51191');
-  });
-
-  it('leaves no escape sequence in a command’s output', () => {
-    const esc = '\u001b';
-    const output = [
-      `${esc}]0;building${esc}\\${esc}[32mok${esc}[0m`,
-      `${esc}]8;;https://example.com\u0007docs${esc}]8;;\u0007`,
-      `${esc}(B${esc}7plain${esc}8`,
-      `${esc}]0;cut`,
-      'last',
-    ].join('\n');
-    show(part('Bash', { command: 'x' }, output));
-    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ xokdocsplain\nlast');
-  });
-
-  it('clamps a long file and shows the rest on request', () => {
-    const text = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n');
-    show(part('Read', { file_path: 'a.ts' }, text));
-    expect(screen.queryByText('line 30')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 30 lines' }));
-    expect(screen.getByText('line 30')).toBeVisible();
-  });
-
-  it('draws an edit with one line number per row and its sign', () => {
-    show(part('Edit', { file_path: 'a.ts', old_string: 'one\ntwo', new_string: 'one\nthree' }, 'ok'));
-    const lines = [...screen.getByTestId('chat-edit-diff').querySelectorAll<HTMLElement>('[data-diff]')];
-    // The number is the gutter's counter, set per line; the sign is the variant's marker.
-    expect(
-      lines.map((line) => [line.dataset.diff, line.dataset.variant, line.style.counterSet, line.textContent]),
-    ).toEqual([
-      ['ctx', 'default', 'line 1', 'one'],
-      ['del', 'removed', 'line 2', 'Removed: two'],
-      ['add', 'added', 'line 2', 'Added: three'],
-    ]);
-  });
-
-  it('pads every body with Code Block’s own spacing, the diff included', () => {
-    const { unmount } = show(part('Edit', { file_path: 'a.ts', old_string: 'one', new_string: 'two' }, 'ok'));
-    const diff = screen.getByTestId('chat-edit-diff').querySelector('pre')!.className;
-    unmount();
-    show(part('Read', { file_path: 'a.ts' }, 'one'));
-    const read = document.querySelector('[data-slot=code-block-content]')!.className;
-    expect(diff).toBe(read);
-    expect(diff).not.toMatch(/(^|\s)\S*py-1(\s|$)/);
-  });
-
-  it('shows why an edit failed, and what it tried to change', () => {
-    show(part('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }, 'String not found'), 'failed');
-    expect(screen.getByTestId('chat-tool-error')).toHaveTextContent('String not found');
-    expect(screen.getByTestId('chat-edit-diff')).toHaveTextContent('Removed: a');
-  });
-
-  it.each([
-    ['Read', { file_path: 'a' }],
-    ['Grep', { pattern: 'x' }],
-    ['Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }],
-    ['Write', { file_path: 'a', content: 'x' }],
-    ['Bash', { command: 'x' }],
-    ['WebFetch', { url: 'https://example.com' }],
-    ['mcp__a__b', { q: 1 }],
-  ])('offers the whole of a failed %s the daemon cut short', (name, args) => {
-    show(part(name, args, { content: 'boom', truncated: true, fullBytes: 9000 }), 'failed');
-    expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
-  });
-
-  it.each([['1\tone\n2\ttwo\nplain'], ['1→a\n\n<system-reminder>kept</system-reminder>\nend'], ['first\n2\tsecond']])(
-    'shows a written file whole, however its lines look (%j)',
-    (content) => {
-      show(part('Write', { file_path: 'a.tsv', content }, 'File created successfully at: a.tsv'));
-      const shown = [
-        ...screen.getByTestId('chat-write-code').querySelectorAll('[data-slot=code-block-line-content]'),
-      ].map((line) => (line.textContent === '\n' ? '' : line.textContent));
-      expect(shown.join('\n')).toBe(content);
-    },
-  );
-
-  it('keeps every line of a read whose file starts with a number of its own', () => {
-    show(part('Read', { file_path: 'a.tsv' }, '7\tone\n12\ttwo\nplain'));
-    const shown = [
-      ...screen.getByTestId('read-card-code-preview').querySelectorAll('[data-slot=code-block-line-content]'),
-    ].map((l) => l.textContent);
-    expect(shown.join('\n')).toBe('7\tone\n12\ttwo\nplain');
-  });
-
-  it.each([
-    'Command running in background with ID: b1. Output is being written to: /tmp/b1.output',
-    'Command did not complete within its 120s timeout and was moved to the background (ID: b1). Output is being written to: /tmp/b1.output',
-  ])('reads the output of a command the CLI moved to the background itself (%s)', (launch) => {
-    show(part('Bash', { command: 'pnpm dev' }, launch));
-    expect(screen.getByTestId('background')).toHaveTextContent('b1');
-  });
-
-  it('reads the output of a command the daemon lists as a running task, whatever the call said', () => {
-    background.startedAt = 1000;
-    show(part('Bash', { command: 'pnpm dev' }, 'ok'), 'running');
-    expect(screen.getByTestId('background')).toBeVisible();
-  });
-
-  it('shows a written file’s content', () => {
-    show(part('Write', { file_path: 'a.ts', content: 'x' }, 'File created successfully at: a.ts'));
-    const frame = screen.getByTestId('chat-write-code');
-    expect(frame.querySelector('[data-slot=code-block-title]')).toHaveTextContent('a.ts');
-    expect(lineTexts(frame)).toEqual(['x']);
-  });
-
-  it('prints a command and its output, without escape codes', () => {
-    show(part('Bash', { command: 'ls', description: 'List files' }, '\u001b[32ma.ts\u001b[0m'));
-    expect(screen.getByTestId('chat-bash-output')).toHaveTextContent('$ lsa.ts');
-    expect(screen.getByTestId('chat-bash-description')).toHaveTextContent('List files');
-    expect(screen.getByRole('region', { name: 'Command output' })).toHaveAttribute('tabindex', '0');
-  });
-
-  it('preserves preview text with the same terminal cleanup as ordinary Bash output', () => {
-    const content = '\u001b[32mfirst\u001b[0m second';
-    show(part('Bash', { command: 'ls' }, { content, truncated: true, fullBytes: 9000 }));
-    expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
-    expect(screen.getByTestId('chat-bash-output').textContent).toBe('first second');
-  });
-
-  it('colors Grep locations without changing whitespace, punctuation, or line endings', () => {
-    const result = 'src/a.ts:12:  const foo = 1;\r\nplain:metadata\n./b.ts:9:  x:y';
-    show(part('Grep', { pattern: 'x' }, result));
-    const preview = screen.getByTestId('search-card-plain-body').querySelector('pre');
-    expect(preview?.textContent).toBe(result);
-    expect(screen.getByText('src/a.ts:12:')).toHaveClass('text-muted-foreground');
-    expect(screen.getByText('./b.ts:9:')).toHaveClass('text-muted-foreground');
-    expect(preview?.querySelector('mark')).toHaveTextContent('x');
-  });
-
-  it('removes Grep error wrappers while preserving the result whitespace', () => {
-    const text = '  src/a.ts:12: x\r\n  ';
-    show(part('Grep', { pattern: 'x' }, `<tool_use_error><error>${text}</error></tool_use_error>`));
-    expect(screen.getByTestId('search-card-plain-body').querySelector('pre')?.textContent).toBe(text);
-  });
-
-  it.each([
-    ['over 200 lines', 'a.ts:1: x\r\n'.repeat(201)],
-    ['a line over 2,000 characters', 'a.ts:1: x' + 'a'.repeat(2_000) + '\n'],
-    ['over 500 matches', 'a.ts:1: ' + 'x'.repeat(501) + '\n  '],
-    ['an overwide location', 'a.ts:1: x\n' + 'a'.repeat(80) + '.ts:2: x\n'],
-  ])('preserves the raw text without decorating %s', (_case, result) => {
-    show(part('Grep', { pattern: 'x' }, result));
-    const preview = screen.getByTestId('search-card-plain-body').querySelector('pre');
-    expect(preview?.textContent).toBe(result);
-    expect(preview?.children).toHaveLength(0);
-  });
-
-  it('renders a call body when arguments and output are empty', () => {
-    show(part('mcp__a__b', {}, ''));
-    expect(screen.getByTestId('chat-call-args')).toHaveTextContent('{}');
-  });
-
-  it('shows a call’s arguments and its result, or its error', () => {
-    const { rerender } = show(part('mcp__a__b', { q: 1 }, 'fine'));
-    expect(screen.getByTestId('chat-call-args')).toHaveTextContent('{ "q": 1 }');
-    expect(within(screen.getByTestId('chat-call-body')).getByText('Result')).toBeVisible();
-    rerender(
-      <TooltipProvider>
-        <ToolBody part={part('mcp__a__b', { q: 1 }, '404')} status="failed" />
-      </TooltipProvider>,
-    );
-    expect(within(screen.getByTestId('chat-call-body')).getByText('Error')).toHaveClass('text-fail');
-  });
-});
+const body = (value: ToolPart, status: ToolStatus = 'success') => (
+  <TooltipProvider>
+    <ToolBody part={value} status={status} />
+  </TooltipProvider>
+);
+const CHANGE = { file_path: 'a.ts', old_string: 'one\ntwo', new_string: 'one\nthree' };
 
 it.each<[string, ToolPart, ToolStatus, boolean]>([
   ['a read still running', part('Read', { file_path: 'a' }), 'running', false],
+  ['an edit with no diff or output', part('Edit', { file_path: 'a' }), 'success', true],
   ['a command that printed nothing', part('Bash', { command: 'true' }, ''), 'success', true],
   ['a running command', part('Bash', { command: 'ls' }), 'running', false],
   ['a background command', part('Bash', { command: 'ls', run_in_background: true }), 'running', true],
   ['a call with arguments', part('docs__search', { q: 1 }), 'running', true],
   ['a call without any', part('docs__search', {}), 'running', false],
-])('%s', (_name, value, status, expected) => expect(hasToolBody(value, status)).toBe(expected));
+])('says whether %s has a body', (_name, value, status, expected) => expect(hasToolBody(value, status)).toBe(expected));
+
+const read = (result: string) => part('Read', { file_path: 'a.ts' }, result);
+const write = (content: string) => part('Write', { file_path: 'a.ts', content }, 'File created successfully at: a.ts');
+const REMINDER = '<system-reminder>\nMind the license.\n</system-reminder>';
+
+it.each<[string, ToolPart, number, string[], string | undefined]>([
+  [
+    'a read the CLI numbered, its reminder apart',
+    read(`     8→const a = 1;\n     9→\n\n${REMINDER}`),
+    8,
+    ['const a = 1;', ''],
+    'Mind the license.',
+  ],
+  ['a numbered read', read('     1→a\n     2→b'), 1, ['a', 'b'], undefined],
+  ['a read with a note after the file', read('     1→a\n     2→b\nnote'), 1, ['a', 'b', 'unnumbered: note'], undefined],
+  ['a read file with its own numbers', read('7\tone\n12\ttwo\nplain'), 1, ['7\tone', '12\ttwo', 'plain'], undefined],
+  ['a written file of numbered lines', write('1\tone\n2\ttwo\nplain'), 1, ['1\tone', '2\ttwo', 'plain'], undefined],
+  [
+    'a written file holding a reminder',
+    write('1→a\n\n<system-reminder>kept</system-reminder>\nend'),
+    1,
+    ['1→a', '', '<system-reminder>kept</system-reminder>', 'end'],
+    undefined,
+  ],
+  ['a written file numbered late', write('first\n2\tsecond'), 1, ['first', '2\tsecond'], undefined],
+])('shows %s line by line', (_case, value, first, lines, reminder) => {
+  const { container } = render(body(value));
+  expect(container.querySelector('[data-slot=code-block-title]')).toHaveTextContent('a.ts');
+  // Code Block's own gutter counts on from one below the first line.
+  const pre = container.querySelector('pre')!;
+  expect(pre).toHaveAttribute('data-numbered', 'true');
+  expect(pre.style.counterReset).toBe(`line ${first - 1}`);
+  const rows = [...pre.querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
+  const shown = rows.map((row) => (row.dataset.unnumbered ? 'unnumbered: ' : '') + row.textContent);
+  expect(shown.map((text) => (text === '\n' ? '' : text))).toEqual(lines);
+  expect(screen.queryByTestId('chat-read-reminder')?.textContent).toBe(reminder);
+});
+
+it('clamps a long file and shows the rest on request', () => {
+  render(body(read(Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n'))));
+  expect(screen.queryByText('line 30')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 30 lines' }));
+  expect(screen.getByText('line 30')).toBeVisible();
+});
+
+it('shows an image-only read without a generic arguments body', () => {
+  render(body(part('Read', { file_path: 'a.png' }, { images: [{ mimeType: 'image/png', base64: 'AA==' }] })));
+  expect(screen.getByTestId('chat-tool-images')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-call-args')).toBeNull();
+});
+
+const CHANGED = [
+  ['ctx', 'default', 'line 1', 'one'],
+  ['del', 'removed', 'line 2', 'Removed: two'],
+  ['add', 'added', 'line 2', 'Added: three'],
+];
+// Codex's parser can end the last hunk with an empty line.
+const CODEX_PATCH = {
+  content: 'OK',
+  structuredPatch: [
+    { oldStart: 4, oldLines: 1, newStart: 4, newLines: 1, lines: ['-timeout = 5', '+timeout = 10', ''] },
+  ],
+};
+const CODEX_CHANGED = [
+  ['del', 'removed', 'line 4', 'Removed: timeout = 5'],
+  ['add', 'added', 'line 4', 'Added: timeout = 10'],
+];
+
+it.each<[string, object, unknown, ToolStatus, string[][], string | undefined]>([
+  ['the change its arguments name', CHANGE, 'ok', 'success', CHANGED, undefined],
+  ['what it tried to change, and why it failed', CHANGE, 'Not found', 'failed', CHANGED, 'Not found'],
+  [
+    'a Codex patch',
+    { file_path: 'a.ts', old_string: '', new_string: '' },
+    CODEX_PATCH,
+    'success',
+    CODEX_CHANGED,
+    undefined,
+  ],
+  ['a note for a bare acknowledgement', { file_path: 'a.ts' }, 'OK', 'success', [], undefined],
+  ['a note when nothing came back', { file_path: 'a.ts' }, undefined, 'success', [], undefined],
+])('opens an edit on %s', (_case, args, result, status, rows, error) => {
+  const { container } = render(body(part('Edit', args, result), status));
+  const lines = [...container.querySelectorAll<HTMLElement>('[data-diff]')];
+  // The number is the gutter's counter, set per line; the sign is the variant's marker.
+  expect(
+    lines.map((line) => [line.dataset.diff, line.dataset.variant, line.style.counterSet, line.textContent]),
+  ).toEqual(rows);
+  expect(screen.queryAllByText('Diff unavailable')).toHaveLength(rows.length ? 0 : 1);
+  expect(screen.queryByTestId('chat-tool-error')?.textContent).toBe(error);
+  expect(screen.queryByText('OK')).toBeNull();
+});
+
+const CUT = { content: 'boom', truncated: true, fullBytes: 9000 };
+it.each([
+  ['Read', { file_path: 'a' }, CUT],
+  ['Grep', { pattern: 'x' }, CUT],
+  ['Edit', CHANGE, CUT],
+  ['Edit', CHANGE, { ...CUT, structuredPatch: [] }],
+  ['Write', { file_path: 'a', content: 'x' }, CUT],
+  ['Bash', { command: 'x' }, CUT],
+  ['WebFetch', { url: 'https://example.com' }, CUT],
+  ['mcp__a__b', { q: 1 }, CUT],
+])('offers the whole of a failed %s the daemon cut short', (name, args, result) => {
+  render(body(part(name, args, result), 'failed'));
+  expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
+});
+
+it('prints a command and what it wrote without escape sequences, whole or cut short', () => {
+  const esc = '\u001b';
+  const printed = [
+    `${esc}]0;building${esc}\\${esc}[32mok${esc}[0m`,
+    `${esc}]8;;https://example.com\u0007docs${esc}]8;;\u0007`,
+    `${esc}(B${esc}7plain${esc}8`,
+    `${esc}]0;cut`,
+    'last',
+  ].join('\n');
+  const args = { command: 'ls', description: 'List files' };
+  const { rerender } = render(body(part('Bash', args, printed)));
+  expect(screen.getByTestId('chat-bash-description')).toHaveTextContent('List files');
+  expect(screen.getByRole('region', { name: 'Command output' })).toHaveAttribute('tabindex', '0');
+  expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ lsokdocsplain\nlast');
+
+  rerender(body(part('Bash', args, { content: printed, truncated: true, fullBytes: 9000 })));
+  expect(screen.getByTestId('expand')).toHaveTextContent('call:9000');
+  expect(screen.getByTestId('chat-bash-output').textContent).toBe('okdocsplain\nlast');
+});
+
+it.each<[string, string, number | undefined, ToolStatus]>([
+  [
+    'the agent started there',
+    'Command running in background with ID: b1. Output is being written to: /tmp/b1.output',
+    undefined,
+    'success',
+  ],
+  [
+    'the CLI moved there',
+    'Command did not complete within its 120s timeout and was moved to the background (ID: b1). Output is being written to: /tmp/b1.output',
+    undefined,
+    'success',
+  ],
+  ['the daemon lists as running, whatever the call said', 'ok', 1000, 'running'],
+])('reads the background output of a command %s', (_case, launch, startedAt, status) => {
+  background.startedAt = startedAt;
+  render(body(part('Bash', { command: 'pnpm dev' }, launch), status));
+  expect(screen.getByTestId('background')).toHaveTextContent(launch);
+});
+
+const LOCATED = 'src/a.ts:12:  const foo = 1;\r\nplain:metadata\n./b.ts:9:  x:y';
+const PADDED = '  src/a.ts:12: x\r\n  ';
+it.each([
+  ['marks locations and matches', LOCATED, LOCATED, ['src/a.ts:12:', './b.ts:9:', 'x']],
+  [
+    'drops the error wrapper',
+    `<tool_use_error><error>${PADDED}</error></tool_use_error>`,
+    PADDED,
+    ['  src/a.ts:12:', 'x'],
+  ],
+  ['leaves over 200 lines plain', 'a.ts:1: x\r\n'.repeat(201), undefined, []],
+  ['leaves a line over 2,000 characters plain', 'a.ts:1: x' + 'a'.repeat(2_000) + '\n', undefined, []],
+  ['leaves over 500 matches plain', 'a.ts:1: ' + 'x'.repeat(501) + '\n  ', undefined, []],
+  ['leaves an overwide location plain', 'a.ts:1: x\n' + 'a'.repeat(80) + '.ts:2: x\n', undefined, []],
+])('keeps every character of a search and %s', (_case, result, text, marked) => {
+  render(body(part('Grep', { pattern: 'x' }, result)));
+  const preview = screen.getByTestId('search-card-plain-body').querySelector('pre')!;
+  expect(preview.textContent).toBe(text ?? result);
+  expect([...preview.querySelectorAll('.text-muted-foreground, mark')].map((node) => node.textContent)).toEqual(marked);
+  expect(preview.childElementCount > 0).toBe(marked.length > 0);
+});
+
+it('shows a call’s arguments and its result, or its error', () => {
+  const { rerender } = render(body(part('mcp__a__b', {}, '')));
+  expect(screen.getByTestId('chat-call-args')).toHaveTextContent('{}');
+  expect(screen.queryByTestId('chat-call-result')).toBeNull();
+  rerender(body(part('mcp__a__b', { q: 1 }, 'fine')));
+  expect(screen.getByTestId('chat-call-args')).toHaveTextContent('{ "q": 1 }');
+  expect(screen.getByTestId('chat-call-result')).toHaveTextContent('fine');
+  expect(within(screen.getByTestId('chat-call-body')).getByText('Result')).toBeVisible();
+  rerender(body(part('mcp__a__b', { q: 1 }, '404'), 'failed'));
+  expect(within(screen.getByTestId('chat-call-body')).getByText('Error')).toHaveClass('text-fail');
+});

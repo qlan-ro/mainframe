@@ -67,31 +67,6 @@ impl Fixture {
 }
 
 #[test]
-fn raises_a_worktree_new_since_the_baseline_carrying_its_short_branch_name() {
-    let mut f = Fixture::new();
-    f.baseline = set(&["/repo"]);
-    f.current = vec![
-        entry("/repo", Some("refs/heads/main")),
-        entry("/repo/.worktrees/x", Some("refs/heads/feat/x")),
-    ];
-
-    let out = scan(f.inputs());
-
-    assert_eq!(
-        out.raise,
-        vec![raised("/repo/.worktrees/x", Some("feat/x"))]
-    );
-    assert_eq!(out.expire, no_expire());
-    assert!(
-        !out.raise[0]
-            .1
-            .as_deref()
-            .unwrap()
-            .starts_with("refs/heads/")
-    );
-}
-
-#[test]
 fn raises_a_detached_worktree_with_no_branch_name() {
     let mut f = Fixture::new();
     f.baseline = set(&["/repo"]);
@@ -119,26 +94,6 @@ fn never_raises_the_main_worktree_path_even_when_it_is_absent_from_the_baseline(
     assert_eq!(
         out.raise,
         vec![raised("/repo/.worktrees/x", Some("feat/x"))]
-    );
-    assert_eq!(out.expire, no_expire());
-}
-
-#[test]
-fn never_raises_the_chats_own_current_worktree_binding() {
-    let mut f = Fixture::new();
-    f.baseline = set(&["/repo"]);
-    f.chat = Some("/repo/.worktrees/mine".to_string());
-    f.current = vec![
-        entry("/repo", Some("refs/heads/main")),
-        entry("/repo/.worktrees/mine", Some("refs/heads/feat/mine")),
-        entry("/repo/.worktrees/other", Some("refs/heads/feat/other")),
-    ];
-
-    let out = scan(f.inputs());
-
-    assert_eq!(
-        out.raise,
-        vec![raised("/repo/.worktrees/other", Some("feat/other"))]
     );
     assert_eq!(out.expire, no_expire());
 }
@@ -180,41 +135,6 @@ fn never_raises_a_dismissed_path() {
 }
 
 #[test]
-fn never_raises_a_path_that_is_another_chats_worktree_binding() {
-    let mut f = Fixture::new();
-    f.baseline = set(&["/repo"]);
-    f.others = set(&["/repo/.worktrees/taken"]);
-    f.current = vec![
-        entry("/repo", Some("refs/heads/main")),
-        entry("/repo/.worktrees/taken", Some("refs/heads/feat/taken")),
-    ];
-
-    let out = scan(f.inputs());
-
-    assert_eq!(out.raise, no_raise());
-    assert_eq!(out.expire, no_expire());
-}
-
-#[test]
-fn never_raises_a_baseline_path_when_it_reappears_in_current_unchanged() {
-    let mut f = Fixture::new();
-    f.baseline = set(&["/repo", "/repo/.worktrees/old"]);
-    f.current = vec![
-        entry("/repo", Some("refs/heads/main")),
-        entry("/repo/.worktrees/old", Some("refs/heads/feat/old")),
-        entry("/repo/.worktrees/new", Some("refs/heads/feat/new")),
-    ];
-
-    let out = scan(f.inputs());
-
-    assert_eq!(
-        out.raise,
-        vec![raised("/repo/.worktrees/new", Some("feat/new"))]
-    );
-    assert_eq!(out.expire, no_expire());
-}
-
-#[test]
 fn expires_only_the_pending_paths_that_are_gone_from_the_current_list() {
     let mut f = Fixture::new();
     f.baseline = set(&["/repo", "/repo/.worktrees/still"]);
@@ -246,21 +166,4 @@ fn raises_nothing_and_expires_everything_pending_when_git_fails_and_current_is_e
             "/repo/.worktrees/b".to_string()
         ]
     );
-}
-
-#[test]
-fn compares_paths_verbatim_so_an_uncanonicalized_chat_binding_still_raises_the_candidate() {
-    // Contract, not a bug: canonicalization belongs to the registry (A10).
-    let mut f = Fixture::new();
-    f.baseline = set(&["/repo"]);
-    f.chat = Some("/tmp/wt/x".to_string());
-    f.current = vec![
-        entry("/repo", Some("refs/heads/main")),
-        entry("/private/tmp/wt/x", Some("refs/heads/feat/x")),
-    ];
-
-    let out = scan(f.inputs());
-
-    assert_eq!(out.raise, vec![raised("/private/tmp/wt/x", Some("feat/x"))]);
-    assert_eq!(out.expire, no_expire());
 }

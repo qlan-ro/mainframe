@@ -1,63 +1,48 @@
 use super::*;
 
-#[test]
-fn empty_or_whitespace_returns_no_hunks() {
-    assert!(parse_unified_diff("").is_empty());
-    assert!(parse_unified_diff("   \n  ").is_empty());
+fn shape(diff: &str) -> Vec<(i64, i64, i64, i64, Vec<String>)> {
+    parse_unified_diff(diff)
+        .into_iter()
+        .map(|h| (h.old_start, h.old_lines, h.new_start, h.new_lines, h.lines))
+        .collect()
 }
 
 #[test]
-fn headerless_diff_collapses_into_a_single_default_hunk() {
-    let hunks = parse_unified_diff("+foo\n-bar");
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].old_start, 1);
-    assert_eq!(hunks[0].old_lines, 0);
-    assert_eq!(hunks[0].new_start, 1);
-    assert_eq!(hunks[0].new_lines, 0);
-    assert_eq!(hunks[0].lines, vec!["+foo".to_string(), "-bar".to_string()]);
-}
-
-#[test]
-fn single_header_with_counts() {
-    let hunks = parse_unified_diff("@@ -1,3 +2,4 @@\n context\n+added");
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].old_start, 1);
-    assert_eq!(hunks[0].old_lines, 3);
-    assert_eq!(hunks[0].new_start, 2);
-    assert_eq!(hunks[0].new_lines, 4);
-    assert_eq!(
-        hunks[0].lines,
-        vec![" context".to_string(), "+added".to_string()]
-    );
-}
-
-#[test]
-fn header_without_comma_counts_defaults_to_one() {
-    let hunks = parse_unified_diff("@@ -5 +6 @@\n-x");
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].old_start, 5);
-    assert_eq!(hunks[0].old_lines, 1);
-    assert_eq!(hunks[0].new_start, 6);
-    assert_eq!(hunks[0].new_lines, 1);
-    assert_eq!(hunks[0].lines, vec!["-x".to_string()]);
-}
-
-#[test]
-fn trailing_section_text_after_header_is_ignored() {
-    let hunks = parse_unified_diff("@@ -1,1 +1,1 @@ fn foo() {\n-a\n+b");
-    assert_eq!(hunks.len(), 1);
-    assert_eq!(hunks[0].old_start, 1);
-    assert_eq!(hunks[0].lines, vec!["-a".to_string(), "+b".to_string()]);
-}
-
-#[test]
-fn multiple_headers_produce_multiple_hunks() {
-    let hunks = parse_unified_diff("@@ -1,1 +1,1 @@\n-a\n@@ -10,2 +10,3 @@\n+b\n+c");
-    assert_eq!(hunks.len(), 2);
-    assert_eq!(hunks[0].old_start, 1);
-    assert_eq!(hunks[0].lines, vec!["-a".to_string()]);
-    assert_eq!(hunks[1].old_start, 10);
-    assert_eq!(hunks[1].old_lines, 2);
-    assert_eq!(hunks[1].new_lines, 3);
-    assert_eq!(hunks[1].lines, vec!["+b".to_string(), "+c".to_string()]);
+fn parses_hunks() {
+    let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let cases = [
+        ("empty diff has no hunks", "", vec![]),
+        ("whitespace-only diff has no hunks", "   \n  ", vec![]),
+        (
+            "headerless diff is one default hunk",
+            "+foo\n-bar",
+            vec![(1, 0, 1, 0, lines(&["+foo", "-bar"]))],
+        ),
+        (
+            "one header with counts",
+            "@@ -1,3 +2,4 @@\n context\n+added",
+            vec![(1, 3, 2, 4, lines(&[" context", "+added"]))],
+        ),
+        (
+            "header without counts defaults them to one",
+            "@@ -5 +6 @@\n-x",
+            vec![(5, 1, 6, 1, lines(&["-x"]))],
+        ),
+        (
+            "section text after the header is ignored",
+            "@@ -1,1 +1,1 @@ fn foo() {\n-a\n+b",
+            vec![(1, 1, 1, 1, lines(&["-a", "+b"]))],
+        ),
+        (
+            "each header starts a hunk",
+            "@@ -1,1 +1,1 @@\n-a\n@@ -10,2 +10,3 @@\n+b\n+c",
+            vec![
+                (1, 1, 1, 1, lines(&["-a"])),
+                (10, 2, 10, 3, lines(&["+b", "+c"])),
+            ],
+        ),
+    ];
+    for (name, diff, expected) in cases {
+        assert_eq!(shape(diff), expected, "{name}");
+    }
 }

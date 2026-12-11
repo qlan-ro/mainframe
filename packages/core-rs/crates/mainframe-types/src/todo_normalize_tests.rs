@@ -9,163 +9,124 @@ fn todo(content: &str, status: TodoStatus, active_form: &str) -> TodoItem {
     }
 }
 
-fn normalize(events: &Value) -> Vec<TodoItem> {
-    normalize_task_events(events.as_array().expect("events array"))
+fn create(subject: &str, id: Option<u32>) -> Value {
+    let mut event = json!({ "toolName": "TaskCreate", "args": { "subject": subject } });
+    if let Some(id) = id {
+        event["result"] = json!(format!("Task #{id} created"));
+    }
+    event
+}
+
+fn update(id: &str, args: Value) -> Value {
+    let mut args = args;
+    args["taskId"] = json!(id);
+    json!({ "toolName": "TaskUpdate", "args": args })
+}
+
+fn stop(id: &str) -> Value {
+    json!({ "toolName": "TaskStop", "args": { "taskId": id } })
 }
 
 #[test]
-fn task_v2_maps_task_create_events_to_pending_todos() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Write tests", "activeForm": "Writing tests" }, "result": "Task #1 created" },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 1);
-    assert_eq!(
-        result[0],
-        todo("Write tests", TodoStatus::Pending, "Writing tests")
-    );
-}
-
-#[test]
-fn task_v2_update_changes_status_of_existing_task() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Task A" }, "result": "Task #1 created" },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "in_progress" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].status, TodoStatus::InProgress);
-}
-
-#[test]
-fn task_v2_update_marks_task_completed() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Task A" }, "result": "Task #1 created" },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "completed" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result[0].status, TodoStatus::Completed);
-}
-
-#[test]
-fn task_v2_stop_removes_task_from_list() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Task A" }, "result": "Task #1 created" },
-        { "toolName": "TaskCreate", "args": { "subject": "Task B" }, "result": "Task #2 created" },
-        { "toolName": "TaskStop", "args": { "taskId": "1" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].content, "Task B");
-}
-
-#[test]
-fn task_v2_handles_multiple_create_events() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Alpha" }, "result": "Task #1 created" },
-        { "toolName": "TaskCreate", "args": { "subject": "Beta" }, "result": "Task #2 created" },
-        { "toolName": "TaskCreate", "args": { "subject": "Gamma" }, "result": "Task #3 created" },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 3);
-    assert_eq!(
-        result
-            .iter()
-            .map(|t| t.content.as_str())
-            .collect::<Vec<_>>(),
-        vec!["Alpha", "Beta", "Gamma"]
-    );
-}
-
-#[test]
-fn task_v2_returns_empty_for_empty_event_list() {
-    assert!(normalize_task_events(&[]).is_empty());
-}
-
-#[test]
-fn task_v2_mid_task_update_preserves_other_tasks() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Task 1" }, "result": "Task #1 created" },
-        { "toolName": "TaskCreate", "args": { "subject": "Task 2" }, "result": "Task #2 created" },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "in_progress" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 2);
-    assert_eq!(result[0].status, TodoStatus::InProgress);
-    assert_eq!(result[1].status, TodoStatus::Pending);
-}
-
-#[test]
-fn task_v2_update_for_unknown_task_id_creates_new_entry() {
-    let events = json!([
-        { "toolName": "TaskUpdate", "args": { "taskId": "99", "status": "in_progress", "subject": "Mystery Task" } },
-    ]);
-    let result = normalize(&events);
-    assert_eq!(result.len(), 1);
-    assert_eq!(result[0].content, "Mystery Task");
-    assert_eq!(result[0].status, TodoStatus::InProgress);
-}
-
-#[test]
-fn task_v2_create_without_result_does_not_reuse_an_updated_id() {
-    // The live stream carries no results, so the create's id is guessed. An
-    // update for #2 came first; the next create is #3, not a second #2.
-    let events = json!([
-        { "toolName": "TaskUpdate", "args": { "taskId": "2", "subject": "Two" } },
-        { "toolName": "TaskCreate", "args": { "subject": "Three" } },
-        { "toolName": "TaskUpdate", "args": { "taskId": "2", "status": "completed" } },
-        { "toolName": "TaskUpdate", "args": { "taskId": "3", "status": "in_progress" } },
-    ]);
-    assert_eq!(
-        normalize(&events),
-        vec![
-            todo("Two", TodoStatus::Completed, "Two"),
-            todo("Three", TodoStatus::InProgress, "Three"),
-        ]
-    );
-}
-
-#[test]
-fn task_v2_create_for_an_id_already_updated_fills_in_that_row() {
-    let events = json!([
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "in_progress" } },
-        { "toolName": "TaskCreate", "args": { "subject": "Real", "activeForm": "Doing real" }, "result": "Task #1 created" },
-    ]);
-    assert_eq!(
-        normalize(&events),
-        vec![todo("Real", TodoStatus::InProgress, "Doing real")]
-    );
-}
-
-#[test]
-fn task_v2_update_for_unknown_task_keeps_its_active_form() {
-    let events = json!([
-        { "toolName": "TaskUpdate", "args": { "taskId": "4", "subject": "Ship", "activeForm": "Shipping" } },
-    ]);
-    assert_eq!(
-        normalize(&events),
-        vec![todo("Ship", TodoStatus::Pending, "Shipping")]
-    );
-}
-
-#[test]
-fn task_v2_deleted_status_removes_the_task() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Only" } },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "deleted" } },
-    ]);
-    assert!(normalize(&events).is_empty());
-}
-
-#[test]
-fn task_v2_update_after_stop_brings_the_task_back() {
-    let events = json!([
-        { "toolName": "TaskCreate", "args": { "subject": "Retry" } },
-        { "toolName": "TaskStop", "args": { "taskId": "1" } },
-        { "toolName": "TaskUpdate", "args": { "taskId": "1", "status": "in_progress" } },
-    ]);
-    assert_eq!(
-        normalize(&events),
-        vec![todo("Retry", TodoStatus::InProgress, "Retry")]
-    );
+fn task_events_fold_into_the_todo_list() {
+    use TodoStatus::{Completed, InProgress, Pending};
+    let in_progress = || json!({ "status": "in_progress" });
+    let cases: Vec<(&str, Vec<Value>, Vec<TodoItem>)> = vec![
+        ("empty", vec![], vec![]),
+        (
+            "create keeps active form",
+            vec![
+                json!({ "toolName": "TaskCreate", "args": { "subject": "Write tests", "activeForm": "Writing tests" }, "result": "Task #1 created" }),
+            ],
+            vec![todo("Write tests", Pending, "Writing tests")],
+        ),
+        (
+            "creates keep order",
+            vec![
+                create("Alpha", Some(1)),
+                create("Beta", Some(2)),
+                create("Gamma", Some(3)),
+            ],
+            vec![
+                todo("Alpha", Pending, "Alpha"),
+                todo("Beta", Pending, "Beta"),
+                todo("Gamma", Pending, "Gamma"),
+            ],
+        ),
+        (
+            "update changes only its task",
+            vec![
+                create("Task 1", Some(1)),
+                create("Task 2", Some(2)),
+                update("1", in_progress()),
+            ],
+            vec![
+                todo("Task 1", InProgress, "Task 1"),
+                todo("Task 2", Pending, "Task 2"),
+            ],
+        ),
+        (
+            "stop removes",
+            vec![
+                create("Task A", Some(1)),
+                create("Task B", Some(2)),
+                stop("1"),
+            ],
+            vec![todo("Task B", Pending, "Task B")],
+        ),
+        (
+            "deleted status removes",
+            vec![
+                create("Only", None),
+                update("1", json!({ "status": "deleted" })),
+            ],
+            vec![],
+        ),
+        (
+            "update after stop brings it back",
+            vec![create("Retry", None), stop("1"), update("1", in_progress())],
+            vec![todo("Retry", InProgress, "Retry")],
+        ),
+        (
+            "update for unknown id creates it",
+            vec![update(
+                "99",
+                json!({ "status": "in_progress", "subject": "Mystery" }),
+            )],
+            vec![todo("Mystery", InProgress, "Mystery")],
+        ),
+        (
+            "unknown id keeps its active form",
+            vec![update(
+                "4",
+                json!({ "subject": "Ship", "activeForm": "Shipping" }),
+            )],
+            vec![todo("Ship", Pending, "Shipping")],
+        ),
+        (
+            // The live stream has no results, so a create's id is guessed past any updated id.
+            "create without result skips an updated id",
+            vec![
+                update("2", json!({ "subject": "Two" })),
+                create("Three", None),
+                update("2", json!({ "status": "completed" })),
+                update("3", in_progress()),
+            ],
+            vec![
+                todo("Two", Completed, "Two"),
+                todo("Three", InProgress, "Three"),
+            ],
+        ),
+        (
+            "create fills in an already updated row",
+            vec![
+                update("1", in_progress()),
+                json!({ "toolName": "TaskCreate", "args": { "subject": "Real", "activeForm": "Doing real" }, "result": "Task #1 created" }),
+            ],
+            vec![todo("Real", InProgress, "Doing real")],
+        ),
+    ];
+    for (case, events, expected) in cases {
+        assert_eq!(normalize_task_events(&events), expected, "{case}");
+    }
 }

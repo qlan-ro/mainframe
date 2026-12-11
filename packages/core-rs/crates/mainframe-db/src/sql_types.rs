@@ -38,8 +38,8 @@ pub struct JsonCol<T>(pub T);
 pub struct SqlBool(pub bool);
 
 impl<T: DeserializeOwned> SqlEnum<T> {
-    pub fn parse(value: String) -> Result<T, serde_json::Error> {
-        serde_json::from_value(serde_json::Value::String(value))
+    pub fn parse(value: &str) -> Result<T, serde_json::Error> {
+        serde_json::from_value(serde_json::Value::String(value.to_owned()))
     }
 
     /// Parses a stored enum string, logging the raw value and returning
@@ -49,7 +49,7 @@ impl<T: DeserializeOwned> SqlEnum<T> {
         let Some(raw) = value.filter(|value| !value.is_empty()) else {
             return fallback;
         };
-        match Self::parse(raw.clone()) {
+        match Self::parse(&raw) {
             Ok(value) => value,
             Err(error) => {
                 tracing::warn!(raw, %error, "invalid persisted enum; using default");
@@ -60,17 +60,24 @@ impl<T: DeserializeOwned> SqlEnum<T> {
 }
 
 impl<T: DeserializeOwned> JsonCol<T> {
-    /// Parses a stored JSON column, logging the raw value and returning
-    /// `fallback` when it is malformed. NULL and `''` read as `fallback`
-    /// silently.
-    pub fn or_default(value: Option<String>, fallback: T) -> T {
+    /// Parses the stored JSON `column`, logging where it is malformed and
+    /// returning `fallback`. NULL and `''` read as `fallback` silently.
+    pub fn or_default(column: &'static str, value: Option<String>, fallback: T) -> T {
         let Some(raw) = value.filter(|value| !value.is_empty()) else {
             return fallback;
         };
         match serde_json::from_str(&raw) {
             Ok(value) => value,
+            // serde's message can quote the stored user text, so only its position is logged.
             Err(error) => {
-                tracing::warn!(raw, %error, "invalid persisted JSON; using default");
+                tracing::warn!(
+                    column,
+                    bytes = raw.len(),
+                    line = error.line(),
+                    offset = error.column(),
+                    category = ?error.classify(),
+                    "invalid persisted JSON; using default"
+                );
                 fallback
             }
         }
@@ -79,7 +86,7 @@ impl<T: DeserializeOwned> JsonCol<T> {
 
 impl<T: DeserializeOwned> FromSql for SqlEnum<T> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        Self::parse(value.as_str()?.to_owned())
+        Self::parse(value.as_str()?)
             .map(Self)
             .map_err(|error| FromSqlError::Other(Box::new(error)))
     }

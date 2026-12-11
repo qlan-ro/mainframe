@@ -1,15 +1,4 @@
 // @vitest-environment jsdom
-/**
- * store/adapters.test.ts — the shared adapter catalog store.
- *
- * Includes a regression suite for `useAdapters()` referential stability
- * (React error #185 root cause): `Object.values(byId)` allocates a NEW array
- * on every call once the catalog is non-empty, so any consumer that puts the
- * return value in a `useEffect`/`useMemo` dependency array sees a "changed"
- * dependency on every render, even when nothing in the catalog actually
- * changed. Verified with `renderHook` by asserting reference identity
- * (`toBe`/`not.toBe`) across re-renders, not by recomputing the contents.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
@@ -65,11 +54,13 @@ describe('ui adapters store', () => {
       h({ type: 'adapter.models.updated', adapterId: 'claude', models: [{ id: 'x', label: 'X' }], modelsRevision: 1 }),
     );
     expect(useAdaptersStore.getState().byId.claude!.models[0]!.id).toBe('a'); // stale ignored
+    const before = useAdaptersStore.getState().byId;
     handlers.forEach((h) =>
       h({ type: 'adapter.models.updated', adapterId: 'claude', models: [{ id: 'y', label: 'Y' }], modelsRevision: 3 }),
     );
     expect(useAdaptersStore.getState().byId.claude!.models[0]!.id).toBe('y');
     expect(useAdaptersStore.getState().byId.claude!.catalogSource).toBe('probed');
+    expect(useAdaptersStore.getState().byId).not.toBe(before);
     unsub();
   });
 
@@ -81,94 +72,39 @@ describe('ui adapters store', () => {
     expect(useAdaptersStore.getState().byId.codex!.models[0]!.id).toBe('m');
   });
 
-  // The daemon serves /api/adapters from a static seed (installed:false) whenever the probe
-  // outruns its 2s cap, so the WS event is the only correction before a reconnect. A stale
-  // flag left the provider tab disabled with a padlock for the whole session.
-  it('corrects a stale installed:false from the WS event', () => {
-    seedAdapters([info('codex', 1, [{ id: 'a', label: 'A' }], false)]);
-    const unsub = installAdapterModelsSubscriber();
-    handlers.forEach((h) =>
-      h({
-        type: 'adapter.models.updated',
-        adapterId: 'codex',
-        models: [{ id: 'x', label: 'X' }],
-        modelsRevision: 2,
-        installed: true,
-      }),
-    );
-    expect(useAdaptersStore.getState().byId.codex!.installed).toBe(true);
-    expect(useAdaptersStore.getState().byId.codex!.models[0]!.id).toBe('x');
-    unsub();
-  });
-
-  it('applies installed even when the revision guard rejects the models', () => {
+  // The seed can miss the probe's 2s cap, so the WS event is the only correction for these fields.
+  it('applies installed, capabilities and forkUnavailableReason even when the revision guard rejects the models', () => {
     seedAdapters([info('codex', 5, [{ id: 'a', label: 'A' }], false)]);
-    applyAdapterModels('codex', [{ id: 'x', label: 'X' }], 3, true);
-    expect(useAdaptersStore.getState().byId.codex!.installed).toBe(true);
-    expect(useAdaptersStore.getState().byId.codex!.models[0]!.id).toBe('a'); // stale models still ignored
-  });
-
-  it('keeps the known flag when the daemon omits installed', () => {
-    seedAdapters([info('codex', 1, [], true)]);
-    applyAdapterModels('codex', [{ id: 'x', label: 'X' }], 2);
-    expect(useAdaptersStore.getState().byId.codex!.installed).toBe(true);
-  });
-
-  // A version-gated capability (Codex fork, todo #368) can flip after the seed's 2s
-  // refresh cap is lost — the WS event is the only correction, so it must apply
-  // regardless of whether the models revision guard accepts this update's models.
-  it('applies capabilities and forkUnavailableReason from a WS event even when the models revision is stale', () => {
-    seedAdapters([info('codex', 5, [{ id: 'a', label: 'A' }])]);
     const unsub = installAdapterModelsSubscriber();
+    const reason = 'Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)';
     handlers.forEach((h) =>
       h({
         type: 'adapter.models.updated',
         adapterId: 'codex',
         models: [{ id: 'x', label: 'X' }],
-        modelsRevision: 1, // stale — models must stay
-        capabilities: { planMode: true, autoMode: false, fork: true },
-        forkUnavailableReason: undefined,
-      }),
-    );
-    const codex = useAdaptersStore.getState().byId.codex!;
-    expect(codex.models[0]!.id).toBe('a'); // stale models rejected
-    expect(codex.capabilities.fork).toBe(true); // capabilities still applied
-    unsub();
-  });
-
-  it('applies a forkUnavailableReason from a WS event', () => {
-    seedAdapters([info('codex', 1, [])]);
-    const unsub = installAdapterModelsSubscriber();
-    handlers.forEach((h) =>
-      h({
-        type: 'adapter.models.updated',
-        adapterId: 'codex',
-        models: [{ id: 'a', label: 'A' }],
-        modelsRevision: 2,
+        modelsRevision: 3,
+        installed: true,
         capabilities: { planMode: true, autoMode: false, fork: false },
-        forkUnavailableReason: 'Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)',
+        forkUnavailableReason: reason,
       }),
     );
     const codex = useAdaptersStore.getState().byId.codex!;
-    expect(codex.forkUnavailableReason).toBe(
-      'Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)',
-    );
+    expect(codex.models[0]!.id).toBe('a');
+    expect(codex.installed).toBe(true);
+    expect(codex.capabilities).toEqual({ planMode: true, autoMode: false, fork: false });
+    expect(codex.forkUnavailableReason).toBe(reason);
     unsub();
   });
 
-  it('leaves capabilities and forkUnavailableReason alone when the event omits both (older daemon)', () => {
-    seedAdapters([info('codex', 1, [{ id: 'a', label: 'A' }])]);
-    useAdaptersStore.setState((s) => ({
-      byId: { ...s.byId, codex: { ...s.byId.codex!, forkUnavailableReason: 'kept' } },
-    }));
-    const unsub = installAdapterModelsSubscriber();
-    handlers.forEach((h) =>
-      h({ type: 'adapter.models.updated', adapterId: 'codex', models: [{ id: 'b', label: 'B' }], modelsRevision: 2 }),
-    );
-    const codex = useAdaptersStore.getState().byId.codex!;
-    expect(codex.forkUnavailableReason).toBe('kept');
-    expect(codex.capabilities.planMode).toBe(true); // unchanged from the seed
-    unsub();
+  it('leaves installed, capabilities and forkUnavailableReason alone when an older daemon omits them', () => {
+    seedAdapters([{ ...info('codex', 1, [{ id: 'a', label: 'A' }]), forkUnavailableReason: 'kept' }]);
+    applyAdapterModels('codex', [{ id: 'b', label: 'B' }], 2);
+    expect(useAdaptersStore.getState().byId.codex).toMatchObject({
+      models: [{ id: 'b' }],
+      installed: true,
+      capabilities: { planMode: true },
+      forkUnavailableReason: 'kept',
+    });
   });
 
   it('reset clears the store', () => {
@@ -178,62 +114,27 @@ describe('ui adapters store', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useAdapters() referential stability (React error #185 regression).
-//
-// A consumer that lists useAdapters()'s return value in a useEffect/useMemo
-// dependency array relies on it being the SAME array reference across
-// re-renders when the catalog hasn't changed. If it isn't, the dependency
-// looks "changed" on every render, and any effect using it as a dep tears
-// down and reruns unconditionally.
-// ---------------------------------------------------------------------------
+describe('useAdapters', () => {
+  beforeEach(() => resetAdapters());
 
-describe('useAdapters — referential stability', () => {
-  beforeEach(() => {
-    resetAdapters();
-  });
-
-  it('returns a referentially stable array across re-renders when the catalog is unchanged', () => {
-    seedAdapters([info('claude', 1, [])]);
-
+  // A new array per render made every effect depending on it rerun (React error #185).
+  it('keeps the same array across re-renders until the catalog changes', () => {
     const { result, rerender } = renderHook(() => useAdapters());
-    const first = result.current;
+    const empty = result.current;
     rerender();
+    expect(result.current).toBe(empty);
+    expect(empty).toEqual([]);
 
-    expect(result.current).toBe(first);
-    expect(result.current.map((a) => a.id)).toEqual(['claude']);
-  });
-
-  it('returns a new array reference after seedAdapters adds an adapter', () => {
     seedAdapters([info('claude', 1, [])]);
+    rerender();
+    const seeded = result.current;
+    expect(seeded).not.toBe(empty);
+    rerender();
+    expect(result.current).toBe(seeded);
 
-    const { result, rerender } = renderHook(() => useAdapters());
-    const first = result.current;
     seedAdapters([info('codex', 1, [])]);
     rerender();
-
-    expect(result.current).not.toBe(first);
+    expect(result.current).not.toBe(seeded);
     expect(result.current.map((a) => a.id).sort()).toEqual(['claude', 'codex']);
-  });
-
-  it('returns a new array reference after applyAdapterModels updates the catalog', () => {
-    seedAdapters([info('claude', 1, [{ id: 'a', label: 'A' }])]);
-
-    const { result, rerender } = renderHook(() => useAdapters());
-    const first = result.current;
-    applyAdapterModels('claude', [{ id: 'b', label: 'B' }], 2);
-    rerender();
-
-    expect(result.current).not.toBe(first);
-    expect(result.current.map((a) => a.id)).toEqual(['claude']);
-  });
-
-  it('returns the same EMPTY-catalog reference across re-renders when there are no adapters', () => {
-    const { result, rerender } = renderHook(() => useAdapters());
-    const first = result.current;
-    rerender();
-
-    expect(result.current).toBe(first);
-    expect(result.current).toEqual([]);
   });
 });

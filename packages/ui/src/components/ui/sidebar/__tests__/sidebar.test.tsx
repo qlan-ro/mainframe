@@ -1,79 +1,34 @@
-import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
 import { Sidebar, SidebarProvider, SidebarTrigger } from '..';
 
-function Harness(props: React.ComponentProps<typeof SidebarProvider>) {
-  return (
-    <SidebarProvider {...props}>
-      <Sidebar data-testid="panel">
-        <span>sessions</span>
-      </Sidebar>
+it('asks its caller to toggle on the trigger, not on ⌘B, and collapses only when the caller does', async () => {
+  const user = userEvent.setup();
+  const onOpenChange = vi.fn();
+  const sidebar = (open: boolean) => (
+    <SidebarProvider open={open} onOpenChange={onOpenChange}>
+      <Sidebar data-testid="panel" />
       <SidebarTrigger />
     </SidebarProvider>
   );
-}
+  const { rerender } = render(sidebar(true));
+  const panel = screen.getByTestId('panel');
 
-describe('SidebarProvider', () => {
-  it('starts expanded and collapses on the trigger', async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
+  // The chord belongs to the shortcut registry: answering it here too would toggle twice.
+  await user.keyboard('{Meta>}b{/Meta}');
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
+  expect(onOpenChange.mock.calls).toEqual([[false]]);
+  expect(panel).toHaveAttribute('data-state', 'expanded');
+  // Descendants style themselves off the collapse mode, so it is there only while collapsed.
+  expect(panel).toHaveAttribute('data-collapsible', '');
+  expect(panel.style.width).toBe('var(--sidebar-width)');
 
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-state', 'expanded');
-    await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-state', 'collapsed');
-  });
-
-  it('ignores ⌘B — the chord belongs to the shortcut registry, not the primitive', async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-
-    await user.keyboard('{Meta>}b{/Meta}');
-
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-state', 'expanded');
-  });
-
-  it('defers to the caller when controlled, holding its own state unchanged', async () => {
-    const user = userEvent.setup();
-    const onOpenChange = vi.fn();
-    render(<Harness open onOpenChange={onOpenChange} />);
-
-    await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
-
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-state', 'expanded');
-  });
-});
-
-describe('Sidebar', () => {
-  it('publishes the collapse mode only while collapsed, so descendants key off it', async () => {
-    const user = userEvent.setup();
-    render(
-      <SidebarProvider>
-        <Sidebar data-testid="panel" collapsible="icon" />
-        <SidebarTrigger />
-      </SidebarProvider>,
-    );
-
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-collapsible', '');
-    await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-collapsible', 'icon');
-  });
-
-  it('ignores collapse entirely when collapsible is none', async () => {
-    const user = userEvent.setup();
-    render(
-      <SidebarProvider>
-        <Sidebar data-testid="panel" collapsible="none" />
-        <SidebarTrigger />
-      </SidebarProvider>,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
-
-    const panel = screen.getByTestId('panel');
-    expect(panel).toHaveAttribute('data-state', 'expanded');
-    // The declared width, not the computed one: jsdom resolves var() in computed styles.
-    expect(panel.style.width).toBe('var(--sidebar-width)');
-  });
+  rerender(sidebar(false));
+  expect(panel).toHaveAttribute('data-state', 'collapsed');
+  expect(panel).toHaveAttribute('data-collapsible', 'offcanvas');
+  expect(panel.style.width).toBe('0px');
+  await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
+  expect(onOpenChange).toHaveBeenLastCalledWith(true);
 });

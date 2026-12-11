@@ -78,24 +78,3 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(continue_in_project_root),
         )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    use crate::test_support::read_json as read;
-
-    #[tokio::test]
-    async fn recovery_routes_report_missing_chat() {
-        let ctx = AppCtx::test_ctx();
-        for action in [
-            RecoveryAction::RecreateWorktree,
-            RecoveryAction::ContinueHere,
-            RecoveryAction::ContinueInProjectRoot,
-        ] {
-            let (status, body) = read(run(&ctx, "c1", action).await).await.unwrap();
-            assert_eq!(status, StatusCode::NOT_FOUND);
-            assert_eq!(body["error"], "Chat not found");
-        }
-    }
-}

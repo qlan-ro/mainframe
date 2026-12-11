@@ -4,7 +4,7 @@ import { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 import { AttachmentSheet } from './AttachmentSheet';
 import { ImageLightbox } from './ImageLightbox';
@@ -84,7 +84,7 @@ export const Composer = memo(function Composer({
   isStopping,
   onStop,
 }: ComposerProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
 

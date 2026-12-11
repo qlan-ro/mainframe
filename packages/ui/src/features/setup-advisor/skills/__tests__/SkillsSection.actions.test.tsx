@@ -1,0 +1,148 @@
+/**
+ * Installing and uninstalling from a row: which skill and scope reach the CLI,
+ * and what the panel shows while it runs and after it fails.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { SkillsCliError } from '@qlan-ro/mainframe-client-core/api/skills-cli';
+
+vi.mock('@/lib/api/skills-cli');
+vi.mock('@/lib/toast');
+
+import * as revalidation from '@/features/skills/use-skills-revalidation';
+import { mfToast } from '@/lib/toast';
+import {
+  ACME_PDF,
+  api,
+  flush,
+  makeEntry,
+  mockCatalog,
+  mockManifest,
+  openScopeMenu,
+  PDF,
+  pickScope,
+  press,
+  renderSkills,
+  resetSkills,
+  rowAction,
+  rowTexts,
+  SHADCN,
+} from './harness';
+import { deferred } from '../../__tests__/fixtures';
+
+const SHADCN_KEY = 'shadcn/ui/shadcn';
+const PDF_KEY = 'anthropic/skills/pdf';
+const ACME_KEY = 'acme/skills/pdf';
+const SCOPES = 'This projectAll projects';
+
+const bump = vi.spyOn(revalidation, 'bumpSkillsRevalidation');
+
+beforeEach(() => {
+  resetSkills();
+  mockManifest([SHADCN]);
+  mockCatalog([PDF, ACME_PDF]);
+});
+afterEach(() => void vi.useRealTimers());
+
+describe('SkillsSection — install from a row', () => {
+  it.each([
+    [ACME_KEY, 'project', undefined, 'acme/skills', [PDF_KEY, SHADCN_KEY]],
+    [PDF_KEY, 'global', 'codex', 'anthropic/skills', [ACME_KEY, SHADCN_KEY]],
+  ] as const)(
+    'installs %s to the %s scope and locks every other row',
+    async (key, scope, adapterId, source, others) => {
+      api.installSkills.mockReturnValue(new Promise(() => {}));
+      await renderSkills(adapterId);
+
+      expect(openScopeMenu(key).textContent).toBe(SCOPES);
+      expect(api.installSkills).not.toHaveBeenCalled();
+      await press(`skills-row-scope-${key}-${scope}`);
+
+      expect(api.installSkills).toHaveBeenCalledExactlyOnceWith('proj-a', source, ['pdf'], scope, adapterId);
+      expect(rowAction(key)).toHaveTextContent('Installing');
+      expect(rowAction(key)).toHaveAttribute('aria-busy', 'true');
+      expect(rowAction(key)).toBeDisabled();
+      for (const other of others) {
+        expect(rowAction(other)).toBeDisabled();
+        expect(rowAction(other)).not.toHaveAttribute('aria-busy');
+      }
+    },
+  );
+});
+
+describe('SkillsSection — uninstall', () => {
+  it('offers Uninstall on hover and on keyboard focus, and stays enabled at rest', async () => {
+    await renderSkills();
+    const row = screen.getByTestId(`skills-row-${SHADCN_KEY}`);
+    const action = rowAction(SHADCN_KEY);
+    expect(action).toHaveTextContent('Installed');
+    expect(action).toBeEnabled();
+
+    fireEvent.mouseEnter(row);
+    expect(action).toHaveTextContent('Uninstall');
+    fireEvent.mouseLeave(row);
+    expect(action).toHaveTextContent('Installed');
+    fireEvent.focus(action);
+    expect(action).toHaveTextContent('Uninstall');
+  });
+
+  it.each([
+    ['project', undefined],
+    ['global', 'codex'],
+  ] as const)('removes a skill from its only scope (%s) without asking, then refreshes', async (scope, adapterId) => {
+    const pending = deferred<void>();
+    mockManifest([makeEntry('shadcn', scope)]);
+    mockCatalog([]);
+    api.uninstallSkills.mockReturnValue(pending.promise);
+    await renderSkills(adapterId);
+
+    await press(`skills-row-action-${SHADCN_KEY}`);
+    expect(api.uninstallSkills).toHaveBeenCalledExactlyOnceWith('proj-a', ['shadcn'], scope, adapterId);
+    expect(rowAction(SHADCN_KEY)).toHaveTextContent('Removing');
+    expect(rowAction(SHADCN_KEY)).toHaveAttribute('aria-busy', 'true');
+
+    mockManifest([]);
+    await flush(pending.resolve);
+    expect(bump).toHaveBeenCalledOnce();
+    expect(rowTexts()).toEqual([]);
+  });
+
+  it('asks which scope when the skill is in both, and removes only that one', async () => {
+    mockManifest([SHADCN, makeEntry('shadcn', 'global')]);
+    await renderSkills();
+
+    expect(openScopeMenu(SHADCN_KEY).textContent).toBe(SCOPES);
+    expect(api.uninstallSkills).not.toHaveBeenCalled();
+    await press(`skills-row-scope-${SHADCN_KEY}-global`);
+
+    expect(api.uninstallSkills).toHaveBeenCalledExactlyOnceWith('proj-a', ['shadcn'], 'global', undefined);
+  });
+});
+
+describe('SkillsSection — CLI failure', () => {
+  it.each([
+    ['Install failed', api.installSkills, () => pickScope(PDF_KEY, 'project')],
+    ['Uninstall failed', api.uninstallSkills, () => press(`skills-row-action-${SHADCN_KEY}`)],
+  ])('%s: toasts, keeps the CLI output on screen and the rows as re-read', async (title, cli, attempt) => {
+    const tail = '\u001B[31mnpm ERR! code E404\u001B[0m\nnpm ERR! 404 Not Found';
+    cli.mockRejectedValue(new SkillsCliError('npx exited with status 1', tail, 1));
+    await renderSkills();
+    const before = rowTexts();
+    api.getSkillsCliManifest.mockClear();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await attempt();
+
+    expect(mfToast.error).toHaveBeenCalledExactlyOnceWith(title, { description: 'npx exited with status 1' });
+    expect(screen.getByText('npx exited with status 1')).toBeVisible();
+    expect(api.getSkillsCliManifest).toHaveBeenCalledOnce();
+    expect(bump).not.toHaveBeenCalled();
+    expect(rowTexts()).toEqual(before);
+
+    // Longer than any toast lives: the panel is where the reason stays readable.
+    act(() => void vi.advanceTimersByTime(30_000));
+    expect(screen.getByTestId('skills-section-failure-tail').textContent).toBe(
+      'npm ERR! code E404\nnpm ERR! 404 Not Found',
+    );
+  });
+});

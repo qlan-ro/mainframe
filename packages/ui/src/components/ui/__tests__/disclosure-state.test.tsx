@@ -1,7 +1,6 @@
-// @vitest-environment jsdom
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
 import { DisclosureScope, DisclosureStateProvider, useRetainedValue } from '../disclosure-state';
 import { Collapsible, CollapsibleTrigger } from '../collapsible';
 
@@ -17,60 +16,43 @@ function Card({ name, controlled = false }: { name: string; controlled?: boolean
   );
 }
 
-function Harness({ mounted, controlled = false }: { mounted: boolean; controlled?: boolean }) {
-  return (
-    <DisclosureStateProvider>
-      {mounted && (
-        <>
-          <Card name="A" controlled={controlled} />
-          <Card name="B" />
-        </>
-      )}
-    </DisclosureStateProvider>
-  );
+function Output() {
+  const [value, setValue] = useRetainedValue('output', 'preview');
+  const load = () => {
+    setValue('full');
+    setValue((text) => `${text} output`);
+  };
+  return <button onClick={load}>{value}</button>;
 }
 
-describe('retained transcript disclosure state', () => {
-  it('restores an unmounted card without opening another tool with the same test id', () => {
-    const view = render(<Harness mounted />);
-    fireEvent.click(screen.getByRole('button', { name: 'A' }));
-    view.rerender(<Harness mounted={false} />);
-    view.rerender(<Harness mounted />);
-    expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'B' })).toHaveAttribute('aria-expanded', 'false');
-  });
+const transcript = (mounted: boolean) => (
+  <DisclosureStateProvider>
+    {mounted && (
+      <>
+        <Card name="opened" />
+        <Card name="untouched" />
+        <Card name="automatic" controlled />
+        <Output />
+      </>
+    )}
+  </DisclosureStateProvider>
+);
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const expanded = () =>
+  ['opened', 'untouched', 'automatic'].filter((name) => screen.queryByRole('button', { name, expanded: true }));
 
-  it('retains a controlled automatic change after an earlier manual choice', () => {
-    const view = render(<Harness mounted controlled />);
-    const trigger = screen.getByRole('button', { name: 'A' });
-    fireEvent.click(trigger);
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('button', { name: 'Automatically open A' }));
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    view.rerender(<Harness mounted={false} controlled />);
-    view.rerender(<Harness mounted controlled />);
-    expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-expanded', 'true');
-  });
+it('brings back each card as it was, and fetched output, when the virtualized rows mount again', () => {
+  const view = render(transcript(true));
+  click('opened');
+  // Opened and closed by hand first: the later automatic opening has to win over that choice.
+  click('automatic');
+  click('automatic');
+  click('Automatically open automatic');
+  click('preview');
+  expect(expanded()).toEqual(['opened', 'automatic']);
 
-  it('retains fetched output and functional state updates across row unmounts', () => {
-    function Output() {
-      const [value, setValue] = useRetainedValue('output', 'preview');
-      return (
-        <button
-          onClick={() => {
-            setValue('full');
-            setValue((text) => `${text} output`);
-          }}
-        >
-          {value}
-        </button>
-      );
-    }
-    const tree = (mounted: boolean) => <DisclosureStateProvider>{mounted && <Output />}</DisclosureStateProvider>;
-    const view = render(tree(true));
-    fireEvent.click(screen.getByRole('button', { name: 'preview' }));
-    view.rerender(tree(false));
-    view.rerender(tree(true));
-    expect(screen.getByRole('button', { name: 'full output' })).toBeVisible();
-  });
+  view.rerender(transcript(false));
+  view.rerender(transcript(true));
+  expect(expanded()).toEqual(['opened', 'automatic']);
+  expect(screen.getByRole('button', { name: 'full output' })).toBeVisible();
 });

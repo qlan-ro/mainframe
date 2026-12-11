@@ -1,18 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use mainframe_adapter_api::ContextFiles;
 use mainframe_types::context::{ContextFile, ContextFileSource};
 
-pub(crate) fn collect_codex_context_files(project_path: &str) -> ContextFiles {
-    collect(Path::new(project_path), codex_home().as_deref())
-}
-
-/// The Codex CLI's home: `$CODEX_HOME` when set, else `~/.codex`.
-pub(crate) fn codex_home() -> Option<PathBuf> {
-    std::env::var_os("CODEX_HOME")
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))
+pub(crate) fn collect_codex_context_files(project_path: &str, home: Option<&Path>) -> ContextFiles {
+    let owner = home.is_none().then(crate::home::owner_home).flatten();
+    collect(Path::new(project_path), home.or(owner.as_deref()))
 }
 
 fn instruction_file(dir: &Path, source: ContextFileSource) -> Option<ContextFile> {

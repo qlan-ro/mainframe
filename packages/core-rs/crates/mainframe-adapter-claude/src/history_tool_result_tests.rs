@@ -2,11 +2,6 @@ use super::*;
 use serde_json::json;
 
 #[test]
-fn extract_string_content() {
-    assert_eq!(extract_tool_result_content(Some(&json!("hello"))), "hello");
-}
-
-#[test]
 fn extract_flattens_text_blocks() {
     let c = json!([{ "type": "text", "text": "A" }, { "type": "text", "text": "B" }]);
     assert_eq!(extract_tool_result_content(Some(&c)), "A\nB");

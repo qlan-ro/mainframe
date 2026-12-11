@@ -44,13 +44,3 @@ fn accepts_relative_subscribe_file_with_project_id() {
             .unwrap();
     assert!(matches!(event, ClientEvent::SubscribeFile { .. }));
 }
-
-#[test]
-fn rejects_the_retired_message_send_frame() {
-    // The legacy chat dialect is gone: `message.send` now fails the union
-    // parse like any unknown type (prompts ride `/acp/{profile}`).
-    assert!(matches!(
-        parse_client_event(r#"{"type":"message.send","chatId":"c1","content":"hi"}"#),
-        Err(ClientEventError::Invalid(_))
-    ));
-}

@@ -47,49 +47,39 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
     byChat: { chat: [{ messageId: 'held', content: 'Run checks later', timestamp: '2026-11-24' }] },
   });
   const base = createChatThreadState('chat');
-  const state = [
-    transcript([
-      prompt('First', 'u1', { facts: { end: 'finished' } }),
-      assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } }),
-    ]),
-    START,
-    transcript([
-      prompt('First', 'u1', { facts: { end: 'finished' } }),
-      assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } }),
-      user('Second', 'u2'),
-      assistant(
-        [
-          bash('guarded', 'npm test', running),
-          ...['Review', 'Audit'].map((id) =>
-            tool({ ...running, toolCallId: id, toolName: 'Agent', args: { description: id } }),
-          ),
-        ],
-        'a2',
-        { running: true },
-      ),
-    ]),
-  ].reduce(reduceChatThreadState, {
-    ...base,
-    authoritativeItemStreaming: true,
-    chatConfig: { adapterId: 'claude' } as ChatThreadState['chatConfig'],
-    interactions: {
-      ...base.interactions,
-      permissions: {
-        request: {
-          requestId: 'request',
-          askedAt: 1,
+  const first = [
+    prompt('First', 'u1', { facts: { end: 'finished' } }),
+    assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } }),
+  ];
+  const agents = ['Review', 'Audit'].map((id) =>
+    tool({ ...running, toolCallId: id, toolName: 'Agent', args: { description: id } }),
+  );
+  const second = assistant([bash('guarded', 'npm test', running), ...agents], 'a2', { running: true });
+  const state = [transcript(first), START, transcript([...first, user('Second', 'u2'), second])].reduce(
+    reduceChatThreadState,
+    {
+      ...base,
+      authoritativeItemStreaming: true,
+      chatConfig: { adapterId: 'claude' } as ChatThreadState['chatConfig'],
+      interactions: {
+        ...base.interactions,
+        permissions: {
           request: {
             requestId: 'request',
-            toolName: 'Bash',
-            toolUseId: 'guarded',
-            input: { command: 'npm test' },
-            suggestions: [],
+            askedAt: 1,
+            request: {
+              requestId: 'request',
+              toolName: 'Bash',
+              toolUseId: 'guarded',
+              input: { command: 'npm test' },
+              suggestions: [],
+            },
+            options: [{ optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
           },
-          options: [{ optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
         },
       },
     },
-  });
+  );
   try {
     render(
       <RunThread state={state} rootId="composer-transcript">

@@ -228,7 +228,7 @@ async function daemonConnection() {
 }
 
 function useBridgeRequests(document: string, generation: string) {
-  const web = useRef<WebView>(null);
+  const web = useRef<WebView<unknown>>(null);
   const sequence = useRef(0);
   const pending = useRef<{
     id: string;

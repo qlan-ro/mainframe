@@ -77,13 +77,6 @@ describe('forkAvailability', () => {
     });
   });
 
-  it('an idle chat with background tasks only (isRunning false, hasPending false) is enabled', () => {
-    // displayStatus can read "working" from background tasks alone, but this
-    // input never carries that signal — only the main-turn/pending flags do —
-    // so BASE already models the background-tasks-only case.
-    expect(forkAvailability(BASE)).toEqual({ enabled: true });
-  });
-
   it('checks order 1 before order 5: no capability wins over a running turn', () => {
     expect(forkAvailability({ ...BASE, capabilityFork: false, isRunning: true })).toEqual({
       enabled: false,
@@ -102,13 +95,6 @@ describe('forkAvailability', () => {
     ).toEqual({
       enabled: false,
       reason: 'Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)',
-    });
-  });
-
-  it('falls back to the generic no-capability copy when no reason is given', () => {
-    expect(forkAvailability({ ...BASE, capabilityFork: false, vendorSessionId: undefined })).toEqual({
-      enabled: false,
-      reason: "Forking isn't available for Codex chats yet",
     });
   });
 

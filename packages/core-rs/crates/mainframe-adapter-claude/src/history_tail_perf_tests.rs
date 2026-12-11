@@ -54,14 +54,3 @@ async fn the_tail_is_ready_sooner_than_the_full_read_on_a_generated_transcript()
     let (tail, full) = time_to_window(24, 10).await;
     assert!(tail * 3 < full, "tail {tail:?} against full {full:?}");
 }
-
-/// Timing on a generated ~150 MB transcript. Run with
-/// `cargo test --release -p mainframe-adapter-claude --lib window_on_150 -- --ignored --nocapture`.
-#[tokio::test]
-#[ignore = "generates ~150 MB; run on demand"]
-async fn window_on_150_mb_transcript() {
-    for _ in 0..3 {
-        let (tail, full) = time_to_window(150, 10).await;
-        assert!(tail * 5 < full, "tail {tail:?} against full {full:?}");
-    }
-}

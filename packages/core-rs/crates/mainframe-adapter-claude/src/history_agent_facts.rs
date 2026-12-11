@@ -295,137 +295,90 @@ fn tail_fact(record: &Value) -> Option<Value> {
 mod tests {
     use super::*;
 
-    fn call(id: &str) -> MessageContent {
-        MessageContent::Node(MessageContentNode::ToolUse {
-            id: id.into(),
-            name: "Agent".into(),
-            input: HashMap::new(),
-            timing: None,
-            command_execution: None,
-            parent_tool_use_id: None,
-        })
+    fn message(calls: &[(&str, &str)]) -> ChatMessage {
+        let calls = calls
+            .iter()
+            .map(|(id, name)| json!({"type": "tool_use", "id": id, "name": name, "input": {}}));
+        serde_json::from_value(json!({
+            "id": "message", "chatId": "session", "type": "assistant", "timestamp": "",
+            "content": calls.collect::<Vec<_>>()
+        }))
+        .unwrap()
     }
 
-    fn result(id: &str, result: Value) -> Value {
-        json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":id}]},
-            "toolUseResult":result})
+    fn result(id: &str, key: &str, result: Value) -> Value {
+        json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id}]}, key: result})
     }
 
     #[test]
     fn prefers_final_result_then_notification_then_tail() {
         let mut facts = AgentFacts::default();
-        facts.observe(&result(
-            "final",
-            json!({"status":"completed","totalDurationMs":12}),
-        ));
-        facts.observe(&result(
-            "notified",
-            json!({"status":"async_launched","agentId":"unused"}),
-        ));
-        for id in ["final", "notified"] {
-            facts.observe(&json!({"type":"user","message":{"content":format!(
+        let finished = json!({"status": "completed", "totalDurationMs": 12});
+        facts.observe(&result("camel", "toolUseResult", finished.clone()));
+        facts.observe(&result("snake", "tool_use_result", finished));
+        let launched = json!({"status": "async_launched", "agentId": "unused"});
+        facts.observe(&result("notified", "toolUseResult", launched));
+        for id in ["camel", "snake", "notified"] {
+            facts.observe(&json!({"type": "user", "message": {"content": format!(
                 "<task-notification><tool-use-id>{id}</tool-use-id><status>failed</status><summary>Fixture</summary></task-notification>"
             )}}));
         }
         let dir = tempfile::tempdir().unwrap();
-        let filename = dir.path().join("agent-child.jsonl");
-        let record = json!({"type":"result","subtype":"success","duration_ms":42,
-            "result":"x".repeat(70 * 1024)});
-        std::fs::write(&filename, format!("{{}}\n{record}\n")).unwrap();
-        let mut msg = ChatMessage {
-            id: "message".into(),
-            chat_id: "session".into(),
-            r#type: mainframe_types::chat::ChatMessageType::Assistant,
-            content: ["final", "notified", "tail", "unknown"]
-                .into_iter()
-                .map(call)
-                .collect(),
-            timestamp: String::new(),
-            metadata: None,
+        let child = |agent: &str, summary: &str| {
+            let path = dir.path().join(format!("agent-{agent}.jsonl"));
+            let record = json!({"type": "result", "subtype": "success", "duration_ms": 42, "result": summary});
+            std::fs::write(&path, format!("{{}}\n{record}\n")).unwrap();
+            path.to_string_lossy().into_owned()
         };
+        let summary = "x".repeat(70 * 1024);
+        let files = [
+            child("read", &summary),
+            child("huge", &"x".repeat(1024 * 1024)),
+        ];
+        let agents = ["read", "huge"].map(|id| (id.to_string(), id.to_string()));
+        let calls = ["camel", "snake", "notified", "read", "huge", "unknown"];
+        let mut message = message(&calls.map(|id| (id, "Agent")));
         facts.apply(
-            std::slice::from_mut(&mut msg),
-            &HashMap::from([("child".into(), "tail".into())]),
-            &std::collections::HashSet::from([filename.to_str().unwrap().into()]),
+            std::slice::from_mut(&mut message),
+            &agents.into(),
+            &files.into(),
         );
-        let rows = &msg.metadata.unwrap()["subagentFacts"];
-        assert_eq!(rows["final"]["durationMs"], 12);
-        assert_eq!(rows["final"]["source"], "result");
-        assert_eq!(rows["notified"]["status"], "failed");
-        assert_eq!(rows["notified"]["source"], "notification");
-        assert_eq!(rows["tail"]["durationMs"], 42);
-        assert_eq!(rows["tail"]["source"], "tail");
-        assert_eq!(rows["tail"]["nativeAgentId"], "child");
-        assert!(rows["final"].get("nativeAgentId").is_none());
-        assert_eq!(rows["unknown"]["status"], "unknown");
+        let finished = json!({
+            "status": "completed", "durationMs": 12, "toolUseCount": null, "tokens": null,
+            "summary": null, "source": "result"
+        });
+        assert_eq!(
+            message.metadata.unwrap()["subagentFacts"],
+            json!({
+                "camel": finished, "snake": finished,
+                "notified": {"status": "failed", "summary": "Fixture", "source": "notification"},
+                "read": {"status": "completed", "durationMs": 42, "summary": summary, "source": "tail", "nativeAgentId": "read"},
+                "huge": {"status": "unknown", "nativeAgentId": "huge"},
+                "unknown": {"status": "unknown"}
+            })
+        );
     }
 
     /// #467: each resume's card names its round in the agent's transcript.
     #[test]
-    fn each_resume_names_its_round_of_the_agent() {
+    fn a_resume_names_its_agent_and_its_round() {
         let mut facts = AgentFacts::default();
-        let resumed = |agent: &str| json!({"success": true, "resumedAgentId": agent});
         for (call, agent) in [("s1", "a"), ("s2", "b"), ("s3", "a"), ("s1", "a")] {
-            facts.observe(&result(call, resumed(agent)));
+            let resumed = json!({"success": true, "resumedAgentId": agent});
+            facts.observe(&result(call, "toolUseResult", resumed));
         }
-        let round = |call: &str| facts.send_fact(call).unwrap()["round"].clone();
+        let resumes = ["s1", "s2", "s3"].map(|id| (id, "SendMessage"));
+        let mut message = message(&[&[("original", "Agent")], &resumes[..]].concat());
+        let agents = HashMap::from([("a".to_string(), "original".to_string())]);
+        facts.apply_child(std::slice::from_mut(&mut message), &agents);
         assert_eq!(
-            [round("s1"), round("s2"), round("s3")],
-            [json!(1), json!(1), json!(2)]
+            message.metadata.unwrap()["subagentFacts"],
+            json!({
+                "original": {"status": "unknown", "nativeAgentId": "a", "hasResume": true},
+                "s1": {"status": "unknown", "nativeAgentId": "a", "round": 1},
+                "s2": {"status": "unknown", "nativeAgentId": "b", "round": 1},
+                "s3": {"status": "unknown", "nativeAgentId": "a", "round": 2}
+            })
         );
-    }
-
-    #[test]
-    fn resume_facts_point_to_the_original_sidechain() {
-        let mut facts = AgentFacts::default();
-        facts.observe(&result(
-            "resume",
-            json!({"success":true,"resumedAgentId":"child"}),
-        ));
-        let mut resume = call("resume");
-        if let MessageContent::Node(MessageContentNode::ToolUse { name, .. }) = &mut resume {
-            *name = "SendMessage".into();
-        }
-        let mut message = ChatMessage {
-            id: "message".into(),
-            chat_id: "session".into(),
-            r#type: mainframe_types::chat::ChatMessageType::Assistant,
-            content: vec![call("original"), resume],
-            timestamp: String::new(),
-            metadata: None,
-        };
-        facts.apply_child(
-            std::slice::from_mut(&mut message),
-            &HashMap::from([("child".into(), "original".into())]),
-        );
-        let rows = &message.metadata.unwrap()["subagentFacts"];
-        assert_eq!(
-            rows["resume"]["nativeAgentId"],
-            rows["original"]["nativeAgentId"]
-        );
-        assert_eq!(rows["resume"]["status"], "unknown");
-        assert_eq!(rows["original"]["hasResume"], true);
-    }
-
-    #[test]
-    fn reads_a_result_under_either_spelling() {
-        let mut facts = AgentFacts::default();
-        for (id, key) in [("camel", "toolUseResult"), ("snake", "tool_use_result")] {
-            facts.observe(&json!({"type":"user",
-                "message":{"content":[{"type":"tool_result","tool_use_id":id}]},
-                key: {"status":"completed","totalDurationMs":7}}));
-        }
-        for id in ["camel", "snake"] {
-            let fact = facts.fact(id).expect("a fact under either spelling");
-            assert_eq!(fact["durationMs"], 7);
-        }
-    }
-
-    #[test]
-    fn tail_stops_at_one_mebibyte() {
-        let file = tempfile::NamedTempFile::new().unwrap();
-        let record = json!({"type":"result","subtype":"success","result":"x".repeat(1024 * 1024)});
-        std::fs::write(file.path(), record.to_string()).unwrap();
-        assert!(tail(file.path().to_str().unwrap()).is_none());
     }
 }

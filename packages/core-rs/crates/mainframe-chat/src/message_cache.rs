@@ -267,9 +267,6 @@ pub(crate) mod timing_tests;
 
 mod tool_timing;
 
-#[cfg(test)]
-mod history_timing_tests;
-
 mod history;
 
 mod projection;

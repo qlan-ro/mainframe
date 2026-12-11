@@ -45,7 +45,7 @@ Each status hue has one meaning; do not choose by appearance.
 
 ## Verification
 
-- Render visual changes in the running app; mounting tests and typechecking do not establish visual conformance. Use computed styles or element bounds to resolve size, color, and alignment questions.
-- Check narrow widths, long labels, the relevant state matrix, light and dark themes, and compact UI scale (`packages/ui/src/store/theme.ts`).
+- Render visual changes in a running build of your branch, started as an isolated instance (see the [agent rules](../../../docs/guides/agent-rules.md)), never in the installed app. Mounting tests and typechecking do not establish visual conformance. Use computed styles or element bounds to resolve size, color, and alignment questions.
+- Check narrow widths, long labels, the relevant state matrix and compact UI scale (`packages/ui/src/store/theme.ts`). Build both themes from tokens, and render evidence in the light theme. Render dark only when the change is about dark-theme colours.
 - For color-token changes, run `pnpm --filter @qlan-ro/mainframe-ui exec vitest run src/styles/__tests__/contrast.test.ts`.
 - Typecheck with `pnpm --filter @qlan-ro/mainframe-ui typecheck`.

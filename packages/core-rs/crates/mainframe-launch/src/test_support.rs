@@ -46,7 +46,7 @@ pub(crate) fn write_fake_cloudflared(dir: &Path) -> String {
     write_script(
         dir,
         "fake-cloudflared.sh",
-        "echo 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nsleep 100\n",
+        "echo 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n",
     )
 }
 
@@ -63,7 +63,7 @@ pub(crate) fn write_chatty_cloudflared(dir: &Path) -> String {
 /// Only sleeps — never prints a URL, so the tunnel stays mid-start (in
 /// `live`, not promoted into `tunnels`).
 pub(crate) fn write_silent_cloudflared(dir: &Path) -> String {
-    write_script(dir, "silent-cloudflared.sh", "sleep 100\n")
+    write_script(dir, "silent-cloudflared.sh", "exec sleep 100\n")
 }
 
 /// Ignores SIGTERM and never prints a URL: a mid-start tunnel only SIGKILL
@@ -110,7 +110,7 @@ pub(crate) fn write_counting_cloudflared(dir: &Path) -> String {
         dir,
         "counting-cloudflared.sh",
         &format!(
-            "echo \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
+            "echo \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nexec sleep 100\n",
             log = log.to_string_lossy()
         ),
     )
@@ -122,7 +122,7 @@ pub(crate) fn write_slow_cloudflared(dir: &Path) -> String {
     write_script(
         dir,
         "slow-cloudflared.sh",
-        "sleep 0.3\necho 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nsleep 100\n",
+        "sleep 0.3\necho 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n",
     )
 }
 

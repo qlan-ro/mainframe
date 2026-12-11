@@ -1,72 +1,79 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useDelayedVisible } from '../use-delayed-visible';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
-const options = { delay: 200, minVisible: 300 };
+const loading = { active: true, resetKey: 'a' };
+const done = { active: false, resetKey: 'a' };
+const otherChat = { active: true, resetKey: 'b' };
 
-describe('useDelayedVisible', () => {
-  it('shows nothing for an activity shorter than the delay', () => {
-    const { result, rerender } = renderHook(({ active }) => useDelayedVisible(active, options), {
-      initialProps: { active: true },
-    });
-    advance(199);
-    expect(result.current).toBe(false);
-    rerender({ active: false });
-    advance(1000);
-    expect(result.current).toBe(false);
-  });
+/** Each step renders the props, lets the time pass, and names what shows then. */
+type Step = [props: typeof loading, ms: number, visible: boolean];
 
-  it('shows after the delay and holds for the minimum once the activity ends', () => {
-    const { result, rerender } = renderHook(({ active }) => useDelayedVisible(active, options), {
-      initialProps: { active: true },
-    });
-    advance(200);
-    expect(result.current).toBe(true);
-    advance(50);
-    rerender({ active: false });
-    advance(249);
-    expect(result.current).toBe(true);
-    advance(1);
-    expect(result.current).toBe(false);
-  });
-
-  it('hides at once when the activity ends after the minimum has passed', () => {
-    const { result, rerender } = renderHook(({ active }) => useDelayedVisible(active, options), {
-      initialProps: { active: true },
-    });
-    advance(900);
-    expect(result.current).toBe(true);
-    rerender({ active: false });
-    advance(0);
-    expect(result.current).toBe(false);
-  });
-
-  it('with no delay shows on the first render, and still holds for the minimum', () => {
-    const { result, rerender } = renderHook(({ active }) => useDelayedVisible(active, { delay: 0, minVisible: 300 }), {
-      initialProps: { active: true },
-    });
-    expect(result.current).toBe(true);
-    advance(100);
-    rerender({ active: false });
-    expect(result.current).toBe(true);
-    advance(200);
-    expect(result.current).toBe(false);
-  });
-
-  it('starts over when the key changes', () => {
-    const { result, rerender } = renderHook(({ key }) => useDelayedVisible(true, { ...options, resetKey: key }), {
-      initialProps: { key: 'a' },
-    });
-    advance(200);
-    expect(result.current).toBe(true);
-    rerender({ key: 'b' });
-    expect(result.current).toBe(false);
-    advance(200);
-    expect(result.current).toBe(true);
-  });
+it.each<[string, number, Step[]]>([
+  [
+    'nothing for an activity shorter than the delay',
+    200,
+    [
+      [loading, 199, false],
+      [done, 1000, false],
+    ],
+  ],
+  [
+    'after the delay, then for the minimum once the activity ends',
+    200,
+    [
+      [loading, 199, false],
+      [loading, 1, true],
+      [loading, 50, true],
+      [done, 249, true],
+      [done, 1, false],
+    ],
+  ],
+  [
+    'no longer than the activity once the minimum has passed',
+    200,
+    [
+      [loading, 900, true],
+      [done, 0, false],
+    ],
+  ],
+  [
+    'on the first render without a delay, still for the minimum',
+    0,
+    [
+      [loading, 0, true],
+      [loading, 100, true],
+      [done, 199, true],
+      [done, 1, false],
+    ],
+  ],
+  [
+    'from the start again when the key changes',
+    200,
+    [
+      [loading, 200, true],
+      [otherChat, 0, false],
+      [otherChat, 200, true],
+    ],
+  ],
+])('shows %s', (_name, delay, steps) => {
+  const renders: boolean[] = [];
+  const { result, rerender } = renderHook(
+    ({ active, resetKey }) => {
+      const shown = useDelayedVisible(active, { delay, minVisible: 300, resetKey });
+      renders.push(shown);
+      return shown;
+    },
+    { initialProps: steps[0]![0] },
+  );
+  expect(renders[0], 'first render').toBe(delay === 0);
+  for (const [index, [props, ms, visible]] of steps.entries()) {
+    rerender(props);
+    act(() => void vi.advanceTimersByTime(ms));
+    expect(result.current, `step ${index}`).toBe(visible);
+  }
 });

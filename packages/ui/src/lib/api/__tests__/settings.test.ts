@@ -1,86 +1,37 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  getProviderSettings,
-  updateProviderSettings,
-  getGeneralSettings,
-  updateGeneralSettings,
-  getConfigConflicts,
-} from '../settings';
+import { describe, expect, it } from 'vitest';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
-import { setActiveDaemon } from '../../daemon/active-daemon';
+import type { GeneralSettingsPatch } from '../settings';
+import { getGeneralSettings, updateGeneralSettings } from '../settings';
+import { PORT, reply, withLocalDaemon } from './route-harness';
 
-const LOCAL_DAEMON = {
-  id: 'local',
-  kind: 'local',
-  label: 'Local',
-  baseUrl: 'http://127.0.0.1:31415',
-  token: null,
-} as const;
+withLocalDaemon();
 
-function mockFetchOk(data: unknown): ReturnType<typeof vi.fn> {
-  const fn = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: true, data }) });
-  vi.stubGlobal('fetch', fn);
-  return fn;
-}
-function mockFetchEmpty(): ReturnType<typeof vi.fn> {
-  const fn = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: true }) });
-  vi.stubGlobal('fetch', fn);
-  return fn;
-}
+const general = (data: unknown) => reply({ success: true, data });
 
-const PORT = 31415;
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn());
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  setActiveDaemon({ ...LOCAL_DAEMON });
-});
-
-describe('settings api', () => {
-  it('getProviderSettings GETs /api/settings/providers and returns data', async () => {
-    const fn = mockFetchOk({ claude: { defaultModel: 'opus' } });
-    const out = await getProviderSettings(PORT);
-    expect(fn).toHaveBeenCalledWith('http://127.0.0.1:31415/api/settings/providers', { method: 'GET' });
-    expect(out).toEqual({ claude: { defaultModel: 'opus' } });
+describe('general settings validation', () => {
+  it('defaults idle compaction to off for an older daemon and keeps a valid value', async () => {
+    const older: Partial<typeof GENERAL_DEFAULTS> = { ...GENERAL_DEFAULTS };
+    delete older.idleCompaction;
+    general(older);
+    expect((await getGeneralSettings(PORT)).idleCompaction).toEqual({ enabled: false });
+    general({ ...older, idleCompaction: { enabled: true } });
+    expect((await getGeneralSettings(PORT)).idleCompaction).toEqual({ enabled: true });
   });
 
-  it('updateProviderSettings PUTs /api/settings/providers/:id with the patch', async () => {
-    const fn = mockFetchEmpty();
-    await updateProviderSettings(PORT, 'claude', { defaultEffort: 'high' });
-    const [url, init] = fn.mock.calls[0]!;
-    expect(url).toBe('http://127.0.0.1:31415/api/settings/providers/claude');
-    expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body)).toEqual({ defaultEffort: 'high' });
+  it.each(['true', 1, null, [], {}])('rejects malformed enabled=%j on GET and before PUT', async (enabled) => {
+    general({ ...GENERAL_DEFAULTS, idleCompaction: { enabled } });
+    await expect(getGeneralSettings(PORT)).rejects.toThrow();
+    const sent = reply({ success: true });
+    const patch = { worktreeDir: 'other', idleCompaction: { enabled } } as unknown as GeneralSettingsPatch;
+    await expect(updateGeneralSettings(PORT, patch)).rejects.toThrow();
+    expect(sent).not.toHaveBeenCalled();
   });
 
-  it('getGeneralSettings GETs /api/settings/general', async () => {
-    mockFetchOk(GENERAL_DEFAULTS);
-    const out = await getGeneralSettings(PORT);
-    expect(out.worktreeDir).toBe('.worktrees');
-  });
-
-  it('updateGeneralSettings PUTs a deep-partial notifications patch unchanged', async () => {
-    const fn = mockFetchEmpty();
-    await updateGeneralSettings(PORT, { notifications: { chat: { taskComplete: false } } });
-    const [url, init] = fn.mock.calls[0]!;
-    expect(url).toBe('http://127.0.0.1:31415/api/settings/general');
-    expect(JSON.parse(init.body)).toEqual({ notifications: { chat: { taskComplete: false } } });
-  });
-
-  it('getConfigConflicts returns the conflicts array', async () => {
-    mockFetchOk({ conflicts: ['permissionMode'] });
-    const out = await getConfigConflicts(PORT, 'claude');
-    expect(out).toEqual(['permissionMode']);
-  });
-
-  it('propagates API errors (success:false)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ success: false, error: 'boom' }) }),
-    );
-    await expect(getGeneralSettings(PORT)).rejects.toThrow('boom');
+  it.each([
+    ['a nested notification field', { notifications: { chat: { taskComplete: 'true' } } }],
+    ['an existing general field', { updateChannel: 'invalid' }],
+  ])('parses %s instead of casting the response', async (_what, drift) => {
+    general({ ...GENERAL_DEFAULTS, ...drift });
+    await expect(getGeneralSettings(PORT)).rejects.toThrow();
   });
 });

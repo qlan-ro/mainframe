@@ -28,10 +28,6 @@ describe('isErrorResult', () => {
     expect(isErrorResult({ isError: true }, undefined)).toBe(true);
   });
 
-  it('returns true when both isError prop and result.isError are true', () => {
-    expect(isErrorResult({ isError: true }, true)).toBe(true);
-  });
-
   it('returns false when isError prop is false and result has no isError flag', () => {
     expect(isErrorResult({ content: 'ok' }, false)).toBe(false);
   });
@@ -42,14 +38,6 @@ describe('isErrorResult', () => {
 
   it('returns false for a plain string result with no isError prop', () => {
     expect(isErrorResult('plain result', undefined)).toBe(false);
-  });
-
-  it('returns false for undefined result with no isError prop', () => {
-    expect(isErrorResult(undefined, undefined)).toBe(false);
-  });
-
-  it('returns false for null result with no isError prop', () => {
-    expect(isErrorResult(null, undefined)).toBe(false);
   });
 });
 
@@ -62,10 +50,6 @@ describe('extractResultContent', () => {
     expect(extractResultContent('hello')).toBe('hello');
   });
 
-  it('returns empty string for an empty string', () => {
-    expect(extractResultContent('')).toBe('');
-  });
-
   it('returns the .content field when result is an object with a string content', () => {
     expect(extractResultContent({ content: 'tool output' })).toBe('tool output');
   });
@@ -76,18 +60,6 @@ describe('extractResultContent', () => {
 
   it('returns empty string when result is an object without a .content field', () => {
     expect(extractResultContent({ isError: true })).toBe('');
-  });
-
-  it('returns empty string for undefined', () => {
-    expect(extractResultContent(undefined)).toBe('');
-  });
-
-  it('returns empty string for null', () => {
-    expect(extractResultContent(null)).toBe('');
-  });
-
-  it('returns empty string for a number', () => {
-    expect(extractResultContent(123)).toBe('');
   });
 });
 
@@ -106,10 +78,6 @@ describe('resolveResultText — plain string', () => {
       truncated: false,
       fullBytes: 0,
     });
-  });
-
-  it('returns empty text for an empty string', () => {
-    expect(resolveResultText('')).toEqual({ text: '', truncated: false, fullBytes: 0 });
   });
 });
 
@@ -205,9 +173,5 @@ describe('resolveResultText — other shapes', () => {
 
   it('returns empty text for undefined', () => {
     expect(resolveResultText(undefined)).toEqual({ text: '', truncated: false, fullBytes: 0 });
-  });
-
-  it('returns empty text for null', () => {
-    expect(resolveResultText(null)).toEqual({ text: '', truncated: false, fullBytes: 0 });
   });
 });

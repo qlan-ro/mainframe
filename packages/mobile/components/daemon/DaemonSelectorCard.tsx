@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { ChevronDown } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useServersStore } from '../../store/servers';
 import { MV_DARK, MV_LIGHT, MV_MONO, hexAlpha, serverTint } from '../../theme/tokens';
 import { ConnDot, ServerChip, type ConnStatus } from '../ui/chips';
@@ -18,7 +18,7 @@ interface DaemonSelectorCardProps {
  * that belongs to that server, distinct from the neutral session cards.
  */
 export function DaemonSelectorCard({ onPress, testID = 'daemon-selector' }: DaemonSelectorCardProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);

@@ -3,7 +3,7 @@ import { TranscriptContainer } from '../components/chat/embed/TranscriptHost';
 import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { colorScheme, useColorScheme } from 'nativewind';
+import { Uniwind, useUniwind } from 'uniwind';
 import { StatusBar } from 'react-native';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 import { getAuthToken, getDaemonUrl, subscribeUnauthorized } from '../lib/auth';
@@ -30,7 +30,7 @@ export default function RootLayout() {
 }
 
 function ConnectedLayout() {
-  const scheme = useColorScheme().colorScheme;
+  const scheme = useUniwind().theme;
   const theme = scheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [ready, setReady] = useState(false);
   const appearance = useSettingsStore((s) => s.appearance);
@@ -38,7 +38,7 @@ function ConnectedLayout() {
   useAppInit();
 
   useEffect(() => {
-    colorScheme.set(appearance);
+    Uniwind.setTheme(appearance);
   }, [appearance]);
 
   useEffect(() => {

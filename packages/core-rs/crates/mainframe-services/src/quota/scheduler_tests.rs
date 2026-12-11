@@ -1,16 +1,12 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-fn counting_refresh(calls: Arc<AtomicUsize>, fail: bool) -> RefreshFn {
+fn failing_refresh(calls: Arc<AtomicUsize>) -> RefreshFn {
     Arc::new(move || {
         let calls = Arc::clone(&calls);
         Box::pin(async move {
             calls.fetch_add(1, Ordering::SeqCst);
-            if fail {
-                Err(SeamError::msg("spawn failed"))
-            } else {
-                Ok(())
-            }
+            Err(SeamError::msg("spawn failed"))
         })
     })
 }
@@ -26,70 +22,32 @@ async fn advance(ms: u64) {
     settle().await;
 }
 
+/// One warm-up pull on start regardless of clients, then a timer pull only while
+/// a client is connected; failed pulls never stop the cadence and `stop` does.
 #[tokio::test(start_paused = true)]
-async fn runs_one_warm_up_pull_on_start_regardless_of_connected_clients() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
-        refresh: counting_refresh(Arc::clone(&calls), false),
-        has_clients: Arc::new(|| false),
-        interval_ms: Some(1000),
-    });
-    scheduler.start();
-    settle().await;
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    scheduler.stop();
-}
-
-#[tokio::test(start_paused = true)]
-async fn pulls_on_a_timer_tick_only_when_a_client_is_connected() {
+async fn pulls_once_on_start_then_only_with_clients_until_stopped() {
     let calls = Arc::new(AtomicUsize::new(0));
     let connected = Arc::new(AtomicBool::new(false));
     let connected_for_dep = Arc::clone(&connected);
     let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
-        refresh: counting_refresh(Arc::clone(&calls), false),
+        refresh: failing_refresh(Arc::clone(&calls)),
         has_clients: Arc::new(move || connected_for_dep.load(Ordering::SeqCst)),
         interval_ms: Some(1000),
     });
+    let pulls = || calls.load(Ordering::SeqCst);
     scheduler.start();
-    settle().await; // warm-up pull (1)
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-
-    advance(1000).await; // tick, no clients → skipped
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    settle().await;
+    assert_eq!(pulls(), 1, "warm-up pull without clients");
+    advance(1000).await;
+    assert_eq!(pulls(), 1, "tick without clients skipped");
 
     connected.store(true, Ordering::SeqCst);
-    advance(1000).await; // tick, client present → pulls
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
-    scheduler.stop();
-}
+    advance(1000).await;
+    assert_eq!(pulls(), 2, "tick with a client pulls after a failed pull");
+    advance(1000).await;
+    assert_eq!(pulls(), 3, "still ticking after repeated failures");
 
-#[tokio::test(start_paused = true)]
-async fn stop_halts_further_timer_pulls() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
-        refresh: counting_refresh(Arc::clone(&calls), false),
-        has_clients: Arc::new(|| true),
-        interval_ms: Some(1000),
-    });
-    scheduler.start();
-    settle().await; // warm-up pull (1)
     scheduler.stop();
     advance(5000).await;
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test(start_paused = true)]
-async fn swallows_a_pull_rejection_and_keeps_ticking() {
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut scheduler = ClaudeQuotaScheduler::new(ClaudeQuotaSchedulerDeps {
-        refresh: counting_refresh(Arc::clone(&calls), true),
-        has_clients: Arc::new(|| true),
-        interval_ms: Some(1000),
-    });
-    scheduler.start();
-    settle().await; // warm-up (1), rejects
-    advance(1000).await; // tick (2), rejects
-    advance(1000).await; // tick (3) still fires despite prior rejections
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
-    scheduler.stop();
+    assert_eq!(pulls(), 3, "stop halts timer pulls");
 }

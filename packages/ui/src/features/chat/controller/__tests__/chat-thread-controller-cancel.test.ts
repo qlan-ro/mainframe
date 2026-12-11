@@ -1,258 +1,243 @@
 // @vitest-environment jsdom
-/**
- * Behavior tests for AcpChatController.cancel — the idle guard (todo #324 QA):
- * cancelling an already-idle chat must not strand runState at 'cancelling',
- * since the daemon has nothing to broadcast that would clear it.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+/** Stop: what it asks of each provider, what becomes of the queue, and when the chat reads as idle. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
-vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
-  getChat: vi.fn().mockResolvedValue(null),
+  getChat: vi.fn(),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
   interruptChat: vi.fn().mockResolvedValue(undefined),
-  interruptCodex: vi.fn().mockResolvedValue({ outcome: 'stopped' }),
-  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
+  interruptCodex: vi.fn(),
+  cancelQueuedMessage: vi.fn(),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../../lib/api/git', () => ({
-  acceptWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-  dismissWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('@/lib/toast', () => ({
-  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
-}));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 
 import { mfToast } from '@/lib/toast';
-import { cancelQueuedMessage, interruptCodex, getChat, interruptChat } from '../../../../lib/api/chats';
+import { cancelQueuedMessage, getChat, interruptChat, interruptCodex } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
-import { forgetSent, noteQueued } from '../../composer/queue/sent-order';
-import { CHAT_ID, makeChat, makeController, makeMsg } from './acp-test-kit';
-import { deferred } from './acp-attachment-support';
+import { forgetSent } from '../../composer/queue/sent-order';
+import { deferred } from './acp-plane-kit';
+import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
+
+const heldRows = () => useHeldQueue.getState().byChat[CHAT_ID] ?? [];
+const runState = ({ ctrl }: ControllerRig) => ctrl.getState().runState;
+/** What each later read of the chat says. */
+const chatReads = (...reads: Array<Parameters<typeof makeChat>[0]>) => {
+  for (const read of reads) vi.mocked(getChat).mockResolvedValueOnce(makeChat(read));
+};
+const ref = (messageId: string, second: number, content = `queued ${messageId}`): QueuedMessageRef => ({
+  messageId,
+  chatId: CHAT_ID,
+  uuid: `u-${messageId}`,
+  content,
+  timestamp: `2026-11-24T10:00:0${second}.000Z`,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getChat)
     .mockReset()
     .mockResolvedValue(null as never);
+  vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'stopped' });
+  vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
   localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
   forgetSent(CHAT_ID);
 });
 
-describe('AcpChatController.cancel — idle guard', () => {
-  it('does not dispatch run.cancelling or call plane.cancel when runState is idle', async () => {
-    const { ctrl, acpClient } = makeController();
+/** A loaded chat with a turn running and one message queued behind it. */
+async function running(adapterId: string): Promise<ControllerRig> {
+  chatReads({ adapterId });
+  const rig = makeController();
+  await rig.ctrl.load();
+  rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  rig.acpClient.emitQueueState(CHAT_ID, [ref('m1', 1)]);
+  return rig;
+}
+const expectQueueKept = ({ ctrl }: ControllerRig) => {
+  expect(cancelQueuedMessage).not.toHaveBeenCalled();
+  expect(heldRows()).toEqual([]);
+  expect(Object.values(ctrl.getState().interactions.queued)).toEqual([ref('m1', 1)]);
+};
 
-    await ctrl.cancel();
+it.each([
+  { adapterId: 'mock', asked: 0 },
+  // Its daemon-side queue may be about to start the next turn.
+  { adapterId: 'claude', asked: 1 },
+])('leaves an idle $adapterId chat idle, with its queue', async ({ adapterId, asked }) => {
+  chatReads({ adapterId });
+  const rig = makeController();
+  await rig.ctrl.load();
+  rig.acpClient.emitQueueState(CHAT_ID, [ref('m1', 1)]);
 
-    expect(ctrl.getState().runState).toEqual({ type: 'idle' });
-    expect(acpClient.cancelCalls).toHaveLength(0);
-  });
+  await rig.ctrl.cancel();
 
-  it('still cancels a genuinely running chat', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-
-    await ctrl.cancel();
-
-    expect(ctrl.getState().runState).toEqual({ type: 'cancelling' });
-    expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
-  });
+  expect(runState(rig)).toEqual({ type: 'idle' });
+  expect(interruptChat).toHaveBeenCalledTimes(asked);
+  expect(rig.acpClient.cancelCalls).toEqual([]);
+  expect(mfToast.info).not.toHaveBeenCalled();
+  expectQueueKept(rig);
 });
 
-describe('AcpChatController.cancel — queued messages (C10)', () => {
-  const queuedRef = (messageId: string, second: number) => ({
-    messageId,
-    chatId: CHAT_ID,
-    uuid: `u-${messageId}`,
-    content: `queued ${messageId}`,
-    timestamp: `2026-11-24T10:00:0${second}.000Z`,
+it('stops a Claude turn over ACP, keeps its queue, and settles once the daemon reads idle', async () => {
+  const rig = await running('claude');
+  chatReads({ isRunning: true }, { isRunning: false });
+
+  await rig.ctrl.cancel();
+  expect(runState(rig)).toEqual({ type: 'cancelling' });
+  expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
+  expect(interruptChat).not.toHaveBeenCalled();
+
+  // A second press goes through HTTP.
+  await rig.ctrl.cancel();
+  expect(interruptChat).toHaveBeenCalledOnce();
+  expect(runState(rig)).toEqual({ type: 'idle' });
+  expectQueueKept(rig);
+});
+
+it('settles a Claude Stop at once when the daemon is idle already', async () => {
+  const rig = await running('claude');
+  chatReads({ isRunning: false });
+
+  await rig.ctrl.cancel();
+
+  expect(runState(rig)).toEqual({ type: 'idle' });
+});
+
+it('stops a Codex turn over HTTP, once however often it is pressed, and keeps its queue', async () => {
+  const rig = await running('codex');
+
+  await Promise.all([rig.ctrl.cancel(), rig.ctrl.cancel()]);
+
+  expect(interruptCodex).toHaveBeenCalledOnce();
+  expect(rig.acpClient.cancelCalls).toEqual([]);
+  expectQueueKept(rig);
+});
+
+it('keeps a Codex turn running when its Stop fails, and settles it quietly when there is nothing to stop', async () => {
+  const rig = await running('codex');
+  vi.mocked(interruptCodex)
+    .mockRejectedValueOnce(new Error('Could not stop the chat.'))
+    .mockResolvedValue({ outcome: 'nothingToStop' });
+
+  await expect(rig.ctrl.cancel()).rejects.toThrow('Could not stop the chat.');
+  expect(runState(rig).type).toBe('running');
+
+  await rig.ctrl.cancel();
+  await rig.ctrl.cancel();
+  expect(runState(rig)).toEqual({ type: 'idle' });
+  expect(mfToast.info).not.toHaveBeenCalled();
+});
+
+it.each([
+  { newerSend: false, expected: 'idle' },
+  { newerSend: true, expected: 'running' },
+])('reads as $expected when a Codex Stop found nothing (sent since: $newerSend)', async ({ newerSend, expected }) => {
+  chatReads({ adapterId: 'codex' });
+  const response = deferred<Awaited<ReturnType<typeof interruptCodex>>>();
+  vi.mocked(interruptCodex).mockReturnValueOnce(response.promise);
+  const rig = makeController(CHAT_ID, { active: false });
+  await rig.ctrl.load();
+  rig.ctrl.subscribeLive();
+  const snapshot = { type: 'chat.updated' as const, chat: makeChat({ adapterId: 'codex', isRunning: true }) };
+  rig.ws.pushEvent(snapshot);
+
+  const stop = rig.ctrl.cancel();
+  if (newerSend) await rig.ctrl.sendMessage(makeMsg('new turn'));
+  rig.ws.pushEvent(snapshot);
+  response.resolve({ outcome: 'nothingToStop' });
+  await stop;
+
+  expect(runState(rig).type).toBe(expected);
+});
+
+it('asks the daemon before settling a Codex Stop when a replay told it more about the turn meanwhile', async () => {
+  chatReads({ adapterId: 'codex' }, { adapterId: 'codex', isRunning: false });
+  const response = deferred<Awaited<ReturnType<typeof interruptCodex>>>();
+  vi.mocked(interruptCodex).mockReturnValueOnce(response.promise);
+  const rig = makeController(CHAT_ID, { active: false, capabilities: { replayComplete: true } });
+  await rig.ctrl.load();
+  rig.ctrl.subscribeLive();
+  rig.ws.pushEvent({ type: 'chat.updated', chat: makeChat({ adapterId: 'codex', isRunning: true }) });
+  const stop = rig.ctrl.cancel();
+  rig.ctrl.setActive(true);
+  await flushMicrotasks();
+  rig.acpClient.emitUpdate(CHAT_ID, {
+    sessionUpdate: 'state_update',
+    state: 'running',
+    _meta: { '_mainframe.dev': { startedAtMs: 42 } },
   });
+  rig.acpClient.emitReplayComplete(CHAT_ID);
+  await flushMicrotasks();
+  expect(runState(rig)).toMatchObject({ type: 'running', startedAtMs: 42 });
 
-  it('takes adapter-owned queued messages back before interrupting', async () => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'mock' }));
-    const order: string[] = [];
-    vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => {
-      order.push(`cancel-queued:${id}`);
-      return 'cancelled';
-    });
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-    acpClient.emitQueueState(CHAT_ID, [queuedRef('m1', 1), queuedRef('m2', 2)]);
-    const plane = acpClient.cancelCalls;
-    const realPush = plane.push.bind(plane);
-    plane.push = (...items: string[]) => {
-      order.push('interrupt');
-      return realPush(...items);
-    };
+  response.resolve({ outcome: 'nothingToStop' });
+  await stop;
 
-    await ctrl.cancel();
+  expect(getChat).toHaveBeenCalledTimes(2);
+  expect(runState(rig).type).toBe('idle');
+});
 
-    expect(order.slice(-1)).toEqual(['interrupt']);
-    expect(order.filter((step) => step.startsWith('cancel-queued')).sort()).toEqual([
-      'cancel-queued:m1',
-      'cancel-queued:m2',
-    ]);
-    const held = useHeldQueue.getState().byChat[CHAT_ID]!;
-    expect(held.map((row) => row.messageId)).toEqual(['m1', 'm2']);
-    expect(held.map((row) => row.projectId)).toEqual(['p1', 'p1']);
+it('takes the queue back from any other provider before interrupting it', async () => {
+  const rig = await running('mock');
+  rig.acpClient.emitQueueState(CHAT_ID, [ref('m1', 1), ref('m2', 2)]);
+  const order: string[] = [];
+  vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => {
+    order.push(id);
+    return 'cancelled';
   });
+  rig.acpClient.cancel = () => void order.push('interrupt');
 
-  it.each(['claude', 'codex'])('keeps %s prompts in the daemon queue on Stop', async (adapterId) => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId }));
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-    acpClient.emitQueueState(CHAT_ID, [queuedRef('m1', 1)]);
+  await rig.ctrl.cancel();
 
-    await ctrl.cancel();
+  expect(order).toEqual(['m1', 'm2', 'interrupt']);
+  expect(heldRows()).toMatchObject([
+    { messageId: 'm1', projectId: 'p1' },
+    { messageId: 'm2', projectId: 'p1' },
+  ]);
+  expect(runState(rig)).toEqual({ type: 'cancelling' });
+});
 
-    expect(acpClient.cancelCalls).toEqual(adapterId === 'claude' ? [CHAT_ID] : []);
-    expect(interruptCodex).toHaveBeenCalledTimes(adapterId === 'codex' ? 1 : 0);
-    expect(cancelQueuedMessage).not.toHaveBeenCalled();
-    expect(useHeldQueue.getState().byChat).toEqual({});
-    expect(Object.values(ctrl.getState().interactions.queued)).toEqual([queuedRef('m1', 1)]);
+it('gives back the rows Send now has not sent, even with no turn showing yet', async () => {
+  const store = useHeldQueue.getState();
+  store.hold(CHAT_ID, ref('m1', 1));
+  store.hold(CHAT_ID, ref('m2', 2));
+  store.claimFrom(CHAT_ID, 'm1', 'p1');
+  store.startSending(CHAT_ID, 'm1', 'p1');
+
+  await makeController().ctrl.cancel();
+
+  expect(heldRows()).toMatchObject([{ messageId: 'm1', claim: { started: true } }, { messageId: 'm2' }]);
+  expect(heldRows()[1]).not.toHaveProperty('claim');
+});
+
+it('puts held rows back in their places after they were sent, queued, edited there and stopped again', async () => {
+  useHeldQueue.getState().hold(CHAT_ID, ref('b', 1, 'B'));
+  useHeldQueue.getState().hold(CHAT_ID, ref('c', 2, 'C'));
+  const rig = await running('mock');
+  const { ctrl, acpClient } = rig;
+  const accepted = (messageId: string) => ({
+    stopReason: 'end_turn' as const,
+    _meta: { '_mainframe.dev': { position: 1, messageId } },
   });
+  const prompt = vi
+    .spyOn(acpClient, 'prompt')
+    .mockResolvedValueOnce(accepted('qb'))
+    .mockResolvedValueOnce(accepted('qc'));
 
-  it('keeps the Codex turn running and surfaces an unconfirmed Stop', async () => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
-    vi.mocked(interruptCodex).mockRejectedValueOnce(new Error('Could not stop the chat.'));
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  await ctrl.sendHeld('b');
+  expect(prompt.mock.calls.map(([id, text]) => [id, text])).toEqual([
+    [CHAT_ID, 'B'],
+    [CHAT_ID, 'C'],
+  ]);
+  expect(heldRows()).toEqual([]);
+  // The daemon's own times would put C first.
+  acpClient.emitQueueState(CHAT_ID, [ref('qb', 9, 'B'), ref('qc', 8, 'C')]);
+  await ctrl.editQueued('qb', 'B, reworded');
+  acpClient.emitQueueState(CHAT_ID, [ref('qb', 9, 'B, reworded'), ref('qc', 8, 'C')]);
+  await ctrl.cancel();
 
-    await expect(ctrl.cancel()).rejects.toThrow('Could not stop the chat.');
-    expect(ctrl.getState().runState.type).toBe('running');
-    expect(acpClient.cancelCalls).toHaveLength(0);
-  });
-
-  it('settles a stale Codex turn on NothingToStop without stacking toasts', async () => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
-    vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'nothingToStop' });
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-
-    try {
-      await ctrl.cancel();
-      await ctrl.cancel();
-
-      expect(ctrl.getState().runState).toEqual({ type: 'idle' });
-      expect(mfToast.info).not.toHaveBeenCalled();
-    } finally {
-      vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'stopped' });
-    }
-  });
-
-  it.each([false, true])('handles a snapshot during Stop with newer send=%s', async (newerSend) => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
-    const response = deferred<Awaited<ReturnType<typeof interruptCodex>>>();
-    vi.mocked(interruptCodex).mockReturnValueOnce(response.promise);
-    const { ctrl, ws } = makeController();
-    await ctrl.load();
-    ctrl.subscribeLive();
-    ctrl.setActive(false);
-    const snapshot = { type: 'chat.updated' as const, chat: makeChat({ adapterId: 'codex', isRunning: true }) };
-    ws.pushEvent(snapshot);
-
-    const stop = ctrl.cancel();
-    if (newerSend) await ctrl.sendMessage(makeMsg('new turn'));
-    ws.pushEvent(snapshot);
-    response.resolve({ outcome: 'nothingToStop' });
-    await stop;
-
-    expect(ctrl.getState().runState.type).toBe(newerSend ? 'running' : 'idle');
-  });
-
-  it('settles after a Claude ACP cancel when the daemon is already idle', async () => {
-    vi.mocked(getChat)
-      .mockResolvedValueOnce(makeChat())
-      .mockResolvedValueOnce(makeChat({ isRunning: false }));
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-
-    await ctrl.cancel();
-
-    expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
-    expect(ctrl.getState().runState).toEqual({ type: 'idle' });
-  });
-
-  it('shares one Codex Stop request across repeated clicks', async () => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
-    const { ctrl } = makeController();
-    await ctrl.load();
-
-    await Promise.all([ctrl.cancel(), ctrl.cancel()]);
-
-    expect(interruptCodex).toHaveBeenCalledOnce();
-  });
-
-  it('sends Stop to the daemon when a managed queue is idle', async () => {
-    vi.mocked(getChat).mockResolvedValueOnce(makeChat());
-    const { ctrl } = makeController();
-    await ctrl.load();
-
-    await ctrl.cancel();
-
-    expect(interruptChat).toHaveBeenCalledOnce();
-    expect(ctrl.getState().runState).toEqual({ type: 'idle' });
-    expect(mfToast.info).not.toHaveBeenCalled();
-  });
-
-  it('does not touch the queue when the chat is idle', async () => {
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitQueueState(CHAT_ID, [queuedRef('m1', 1)]);
-
-    await ctrl.cancel();
-
-    expect(cancelQueuedMessage).not.toHaveBeenCalled();
-    expect(useHeldQueue.getState().byChat).toEqual({});
-  });
-
-  it('a Stop gives back the held rows Send now has not sent, whether or not a turn shows yet', async () => {
-    useHeldQueue.getState().hold(CHAT_ID, queuedRef('m1', 1));
-    useHeldQueue.getState().hold(CHAT_ID, queuedRef('m2', 2));
-    useHeldQueue.getState().claimFrom(CHAT_ID, 'm1', 'p1');
-    useHeldQueue.getState().startSending(CHAT_ID, 'm1', 'p1');
-    const { ctrl } = makeController();
-
-    await ctrl.cancel();
-
-    expect(useHeldQueue.getState().byChat[CHAT_ID]!.map((row) => row.claim?.started)).toEqual([true, undefined]);
-    expect(useHeldQueue.getState().byChat[CHAT_ID]![1]).not.toHaveProperty('claim');
-  });
-
-  it('a held row sent, queued and edited there comes back in its place', async () => {
-    useHeldQueue.getState().hold(CHAT_ID, { ...queuedRef('b', 1), content: 'B' });
-    useHeldQueue.getState().hold(CHAT_ID, { ...queuedRef('c', 2), content: 'C' });
-    noteQueued(CHAT_ID, { queuedMessageId: 'q', timestamp: useHeldQueue.getState().byChat[CHAT_ID]![0]!.timestamp });
-    useHeldQueue.getState().remove(CHAT_ID, 'b');
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-    acpClient.emitQueueState(CHAT_ID, [{ ...queuedRef('q', 9), content: 'B' }]);
-    await ctrl.editQueued('q', 'B, reworded');
-    acpClient.emitQueueState(CHAT_ID, [{ ...queuedRef('q', 9), content: 'B, reworded' }]);
-
-    await ctrl.cancel();
-
-    expect(useHeldQueue.getState().byChat[CHAT_ID]!.map((row) => row.content)).toEqual(['B, reworded', 'C']);
-  });
-
-  it('sendHeld sends the held message through the session', async () => {
-    useHeldQueue.getState().hold(CHAT_ID, queuedRef('m1', 1));
-    const { ctrl, acpClient } = makeController();
-    await ctrl.load();
-
-    await ctrl.sendHeld('m1');
-
-    expect(acpClient.promptCalls).toEqual([{ sessionId: CHAT_ID, text: 'queued m1', extra: {} }]);
-    expect(useHeldQueue.getState().byChat).toEqual({});
-  });
+  expect(heldRows().map((row) => row.content)).toEqual(['B, reworded', 'C']);
 });

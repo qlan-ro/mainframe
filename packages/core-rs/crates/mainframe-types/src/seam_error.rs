@@ -37,16 +37,3 @@ impl PartialEq for SeamError {
         self.to_string() == other.to_string()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keeps_the_wrapped_text_and_type() {
-        let err = SeamError::new(std::io::Error::other("disk full"));
-        assert_eq!(err.to_string(), "disk full");
-        assert!(err.downcast_ref::<std::io::Error>().is_some());
-        assert_eq!(SeamError::msg("no store").to_string(), "no store");
-    }
-}

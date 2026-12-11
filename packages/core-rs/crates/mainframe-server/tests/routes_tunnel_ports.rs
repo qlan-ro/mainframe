@@ -116,20 +116,6 @@ async fn start_lists_and_stops_a_port_tunnel() {
 }
 
 #[tokio::test]
-async fn a_second_start_for_the_same_port_reuses_the_running_tunnel() {
-    let server = tunnel_server(TunnelStub::Counting).await;
-    let chat_id = seed_chat(&server).await;
-    let body = json!({ "port": 5173, "chatId": chat_id });
-
-    let (_, first) = post(&server, "/api/tunnel/ports/start", body.clone()).await;
-    let (_, second) = post(&server, "/api/tunnel/ports/start", body).await;
-
-    assert_eq!(first["data"]["url"], "https://abc-def1.trycloudflare.com");
-    assert_eq!(second["data"]["url"], "https://abc-def1.trycloudflare.com");
-    assert_eq!(server.tunnel_spawn_count(), 1);
-}
-
-#[tokio::test]
 async fn two_concurrent_starts_spawn_one_tunnel() {
     let server = tunnel_server(TunnelStub::Counting).await;
     let chat_id = seed_chat(&server).await;

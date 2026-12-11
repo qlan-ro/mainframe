@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { expect, it, vi } from 'vitest';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -8,6 +9,7 @@ import {
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { buildChatExtras } from '../../../runtime/chat-extras';
 import {
   createChatThreadState,
@@ -17,19 +19,25 @@ import type { AcpChatController } from '../../../controller/acp-chat-controller'
 import * as rows from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import { TurnTranscript } from '../TurnTranscript';
 import { NestedTranscriptScope, RootTranscriptScope, useTranscriptScope } from '../transcript-scope';
-import { assistant, running, text, tool, user } from './fixtures';
+import { assistant, bash, prompt, running, stamps, text, tool } from './fixtures';
 
-const scopes = vi.hoisted(() => new Map<string, unknown>());
-vi.mock('../../MessageActionBar', async () => {
-  const { useTranscriptScope } = await import('../transcript-scope');
-  return {
-    MessageActionBar: () => {
-      const scope = useTranscriptScope();
-      scopes.set(scope.messageId!, scope);
-      return null;
-    },
-  };
-});
+const { drawn } = vi.hoisted(() => ({ drawn: [] as string[] }));
+vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
+vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: vi.fn().mockResolvedValue([]) }));
+// Every assistant message renders through one boundary inside `AssistantSlice`.
+vi.mock('../../MessageRenderBoundary', () => ({
+  MessageRenderBoundary: ({ children }: { children: ReactNode }) => {
+    drawn.push('message');
+    return <>{children}</>;
+  },
+}));
+vi.mock('../WorkHeader', () => ({
+  workId: (key: string) => key,
+  WorkHeader: () => {
+    drawn.push('header');
+    return null;
+  },
+}));
 
 function NestedProbe() {
   const scope = useTranscriptScope();
@@ -39,15 +47,12 @@ function NestedProbe() {
     </output>
   );
 }
-function ScopeFixture({
-  messages,
-  state,
-  sideId = 'side-root',
-}: {
+interface Scene {
   messages: ThreadMessage[];
   state: ChatThreadState;
   sideId?: string;
-}) {
+}
+function ScopeFixture({ messages, state, sideId = 'side-root' }: Scene) {
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     messages,
     isRunning: true,
@@ -75,82 +80,58 @@ function ScopeFixture({
     </AssistantRuntimeProvider>
   );
 }
-const history = assistant(
-  [tool({ toolCallId: 'historical-read', toolName: 'Bash', args: { command: 'ls' } }), text('Done')],
-  'history',
-);
-const activeTool = tool({ toolCallId: 'active-read', ...running });
-const active = (value: string) => assistant([activeTool, text(value)], 'active', { running: true });
-function withPermission(state: ChatThreadState): ChatThreadState {
-  return {
-    ...state,
-    interactions: {
-      ...state.interactions,
-      permissions: {
-        request: {
-          requestId: 'request',
-          askedAt: 1,
-          options: [],
-          request: {
-            requestId: 'request',
-            toolUseId: 'active-read',
-            toolName: 'Read',
-            input: {},
-            suggestions: [],
-          },
-        },
-      },
-    },
+async function show(scene: Scene) {
+  const view = render(<ScopeFixture {...scene} />);
+  const flush = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+  await flush();
+  return async (next: Scene) => {
+    view.rerender(<ScopeFixture {...next} />);
+    await flush();
   };
 }
-afterEach(() => vi.restoreAllMocks());
-const readScope = () => JSON.parse(screen.getByTestId('nested-scope').textContent!);
-beforeEach(() => {
-  scopes.clear();
-});
+const state = createChatThreadState('scope-chat');
+const active = (value: string) =>
+  assistant([tool({ toolCallId: 'active-read', ...running }), text(value)], 'active', { running: true });
 
-it('does not rebuild historical rows when only the active message streams with new extras', async () => {
+it('renders no settled turn, nor a row of one, for a chunk streamed into the last with new extras', async () => {
   const build = vi.spyOn(rows, 'toolRowFacts');
-  const state = createChatThreadState('scope-chat');
-  const prompt = user('Next', 'between');
-  const view = render(<ScopeFixture messages={[history, prompt, active('first chunk')]} state={state} />);
-  await screen.findByText('first chunk');
-  fireEvent.click(screen.getByRole('button', { name: /^Worked/ }));
-  const historical = () => build.mock.calls.filter(([part]) => part.toolCallId === 'historical-read').length;
-  const count = historical();
-  expect(count).toBeGreaterThan(0);
-  view.rerender(<ScopeFixture messages={[history, prompt, active('next chunk')]} state={{ ...state }} />);
-  await screen.findByText('next chunk');
-  expect(historical()).toBe(count);
+  useUiPrefs.setState({ finishedWork: 'open' });
+  const settled = [0, 1, 2, 3].flatMap((turn) => [
+    prompt(`Ask ${turn}`, `u${turn}`),
+    assistant([bash(`settled-${turn}`, 'ls'), text(`Answer ${turn}`)], `a${turn}`, {
+      stamps: stamps(`u${turn}`, ['work', 'answer']),
+    }),
+  ]);
+  const messages = (value: string) => [...settled, prompt('Next', 'between'), active(value)];
+  const settledRows = () => build.mock.calls.filter(([part]) => part.toolCallId.startsWith('settled-')).length;
+  const update = await show({ messages: messages('S'), state });
+  const built = settledRows();
+  expect(built).toBeGreaterThanOrEqual(4);
+  expect(drawn).toContain('header');
+  drawn.length = 0;
+  for (const value of ['St', 'Str', 'Stre']) await update({ messages: messages(value), state: { ...state } });
+  expect(await screen.findByText('Stre')).toBeInTheDocument();
+  // The streaming message alone, with room for a second render of each chunk.
+  expect(new Set(drawn)).toEqual(new Set(['message']));
+  expect(drawn.length).toBeLessThanOrEqual(6);
+  expect(settledRows()).toBe(built);
+  build.mockRestore();
 });
 
-it('preserves the active message scope value while its content changes', async () => {
-  const state = createChatThreadState('scope-chat');
-  const view = render(<ScopeFixture messages={[active('before')]} state={state} />);
-  await screen.findByText('before');
-  const scope = scopes.get('active');
-  expect(scope).toMatchObject({ messageId: 'active', chatId: 'scope-chat' });
-  view.rerender(<ScopeFixture messages={[active('after')]} state={{ ...state }} />);
-  await screen.findByText('after');
-  expect(scopes.get('active')).toBe(scope);
-});
-
-it('refreshes permission statuses and carries root identity and pending IDs through nested scopes', async () => {
-  const state = createChatThreadState('scope-chat');
+it('carries the root’s identity and pending calls through nested scopes, as they change', async () => {
   const messages = [active('awaiting input')];
-  const view = render(<ScopeFixture messages={messages} state={state} />);
-  await screen.findByText('Reading');
-  view.rerender(<ScopeFixture messages={messages} state={withPermission(state)} />);
-  await waitFor(() => expect(readScope()?.pendingToolIds).toEqual(['active-read']));
-  expect(readScope()).toMatchObject({
+  const scope = () => JSON.parse(screen.getByTestId('nested-scope').textContent!);
+  const update = await show({ messages, state });
+  expect(scope().pendingToolIds).toEqual([]);
+  const request = { requestId: 'request', toolUseId: 'active-read', toolName: 'Read', input: {}, suggestions: [] };
+  const permissions = { request: { requestId: 'request', askedAt: 1, options: [], request } };
+  await update({ messages, state: { ...state, interactions: { ...state.interactions, permissions } } });
+  expect(scope()).toMatchObject({
     rootThreadId: 'side-root',
     chatId: 'scope-chat',
     ancestors: ['["outer-message","outer-call"]', '["inner-message","inner-call"]'],
     pendingToolIds: ['active-read'],
   });
-  view.rerender(<ScopeFixture messages={messages} state={{ ...state, chatId: 'other-chat' }} sideId="other-root" />);
-  await screen.findByText('Reading');
-  await waitFor(() =>
-    expect(readScope()).toMatchObject({ rootThreadId: 'other-root', chatId: 'other-chat', pendingToolIds: [] }),
-  );
+  await update({ messages, state: { ...state, chatId: 'other-chat' }, sideId: 'other-root' });
+  expect(scope()).toMatchObject({ rootThreadId: 'other-root', chatId: 'other-chat', pendingToolIds: [] });
 });

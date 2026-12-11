@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 
@@ -19,87 +18,69 @@ vi.mock('@/features/sessions/view-model/chat-to-thread-custom', () => ({
 }));
 
 const chat = (id: string, parentChatId?: string) => ({ id, parentChatId }) as Chat;
-const emit = (event: DaemonEvent) => socket.onEvent.mock.lastCall![0](event);
-const refresh = () => act(() => vi.advanceTimersByTimeAsync(150));
+const FAMILY = [chat('child', 'root'), chat('grandchild', 'child')];
+const updated = (it: Chat): DaemonEvent => ({ type: 'chat.updated', chat: it });
+
+function mount() {
+  const { result } = renderHook(() => useDelegatedGateSessions(31415, 'root'));
+  const emit = (event: DaemonEvent) => socket.onEvent.mock.lastCall![0](event);
+  const connection = (connected: boolean) => {
+    socket.connected = connected;
+    socket.subscribeConnection.mock.lastCall![0]();
+  };
+  return { result, emit, connection };
+}
+
+/** Lets any scheduled reload run, then checks how often the list was asked for in all. */
+async function expectLoads(count: number) {
+  await act(() => vi.advanceTimersByTimeAsync(400));
+  expect(listChats).toHaveBeenCalledTimes(count);
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
   socket.connected = true;
   socket.onEvent.mockReturnValue(vi.fn());
   socket.subscribeConnection.mockReturnValue(vi.fn());
-  listChats.mockResolvedValue([chat('child', 'root'), chat('grandchild', 'child')]);
+  listChats.mockResolvedValue(FAMILY);
 });
-
 afterEach(() => {
-  cleanup();
   vi.useRealTimers();
   vi.resetAllMocks();
 });
 
-describe('useDelegatedGateSessions', () => {
-  it('ignores unrelated updates and coalesces a burst from descendants', async () => {
-    renderHook(() => useDelegatedGateSessions(31415, 'root'));
-    await act(async () => {});
-    emit({ type: 'chat.updated', chat: chat('unrelated') });
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(1);
+it('reloads once for a burst from its descendants and once on reconnect, and ignores the rest', async () => {
+  const { emit, connection } = mount();
+  await expectLoads(1);
+  emit(updated(chat('unrelated')));
+  await expectLoads(1);
 
-    emit({ type: 'chat.ended', chatId: 'grandchild' });
-    emit({ type: 'chat.created', chat: chat('new-grandchild', 'child') });
-    emit({ type: 'chat.updated', chat: chat('child', 'root') });
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(2);
-  });
+  emit({ type: 'chat.ended', chatId: 'grandchild' });
+  emit({ type: 'chat.created', chat: chat('new-grandchild', 'child') });
+  emit(updated(FAMILY[0]!));
+  await expectLoads(2);
 
-  it('runs one follow-up when updates arrive during a request', async () => {
-    let finish!: (chats: Chat[]) => void;
-    listChats.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
-    renderHook(() => useDelegatedGateSessions(31415, 'root'));
-    emit({ type: 'chat.created', chat: chat('new-child', 'root') });
-    emit({ type: 'chat.updated', chat: chat('new-child', 'root') });
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(1);
+  connection(false);
+  await expectLoads(2);
+  connection(true);
+  await expectLoads(3);
+});
 
-    await act(async () => finish([chat('new-child', 'root')]));
-    await refresh();
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(2);
-  });
+it('reloads once more for updates that arrive during a load, even from a grandchild it did not know yet', async () => {
+  const replies: ((chats: Chat[]) => void)[] = [];
+  const held = () => new Promise<Chat[]>((resolve) => void replies.push(resolve));
+  listChats.mockImplementationOnce(held).mockImplementationOnce(held);
+  const { result, emit } = mount();
+  emit(updated(FAMILY[1]!));
+  await expectLoads(1);
+  await act(async () => replies[0]!(FAMILY));
+  await expectLoads(2);
 
-  it('refreshes a delayed initial snapshot after a grandchild gate update', async () => {
-    const snapshot = [chat('child', 'root'), chat('grandchild', 'child')];
-    let respond!: (chats: Chat[]) => void;
-    listChats.mockReturnValueOnce(
-      new Promise((resolve) => {
-        respond = resolve;
-      }),
-    );
-    listChats.mockResolvedValueOnce([...snapshot, chat('new-child', 'root')]);
-
-    const { result } = renderHook(() => useDelegatedGateSessions(31415, 'root'));
-    emit({ type: 'chat.updated', chat: snapshot[1]! });
-    await act(async () => respond(snapshot));
-    await refresh();
-
-    expect(listChats).toHaveBeenCalledTimes(2);
-    expect(result.current.map(({ id }) => id)).toEqual(['child', 'grandchild', 'new-child']);
-  });
-
-  it('reloads on reconnect', async () => {
-    renderHook(() => useDelegatedGateSessions(31415, 'root'));
-    await act(async () => {});
-    const connectionChanged = socket.subscribeConnection.mock.lastCall![0];
-    socket.connected = false;
-    connectionChanged();
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(1);
-    socket.connected = true;
-    connectionChanged();
-    await refresh();
-    expect(listChats).toHaveBeenCalledTimes(2);
-  });
+  listChats.mockResolvedValue([...FAMILY, chat('new-child', 'root')]);
+  emit({ type: 'chat.created', chat: chat('new-child', 'root') });
+  emit(updated(chat('new-child', 'root')));
+  await expectLoads(2);
+  await act(async () => replies[1]!(FAMILY));
+  await expectLoads(3);
+  expect(result.current.map(({ id }) => id)).toEqual(['child', 'grandchild', 'new-child']);
 });

@@ -15,11 +15,27 @@ const notes: FileNote[] = [
   { id: 'n2', startLine: 2, endLine: 2, lineContent: 'b', text: 'two' },
 ] as FileNote[];
 
-function setup() {
+function setup(filePath: string | undefined, drafts: Record<string, string> = {}) {
   const deleteNote = vi.fn();
-  const { result } = renderHook(() => useReviewActions({ filePath: 'a.ts', model: { notes, drafts: {}, deleteNote } }));
+  const { result } = renderHook(() => useReviewActions({ filePath, model: { notes, drafts, deleteNote } }));
   return { result, deleteNote };
 }
+
+describe('useReviewActions — submit skips', () => {
+  it.each<{ name: string; filePath: string | undefined; drafts: Record<string, string>; warns: boolean }>([
+    { name: 'there is no file path', filePath: undefined, drafts: {}, warns: true },
+    { name: 'every note is blank', filePath: 'a.ts', drafts: { n1: ' ', n2: '' }, warns: false },
+  ])('sends nothing and keeps every note when $name', async ({ filePath, drafts, warns }) => {
+    vi.clearAllMocks();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { result, deleteNote } = setup(filePath, drafts);
+    await act(() => result.current.handleSubmitReview());
+    expect(mockSendReview).not.toHaveBeenCalled();
+    expect(deleteNote).not.toHaveBeenCalled();
+    expect(warn.mock.calls.length > 0).toBe(warns);
+    warn.mockRestore();
+  });
+});
 
 describe.each([
   ['submit all', (r: ReturnType<typeof setup>['result']) => r.current.handleSubmitReview(), 2],
@@ -29,7 +45,7 @@ describe.each([
 
   it('clears notes on sent', async () => {
     mockSendReview.mockResolvedValue('sent');
-    const { result, deleteNote } = setup();
+    const { result, deleteNote } = setup('a.ts');
     await act(() => run(result));
     expect(deleteNote).toHaveBeenCalledTimes(cleared);
     expect(toast.error).not.toHaveBeenCalled();
@@ -37,7 +53,7 @@ describe.each([
 
   it('keeps notes and shows an error toast on rejection', async () => {
     mockSendReview.mockRejectedValue(new Error('boom'));
-    const { result, deleteNote } = setup();
+    const { result, deleteNote } = setup('a.ts');
     await act(() => run(result));
     expect(deleteNote).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ description: 'boom' }));
@@ -45,7 +61,7 @@ describe.each([
 
   it('keeps notes and toasts on no-session', async () => {
     mockSendReview.mockResolvedValue('no-session');
-    const { result, deleteNote } = setup();
+    const { result, deleteNote } = setup('a.ts');
     await act(() => run(result));
     expect(deleteNote).not.toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalled();

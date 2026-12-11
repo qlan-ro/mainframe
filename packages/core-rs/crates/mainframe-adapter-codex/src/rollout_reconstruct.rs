@@ -200,26 +200,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_rollout_output_extracts_exit_and_strips_header() {
-        let raw = "Chunk ID: f71ecd\nWall time: 0.0 seconds\nProcess exited with code 0\nOutput:\nhello world";
-        let (code, out) = parse_rollout_output(raw);
-        assert_eq!(code, 0);
-        assert_eq!(out, "hello world");
-    }
-
-    #[test]
-    fn parse_rollout_output_nonzero_exit() {
-        let raw = "Process exited with code 127\nOutput:\nnot found";
-        let (code, out) = parse_rollout_output(raw);
-        assert_eq!(code, 127);
-        assert_eq!(out, "not found");
-    }
-
-    #[test]
-    fn parse_rollout_output_no_marker_returns_raw() {
-        let raw = "bare output";
-        let (code, out) = parse_rollout_output(raw);
-        assert_eq!(code, 0);
-        assert_eq!(out, "bare output");
+    fn rollout_output_is_split_from_its_exit_code_only_when_it_has_one() {
+        for (raw, code, output) in [
+            (
+                "Process exited with code 127\nOutput:\nnot found",
+                127,
+                "not found",
+            ),
+            ("bare output", 0, "bare output"),
+        ] {
+            assert_eq!(parse_rollout_output(raw), (code, output.into()), "{raw}");
+        }
     }
 }

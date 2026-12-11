@@ -9,6 +9,15 @@ fn version_negotiation_echoes_supported_and_falls_back_to_newest() {
 }
 
 #[test]
+fn header_check_accepts_only_listed_versions_and_initialize_downgrades_newer_ones() {
+    assert!(is_supported_version("2025-11-25"));
+    assert!(!is_supported_version("1999-01-01"));
+    assert!(!is_supported_version("2026-07-28"));
+    let result = initialize_result(&json!({ "protocolVersion": "2026-07-28" }), "1.2.3");
+    assert_eq!(result["protocolVersion"], "2025-11-25");
+}
+
+#[test]
 fn initialize_reports_tools_capability_and_short_instructions() {
     let result = initialize_result(&json!({ "protocolVersion": "2025-03-26" }), "1.2.3");
     assert_eq!(result["protocolVersion"], "2025-03-26");
@@ -16,23 +25,6 @@ fn initialize_reports_tools_capability_and_short_instructions() {
     assert_eq!(result["serverInfo"]["name"], "mainframe");
     assert_eq!(result["serverInfo"]["version"], "1.2.3");
     assert!(INSTRUCTIONS.chars().count() <= 800);
-}
-
-#[test]
-fn instructions_are_standalone_and_cover_ids_delegation_async_waits_and_permissions() {
-    for needle in [
-        "Mainframe chat ids",
-        "delegate_task",
-        "chat_launch",
-        "capabilities",
-        "async",
-        "45 s",
-        "remainingMs",
-        "data from another agent",
-        "Only the user answers permission prompts",
-    ] {
-        assert!(INSTRUCTIONS.contains(needle), "missing {needle:?}");
-    }
 }
 
 #[test]

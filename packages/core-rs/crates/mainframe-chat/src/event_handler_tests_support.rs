@@ -3,7 +3,6 @@ use crate::chat_manager::ChatStore;
 use crate::fork::PendingForkState;
 use crate::test_support::{FakeDeps, test_chat};
 use mainframe_services::quota::QuotaManager;
-use mainframe_types::adapter::MessageUsage;
 
 /// One event handler over the shared fake deps, with `cell` registered as the
 /// live chat it drives.
@@ -87,21 +86,13 @@ fn queued_meta(uuid: &str) -> HashMap<String, serde_json::Value> {
     m
 }
 
+/// A live cell for `c1`: the harness registers it under its chat's id, so a
+/// sink built for that id finds it.
 pub(super) fn cell(
     process_state: ProcessState,
     turn_started_at: Option<i64>,
 ) -> Arc<Mutex<ActiveChat>> {
-    cell_named("c1", process_state, turn_started_at)
-}
-
-/// A live cell for `chat_id`: the harness registers it under that id, so the
-/// sink built for the same id finds it.
-pub(super) fn cell_named(
-    chat_id: &str,
-    process_state: ProcessState,
-    turn_started_at: Option<i64>,
-) -> Arc<Mutex<ActiveChat>> {
-    let mut chat = test_chat(chat_id);
+    let mut chat = test_chat("c1");
     chat.process_state = Some(Some(process_state));
     let mut active = ActiveChat::new(chat, None);
     active.turn_started_at = turn_started_at;
@@ -116,8 +107,6 @@ fn ids(messages: &Arc<Mutex<MessageCache>>) -> Vec<String> {
         .map(|v| v.iter().map(|m| m.id.clone()).collect())
         .unwrap_or_default()
 }
-
-// ── Session path ──────────────────────────────────
 
 #[derive(Default)]
 struct QueueSurface {
@@ -138,16 +127,6 @@ impl ChatSurface for QueueSurface {
     }
 }
 
-// ── Move-on-process acknowledgement ─────────────────────
-
-// ── session-pushed provider quota (Codex account/rateLimits/updated) ──────
-// Seam-3: a `sink.on_provider_quota` emission from a live session event must
-// reach the real QuotaManager, sparse-merge (Push keeps the prior weekly
-// window a partial blob omits), and fan out `provider.quota.updated`.
-
-// ── onResult orphan-reconcile path ───────────────────────────────────────
-
-// ── Retire pending forks on result ────────────────────
 fn result(subtype: &str, is_error: Option<bool>) -> SessionResult {
     SessionResult {
         total_cost_usd: Some(0.0),
@@ -159,14 +138,10 @@ fn result(subtype: &str, is_error: Option<bool>) -> SessionResult {
     }
 }
 
-// ── Turn timing ────────────────────────────────────
-
-// ── Background activity ────────────────────────────
-
 include!("event_handler_tests_paths.rs");
 include!("event_handler_tests_queues.rs");
 include!("event_handler_tests_quotas.rs");
 include!("event_handler_tests_results.rs");
+include!("event_handler_tests_result_errors.rs");
 include!("event_handler_tests_streaming.rs");
-
 include!("event_handler_tests_storage_failures.rs");

@@ -82,14 +82,6 @@ impl<B: KeyringBackend> KeyringCredentialStore<B> {
         }
     }
 
-    /// Test-only escape hatch so a test can assert on the backend directly
-    /// (e.g. that a miss never reached it) without a public accessor on the
-    /// production API.
-    #[cfg(test)]
-    pub(super) fn backend(&self) -> &B {
-        &self.backend
-    }
-
     async fn persist_index(&self, labels: &BTreeSet<String>) -> Result<(), CredentialError> {
         let json = serde_json::to_string_pretty(labels)?;
         if let Some(parent) = self.index_path.parent() {

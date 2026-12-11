@@ -109,50 +109,45 @@ fn build_attribute_line(key: &str, value: &str) -> String {
     line
 }
 
+/// `tests/frontmatter_parsing.rs` holds the file shapes agents and skills use.
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn parses_key_value_attributes_and_body() {
-        let content = "---\nname: PDF\ndescription: Work with PDFs\n---\n\n# Body here";
-        let fm = parse_frontmatter(content);
-        assert_eq!(fm.attributes.get("name").map(String::as_str), Some("PDF"));
-        assert_eq!(
-            fm.attributes.get("description").map(String::as_str),
-            Some("Work with PDFs")
-        );
-        assert_eq!(fm.body, "# Body here");
+    fn unusual_headers_and_indentation_still_read() {
+        for (lines, expected) in [
+            ("description: |2", "|2"),
+            ("description: >4", ">4"),
+            ("novalue\ndescription: d", "d"),
+            ("description: >-\n  a\n  b\n", "a b"),
+            ("description: >+\n  a\n  b\n", "a b\n"),
+            (
+                "description: |\n  outer\n    nested\n  outer2",
+                "outer\n  nested\nouter2",
+            ),
+            ("description: |\n    outer\n  ✅ done", "outer\n✅ done"),
+        ] {
+            let parsed = parse_frontmatter(&format!("---\n{lines}\nname: X\n---\n\nbody"));
+            let expected = [("description", expected), ("name", "X")];
+            let expected = expected.map(|(key, value)| (key.to_string(), value.to_string()));
+            assert_eq!(parsed.attributes, HashMap::from(expected), "{lines}");
+            assert_eq!(parsed.body, "body", "{lines}");
+        }
+        for unfenced in ["plain markdown", "---\nname: X\nno closing fence"] {
+            let parsed = parse_frontmatter(unfenced);
+            assert!(parsed.attributes.is_empty(), "{unfenced}");
+            assert_eq!(parsed.body, unfenced);
+        }
     }
 
     #[test]
-    fn no_fence_returns_content_as_body() {
-        let fm = parse_frontmatter("plain markdown");
-        assert!(fm.attributes.is_empty());
-        assert_eq!(fm.body, "plain markdown");
-    }
-
-    #[test]
-    fn missing_closing_fence_returns_content_as_body() {
-        let fm = parse_frontmatter("---\nname: X\nno closing fence");
-        assert!(fm.attributes.is_empty());
-        assert_eq!(fm.body, "---\nname: X\nno closing fence");
-    }
-
-    #[test]
-    fn skips_lines_without_a_colon() {
-        let fm = parse_frontmatter("---\nname: X\nnovalue\n---\nbody");
-        assert_eq!(fm.attributes.len(), 1);
-        assert_eq!(fm.attributes.get("name").map(String::as_str), Some("X"));
-    }
-
-    #[test]
-    fn build_round_trips_ordered_keys() {
-        let out = build_frontmatter(&[("name", "PDF"), ("description", "d")], "# Body");
-        assert_eq!(out, "---\nname: PDF\ndescription: d\n---\n\n# Body");
+    fn written_attributes_keep_their_order_and_read_back() {
+        let written = build_frontmatter(&[("name", "PDF"), ("description", "d")], "# Body");
+        assert_eq!(written, "---\nname: PDF\ndescription: d\n---\n\n# Body");
+        for value in ["|", ">-", "a\n", "a\n\n", "plain"] {
+            let parsed = parse_frontmatter(&build_frontmatter(&[("description", value)], "body"));
+            assert_eq!(parsed.attributes["description"], value);
+        }
     }
 }
-
-#[cfg(test)]
-#[path = "frontmatter_tests_round_trip.rs"]
-mod frontmatter_tests_round_trip;

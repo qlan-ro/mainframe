@@ -1,13 +1,13 @@
 import { View } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 
 /** Stands in for the composer on a delegated task's chat: its parent agent drives it. */
 export function ReadOnlyFooter() {
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <View

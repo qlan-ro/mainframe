@@ -4,6 +4,15 @@ use mainframe_types::transcript::TranscriptLocation;
 use std::path::PathBuf;
 
 impl CodexSession {
+    pub(super) async fn validate_registry_state(&self, state: &serde_json::Value) -> bool {
+        let deps = self
+            .scan_deps
+            .lock_recover()
+            .as_ref()
+            .map(|deps| deps.registry.clone());
+        crate::thread_registry::metadata_matches_with(state, deps).await
+    }
+
     pub(super) async fn history_sources_inner(&self) -> Vec<PathBuf> {
         let thread_id = match self.resolve_target(false).await {
             ThreadTarget::Resume(id) => id,
@@ -32,6 +41,7 @@ impl CodexSession {
             Some(Path::new(&self.project_path)),
             true,
             self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
         )
         .await
         {
@@ -130,6 +140,7 @@ impl CodexSession {
             Some(Path::new(&self.project_path)),
             true,
             self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
         )
         .await
         {

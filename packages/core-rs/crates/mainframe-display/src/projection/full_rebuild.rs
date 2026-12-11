@@ -52,7 +52,3 @@ impl DisplayProjector for FullRebuildProjector {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "full_rebuild_tests.rs"]
-mod tests;

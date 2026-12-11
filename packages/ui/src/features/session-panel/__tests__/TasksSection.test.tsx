@@ -1,256 +1,129 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+/** The project's active tasks, over the real task stores: the list, and the row that adds to it. */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
-import { OPEN_TODO, IN_PROGRESS_TODO, DONE_TODO, OPEN_TODO_2, IN_PROGRESS_TODO_2 } from './tasks-section-fixtures';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fake = vi.hoisted(() => ({
+  projectId: 'proj-1' as string | undefined,
+  api: { listTodos: vi.fn(), createTodo: vi.fn(), uploadAttachment: vi.fn() },
+  toastError: vi.fn(),
+}));
+vi.mock('@/lib/api/todos', () => fake.api);
+vi.mock('@/lib/toast', () => ({ mfToast: { error: fake.toastError } }));
+vi.mock('@/features/sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ projectId: fake.projectId }),
+}));
+
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useTasksModal } from '@/features/tasks/use-tasks-modal';
+import { useTodosStore } from '@/features/tasks/use-todos-store';
+import { TasksSection } from '../TasksSection';
 
-vi.mock('@/lib/api/todos', () => ({
-  listTodos: vi.fn(),
-  createTodo: vi.fn(),
-  updateTodo: vi.fn(),
-  moveTodo: vi.fn(),
-  deleteTodo: vi.fn(),
-  uploadAttachment: vi.fn(),
-}));
+const todo = (number: number, title: string, status: Todo['status'] = 'open') =>
+  ({
+    id: `todo-${number}`,
+    number,
+    title,
+    status,
+    project_id: 'proj-1',
+    labels: [],
+    order_index: 0,
+  }) as unknown as Todo;
 
-vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), success: vi.fn() } }));
-
-let mockProjectId: string | undefined = 'proj-1';
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectName: 'repo', projectId: mockProjectId, chatId: 'chat-9', isWorktree: false }),
-}));
-
-const { TasksSection } = await import('../TasksSection');
-const { useTodosStore } = await import('@/features/tasks/use-todos-store');
-const { useTasksModal } = await import('@/features/tasks/use-tasks-modal');
-const todosApi = await import('@/lib/api/todos');
-const { mfToast } = await import('@/lib/toast');
-
-function Wrapper({ children }: { children: ReactNode }) {
-  return (
+function mount(...todos: Todo[]) {
+  fake.api.listTodos.mockResolvedValue(todos);
+  render(
     <DaemonPortProvider port={31415}>
-      <TooltipProvider>{children}</TooltipProvider>
-    </DaemonPortProvider>
+      <TooltipProvider>
+        <TasksSection />
+      </TooltipProvider>
+    </DaemonPortProvider>,
   );
 }
-
-const render = () => rtlRender(<TasksSection />, { wrapper: Wrapper });
-const badge = () => screen.getByTestId('session-panel-card-tasks').querySelector('[data-slot="badge"]');
-
-/** Renders and waits for the section's own load to land in the store. */
-async function renderLoaded(todos: Todo[]) {
-  vi.mocked(todosApi.listTodos).mockResolvedValue(todos);
-  render();
-  await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(31415, 'proj-1'));
-}
+const input = () => screen.getByPlaceholderText('New task');
+const chip = () => screen.queryByTestId('session-panel-tasks-attachments');
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  mockProjectId = 'proj-1';
-  vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-  // The stores are module-level singletons — a previous case's state would leak.
+  vi.resetAllMocks();
+  fake.projectId = 'proj-1';
   useTodosStore.setState({ entries: {} });
   useTasksModal.setState({ quickOpen: false, edit: null });
 });
 
-describe('TasksSection — no active project', () => {
-  it('says so instead of rendering an empty list', async () => {
-    mockProjectId = undefined;
-    render();
+describe('TasksSection', () => {
+  it('says there is no active project, and loads nothing', () => {
+    fake.projectId = undefined;
+    mount();
     expect(screen.getByTestId('session-panel-tasks-no-project')).toHaveTextContent('No active project');
-    expect(screen.queryByTestId('session-panel-tasks-new')).toBeNull();
+    expect(screen.queryByPlaceholderText('New task')).toBeNull();
     expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
+    expect(fake.api.listTodos).not.toHaveBeenCalled();
   });
 
-  it('loads nothing — there is no project to scope the load to', async () => {
-    mockProjectId = undefined;
-    render();
-    expect(todosApi.listTodos).not.toHaveBeenCalled();
-  });
-
-  it('shows no count badge', async () => {
-    mockProjectId = undefined;
-    render();
-    expect(badge()).toBeNull();
-  });
-});
-
-describe('TasksSection — empty project', () => {
-  it('keeps the quick-add input and shows the empty row', async () => {
-    await renderLoaded([]);
-    await waitFor(() =>
-      expect(screen.getByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks'),
+  it('lists the tasks that are not done, the newest first, and opens one to edit', async () => {
+    mount(
+      todo(11, 'Fix the rail'),
+      todo(12, 'Ship the stack', 'in_progress'),
+      todo(14, 'Polish the empty state'),
+      todo(13, 'Old work', 'done'),
     );
-    const input = screen.getByTestId('session-panel-tasks-new');
-    expect(input.tagName).toBe('INPUT');
-    expect(input).toHaveAttribute('placeholder', 'New task');
-  });
-
-  it('shows no count badge with nothing active', async () => {
-    await renderLoaded([]);
-    expect(badge()).toBeNull();
-  });
-
-  it('shows the empty row when every task is done', async () => {
-    await renderLoaded([DONE_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-tasks-empty')).toBeInTheDocument());
-    expect(screen.queryByTestId('session-panel-task-row-13')).toBeNull();
-  });
-});
-
-describe('TasksSection — rows', () => {
-  it('renders one row per active task, keyed by its number', async () => {
-    await renderLoaded([OPEN_TODO, IN_PROGRESS_TODO, DONE_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-11')).toHaveTextContent('Fix the rail'));
-    expect(screen.getByTestId('session-panel-task-row-11')).toHaveTextContent('#11');
-    expect(screen.getByTestId('session-panel-task-row-12')).toHaveTextContent('Ship the stack');
-    // Done work is not "active" — it never reaches the panel.
-    expect(screen.queryByTestId('session-panel-task-row-13')).toBeNull();
+    const ship = await screen.findByRole('button', { name: /Ship the stack/ });
+    expect(fake.api.listTodos).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1');
+    expect(screen.getAllByRole('button').map((row) => row.textContent)).toEqual([
+      'Polish the empty state#14',
+      'Ship the stack#12',
+      'Fix the rail#11',
+    ]);
+    expect(screen.getByRole('heading')).toHaveTextContent(/^Project tasks$/);
     expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
-  });
-
-  it('shows no count in the header', async () => {
-    await renderLoaded([OPEN_TODO, IN_PROGRESS_TODO, DONE_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-12')).toBeInTheDocument());
-    expect(badge()).toBeNull();
+    fireEvent.click(ship);
+    expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 'todo-12' });
   });
 });
 
-describe('TasksSection — editing', () => {
-  it('opens the shared edit modal store on the clicked todo', async () => {
-    await renderLoaded([OPEN_TODO, IN_PROGRESS_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-12')).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId('session-panel-task-row-12'));
-    expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 'todo-2' });
-  });
-
-  it('creates a title-only task on Enter and clears the input for the next one', async () => {
-    await renderLoaded([OPEN_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-tasks-new')).toBeInTheDocument());
-    const input = screen.getByTestId('session-panel-tasks-new');
-
-    fireEvent.change(input, { target: { value: '  Ship the panel  ' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-
-    await waitFor(() =>
-      expect(todosApi.createTodo).toHaveBeenCalledWith(31415, { title: 'Ship the panel', projectId: 'proj-1' }),
-    );
-    await waitFor(() => expect(input).toHaveValue(''));
-  });
-
-  it('creates nothing on Enter with a blank draft', async () => {
-    await renderLoaded([OPEN_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-tasks-new')).toBeInTheDocument());
-    const input = screen.getByTestId('session-panel-tasks-new');
-
-    fireEvent.change(input, { target: { value: '   ' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-
-    expect(todosApi.createTodo).not.toHaveBeenCalled();
-  });
-
-  const pasteImage = (input: HTMLElement, name = 'shot.png') => {
-    const file = new File(['x'], name, { type: 'image/png' });
-    fireEvent.paste(input, { clipboardData: { files: [file] } });
+describe('TasksSection — adding a task', () => {
+  const paste = (name: string, type = 'image/png') =>
+    fireEvent.paste(input(), { clipboardData: { files: [new File(['x'], name, { type })] } });
+  const enter = (title: string) => {
+    fireEvent.change(input(), { target: { value: title } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
   };
 
-  it('holds a pasted image and shows the count chip', async () => {
-    await renderLoaded([]);
-    const input = await screen.findByTestId('session-panel-tasks-new');
+  it('creates it on Enter and clears the row for the next one, unless it has no title', async () => {
+    mount();
+    expect(screen.getByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
+    fake.api.createTodo.mockResolvedValue(todo(15, 'Ship the panel'));
+    enter('   ');
+    enter('  Ship the panel  ');
+    await waitFor(() => expect(input()).toHaveValue(''));
+    expect(fake.api.createTodo).toHaveBeenCalledExactlyOnceWith(31415, {
+      title: 'Ship the panel',
+      projectId: 'proj-1',
+    });
+  });
 
-    pasteImage(input);
+  it('uploads the images pasted into it, which can be discarded before', async () => {
+    mount();
+    paste('notes.pdf', 'application/pdf');
+    await waitFor(() => expect(fake.toastError).toHaveBeenCalledWith('Attachment not added', expect.anything()));
+    expect(chip()).toBeNull();
+    paste('gone.png');
+    await waitFor(() => expect(chip()).toHaveTextContent(/^1 attachment$/));
+    paste('gone-2.png');
+    await waitFor(() => expect(chip()).toHaveTextContent('2 attachments'));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard attachments' }));
+    expect(chip()).toBeNull();
 
-    await waitFor(() =>
-      expect(screen.getByTestId('session-panel-tasks-attachments')).toHaveTextContent('1 attachment'),
+    paste('shot.png');
+    await waitFor(() => expect(chip()).not.toBeNull());
+    fake.api.createTodo.mockResolvedValue(todo(99, 'With screenshot'));
+    enter('With screenshot');
+    await waitFor(() => expect(chip()).toBeNull());
+    expect(fake.api.uploadAttachment).toHaveBeenCalledExactlyOnceWith(
+      31415,
+      'todo-99',
+      expect.objectContaining({ filename: 'shot.png', mimeType: 'image/png' }),
     );
-    pasteImage(input, 'shot-2.png');
-    await waitFor(() =>
-      expect(screen.getByTestId('session-panel-tasks-attachments')).toHaveTextContent('2 attachments'),
-    );
-  });
-
-  it('discards the pending attachments from the chip', async () => {
-    await renderLoaded([]);
-    const input = await screen.findByTestId('session-panel-tasks-new');
-    pasteImage(input);
-    await waitFor(() => expect(screen.getByTestId('session-panel-tasks-attachments')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId('session-panel-tasks-attachments-clear'));
-
-    expect(screen.queryByTestId('session-panel-tasks-attachments')).toBeNull();
-  });
-
-  it('uploads the pending attachments to the created todo, then clears the chip', async () => {
-    vi.mocked(todosApi.createTodo).mockResolvedValue({ ...OPEN_TODO, id: 'todo-new', number: 99 });
-    vi.mocked(todosApi.uploadAttachment).mockResolvedValue({
-      id: 'att-1',
-      filename: 'shot.png',
-      mimeType: 'image/png',
-      sizeBytes: 1,
-    } as never);
-    await renderLoaded([]);
-    const input = await screen.findByTestId('session-panel-tasks-new');
-    pasteImage(input);
-    await waitFor(() => expect(screen.getByTestId('session-panel-tasks-attachments')).toBeInTheDocument());
-
-    fireEvent.change(input, { target: { value: 'With screenshot' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-
-    await waitFor(() =>
-      expect(todosApi.uploadAttachment).toHaveBeenCalledWith(
-        31415,
-        'todo-new',
-        expect.objectContaining({ filename: 'shot.png', mimeType: 'image/png' }),
-      ),
-    );
-    await waitFor(() => expect(screen.queryByTestId('session-panel-tasks-attachments')).toBeNull());
-  });
-
-  it('rejects a non-image paste and attaches nothing', async () => {
-    await renderLoaded([]);
-    const input = await screen.findByTestId('session-panel-tasks-new');
-    const file = new File(['x'], 'notes.pdf', { type: 'application/pdf' });
-
-    fireEvent.paste(input, { clipboardData: { files: [file] } });
-
-    await waitFor(() => expect(mfToast.error).toHaveBeenCalledWith('Attachment not added', expect.anything()));
-    expect(screen.queryByTestId('session-panel-tasks-attachments')).toBeNull();
-  });
-});
-
-describe('TasksSection — header', () => {
-  it('labels the section Project tasks', async () => {
-    await renderLoaded([]);
-    expect(screen.getByTestId('session-panel-card-tasks')).toHaveTextContent('Project tasks');
-  });
-});
-
-describe('TasksSection — row order', () => {
-  const rowOrder = () => screen.getAllByTestId(/^session-panel-task-row-/).map((el) => el.getAttribute('data-testid'));
-
-  it('lists active tasks most recent first — highest number first, whatever the status', async () => {
-    await renderLoaded([OPEN_TODO, IN_PROGRESS_TODO, OPEN_TODO_2, IN_PROGRESS_TODO_2, DONE_TODO]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-11')).toBeInTheDocument());
-
-    expect(rowOrder()).toEqual([
-      'session-panel-task-row-15',
-      'session-panel-task-row-14',
-      'session-panel-task-row-12',
-      'session-panel-task-row-11',
-    ]);
-  });
-
-  it('renders the same order regardless of the fetched array order', async () => {
-    await renderLoaded([IN_PROGRESS_TODO_2, DONE_TODO, OPEN_TODO, IN_PROGRESS_TODO, OPEN_TODO_2]);
-    await waitFor(() => expect(screen.getByTestId('session-panel-task-row-11')).toBeInTheDocument());
-
-    expect(rowOrder()).toEqual([
-      'session-panel-task-row-15',
-      'session-panel-task-row-14',
-      'session-panel-task-row-12',
-      'session-panel-task-row-11',
-    ]);
   });
 });

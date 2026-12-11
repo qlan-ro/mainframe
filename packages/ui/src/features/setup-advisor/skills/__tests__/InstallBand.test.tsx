@@ -1,217 +1,121 @@
 /**
- * InstallBand.test.tsx
- *
- * Pins the install band's states against a mocked `@/lib/api/skills-cli`; the
- * band shares the real `useSkillsCliStore`, so a probe or install call is
- * asserted at the network boundary, never against store internals.
+ * Installing from a typed source. The probe spawns a CLI process on the daemon,
+ * so what may start one matters as much as what it returns.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import type { SkillsCliProbe } from '@qlan-ro/mainframe-types';
 
-vi.mock('@/lib/api/skills-cli', () => ({
-  getSkillsCliManifest: vi.fn(),
-  probeSkillsSource: vi.fn(),
-  installSkills: vi.fn(),
-  uninstallSkills: vi.fn(),
-  SkillsCliError: class SkillsCliError extends Error {},
-}));
+vi.mock('@/lib/api/skills-cli');
+vi.mock('@/lib/toast');
 
-import { InstallBand } from '../InstallBand';
-import { useSkillsCliStore } from '../use-skills-cli-store';
-import * as skillsCliApi from '@/lib/api/skills-cli';
-import { openInstallScopeMenu } from './harness';
+import * as revalidation from '@/features/skills/use-skills-revalidation';
+import { mfToast } from '@/lib/toast';
+import {
+  api,
+  flush,
+  mockManifest,
+  openMenu,
+  press,
+  renderSkills,
+  resetSkills,
+  rowTexts,
+  SHADCN,
+  SHADCN_ROW,
+} from './harness';
+import { deferred } from '../../__tests__/fixtures';
 
-beforeEach(() => {
-  act(() => {
-    useSkillsCliStore.getState().reset();
-  });
-  vi.clearAllMocks();
-});
+const sourceField = () => screen.getByTestId('skills-section-source');
+const installButton = () => screen.getByTestId('skills-section-install');
+const typeSource = (value: string) => fireEvent.change(sourceField(), { target: { value } });
+const probe = (value: string) => flush(() => (typeSource(value), fireEvent.blur(sourceField())));
 
-describe('InstallBand — empty source', () => {
-  it('disables the picker and Install', () => {
-    render(<InstallBand projectId="proj-a" />);
+beforeEach(resetSkills);
 
-    expect(screen.getByTestId('skills-section-install')).toBeDisabled();
-    expect(screen.queryByTestId(/^skills-section-skill-option-/)).not.toBeInTheDocument();
-  });
-});
+describe('InstallBand — probe', () => {
+  it('reads the source on blur or Enter, never while typing', async () => {
+    const pending = deferred<SkillsCliProbe>();
+    api.probeSkillsSource.mockReturnValueOnce(pending.promise).mockResolvedValue({ status: 'probed', skills: [] });
+    await renderSkills();
+    expect(installButton()).toBeDisabled();
 
-describe('InstallBand — probe trigger', () => {
-  it('does not probe on keystroke; probes once on blur; probes once on Enter', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({ status: 'probed', skills: [] });
+    typeSource('owner/repo');
+    expect(api.probeSkillsSource).not.toHaveBeenCalled();
 
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
+    fireEvent.blur(sourceField());
+    expect(api.probeSkillsSource.mock.calls).toEqual([['proj-a', 'owner/repo', undefined]]);
+    expect(screen.getByTestId('skills-section-skill-picker-spinner')).toBeVisible();
+    expect(installButton()).toBeDisabled();
 
-    fireEvent.change(source, { target: { value: 'owner/repo' } });
-    expect(skillsCliApi.probeSkillsSource).not.toHaveBeenCalled();
+    await flush(() => pending.resolve({ status: 'probed', skills: [{ name: 'bare-name', description: null }] }));
+    expect(screen.getByTestId('skills-section-skill-option-bare-name')).toHaveTextContent('bare-name');
 
-    fireEvent.blur(source);
-    await waitFor(() => expect(skillsCliApi.probeSkillsSource).toHaveBeenCalledTimes(1));
-    expect(skillsCliApi.probeSkillsSource).toHaveBeenCalledWith('proj-a', 'owner/repo', undefined);
-
-    vi.mocked(skillsCliApi.probeSkillsSource).mockClear();
-    fireEvent.change(source, { target: { value: 'owner/repo2' } });
-    fireEvent.keyDown(source, { key: 'Enter' });
-    await waitFor(() => expect(skillsCliApi.probeSkillsSource).toHaveBeenCalledTimes(1));
-  });
-});
-
-describe('InstallBand — probing', () => {
-  it('shows a spinner on the picker and keeps Install disabled', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockImplementation(() => new Promise(() => {}));
-
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'owner/repo' } });
-    fireEvent.blur(source);
-
-    await screen.findByTestId('skills-section-skill-picker-spinner');
-    expect(screen.getByTestId('skills-section-install')).toBeDisabled();
-  });
-});
-
-describe('InstallBand — probed', () => {
-  it('lists returned names; Install enables only after an explicit selection', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
-      status: 'probed',
-      skills: [{ name: 'shadcn', description: 'shadcn/ui components' }],
-    });
-
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'shadcn/ui' } });
-    fireEvent.blur(source);
-
-    const option = await screen.findByTestId('skills-section-skill-option-shadcn');
-    expect(screen.getByTestId('skills-section-install')).toBeDisabled();
-
-    fireEvent.click(option);
-    expect(screen.getByTestId('skills-section-install')).toBeEnabled();
+    typeSource('owner/repo2');
+    await flush(() => fireEvent.keyDown(sourceField(), { key: 'Enter' }));
+    expect(api.probeSkillsSource.mock.calls.slice(1)).toEqual([['proj-a', 'owner/repo2', undefined]]);
   });
 
-  it('renders a bare-name candidate (no description) without crashing', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
-      status: 'probed',
-      skills: [{ name: 'bare-name', description: null }],
-    });
+  it.each<[string, SkillsCliProbe, string[]]>([
+    ['asks for a name when the output is unreadable', { status: 'unparseable' }, ['skills-section-skill-name-input']],
+    ['says a source has no skills', { status: 'probed', skills: [] }, ['skills-section-skill-picker-empty']],
+  ])('%s, with Install disabled and no command to run by hand', async (_case, outcome, shown) => {
+    api.probeSkillsSource.mockResolvedValue(outcome);
+    const { container } = await renderSkills();
 
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'owner/repo' } });
-    fireEvent.blur(source);
+    await probe('owner/repo');
 
-    const option = await screen.findByTestId('skills-section-skill-option-bare-name');
-    expect(option).toHaveTextContent('bare-name');
-  });
-});
-
-describe('InstallBand — probe unparseable', () => {
-  it('swaps the picker for a manual skill-name input and never prints a command', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({ status: 'unparseable' });
-
-    const { container } = render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'owner/repo' } });
-    fireEvent.blur(source);
-
-    const manual = await screen.findByTestId('skills-section-skill-name-input');
-    expect(manual).toBeInTheDocument();
+    const answers = screen.queryAllByTestId(/^skills-section-skill-/).map((el) => el.dataset.testid);
+    expect(answers).toEqual(shown);
+    expect(installButton()).toBeDisabled();
     expect(container.textContent).not.toMatch(/npx/);
   });
-});
 
-describe('InstallBand — probe returns zero skills', () => {
-  it('says so, leaves Install disabled, and does not show manual entry', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({ status: 'probed', skills: [] });
+  it.each([
+    ['a flag', '-x/y'],
+    ['a local path', '~/skills'],
+    ['a host off the allowlist', 'https://evil.example.com/r'],
+  ])('rejects %s before any process is spawned', async (_label, source) => {
+    await renderSkills();
 
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'owner/repo' } });
-    fireEvent.blur(source);
+    await probe(source);
 
-    await screen.findByTestId('skills-section-skill-picker-empty');
-    expect(screen.getByTestId('skills-section-install')).toBeDisabled();
-    expect(screen.queryByTestId('skills-section-skill-name-input')).not.toBeInTheDocument();
+    expect(screen.getByTestId('skills-section-source-error')).toBeVisible();
+    expect(api.probeSkillsSource).not.toHaveBeenCalled();
+    expect(installButton()).toBeDisabled();
   });
 });
 
-describe.each([
-  ['leading dash', '-x'],
-  ['local path', '/tmp/x'],
-  ['host off the allowlist', 'https://evil.example.com/r'],
-])('InstallBand — rejected source (%s)', (_label, source) => {
-  it('renders an inline error before any process is spawned', () => {
-    render(<InstallBand projectId="proj-a" />);
-    const input = screen.getByTestId('skills-section-source');
-
-    fireEvent.change(input, { target: { value: source } });
-    fireEvent.blur(input);
-
-    expect(screen.getByTestId('skills-section-source-error')).toBeInTheDocument();
-    expect(skillsCliApi.probeSkillsSource).not.toHaveBeenCalled();
-    expect(skillsCliApi.installSkills).not.toHaveBeenCalled();
-  });
-});
-
-// Row-level action disabling while installing is pinned in SkillsSection.test.tsx —
-// InstallBand renders no rows in isolation.
-describe('InstallBand — installing', () => {
-  it('disables every control in the band', () => {
-    act(() => {
-      useSkillsCliStore.setState({ installing: true });
-    });
-
-    render(<InstallBand projectId="proj-a" />);
-
-    expect(screen.getByTestId('skills-section-source')).toBeDisabled();
-    expect(screen.getByTestId('skills-section-install')).toBeDisabled();
-  });
-});
-
-describe('InstallBand — install scope', () => {
-  it('asks for the scope on the Install button and installs into the one picked', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
+describe('InstallBand — install', () => {
+  it('installs the picked skill to the picked scope, then refreshes every skill list', async () => {
+    const pending = deferred<void>();
+    const bump = vi.spyOn(revalidation, 'bumpSkillsRevalidation');
+    api.probeSkillsSource.mockResolvedValue({
       status: 'probed',
-      skills: [{ name: 'shadcn', description: null }],
+      skills: [
+        { name: 'shadcn', description: 'shadcn/ui components' },
+        { name: 'charts', description: null },
+      ],
     });
-    vi.mocked(skillsCliApi.installSkills).mockResolvedValue(undefined);
-    vi.mocked(skillsCliApi.getSkillsCliManifest).mockResolvedValue({ status: 'available', entries: [] });
+    api.installSkills.mockReturnValue(pending.promise);
+    await renderSkills();
+    await probe('shadcn/ui');
+    expect(installButton()).toBeDisabled();
 
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'shadcn/ui' } });
-    fireEvent.blur(source);
+    await press('skills-section-skill-option-shadcn');
+    expect(installButton()).toBeEnabled();
+    openMenu('skills-section-install', 'skills-section-install-scope');
+    expect(api.installSkills).not.toHaveBeenCalled();
 
-    fireEvent.click(await screen.findByTestId('skills-section-skill-option-shadcn'));
-    await openInstallScopeMenu();
+    await press('skills-section-install-scope-global');
+    expect(api.installSkills).toHaveBeenCalledExactlyOnceWith('proj-a', 'shadcn/ui', ['shadcn'], 'global', undefined);
+    expect(sourceField()).toBeDisabled();
+    expect(installButton()).toBeDisabled();
 
-    const menu = screen.getByTestId('skills-section-install-scope');
-    expect(menu).toHaveTextContent('This project');
-    expect(menu).toHaveTextContent('All projects');
-
-    fireEvent.click(screen.getByTestId('skills-section-install-scope-global'));
-
-    await waitFor(() =>
-      expect(skillsCliApi.installSkills).toHaveBeenCalledWith('proj-a', 'shadcn/ui', ['shadcn'], 'global', undefined),
-    );
-  });
-
-  it('does not install until a scope is picked', async () => {
-    vi.mocked(skillsCliApi.probeSkillsSource).mockResolvedValue({
-      status: 'probed',
-      skills: [{ name: 'shadcn', description: null }],
-    });
-
-    render(<InstallBand projectId="proj-a" />);
-    const source = screen.getByTestId('skills-section-source');
-    fireEvent.change(source, { target: { value: 'shadcn/ui' } });
-    fireEvent.blur(source);
-
-    fireEvent.click(await screen.findByTestId('skills-section-skill-option-shadcn'));
-    await openInstallScopeMenu();
-
-    expect(skillsCliApi.installSkills).not.toHaveBeenCalled();
+    mockManifest([SHADCN]);
+    api.getSkillsCliManifest.mockClear();
+    await flush(pending.resolve);
+    expect(mfToast.success).toHaveBeenCalledExactlyOnceWith('Skill installed', { description: 'shadcn' });
+    expect(bump).toHaveBeenCalledBefore(api.getSkillsCliManifest);
+    expect(rowTexts()).toEqual([SHADCN_ROW]);
   });
 });

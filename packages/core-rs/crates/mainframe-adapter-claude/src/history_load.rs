@@ -240,108 +240,81 @@ impl HistoryLoad {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn deferred_tool_timeout_keeps_turn_completed() {
-        use serde_json::json;
+    use serde_json::json;
+
+    fn load(entries: &[Value]) -> Vec<ChatMessage> {
         let mut history = HistoryLoad::default();
-        for entry in [
-            json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
-            json!({"type":"assistant","uuid":"work","message":{"id":"m1","content":[
-                {"type":"tool_use","id":"call","name":"Deferred","input":{}}
-            ]}}),
-            json!({"type":"user","uuid":"timeout","toolDenialKind":"cancelled","message":{"content":[
-                {"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Timed out"}
-            ]}}),
-            json!({"type":"assistant","uuid":"answer","message":{"id":"m2","stop_reason":"end_turn","content":[
-                {"type":"text","text":"Here is the answer."}
-            ]}}),
-        ] {
-            history.entry(&entry, "chat", false);
+        for entry in entries {
+            history.entry(entry, "chat", false);
         }
-        let messages = history.finish();
-        for id in ["m1", "m2"] {
-            let message = messages.iter().find(|message| message.id == id).unwrap();
-            assert!(
-                message
-                    .metadata
-                    .as_ref()
-                    .and_then(|meta| { meta.get(PRESENTATION_CONTEXT_KEY) })
-                    .is_none()
-            );
-        }
+        history.finish()
     }
 
+    /// Steering between the stopped work and the marker does not hide the
+    /// cancellation, and a tool that timed out on its own is not one.
     #[test]
-    fn history_restores_cancellation_across_steering() {
-        use serde_json::json;
-        for (block, marker) in [
+    fn only_the_work_a_person_stopped_is_restored_as_cancelled() {
+        let user = |uuid: &str, content: Value| json!({"type": "user", "uuid": uuid, "message": {"content": content}});
+        let reply = |id: &str, stop: Value, block: Value| json!({"type": "assistant", "uuid": id, "message": {"id": id, "stop_reason": stop, "content": [block]}});
+        let text = |text: &str| json!({"type": "text", "text": text});
+        let call = json!({"type": "tool_use", "id": "call", "name": "Bash", "input": {"command": "sleep 60"}});
+        let failed = |text: &str| json!([{"type": "tool_result", "tool_use_id": "call", "is_error": true, "content": text}]);
+        let mut timeout = user("timeout", failed("Timed out"));
+        timeout["toolDenialKind"] = json!("cancelled");
+        let steer = user("steer", json!("Focus here"));
+        let stopped = user("stop", json!([text("[Request interrupted by user]")]));
+        let interrupted = user("stop", failed("Interrupted by user"));
+        for (case, work, ending, state) in [
             (
-                json!({"type":"text","text":"partial"}),
-                json!({"type":"text","text":"[Request interrupted by user]"}),
+                "text",
+                text("partial"),
+                vec![steer.clone(), stopped],
+                json!("cancelled"),
             ),
             (
-                json!({"type":"tool_use","id":"call","name":"Bash","input":{"command":"sleep 60"}}),
-                json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Interrupted by user"}),
+                "tool",
+                call.clone(),
+                vec![steer, interrupted],
+                json!("cancelled"),
             ),
+            ("timed-out tool", call, vec![timeout], Value::Null),
         ] {
-            let mut history = HistoryLoad::default();
-            let interruption =
-                json!({"type":"user","uuid":"interruption","message":{"content":[marker]}});
-            for entry in [
-                json!({"type":"assistant","uuid":"earlier","message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}),
-                json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
-                json!({"type":"assistant","uuid":"work","message":{"id":"m2","content":[block]}}),
-                json!({"type":"user","uuid":"steer","message":{"content":"Focus here"}}),
-                interruption,
-                json!({"type":"assistant","uuid":"later","message":{"id":"m3","content":[{"type":"text","text":"Next"}]}}),
+            let start = [
+                reply("earlier", json!("end_turn"), text("Done")),
+                user("prompt", json!("Go")),
+                reply("work", Value::Null, work),
+            ];
+            let later = [reply("later", json!("end_turn"), text("Next"))];
+            let messages = load(&[&start, &ending[..], &later].concat());
+            for (id, expected) in [
+                ("earlier", &Value::Null),
+                ("work", &state),
+                ("later", &Value::Null),
             ] {
-                history.entry(&entry, "chat", false);
-            }
-            let messages = history.finish();
-            let state = |id| {
-                messages
-                    .iter()
-                    .find(|m| m.id == id)
-                    .unwrap()
+                let message = messages.iter().find(|message| message.id == id).unwrap();
+                let context = message
                     .metadata
                     .as_ref()
-                    .and_then(|meta| meta.get(PRESENTATION_CONTEXT_KEY))
-                    .map(|context| context["state"].clone())
-            };
-            assert_eq!(state("m1"), None);
-            assert_eq!(state("m2"), Some(json!("cancelled")));
-            assert_eq!(state("m3"), None);
+                    .and_then(|meta| meta.get(PRESENTATION_CONTEXT_KEY));
+                let found = context.map_or(&Value::Null, |context| &context["state"]);
+                assert_eq!(found, expected, "{case}: {id}");
+            }
         }
     }
 
     #[test]
     fn rejection_abort_is_omitted_from_history() {
-        use serde_json::json;
-        let mut history = HistoryLoad::default();
-        history.entry(
-            &json!({
-                "type": "user", "uuid": "denial", "message": {"content": [{
-                    "type": "tool_result", "tool_use_id": "edit", "is_error": true,
-                    "content": "User denied permission"
-                }]}
-            }),
-            "chat",
-            false,
-        );
-        let result = |id| {
-            json!({
-                "type": "result", "uuid": id, "subtype": "error_during_execution", "is_error": true
-            })
-        };
-        let interruption = json!({
-            "type": "user", "uuid": "stop", "message": {"content": [{
-                "type": "text", "text": "[Request interrupted by user for tool use]"
-            }]}
-        });
-        history.entry(&interruption, "chat", false);
-        history.entry(&result("abort"), "chat", false);
-        assert!(history.messages.iter().all(|message| message.id != "abort"));
-        history.entry(&result("crash"), "chat", false);
-        assert!(history.messages.iter().any(|message| message.id == "crash"));
+        let denial = json!([{"type": "tool_result", "tool_use_id": "edit", "is_error": true, "content": "User denied permission"}]);
+        let notice =
+            json!([{"type": "text", "text": "[Request interrupted by user for tool use]"}]);
+        let result = |id| json!({"type": "result", "uuid": id, "subtype": "error_during_execution", "is_error": true});
+        let messages = load(&[
+            json!({"type": "user", "uuid": "denial", "message": {"content": denial}}),
+            json!({"type": "user", "uuid": "stop", "message": {"content": notice}}),
+            result("abort"),
+            result("crash"),
+        ]);
+        assert!(messages.iter().all(|message| message.id != "abort"));
+        assert!(messages.iter().any(|message| message.id == "crash"));
     }
 }

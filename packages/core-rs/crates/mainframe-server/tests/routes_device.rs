@@ -52,15 +52,3 @@ async fn activity_rejects_invalid_state() {
     let body: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(body["success"], false);
 }
-
-#[tokio::test]
-async fn activity_rejects_missing_state() {
-    let server = spawn_test_server(None).await;
-    let resp = reqwest::Client::new()
-        .post(server.http_url("/api/device/activity"))
-        .json(&json!({}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
-}

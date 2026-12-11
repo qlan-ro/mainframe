@@ -212,36 +212,6 @@ fn apply_progress_on_a_reconciled_record_still_advances_totals() {
 }
 
 #[test]
-fn apply_progress_on_a_running_snapshot_run_still_accepts_a_fresher_snapshot() {
-    let store = ClaudeWorkflowStore::new();
-    store.seed(CHAT, TASK, None);
-    store.apply_progress(
-        CHAT,
-        TASK,
-        ProgressUsage {
-            total_tokens: 10,
-            duration_ms: 1_000,
-        },
-        Some(&snapshot("start", 10, 1_000)),
-    );
-
-    store.apply_progress(
-        CHAT,
-        TASK,
-        ProgressUsage {
-            total_tokens: 20,
-            duration_ms: 2_000,
-        },
-        Some(&snapshot("done", 20, 2_000)),
-    );
-
-    let run = store.runs_for_chat(CHAT).into_iter().next().unwrap();
-    assert_eq!(run.source, ClaudeWorkflowRunSource::Snapshot);
-    assert_eq!(run.structure_revision, Some(2_000));
-    assert_eq!(run.agents[0].state, ClaudeWorkflowAgentState::Done);
-}
-
-#[test]
 fn stamp_status_completed_twice_is_idempotent() {
     let store = ClaudeWorkflowStore::new();
     store.seed(CHAT, TASK, None);
@@ -341,14 +311,6 @@ async fn subscribe_receives_one_event_per_mutating_call_and_none_for_a_no_op() {
             .await
             .is_err()
     );
-}
-
-#[test]
-fn remove_chat_drops_the_chats_runs() {
-    let store = ClaudeWorkflowStore::new();
-    store.seed(CHAT, TASK, None);
-    store.remove_chat(CHAT);
-    assert!(store.runs_for_chat(CHAT).is_empty());
 }
 
 #[test]

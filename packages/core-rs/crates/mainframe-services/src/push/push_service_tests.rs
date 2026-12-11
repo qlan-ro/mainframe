@@ -23,7 +23,7 @@ fn recipients(service: &PushService) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn sends_to_every_registered_device() {
+async fn sends_one_message_per_distinct_registered_token() {
     let service = PushService::new();
     service.register_device("device-1", "ExponentPushToken[aaa]");
     service.register_device("device-2", "ExponentPushToken[bbb]");
@@ -31,96 +31,56 @@ async fn sends_to_every_registered_device() {
         recipients(&service),
         ["ExponentPushToken[aaa]", "ExponentPushToken[bbb]"]
     );
-}
-
-#[tokio::test]
-async fn re_registering_a_device_replaces_its_token() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[old]");
-    service.register_device("device-1", "ExponentPushToken[new]");
-    assert_eq!(recipients(&service), ["ExponentPushToken[new]"]);
-}
-
-#[tokio::test]
-async fn unregisters_a_device() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[xxx]");
+    service.register_device("device-1", "ExponentPushToken[ccc]");
+    assert_eq!(
+        recipients(&service),
+        ["ExponentPushToken[bbb]", "ExponentPushToken[ccc]"],
+        "re-register replaces"
+    );
+    service.register_device("device-3", "ExponentPushToken[bbb]");
+    assert_eq!(
+        recipients(&service),
+        ["ExponentPushToken[bbb]", "ExponentPushToken[ccc]"],
+        "shared token deduplicated"
+    );
     service.unregister_device("device-1");
-    assert!(recipients(&service).is_empty());
-}
+    assert_eq!(recipients(&service), ["ExponentPushToken[bbb]"]);
 
-#[tokio::test]
-async fn deduplicates_shared_push_tokens() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[aaa]");
-    service.register_device("device-2", "ExponentPushToken[aaa]");
-    assert_eq!(recipients(&service), ["ExponentPushToken[aaa]"]);
-}
-
-#[tokio::test]
-async fn only_high_priority_pushes_play_a_sound() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[aaa]");
     let high = service.collect_push_messages(&msg(PushPriority::High));
     let default = service.collect_push_messages(&msg(PushPriority::Default));
     assert_eq!(high[0].sound, Some("default"));
     assert_eq!(default[0].sound, None);
 }
 
-#[tokio::test]
-async fn skips_push_when_desktop_active() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[aaa]");
-    service.set_desktop_active(true);
-    assert!(recipients(&service).is_empty());
-}
-
-#[tokio::test]
-async fn sends_push_when_desktop_idle() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[aaa]");
-    service.set_desktop_active(true);
-    service.set_desktop_active(false);
-    assert_eq!(recipients(&service).len(), 1);
-}
-
+/// Desktop activity suppresses pushes until it reports idle or goes stale; a
+/// repeated report restarts the staleness timer.
 #[tokio::test(start_paused = true)]
-async fn expires_desktop_active_after_staleness_timeout() {
+async fn desktop_activity_suppresses_pushes_until_idle_or_stale() {
     let service = PushService::new();
     service.register_device("device-1", "ExponentPushToken[aaa]");
     service.set_desktop_active(true);
+    assert!(recipients(&service).is_empty(), "active suppresses");
+    service.set_desktop_active(false);
+    assert_eq!(recipients(&service).len(), 1, "idle resumes");
 
-    // Let the spawned timer task get polled so it registers its sleep at t0,
-    // then advance past the staleness timeout and let it run.
+    service.set_desktop_active(true);
     tokio::task::yield_now().await;
-    tokio::time::advance(STALENESS + Duration::from_millis(100)).await;
+    tokio::time::advance(Duration::from_secs(5 * 60)).await;
+    service.set_desktop_active(true);
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(5 * 60)).await;
+    tokio::task::yield_now().await;
+    assert!(recipients(&service).is_empty(), "timer was reset");
+
+    tokio::time::advance(STALENESS - Duration::from_secs(5 * 60) + Duration::from_millis(100))
+        .await;
     for _ in 0..10 {
         if !recipients(&service).is_empty() {
             break;
         }
         tokio::task::yield_now().await;
     }
-
-    assert_eq!(recipients(&service).len(), 1);
-}
-
-#[tokio::test(start_paused = true)]
-async fn resets_staleness_timer_on_repeated_set_desktop_active_true() {
-    let service = PushService::new();
-    service.register_device("device-1", "ExponentPushToken[aaa]");
-    service.set_desktop_active(true);
-    tokio::task::yield_now().await; // let timer1 register its sleep at t0
-
-    // Advance 5 minutes, then re-report active (resets the timer).
-    tokio::time::advance(Duration::from_secs(5 * 60)).await;
-    service.set_desktop_active(true);
-    tokio::task::yield_now().await; // let timer2 register its sleep at t0+5m
-
-    // Advance another 5 minutes (10 total, but only 5 since last active).
-    tokio::time::advance(Duration::from_secs(5 * 60)).await;
-    tokio::task::yield_now().await;
-
-    assert!(recipients(&service).is_empty(), "timer was reset");
+    assert_eq!(recipients(&service).len(), 1, "stale report expires");
 }
 
 /// Read one HTTP request and return its JSON body.
@@ -189,23 +149,15 @@ async fn drops_a_token_expo_reports_as_no_longer_registered() {
     let url = expo_stub(&["ExponentPushToken[dead]"]).await;
     let service = PushService::with_url(url);
     service.register_device("phone", "ExponentPushToken[live]");
+    service.register_device("tablet", "ExponentPushToken[live2]");
     service.register_device("old-phone", "ExponentPushToken[dead]");
 
     service.send_push(msg(PushPriority::Default)).await;
 
-    assert_eq!(recipients(&service), ["ExponentPushToken[live]"]);
-}
-
-#[tokio::test]
-async fn keeps_every_token_when_expo_accepts_the_batch() {
-    let url = expo_stub(&[]).await;
-    let service = PushService::with_url(url);
-    service.register_device("phone", "ExponentPushToken[a]");
-    service.register_device("tablet", "ExponentPushToken[b]");
-
-    service.send_push(msg(PushPriority::Default)).await;
-
-    assert_eq!(recipients(&service).len(), 2);
+    assert_eq!(
+        recipients(&service),
+        ["ExponentPushToken[live2]", "ExponentPushToken[live]"]
+    );
 }
 
 #[tokio::test(start_paused = true)]

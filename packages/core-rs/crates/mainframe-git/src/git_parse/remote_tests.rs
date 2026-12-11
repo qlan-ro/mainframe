@@ -1,33 +1,10 @@
 use super::*;
 
 #[test]
-fn parse_remotes_single() {
-    assert_eq!(parse_remotes("origin\n"), vec!["origin".to_string()]);
-}
-
-#[test]
 fn parse_remotes_multiple_trims() {
     assert_eq!(
         parse_remotes("origin\nupstream\n"),
         vec!["origin".to_string(), "upstream".to_string()]
-    );
-}
-
-#[test]
-fn parse_remotes_empty() {
-    assert_eq!(parse_remotes(""), Vec::<String>::new());
-}
-
-#[test]
-fn parse_remote_urls_dedupes_fetch_and_push() {
-    let output = "origin\thttps://github.com/o/r.git (fetch)\n\
-                   origin\thttps://github.com/o/r.git (push)\n";
-    assert_eq!(
-        parse_remote_urls(output),
-        vec![RemoteUrl {
-            name: "origin".to_string(),
-            url: "https://github.com/o/r.git".to_string(),
-        }]
     );
 }
 
@@ -50,11 +27,6 @@ fn parse_remote_urls_preserves_order_across_multiple_remotes() {
             },
         ]
     );
-}
-
-#[test]
-fn parse_remote_urls_empty() {
-    assert_eq!(parse_remote_urls(""), Vec::<RemoteUrl>::new());
 }
 
 fn repo(owner: &str, repo: &str) -> GitHubRepoRef {

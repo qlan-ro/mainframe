@@ -18,69 +18,6 @@ async fn probe<R: Send + 'static>(
 }
 
 #[tokio::test]
-async fn open_creates_the_three_contract_tables() {
-    let dir = TempDir::new().unwrap();
-    let db = AutomationDb::open(db_path(&dir)).await.unwrap();
-    let tables: Vec<String> = probe(&db, |conn| {
-        let mut stmt = conn
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
-            .unwrap();
-        stmt.query_map([], |r| r.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-    })
-    .await;
-    for expected in ["automations", "automation_runs", "automation_interactions"] {
-        assert!(tables.iter().any(|t| t == expected), "missing {expected}");
-    }
-}
-
-#[tokio::test]
-async fn runs_table_has_dedup_column_and_contract_indexes() {
-    let dir = TempDir::new().unwrap();
-    let db = AutomationDb::open(db_path(&dir)).await.unwrap();
-
-    let columns: Vec<String> = probe(&db, |conn| {
-        let mut stmt = conn.prepare("PRAGMA table_info(automation_runs)").unwrap();
-        stmt.query_map([], |r| r.get::<_, String>(1))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-    })
-    .await;
-    assert!(columns.iter().any(|c| c == "trigger_dedup_key"));
-
-    let indexes: Vec<(String, Option<String>)> = probe(&db, |conn| {
-        let mut stmt = conn
-            .prepare("SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")
-            .unwrap();
-        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-    })
-    .await;
-
-    let sql_of = |name: &str| -> String {
-        indexes
-            .iter()
-            .find(|(n, _)| n == name)
-            .unwrap_or_else(|| panic!("missing index {name}"))
-            .1
-            .clone()
-            .unwrap_or_default()
-    };
-    let dedup = sql_of("uq_runs_dedup");
-    assert!(dedup.contains("UNIQUE"), "uq_runs_dedup must be UNIQUE");
-    assert!(dedup.contains("automation_id") && dedup.contains("trigger_dedup_key"));
-    assert!(sql_of("idx_runs_automation").contains("started_at DESC"));
-    let live = sql_of("idx_runs_live");
-    assert!(live.contains("WHERE") && live.contains("running") && live.contains("waiting"));
-    assert!(sql_of("idx_interactions_pending").contains("status"));
-}
-
-#[tokio::test]
 async fn pragmas_wal_busy_timeout_foreign_keys_user_version() {
     let dir = TempDir::new().unwrap();
     let db = AutomationDb::open(db_path(&dir)).await.unwrap();

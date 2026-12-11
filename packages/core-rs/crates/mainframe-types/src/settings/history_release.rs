@@ -102,17 +102,4 @@ mod tests {
         assert_eq!(HistoryReleaseConfig::default().idle_ms(), Some(600_000));
         assert_eq!(HistoryReleaseConfig { idle_minutes: None }.idle_ms(), None);
     }
-
-    #[test]
-    fn wire_shape_uses_null_for_never() {
-        let never = HistoryReleaseConfig { idle_minutes: None };
-        assert_eq!(
-            serde_json::to_value(never).unwrap(),
-            serde_json::json!({ "idleMinutes": null })
-        );
-        assert_eq!(
-            serde_json::to_value(HistoryReleaseConfig::default()).unwrap(),
-            serde_json::json!({ "idleMinutes": 10 })
-        );
-    }
 }

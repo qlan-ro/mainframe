@@ -1,9 +1,6 @@
-/**
- * Todo #409 — single-line labels in the left session sidebar fade (FadeLabel)
- * instead of ending in an ellipsis, and only when they actually overflow.
- */
+/** Single-line labels in the session sidebar fade instead of ending in an ellipsis, and only when they overflow (todo #409). */
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 vi.mock('@/features/sessions/new-thread/use-start-new-session', () => ({ useStartNewSession: () => () => {} }));
@@ -16,14 +13,23 @@ import { NoProjectLabel } from '../NoProjectLabel';
 import { SidebarJumpSection } from '@/features/shared/SidebarJumpSection';
 import { NewSessionRow } from '../SessionSidebar';
 
-function overflow(over: boolean) {
-  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(over ? 200 : 50);
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
-}
+const LABELLED = [
+  'sessions-group-header-Today',
+  'sessions-draft-row',
+  'sidebar-action-new-thread',
+  'np',
+  'sessions-section-jump',
+];
+
 afterEach(() => vi.restoreAllMocks());
 
-function mount() {
-  return render(
+it.each([
+  ['fades', 200, true],
+  ['leaves alone', 50, false],
+])('%s labels %i px wide in 100', (_what, width, fades) => {
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+  render(
     <SidebarProvider>
       <SessionGroupHeader label="Today" />
       <SidebarMenu>
@@ -36,35 +42,10 @@ function mount() {
       </SidebarJumpSection>
     </SidebarProvider>,
   );
-}
-
-function labels(c: HTMLElement) {
-  return [
-    screen.getByTestId('sessions-group-header-Today').querySelector('[data-slot="fade-label"]'),
-    screen.getByTestId('sessions-draft-row-title'),
-    screen.getByTestId('sidebar-action-new-thread').querySelector('[data-slot="fade-label"]'),
-    screen.getByTestId('np').querySelector('[data-slot="fade-label"]'),
-    screen.getByTestId('sessions-section-jump').querySelector('[data-slot="fade-label"]'),
-  ].map((el) => {
-    expect(el, c.innerHTML).not.toBeNull();
-    return el as HTMLElement;
-  });
-}
-
-describe('sidebar labels fade instead of ellipsis', () => {
-  it('uses FadeLabel (no truncate) and fades only on overflow', () => {
-    overflow(true);
-    const { container } = mount();
-    for (const el of labels(container)) {
-      expect(el.getAttribute('data-slot')).toBe('fade-label');
-      expect(el.classList.contains('truncate')).toBe(false);
-      expect(el.classList.contains('truncate-fade')).toBe(true);
-    }
-  });
-
-  it('leaves a fitting label unmasked', () => {
-    overflow(false);
-    const { container } = mount();
-    for (const el of labels(container)) expect(el.classList.contains('truncate-fade')).toBe(false);
-  });
+  for (const id of LABELLED) {
+    const label = screen.getByTestId(id).querySelector('[data-slot="fade-label"]');
+    expect(label, id).not.toBeNull();
+    expect(label!.classList.contains('truncate-fade'), id).toBe(fades);
+    expect(label, id).not.toHaveClass('truncate');
+  }
 });

@@ -17,11 +17,7 @@ export const sendHeld = vi.fn().mockResolvedValue(undefined);
 export const resumeQueue = vi.fn().mockResolvedValue(undefined);
 export const sendQueueNow = vi.fn().mockResolvedValue(undefined);
 const confirmQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const cancelQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue('cancelled'));
-vi.mock('@/lib/api/chats', () => ({
-  cancelQueuedMessage,
-  confirmQueuedMessage,
-}));
+vi.mock('@/lib/api/chats', () => ({ confirmQueuedMessage }));
 vi.mock('../../../runtime/chat-extras', () => ({
   useChatExtras: () => ({
     queued: mockChat.queued,
@@ -38,10 +34,14 @@ vi.mock('../../../runtime/chat-extras', () => ({
 export const startEdit = vi.fn();
 vi.mock('../../edit/composer-edit-context', () => ({ useComposerEdit: () => ({ startEdit }) }));
 vi.mock('@/lib/api/attachments', () => ({
-  getAttachment: vi.fn(async () => ({ name: 'notes.txt', data: 'YQ==', mediaType: 'text/plain' })),
+  getAttachment: vi.fn(async (_port: number, _chat: string, id: string) => ({
+    name: `${id}.txt`,
+    data: 'YQ==',
+    mediaType: 'text/plain',
+  })),
 }));
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/toast', () => ({ mfToast: { error: toastError, info: vi.fn() } }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 const focusVisibleComposer = vi.hoisted(() => vi.fn());
 vi.mock('../../focus-composer', () => ({ focusVisibleComposer }));
 
@@ -58,13 +58,17 @@ export const ref = (id: string, second: number, overrides: Partial<QueuedMessage
 });
 
 export const queue = (...refs: QueuedMessageRef[]) => Object.fromEntries(refs.map((r) => [r.messageId, r]));
-export const renderRows = () =>
-  render(
+export function renderRows() {
+  const tree = () => (
     <TooltipProvider>
       <QueuedRows />
-    </TooltipProvider>,
+    </TooltipProvider>
   );
+  const view = render(tree());
+  return { container: view.container, update: () => view.rerender(tree()) };
+}
 export const rows = () => screen.getAllByTestId('chat-queued-message');
+export const rowIds = () => rows().map((row) => row.dataset.queuedId);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,4 +78,4 @@ beforeEach(() => {
   mockChat.transcriptIds = [];
 });
 
-export { cancelQueuedMessage, confirmQueuedMessage, focusVisibleComposer, toastError };
+export { confirmQueuedMessage, focusVisibleComposer, toast };

@@ -1,9 +1,16 @@
-import { useImperativeHandle } from 'react';
+/**
+ * Mounts the real `Composer`, triggers, segments and attachment strip on a real external-store
+ * runtime. The card's other children, the project's file list and the chat's extras are fakes.
+ * Import it before anything that loads the composer, so its mocks are registered first.
+ */
+import { useEffect, useImperativeHandle } from 'react';
+import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import {
   AssistantRuntimeProvider,
   useExternalStoreRuntime,
   type AppendMessage,
+  type AssistantRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -16,12 +23,11 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
     return null;
   },
 }));
-vi.mock('../strips/TopStrip', () => ({ TopStrip: () => null }));
+vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
 vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
-vi.mock('../send/SendControls', () => ({ SendControls: () => null }));
+vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="send-controls-stub" /> }));
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
-vi.mock('../segments/ComposerSegments', () => ({ ComposerSegments: () => null }));
 vi.mock('../send/use-enter-mode', async () => {
   const { useUiPrefs: prefs } = await import('@/store/ui-prefs');
   return { useCanSteer: () => true, useEnterMode: () => prefs((state) => state.enterWhileRunning) };
@@ -38,7 +44,12 @@ vi.mock('@/features/sessions/runtime/draft-config', () => ({
   getDraftConfig: () => undefined,
 }));
 vi.mock('@/features/skills/use-chat-skills', () => ({
-  useChatSkills: () => ({ skills: [], agents: [], commands: [], loading: false }),
+  useChatSkills: () => ({
+    skills: [],
+    agents: [],
+    commands: [{ name: 'review', description: 'Review the diff', source: 'builtin' }],
+    loading: false,
+  }),
   useChatAgents: () => [],
 }));
 vi.mock('@/lib/api/files', () => ({
@@ -47,7 +58,11 @@ vi.mock('@/lib/api/files', () => ({
   browseFilesystem: vi.fn().mockResolvedValue([]),
 }));
 vi.mock('../sessions/use-session-mention-source', () => ({
-  useSessionMentionSource: () => ({ items: [], pathByChatId: new Map(), refresh: vi.fn() }),
+  useSessionMentionSource: () => ({
+    items: [{ id: 'chat-9', type: 'session', label: 'Fix login bug' }],
+    pathByChatId: new Map([['chat-9', '/transcripts/chat-9.jsonl']]),
+    refresh: vi.fn(),
+  }),
 }));
 
 import { Composer } from '../Composer';
@@ -58,12 +73,14 @@ const THREADS = [
   { id: 'thread-2', status: 'regular' as const, title: 'Two' },
 ];
 
-interface HarnessProps {
+export interface HarnessProps {
   threadId?: string;
   running?: boolean;
   started?: boolean;
-  onNew?: (message: AppendMessage) => void;
+  variant?: 'main' | 'side';
+  onNew?: (message: AppendMessage) => void | Promise<void>;
   onCancel?: () => void;
+  onRuntime?: (runtime: AssistantRuntime) => void;
 }
 
 const STARTED: ThreadMessage[] = [
@@ -77,7 +94,15 @@ const STARTED: ThreadMessage[] = [
   } as unknown as ThreadMessage,
 ];
 
-export function Harness({ threadId = 'thread-1', running = false, started = false, onNew, onCancel }: HarnessProps) {
+export function Harness({
+  threadId = 'thread-1',
+  running = false,
+  started = false,
+  variant,
+  onNew,
+  onCancel,
+  onRuntime,
+}: HarnessProps) {
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     isRunning: running,
     messages: started ? STARTED : [],
@@ -88,16 +113,22 @@ export function Harness({ threadId = 'thread-1', running = false, started = fals
       threadList: { threadId, threads: THREADS, onSwitchToThread: () => {} },
     },
   });
+  useEffect(() => {
+    onRuntime?.(runtime);
+  }, [runtime, onRuntime]);
   return (
     <TooltipProvider>
       <button data-testid="sidebar-row">Two</button>
       <div data-mf-chat-thread tabIndex={-1} data-testid="transcript">
         <AssistantRuntimeProvider runtime={runtime}>
           <ComposerEditProvider>
-            <Composer />
+            <Composer variant={variant} />
           </ComposerEditProvider>
         </AssistantRuntimeProvider>
       </div>
     </TooltipProvider>
   );
 }
+
+/** Lets a follow-up land: a `waitFor` on the first send alone would pass with a second one queued behind it. */
+export const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));

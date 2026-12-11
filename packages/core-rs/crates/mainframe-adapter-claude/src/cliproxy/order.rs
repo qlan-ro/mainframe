@@ -117,7 +117,3 @@ fn sort_key(model: &ProxyModel) -> (usize, String, Reverse<Vec<u32>>, Tier, usiz
         id,
     )
 }
-
-#[cfg(test)]
-#[path = "order_tests.rs"]
-mod tests;

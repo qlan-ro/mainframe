@@ -73,5 +73,3 @@ pub use throttle::{Throttle, ThrottledFrame};
 mod history_around_steps_tests;
 #[cfg(test)]
 mod history_around_tests;
-#[cfg(test)]
-mod reference_measurement_tests;

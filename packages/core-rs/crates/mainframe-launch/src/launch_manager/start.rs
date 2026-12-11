@@ -86,8 +86,13 @@ impl LaunchManager {
         } else {
             config.runtime_executable.clone()
         };
-        let mut env =
-            compose_launch_env(std::env::vars().collect(), inner.resolved_path.as_deref());
+        let mut env = compose_launch_env(
+            std::env::vars().collect(),
+            inner
+                .resolved_path
+                .as_ref()
+                .map(mainframe_runtime::ResolvedPath::as_str),
+        );
         if let Some(port) = config.port {
             env.insert("PORT".to_string(), port.to_string());
         }

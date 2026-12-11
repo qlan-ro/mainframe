@@ -47,16 +47,3 @@ describe('serverTint', () => {
     expect(serverTint('my-server')).toBe(serverTint('my-server'));
   });
 });
-
-describe('tailwind.config', () => {
-  it('parses and exposes the mv color namespace', async () => {
-    const { default: config } = await import('../../tailwind.config');
-    const colors = (config.theme?.extend as { colors?: Record<string, unknown> })?.colors;
-    expect(colors).toBeDefined();
-    const mv = colors?.mv as Record<string, unknown>;
-    expect(mv).toBeDefined();
-    for (const key of ['accent', 'window-bg', 'content', 'text', 'border', 'hairline']) {
-      expect(mv[key]).toBeDefined();
-    }
-  });
-});

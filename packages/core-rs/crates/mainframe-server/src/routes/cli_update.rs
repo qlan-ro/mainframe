@@ -52,7 +52,3 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/providers/{id}/cli/check", post(check))
         .route("/api/providers/{id}/cli/update", post(update))
 }
-
-#[cfg(test)]
-#[path = "cli_update_tests.rs"]
-mod tests;

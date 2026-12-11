@@ -1,7 +1,7 @@
 import { View, Pressable } from 'react-native';
 import { Text } from './ui/text';
 import { FolderOpen, GitBranch, ChevronRight } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../theme/tokens';
 import { Divider } from './ui/group';
@@ -35,7 +35,7 @@ export function ProjectCard({
   onPress,
   testID = 'project-row',
 }: ProjectCardProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

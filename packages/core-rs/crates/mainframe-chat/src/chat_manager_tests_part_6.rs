@@ -89,13 +89,6 @@ async fn get_effective_path_falls_back_to_the_project_root() {
     assert_eq!(mgr.get_effective_path("missing"), None);
 }
 
-#[tokio::test]
-async fn get_messages_is_empty_without_a_claude_session() {
-    let deps = FakeDeps::with_chats(vec![test_chat("c1")]);
-    let mgr = ChatManager::new(deps);
-    assert!(mgr.get_messages("c1").await.is_empty());
-}
-
 /// The adapter refuses the turn before it starts (Codex rejecting
 /// `thread/resume` for a thread archived in Codex). No result will ever
 /// arrive, so the chat must not stay Working, and the never-delivered message

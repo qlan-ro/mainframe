@@ -12,14 +12,6 @@ use tokio::{
     sync::oneshot,
 };
 
-/// The `code` a failed exec reports: a numeric exit status, or a text code
-/// such as `ETIMEDOUT`/`ENOENT` when the process never produced one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExecCode {
-    Number(i64),
-    Text(String),
-}
-
 /// Why a captured run did not complete. The child is killed and reaped on
 /// every error variant, and when the owning future is cancelled.
 #[derive(Debug, thiserror::Error)]

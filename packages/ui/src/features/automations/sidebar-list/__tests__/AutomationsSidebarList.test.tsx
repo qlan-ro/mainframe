@@ -1,15 +1,9 @@
-/**
- * AutomationsSidebarList — 2026-10 redesign: no "Open the library" button
- * (there is no library view any more), "New automation" is its own action
- * row, and the open automation's row is highlighted.
- */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+/** AutomationsSidebarList — the sidebar's Automations view: "New automation" plus one row per automation. */
+import { beforeEach, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import type { AutomationSummary } from '../../contract';
 
 // SidebarScopeStrip (rendered in the header) reads the project list and owns
 // a remove-project action, both of which reach the daemon port — stub the
@@ -24,97 +18,88 @@ vi.mock('@assistant-ui/react', () => {
     useAuiState: (sel: (s: { threads: { threadItems: never[] } }) => unknown) => sel({ threads: { threadItems } }),
   };
 });
-import { createFakeGateway as fakeGateway } from '../../data/__tests__/fake-gateway';
+import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { useSessionFilters } from '@/store/session-filters';
+import type { AutomationSummary } from '../../contract';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
 
-function render_(ui: React.ReactElement) {
-  return render(
-    <TooltipProvider>
-      <DaemonPortProvider port={0}>
-        <SidebarProvider>{ui}</SidebarProvider>
-      </DaemonPortProvider>
-    </TooltipProvider>,
-  );
+function automation(id: string, name: string): AutomationSummary {
+  const definition = { triggers: [], steps: [] };
+  return { id, name, scope: 'global', projectId: null, enabled: true, definition, createdAt: 1, updatedAt: 1 };
 }
 
-const DEFS: AutomationSummary[] = [
-  {
-    id: 'a1',
-    name: 'Daily standup',
-    scope: 'global',
-    projectId: null,
-    enabled: true,
-    definition: { triggers: [], steps: [] },
-    createdAt: 1,
-    updatedAt: 1,
-  },
-];
+type NavState = ReturnType<typeof useAutomationsNav.getState>;
 
-function reset() {
-  useSessionFilters.setState({ filterProjectIds: new Set() });
+async function renderList(nav: Partial<NavState> = {}) {
   useAutomationsNav.setState({
     editorTarget: null,
     describeOpen: false,
     detailsAutomationId: null,
     selectedRunId: null,
+    ...nav,
   });
+  render(
+    <DaemonPortProvider port={0}>
+      <SidebarProvider>
+        <AutomationsSidebarList />
+      </SidebarProvider>
+    </DaemonPortProvider>,
+  );
+  return screen.findAllByTestId(/^automations-sidebar-row-a/);
+}
+
+beforeEach(() => {
+  useSessionFilters.setState({ filterProjectIds: new Set() });
   useAutomationsStore.setState({
     libraries: {},
     interactions: [],
-    gateway: fakeGateway({ listAutomations: async () => DEFS }),
+    gateway: createFakeGateway({
+      listAutomations: async () => [automation('a1', 'Daily standup'), automation('a2', 'Nightly backup')],
+      listRuns: async (automationId) =>
+        automationId === 'a1'
+          ? [
+              {
+                id: 'r1',
+                automationId,
+                status: 'succeeded',
+                trigger: { kind: 'manual' },
+                startedAt: Date.now() - 5.5 * 60_000,
+                finishedAt: null,
+                error: null,
+              },
+            ]
+          : [],
+    }),
   });
-}
-
-afterEach(() => {
-  reset();
 });
 
-it('has no "Open the library" button any more', async () => {
-  reset();
-  render_(<AutomationsSidebarList />);
-  await screen.findByTestId('automations-sidebar-row-a1');
-  expect(screen.queryByTestId('automations-sidebar-open-library')).toBeNull();
-});
-
-it('"New automation" is a full action row that opens the editor', async () => {
-  reset();
-  const user = userEvent.setup();
-  render_(<AutomationsSidebarList />);
-
-  const row = screen.getByTestId('automations-sidebar-new');
-  expect(row).toHaveTextContent('New automation');
-  await user.click(row);
+it('"New automation" opens the editor on a new draft', async () => {
+  await renderList();
+  const button = screen.getByTestId('automations-sidebar-new');
+  expect(button).toHaveTextContent('New automation');
+  await userEvent.click(button);
   expect(useAutomationsNav.getState().editorTarget).toEqual({ mode: 'new' });
 });
 
-describe('selected row highlighting', () => {
-  it("highlights the open automation's row", async () => {
-    reset();
-    useAutomationsNav.setState({ detailsAutomationId: 'a1' });
-    render_(<AutomationsSidebarList />);
+it('shows each name with its last run, and a row click opens its details', async () => {
+  const rows = await renderList();
+  expect(rows.map((row) => row.textContent)).toEqual(['Daily standup5m', 'Nightly backup—']);
+  await userEvent.click(rows[1]!);
+  expect(useAutomationsNav.getState().detailsAutomationId).toBe('a2');
+});
 
-    const row = await screen.findByTestId('automations-sidebar-row-a1');
-    await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
-  });
-
-  it('highlights nothing while a brand-new draft is open', async () => {
-    reset();
-    useAutomationsNav.setState({ detailsAutomationId: 'a1', editorTarget: { mode: 'new' } });
-    render_(<AutomationsSidebarList />);
-
-    const row = await screen.findByTestId('automations-sidebar-row-a1');
-    expect(row).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  it('highlights the row whose automation is being edited', async () => {
-    reset();
-    useAutomationsNav.setState({ detailsAutomationId: 'a1', editorTarget: { mode: 'edit', automationId: 'a1' } });
-    render_(<AutomationsSidebarList />);
-
-    const row = await screen.findByTestId('automations-sidebar-row-a1');
-    expect(row).toHaveAttribute('aria-pressed', 'true');
-  });
+it.each<[string, Partial<NavState>, string[]]>([
+  ['the open automation', { detailsAutomationId: 'a1' }, ['true', 'false']],
+  [
+    'the automation being edited',
+    { detailsAutomationId: 'a1', editorTarget: { mode: 'edit', automationId: 'a1' } },
+    ['true', 'false'],
+  ],
+  ['nothing under a new draft', { detailsAutomationId: 'a1', editorTarget: { mode: 'new' } }, ['false', 'false']],
+  ['nothing under Describe', { detailsAutomationId: 'a1', describeOpen: true }, ['false', 'false']],
+])('highlights %s', async (_name, nav, pressed) => {
+  const rows = await renderList(nav);
+  expect(rows.map((row) => row.getAttribute('aria-pressed'))).toEqual(pressed);
 });

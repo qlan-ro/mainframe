@@ -196,6 +196,7 @@ impl Adapter for ClaudeAdapter {
         session_id: String,
         project_path: String,
         session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         Box::pin(async move {
             Ok(

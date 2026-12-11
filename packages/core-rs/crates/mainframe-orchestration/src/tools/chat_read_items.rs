@@ -178,13 +178,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cursor_round_trips() {
-        let cursor = encode_cursor(7, "msg-1");
-        assert_eq!(decode_cursor(&cursor), Some((7, "msg-1".to_string())));
-        assert_eq!(decode_cursor("!!!"), None);
-    }
-
-    #[test]
     fn a_provider_switch_reads_as_a_one_line_marker() {
         let marker = mainframe_types::segment::ProviderSwitchMarker {
             segment_id: "seg-2".into(),

@@ -1,244 +1,108 @@
 // @vitest-environment jsdom
-
 /**
- * Real-runtime regression — todo #375.
- *
- * Reproduces the confirmed race: the active thread is a committed local
- * draft (a `__LOCALID_*` id that already has a stamped `remoteId`), the user
- * triggers New, and while `switchToNewThread()` awaits runtime attachment a
- * list reload lets `useSessionListRouter`'s first-send adoption switch to
- * the canonical saved session out from under the still-settling New —
- * cancelling it and producing `openNewThreadDraft`'s "Couldn't open a new
- * session" toast.
- *
- * Mounts the REAL `@assistant-ui/react` remote-thread-list runtime (a
- * controllable in-memory adapter, no network) plus the real
- * `useSessionListRouter` and `openNewThreadDraft`. The one controlled seam is
- * the library's thread attachment —
- * `RemoteThreadListHookInstanceManager.prototype.startThreadRuntime`
- * — held open for a chosen thread id so the
- * test can interleave a competing automatic switch inside the exact window
- * `_switchToThread` awaits before it is allowed to commit
- * (`src/react/runtimes/RemoteThreadListThreadListRuntimeCore.tsx`, see the
- * plan's Established facts).
+ * todo #375, on the real assistant-ui thread list and session router: while `switchToNewThread()` waits for its
+ * thread to attach, a list reload let the router adopt the saved session and cancel the New into a toast. The one
+ * controlled seam is the library's thread attachment, held open so the test can act inside that window.
  */
 import { act, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FC } from 'react';
+import { expect, it, vi } from 'vitest';
 import {
   AssistantRuntimeProvider,
   useAui,
   useExternalStoreRuntime,
   useRemoteThreadListRuntime,
+  type AssistantClient,
+  type RemoteThreadListAdapter,
+  type ThreadMessage,
 } from '@assistant-ui/react';
-import type { AssistantClient, AssistantRuntime, RemoteThreadListAdapter, ThreadMessage } from '@assistant-ui/react';
 import { RemoteThreadListHookInstanceManager } from '@assistant-ui/core/react';
-import { openNewThreadDraft, type OpenNewThreadDraftDeps } from '../../new-thread/open-new-thread-draft';
-import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
-
-vi.mock('../../../../lib/daemon/ws-client', () => ({
-  daemonWs: { connected: true, onEvent: vi.fn(() => () => {}), subscribeConnection: vi.fn(() => () => {}) },
-}));
-vi.mock('../../../../lib/host', () => ({
-  getHost: () => ({ notify: async () => {} }),
-}));
-
+import { openNewThreadDraft } from '../../new-thread/open-new-thread-draft';
 import { useSessionListRouter } from '../../ws/use-session-list-router';
 
-const useStubThreadRuntime = (): AssistantRuntime =>
-  useExternalStoreRuntime<ThreadMessage>({ isRunning: false, messages: [], onNew: async () => {} });
+vi.mock('../../../../lib/daemon/ws-client', () => ({
+  daemonWs: { connected: true, onEvent: () => () => {}, subscribeConnection: () => () => {} },
+}));
+vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: async () => {} }) }));
 
-interface ThreadFixture {
-  status: 'regular' | 'archived';
-  remoteId: string;
-  title: string;
-  updatedAt?: number;
-  /** Non-null required: `threadItemsToSessionItems` drops any list entry without one (hasSessionCustom). */
-  custom: Record<string, unknown>;
-}
+let client: AssistantClient;
+const threads = () => client.threads.getState();
 
-function fixture(remoteId: string, updatedAt: number): ThreadFixture {
-  return { status: 'regular', remoteId, title: 'Committed', updatedAt, custom: { projectId: 'proj-a', updatedAt } };
-}
-
-/**
- * Holds `startThreadRuntime` open for ids matching `hold`, releasable en
- * masse without needing to know the generated local id in advance — the real
- * attach (`original.call`) still runs underneath, so the instance mounts and
- * its own promise settles; only the CALLER's visibility of that settlement
- * is deferred.
- */
-function installAttachmentGate() {
-  const original = RemoteThreadListHookInstanceManager.prototype.startThreadRuntime;
-  let shouldHold: (threadId: string) => boolean = () => false;
-  const releases = new Set<() => void>();
-  const spy = vi
-    .spyOn(RemoteThreadListHookInstanceManager.prototype, 'startThreadRuntime')
-    .mockImplementation(function (this: RemoteThreadListHookInstanceManager, threadId: string) {
-      const attached = original.call(this, threadId);
-      if (!shouldHold(threadId)) return attached;
-      return new Promise<void>((resolve) => releases.add(resolve)).then(() => attached);
-    });
-  return {
-    hold: (pred: (threadId: string) => boolean) => {
-      shouldHold = pred;
-    },
-    releaseAll: () => {
-      shouldHold = () => false;
-      for (const release of releases) release();
-      releases.clear();
-    },
-    restore: () => spy.mockRestore(),
-  };
-}
-
-function mountHarness(adapter: RemoteThreadListAdapter) {
-  const auiRef: { current: AssistantClient | null } = { current: null };
-  const Capture: FC = () => {
-    auiRef.current = useAui();
+function mount(saved: object[]) {
+  const adapter = {
+    list: async () => ({ threads: saved }),
+    fetch: async () => saved[0],
+    initialize: async () => ({ remoteId: 'chat-1', externalId: undefined }),
+    generateTitle: async () => new ReadableStream(),
+  } as unknown as RemoteThreadListAdapter;
+  const useThreadRuntime = () =>
+    useExternalStoreRuntime<ThreadMessage>({ isRunning: false, messages: [], onNew: async () => {} });
+  const Router = () => {
+    client = useAui();
     useSessionListRouter();
     return null;
   };
-  const Root: FC = () => {
-    const runtime = useRemoteThreadListRuntime({ runtimeHook: useStubThreadRuntime, adapter });
-    return (
-      <AssistantRuntimeProvider runtime={runtime}>
-        <Capture />
-      </AssistantRuntimeProvider>
-    );
-  };
-
-  const utils = render(<Root />);
-  if (!auiRef.current) throw new Error('aui client not captured');
-  return { aui: () => auiRef.current!, unmount: utils.unmount };
+  const Root = () => (
+    <AssistantRuntimeProvider runtime={useRemoteThreadListRuntime({ runtimeHook: useThreadRuntime, adapter })}>
+      <Router />
+    </AssistantRuntimeProvider>
+  );
+  return render(<Root />);
 }
 
-/** Builds the in-memory adapter; `threads` is read live via the closure so a test can mutate it before a reload. */
-function makeAdapter(threadsRef: { current: ThreadFixture[] }): { adapter: RemoteThreadListAdapter } {
-  let nextRemoteId = 1;
-  const adapter: RemoteThreadListAdapter = {
-    list: async () => ({ threads: threadsRef.current }),
-    fetch: async (id: string) => threadsRef.current.find((t) => t.remoteId === id) ?? threadsRef.current[0]!,
-    rename: async () => {},
-    archive: async () => {},
-    unarchive: async () => {},
-    delete: async () => {},
-    initialize: async () => ({ remoteId: `chat-${nextRemoteId++}`, externalId: undefined }),
-    generateTitle: () => Promise.resolve(new ReadableStream()),
-  };
-  return { adapter };
-}
+const flush = (ms = 0) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 
-/** Drain microtasks under `act` so aui's internal optimistic-update machinery settles. */
-async function flush(): Promise<void> {
-  await act(async () => {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
+it('New activates although the list reloads and its thread takes over a second to attach', async () => {
+  const saved: object[] = [];
+  mount(saved);
+  await waitFor(() => expect(threads().mainThreadId).toBeTruthy());
+  const committed = threads().mainThreadId;
+  await act(async () => void (await client.threads.item('main').initialize()));
+  await flush();
+  expect(client.threads.item('main').getState().remoteId).toBe('chat-1');
+  expect(threads().mainThreadId).toBe(committed);
+  const custom = { projectId: 'proj-a', updatedAt: 1000 };
+  saved.push({ status: 'regular', remoteId: 'chat-1', title: 'Committed', custom });
+
+  // The real attach still runs; only its caller waits.
+  let attach!: () => void;
+  const held = new Promise<void>((resolve) => (attach = resolve));
+  const start = RemoteThreadListHookInstanceManager.prototype.startThreadRuntime;
+  vi.spyOn(RemoteThreadListHookInstanceManager.prototype, 'startThreadRuntime').mockImplementation(async function (
+    this: RemoteThreadListHookInstanceManager,
+    id,
+  ) {
+    const attached = start.call(this, id);
+    if (id !== committed && id.startsWith('__LOCALID_')) await held;
+    return attached;
   });
-}
 
-let gate: ReturnType<typeof installAttachmentGate>;
+  const mfToastError = vi.fn();
+  const initializeDraft = vi.fn(async () => ({}));
+  const opening = openNewThreadDraft(
+    { projectId: 'proj-a' },
+    {
+      filterProjectIds: new Set(),
+      clearProjectFilter: vi.fn(),
+      runtimeThreads: client.threads,
+      setReturnTarget: vi.fn(),
+      resetNewThreadDraft: vi.fn(),
+      initializeDraft,
+      setText: vi.fn(),
+      mfToastError,
+    },
+  );
+  await flush();
+  await act(async () => void (await client.threads.reload()));
+  await flush();
+  expect(threads().mainThreadId).toBe(committed);
 
-beforeEach(() => {
-  gate = installAttachmentGate();
-  useNewThreadSwitchPending.setState({ count: 0 });
-});
-
-afterEach(() => {
-  gate.restore();
-});
-
-function makeDeps(aui: () => AssistantClient, overrides: Partial<OpenNewThreadDraftDeps> = {}): OpenNewThreadDraftDeps {
-  return {
-    filterProjectIds: new Set(),
-    clearProjectFilter: vi.fn(),
-    runtimeThreads: aui().threads,
-    setReturnTarget: vi.fn(),
-    resetNewThreadDraft: vi.fn(),
-    initializeDraft: vi.fn(async () => ({})),
-    setText: vi.fn(),
-    mfToastError: vi.fn(),
-    ...overrides,
-  };
-}
-
-describe('new-thread activation overlap — todo #375', () => {
-  it('a committed-local list refresh DURING a pending New no longer races it into the toast', async () => {
-    const threadsRef = { current: [] as ThreadFixture[] };
-    const { adapter } = makeAdapter(threadsRef);
-    const { aui, unmount } = mountHarness(adapter);
-
-    await waitFor(() => expect(aui().threads.getState().mainThreadId).toBeTruthy());
-    const committedLocalId = aui().threads.getState().mainThreadId!;
-
-    // Commit the active draft (aui's own first-send seam): stamps a remoteId
-    // while the main thread id stays the LOCAL id.
-    await act(async () => {
-      await aui().threads.item('main').initialize();
-    });
-    await flush();
-    const draftRemoteId = aui().threads.item('main').getState().remoteId!;
-    expect(draftRemoteId).toBeTruthy();
-    expect(aui().threads.getState().mainThreadId).toBe(committedLocalId);
-
-    // The canonical row now exists server-side, but the client hasn't reloaded it yet.
-    threadsRef.current = [fixture(draftRemoteId, 1000)];
-
-    // Hold attachment for whatever fresh local id New is about to create.
-    gate.hold((id) => id.startsWith('__LOCALID_') && id !== committedLocalId);
-
-    const mfToastError = vi.fn();
-    const initializeDraft = vi.fn(async () => ({}));
-    const openPromise = openNewThreadDraft({ projectId: 'proj-a' }, makeDeps(aui, { mfToastError, initializeDraft }));
-    await flush();
-
-    // The list reloads while New is still held mid-attachment — the exact
-    // interleaving the race needs.
-    await act(async () => {
-      await aui().threads.reload();
-    });
-    await flush();
-
-    // Let New's held attachment settle, then let the bounded wait play out.
-    await act(async () => gate.releaseAll());
-    await openPromise;
-
-    expect(mfToastError).not.toHaveBeenCalled();
-    const newDraftId = aui().threads.getState().mainThreadId!;
-    expect(newDraftId).not.toBe(draftRemoteId);
-    expect(newDraftId.startsWith('__LOCALID_')).toBe(true);
-    expect(initializeDraft).toHaveBeenCalledWith(expect.objectContaining({ localId: newDraftId }));
-    // The saved session is still in the list, just no longer active.
-    expect(threadsRef.current.some((t) => t.remoteId === draftRemoteId)).toBe(true);
-
-    unmount();
-  }, 10_000);
-
-  it('a slow (but uncontested) attachment past the one-second poll bound still activates — not a timeout effect', async () => {
-    const threadsRef = { current: [] as ThreadFixture[] };
-    const { adapter } = makeAdapter(threadsRef);
-    const { aui, unmount } = mountHarness(adapter);
-
-    await waitFor(() => expect(aui().threads.getState().mainThreadId).toBeTruthy());
-    const bootId = aui().threads.getState().mainThreadId!;
-
-    gate.hold((id) => id.startsWith('__LOCALID_') && id !== bootId);
-
-    const mfToastError = vi.fn();
-    const initializeDraft = vi.fn(async () => ({}));
-    const openPromise = openNewThreadDraft({ projectId: 'proj-a' }, makeDeps(aui, { mfToastError, initializeDraft }));
-    await flush();
-
-    // Hold attachment well past the 1000ms activation-poll bound — nothing
-    // else is racing it, so it must still activate once released.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      gate.releaseAll();
-      await openPromise;
-    });
-
-    expect(mfToastError).not.toHaveBeenCalled();
-    expect(initializeDraft).toHaveBeenCalledTimes(1);
-
-    unmount();
-  }, 10_000);
-});
+  // Longer than the wait for an attached thread to become active.
+  await flush(1500);
+  await act(async () => attach());
+  // Outside `act`, which would hold back the render the activation poll waits for.
+  await opening;
+  expect(mfToastError).not.toHaveBeenCalled();
+  expect(threads().mainThreadId).toMatch(/^__LOCALID_/);
+  expect(threads().mainThreadId).not.toBe(committed);
+  expect(initializeDraft).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ localId: threads().mainThreadId }));
+}, 10_000);

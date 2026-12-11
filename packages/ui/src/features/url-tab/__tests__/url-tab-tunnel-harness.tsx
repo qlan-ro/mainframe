@@ -1,84 +1,107 @@
 /**
- * Shared scaffolding for `UrlTabInstance` tunnel tests (#281). Extracted once a
- * third file needed the same fake handle/host, store seeding, and render
- * wrapper as `UrlTabInstance.tunnel.test.tsx` and
- * `UrlTabInstance.tunnel-retarget-ownership.test.tsx` (project rule: extract at
- * 3+ duplications).
- *
- * No `vi.mock(...)` here — those calls are hoisted per module and cannot move
- * out of the test files that need them. This file is not itself collected as a
- * test (`vitest.config.ts` only picks up `*.test.tsx`/`*.test.ts`).
+ * Scaffolding for the `UrlTabInstance` tests: the mocked boundaries (HTTP, active chat, daemon
+ * target), a fake webview host, and a remote daemon with no tunnels before each test. The tunnel
+ * stores and registries are real. Import it before anything that loads a mocked module.
  */
-import { render } from '@testing-library/react';
-import { vi } from 'vitest';
-import type { PreviewHandle } from '@qlan-ro/mainframe-types';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, vi } from 'vitest';
+import type { HostBridge, PreviewHandle } from '@qlan-ro/mainframe-types';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
-import { HostProvider, setHostForTesting } from '@/lib/host';
+import { HostProvider, resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
+import { releasePortTunnel, startPortTunnel, stopPortTunnel } from '@/lib/api/tunnel-ports';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useLayoutStore } from '@/store/layout';
-import { usePortTunnelsStore, type PortTunnelEntry } from '@/store/port-tunnels';
-import { useSandboxStore } from '@/store/sandbox';
+import { applyPortTunnelEvent, usePortTunnelsStore } from '@/store/port-tunnels';
+import { clearUrlTunnelConsumers, releaseUrlTunnelConsumers } from '../tunnel-consumers';
 import { UrlTabInstance } from '../UrlTabInstance';
 
-const FRESH_LAYOUT = { top: ['workspace' as const], bottom: null as null, topFlex: {}, vFlex: { top: 1, bottom: 0.4 } };
+vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
+vi.mock('@/features/sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
+}));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: vi.fn() }));
+vi.mock('@/lib/api/tunnel-ports', () => ({
+  listPortTunnels: vi.fn(),
+  startPortTunnel: vi.fn(),
+  stopPortTunnel: vi.fn(),
+  releasePortTunnel: vi.fn(),
+  verifyPortTunnelDns: vi.fn(),
+}));
 
-export function makeFakeHandle(): PreviewHandle {
-  return {
-    setVisible: vi.fn(),
-    compositesAboveDom: false,
-    navigate: vi.fn().mockResolvedValue(undefined),
-    capture: vi.fn().mockResolvedValue(new Uint8Array()),
-    startInspect: vi.fn().mockResolvedValue(undefined),
-    onInspect: vi.fn().mockReturnValue(() => {}),
-    startRegionSelect: vi.fn().mockResolvedValue(undefined),
-    onRegionSelect: vi.fn().mockReturnValue(() => {}),
-    onNavigate: vi.fn().mockReturnValue(() => {}),
-    refit: vi.fn(),
-    reanchor: vi.fn(),
-    setDevice: vi.fn(),
-    destroy: vi.fn(),
-  };
-}
+/** The tunnel every start answers with unless a test says otherwise. */
+export const ORIGIN = 'https://abc.trycloudflare.com';
 
-let installedHost: FakeHostBridge | null = null;
+export const handle = {
+  setVisible: vi.fn(),
+  compositesAboveDom: false,
+  navigate: vi.fn((_url: string) => Promise.resolve()),
+  capture: vi.fn(() => Promise.resolve(new Uint8Array())),
+  startInspect: vi.fn(() => Promise.resolve()),
+  onInspect: vi.fn(() => () => {}),
+  startRegionSelect: vi.fn(() => Promise.resolve()),
+  onRegionSelect: vi.fn(() => () => {}),
+  onNavigate: vi.fn(() => () => {}),
+  refit: vi.fn(),
+  reanchor: vi.fn(),
+  setDevice: vi.fn(),
+  destroy: vi.fn(),
+} satisfies PreviewHandle;
+export const mount = vi.fn<HostBridge['preview']['mount']>(() => handle);
+const host = new FakeHostBridge();
+Object.assign(host.preview, { mount });
 
-/** Installs a fresh fake host + webview handle and points `setHostForTesting` at it. */
-export function installFakeHost(): { fakeHost: FakeHostBridge; fakeHandle: PreviewHandle } {
-  const fakeHandle = makeFakeHandle();
-  const fakeHost = new FakeHostBridge();
-  fakeHost.preview.mount = vi.fn().mockReturnValue(fakeHandle);
-  setHostForTesting(fakeHost);
-  installedHost = fakeHost;
-  return { fakeHost, fakeHandle };
-}
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearUrlTunnelConsumers();
+  setHostForTesting(host);
+  usePortTunnelsStore.setState({ byPort: {}, daemonPort: 31415, seedError: null, httpsOrigins: false, generation: 0 });
+  vi.mocked(useDaemonIsLocal).mockReturnValue(false);
+  vi.mocked(startPortTunnel).mockResolvedValue({ url: ORIGIN });
+  vi.mocked(stopPortTunnel).mockResolvedValue(undefined);
+  vi.mocked(releasePortTunnel).mockResolvedValue({ released: true, stopped: false });
+});
 
-/** Resets the sandbox, port-tunnels, and layout stores to a fresh, empty baseline. */
-export function seedStores(): void {
-  useSandboxStore.setState({
-    captures: [],
-    logsOutput: [],
-    selectedConfigByScope: {},
-    lastStartedProcess: null,
-    processStatuses: {},
-  });
-  usePortTunnelsStore.setState({ byPort: {}, daemonPort: 31415, generation: 0 });
-  useLayoutStore.setState({ layout: { ...FRESH_LAYOUT }, run: null, sessions: new Map(), activeSessionId: null });
-}
+afterEach(() => {
+  vi.useRealTimers();
+  resetHostForTesting();
+});
 
-export function setPortEntry(port: number, entry: PortTunnelEntry): void {
-  usePortTunnelsStore.setState((s) => ({ byPort: { ...s.byPort, [port]: entry }, generation: s.generation + 1 }));
-}
-
-/** Renders `UrlTabInstance`, visible, wrapped in the host installed by `installFakeHost`. */
-export function renderTab(url: string, { tabId = 't1' }: { tabId?: string } = {}) {
-  if (installedHost === null) throw new Error('renderTab() called before installFakeHost()');
-  const host = installedHost;
-  return render(<UrlTabInstance tabId={tabId} url={url} visible />, {
-    // The url-tab toolbar is full of v2 `Hint`s — the v2 TooltipProvider is part of the stack.
+/** Renders tab `t1`. Nothing async has run yet: its start is out but not answered. */
+export function renderTab(url: string, { visible = true } = {}) {
+  const tab = (tabUrl: string, tabVisible: boolean) => <UrlTabInstance tabId="t1" url={tabUrl} visible={tabVisible} />;
+  const { rerender, unmount } = render(tab(url, visible), {
     wrapper: ({ children }) => (
       <HostProvider host={host}>
         <TooltipProvider>{children}</TooltipProvider>
       </HostProvider>
     ),
   });
+  return {
+    unmount,
+    show: (nextUrl: string, nextVisible = true) => act(async () => rerender(tab(nextUrl, nextVisible))),
+  };
+}
+
+/** Lets every answered request land. */
+export const settle = () => act(async () => {});
+
+export const clickRetry = () => act(async () => void fireEvent.click(screen.getByTestId('url-tab-retry')));
+
+/** What closing the tab does to its tunnel; the unmount is separate. */
+export const closeTab = () => act(async () => releaseUrlTunnelConsumers(['t1']));
+
+type TunnelEvent = Extract<Parameters<typeof applyPortTunnelEvent>[0], { type: 'tunnel:status' }>;
+
+/** A `tunnel:status` broadcast, about port 5173 unless told otherwise. */
+export function daemonSays(
+  state: TunnelEvent['state'],
+  { port = 5173, ...rest }: { port?: number } & Partial<Omit<TunnelEvent, 'type' | 'state' | 'label'>> = {},
+): void {
+  act(() => applyPortTunnelEvent({ type: 'tunnel:status', state, label: `port:${port}`, ...rest }));
+}
+
+/** Everything the webview was pointed at: each mount, then each later navigation. */
+export function shownUrls(): string[] {
+  return [...mount.mock.calls.map((call) => call[1]), ...handle.navigate.mock.calls.map((call) => call[0])];
 }

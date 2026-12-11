@@ -1,7 +1,7 @@
 import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { Lock } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import type { CatalogProvider } from './config-data';
 
@@ -27,7 +27,7 @@ export function ProviderSegmented({
   onSelect,
   testID = 'provider-segmented',
 }: ProviderSegmentedProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const lockedOut = locked && providers.length > 1;
 

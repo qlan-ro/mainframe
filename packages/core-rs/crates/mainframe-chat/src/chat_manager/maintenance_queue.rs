@@ -184,7 +184,7 @@ impl ChatManager {
             if self.shared.maintenance.active(chat_id)
                 || self
                     .shared
-                    .queue_input_paused(chat_id, input.task_result_title().is_some())
+                    .queue_input_paused(chat_id, input.task_result_uuid())
             {
                 return Ok(());
             }

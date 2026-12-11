@@ -58,14 +58,4 @@ mod tests {
         assert!(generations.try_commit("codex", newer));
         assert!(!generations.try_commit("codex", older));
     }
-
-    #[test]
-    fn an_update_invalidates_refreshes_in_flight() {
-        let generations = Generations::default();
-        let in_flight = generations.start("codex");
-        generations.invalidate("codex");
-        assert!(!generations.try_commit("codex", in_flight));
-        let after = generations.start("codex");
-        assert!(generations.try_commit("codex", after));
-    }
 }

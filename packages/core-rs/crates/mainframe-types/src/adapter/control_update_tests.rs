@@ -50,14 +50,10 @@ fn a_shape_it_cannot_read_is_kept_as_it_came_and_never_grantable() {
         assert!(!update.grantable());
         assert_eq!(serde_json::to_value(&update).unwrap(), value);
     }
-}
-
-#[test]
-fn one_unreadable_update_does_not_take_the_others_with_it() {
     let updates: Vec<ControlUpdate> =
         serde_json::from_value(json!([rule(), { "type": "someday" }, rule()])).unwrap();
-    assert_eq!(updates[0], rule());
-    assert_eq!(updates[2], rule());
+    assert_eq!(updates[0], rule(), "neighbours survive");
+    assert_eq!(updates[2], rule(), "neighbours survive");
     assert!(!updates[1].grantable());
 }
 

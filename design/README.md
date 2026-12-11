@@ -8,7 +8,7 @@ Mainframe's design source lives here. The hosted [Mainframe App canvas](https://
 | --- | --- |
 | `areas.json` | The area map. Each UI area owns code paths, one canvas page, the boards on that page and, when it has one, a surface brief. |
 | `canvas/project/` | The canvas source as it is published: `canvas.json` (pages, frames, notes) and one `.dc.html` per board. `ds/` is the installed Mainframe design system. |
-| `canvas/capture/` | The product-board capture tool: one command redraws an area's boards from the running app. See its README. |
+| `canvas/capture/` | The product-board capture tool: one command redraws an area's boards from an isolated instance of the app that the tool starts itself. See its README. |
 | `canvas/foundations/` | The generator for `Foundations-Tokens`, from the tokens in `../DESIGN.md`. |
 | `canvas/lib/` | What the board builders share: the page shape, and the one check every board passes before it is written. |
 | `redesign/` | The window redesign: `DECISIONS.md` and the clickable `prototype/index.html`. |
@@ -37,7 +37,7 @@ The `overview` page holds the map board (`Main`). The `proposals` page holds upc
 ## A PR that changes UI
 
 1. Change the code.
-2. Update the area's boards. Product boards are captured from the running app with `canvas/capture/`, never drawn by hand. If the area's purpose or direction changed, update its surface brief too.
+2. Update the area's boards. Product boards are captured with `canvas/capture/`, never drawn by hand. The tool starts its own app in mock mode on its own ports and data directory. It never uses the installed Mainframe or one that is already running. It runs on the e2e harness, so an agent captures locally only when its brief allows it ([agent rules](../docs/guides/agent-rules.md#end-to-end-tests-run-on-github)). When you cannot capture, leave the boards as they are and name the stale ones in the PR. Do not edit board markup, or a row in `redesign/DECISIONS.md`, by hand to match the code. If the area's purpose or direction changed, update its surface brief too.
 3. If the PR builds something from Proposals, move that work to the area page and remove the proposal boards it replaces. Keep whatever is not built yet. Mark the decisions it implements in `redesign/DECISIONS.md`.
 4. Name the changed boards in the PR description.
 
@@ -59,7 +59,7 @@ Add the proposal artboard under `canvas/project/` and register it on the Proposa
 ## Regenerating the other boards
 
 ```bash
-bash design/canvas/capture/run.sh <area>          # product boards, from the running app (canvas/capture/README.md)
+bash design/canvas/capture/run.sh <area>          # product boards, from an isolated mock-mode app (canvas/capture/README.md)
 python3 design/canvas/foundations/build.py        # Foundations-Tokens, from DESIGN.md
 ```
 

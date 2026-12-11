@@ -1,300 +1,128 @@
 /**
- * TutorialOverlay.test.tsx
- *
- * Behaviors covered:
- *  1. Renders / does not render against the store's `completed`.
- *  2. Step content tracks the store's step against the RESOLVED plan.
- *  3. Back is absent at the first step; the last step's button reads "Done"
- *     and completes — the store no longer knows the total, so the overlay
- *     owning the last step is what ends a 9-step tour at nine.
- *  4. Step dots and "Step N of M" come from the resolved plan, never a fixed
- *     count. This is the defect the file pins: a label that counted steps the
- *     tour then skipped ("Step 1 of 4" jumping straight to "Step 4 of 4").
- *  5. Secondary locations get a ring; only the primary carries the scrim.
- *  6. Nothing renders when no anchor is on screen (the click-catcher would
- *     otherwise block the app behind an invisible layer).
- *  7. An anchor lost MID-tour auto-skips in the direction of travel.
+ * The first-run tour. It may only count and show steps whose anchor is on
+ * screen: the old one said "Step 1 of 4" and then jumped to "Step 4 of 4".
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useTutorialStore } from '@/store/tutorial';
+import { computeLabelStyle, TutorialOverlay } from '../TutorialOverlay';
 
-// ---------------------------------------------------------------------------
-// Mock the tutorial store BEFORE importing the component
-// ---------------------------------------------------------------------------
+/** Every step in the state the tour arms in: its anchor, its title, and the second place its affordance shows. */
+const STEPS = [
+  ['add-project', 'Add a project'],
+  ['new-session', 'Start a session', 'new-session-tab'],
+  ['sessions-list', 'Sessions and their tabs', 'session-tabs'],
+  ['session-rail', 'Session details'],
+  ['workspace', 'The workspace'],
+  ['search', 'Search anything'],
+  ['kanban', 'Tasks'],
+  ['automations', 'Automations'],
+  ['daemon', 'Which machine you’re on'],
+] as const;
+const ALL_ANCHORS = STEPS.flatMap(([anchor, , also]) => (also ? [anchor, also] : [anchor]));
 
-let mockCompleted = false;
-let mockStep = 0; // 0-indexed internally exposed to the component
-
-const mockNext = vi.fn();
-const mockBack = vi.fn();
-const mockSkip = vi.fn();
-const mockComplete = vi.fn();
-
-// Reactive like the real zustand store: a step change re-renders the
-// components that read it, not just the root a `rerender` would re-run.
-const storeListeners = new Set<() => void>();
-function setMockStep(step: number): void {
-  mockStep = step;
-  storeListeners.forEach((listener) => listener());
-}
-
-vi.mock('@/store/tutorial', async () => {
-  const { useSyncExternalStore } = await vi.importActual<typeof import('react')>('react');
-  const subscribe = (listener: () => void) => {
-    storeListeners.add(listener);
-    return () => storeListeners.delete(listener);
-  };
-  return {
-    useTutorialStore: vi.fn((selector?: (s: unknown) => unknown) => {
-      const step = useSyncExternalStore(subscribe, () => mockStep);
-      const state = {
-        completed: mockCompleted,
-        step,
-        next: mockNext,
-        back: mockBack,
-        skip: mockSkip,
-        complete: mockComplete,
-      };
-      return selector ? selector(state) : state;
-    }),
-  };
-});
-
-// ---------------------------------------------------------------------------
-// Imports — after mocks
-// ---------------------------------------------------------------------------
-
-import { TutorialOverlay } from '../TutorialOverlay';
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const inserted: HTMLElement[] = [];
-
-/** Inserts a fake [data-tut] anchor that getBoundingClientRect can "find". */
-function insertAnchor(target: string) {
-  const el = document.createElement('div');
-  el.setAttribute('data-tut', target);
-  // Give it a non-zero rect so the spotlight renders
-  el.getBoundingClientRect = () => ({
-    top: 100,
-    left: 50,
-    width: 120,
-    height: 30,
-    right: 170,
-    bottom: 130,
-    x: 50,
-    y: 100,
-    toJSON: () => ({}),
-  });
-  document.body.appendChild(el);
-  inserted.push(el);
-  return el;
-}
-
-function removeAnchor(el: HTMLElement) {
-  el.parentNode?.removeChild(el);
-}
-
-/** Every anchor the armed workspace carries — the full 9-step tour. */
-function insertArmedAnchors(): Record<string, HTMLElement> {
-  const targets = [
-    'add-project',
-    'new-session',
-    'new-session-tab',
-    'sessions-list',
-    'session-tabs',
-    'session-rail',
-    'workspace',
-    'search',
-    'kanban',
-    'automations',
-    'daemon',
-  ];
-  return Object.fromEntries(targets.map((t) => [t, insertAnchor(t)]));
-}
-
-const LAST_STEP = 8; // 9 steps, 0-indexed
-
-/** Lets the plan resolve and the 30ms measure settle run. */
-async function settle(ms = 50) {
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
+const anchorEl = (target: string) => document.querySelector<HTMLElement>(`[data-tut="${target}"]`)!;
+/** The anchors, each at its own height so a ring says which one it is drawn around. */
+function insertAnchors(targets: readonly string[]) {
+  targets.forEach((target, i) => {
+    document.body.insertAdjacentHTML('beforeend', `<div data-tut="${target}"></div>`);
+    const rect = { top: 100 * (i + 1), left: 50, width: 120, height: 30 } as DOMRect;
+    anchorEl(target).getBoundingClientRect = () => rect;
   });
 }
 
-// ---------------------------------------------------------------------------
-// Reset between tests
-// ---------------------------------------------------------------------------
+const RING_PAD = 6;
+const ringTop = (target: string) => `${anchorEl(target).getBoundingClientRect().top - RING_PAD}px`;
+const overlay = () => screen.queryByTestId('tour-overlay');
+const next = () => screen.getByTestId('tour-next-btn');
+/** Past the settle that re-measures a step and skips it if its anchor is gone. */
+const settle = (ms = 50) => act(() => void vi.advanceTimersByTime(ms));
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  mockCompleted = false;
-  mockStep = 0;
-  while (inserted.length > 0) removeAnchor(inserted.pop() as HTMLElement);
+  document.body.innerHTML = '';
+  vi.useFakeTimers();
+  useTutorialStore.setState({ completed: false, step: 0 });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+it('walks every step of the armed workspace around its own anchor, and completes on Done', () => {
+  insertAnchors(ALL_ANCHORS);
+  render(<TutorialOverlay />);
 
-describe('TutorialOverlay', () => {
-  it('does NOT render when completed=true', () => {
-    mockCompleted = true;
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    expect(screen.queryByTestId('tour-overlay')).toBeNull();
+  STEPS.forEach(([anchor, title, also], i) => {
+    settle();
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(`Step ${i + 1} of 9`)).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^tour-step-dot-/)).toHaveLength(9);
+    expect(screen.queryByTestId('tour-back-btn') !== null, `Back on ${title}`).toBe(i > 0);
+    // The scrim is the primary ring's own shadow: a second one would cover the first cut-out.
+    const spotlight = screen.getByTestId('tour-spotlight').style;
+    expect(spotlight.top).toBe(ringTop(anchor));
+    expect(spotlight.boxShadow).toContain('9999px');
+    expect(screen.queryAllByTestId(/^tour-spotlight-also-/).map(({ style }) => [style.top, style.boxShadow])).toEqual(
+      also ? [[ringTop(also), '']] : [],
+    );
+    expect(next()).toHaveTextContent(i === 8 ? 'Done' : 'Next');
+    fireEvent.click(next());
   });
 
-  it('renders the overlay and label card when completed=false', async () => {
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByTestId('tour-overlay')).toBeTruthy();
-    expect(screen.getByTestId('tour-label-card')).toBeTruthy();
-  });
+  expect(useTutorialStore.getState().completed).toBe(true);
+  expect(overlay()).toBeNull();
+});
 
-  it('opens on "Add a project", with no Back button', async () => {
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Add a project')).toBeTruthy();
-    expect(screen.queryByTestId('tour-back-btn')).toBeNull();
-  });
+it.each([
+  ['opens at the first', 0, 'Step 1 of 2', 'Add a project'],
+  ['clamps a persisted step past the end', 8, 'Step 2 of 2', 'Which machine you’re on'],
+])('counts only the steps it can show, and %s', (_name, step, label, title) => {
+  useTutorialStore.setState({ step });
+  insertAnchors(['add-project', 'daemon']);
+  render(<TutorialOverlay />);
+  settle();
+  expect(screen.getByText(label)).toBeInTheDocument();
+  expect(screen.getByText(title)).toBeInTheDocument();
+  expect(screen.getAllByTestId(/^tour-step-dot-/)).toHaveLength(2);
+});
 
-  it('tracks the store step through the plan', async () => {
-    mockStep = 3;
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Session details')).toBeTruthy();
-    expect(screen.getByText('Step 4 of 9')).toBeTruthy();
-  });
+it('skips a step whose anchor went away mid-tour, in the direction of travel', () => {
+  insertAnchors(ALL_ANCHORS);
+  render(<TutorialOverlay />);
+  anchorEl('new-session').remove();
 
-  it('ends at step 9 — the store has no total, so the overlay owns completion', async () => {
-    mockStep = LAST_STEP;
-    const user = userEvent.setup();
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Step 9 of 9')).toBeTruthy();
-    const btn = screen.getByTestId('tour-next-btn');
-    expect(btn.textContent).toBe('Done');
-    await user.click(btn);
-    expect(mockComplete).toHaveBeenCalledOnce();
-    expect(mockNext).not.toHaveBeenCalled();
-  });
+  fireEvent.click(next());
+  settle();
+  expect(screen.getByText('Sessions and their tabs')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('tour-back-btn'));
+  settle();
+  expect(screen.getByText('Add a project')).toBeInTheDocument();
+});
 
-  it('renders one dot per resolved step and no more', async () => {
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    for (let i = 0; i <= LAST_STEP; i++) {
-      expect(screen.getByTestId(`tour-step-dot-${i}`)).toBeTruthy();
-    }
-    expect(screen.queryByTestId(`tour-step-dot-${LAST_STEP + 1}`)).toBeNull();
-    expect(screen.getByText('Step 1 of 9')).toBeTruthy();
-  });
+// Its click-catcher would otherwise block the whole app behind an invisible layer.
+it('renders nothing once completed, or when nothing on screen can be pointed at', () => {
+  const { unmount } = render(<TutorialOverlay />);
+  settle(200); // past the one retry
+  expect(overlay()).toBeNull();
+  unmount();
 
-  // The regression the whole change exists for: the label must never count a
-  // step the tour cannot point at.
-  it('counts only the steps it can actually show', async () => {
-    insertAnchor('add-project');
-    insertAnchor('daemon');
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Step 1 of 2')).toBeTruthy();
-    expect(screen.queryByTestId('tour-step-dot-2')).toBeNull();
-  });
+  useTutorialStore.setState({ completed: true });
+  insertAnchors(ALL_ANCHORS);
+  render(<TutorialOverlay />);
+  settle(200);
+  expect(overlay()).toBeNull();
+});
 
-  it('clamps a persisted step that overruns a shorter plan', async () => {
-    mockStep = LAST_STEP;
-    insertAnchor('add-project');
-    insertAnchor('daemon');
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Step 2 of 2')).toBeTruthy();
-    expect(screen.getByText('Which machine you’re on')).toBeTruthy();
-  });
-
-  // D24: "Start a session" needs ONE secondary ring (the title bar's "+" tab)
-  // but exactly one scrim — the scrim IS the primary ring's outward
-  // box-shadow, so a second would paint over the first cut-out.
-  it('rings the secondary location, and cuts the scrim only once', async () => {
-    mockStep = 1; // "Start a session" — also: new-session-tab
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByTestId('tour-spotlight')).toBeTruthy();
-    expect(screen.getByTestId('tour-spotlight-also-0')).toBeTruthy();
-    expect(screen.queryByTestId('tour-spotlight-also-1')).toBeNull();
-    expect(screen.getByTestId('tour-spotlight').style.boxShadow).toContain('9999px');
-    expect(screen.getByTestId('tour-spotlight-also-0').style.boxShadow).toBe('');
-  });
-
-  it('renders no secondary rings for a single-location step', async () => {
-    mockStep = 6; // Tasks (kanban)
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    expect(screen.getByText('Tasks')).toBeTruthy();
-    expect(screen.queryByTestId('tour-spotlight-also-0')).toBeNull();
-  });
-
-  // With no anchors the overlay must render NOTHING — its click-catcher is
-  // pointer-events-auto and would silently swallow every click in the app.
-  it('renders no overlay at all when nothing is anchorable', async () => {
-    render(<TutorialOverlay />);
-    await settle(200); // past the one resolve retry
-    expect(screen.queryByTestId('tour-overlay')).toBeNull();
-  });
-
-  // ---------------------------------------------------------------------------
-  // Mid-tour anchor loss — the plan is frozen at open, so a step can only lose
-  // its anchor afterwards (a resize collapsing the sidebar, say). The overlay
-  // skips it in the direction of travel rather than stranding an unpositioned
-  // label card.
-  // ---------------------------------------------------------------------------
-
-  it('auto-skips FORWARD past a step whose anchor disappears after the plan is resolved', async () => {
-    const anchors = insertArmedAnchors();
-    render(<TutorialOverlay />);
-    // The plan resolved during render; drop the anchor before the 30ms settle.
-    removeAnchor(anchors['add-project'] as HTMLElement);
-    await settle(80);
-    expect(mockNext).toHaveBeenCalledTimes(1);
-    expect(mockBack).not.toHaveBeenCalled();
-  });
-
-  it('does NOT auto-skip a step whose anchor is present', async () => {
-    mockStep = 1;
-    insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle(80);
-    expect(mockNext).not.toHaveBeenCalled();
-    expect(mockBack).not.toHaveBeenCalled();
-  });
-
-  it('auto-skips BACKWARD past a lost anchor when the user was navigating Back', async () => {
-    // Start on a later step and click Back — this sets the travel direction
-    // before the store (mocked here) transitions to the now-anchorless step.
-    mockStep = 2;
-    const user = userEvent.setup();
-    const anchors = insertArmedAnchors();
-    render(<TutorialOverlay />);
-    await settle();
-    await user.click(screen.getByTestId('tour-back-btn'));
-    expect(mockBack).toHaveBeenCalledTimes(1);
-    removeAnchor(anchors['new-session'] as HTMLElement);
-
-    // Simulate the store having moved back onto the new-session step.
-    act(() => setMockStep(1));
-    await settle(80);
-
-    // The user's own click plus the auto-skip's call: two back(), zero next().
-    expect(mockBack).toHaveBeenCalledTimes(2);
-    expect(mockNext).not.toHaveBeenCalled();
-  });
+// The card is 268px wide and keeps 8px from each edge of the window.
+it.each([
+  ['below, clamped at the right edge', 'below', 1280, [40, 1240, 32, 28], { top: 92, left: 1004 }],
+  ['below, clamped at the right edge of a wider window', 'below', 1728, [40, 1688, 32, 28], { top: 92, left: 1452 }],
+  ['above, clamped at the right edge', 'above', 1440, [200, 1400, 32, 28], { top: 176, left: 1164 }],
+  ['to the right, clamped at the right edge', 'right', 1440, [200, 1420, 12, 12], { top: 194, left: 1164 }],
+  ['to the right, with room to spare', 'right', 1440, [200, 100, 32, 28], { top: 194, left: 156 }],
+  ['below, clamped at the left edge', 'below', 1440, [40, 100, 32, 28], { top: 92, left: 8 }],
+  ['at the left edge of a window narrower than the card', 'below', 200, [40, 160, 32, 28], { top: 92, left: 8 }],
+] as const)('places the label card %s', (_name, side, innerWidth, [top, left, width, height], expected) => {
+  vi.stubGlobal('innerWidth', innerWidth);
+  expect(computeLabelStyle({ top, left, width, height }, side)).toMatchObject(expected);
 });

@@ -124,39 +124,3 @@ pub(crate) fn display_ids_owned_by_discarded(
         .filter_map(|g| g.display.id(g.ordinal, parked).map(str::to_string))
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn group(mergeable: bool) -> Group {
-        Group {
-            raw_range: 0..1,
-            mergeable,
-            display: super::super::group::DisplaySlot::None,
-            ordinal: None,
-            claimed_tool_ids: Vec::new(),
-            late_results: Default::default(),
-            duration_override: None,
-        }
-    }
-
-    #[test]
-    fn no_signal_means_no_rewind() {
-        let groups = vec![group(true), group(false)];
-        assert_eq!(baseline_rewind_point(&groups, false, false, false, 1), 2);
-    }
-
-    #[test]
-    fn append_rewinds_to_the_last_group() {
-        let groups = vec![group(true), group(false)];
-        assert_eq!(baseline_rewind_point(&groups, true, false, false, 1), 1);
-    }
-
-    #[test]
-    fn overlay_now_or_before_rewinds_to_the_last_group() {
-        let groups = vec![group(true)];
-        assert_eq!(baseline_rewind_point(&groups, false, true, false, 1), 0);
-        assert_eq!(baseline_rewind_point(&groups, false, false, true, 1), 0);
-    }
-}

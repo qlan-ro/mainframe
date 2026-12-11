@@ -1,79 +1,33 @@
 use super::*;
+type WriteBin = fn(&std::path::Path) -> String;
+
 #[tokio::test]
-async fn records_the_spawned_pid_and_forgets_it_on_stop() {
-    let dir = tempfile::tempdir().unwrap();
-    let bin = write_fake_cloudflared(dir.path());
-    let registry = RecordingRegistry::new();
-    let config = TunnelConfig {
-        cloudflared_bin: bin.clone(),
-        dns_poll: Duration::from_millis(20),
-        dns_timeout: Duration::from_millis(100),
-        ..TunnelConfig::default()
-    };
-    let manager = manager_with(config, registry.clone());
+async fn stop_all_reaps_a_mid_start_child_escalating_only_when_it_ignores_sigterm() {
+    // (case, stand-in, ignores TERM, stop grace)
+    let cases: [(&str, WriteBin, bool, u64); 2] = [
+        ("exits on TERM", write_silent_cloudflared, false, 5_000),
+        ("ignores TERM", write_term_ignoring_cloudflared, true, 500),
+    ];
+    for (name, write_bin, ignores_term, grace_ms) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = RecordingRegistry::new();
+        let grace = Duration::from_millis(grace_ms);
+        let (manager, signals) = signal_manager(write_bin(dir.path()), grace, registry.clone());
+        let (task, pid) = start_until_spawned(&manager, &registry, "preview:Dev").await;
+        let mut expected = vec![(pid, Signal::Term)];
+        if ignores_term {
+            wait_until_trapped(dir.path()).await;
+            expected.push((pid, Signal::Kill));
+        }
 
-    manager.start(4173, "preview:Dev", None).await.unwrap();
-    mainframe_runtime::test_support::poll_until(
-        Duration::from_secs(10),
-        Duration::from_millis(5),
-        async || !(registry.added().is_empty()),
-    )
-    .await
-    .expect("registry add completed");
+        manager.stop_all().await;
 
-    let added = registry.added();
-    assert_eq!(added.len(), 1);
-    assert_eq!(added[0].kind, ManagedChildKind::Tunnel);
-    assert_eq!(added[0].command, bin);
-    assert_eq!(added[0].label, "preview:Dev");
-    assert!(!added[0].group);
-    let pid = added[0].pid;
-
-    manager.stop("preview:Dev").await;
-    // stop() returns only after the watcher reaped the child and forgot it.
-    assert!(registry.removed().contains(&pid));
-}
-#[tokio::test]
-async fn stop_all_reaps_a_child_still_mid_start_and_forgets_its_pid() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = RecordingRegistry::new();
-    let (manager, signals) = signal_manager(
-        write_silent_cloudflared(dir.path()),
-        Duration::from_secs(5),
-        registry.clone(),
-    );
-    let (task, pid) = start_until_spawned(&manager, &registry, "preview:Dev").await;
-
-    manager.stop_all().await;
-
-    assert_eq!(*signals.lock().unwrap(), vec![(pid, Signal::Term)]);
-    assert!(registry.removed().contains(&i64::from(pid)));
-    assert_eq!(manager.live_count(), 0);
-    assert_pid_gone(pid).await;
-    assert!(task.await.unwrap().is_err());
-}
-#[tokio::test]
-async fn stop_all_escalates_to_sigkill_when_a_starting_child_ignores_sigterm() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = RecordingRegistry::new();
-    let (manager, signals) = signal_manager(
-        write_term_ignoring_cloudflared(dir.path()),
-        Duration::from_millis(500),
-        registry.clone(),
-    );
-    let (task, pid) = start_until_spawned(&manager, &registry, "preview:Dev").await;
-    wait_until_trapped(dir.path()).await;
-
-    manager.stop_all().await;
-
-    assert_eq!(
-        *signals.lock().unwrap(),
-        vec![(pid, Signal::Term), (pid, Signal::Kill)]
-    );
-    assert!(registry.removed().contains(&i64::from(pid)));
-    assert_eq!(manager.live_count(), 0);
-    assert_pid_gone(pid).await;
-    assert!(task.await.unwrap().is_err());
+        assert_eq!(*signals.lock().unwrap(), expected, "{name}");
+        assert!(registry.removed().contains(&i64::from(pid)), "{name}");
+        assert_eq!(manager.live_count(), 0, "{name}");
+        assert_pid_gone(pid).await;
+        assert!(task.await.unwrap().is_err(), "{name}");
+    }
 }
 #[tokio::test]
 async fn stop_all_signals_every_tunnel_before_escalating_any() {
@@ -108,48 +62,39 @@ async fn stop_all_signals_every_tunnel_before_escalating_any() {
     }
 }
 #[tokio::test]
-async fn stop_sends_only_sigterm_to_a_tunnel_that_exits_on_it() {
+async fn records_the_pid_and_stop_sends_only_sigterm_then_forgets_it() {
     let dir = tempfile::tempdir().unwrap();
+    let bin = write_fake_cloudflared(dir.path());
     let registry = RecordingRegistry::new();
-    let (manager, signals) = signal_manager(
-        write_fake_cloudflared(dir.path()),
-        Duration::from_secs(5),
-        registry.clone(),
-    );
+    let (manager, signals) = signal_manager(bin.clone(), Duration::from_secs(5), registry.clone());
     manager.start(4173, "preview:Dev", None).await.unwrap();
     let pid = manager.pid_of("preview:Dev").unwrap();
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(10),
+        Duration::from_millis(5),
+        async || !(registry.added().is_empty()),
+    )
+    .await
+    .expect("registry add completed");
+    let added = registry.added();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].kind, ManagedChildKind::Tunnel);
+    assert_eq!(added[0].command, bin);
+    assert_eq!(added[0].label, "preview:Dev");
+    assert!(!added[0].group);
+    assert_eq!(added[0].pid, i64::from(pid));
 
     manager.stop("preview:Dev").await;
 
     assert_eq!(*signals.lock().unwrap(), vec![(pid, Signal::Term)]);
+    // stop() returns only after the watcher reaped the child and forgot it.
+    assert!(registry.removed().contains(&i64::from(pid)));
     assert_eq!(manager.live_count(), 0);
     assert_pid_gone(pid).await;
     assert_eq!(manager.get_url("preview:Dev"), None);
 }
 #[tokio::test]
-async fn stop_escalates_to_sigkill_and_waits_for_a_tunnel_that_ignores_sigterm() {
-    let dir = tempfile::tempdir().unwrap();
-    let registry = RecordingRegistry::new();
-    let (manager, signals) = signal_manager(
-        write_ready_term_ignoring_cloudflared(dir.path()),
-        Duration::from_millis(500),
-        registry.clone(),
-    );
-    manager.start(4173, "preview:Dev", None).await.unwrap();
-    let pid = manager.pid_of("preview:Dev").unwrap();
-
-    manager.stop("preview:Dev").await;
-
-    assert_eq!(
-        *signals.lock().unwrap(),
-        vec![(pid, Signal::Term), (pid, Signal::Kill)]
-    );
-    assert!(registry.removed().contains(&i64::from(pid)));
-    assert_eq!(manager.live_count(), 0);
-    assert_pid_gone(pid).await;
-}
-#[tokio::test]
-async fn individual_stop_retains_registry_until_exit_and_concurrent_stop_waits() {
+async fn stop_escalates_to_sigkill_keeps_the_record_until_exit_and_a_concurrent_stop_waits() {
     let dir = tempfile::tempdir().unwrap();
     let registry = RecordingRegistry::new();
     let (manager, signals) = signal_manager(
@@ -172,6 +117,10 @@ async fn individual_stop_retains_registry_until_exit_and_concurrent_stop_waits()
     assert_eq!(manager.live_count(), 1);
     manager.stop("preview:Dev").await;
     first.await.unwrap();
+    assert_eq!(
+        *signals.lock().unwrap(),
+        vec![(pid, Signal::Term), (pid, Signal::Kill)]
+    );
     assert_eq!(manager.live_count(), 0);
     assert_pid_gone(pid).await;
     assert!(registry.removed().contains(&i64::from(pid)));
@@ -256,7 +205,7 @@ async fn restarting_a_label_keeps_the_new_tunnel_when_the_old_child_exits() {
         manager.get_url("daemon").as_deref(),
         Some("https://abc-def2.trycloudflare.com")
     );
-    assert_eq!(stopped_broadcasts(&events), 1);
+    assert_eq!(stopped_labels(&events), ["daemon"]);
     manager.stop("daemon").await;
 }
 

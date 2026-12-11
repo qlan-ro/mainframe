@@ -1,186 +1,160 @@
 /**
- * RunStepRow — one timeline row: verb icon, resolved label, duration,
- * Kept-going badge, output/error/chat disclosures, and (for a `repeat`
- * entry) its nested fan-out via RunRepeatGroup (ts153 wf2-runtime.jsx
- * `WfRunStep`, ported onto the real `AutomationTimelineEntry` — no `title`/
- * `continued`/`chat: true` on the wire, so the label/kept-going/chat
- * affordances are all derived instead of read straight off the entry).
- * TDD: test written first, implemented after.
+ * RunStepRow — one timeline row. The wire entry carries no title, kept-going or progress flag, so
+ * each is derived from the run's automation definition (`run-timeline.ts`) and shown here.
  */
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {
-  ActionCatalogEntry,
-  AutomationInteractionSummary,
-  AutomationStep,
-  AutomationTimelineEntry,
-} from '../../contract';
+import type { AutomationInteractionSummary, AutomationStep, AutomationTimelineEntry } from '../../contract';
+import { createFakeGateway } from '../../data/__tests__/fake-gateway';
+import { useAutomationsStore } from '../../data/use-automations-store';
 import { RunStepRow } from '../RunStepRow';
 
-const CATALOG: ActionCatalogEntry[] = [];
+const TEST_ID = 'automations-run-step-s1';
 
-function entry(overrides: Partial<AutomationTimelineEntry>): AutomationTimelineEntry {
-  return { stepRef: 's1', stepId: 's1', kind: 'ask_agent', status: 'succeeded', ...overrides };
-}
-
-function baseProps(overrides: Partial<ComponentProps<typeof RunStepRow>> = {}) {
-  return {
-    entry: entry({}),
-    timeline: [] as AutomationTimelineEntry[],
-    steps: [] as AutomationStep[],
-    catalog: CATALOG,
-    interactions: [] as AutomationInteractionSummary[],
-    onOpenChat: vi.fn(),
-    onInteractionSubmitted: vi.fn(),
-    isLast: false,
-    ...overrides,
+function renderRow(
+  entry: Partial<AutomationTimelineEntry>,
+  { timeline = [], ...props }: Partial<Omit<ComponentProps<typeof RunStepRow>, 'entry'>> = {},
+) {
+  const own: AutomationTimelineEntry = {
+    stepRef: 's1',
+    stepId: 's1',
+    kind: 'ask_agent',
+    status: 'succeeded',
+    ...entry,
   };
+  const handlers = { onOpenChat: vi.fn(), onInteractionSubmitted: vi.fn() };
+  render(
+    <RunStepRow
+      entry={own}
+      timeline={[own, ...timeline]}
+      steps={[]}
+      catalog={[]}
+      interactions={[]}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return handlers;
 }
 
-describe('RunStepRow — label', () => {
-  it('resolves the label from the matching step definition', () => {
-    const steps: AutomationStep[] = [{ id: 's1', kind: 'ask_me', title: 'Health check-in', fields: [] }];
-    render(<RunStepRow {...baseProps({ entry: entry({ kind: 'ask_me' }), steps })} />);
-    expect(screen.getByText('Health check-in')).toBeInTheDocument();
+describe('header', () => {
+  const ASK: AutomationStep = { id: 's1', kind: 'ask_me', title: 'Health check-in', fields: [] };
+  const NOTIFY: AutomationStep = { id: 's1', kind: 'notify', message: [] };
+  const KEEP_GOING: AutomationStep = { ...NOTIFY, keepGoing: true };
+
+  it.each<[string, Partial<AutomationTimelineEntry>, AutomationStep[], string]>([
+    ['step title, sub-second run', { kind: 'ask_me', startedAt: 0, finishedAt: 600 }, [ASK], 'Health check-in0.6s'],
+    ['verb label when the definition is gone', { kind: 'notify' }, [], 'Notify me'],
+    ['whole seconds from a second up', { startedAt: 0, finishedAt: 1000 }, [], 'Ask agent1s'],
+    ['whole seconds under a minute', { startedAt: 500, finishedAt: 22_500 }, [], 'Ask agent22s'],
+    ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, [], 'Ask agent1m 0s'],
+    ['minutes and seconds', { startedAt: 0, finishedAt: 100_000 }, [], 'Ask agent1m 40s'],
+    ['no duration without an end', { status: 'running', startedAt: 0 }, [], 'Ask agent'],
+    ['no duration without a start', { finishedAt: 1000 }, [], 'Ask agent'],
+    ['kept going after a failure', { kind: 'notify', status: 'failed' }, [KEEP_GOING], 'Notify meKept going'],
+    ['a failure that stopped the run', { kind: 'notify', status: 'failed' }, [NOTIFY], 'Notify me'],
+    ['a failure with its definition gone', { kind: 'notify', status: 'failed' }, [], 'Notify me'],
+    ['keepGoing on a step that succeeded', { kind: 'notify' }, [KEEP_GOING], 'Notify me'],
+  ])('%s', (_name, entry, steps, text) => {
+    renderRow(entry, { steps });
+    expect(screen.getByTestId(TEST_ID).textContent).toBe(text);
+    expect(screen.queryByTestId(`${TEST_ID}-toggle`)).not.toBeInTheDocument();
   });
 
-  it('falls back to the verb label when the step definition is missing', () => {
-    render(<RunStepRow {...baseProps({ entry: entry({ kind: 'notify' }), steps: [] })} />);
-    expect(screen.getByText('Notify me')).toBeInTheDocument();
-  });
-});
-
-describe('RunStepRow — duration', () => {
-  it('shows a formatted duration when both timestamps are present', () => {
-    render(<RunStepRow {...baseProps({ entry: entry({ startedAt: 0, finishedAt: 600 }) })} />);
-    expect(screen.getByText('0.6s')).toBeInTheDocument();
-  });
-
-  it('shows no duration while still running (no finishedAt)', () => {
-    render(<RunStepRow {...baseProps({ entry: entry({ status: 'running', startedAt: 0 }) })} />);
-    expect(screen.queryByText(/s$/)).not.toBeInTheDocument();
-  });
-});
-
-describe('RunStepRow — kept going', () => {
-  it('shows "Kept going" for a failed step whose definition has keepGoing: true', () => {
-    const steps: AutomationStep[] = [{ id: 's1', kind: 'notify', message: [], keepGoing: true }];
-    render(<RunStepRow {...baseProps({ entry: entry({ kind: 'notify', status: 'failed' }), steps })} />);
-    expect(screen.getByTestId('automations-run-step-s1-kept-going')).toHaveTextContent('Kept going');
-  });
-
-  it('hides the badge for a failed step without keepGoing', () => {
-    const steps: AutomationStep[] = [{ id: 's1', kind: 'notify', message: [] }];
-    render(<RunStepRow {...baseProps({ entry: entry({ kind: 'notify', status: 'failed' }), steps })} />);
-    expect(screen.queryByTestId('automations-run-step-s1-kept-going')).not.toBeInTheDocument();
-  });
-});
-
-describe('RunStepRow — disclosure', () => {
-  it('auto-opens for a failed step and shows its error', () => {
-    render(<RunStepRow {...baseProps({ entry: entry({ status: 'failed', error: 'boom' }) })} />);
-    expect(screen.getByTestId('automations-run-step-s1-error')).toHaveTextContent('boom');
-  });
-
-  it('stays closed by default for a succeeded step, and the toggle opens it', async () => {
-    const user = userEvent.setup();
-    render(<RunStepRow {...baseProps({ entry: entry({ status: 'succeeded', outputPreview: 'done!' }) })} />);
-    expect(screen.queryByTestId('automations-run-step-s1-output')).not.toBeInTheDocument();
-
-    await user.click(screen.getByTestId('automations-run-step-s1-toggle'));
-    expect(screen.getByTestId('automations-run-step-s1-output')).toHaveTextContent('done!');
-  });
-
-  it('renders no toggle when there is nothing to disclose', () => {
-    render(<RunStepRow {...baseProps({ entry: entry({ status: 'succeeded' }) })} />);
-    expect(screen.queryByTestId('automations-run-step-s1-toggle')).not.toBeInTheDocument();
+  it.each([
+    ['running', [], 'Repeat for each'],
+    ['running', [1, 2], 'Repeat for each · Iteration 2'],
+    ['succeeded', [1], 'Repeat for each · 1 iteration'],
+    ['succeeded', [1, 2, 3], 'Repeat for each · 3 iterations'],
+  ] as const)('a %s repeat after iterations %j reads its progress', (status, iterations, label) => {
+    const repeat: AutomationStep = {
+      id: 's1',
+      kind: 'repeat',
+      items: { stepId: 'list', output: 'prs' },
+      steps: [{ id: 'review', kind: 'ask_agent', prompt: [] }],
+    };
+    const timeline = iterations.map((n): AutomationTimelineEntry => ({
+      stepRef: `review#${n}`,
+      stepId: 'review',
+      kind: 'ask_agent',
+      status: 'succeeded',
+    }));
+    renderRow({ kind: 'repeat', status }, { steps: [repeat], timeline });
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryAllByText('No iterations yet.')).toHaveLength(iterations.length ? 0 : 1);
   });
 });
 
-describe('RunStepRow — agent chat', () => {
-  it('shows "Open agent chat" once opened, and clicking calls onOpenChat with the chatId', async () => {
-    const user = userEvent.setup();
-    const onOpenChat = vi.fn();
-    render(<RunStepRow {...baseProps({ entry: entry({ status: 'succeeded', chatId: 'chat-1' }), onOpenChat })} />);
-    await user.click(screen.getByTestId('automations-run-step-s1-toggle'));
-    await user.click(screen.getByTestId('automations-run-step-s1-chat'));
+describe('details', () => {
+  it('opens by itself on a failure, showing the error', () => {
+    renderRow({ status: 'failed', error: 'boom' });
+    expect(screen.getByTestId(`${TEST_ID}-error`)).toHaveTextContent('boom');
+  });
+
+  it('keeps a succeeded step closed until toggled', async () => {
+    renderRow({ outputPreview: 'done!' });
+    expect(screen.queryByTestId(`${TEST_ID}-output`)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(`${TEST_ID}-toggle`));
+    expect(screen.getByTestId(`${TEST_ID}-output`)).toHaveTextContent('done!');
+  });
+
+  it('opens the agent chat the step started', async () => {
+    const { onOpenChat } = renderRow({ chatId: 'chat-1' });
+    await userEvent.click(screen.getByTestId(`${TEST_ID}-toggle`));
+    await userEvent.click(screen.getByTestId(`${TEST_ID}-chat`));
     expect(onOpenChat).toHaveBeenCalledWith('chat-1');
   });
 });
 
-describe('RunStepRow — waiting on an answer', () => {
-  it('renders the inline form for a waiting step with a matching pending interaction', () => {
-    const interaction: AutomationInteractionSummary = {
-      id: 'ix-1',
-      runId: 'run-1',
-      stepRef: 's1',
-      title: 'Link an ADO item?',
-      fields: [],
-      status: 'pending',
-      createdAt: 1,
-      resolvedAt: null,
-    };
-    render(
-      <RunStepRow
-        {...baseProps({
-          entry: entry({ status: 'waiting', interactionId: 'ix-1' }),
-          interactions: [interaction],
-        })}
-      />,
-    );
-    expect(screen.getByTestId('automations-run-step-s1-form')).toBeInTheDocument();
-  });
-});
+describe('waiting on an answer', () => {
+  const INTERACTION: AutomationInteractionSummary = {
+    id: 'ix-1',
+    runId: 'run-1',
+    stepRef: 's1',
+    title: 'Link an ADO item?',
+    fields: [
+      { key: 'action', type: 'choice', label: 'Action', options: ['link existing', 'skip'], required: true },
+      { key: 'adoId', type: 'text', label: 'ADO item ID', showWhen: { key: 'action', equals: 'link existing' } },
+      { key: 'tags', type: 'multi', label: 'Tags', options: ['urgent', 'blocked'] },
+    ],
+    status: 'pending',
+    createdAt: 1,
+    resolvedAt: null,
+  };
+  const field = (id: string) => screen.queryByTestId(`${TEST_ID}-form-field-${id}`);
 
-describe('RunStepRow — repeat fan-out', () => {
-  it("renders each iteration's inner steps via RunRepeatGroup", () => {
-    const repeatStep: AutomationStep = {
-      id: 'repeat-prs',
-      kind: 'repeat',
-      items: { stepId: 'list-open-prs', output: 'prs' },
-      steps: [{ id: 'ask-review-pr', kind: 'ask_agent', prompt: [] }],
-    };
-    const timeline: AutomationTimelineEntry[] = [
-      entry({ stepRef: 'repeat-prs', stepId: 'repeat-prs', kind: 'repeat', status: 'running' }),
-      entry({ stepRef: 'ask-review-pr#1', stepId: 'ask-review-pr', status: 'succeeded' }),
-      entry({ stepRef: 'ask-review-pr#2', stepId: 'ask-review-pr', status: 'running' }),
-    ];
-    render(
-      <RunStepRow
-        {...baseProps({
-          entry: timeline[0]!,
-          timeline,
-          steps: [repeatStep],
-        })}
-      />,
+  it('answers the form: required fields gate Submit, and only visible answers are sent', async () => {
+    const user = userEvent.setup();
+    const respondInteraction = vi.fn(async () => {});
+    useAutomationsStore.setState({
+      gateway: createFakeGateway({ respondInteraction }),
+      interactions: [INTERACTION],
+    });
+    const { onInteractionSubmitted } = renderRow(
+      { kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' },
+      { interactions: [INTERACTION] },
     );
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#1')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-run-step-ask-review-pr#2')).toBeInTheDocument();
-  });
+    const submit = screen.getByTestId(`${TEST_ID}-form-submit`);
+    expect(screen.getByText('Link an ADO item?')).toBeInTheDocument();
+    expect(field('action')).toHaveTextContent('Action *');
+    expect(field('tags')).toHaveTextContent('Tags');
+    expect(field('adoId')).not.toBeInTheDocument();
+    expect(submit).toBeDisabled();
 
-  it("shows the running repeat's current iteration ordinal next to its label", () => {
-    const repeatStep: AutomationStep = {
-      id: 'repeat-prs',
-      kind: 'repeat',
-      items: { stepId: 'list-open-prs', output: 'prs' },
-      steps: [{ id: 'ask-review-pr', kind: 'ask_agent', prompt: [] }],
-    };
-    const timeline: AutomationTimelineEntry[] = [
-      entry({ stepRef: 'repeat-prs', stepId: 'repeat-prs', kind: 'repeat', status: 'running' }),
-      entry({ stepRef: 'ask-review-pr#1', stepId: 'ask-review-pr', status: 'succeeded' }),
-      entry({ stepRef: 'ask-review-pr#2', stepId: 'ask-review-pr', status: 'running' }),
-    ];
-    render(
-      <RunStepRow
-        {...baseProps({
-          entry: timeline[0]!,
-          timeline,
-          steps: [repeatStep],
-        })}
-      />,
-    );
-    expect(screen.getByText('Repeat for each · Iteration 2')).toBeInTheDocument();
+    await user.click(field('action-option-link existing')!);
+    await user.type(field('adoId-input')!, '42');
+    await user.click(field('action-option-skip')!);
+    expect(field('adoId')).not.toBeInTheDocument();
+
+    await user.click(field('tags-option-blocked')!);
+    await user.click(field('tags-option-urgent')!);
+    await user.click(field('tags-option-blocked')!);
+    await user.click(submit);
+
+    expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { action: 'skip', tags: ['urgent'] });
+    expect(useAutomationsStore.getState().interactions).toEqual([]);
+    expect(onInteractionSubmitted).toHaveBeenCalledOnce();
   });
 });

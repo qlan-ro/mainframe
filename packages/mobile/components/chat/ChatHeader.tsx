@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { ChevronLeft, Play, Search } from 'lucide-react-native';
 import { router } from 'expo-router';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -53,7 +53,7 @@ const SIDE_PADDING = 8;
 
 export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch, openedTask }: ChatHeaderProps) {
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const back = useChatsStore((s) => backHref(chat, s.chats));
   const actionWidth = BUTTON_SIZE * (onSearch ? 2 : 1);

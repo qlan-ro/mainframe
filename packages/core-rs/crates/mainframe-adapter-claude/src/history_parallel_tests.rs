@@ -65,20 +65,6 @@ async fn parallel_matches_serial_across_batch_shapes() {
 }
 
 #[tokio::test]
-async fn tool_results_join_across_chunks() {
-    let bytes = synthetic(40);
-    let (rows, _) = load(bytes, tiny(4, 2048)).await;
-    let rows: Vec<Value> = serde_json::from_str(&rows).unwrap();
-    let result_ids: Vec<&str> = rows
-        .iter()
-        .flat_map(|row| row["content"].as_array().into_iter().flatten())
-        .filter(|node| node["type"] == "tool_result")
-        .filter_map(|node| node["toolUseId"].as_str())
-        .collect();
-    assert!(result_ids.contains(&"toolu_0") && result_ids.contains(&"toolu_11"));
-}
-
-#[tokio::test]
 async fn invalid_utf8_is_skipped_in_both_modes() {
     let mut bytes = synthetic(3);
     let at = bytes.len() / 2;

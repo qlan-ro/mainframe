@@ -6,8 +6,8 @@
  * the last. The other one asks to open a card for a row that is gone.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useRef, useState } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useRef } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { useSessionMetaCard } from '../use-session-meta-card';
 
@@ -33,34 +33,17 @@ function Row() {
   );
 }
 
-function List() {
-  const [shown, setShown] = useState(true);
-  return (
-    <>
-      <button type="button" onClick={() => setShown(false)}>
-        Remove
-      </button>
-      {shown && <Row />}
-    </>
-  );
-}
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  asked.mockReset();
-});
-
 afterEach(() => {
   vi.useRealTimers();
 });
 
 it('does nothing when a leaked timer fires after the row and its document are gone', () => {
-  render(<List />);
+  vi.useFakeTimers();
+  const { unmount } = render(<Row />);
   const row = screen.getByRole('button', { name: 'Row' });
   fireEvent.pointerEnter(row.parentElement!, { pointerType: 'mouse' });
   fireEvent.focus(row);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-  expect(screen.queryByRole('button', { name: 'Row' })).toBeNull();
+  unmount();
 
   // A late timer can outlive the page it was started in.
   const page = globalThis.document;

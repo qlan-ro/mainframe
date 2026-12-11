@@ -13,17 +13,13 @@ fn serializes_and_deserializes_like_vec() {
 }
 
 #[test]
-fn clones_share_one_allocation() {
+fn clones_share_one_allocation_and_equality_is_by_content() {
     let shared = SharedSlice::from(vec![1, 2, 3]);
     let clone = shared.clone();
     assert!(shared.ptr_eq(&clone));
     assert_eq!(shared.strong_count(), 2);
     drop(clone);
     assert_eq!(shared.strong_count(), 1);
-}
-
-#[test]
-fn equality_is_by_content() {
     let a = SharedSlice::from(vec![1, 2]);
     let b = SharedSlice::from(vec![1, 2]);
     assert!(!a.ptr_eq(&b));

@@ -1,135 +1,125 @@
 /**
- * SkillsSection.search.test.tsx
- *
- * Pins that search goes to the registry's API rather than filtering the
- * catalog — the point of the whole arrangement, since the catalog is a
- * leaderboard head and filtering it would cap discovery at what is popular.
- * Also pins the one-character floor and the return trip back to the catalog.
- *
- * Installed rows are the exception: the registry's index knows nothing about
- * this machine, so they are filtered here, locally, against the same box.
+ * Search asks the registry, never the loaded catalog. Installed rows are the
+ * exception: the registry knows nothing about this machine, so they filter here.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import type { SkillsSearchResult } from '@qlan-ro/mainframe-types';
 
-vi.mock('@/lib/api/skills-cli', () => ({
-  getSkillsCliManifest: vi.fn(),
-  probeSkillsSource: vi.fn(),
-  installSkills: vi.fn(),
-  uninstallSkills: vi.fn(),
-  getSkillsCatalog: vi.fn(),
-  searchSkills: vi.fn(),
-  SkillsCliError: class SkillsCliError extends Error {},
-}));
+vi.mock('@/lib/api/skills-cli');
+vi.mock('@/lib/toast');
 
-import { SkillsSection } from '../SkillsSection';
-import * as skillsCliApi from '@/lib/api/skills-cli';
-import { makeEntry, mockCatalog, mockManifest, resetSkillsStores } from './harness';
+import {
+  api,
+  flush,
+  makeEntry,
+  mockCatalog,
+  mockManifest,
+  notes,
+  PDF,
+  pickScope,
+  renderSkills,
+  resetSkills,
+  rowKeys,
+  SHADCN,
+} from './harness';
+import { deferred } from '../../__tests__/fixtures';
 
-const CATALOG_ROW = {
-  source: 'anthropic/skills',
-  skillId: 'pdf',
-  name: 'PDF',
-  installs: 2_800_000,
-  isOfficial: true,
-};
-
-/** Deliberately absent from the catalog: reaching it is what search is for. */
-const DEEP_CUT = {
+const PDF_KEY = 'anthropic/skills/pdf';
+const result = (skillId: string): SkillsSearchResult => ({
   source: 'obscure/repo',
-  skillId: 'yaml-linter',
-  name: 'YAML Linter',
+  skillId,
+  name: skillId,
   installs: 12,
   isOfficial: null,
-};
-
-function type(value: string) {
-  fireEvent.change(screen.getByTestId('skills-browse-search'), { target: { value } });
-}
-
-beforeEach(() => {
-  resetSkillsStores();
-  mockCatalog([CATALOG_ROW]);
-  mockManifest([]);
 });
 
+const type = (value: string) => fireEvent.change(screen.getByTestId('skills-browse-search'), { target: { value } });
+const pastDebounce = () => flush(() => vi.advanceTimersByTime(400));
+
+beforeEach(() => {
+  resetSkills();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+});
+afterEach(() => void vi.useRealTimers());
+
 describe('SkillsSection — search', () => {
-  it('queries the API and renders a result the catalog does not contain', async () => {
-    vi.mocked(skillsCliApi.searchSkills).mockResolvedValue([DEEP_CUT]);
+  it('asks once per burst, lists every hit beside the matching installed rows, and clears back to the catalog', async () => {
+    mockManifest([SHADCN, makeEntry('linter', 'project', 'yaml/tools'), makeEntry('yaml-fmt')]);
+    mockCatalog([PDF]);
+    api.searchSkills.mockResolvedValue([result('lint-all')]);
+    await renderSkills();
 
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
+    for (const value of ['ya', 'yam', 'YAML ']) type(value);
+    expect(screen.getByTestId('skills-browse-loading')).toBeVisible();
 
-    type('yaml');
-
-    await waitFor(() => expect(skillsCliApi.searchSkills).toHaveBeenCalledWith('yaml'));
-    expect(await screen.findByTestId('skills-row-obscure/repo/yaml-linter')).toHaveTextContent('YAML Linter');
-    expect(screen.queryByTestId('skills-row-anthropic/skills/pdf')).not.toBeInTheDocument();
-  });
-
-  it('does not query on a single character, and keeps the catalog on screen', async () => {
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
-
-    type('y');
-
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(skillsCliApi.searchSkills).not.toHaveBeenCalled();
-    expect(screen.getByTestId('skills-row-anthropic/skills/pdf')).toBeInTheDocument();
-  });
-
-  it('returns to the catalog when the query is cleared', async () => {
-    vi.mocked(skillsCliApi.searchSkills).mockResolvedValue([DEEP_CUT]);
-
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
-
-    type('yaml');
-    await screen.findByTestId('skills-row-obscure/repo/yaml-linter');
+    await pastDebounce();
+    expect(api.searchSkills.mock.calls).toEqual([['YAML']]);
+    expect(rowKeys()).toEqual(['yaml/tools/linter', 'shadcn/ui/yaml-fmt', 'obscure/repo/lint-all']);
+    expect(screen.queryByTestId('skills-browse-loading')).toBeNull();
 
     type('');
-
-    expect(await screen.findByTestId('skills-row-anthropic/skills/pdf')).toBeInTheDocument();
-    expect(screen.queryByTestId('skills-row-obscure/repo/yaml-linter')).not.toBeInTheDocument();
+    expect(rowKeys()).toEqual(['yaml/tools/linter', 'shadcn/ui/shadcn', 'shadcn/ui/yaml-fmt', PDF_KEY]);
   });
 
-  it('filters the installed rows locally against the same box', async () => {
-    mockManifest([
-      makeEntry({ name: 'shadcn', scope: 'project', source: 'shadcn/ui' }),
-      makeEntry({ name: 'yaml-linter', scope: 'project', source: 'obscure/repo' }),
-    ]);
-    vi.mocked(skillsCliApi.searchSkills).mockResolvedValue([]);
+  it('lands only the newest query, and installs from it with the catalog gone', async () => {
+    const slow = deferred<SkillsSearchResult[]>();
+    api.searchSkills.mockReturnValueOnce(slow.promise).mockResolvedValueOnce([result('second')]);
+    await renderSkills();
 
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-shadcn/ui/shadcn');
+    type('first');
+    await pastDebounce();
+    type('second');
+    await pastDebounce();
+    await flush(() => slow.resolve([result('first')]));
+    expect(rowKeys()).toEqual(['obscure/repo/second']);
+
+    await pickScope('obscure/repo/second', 'project');
+    expect(api.installSkills).toHaveBeenCalledExactlyOnceWith(
+      'proj-a',
+      'obscure/repo',
+      ['second'],
+      'project',
+      undefined,
+    );
+  });
+
+  it('abandons the search and asks nothing under two characters', async () => {
+    const slow = deferred<SkillsSearchResult[]>();
+    mockCatalog([PDF]);
+    api.searchSkills.mockReturnValue(slow.promise);
+    await renderSkills();
 
     type('yaml');
+    await pastDebounce();
+    type('y');
+    await flush(() => slow.resolve([result('late')]));
+    await pastDebounce();
 
-    expect(await screen.findByTestId('skills-row-obscure/repo/yaml-linter')).toBeInTheDocument();
-    expect(screen.queryByTestId('skills-row-shadcn/ui/shadcn')).not.toBeInTheDocument();
+    expect(api.searchSkills.mock.calls).toEqual([['yaml']]);
+    expect(rowKeys()).toEqual([PDF_KEY]);
   });
 
-  it('says when nothing matches, distinct from an empty catalog', async () => {
-    vi.mocked(skillsCliApi.searchSkills).mockResolvedValue([]);
-
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
+  it.each<[string, () => void, string[]]>([
+    [
+      'nothing matches',
+      () => api.searchSkills.mockResolvedValue([]),
+      ['skills-browse-no-results', 'No skills match that search'],
+    ],
+    [
+      'the search fails',
+      () => api.searchSkills.mockRejectedValue(new Error('Registry is unreachable')),
+      ['skills-browse-search-error', 'Registry is unreachable'],
+    ],
+  ])('says so when %s', async (_case, mock, note) => {
+    mockCatalog([PDF]);
+    mock();
+    await renderSkills();
 
     type('zzzz');
+    await pastDebounce();
 
-    expect(await screen.findByTestId('skills-browse-no-results')).toHaveTextContent('No skills match that search');
-    expect(screen.queryByTestId('skills-browse-catalog-empty')).not.toBeInTheDocument();
-  });
-
-  it('surfaces a failed search as an error, not as an empty result', async () => {
-    vi.mocked(skillsCliApi.searchSkills).mockRejectedValue(new Error('Registry is unreachable'));
-
-    render(<SkillsSection projectId="proj-a" />);
-    await screen.findByTestId('skills-row-anthropic/skills/pdf');
-
-    type('yaml');
-
-    expect(await screen.findByTestId('skills-browse-search-error')).toHaveTextContent('Registry is unreachable');
-    expect(screen.queryByTestId('skills-browse-no-results')).not.toBeInTheDocument();
+    expect(notes()).toEqual([note]);
+    expect(rowKeys()).toEqual([]);
   });
 });

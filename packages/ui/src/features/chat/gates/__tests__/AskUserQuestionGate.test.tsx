@@ -1,458 +1,174 @@
 /**
- * Behavior tests for AskUserQuestionGate on shadcn Questionnaire — the
- * observable contract:
- *
- *  1. Single question: renders root, question text, option testids; submit
- *     shown (not Next); submit disabled until an option is selected.
- *  2. Single-select submit: selects an option and submits → reply called once
- *     with the full ControlResponse including answers.
- *  3. Multi-select submit: two options selected → answers contains an array.
- *  4. Other: the freeform input is always there; typing in it answers with
- *     the typed text.
- *  5. Two-question wizard: step counter shown; Next (not Submit) on Q1; Back
- *     visible on Q2; Q1 selection preserved on Back; Submit on Q2; full
- *     answers on submit.
- *  6. Skip: reply called with behavior:'deny' regardless of selections.
- *
- * All expected values are hardcoded; reply call shapes are the contract.
+ * The question gate on shadcn Questionnaire (#472): what it shows of a question,
+ * and the answers it sends in both shapes, `updatedInput.answers` (what the CLI
+ * reads) and `questionAnswers` (what the daemon saves).
  */
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import type { PermissionOption } from '@qlan-ro/mainframe-types';
-import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
-import type { ReplyFn } from '../gate-types';
-import { AskUserQuestionGate } from '../AskUserQuestionGate';
+import { expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import type { GateSource } from '../use-gate-queue';
+import { asker, click, gate, reply, show } from './gate-fixture';
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
+const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
+/** Codex may ask the same text twice, under its own ids. */
+const ENVS = [{ label: 'Staging' }, { label: 'Prod' }];
+const TWINS = ['deploy_env', 'test_env'].map((id) => ({ id, question: 'Which environment?', options: ENVS }));
 
-function wrap(ui: React.ReactElement) {
-  return render(<TooltipProvider>{ui}</TooltipProvider>);
-}
-
-// AskUserQuestionGate has its own bespoke wizard UI and never reads `options`
-// (gate presentation from the adapter-supplied option list is PermissionGate's
-// concern) — this fixture only satisfies `ChatPermissionEntry`'s shape.
-const OPTIONS: PermissionOption[] = [
-  { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
-  { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
-  { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
+const ids = { requestId: 'r1', toolUseId: 'tu-r1', toolName: 'AskUserQuestion' };
+const ask = (questions: object[], from: GateSource | null = null, more = 0) =>
+  show(gate({ questions }, { toolName: 'AskUserQuestion', from }), more);
+const answered = (questions: object[], answers: object, questionAnswers: object) => [
+  [{ ...ids, behavior: 'allow', updatedInput: { questions, answers }, questionAnswers }],
 ];
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
+const byId = (testId: string) => screen.getByTestId(testId);
+const values = (role: 'radio' | 'checkbox') => screen.getAllByRole<HTMLInputElement>(role).map((input) => input.value);
+const type = (value: string) => fireEvent.change(byId('chat-question-other-input-0'), { target: { value } });
 
-const single = (): ChatPermissionEntry => ({
-  requestId: 'r1',
-  askedAt: 1,
-  request: {
-    requestId: 'r1',
-    toolName: 'AskUserQuestion',
-    toolUseId: 'tu1',
-    suggestions: [],
-    input: {
-      questions: [{ question: 'Pick a format', header: 'Format', options: [{ label: 'MP4' }, { label: 'GIF' }] }],
-    },
-  },
-  options: OPTIONS,
+it('asks one question by name, and sends the chosen option', () => {
+  ask([FORMAT]);
+  expect(byId('chat-question-text').tagName).toBe('H3');
+  expect(screen.getByRole('group', { name: 'Pick a format' }).tagName).toBe('FIELDSET');
+  expect(values('radio')).toEqual(['MP4', 'GIF']);
+  // Notes go in "Other": there is no field of their own.
+  expect(screen.getAllByRole('textbox')).toEqual([byId('chat-question-other-input-0')]);
+  expect(byId('chat-question-skip').textContent).toBe('Skip');
+  expect(screen.queryByTestId('chat-question-skip-one')).toBeNull();
+  expect(byId('chat-question-next')).not.toBeVisible();
+  expect(byId('chat-question-submit')).toBeVisible();
+  expect(byId('chat-question-submit')).toBeDisabled();
+
+  click('chat-question-option-0-MP4');
+  expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
+  click('chat-question-submit');
+
+  expect(reply.mock.calls).toStrictEqual(
+    answered([FORMAT], { 'Pick a format': 'MP4' }, { 'Pick a format': { options: ['MP4'] } }),
+  );
 });
 
-const multi = (): ChatPermissionEntry => ({
-  requestId: 'r1',
-  askedAt: 1,
-  request: {
-    requestId: 'r1',
-    toolName: 'AskUserQuestion',
-    toolUseId: 'tu1',
-    suggestions: [],
-    input: {
-      questions: [
-        { question: 'Pick tags', header: 'Tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] },
-      ],
-    },
-  },
-  options: OPTIONS,
+it.each<[string | null, object, GateSource | null, number]>([
+  [null, FORMAT, null, 0],
+  ['Format', { ...FORMAT, header: 'Format' }, null, 0],
+  ['Tags · select all that apply', { ...TAGS, header: 'Tags' }, null, 0],
+  ['Format · reviewer · Review the diff', { ...FORMAT, header: 'Format' }, asker('reviewer', 'Review the diff'), 0],
+  ['a⟨U+202E⟩b · c⟨U+200B⟩d · 2 more waiting', FORMAT, asker('a\u202Eb', 'c\u200Bd'), 2],
+])('the line under the question reads %j', (line, question, from, more) => {
+  ask([question], from, more);
+
+  expect(screen.queryByTestId('chat-question-context')?.textContent ?? null).toBe(line);
+  if (from) expect(byId('chat-question-context').querySelector('[dir=ltr]')).toHaveClass('stored-order');
 });
 
-const two = (): ChatPermissionEntry => ({
-  requestId: 'r1',
-  askedAt: 1,
-  request: {
-    requestId: 'r1',
-    toolName: 'AskUserQuestion',
-    toolUseId: 'tu1',
-    suggestions: [],
-    input: {
-      questions: [
-        { question: 'Q1', options: [{ label: 'a1' }, { label: 'a2' }] },
-        { question: 'Q2', options: [{ label: 'b1' }, { label: 'b2' }] },
-      ],
-    },
-  },
-  options: OPTIONS,
+it('spells out what hides in the agent’s words and tags its pick, and answers with them as written', () => {
+  const yes = 'Ye\u200Bs (Recommended)';
+  const question = {
+    question: 'Delete \u202Egnihton\u202C?',
+    header: 'Cle\u200Ban',
+    options: [{ label: yes, description: 'all\u2066' }, { label: 'No' }],
+  };
+  ask([question]);
+  expect(screen.getByRole('group', { name: 'Delete ⟨U+202E⟩gnihton⟨U+202C⟩?' })).toBeInTheDocument();
+  expect(byId('chat-question-context').textContent).toBe('Cle⟨U+200B⟩an');
+  expect(byId(`chat-question-option-0-${yes}`)).toHaveTextContent('Ye⟨U+200B⟩sRecommendedall⟨U+2066⟩');
+  expect(byId(`chat-question-option-0-${yes}-recommended`)).toHaveTextContent('Recommended');
+  expect(screen.queryByTestId('chat-question-option-0-No-recommended')).toBeNull();
+
+  click(`chat-question-option-0-${yes}`);
+  click('chat-question-submit');
+
+  expect(reply.mock.calls).toStrictEqual(
+    answered([question], { [question.question]: yes }, { [question.question]: { options: [yes] } }),
+  );
 });
 
-/** Single question with NO header — question text is the title. */
-const singleNoHeader = (): ChatPermissionEntry => ({
-  requestId: 'r2',
-  askedAt: 1,
-  request: {
-    requestId: 'r2',
-    toolName: 'AskUserQuestion',
-    toolUseId: 'tu2',
-    suggestions: [],
-    input: {
-      questions: [{ question: 'Which auth approach?', options: [{ label: 'OAuth' }, { label: 'PAT' }] }],
-    },
-  },
-  options: OPTIONS,
+it('keeps a multi-select’s options and its typed answer apart', () => {
+  ask([TAGS]);
+  expect(values('checkbox')).toEqual(['a', 'b']);
+
+  type('a, matte');
+  click('chat-question-option-0-b');
+  click('chat-question-submit');
+
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS], { 'Pick tags': ['b', 'a, matte'] }, { 'Pick tags': { options: ['b'], other: 'a, matte' } }),
+  );
 });
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+it('a typed answer takes the place of a single choice', () => {
+  ask([FORMAT]);
+  click('chat-question-option-0-MP4');
 
-describe('AskUserQuestionGate', () => {
-  let reply: Mock<ReplyFn>;
+  type('GIF, and loop it');
+  expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
+  click('chat-question-submit');
 
-  beforeEach(() => {
-    reply = vi.fn<ReplyFn>();
-  });
+  const other = 'GIF, and loop it';
+  expect(reply.mock.calls).toStrictEqual(
+    answered([FORMAT], { 'Pick a format': other }, { 'Pick a format': { options: [], other } }),
+  );
+});
 
-  // -------------------------------------------------------------------------
-  // 1. Single question: root, question text, options present; submit shown and
-  //    disabled until an option is selected.
-  // -------------------------------------------------------------------------
+it('asks several questions one at a time, and keys the answers by Codex’s ids', () => {
+  ask(TWINS);
+  expect(screen.getByText('1 of 2')).toBeInTheDocument();
+  expect(byId('chat-question-submit')).not.toBeVisible();
+  expect(byId('chat-question-next')).toBeVisible();
+  expect(byId('chat-question-next')).toBeDisabled();
 
-  it('renders root testid, question text, and option testids; submit disabled until selection', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
+  click('chat-question-option-0-Prod');
+  click('chat-question-next');
+  expect(byId('chat-question-option-0-Prod')).not.toBeVisible();
+  expect(byId('chat-question-option-1-Prod')).toBeVisible();
+  expect(byId('chat-question-submit')).toBeVisible();
 
-    expect(screen.getByTestId('chat-question-gate')).toBeInTheDocument();
-    expect(screen.getByText('Pick a format')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-question-option-0-MP4')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-question-option-0-GIF')).toBeInTheDocument();
+  click('chat-question-back');
+  expect(byId('chat-question-next')).toBeEnabled();
+  click('chat-question-next');
+  click('chat-question-option-1-Staging');
+  click('chat-question-submit');
 
-    // On a single question, submit is shown and Next is not (the kit keeps it mounted, hidden).
-    expect(screen.getByTestId('chat-question-submit')).toBeVisible();
-    expect(screen.getByTestId('chat-question-next')).not.toBeVisible();
+  expect(reply.mock.calls).toStrictEqual(
+    answered(
+      TWINS,
+      { deploy_env: 'Prod', test_env: 'Staging' },
+      { deploy_env: { options: ['Prod'] }, test_env: { options: ['Staging'] } },
+    ),
+  );
+});
 
-    // Submit must be disabled before any selection.
-    expect(screen.getByTestId('chat-question-submit')).toBeDisabled();
+it('leaves out a question skipped on its own', () => {
+  ask([TAGS, FORMAT]);
+  expect(byId('chat-question-skip').textContent).toBe('Skip all');
 
-    // After selecting an option, submit becomes enabled.
-    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
-    expect(screen.getByTestId('chat-question-submit')).not.toBeDisabled();
-  });
+  click('chat-question-skip-one');
+  click('chat-question-option-1-GIF');
+  click('chat-question-submit');
 
-  // -------------------------------------------------------------------------
-  // 2. Single-select submit → reply called with full ControlResponse
-  // -------------------------------------------------------------------------
+  expect(reply.mock.calls).toStrictEqual(
+    answered([TAGS, FORMAT], { 'Pick a format': 'GIF' }, { 'Pick a format': { options: ['GIF'] } }),
+  );
+});
 
-  it('single-select submit calls reply with the selected answer in updatedInput.answers', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
+it.each([
+  ['Skip', [FORMAT], ['chat-question-skip']],
+  ['Skip all, whatever was chosen', [TAGS, FORMAT], ['chat-question-option-0-a', 'chat-question-skip']],
+  ['every question skipped on its own', [TAGS, FORMAT], ['chat-question-skip-one', 'chat-question-skip-one']],
+])('%s refuses the request', async (_how, questions, clicks) => {
+  ask(questions);
 
-    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
+  clicks.forEach(click);
 
-    expect(reply).toHaveBeenCalledTimes(1);
-    expect(reply).toHaveBeenCalledWith({
-      requestId: 'r1',
-      toolUseId: 'tu1',
-      toolName: 'AskUserQuestion',
-      behavior: 'allow',
-      questionAnswers: { 'Pick a format': { options: ['MP4'] } },
-      updatedInput: expect.objectContaining({
-        questions: expect.anything(),
-        answers: { 'Pick a format': 'MP4' },
-      }),
-    });
-    // answers must be exact
-    const calledWith = reply.mock.calls[0]![0];
-    expect((calledWith.updatedInput as { answers: unknown }).answers).toEqual({ 'Pick a format': 'MP4' });
-  });
+  await vi.waitFor(() => expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]));
+});
 
-  // -------------------------------------------------------------------------
-  // 3. Multi-select with a listed label and Other
-  // -------------------------------------------------------------------------
+it('a number key picks the option with that shortcut', () => {
+  ask([FORMAT]);
+  const mp4 = screen.getByRole('radio', { name: 'MP4' });
+  mp4.focus();
 
-  it('keeps Other and a listed option separate when Other is typed first', () => {
-    wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-    fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'a, matte' } });
-    fireEvent.click(screen.getByTestId('chat-question-option-0-b'));
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-    const response = reply.mock.calls[0]![0];
-    expect(response.updatedInput).toEqual({
-      ...multi().request.input,
-      answers: { 'Pick tags': ['b', 'a, matte'] },
-    });
-    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte' } });
-  });
+  fireEvent.keyDown(mp4, { key: '2' });
 
-  // -------------------------------------------------------------------------
-  // 3b. Native controls (the kit's): radios for single choice, checkboxes for
-  //     multi-select, and a single choice and the typed answer exclude each other.
-  // -------------------------------------------------------------------------
-
-  it('renders native radios for a single choice and native checkboxes for a multi-select', () => {
-    const { unmount } = wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-    expect(screen.getAllByRole('radio').map((input) => (input as HTMLInputElement).value)).toEqual(['MP4', 'GIF']);
-    unmount();
-    wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-    expect(screen.getAllByRole('checkbox').map((input) => (input as HTMLInputElement).value)).toEqual(['a', 'b']);
-  });
-
-  it('answers a single choice with the typed text once typing replaces the chosen option', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
-    fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'WebM' } });
-    expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-    expect(reply.mock.calls[0]![0].updatedInput).toEqual({
-      ...single().request.input,
-      answers: { 'Pick a format': 'WebM' },
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 4. Other: the freeform input is always offered; typing in it answers.
-  // -------------------------------------------------------------------------
-
-  it('the Other input is always offered, named, and typing in it answers with the typed text', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-
-    const input = screen.getByTestId('chat-question-other-input-0');
-    expect(input).toBeVisible();
-    expect(input).toHaveAccessibleName('Other answer');
-    expect(screen.getByTestId('chat-question-submit')).toBeDisabled();
-
-    fireEvent.change(input, { target: { value: 'custom answer' } });
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-
-    expect(reply).toHaveBeenCalledTimes(1);
-    const calledWith = reply.mock.calls[0]![0];
-    expect((calledWith.updatedInput as { answers: unknown }).answers).toEqual({ 'Pick a format': 'custom answer' });
-  });
-
-  // -------------------------------------------------------------------------
-  // 5. Two-question wizard: counter, Next/Back navigation, answers on submit
-  // -------------------------------------------------------------------------
-
-  it('two-question wizard shows counter, navigates with Next/Back preserving selections, submits both answers', () => {
-    wrap(<AskUserQuestionGate entry={two()} reply={reply} />);
-
-    // Step 1 of 2 counter is shown.
-    expect(screen.getByText(/1 of 2/)).toBeInTheDocument();
-
-    // Submit is hidden on step 1; Next is shown.
-    expect(screen.getByTestId('chat-question-submit')).not.toBeVisible();
-    expect(screen.getByTestId('chat-question-next')).toBeVisible();
-
-    // Next is disabled until Q1 has a selection.
-    expect(screen.getByTestId('chat-question-next')).toBeDisabled();
-
-    // Select Q1 option — Next becomes enabled.
-    fireEvent.click(screen.getByTestId('chat-question-option-0-a1'));
-    expect(screen.getByTestId('chat-question-next')).not.toBeDisabled();
-
-    // Advance to Q2.
-    fireEvent.click(screen.getByTestId('chat-question-next'));
-
-    // Q2 options are now visible, Q1's are not.
-    expect(screen.getByTestId('chat-question-option-1-b1')).toBeVisible();
-    expect(screen.getByTestId('chat-question-option-1-b2')).toBeVisible();
-    expect(screen.getByTestId('chat-question-option-0-a1')).not.toBeVisible();
-
-    // Back button is shown on Q2.
-    expect(screen.getByTestId('chat-question-back')).toBeVisible();
-
-    // Submit is shown on the last question.
-    expect(screen.getByTestId('chat-question-submit')).toBeVisible();
-
-    // Go back to Q1.
-    fireEvent.click(screen.getByTestId('chat-question-back'));
-
-    // Q1 selection is preserved — Next must be enabled (a1 is still selected).
-    expect(screen.getByTestId('chat-question-next')).not.toBeDisabled();
-
-    // Advance to Q2 again and complete the wizard.
-    fireEvent.click(screen.getByTestId('chat-question-next'));
-    fireEvent.click(screen.getByTestId('chat-question-option-1-b1'));
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-
-    expect(reply).toHaveBeenCalledTimes(1);
-    const calledWith = reply.mock.calls[0]![0];
-    expect((calledWith.updatedInput as { answers: unknown }).answers).toEqual({ Q1: 'a1', Q2: 'b1' });
-  });
-
-  // -------------------------------------------------------------------------
-  // 6. Skip → reply called with behavior:'deny'
-  // -------------------------------------------------------------------------
-
-  it('clicking skip calls reply with behavior deny and no updatedInput', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-
-    expect(screen.getByTestId('chat-question-skip')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('chat-question-skip'));
-
-    expect(reply).toHaveBeenCalledTimes(1);
-    expect(reply).toHaveBeenCalledWith({
-      requestId: 'r1',
-      toolUseId: 'tu1',
-      toolName: 'AskUserQuestion',
-      behavior: 'deny',
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 7. Header present: GateHead title = header; question text in body element
-  // -------------------------------------------------------------------------
-
-  it('the question is the title, and its header is the context line under it', () => {
-    const entry: ChatPermissionEntry = {
-      requestId: 'r3',
-      askedAt: 1,
-      request: {
-        requestId: 'r3',
-        toolName: 'AskUserQuestion',
-        toolUseId: 'tu3',
-        suggestions: [],
-        input: {
-          questions: [{ question: 'Which auth approach?', header: 'Auth method', options: [{ label: 'OAuth' }] }],
-        },
-      },
-      options: OPTIONS,
-    };
-    wrap(<AskUserQuestionGate entry={entry} reply={reply} />);
-
-    const title = screen.getByTestId('chat-question-text');
-    expect(title.tagName).toBe('H3');
-    expect(title).toHaveTextContent('Which auth approach?');
-    expect(screen.getByTestId('chat-question-context')).toHaveTextContent('Auth method');
-  });
-
-  // -------------------------------------------------------------------------
-  // 8. No header, no context: the title stands alone, with no label above it
-  // -------------------------------------------------------------------------
-
-  it('without a header or context there is no context line', () => {
-    wrap(<AskUserQuestionGate entry={singleNoHeader()} reply={reply} />);
-
-    expect(screen.getByTestId('chat-question-text')).toHaveTextContent('Which auth approach?');
-    expect(screen.queryByTestId('chat-question-context')).toBeNull();
-    expect(screen.queryByText('Question')).toBeNull();
-  });
-
-  it('adds "select all that apply" to the context line of a multi-select question', () => {
-    wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-
-    expect(screen.getByTestId('chat-question-context')).toHaveTextContent('select all that apply');
-  });
-
-  it('names the asker and how many more wait, after the header', () => {
-    wrap(
-      <AskUserQuestionGate
-        entry={single()}
-        reply={reply}
-        context={{ asker: 'code-reviewer', title: 'Review the diff', more: 2 }}
-      />,
-    );
-
-    expect(screen.getByTestId('chat-question-context').textContent).toBe(
-      'Format · code-reviewer · Review the diff · 2 more waiting',
-    );
-  });
-
-  it('shows no "more waiting" when nothing waits behind it', () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} context={{ asker: 'code-reviewer', more: 0 }} />);
-
-    expect(screen.getByTestId('chat-question-context').textContent).toBe('Format · code-reviewer');
-  });
-
-  it('spells out what hides in the asker, and keeps its order', () => {
-    wrap(
-      <AskUserQuestionGate
-        entry={single()}
-        reply={reply}
-        context={{ asker: 'a\u202Eb', title: 'c\u200Bd', more: 0 }}
-      />,
-    );
-
-    expect(screen.getByTestId('chat-question-context').textContent).toBe('Format · a⟨U+202E⟩b · c⟨U+200B⟩d');
-    expect(screen.getByText(/a⟨U\+202E⟩b/)).toHaveClass('stored-order');
-  });
-
-  it('spells out what hides in the agent’s question, header and options, and answers with them as written', () => {
-    const entry = single();
-    entry.request.input = {
-      questions: [
-        {
-          question: 'Delete \u202Egnihton\u202C?',
-          header: 'Cle\u200Ban',
-          options: [{ label: 'Ye\u200Bs', description: 'all\u2066' }, { label: 'No' }],
-        },
-      ],
-    };
-    const reply = vi.fn().mockResolvedValue(undefined);
-    wrap(<AskUserQuestionGate entry={entry} reply={reply} />);
-
-    expect(screen.getByTestId('chat-question-text')).toHaveTextContent('Delete ⟨U+202E⟩gnihton⟨U+202C⟩?');
-    expect(screen.getByTestId('chat-question-context')).toHaveTextContent('Cle⟨U+200B⟩an');
-    expect(screen.getByRole('group', { name: 'Delete ⟨U+202E⟩gnihton⟨U+202C⟩?' })).toBeInTheDocument();
-    const yes = screen.getByTestId('chat-question-option-0-Ye\u200Bs');
-    expect(yes).toHaveTextContent('Ye⟨U+200B⟩sall⟨U+2066⟩');
-
-    fireEvent.click(yes);
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-    expect(reply).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        updatedInput: expect.objectContaining({ answers: { 'Delete \u202Egnihton\u202C?': 'Ye\u200Bs' } }),
-      }),
-    );
-  });
-
-  it('tags an option ending in "(Recommended)" and drops the suffix from its label', () => {
-    const entry = single();
-    (entry.request.input.questions as { options: { label: string }[] }[])[0]!.options = [
-      { label: 'MP4 (Recommended)' },
-      { label: 'GIF' },
-    ];
-    wrap(<AskUserQuestionGate entry={entry} reply={reply} />);
-
-    const option = screen.getByTestId('chat-question-option-0-MP4 (Recommended)');
-    expect(screen.getByTestId('chat-question-option-0-MP4 (Recommended)-recommended')).toHaveTextContent('Recommended');
-    expect(option.textContent).toContain('MP4');
-    expect(option.textContent).not.toContain('(Recommended)');
-    expect(screen.queryByTestId('chat-question-option-0-GIF-recommended')).toBeNull();
-  });
-
-  it('answers with the label as the model wrote it, suffix included, when a recommended option is chosen', () => {
-    const entry = single();
-    (entry.request.input.questions as { options: { label: string }[] }[])[0]!.options = [
-      { label: 'MP4 (Recommended)' },
-      { label: 'GIF' },
-    ];
-    wrap(<AskUserQuestionGate entry={entry} reply={reply} />);
-
-    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4 (Recommended)'));
-    fireEvent.click(screen.getByTestId('chat-question-submit'));
-
-    expect(reply).toHaveBeenCalledWith(
-      expect.objectContaining({
-        behavior: 'allow',
-        updatedInput: expect.objectContaining({ answers: { 'Pick a format': 'MP4 (Recommended)' } }),
-      }),
-    );
-  });
-
-  it("names each question's fieldset by its question, and its radios by their labels", () => {
-    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-    const group = screen.getByRole('group', { name: 'Pick a format' });
-    expect(group.tagName).toBe('FIELDSET');
-    expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
-    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
-    expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
-  });
+  expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
+  expect(byId('chat-question-option-0-GIF')).toHaveAttribute('data-shortcut', '2');
 });

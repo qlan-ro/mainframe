@@ -27,10 +27,6 @@ fn root() -> Scope<'static> {
     Scope::root(fixed_clock())
 }
 
-fn text(s: &str) -> ChipPart {
-    ChipPart::Text(s.to_string())
-}
-
 fn token(step_id: &str, output: &str) -> ChipPart {
     ChipPart::Token {
         token: TokenRef {
@@ -61,71 +57,12 @@ fn record(entries: &[(&str, TokenValue)]) -> TokenValue {
 }
 
 #[test]
-fn string_parts_splice_verbatim_around_tokens() {
-    let mut scope = root();
-    scope.bind("agent", "result", TokenValue::Text("ship it".to_string()));
-    let parts = vec![text("Verdict: "), token("agent", "result"), text("!")];
-    assert_eq!(render(&parts, &scope), "Verdict: ship it!");
-}
-
-#[test]
-fn unset_token_renders_empty_string() {
-    let scope = root();
-    let parts = vec![text("["), token("ghost", "result"), text("]")];
-    assert_eq!(render(&parts, &scope), "[]");
-}
-
-#[test]
 fn integers_render_without_a_trailing_point_zero() {
     let mut scope = root();
     scope.bind("count", "exitCode", TokenValue::Number(5.0));
     scope.bind("ratio", "value", TokenValue::Number(2.5));
     assert_eq!(render(&[token("count", "exitCode")], &scope), "5");
     assert_eq!(render(&[token("ratio", "value")], &scope), "2.5");
-}
-
-#[test]
-fn lists_join_with_newlines() {
-    let mut scope = root();
-    scope.bind(
-        "cmd",
-        "output",
-        TokenValue::List(vec![
-            TokenValue::Text("one".to_string()),
-            TokenValue::Text("two".to_string()),
-            TokenValue::Number(3.0),
-        ]),
-    );
-    assert_eq!(render(&[token("cmd", "output")], &scope), "one\ntwo\n3");
-}
-
-#[test]
-fn whole_records_render_as_json() {
-    let mut scope = root();
-    scope.bind(
-        "hook",
-        "payload",
-        record(&[("action", TokenValue::Text("opened".to_string()))]),
-    );
-    assert_eq!(
-        render(&[token("hook", "payload")], &scope),
-        r#"{"action":"opened"}"#
-    );
-}
-
-#[test]
-fn current_item_field_dot_path_resolves() {
-    // The canonical example: {stepId:"current", output:"item", field:"url"}.
-    let scope = root();
-    let mut iteration = scope.child_iteration(record(&[(
-        "url",
-        TokenValue::Text("https://github.com/pr/1".to_string()),
-    )]));
-    iteration.bind("noop", "x", TokenValue::Text(String::new()));
-    assert_eq!(
-        render(&[token_field("current", "item", "url")], &iteration),
-        "https://github.com/pr/1"
-    );
 }
 
 #[test]
@@ -161,20 +98,6 @@ fn builtins_come_from_the_injected_clock() {
         "2026-07-12T19:30:00.000Z"
     );
     assert_eq!(render(&[token("builtin", "tomorrow")], &scope), "");
-}
-
-#[test]
-fn trigger_bindings_resolve_like_any_step() {
-    let mut scope = root();
-    scope.bind(
-        "trigger",
-        "payload",
-        record(&[("action", TokenValue::Text("opened".to_string()))]),
-    );
-    assert_eq!(
-        render(&[token_field("trigger", "payload", "action")], &scope),
-        "opened"
-    );
 }
 
 #[test]

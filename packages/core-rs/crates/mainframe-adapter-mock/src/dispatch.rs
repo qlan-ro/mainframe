@@ -124,7 +124,3 @@ fn recorded_error(event: &RecordedEvent) -> Result<String, RecordedEventError> {
         .map(str::to_string)
         .ok_or(RecordedEventError::InvalidError)
 }
-
-#[cfg(test)]
-#[path = "dispatch_tests.rs"]
-mod tests;

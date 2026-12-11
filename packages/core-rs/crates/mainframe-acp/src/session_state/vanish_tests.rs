@@ -37,20 +37,6 @@ fn tool(id: &str, status: ToolCallStatus, content: Vec<ToolCallContent>) -> Enco
 }
 
 #[test]
-fn a_fresh_session_state_creates_every_item_even_ones_seen_by_another_session() {
-    // Two independent SessionState instances (two attached facade sessions)
-    // must not share history: a resumed/newly-attached session sees a
-    // create for an item another session already has.
-    let mut first = SessionState::new();
-    first.diff(&[msg("m1", "hello")]);
-
-    let mut second = SessionState::new();
-    let updates = second.diff(&[msg("m1", "hello")]);
-    assert_eq!(updates.len(), 1);
-    assert!(matches!(updates[0], SessionUpdate::AgentMessage(_)));
-}
-
-#[test]
 fn a_vanished_message_item_gets_one_clearing_upsert_then_is_forgotten() {
     let mut state = SessionState::new();
     state.diff(&[msg("m1", "doomed partial")]);

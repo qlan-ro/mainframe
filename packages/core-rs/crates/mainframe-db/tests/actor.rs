@@ -7,7 +7,7 @@ use mainframe_db::{DbError, actor::SqliteActor};
 use std::{cell::Cell, rc::Rc, sync::mpsc};
 
 #[tokio::test]
-async fn non_send_state_stays_on_one_thread_and_mutations_are_ordered() {
+async fn non_send_state_stays_on_one_thread_mutations_are_ordered_and_open_errors_surface() {
     let actor = SqliteActor::<Rc<Cell<i32>>>::spawn(|| Ok(Rc::new(Cell::new(0)))).unwrap();
     let caller = std::thread::current().id();
     let worker = actor
@@ -25,6 +25,8 @@ async fn non_send_state_stays_on_one_thread_and_mutations_are_ordered() {
             .unwrap(),
         worker
     );
+    let failed = SqliteActor::<()>::spawn(|| Err(DbError::Invariant("open failed".into())));
+    assert_eq!(failed.err().unwrap().to_string(), "open failed");
 }
 
 #[tokio::test]
@@ -47,10 +49,4 @@ async fn cancelling_the_waiter_does_not_cancel_an_accepted_write() {
     waiter.abort();
     release_tx.send(()).unwrap();
     assert_eq!(actor.call(|state| Ok(*state)).await.unwrap(), 41);
-}
-
-#[test]
-fn opening_errors_keep_the_original_message() {
-    let result = SqliteActor::<()>::spawn(|| Err(DbError::Invariant("open failed".into())));
-    assert_eq!(result.err().unwrap().to_string(), "open failed");
 }

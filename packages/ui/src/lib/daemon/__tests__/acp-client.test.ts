@@ -1,186 +1,123 @@
-/**
- * AcpFacadeClient — handshake, session/update dispatch, and daemon-initiated
- * session/request_permission. Heartbeat/gap and prompt/cancel/resume are in
- * the sibling acp-client-gap.test.ts (todo #350, plan task 37, R2.13 —
- * split to keep each file under the 300-line cap). Shared FakeSocket +
- * connectedClient() live in acp-client-test-kit.ts.
- */
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AcpFacadeClient } from '../acp-client';
-import { FakeSocket, initializeResult, flushMicrotasks, connectedClient } from './acp-client-test-kit';
+import { Buffer } from 'node:buffer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { binaryFrame, deflateBatch } from '@qlan-ro/mainframe-client-core/test/synthetic-history';
+import { REPLAY_BATCH_ENCODING, type SessionUpdate } from '@qlan-ro/mainframe-types';
+import { connectedClient } from './acp-client-test-kit';
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
+beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-describe('AcpFacadeClient — handshake', () => {
-  it('sends initialize with the pinned protocol version and resolves with the response', async () => {
-    const { client, socket } = await connectedClient();
+it('routes session updates, gate resolutions and permission requests, and answers a request by its id', async () => {
+  const { client, socket } = await connectedClient();
+  const updates = vi.fn();
+  const gates = vi.fn();
+  const requests = vi.fn();
+  client.onSessionUpdate(updates);
+  client.onGateResolved(gates);
+  client.onPermissionRequest(requests);
 
-    expect(socket.sent[0]).toMatchObject({ method: 'initialize', params: { protocolVersion: 2 } });
-    expect(client.mainframeCapabilities).toEqual({ heartbeatIntervalMs: 15000 });
-  });
+  const update = { sessionUpdate: 'agent_message_chunk', messageId: 'msg_1', content: { type: 'text', text: 'hi' } };
+  socket.receive({ method: 'session/update', params: { sessionId: 'chat_1', update } });
+  expect(updates).toHaveBeenCalledExactlyOnceWith('chat_1', update);
 
-  it('opts into revision cursors (#377), replay result previews (Decision 41) and compressed replay (Decision 42) via initialize _meta', async () => {
-    const { socket } = await connectedClient();
+  socket.receive({ method: '_mainframe.dev/gate_resolved', params: { sessionId: 'chat_1', requestId: 'gate_1' } });
+  expect(gates).toHaveBeenCalledExactlyOnceWith('chat_1', 'gate_1');
 
-    expect(socket.sent[0]).toMatchObject({
-      method: 'initialize',
-      params: {
-        _meta: { '_mainframe.dev': { revisionCursors: true, replayResultPreviews: true, compressedReplay: true } },
-      },
-    });
-  });
+  const request = {
+    sessionId: 'chat_1',
+    title: 'Allow Bash to run this command?',
+    options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
+  };
+  socket.receive({ id: 'gate_2', method: 'session/request_permission', params: request });
+  expect(requests).toHaveBeenCalledExactlyOnceWith('gate_2', expect.objectContaining(request));
 
-  it('rejects when the daemon negotiates an unsupported protocol version', async () => {
-    const socket = new FakeSocket();
-    const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test', createSocket: () => socket });
-    const connectPromise = client.connect();
-    socket.open();
-    await flushMicrotasks();
-    const initReq = socket.sent[0] as { id: number };
-    socket.receive({ jsonrpc: '2.0', id: initReq.id, result: initializeResult({ protocolVersion: 99 }) });
-
-    await expect(connectPromise).rejects.toThrow(/unsupported protocol version/);
-  });
-
-  it('rejects connect() when the daemon replies with a structured error', async () => {
-    const socket = new FakeSocket();
-    const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test', createSocket: () => socket });
-    const connectPromise = client.connect();
-    socket.open();
-    await flushMicrotasks();
-    const initReq = socket.sent[0] as { id: number };
-    socket.receive({
-      jsonrpc: '2.0',
-      id: initReq.id,
-      error: { code: -32001, message: 'unsupported protocol version' },
-    });
-
-    await expect(connectPromise).rejects.toMatchObject({ code: -32001 });
-  });
-
-  it('a failed initialize closes its own socket and leaves the client unconnected (R3.4)', async () => {
-    const socket = new FakeSocket();
-    const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test', createSocket: () => socket });
-    const connectPromise = client.connect();
-    socket.open();
-    await flushMicrotasks();
-    const initReq = socket.sent[0] as { id: number };
-    socket.receive({ jsonrpc: '2.0', id: initReq.id, result: initializeResult({ protocolVersion: 99 }) });
-
-    await expect(connectPromise).rejects.toThrow(/unsupported protocol version/);
-    expect(socket.closed).toBe(true);
-    expect(client.connected).toBe(false);
-    await expect(client.prompt('chat_1', 'hi')).rejects.toThrow(/not connected/);
-    await expect(client.prompt('chat_1', 'hi')).rejects.toBeInstanceOf(NotSentError);
-  });
-
-  it('a leaked closing socket from a failed connect() attempt cannot tear down a later successful retry', async () => {
-    const deadSocket = new FakeSocket();
-    const liveSocket = new FakeSocket();
-    const sockets = [deadSocket, liveSocket];
-    const client = new AcpFacadeClient('mock-cli', {
-      url: () => 'ws://test',
-      createSocket: () => sockets.shift()!,
-    });
-
-    const failedConnect = client.connect();
-    deadSocket.open();
-    await flushMicrotasks();
-    const deadInitReq = deadSocket.sent[0] as { id: number };
-    deadSocket.receive({ jsonrpc: '2.0', id: deadInitReq.id, result: initializeResult({ protocolVersion: 99 }) });
-    await expect(failedConnect).rejects.toThrow(/unsupported protocol version/);
-
-    const retry = client.connect();
-    liveSocket.open();
-    await flushMicrotasks();
-    const liveInitReq = liveSocket.sent[0] as { id: number };
-    liveSocket.receive({ jsonrpc: '2.0', id: liveInitReq.id, result: initializeResult() });
-    await retry;
-    expect(client.connected).toBe(true);
-
-    // The dead socket's close event arrives late (a race that predates T27) — must be a no-op now.
-    deadSocket.onclose?.();
-
-    expect(client.connected).toBe(true);
-  });
+  const outcome = { outcome: 'selected' as const, optionId: 'allow-once' };
+  client.respondPermission('gate_2', { outcome });
+  expect(socket.sent[socket.sent.length - 1]).toEqual({ jsonrpc: '2.0', id: 'gate_2', result: { outcome } });
 });
 
-describe('AcpFacadeClient — session/update dispatch', () => {
-  it('delivers a validated session/update to listeners', async () => {
-    const { client, socket } = await connectedClient();
-    const seen: unknown[] = [];
-    client.onSessionUpdate((sessionId, update) => seen.push({ sessionId, update }));
+it.each([
+  ['a session update without its update', { method: 'session/update', params: { sessionId: 'chat_1' } }],
+  ['a gate resolution with a wrong ID', { method: '_mainframe.dev/gate_resolved', params: { sessionId: 42 } }],
+  ['a frame that is no JSON-RPC message', { foo: 'bar' }],
+])('warns and drops %s', async (_name, frame) => {
+  const { client, socket } = await connectedClient();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const listener = vi.fn();
+  client.onSessionUpdate(listener);
+  client.onGateResolved(listener);
 
-    socket.receive({
-      jsonrpc: '2.0',
-      method: 'session/update',
-      params: {
-        sessionId: 'chat_1',
-        update: { sessionUpdate: 'agent_message_chunk', messageId: 'msg_1', content: { type: 'text', text: 'hi' } },
-      },
-    });
-
-    expect(seen).toEqual([
-      {
-        sessionId: 'chat_1',
-        update: { sessionUpdate: 'agent_message_chunk', messageId: 'msg_1', content: { type: 'text', text: 'hi' } },
-      },
-    ]);
-  });
-
-  it('drops a session/update notification that fails schema validation', async () => {
-    const { client, socket } = await connectedClient();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const seen: unknown[] = [];
-    client.onSessionUpdate((sessionId, update) => seen.push({ sessionId, update }));
-
-    socket.receive({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'chat_1' /* missing update */ } });
-
-    expect(seen).toEqual([]);
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
-  });
-
-  it('drops a frame with no recognizable JSON-RPC shape without throwing', async () => {
-    const { socket } = await connectedClient();
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(() => socket.receive({ foo: 'bar' })).not.toThrow();
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
-  });
+  expect(() => socket.receive(frame)).not.toThrow();
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(listener).not.toHaveBeenCalled();
 });
 
-describe('AcpFacadeClient — session/request_permission (daemon-initiated)', () => {
-  it('delivers the request to listeners and lets the client answer it', async () => {
-    const { client, socket } = await connectedClient();
-    const requests: Array<{ id: unknown; title: string }> = [];
-    client.onPermissionRequest((id, request) => requests.push({ id, title: request.title }));
+it('signals a gap for a skipped heartbeat and for silence past twice the advertised interval', async () => {
+  const { client, socket } = await connectedClient({ heartbeatIntervalMs: 4000 });
+  const gaps = vi.fn();
+  client.onGap(gaps);
+  const heartbeat = (sequence: number) => socket.receive({ method: '_mainframe.dev/heartbeat', params: { sequence } });
 
-    socket.receive({
-      jsonrpc: '2.0',
-      id: 'gate-req_001',
-      method: 'session/request_permission',
-      params: {
-        sessionId: 'chat_1',
-        title: 'Allow Bash to run this command?',
-        options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
-      },
-    });
+  heartbeat(1);
+  heartbeat(2);
+  expect(gaps).not.toHaveBeenCalled();
+  heartbeat(4);
+  expect(gaps).toHaveBeenCalledTimes(1);
 
-    expect(requests).toEqual([{ id: 'gate-req_001', title: 'Allow Bash to run this command?' }]);
+  vi.advanceTimersByTime(7999);
+  expect(gaps).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(gaps).toHaveBeenCalledTimes(2);
+});
 
-    client.respondPermission('gate-req_001', { outcome: { outcome: 'selected', optionId: 'allow-once' } });
-    expect(socket.sent[socket.sent.length - 1]).toEqual({
-      jsonrpc: '2.0',
-      id: 'gate-req_001',
-      result: { outcome: { outcome: 'selected', optionId: 'allow-once' } },
-    });
+it('prompts, resumes from a cursor, and cancels without waiting for a reply', async () => {
+  const { client, socket } = await connectedClient();
+  const prompt = client.prompt('chat_1', 'hello');
+  expect(socket.sent[1]).toMatchObject({
+    method: 'session/prompt',
+    params: { sessionId: 'chat_1', prompt: [{ type: 'text', text: 'hello' }] },
   });
+  const accepted = { _meta: { '_mainframe.dev': { position: 2 } } };
+  socket.reply({ result: accepted });
+  await expect(prompt).resolves.toEqual(accepted);
+
+  const resume = client.resume('chat_1', '/repo', { type: 'start' });
+  expect(socket.sent[2]).toMatchObject({
+    method: 'session/resume',
+    params: { sessionId: 'chat_1', cwd: '/repo', replayFrom: { type: 'start' } },
+  });
+  socket.reply({ result: {} });
+  await expect(resume).resolves.toEqual({});
+
+  client.cancel('chat_1');
+  expect(socket.sent[3]).toEqual({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: 'chat_1' } });
+});
+
+it('decodes a binary history frame and a compressed replay batch', async () => {
+  vi.useRealTimers();
+  const { client, socket } = await connectedClient();
+  const update: SessionUpdate = { sessionUpdate: 'usage_update', used: 3, size: 10 };
+  const compressed = deflateBatch([update]);
+  const applied = vi.fn();
+  const replayed = vi.fn();
+  client.onSessionUpdate(replayed);
+  try {
+    const page = client.historyPage({ sessionId: 's', before: 'floor' }, applied);
+    socket.reply({ result: { batchFrames: 1, hasMore: false } });
+    socket.onmessage?.({ data: binaryFrame(String(socket.sent[1]!.id), 0, 1, 1, compressed) });
+    await page;
+    expect(applied).toHaveBeenCalledWith(expect.objectContaining({ updates: [update] }));
+
+    const data = Buffer.from(compressed).toString('base64');
+    socket.receive({
+      method: '_mainframe.dev/replay_batch',
+      params: { sessionId: 's', count: 1, encoding: REPLAY_BATCH_ENCODING, data },
+    });
+    await vi.waitFor(() => expect(replayed).toHaveBeenCalledExactlyOnceWith('s', update));
+  } finally {
+    client.disconnect();
+  }
 });

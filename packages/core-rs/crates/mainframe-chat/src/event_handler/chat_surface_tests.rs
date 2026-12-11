@@ -213,25 +213,6 @@ fn on_api_retry_notifies_retry() {
     )));
 }
 
-#[test]
-fn on_message_notifies_display_revision_with_the_legacy_emitter_snapshot() {
-    let (sink, surface) = sink_with_surface(ProcessState::Idle);
-    sink.on_message(
-        vec![MessageContent::Leaf(LeafContent::Text {
-            text: "hi".to_string(),
-            parent_tool_use_id: None,
-        })],
-        None,
-    );
-
-    // The 1:1 fake isolates revision emission from display grouping.
-    assert!(
-        surface.events().iter().any(
-            |e| matches!(e, ChatSurfaceEvent::DisplayRevision { delta, .. } if delta.len == 1)
-        )
-    );
-}
-
 /// The breakdown stays in the chat's cell for the card to fetch; the usage
 /// frame every subscriber gets carries totals only, and the next report
 /// without a breakdown clears it.

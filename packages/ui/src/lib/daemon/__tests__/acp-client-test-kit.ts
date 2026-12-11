@@ -1,12 +1,12 @@
-import { AcpFacadeClient } from '../acp-client';
 import type { ClientSocket } from '@qlan-ro/mainframe-client-core';
+import { AcpFacadeClient } from '../acp-client';
 
 export class FakeSocket implements ClientSocket {
-  onopen: (() => void) | null = null;
-  onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onopen: ClientSocket['onopen'] = null;
+  onmessage: ClientSocket['onmessage'] = null;
+  onclose: ClientSocket['onclose'] = null;
   onerror: ClientSocket['onerror'] = null;
-  sent: unknown[] = [];
+  sent: { id?: number }[] = [];
   closed = false;
 
   send(data: string): void {
@@ -16,44 +16,46 @@ export class FakeSocket implements ClientSocket {
     this.closed = true;
     this.onclose?.();
   }
-
-  open(): void {
-    this.onopen?.();
+  receive(frame: object): void {
+    this.onmessage?.({ data: JSON.stringify({ jsonrpc: '2.0', ...frame }) });
   }
-  receive(frame: unknown): void {
-    this.onmessage?.({ data: JSON.stringify(frame) });
+  /** Answers the newest request. */
+  reply(answer: { result: unknown } | { error: unknown }): void {
+    this.receive({ id: this.sent[this.sent.length - 1]!.id, ...answer });
   }
 }
 
-export function initializeResult(overrides: Record<string, unknown> = {}) {
-  return {
-    protocolVersion: 2,
-    info: { name: 'mainframe-daemon', version: '1.0.0' },
-    capabilities: { session: {} },
-    _meta: { '_mainframe.dev': { heartbeatIntervalMs: 15000 } },
-    ...overrides,
+export const initializeResult = (flags?: object, protocolVersion = 2) => ({
+  protocolVersion,
+  info: { name: 'mainframe-daemon', version: '1.0.0' },
+  capabilities: { session: {} },
+  _meta: flags && { '_mainframe.dev': flags },
+});
+
+/** A client over fake sockets. `dial` opens its next connection, up to the unanswered `initialize`. */
+export function setupClient() {
+  const sockets: FakeSocket[] = [];
+  const createSocket = () => {
+    const socket = new FakeSocket();
+    sockets.push(socket);
+    return socket;
   };
+  const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test/acp/mock-cli', createSocket });
+  const dial = async () => {
+    const done = client.ensureConnected();
+    const socket = sockets[sockets.length - 1]!;
+    socket.onopen?.();
+    // The client sends `initialize` one microtask after the socket opens.
+    await Promise.resolve();
+    return { socket, done };
+  };
+  return { client, dial };
 }
 
-/**
- * `socket.open()` resolves `RpcConnection.open()`'s promise, but `connect()`'s
- * `await` only resumes on the next microtask — a plain `await Promise.resolve()`
- * flushes it (fake timers only intercept macrotasks, not microtasks) so
- * `socket.sent` is populated before the caller reads it.
- */
-export async function flushMicrotasks(): Promise<void> {
-  await Promise.resolve();
-}
-
-/** Connects a client against a fresh FakeSocket, auto-answering `initialize`. */
-export async function connectedClient(): Promise<{ client: AcpFacadeClient; socket: FakeSocket }> {
-  const socket = new FakeSocket();
-  const client = new AcpFacadeClient('mock-cli', { url: () => 'ws://test/acp/mock-cli', createSocket: () => socket });
-  const connectPromise = client.connect();
-  socket.open();
-  await flushMicrotasks();
-  const initReq = socket.sent[0] as { id: number };
-  socket.receive({ jsonrpc: '2.0', id: initReq.id, result: initializeResult() });
-  await connectPromise;
-  return { client, socket };
+export async function connectedClient(flags?: object) {
+  const { client, dial } = setupClient();
+  const { socket, done } = await dial();
+  socket.reply({ result: initializeResult(flags) });
+  await done;
+  return { client, socket, dial };
 }

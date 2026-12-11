@@ -34,12 +34,14 @@ beforeEach(() => {
 });
 afterEach(() => act(() => useFindInChatStore.getState().close()));
 
-/** Opens Find on a query whose one match the daemon places in `containerId`, and steps to it. */
-async function find(messages: readonly ThreadMessage[], query: string, match: { containerId: string; itemId: string }) {
+/** Opens Find on a query whose one match the daemon places in `containerId`: not shown until it is stepped to. */
+async function find(messages: readonly ThreadMessage[], query: string, containerId: string) {
   useFindInChatStore.getState().open();
   useFindInChatStore.getState().setQuery(query);
   const loadEarlier = vi.fn().mockResolvedValue(true);
-  const searchHistory = vi.fn().mockResolvedValue({ total: 1, matches: [{ ...match, occurrence: 0 }] });
+  const searchHistory = vi
+    .fn()
+    .mockResolvedValue({ total: 1, matches: [{ containerId, itemId: `${containerId}-item`, occurrence: 0 }] });
   const extras = buildChatExtras(
     { canSearchHistory: true, searchHistory, loadEarlier } as unknown as AcpChatController,
     31415,
@@ -57,22 +59,18 @@ async function find(messages: readonly ThreadMessage[], query: string, match: { 
     </div>,
   );
   await waitFor(() => expect(useFindInChatStore.getState().serverTotal).toBe(1));
-  return {
-    step: () => fireEvent.click(screen.getByTestId('thread-find-next')),
-    loadEarlier,
-  };
+  expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText(new RegExp(query))).toBeNull();
+  fireEvent.click(screen.getByTestId('thread-find-next'));
+  expect(await screen.findByText(new RegExp(query))).toBeVisible();
+  expect(loadEarlier).toHaveBeenCalledWith(`${containerId}-item`);
 }
 const toggle = () => screen.getByTestId(/^chat-work-toggle-/);
 
 it('opens a folded turn on the step that matches', async () => {
   const messages = [user('Hi'), assistant([text('Hidden work'), bash('b', 'ls'), text('Done')], 'work')];
-  const { step, loadEarlier } = await find(messages, 'Hidden work', { containerId: 'work', itemId: 'work-item' });
-  expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText('Hidden work')).toBeNull();
-  step();
-  expect(await screen.findByText('Hidden work')).toBeVisible();
+  await find(messages, 'Hidden work', 'work');
   await waitFor(() => expect(toggle()).toHaveAttribute('aria-expanded', 'true'));
-  expect(loadEarlier).toHaveBeenCalledWith('work-item');
 });
 
 const card = (taskId: string, toolCallId: string) =>
@@ -96,10 +94,7 @@ it('shows a match in a delivered result in its task’s row', async () => {
     }),
     assistant([text('Both are back')], 'a2'),
   ];
-  const { step } = await find(messages, 'needle', { containerId: 'results', itemId: 'results' });
-  expect(screen.queryByText('Needle found')).toBeNull();
-  step();
-  expect(await screen.findByText('Needle found')).toBeVisible();
+  await find(messages, 'Needle found', 'results');
   const row = document.querySelector<HTMLElement>('[data-activity-id="call-two"]')!;
   expect(row).toHaveAttribute('data-activity-flash');
   // Of the two results in the message, only the one that matches is opened and marked.
@@ -125,7 +120,6 @@ it('shows a match in a skill’s text in its marker', async () => {
     }),
     assistant([text('Done')], 'a2'),
   ];
-  const { step } = await find(messages, 'needle', { containerId: 'loaded', itemId: 'loaded' });
-  step();
-  expect(await screen.findByTestId('chat-skill-content')).toHaveTextContent('Needle rule');
+  await find(messages, 'Needle rule', 'loaded');
+  expect(screen.getByTestId('chat-skill-content')).toHaveTextContent('Needle rule');
 });

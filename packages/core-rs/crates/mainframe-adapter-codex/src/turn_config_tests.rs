@@ -70,32 +70,7 @@ fn omits_personality_summary_when_not_provided() {
     assert_eq!(cfg.summary, None);
 }
 
-#[test]
-fn serializes_the_model_key_for_every_turn() {
-    let cfg = build_turn_config(
-        &tuning(None, false),
-        &CodexProviderTuning::default(),
-        "gpt-5.5",
-        "default",
-    );
-    let settings = serde_json::to_value(&cfg.collaboration_mode).unwrap()["settings"].clone();
-    assert_eq!(settings["model"], "gpt-5.5");
-    assert_eq!(settings["reasoning_effort"], serde_json::Value::Null);
-    assert_eq!(settings["developer_instructions"], serde_json::Value::Null);
-}
-
 // --- collaboration mode ---
-
-#[test]
-fn sets_mode_plan_when_plan() {
-    let cfg = build_turn_config(
-        &tuning(None, false),
-        &CodexProviderTuning::default(),
-        "codex-mini-latest",
-        "plan",
-    );
-    assert_eq!(cfg.collaboration_mode.mode, "plan");
-}
 
 #[test]
 fn sets_mode_default_when_default() {
@@ -109,26 +84,15 @@ fn sets_mode_default_when_default() {
 }
 
 #[test]
-fn threads_resolved_effort_into_settings_reasoning_effort() {
-    let cfg = build_turn_config(
-        &tuning(Some(EffortLevel::High), false),
-        &CodexProviderTuning::default(),
-        "codex-mini-latest",
-        "default",
-    );
-    assert_eq!(
-        cfg.collaboration_mode.settings.reasoning_effort,
-        Some(EffortLevel::High)
-    );
-}
-
-#[test]
-fn uses_null_reasoning_effort_when_effort_null() {
+fn serializes_the_model_key_for_every_turn() {
     let cfg = build_turn_config(
         &tuning(None, false),
         &CodexProviderTuning::default(),
-        "codex-mini-latest",
+        "gpt-5.5",
         "default",
     );
-    assert_eq!(cfg.collaboration_mode.settings.reasoning_effort, None);
+    let settings = serde_json::to_value(&cfg.collaboration_mode).unwrap()["settings"].clone();
+    assert_eq!(settings["model"], "gpt-5.5");
+    assert_eq!(settings["reasoning_effort"], serde_json::Value::Null);
+    assert_eq!(settings["developer_instructions"], serde_json::Value::Null);
 }

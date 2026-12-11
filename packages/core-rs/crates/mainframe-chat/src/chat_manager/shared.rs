@@ -65,7 +65,8 @@ pub(crate) async fn apply_tuning_impl(
     let Some(session) = session else {
         return;
     };
-    let Some(resolved) = deps.resolve_tuning(chat_id).await else {
+    let model = session.effort().model;
+    let Some(resolved) = deps.resolve_tuning(chat_id, model.as_deref()).await else {
         return;
     };
     if let Err(err) = session.apply_tuning(resolved).await {
@@ -127,6 +128,7 @@ pub(crate) fn build_history_session(
     deps.create_session(
         &chat.adapter_id,
         SessionOptions {
+            codex_home: None,
             project_path: cwd,
             chat_id: own_id,
             mainframe_chat_id: chat_id.to_string(),

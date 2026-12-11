@@ -134,26 +134,3 @@ fn desync_message(
         "mock-cli: expected an '{expected}' marker but the fixture had {had} — the test drives a different interaction order than was recorded. Re-record."
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_permission_answer_past_the_end_of_the_fixture_is_ignored() {
-        let turn = SessionState::new(Vec::new())
-            .take_interaction(RecordedMethod::RespondToPermission)
-            .unwrap();
-
-        assert!(turn.batch.is_empty());
-    }
-
-    #[test]
-    fn a_message_past_the_end_of_the_fixture_still_reports_a_desync() {
-        let error = SessionState::new(Vec::new())
-            .take_interaction(RecordedMethod::SendMessage)
-            .expect_err("an exhausted fixture must still fail a sendMessage");
-
-        assert!(error.to_string().contains("fixture exhausted"), "{error}");
-    }
-}

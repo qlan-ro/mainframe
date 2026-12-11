@@ -4,7 +4,7 @@
  * contradicts the other, and one says "running" exactly when the other does.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -77,7 +77,7 @@ vi.mock('../chat-tasks', async (importOriginal) => ({
 }));
 
 import { SubagentTabBody } from '../SubagentTabBody';
-import { caseInputs, expectAgreement, matrix, renderedCases, tasks } from './row-and-tab-cases';
+import { caseInputs, expectAgreement, expectedLabel, matrix, renderedCases, tasks } from './row-and-tab-cases';
 
 interface Scene {
   messages: readonly ThreadMessage[];
@@ -92,11 +92,12 @@ interface Scene {
 interface Drawn {
   row: string;
   tab: string | null;
+  /** The words of the tab's status. */
+  label: string | null;
   shimmers: boolean;
+  /** The Stop controls in the row and in the tab, by their own ids. */
+  stops: [row: number, tab: number];
 }
-
-/** The Stop controls in each, by their own ids. */
-let stops: { row: number; tab: number };
 
 let roots = 0;
 
@@ -154,16 +155,20 @@ async function draw(scene: Scene, toolCallId = 'call-1'): Promise<Drawn> {
   // Trace speaks the status as "Failed:", its space a node of its own.
   const word = line.querySelector('.sr-only')!.textContent!.replace(/:\s*$/, '');
   const [row] = Object.entries(STATUS_WORDS).find(([, said]) => said === word)!;
-  stops = {
-    row: within(line as HTMLElement).queryAllByRole('button', { name: /^Stop / }).length,
-    tab: screen.queryAllByTestId(`workspace-agent-stop-${toolCallId}`).length,
-  };
+  const rowStops = within(line as HTMLElement).queryAllByRole('button', { name: /^Stop / }).length;
+  const tabStops = screen.queryAllByTestId(`workspace-agent-stop-${toolCallId}`).length;
   expect(line.querySelector('.animate-spin, [data-slot=spinner]')).toBeNull();
   const trace = line.querySelector('[data-slot=trace-line]');
   const shimmers =
     trace?.getAttribute('data-status') === 'running' &&
     trace.classList.contains('data-[status=running]:*:data-[slot=trace-title]:shimmer');
-  return { row, tab: tab?.dataset.status ?? null, shimmers };
+  return {
+    row,
+    tab: tab?.dataset.status ?? null,
+    label: tab?.textContent ?? null,
+    shimmers,
+    stops: [rowStops, tabStops],
+  };
 }
 
 const step = () => assistant([bash('t-1', 'ls', running)], 'step') as ThreadMessage;
@@ -194,73 +199,63 @@ afterEach(() => {
 const cases = process.env.MF_FULL_ROW_AND_TAB_MATRIX === '1' ? matrix : renderedCases;
 
 it.each(cases)('%j', async (entry) => {
-  const { session, pending, cancelled, connected, live } = entry;
+  const { session, pending, connected, live } = entry;
   const inputs = caseInputs(entry);
-  const { row, tab, shimmers } = await draw({
+  const { row, tab, label, shimmers, stops } = await draw({
     messages: [user('Go', 'u1'), inputs.message],
     session,
     pending: pending ? 't-1' : undefined,
     list: { tasks: inputs.tasks, live },
     connected,
   });
-  expectAgreement(row, tab, cancelled);
+  expectAgreement(row, tab, entry);
+  expect(label).toBe(expectedLabel(entry)?.replace('-', ' ') ?? null);
   expect(shimmers).toBe(tab === 'running');
-  expect(stops).toEqual(inputs.stoppable ? { row: 1, tab: 1 } : { row: 0, tab: 0 });
+  expect(stops).toEqual(inputs.stoppable ? [1, 1] : [0, 0]);
 });
 
-describe('a call that is not the last thing the session does', () => {
-  const left = agent(running);
-  const next = [user('Next', 'u2'), assistant([text('Hi')], 'm-2', { running: true })];
+const left = agent(running);
+const next = [user('Next', 'u2'), assistant([text('Hi')], 'm-2', { running: true })];
+const inner = agent({ toolCallId: 'inner', ...running });
+const around = (over: Partial<ToolCallMessagePart>) =>
+  inTurn(agent({ ...over, messages: [assistant([inner], 'n') as ThreadMessage] }), true);
+const launched = agent({ result: 'Async agent launched successfully.' });
+const list = { tasks: tasks('running'), live: true };
+const runAfter = (after: string | null) => ({ after, confirmed: true }) as never;
 
-  it('runs for neither in an earlier part the run is not in', async () => {
-    const messages = [...inTurn(left), ...next];
-    expect(await draw({ messages, session: 'running' })).toEqual({ row: 'unknown', tab: null, shimmers: false });
-    cleanup();
-    const run = { after: 'm-1', confirmed: true } as never;
-    expect((await draw({ messages, session: 'running', run })).tab).toBeNull();
-  });
-
-  it('runs for both in an earlier part of the run in progress', async () => {
-    const run = { after: null, confirmed: true } as never;
-    const both = await draw({ messages: [...inTurn(left), ...next], session: 'running', run });
-    expect(both).toEqual({ row: 'running', tab: 'running', shimmers: true });
-  });
-
-  it('runs for both once the list names a task of it, and for neither with the session idle', async () => {
-    const launched = agent({ result: 'Async agent launched successfully.' });
-    const messages = [...inTurn(launched), ...next];
-    const list = { tasks: tasks('running'), live: true };
-    expect(await draw({ messages, list })).toEqual({ row: 'running', tab: 'running', shimmers: true });
-    cleanup();
-    expect(await draw({ messages: inTurn(left) })).toEqual({ row: 'unknown', tab: null, shimmers: false });
-  });
-});
-
-it('runs in the row and needs you in the tab while the call itself asks to be allowed', async () => {
+it.each<[string, Scene, row: string, tab: string | null, stops?: [number, number], toolCallId?: string]>([
+  ['in an earlier part, the run unknown', { messages: [...inTurn(left), ...next] }, 'unknown', null],
+  [
+    'in an earlier part the run is not in',
+    { messages: [...inTurn(left), ...next], run: runAfter('m-1') },
+    'unknown',
+    null,
+  ],
+  [
+    'in an earlier part of the run in progress',
+    { messages: [...inTurn(left), ...next], run: runAfter(null) },
+    'running',
+    'running',
+  ],
+  [
+    'a task of which the list names',
+    { messages: [...inTurn(launched), ...next], session: 'idle', list },
+    'running',
+    'running',
+    [1, 1],
+  ],
+  ['left open by a session that is idle', { messages: inTurn(left), session: 'idle' }, 'unknown', null],
   // The question is the gate's card, so the row is a plain running line (T1k); the tab still says it waits on you.
-  const both = await draw({ messages: inTurn(agent(running), true), session: 'running', pending: 'call-1' });
-  expect(both).toEqual({ row: 'running', tab: 'needs-you', shimmers: true });
-});
-
-it('offers Stop in neither for a CLI that can’t stop one agent', async () => {
-  const list = { tasks: tasks('running'), live: true };
-  await draw({ messages: inTurn(agent(running), true), session: 'running', list, adapterId: 'codex' });
-  expect(stops).toEqual({ row: 0, tab: 0 });
-});
-
-describe('an agent another agent started', () => {
-  const inner = agent({ toolCallId: 'inner', ...running });
-  const around = (over: Partial<ToolCallMessagePart>) =>
-    inTurn(agent({ ...over, messages: [assistant([inner], 'n') as ThreadMessage] }), true);
-  const open = (scene: Scene) => draw(scene, 'inner');
-
-  it('runs for both while the one around it does', async () => {
-    const both = await open({ messages: around(running), session: 'running' });
-    expect(both).toMatchObject({ row: 'running', tab: 'running' });
-  });
-
-  it('runs for neither once the one around it came back', async () => {
-    const both = await open({ messages: around({ result: 'Done.' }), session: 'running' });
-    expect(both).toMatchObject({ row: 'unknown', tab: null });
-  });
+  ['that itself asks to be allowed', { messages: inTurn(left, true), pending: 'call-1' }, 'running', 'needs-you'],
+  [
+    'of a CLI that can’t stop one agent',
+    { messages: inTurn(left, true), list, adapterId: 'codex' },
+    'running',
+    'running',
+  ],
+  ['started by an agent that runs', { messages: around(running) }, 'running', 'running', [0, 0], 'inner'],
+  ['started by an agent that came back', { messages: around({ result: 'Done.' }) }, 'unknown', null, [0, 0], 'inner'],
+])('a call %s', async (_, scene, row, tab, stops = [0, 0], toolCallId = 'call-1') => {
+  const drawn = await draw({ session: 'running', ...scene }, toolCallId);
+  expect(drawn).toMatchObject({ row, tab, stops, shimmers: row === 'running' });
 });

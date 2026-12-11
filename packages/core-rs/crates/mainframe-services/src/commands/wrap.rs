@@ -25,7 +25,6 @@ mod tests {
         assert!(out.starts_with("<mainframe-command name=\"review\" id=\"cmd_"));
         assert!(out.contains("\ndo the thing\n\nWrap your entire response in:\n"));
         assert!(out.ends_with("</mainframe-command-response>\n</mainframe-command>"));
-        // Same id in the open tag and the response tag.
         let id = out
             .split("id=\"")
             .nth(1)
@@ -33,12 +32,7 @@ mod tests {
             .unwrap();
         assert_eq!(id.len(), "cmd_".len() + 8);
         assert_eq!(out.matches(id).count(), 2);
-    }
-
-    #[test]
-    fn empty_template_when_no_args() {
-        let out = wrap_mainframe_command("gen", None);
-        // The template line is empty → two consecutive newlines after the open tag.
-        assert!(out.contains("\">\n\n\nWrap your entire response in:"));
+        let empty = wrap_mainframe_command("gen", None);
+        assert!(empty.contains("\">\n\n\nWrap your entire response in:"));
     }
 }

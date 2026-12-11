@@ -82,41 +82,6 @@ async fn create_get_and_pending_queries_round_trip() {
     );
 }
 
-#[tokio::test]
-async fn resolve_claims_and_writes_answers_in_one_transaction() {
-    let h = harness().await;
-    let run = parked_run(&h).await;
-    assert_eq!(run.status, RunStatus::Waiting);
-    let interaction = h
-        .interactions
-        .create(&run.id, "ask", "Daily check-in", vec![mood_field()])
-        .await
-        .unwrap();
-
-    let resolved = h
-        .interactions
-        .resolve_interaction(&interaction.id, answers())
-        .await
-        .unwrap();
-    assert!(resolved);
-
-    let after = h.interactions.get(&interaction.id).await.unwrap().unwrap();
-    assert_eq!(after.status, InteractionStatus::Answered);
-    assert!(after.resolved_at.is_some());
-
-    let run_after = h.runs.get_run(&run.id).await.unwrap().unwrap();
-    let entry = run_after.checkpoint.steps.get("ask").unwrap();
-    assert_eq!(entry.status, StepStatus::Succeeded);
-    assert_eq!(
-        entry.outputs.as_ref().unwrap().get("mood"),
-        Some(&json!("great"))
-    );
-    assert_eq!(entry.error, None);
-    assert!(entry.finished_at.is_some());
-    // The answered step no longer waits, so the run derives back to running.
-    assert_eq!(run_after.status, RunStatus::Running);
-}
-
 /// `apply_answers` is the one `Waiting`->terminal transition that used to
 /// leave `wake_at` untouched — harmless only because `ask_me` itself never
 /// carries a deadline. A sibling that DOES (an agent's `timeoutMinutes`

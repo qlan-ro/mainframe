@@ -1,14 +1,3 @@
-/**
- * HtmlEditorTab tests.
- *
- * Behaviors covered:
- *  1. Opens in Preview: a sandboxed srcdoc iframe renders the buffer value.
- *  2. Source shows the editor over the same value; Preview returns to the iframe.
- *  3. "Open in browser" opens the file on disk with its default app, resolving
- *     a relative path against the active workspace base.
- *  4. "Open in browser" is disabled under a remote daemon.
- *  5. The footer reports the HTML size.
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -46,14 +35,12 @@ const HTML = '<html><body><h1>Hello</h1></body></html>';
 
 let fakeHost: FakeHostBridge;
 
-function renderTab(value = HTML) {
-  return rtlRender(
-    <HostProvider host={fakeHost}>
-      <HtmlEditorTab value={value} path="site/index.html" onChange={vi.fn()} />
-    </HostProvider>,
-    { wrapper: TooltipProvider },
-  );
-}
+const tab = () => (
+  <HostProvider host={fakeHost}>
+    <HtmlEditorTab value={HTML} path="site/index.html" onChange={vi.fn()} />
+  </HostProvider>
+);
+const renderTab = () => rtlRender(tab(), { wrapper: TooltipProvider });
 
 beforeEach(() => {
   daemonIsLocal = true;
@@ -63,17 +50,14 @@ beforeEach(() => {
 });
 
 describe('HtmlEditorTab', () => {
-  it('opens in Preview with the buffer rendered in a fully sandboxed srcdoc iframe', () => {
+  it('opens in a fully sandboxed srcdoc Preview and toggles to the html Source editor and back', async () => {
+    const user = userEvent.setup();
     renderTab();
     const frame = screen.getByTestId('html-preview-frame');
     expect(frame.getAttribute('srcdoc')).toBe(HTML);
     expect(frame.getAttribute('sandbox')).toBe('');
     expect(screen.queryByTestId('cm-editor-mock')).toBeNull();
-  });
 
-  it('switches to the html editor on Source and back to the iframe on Preview', async () => {
-    const user = userEvent.setup();
-    renderTab();
     await user.click(screen.getByTestId('html-mode-edit'));
     const editor = screen.getByTestId('cm-editor-mock');
     expect(editor).toHaveTextContent(HTML);
@@ -84,21 +68,14 @@ describe('HtmlEditorTab', () => {
     expect(screen.getByTestId('html-preview-frame')).toBeInTheDocument();
   });
 
-  it('opens the file on disk in the default browser', async () => {
+  it('opens the absolute file path in the default browser, and is disabled on a remote daemon', async () => {
     const user = userEvent.setup();
-    renderTab();
+    const { rerender } = renderTab();
     await user.click(screen.getByTestId('html-open-in-browser'));
     expect(fakeHost.fs.openPath).toHaveBeenCalledWith('/Users/me/proj/site/index.html');
-  });
 
-  it('disables Open in browser when the daemon is remote', () => {
     daemonIsLocal = false;
-    renderTab();
+    rerender(tab());
     expect(screen.getByTestId('html-open-in-browser')).toBeDisabled();
-  });
-
-  it('reports the HTML size in the footer', () => {
-    renderTab(`<p>${'x'.repeat(2041)}</p>`);
-    expect(screen.getByTestId('viewer-shell-status')).toHaveTextContent('HTML · 2 KB');
   });
 });

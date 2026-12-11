@@ -1,34 +1,20 @@
 // @vitest-environment jsdom
-/**
- * navigateToSession — routes a session-navigation request to its real target:
- * a side chat id resolves to its parent, with the side chat's tab in front of the
- * parent's workspace; anything else switches directly (todo #344, UI rule 2).
- */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+/** Which ids are side chats, and where a request to open one lands: its parent, with the side chat's tab in front. */
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { __resetSideChatRegistryForTests, registerSideChat } from '../side-chat-ids';
 import { useLayoutStore } from '@/store/layout';
 import { navigateToSession } from '../navigate-to-session';
+import {
+  __resetSideChatRegistryForTests,
+  isSideChat,
+  recordSideChatsFromList,
+  unregisterSideChat,
+} from '../side-chat-ids';
 
-function makeChat(overrides: Partial<Chat> = {}): Chat {
-  return {
-    id: 'chat-x',
-    adapterId: 'claude',
-    projectId: 'p1',
-    status: 'active',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    totalCost: 0,
-    totalTokensInput: 0,
-    totalTokensOutput: 0,
-    lastContextTokensInput: 0,
-    temporary: false,
-    noProject: false,
-    ...overrides,
-  };
-}
+const chat = (fields: Partial<Chat>) => ({ temporary: false, ...fields }) as Chat;
+const sideChat = chat({ id: 'side', temporary: true, parentChatId: 'parent' });
 
-afterEach(() => {
+beforeEach(() => {
   __resetSideChatRegistryForTests();
   window.localStorage.clear();
   useLayoutStore.setState({
@@ -39,56 +25,39 @@ afterEach(() => {
   });
 });
 
-/** The front tab of a session's workspace once it is on screen. */
-function frontOf(sessionId: string): string | null {
-  useLayoutStore.getState().setActiveSession(sessionId);
+/** The thread switched to, and the front tab of its workspace once it is on screen. */
+async function navigate(id: string, getChat: () => Promise<Chat>) {
+  const switchToThread = vi.fn();
+  await navigateToSession(id, { switchToThread, getChat });
+  expect(switchToThread).toHaveBeenCalledTimes(1);
+  const thread = switchToThread.mock.calls[0]![0] as string;
+  useLayoutStore.getState().setActiveSession(thread);
   const { layout, run } = useLayoutStore.getState();
-  return layout.top.includes('workspace') ? (run?.panes[0]?.active ?? null) : null;
+  return { thread, front: layout.top.includes('workspace') ? run?.panes[0]?.active : undefined };
 }
 
-describe('navigateToSession — a registered side chat id', () => {
-  it('activates the parent, shows the side chat, and never calls getChat', async () => {
-    registerSideChat('chat-side-1', 'chat-parent');
-    const switchToThread = vi.fn();
-    const getChat = vi.fn();
-
-    await navigateToSession('chat-side-1', { switchToThread, getChat });
-
-    expect(switchToThread).toHaveBeenCalledWith('chat-parent');
-    expect(frontOf('chat-parent')).toBe('chat-chat-side-1');
-    expect(getChat).not.toHaveBeenCalled();
-  });
+it('tells a side chat from a plain temporary chat and from a fork', () => {
+  expect(isSideChat(sideChat)).toBe(true);
+  expect(isSideChat({ temporary: true, parentChatId: null })).toBe(false);
+  expect(isSideChat({ temporary: true })).toBe(false);
+  expect(isSideChat({ temporary: false, parentChatId: 'parent' })).toBe(false);
 });
 
-describe('navigateToSession — an unregistered id resolved via getChat', () => {
-  it('routes to the parent when getChat reveals a side chat', async () => {
-    const switchToThread = vi.fn();
-    const getChat = vi
-      .fn()
-      .mockResolvedValue(makeChat({ id: 'chat-side-2', temporary: true, parentChatId: 'chat-parent-2' }));
+it('lands on the parent of a side chat the list reported, asking the daemon only once it is unregistered', async () => {
+  const getChat = vi.fn().mockResolvedValue(chat({ id: 'side' }));
+  recordSideChatsFromList([chat({ id: 'parent', sideChatId: 'side' }), chat({ id: 'other', sideChatId: null })]);
+  expect(await navigate('side', getChat)).toEqual({ thread: 'parent', front: 'chat-side' });
+  expect(getChat).not.toHaveBeenCalled();
 
-    await navigateToSession('chat-side-2', { switchToThread, getChat });
+  unregisterSideChat('side');
+  await navigate('side', getChat);
+  expect(getChat).toHaveBeenCalledExactlyOnceWith('side');
+});
 
-    expect(getChat).toHaveBeenCalledWith('chat-side-2');
-    expect(switchToThread).toHaveBeenCalledWith('chat-parent-2');
-    expect(frontOf('chat-parent-2')).toBe('chat-chat-side-2');
-  });
-
-  it('switches to the id directly when getChat reveals a regular chat', async () => {
-    const switchToThread = vi.fn();
-    const getChat = vi.fn().mockResolvedValue(makeChat({ id: 'chat-regular' }));
-
-    await navigateToSession('chat-regular', { switchToThread, getChat });
-
-    expect(switchToThread).toHaveBeenCalledWith('chat-regular');
-  });
-
-  it('falls back to a plain switch when getChat rejects (unknown id or unreachable daemon)', async () => {
-    const switchToThread = vi.fn();
-    const getChat = vi.fn().mockRejectedValue(new Error('not found'));
-
-    await navigateToSession('chat-unknown', { switchToThread, getChat });
-
-    expect(switchToThread).toHaveBeenCalledWith('chat-unknown');
-  });
+it.each([
+  ['the parent when the daemon says it is a side chat', async () => sideChat, 'parent', 'chat-side'],
+  ['the chat itself when it is a regular one', async () => chat({ id: 'side' }), 'side', undefined],
+  ['the id itself when the daemon cannot answer', () => Promise.reject(new Error('not found')), 'side', undefined],
+])('sends an unregistered id to %s', async (_name, getChat, thread, front) => {
+  expect(await navigate('side', getChat)).toEqual({ thread, front });
 });

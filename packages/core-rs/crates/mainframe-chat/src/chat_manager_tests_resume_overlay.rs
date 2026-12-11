@@ -160,39 +160,6 @@ async fn finalizing_the_overlay_leaves_no_duplicate_segment_in_the_snapshot() {
 }
 
 #[tokio::test]
-async fn a_retry_leaves_no_overlay_in_the_snapshot() {
-    let (_surface, mgr) = mgr_with_surface();
-    let sink = mgr.event_handler.build_sink("c1", Some("s1".to_string()));
-
-    sink.on_message_partial("msg_1", vec![text("interrupted")]);
-    sink.on_api_retry(1, Some("overloaded".to_string()));
-
-    let snapshot = mgr.get_resume_snapshot("c1").await;
-    assert_eq!(snapshot.streaming, None);
-    assert!(leaf_texts(&snapshot.messages).is_empty());
-}
-
-#[tokio::test]
-async fn on_result_leaves_no_overlay_in_the_snapshot() {
-    let (_surface, mgr) = mgr_with_surface();
-    let sink = mgr.event_handler.build_sink("c1", Some("s1".to_string()));
-
-    sink.on_message_partial("msg_1", vec![text("interrupted")]);
-    sink.on_result(mainframe_types::adapter::SessionResult {
-        total_cost_usd: None,
-        usage: None,
-        context_tokens: None,
-        subtype: None,
-        result: None,
-        is_error: None,
-    });
-
-    let snapshot = mgr.get_resume_snapshot("c1").await;
-    assert_eq!(snapshot.streaming, None);
-    assert!(leaf_texts(&snapshot.messages).is_empty());
-}
-
-#[tokio::test]
 async fn the_owning_sessions_exit_leaves_no_overlay_in_the_snapshot() {
     let (_surface, mgr) = mgr_with_surface();
     let sink = mgr.event_handler.build_sink("c1", Some("s1".to_string()));

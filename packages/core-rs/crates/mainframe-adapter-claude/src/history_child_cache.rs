@@ -192,5 +192,5 @@ impl ChildEntry {
 }
 
 #[cfg(test)]
-#[path = "history_child_cache_tests_budget.rs"]
+#[path = "history_child_cache_tests.rs"]
 mod tests;

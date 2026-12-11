@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::adapter::EffortLevel;
+
 /// The env var both adapters put the raw bearer token in. Claude expands it
 /// inside `--mcp-config` headers and Codex reads it through
 /// `bearer_token_env_var`, so the token never lands in argv (which any local
@@ -147,12 +149,14 @@ impl TaskRole {
 }
 
 /// Where the parent's completion delivery stands. `Owed` survives a restart;
+/// `Queued` waits in the parent's chat queue for its provider to take it;
 /// `Acknowledged` means the parent already read the result through a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskDelivery {
     Pending,
     Owed,
+    Queued,
     Delivered,
     Acknowledged,
     Dropped,
@@ -164,6 +168,7 @@ impl TaskDelivery {
         match self {
             Self::Pending => "pending",
             Self::Owed => "owed",
+            Self::Queued => "queued",
             Self::Delivered => "delivered",
             Self::Acknowledged => "acknowledged",
             Self::Dropped => "dropped",
@@ -175,6 +180,7 @@ impl TaskDelivery {
         Some(match raw {
             "pending" => Self::Pending,
             "owed" => Self::Owed,
+            "queued" => Self::Queued,
             "delivered" => Self::Delivered,
             "acknowledged" => Self::Acknowledged,
             "dropped" => Self::Dropped,
@@ -197,6 +203,9 @@ pub struct DelegatedTask {
     pub role: TaskRole,
     pub status: TaskStatus,
     pub depth: u32,
+    /// The reasoning effort the child was last told to run at, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<EffortLevel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -219,11 +228,9 @@ pub struct ChatDelegation {
     pub status: TaskStatus,
 }
 
-/// One message Mainframe holds for a busy chat until it is idle: a
-/// `chat_send` in queue mode, or a task result owed to a parent.
 #[path = "orchestration_outbox.rs"]
 mod outbox;
-pub use outbox::{AgentOutboxEntry, OutboxDelivery};
+pub use outbox::{AgentOutboxEntry, OutboxDelivery, QueuedTaskResult};
 
 /// Agent provenance and delegation state on a `Chat`, flattened into its wire
 /// shape. Only `created_by_chat_id` is stored; the rest is derived per read.

@@ -68,17 +68,6 @@ fn does_not_pass_effort_but_passes_model() {
 }
 
 #[test]
-fn normal_spawn_still_resumes_when_a_resume_id_is_supplied() {
-    let (args, _) = build_args(
-        &spawn_opts(None),
-        &crate::fork::ResumeTarget::Own("sess-123".to_string()),
-        false,
-    );
-    let i = args.iter().position(|a| a == "--resume").unwrap();
-    assert_eq!(args[i + 1], "sess-123");
-}
-
-#[test]
 fn own_target_resumes_plainly_without_fork_session() {
     let (args, _) = build_args(
         &spawn_opts(None),
@@ -201,6 +190,7 @@ async fn a_from_message_fork_resumes_the_prefix_snapshot_with_fork_session() {
     )
     .unwrap();
     let source = crate::fork::pin_fork_point(mainframe_adapter_api::ForkPinRequest {
+        codex_home: None,
         source_session_id: "parent".to_string(),
         cwd: "/unused".to_string(),
         session_file_path: Some(transcript.to_string_lossy().into_owned()),

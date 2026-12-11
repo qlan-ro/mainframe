@@ -37,7 +37,7 @@ export function ProviderTuningDefaults({ adapterId, model, config, onChange }: P
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={INHERIT} data-testid={`settings-${adapterId}-default-effort-option-inherit`}>
-                Inherit (model default)
+                {adapterId === 'codex' ? 'Inherit (Codex config or model default)' : 'Inherit (model default)'}
               </SelectItem>
               {efforts.map((o) => (
                 <SelectItem key={o.id} value={o.id} data-testid={`settings-${adapterId}-default-effort-option-${o.id}`}>

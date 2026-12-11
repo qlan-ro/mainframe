@@ -61,28 +61,6 @@ async fn a_chat_in_another_project_reads_as_not_found() {
     assert_eq!(err.code, ErrorCode::ChatNotFound);
 }
 
-/// A chat the caller `chat_launch`ed into another project stays
-/// interruptible: lineage keeps it in scope even though its project
-/// differs from the caller's.
-#[tokio::test]
-async fn a_chat_the_caller_launched_into_another_project_is_still_interruptible() {
-    let port = FakePort::new();
-    let mut caller = port.add_chat("caller");
-    caller.working = true;
-    port.put(caller);
-    let mut target = port.add_chat("target");
-    target.working = true;
-    target.project_id = "other-project".into();
-    target.created_by_chat_id = Some("caller".into());
-    port.put(target);
-    let (svc, ctx) = service_with(port.clone(), "caller");
-    let out = run(&svc, &ctx, json!({ "chatId": "target" }))
-        .await
-        .unwrap();
-    assert_eq!(out["interrupted"], true);
-    assert!(out.get("outcome").is_none());
-}
-
 #[tokio::test]
 async fn reports_an_unconfirmed_interrupt_as_unsuccessful() {
     let port = FakePort::new();

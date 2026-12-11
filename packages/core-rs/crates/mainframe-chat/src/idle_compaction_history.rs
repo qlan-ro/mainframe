@@ -190,45 +190,59 @@ mod tests {
     use mainframe_types::{acp::extensions::HistoryPageParams, content::LeafContent};
     use mainframe_types::{chat::ChatMessageType, compaction::CompactionOrigin};
 
-    fn message(id: &str, content: Vec<MessageContent>) -> ChatMessage {
+    fn message(id: &str, r#type: ChatMessageType, content: MessageContent) -> ChatMessage {
         ChatMessage {
             id: id.into(),
             chat_id: "c".into(),
-            r#type: ChatMessageType::System,
-            content,
+            r#type,
+            content: vec![content],
             timestamp: String::new(),
             metadata: None,
         }
     }
+
+    fn prompt(id: &str) -> ChatMessage {
+        let text = LeafContent::Text {
+            text: id.into(),
+            parent_tool_use_id: None,
+        };
+        message(id, ChatMessageType::User, MessageContent::Leaf(text))
+    }
+
+    fn boundary(id: &str, compaction: Option<CompactionMetadata>) -> ChatMessage {
+        let node = MessageContentNode::Compaction {
+            compaction,
+            parent_tool_use_id: None,
+        };
+        message(id, ChatMessageType::System, MessageContent::Node(node))
+    }
+
     #[test]
-    fn reloaded_idle_boundary_keeps_its_paging_item_id() {
+    fn a_reload_hides_the_recorded_command_and_gives_its_boundary_the_request_id() {
         let request = NativeCompactionRequest {
             id: "request".into(),
             session_generation: "session".into(),
             command_uuid: "internal".into(),
             origin: CompactionOrigin::Idle,
         };
-        let mut earlier = message(
-            "earlier",
-            vec![MessageContent::Leaf(LeafContent::Text {
-                text: "Earlier prompt".into(),
-                parent_tool_use_id: None,
-            })],
-        );
-        earlier.r#type = ChatMessageType::User;
-        let mut history = vec![
-            earlier,
-            message(
-                "boundary",
-                vec![MessageContent::Node(MessageContentNode::Compaction {
-                    compaction: None,
-                    parent_tool_use_id: None,
-                })],
-            ),
-        ];
         let metadata = request.metadata(Some("boundary"));
-        merge(&mut history, &[request], &[metadata]);
-        assert_eq!(history[1].id, "request");
+        let mut history = vec![
+            prompt("internal"),
+            prompt("unknown-cmd-user-internal"),
+            prompt("unknown-cmd-err-internal"),
+            prompt("real-user-compact"),
+            boundary("boundary", None),
+            boundary("manual-boundary", None),
+        ];
+        merge(&mut history, &[request], std::slice::from_ref(&metadata));
+        assert_eq!(
+            history,
+            [
+                prompt("real-user-compact"),
+                boundary("request", Some(metadata)),
+                boundary("manual-boundary", None),
+            ]
+        );
 
         let display = MessageCache::new().display_snapshot("c", &history, None, None, || {
             Box::new(IncrementalProjector::new())
@@ -245,52 +259,7 @@ mod tests {
             },
             Default::default(),
         );
-        assert_ne!(page.result.stale, Some(true));
+        assert_ne!(page.result.stale, Some(true), "the old id still pages");
         assert_eq!(page.containers.len(), 1);
-    }
-
-    #[test]
-    fn idle_history_hides_only_recorded_command_and_marks_matched_boundary() {
-        let request = NativeCompactionRequest {
-            id: "request".into(),
-            session_generation: "session".into(),
-            command_uuid: "internal-command".into(),
-            origin: CompactionOrigin::Idle,
-        };
-        let metadata = request.metadata(Some("boundary"));
-        let mut messages = vec![
-            message("internal-command", Vec::new()),
-            message("unknown-cmd-user-internal-command", Vec::new()),
-            message("real-user-compact", Vec::new()),
-            message(
-                "boundary",
-                vec![MessageContent::Node(MessageContentNode::Compaction {
-                    compaction: None,
-                    parent_tool_use_id: None,
-                })],
-            ),
-            message(
-                "manual-boundary",
-                vec![MessageContent::Node(MessageContentNode::Compaction {
-                    compaction: None,
-                    parent_tool_use_id: None,
-                })],
-            ),
-        ];
-        merge(&mut messages, &[request], std::slice::from_ref(&metadata));
-        assert_eq!(
-            messages.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-            vec!["real-user-compact", "request", "manual-boundary"]
-        );
-        assert!(
-            matches!(&messages[1].content[0],MessageContent::Node(MessageContentNode::Compaction { compaction:Some(data),.. }) if data==&metadata)
-        );
-        assert!(matches!(
-            &messages[2].content[0],
-            MessageContent::Node(MessageContentNode::Compaction {
-                compaction: None,
-                ..
-            })
-        ));
     }
 }

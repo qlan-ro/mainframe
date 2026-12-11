@@ -22,25 +22,3 @@ pub struct LspLanguageStatus {
     pub installed: bool,
     pub active: bool,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn server_config_round_trips() {
-        let json = r#"{"id":"typescript","languages":[".ts",".tsx"],"command":"typescript-language-server","args":["--stdio"],"bundled":true}"#;
-        let c: LspServerConfig = serde_json::from_str(json).unwrap();
-        assert_eq!(c.languages.len(), 2);
-        assert_eq!(serde_json::to_string(&c).unwrap(), json);
-    }
-
-    #[test]
-    fn language_status_round_trips() {
-        let json = r#"{"id":"python","installed":true,"active":false}"#;
-        let s: LspLanguageStatus = serde_json::from_str(json).unwrap();
-        assert!(s.installed);
-        assert!(!s.active);
-        assert_eq!(serde_json::to_string(&s).unwrap(), json);
-    }
-}

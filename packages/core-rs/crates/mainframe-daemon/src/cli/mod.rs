@@ -1,4 +1,5 @@
-//! Subcommands answered before daemon logging and service initialization.
+//! Argument parsing and the subcommands answered before daemon logging and
+//! service initialization.
 //!
 //! Every subcommand returns a `Result`; [`Command::run`] is the one place that
 //! prints a failure and turns it into the process exit code.
@@ -11,35 +12,76 @@ mod update;
 use std::process::ExitCode;
 
 use mainframe_runtime::config::ConfigError;
+use mainframe_runtime::spawn_env::SHELL_ENV_RESOLVED_ARG;
 use update::UpdateError;
 
-/// A subcommand named by the first argument. Any other first argument starts
-/// the daemon.
+/// What the arguments after the program name ask for.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Invocation {
+    /// No arguments, or only the flags the desktop app launches the daemon with.
+    Daemon,
+    Command(Command),
+}
+
+impl Invocation {
+    /// Parses the arguments after the program name. Anything that is neither a
+    /// subcommand nor a daemon flag is an error, so a typo never boots a daemon.
+    pub(crate) fn parse(args: &[String]) -> Result<Self, UsageError> {
+        let Some((first, rest)) = args.split_first() else {
+            return Ok(Self::Daemon);
+        };
+        let command = match first.as_str() {
+            "--version" | "-v" | "version" => Command::Version,
+            "--help" | "-h" => Command::Help,
+            "pair" => Command::Pair,
+            "status" => Command::Status,
+            "update" => Command::Update(rest.to_vec()),
+            _ => {
+                return match args.iter().find(|arg| !is_daemon_flag(arg)) {
+                    Some(arg) => Err(UsageError(arg.clone())),
+                    None => Ok(Self::Daemon),
+                };
+            }
+        };
+        Ok(Self::Command(command))
+    }
+}
+
+fn is_daemon_flag(arg: &str) -> bool {
+    arg == SHELL_ENV_RESOLVED_ARG || crate::sidecar_parent_arg(Some(arg)).is_some()
+}
+
+/// An argument that is neither a subcommand nor a daemon flag.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("Unknown argument `{0}`. Run `mainframe --help` for usage.")]
+pub(crate) struct UsageError(String);
+
+impl UsageError {
+    pub(crate) fn report(&self) -> ExitCode {
+        eprintln!("  {self}");
+        ExitCode::from(2)
+    }
+}
+
+/// A subcommand named by the first argument.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     Version,
+    Help,
     Pair,
     Status,
     Update(Vec<String>),
 }
 
 impl Command {
-    /// Parses the arguments after the program name.
-    pub(crate) fn parse(args: &[String]) -> Option<Self> {
-        let (first, rest) = args.split_first()?;
-        match first.as_str() {
-            "--version" | "-v" | "version" => Some(Self::Version),
-            "pair" => Some(Self::Pair),
-            "status" => Some(Self::Status),
-            "update" => Some(Self::Update(rest.to_vec())),
-            _ => None,
-        }
-    }
-
     pub(crate) async fn run(self) -> ExitCode {
         let result = match self {
             Self::Version => {
                 println!("mainframe {}", crate::DAEMON_VERSION);
+                Ok(())
+            }
+            Self::Help => {
+                print!("{USAGE}");
                 Ok(())
             }
             Self::Pair => pair::run().await,
@@ -55,6 +97,29 @@ impl Command {
         }
     }
 }
+
+const USAGE: &str = "
+  mainframe — the Mainframe daemon and its commands
+
+  Usage: mainframe [command | daemon flags]
+
+  With no command, runs the daemon.
+
+  Commands:
+    pair                        pair a device with the running daemon
+    status                      show the running daemon's health and paired devices
+    update                      upgrade a standalone install (see `mainframe update --help`)
+    version, --version, -v      print the version
+    --help, -h                  print this help
+
+  Daemon flags:
+    --shell-env-resolved        use this process's PATH instead of probing the login shell
+    --sidecar-parent-pid=<pid>  stop when the process <pid> is no longer the parent
+
+  Environment:
+    MAINFRAME_DATA_DIR          data directory (default: ~/.mainframe)
+    DAEMON_PORT                 HTTP and WebSocket port (default: 31415)
+";
 
 /// Why a subcommand stopped. The text is what the command prints.
 #[derive(Debug, thiserror::Error)]

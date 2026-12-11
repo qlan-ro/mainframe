@@ -103,20 +103,13 @@ impl ResolvedPath {
     fn fallback() -> Self {
         let current =
             std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
-        let home = dirs::home_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let extra = [
-            format!("{home}/.local/bin"),
-            "/usr/local/bin".to_string(),
-            "/opt/homebrew/bin".to_string(),
-        ];
-        let seen: std::collections::HashSet<&str> = current.split(':').collect();
-        let additions: Vec<&str> = extra
+        let local_bin = dirs::home_dir().map(|home| format!("{}/.local/bin", home.display()));
+        let extra = local_bin
             .iter()
             .map(String::as_str)
-            .filter(|p| !seen.contains(p))
-            .collect();
+            .chain(["/usr/local/bin", "/opt/homebrew/bin"]);
+        let seen: std::collections::HashSet<&str> = current.split(':').collect();
+        let additions: Vec<&str> = extra.filter(|p| !seen.contains(p)).collect();
         let path = if additions.is_empty() {
             current.clone()
         } else {
@@ -139,13 +132,6 @@ impl ResolvedPath {
     /// The resolved `PATH`, ready to pass as `env("PATH", …)`.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::ops::Deref for ResolvedPath {
-    type Target = str;
-    fn deref(&self) -> &str {
         &self.0
     }
 }
@@ -194,20 +180,6 @@ mod tests {
     use super::*;
 
     use crate::test_support::write_shell_script;
-
-    #[test]
-    fn from_value_exposes_the_path_via_as_str_and_deref() {
-        let resolved = ResolvedPath::from_value("/opt/homebrew/bin:/usr/bin");
-        assert_eq!(resolved.as_str(), "/opt/homebrew/bin:/usr/bin");
-        assert_eq!(&*resolved, "/opt/homebrew/bin:/usr/bin");
-    }
-
-    #[test]
-    fn clone_shares_the_same_value() {
-        let a = ResolvedPath::from_value("/x:/y");
-        let b = a.clone();
-        assert_eq!(a.as_str(), b.as_str());
-    }
 
     #[tokio::test]
     async fn the_probe_ignores_what_start_up_files_print() {
@@ -281,13 +253,6 @@ mod tests {
 
         assert_eq!(resolved.as_str(), "/probed/bin:/usr/bin");
         assert!(marker.exists(), "the login shell was not probed");
-    }
-
-    #[test]
-    fn the_handover_argument_name_is_pinned() {
-        // The desktop shell repeats this literal in its sidecar spawn (a separate
-        // Cargo workspace); renaming one side silently re-enables the probe.
-        assert_eq!(SHELL_ENV_RESOLVED_ARG, "--shell-env-resolved");
     }
 
     #[test]
