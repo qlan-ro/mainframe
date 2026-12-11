@@ -5,7 +5,7 @@
  * opening it shrinks the content pane, it never overlaps it.
  *
  * Reversal of the earlier floating/light-dismissed glass panel (see
- * packages/ui/CLAUDE.md, 2026-08-15, for the why). A docked sidebar has no
+ * packages/ui/AGENTS.md, 2026-08-15, for the why). A docked sidebar has no
  * "outside" to light-dismiss into — it closes only via its own toggle
  * (WorkspaceStripChrome's Files button) or the tree's own collapse button.
  *
