@@ -25,7 +25,7 @@
   "mainframe-orchestration/src/tools/delegate_task_tests.rs": 344,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 237,
-  "mainframe-server/src/routes/chats.rs": 385,
+  "mainframe-server/src/routes/chats.rs": 382,
   "mainframe-server/src/routes/files.rs": 569,
   "mainframe-server/src/routes/git_write.rs": 410,
   "mainframe-server/src/websocket.rs": 371,

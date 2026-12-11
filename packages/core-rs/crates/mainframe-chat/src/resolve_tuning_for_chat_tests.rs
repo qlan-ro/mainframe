@@ -157,6 +157,32 @@ async fn an_effort_is_clamped_to_the_model_the_session_runs() {
 }
 
 #[tokio::test]
+async fn a_running_model_outside_the_catalog_keeps_the_effort_chosen_for_it() {
+    let mut small = model("small", true, &[Low, High]);
+    small.default_effort = Some(Low);
+    for (case, own_model, own, configured, expected) in [
+        ("the CLI's", "default", None, Some(Xhigh), Some(Xhigh)),
+        ("the chat's own", "custom", Some(Xhigh), None, Some(Xhigh)),
+        ("none anywhere", "custom", None, None, None),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.adapter_id = "codex".into();
+        chat.model = Some(own_model.into());
+        chat.tuning.effort = own.map(Some);
+        let cli = async {
+            Some(CliDefaults {
+                model: Some("custom".into()),
+                effort: configured,
+            })
+        };
+        let settings = MemorySettings::default();
+        let models = [small.clone()];
+        let tuning = resolve_tuning_for_chat(&chat, Some("custom"), &settings, &models, cli).await;
+        assert_eq!(tuning.effort, expected, "{case}");
+    }
+}
+
+#[tokio::test]
 async fn ultracode_runs_at_xhigh_whatever_the_cli_is_configured_for() {
     let mut probed = model("opus", true, &[Low, High, Xhigh]);
     probed.supports_ultracode = Some(true);

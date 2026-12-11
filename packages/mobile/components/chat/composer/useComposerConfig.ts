@@ -128,12 +128,12 @@ export function useComposerConfig(
 
   const effortForModel = useCallback(
     (m: CatalogModel): ModelEffort | null => {
-      if (!m.supportedEfforts || m.supportedEfforts.length === 0) return null;
       const current = m.id === model?.id;
+      if (current ? !modelKnown : m.supportedEfforts.length === 0) return null;
       const d = displayEffort(current ? (chat ?? {}) : { ...chat, sessionEffort: undefined }, m, providerDefaults);
       return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
     },
-    [chat, model?.id, providerDefaults],
+    [chat, model?.id, modelKnown, providerDefaults],
   );
 
   const update = useCallback(

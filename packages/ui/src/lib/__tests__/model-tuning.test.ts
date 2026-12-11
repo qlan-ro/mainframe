@@ -88,6 +88,13 @@ it.each<[string, ...Parameters<typeof displayEffort>, ReturnType<typeof displayE
     { value: null, locked: false },
   ],
   [
+    'nothing for such a session whatever the chat chose, still locked by ultracode',
+    { sessionEffort: null, effort: 'low', ultracode: true },
+    model({ supportedEfforts: ['low', 'xhigh'], supportsUltracode: true }),
+    undefined,
+    { value: null, locked: true },
+  ],
+  [
     'ultra downgrades to the highest supported level',
     { effort: 'ultra' },
     model({ supportedEfforts: ['low', 'medium', 'high', 'max'] }),

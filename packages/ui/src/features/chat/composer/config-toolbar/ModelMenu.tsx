@@ -128,7 +128,9 @@ function ModelMenuBody(props: ModelMenuProps) {
   const browsingOther = shownId !== activeId;
   const shown = browsingOther ? (adapters.find((a) => a.id === shownId) ?? active) : active;
   const catalog = partitionModels(modelRows(shown, browsingOther ? '' : currentModelId));
-  const tuned = browsingOther ? null : model;
+  // A chat that names no model keeps the one its live session holds, whatever the provider default says since.
+  const held = runningModel ?? (chat.sessionEffort === undefined ? model : null);
+  const tuned = browsingOther ? null : chat.model ? model : held;
 
   const onPickModel = (id: string): boolean => {
     if (pendingPick.current || (!browsingOther && id === currentModelId)) return true;

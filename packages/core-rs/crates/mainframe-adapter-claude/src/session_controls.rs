@@ -182,7 +182,6 @@ impl ClaudeSession {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
-        let chosen = model.clone();
         let model = if model == "default" {
             let executable = self.executable.lock_recover().clone();
             crate::effective_model::required_probe(
@@ -200,7 +199,7 @@ impl ClaudeSession {
             "set_model",
         )
         .await?;
-        self.record_chosen_model(Some(&chosen));
+        self.record_chosen_model(Some(&model));
         Ok(())
     }
     pub async fn apply_tuning(&self, tuning: ResolvedTuning) -> Result<(), AdapterError> {
@@ -208,11 +207,14 @@ impl ClaudeSession {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let subtype = "apply_flag_settings";
-        let stdin = self.stdin_clone();
+        // The process can exit after the check above.
+        let stdin = self
+            .stdin_clone()
+            .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
         let raw = self
             .control
             .send_observed(
-                stdin.as_ref(),
+                Some(&stdin),
                 &json!({ "subtype": subtype, "settings": tuning_to_flag_settings(&tuning) }),
                 SendAwaitingOpts {
                     label: subtype.to_string(),

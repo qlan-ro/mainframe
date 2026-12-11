@@ -129,10 +129,14 @@ describe('a Codex chat that leaves its model and effort open', () => {
     const defaults = { defaultModel: 'small', defaultEffort: 'low' } as const;
     await act(async () => useSettingsStore.getState().loadProviders({ codex: defaults }));
     expect(label()).toBe('Provider and model: Big Extra-high');
+    const menu = within(await openModelMenu());
+    const efforts = () => menu.getAllByRole('menuitemradio').map((item) => item.textContent);
+    expect(efforts()).toEqual(['Low', 'Extra-high']);
 
     api.getEffectiveModel.mockResolvedValue(null);
     broadcast({ ...open, processState: null });
     await waitFor(() => expect(label()).toBe('Provider and model: Small Low'));
+    expect(efforts()).toEqual(['Low', 'Medium']);
   });
 
   it.each([

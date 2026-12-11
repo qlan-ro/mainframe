@@ -2,6 +2,7 @@
 //! `turn/start` a stub app-server receives.
 
 use mainframe_types::adapter::EffortLevel::{self, High, Low, Medium};
+use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
 
 use super::support::{Handoff, until};
@@ -282,8 +283,16 @@ async fn a_slow_config_read_does_not_undo_an_effort_chosen_meanwhile() {
 
     let client = RouteClient::start(h.ctx.clone()).await;
     let route = format!("PATCH /api/chats/{child}/tuning");
+    let mut events = h.ctx.core.broadcast.subscribe();
     client.data(&route, json!({ "effort": "medium" })).await;
-    until(|| next() == Some(Some(Medium))).await;
+    let announced = loop {
+        if let DaemonEvent::ChatUpdated { chat, .. } = events.recv().await.unwrap()
+            && chat.id == child
+        {
+            break chat.session_effort;
+        }
+    };
+    assert_eq!(announced, Some(Some(Medium)), "the old effort flashed");
     std::fs::remove_file(&hold).unwrap();
     slow.await.unwrap();
     assert_eq!(next(), Some(Some(Medium)));

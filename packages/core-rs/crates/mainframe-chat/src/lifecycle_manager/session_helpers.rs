@@ -27,7 +27,7 @@ impl ChatLifecycleManager {
     }
 
     /// Broadcasts the chat again when its live session holds an effort, which the snapshot carries.
-    pub(crate) fn announce_effort(&self, chat_id: &str) {
+    fn announce_effort(&self, chat_id: &str) {
         let Some(cell) = self.get_active(chat_id) else {
             return;
         };
