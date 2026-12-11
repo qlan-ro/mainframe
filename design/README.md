@@ -11,40 +11,27 @@ Mainframe's design source lives here. The hosted [Mainframe App canvas](https://
 | `canvas/capture/` | The product-board capture tool: one command redraws an area's boards from an isolated instance of the app that the tool starts itself. See its README. |
 | `canvas/foundations/` | The generator for `Foundations-Tokens`, from the tokens in `../DESIGN.md`. |
 | `canvas/lib/` | What the board builders share: the page shape, and the one check every board passes before it is written. |
-| `redesign/` | The window redesign: `DECISIONS.md` and the clickable `prototype/index.html`. |
+| `redesign/` | Window redesign history, including `DECISIONS.md` and the original prototype. |
 | `tools/check.mjs` | The CI check. |
-| `../packages/ui/.impeccable/surfaces/` | Impeccable surface briefs (the six redesign areas): purpose, direction and constraints. Written with `impeccable surface-brief write <target> <body>`. |
+| `../packages/ui/.impeccable/surfaces/` | Area-specific interaction constraints. Keep the target metadata when editing. Read the Markdown directly. Impeccable is optional. |
 
 ## Areas
 
-One canvas page per area. A board belongs to the area whose board prefix matches its name, and a file belongs to the area whose code path matches it. The longest match wins in both cases, so `features/chat/composer/` belongs to Composer and the rest of `features/chat/` to Transcript.
+Look up the changed path in [areas.json](areas.json). The longest prefix selects the area, canvas page, board prefixes and optional brief. For example, `features/chat/composer/` belongs to Composer and most other chat code belongs to Transcript. The same rule assigns boards. Foundations uses [DESIGN.md](../DESIGN.md) as its brief.
 
-| Area | Page | Boards | Brief |
-| --- | --- | --- | --- |
-| Foundations | `foundations` | `Foundations-*` | `DESIGN.md` (repo root) |
-| Shell & title bar | `shell` | `Shell-TitleBar`, `Shell-Window`, `Shell-States`, `Shell-Flow` | `src-layout-titlebar-tsx.md` |
-| Sidebar | `sidebar` | `Shell-Sidebar*` | `src-features-sessions.md` |
-| Composer & gates | `composer` | `Chat-Composer*` | `src-features-chat-composer.md` |
-| Transcript | `transcript` | `Chat-Thread`, `Chat-Window`, `Chat-States` | `src-features-chat-thread.md` |
-| Session panel | `session-panel` | `Chat-SessionPanel*`, `Workspace-SessionPanel` | `src-features-session-panel.md` |
-| Workspace | `workspace` | `Workspace-*`, `Chat-SideChat` | `src-layout-surfaces-workspacesurface-tsx.md` |
-| Settings & dialogs | `settings` | `Settings-*` | `src-features-settings.md` |
-| Automations | `automations` | `Automations-*` | none |
-| Tasks | `tasks` | `Tasks-*` | none |
-
-The `overview` page holds the map board (`Main`). The `proposals` page holds upcoming designs. Foundations is the visual system: shared primitives, theme and shared feature pieces (`components/ui`, `styles`, `features/shared`). Its brief is `DESIGN.md`, so a change there counts as that area's design file.
+Use the current visual rules in DESIGN.md and the relevant brief for interactions. Check shipped behaviour in code. Keep unbuilt work on Proposals. The redesign log explains earlier choices.
 
 ## A PR that changes UI
 
-1. Change the code.
-2. Update the area's boards. Product boards are captured with `canvas/capture/`, never drawn by hand. The tool starts its own app in mock mode on its own ports and data directory. It never uses the installed Mainframe or one that is already running. It runs on the e2e harness, so an agent captures locally only when its brief allows it ([agent rules](../docs/guides/agent-rules.md#end-to-end-tests-run-on-github)). When you cannot capture, leave the boards as they are and name the stale ones in the PR. Do not edit board markup, or a row in `redesign/DECISIONS.md`, by hand to match the code. If the area's purpose or direction changed, update its surface brief too.
-3. If the PR builds something from Proposals, move that work to the area page and remove the proposal boards it replaces. Keep whatever is not built yet. Mark the decisions it implements in `redesign/DECISIONS.md`.
-4. Name the changed boards in the PR description.
+1. Identify affected boards before editing. For product boards, arrange [authorised capture](../docs/guides/agent-rules.md#end-to-end-tests-run-on-github) on the PR branch. The [capture tool](canvas/capture/README.md) runs its own isolated mock instance. Use the [generator](#regenerating-the-other-boards) for Foundations tokens.
+2. Capture the changed states after implementation. If local capture is unavailable, identify the stale boards in the PR and arrange authorised capture on the same branch before merge. Never patch product board markup or change the spec to pass coverage.
+3. Update the brief only when the area's behaviour or purpose changes. Replace implemented proposals with the corresponding product captures. Keep unfinished proposals on Proposals.
+4. Name changed boards in the PR. Check the [rendered evidence](../docs/guides/agent-rules.md#evidence) separately. A brief edit can satisfy CI even with stale boards. Areas without briefs, including Tasks and Automations, require a board change for coverage.
 
 CI runs `node design/tools/check.mjs --base origin/main`:
 
 - **Canvas:** every board in `canvas.json` has a file, nothing is orphaned, `order` lists every board once, every board sits on its area's page, and every named brief exists. No board, brief (`packages/ui/.impeccable`), spec or prototype, nor `DESIGN.md` or this file, holds a local path (a home or temp directory, encoded ones too; `canvas/lib/local-paths.json` lists the shapes): this repository is public, so write `~/projects/…`. Private project names cannot be checked for; leave them out.
-- **Coverage:** every area whose UI code changed (`.tsx` and `.css` files, tests and stories excluded; moves and deletions count) also adds or edits one of its own boards or its brief. A proposal board or a deleted board does not count.
+- **Coverage:** every area whose UI code changed (configured visual extensions and `visualDependencies`, subject to `ignore`, including moves and deletions) also adds or edits one of its own boards or its brief. A proposal board or a deleted board does not count.
 
 A PR with no visible change (a refactor, a performance fix) carries the `design: none` label, which skips the coverage check.
 
@@ -54,7 +41,7 @@ The hosted canvas is published by hand from `main` after a merge. Read the hoste
 
 ## Adding a proposal
 
-Add the proposal artboard under `canvas/project/` and register it on the Proposals page in `canvas.json`. Run the Design check before opening the PR. Keep approved decisions in `redesign/DECISIONS.md`.
+Add the proposal artboard under `canvas/project/` and register it on the Proposals page in `canvas.json`. Run the Design check before opening the PR. Record the decision with the proposal. Update the current specification when it ships.
 
 ## Regenerating the other boards
 

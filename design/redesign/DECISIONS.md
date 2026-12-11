@@ -1,12 +1,8 @@
 # Window redesign: decisions log
 
-Decisions for the composer, the session panel, the sidebar, the workspace surface and the window shell, as taken with Doru between 23 and 24 Nov 2026. This is the list implementation works from; newer entries override older ones.
+This log records the November 2026 window redesign and later amendments. Newer decisions supersede older ones. Implementation notes describe individual milestones. For current rules, see [DESIGN.md](../../DESIGN.md) and the [area briefs](../areas.json). Check the code for what shipped.
 
-- **Visual reference:** the `Proposal-Redesign-*` boards on this Proposals page, rendered from the final prototype.
-- **Clickable prototype:** https://claude.ai/artifact/CvaibneH8Kp9fZ1Mw7VuXn. Open "Prototype controls" at the bottom left to jump to any state, switch theme or change the window width.
-- **Also binding:** the transcript rework (T1). The session-panel row sheets adopted from an earlier proposal are built (#942).
-
-Status: **final prototype, approved 24 Nov 2026. Being implemented: a row built in the app says "Implemented in #…".** Items marked "proposed" change today's app behaviour and need a final yes when they are built.
+The [prototype](prototype/index.html) preserves the design at the time. Current product boards and remaining proposals live in the [canvas](../canvas/project/canvas.json).
 
 ## Process
 
