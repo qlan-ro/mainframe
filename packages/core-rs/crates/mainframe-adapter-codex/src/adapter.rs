@@ -2,6 +2,7 @@ use mainframe_types::sync::LockExt as _;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use mainframe_adapter_api::provider_effort::known_efforts;
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ForkPinError, ForkPinRequest,
 };
@@ -46,14 +47,15 @@ pub fn map_codex_model(m: &ModelInfo) -> AdapterModel {
     if m.is_default == Some(true) {
         model.is_default = Some(true);
     }
-    if let Some(efforts) = &m.supported_reasoning_efforts
-        && !efforts.is_empty()
-    {
-        model.supported_efforts = Some(efforts.iter().map(|e| e.reasoning_effort).collect());
-    }
-    if let Some(default_effort) = m.default_reasoning_effort {
-        model.default_effort = Some(default_effort);
-    }
+    let options = m.supported_reasoning_efforts.as_deref().unwrap_or_default();
+    let (supported, default) = known_efforts(
+        "codex",
+        &m.id,
+        options.iter().map(|o| &o.reasoning_effort),
+        m.default_reasoning_effort.as_ref(),
+    );
+    model.supported_efforts = (!options.is_empty()).then_some(supported);
+    model.default_effort = default;
     if m.additional_speed_tiers
         .as_ref()
         .map(|t| t.iter().any(|s| s == "fast"))

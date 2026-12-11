@@ -1,6 +1,7 @@
 use std::{path::Path, time::Duration};
 
 use mainframe_adapter_api::AdapterError;
+use mainframe_adapter_api::provider_effort::{ProviderEffort, known_efforts};
 use mainframe_types::model_choice::CliDefaults;
 use serde_json::{Value, json};
 
@@ -68,9 +69,11 @@ pub(crate) async fn configured_defaults(
     cwd: &str,
 ) -> Result<CliDefaults, AdapterError> {
     let Resolved { model, mut config } = read(executable, path, cwd).await?;
-    if model.is_none() {
+    let Some(name) = model.as_deref() else {
         return Err(AdapterError::Unavailable("Codex did not report a model"));
-    }
-    let effort = serde_json::from_value(config["model_reasoning_effort"].take())?;
+    };
+    let configured: Option<ProviderEffort> =
+        serde_json::from_value(config["model_reasoning_effort"].take())?;
+    let (_, effort) = known_efforts("codex", name, [], configured.as_ref());
     Ok(CliDefaults { model, effort })
 }

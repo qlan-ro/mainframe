@@ -218,6 +218,12 @@ async fn cli_defaults_name_the_model_codex_runs_and_fail_when_it_cannot_tell() {
         effort: Some(EffortLevel::High),
     };
     assert_eq!(read(&fixture).await.unwrap(), configured);
+    fixture.flag("unknown-effort");
+    let unknown_effort = CliDefaults {
+        effort: None,
+        ..configured
+    };
+    assert_eq!(read(&fixture).await.unwrap(), unknown_effort);
     fixture.flag("no-config");
     let native = CliDefaults {
         model: Some("cli-native".into()),
