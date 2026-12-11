@@ -200,8 +200,9 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         &'a self,
         chat_id: &'a str,
         task_id: &'a str,
-    ) -> BoxFuture<'a, bool> {
-        Box::pin(self.withdraw_result(chat_id, task_id))
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(self.withdraw_result(chat_id, task_id, wanted))
     }
 
     fn steer_task_result<'a>(

@@ -123,17 +123,24 @@ macro_rules! idle_store_methods {
         fn idle_queue_withdraw_result(
             &self,
             chat_id: &str,
-            uuid: &str,
+            read: &mainframe_db::idle_compaction_queue::QueuedInput,
             task_id: &str,
             rest: Option<&mainframe_db::idle_compaction_queue::QueuedInput>,
-        ) -> Result<bool, SeamError> {
+        ) -> Result<Option<String>, SeamError> {
             crate::test_support::storage_call("idle_queue_withdraw_result");
-            let (chat_id, uuid, task_id) =
-                (chat_id.to_owned(), uuid.to_owned(), task_id.to_owned());
+            let (chat_id, read, task_id) = (chat_id.to_owned(), read.clone(), task_id.to_owned());
             let rest = rest.cloned();
             self.idle_call(move |d| {
                 use mainframe_db::idle_compaction_queue::withdraw_result;
-                withdraw_result(d.connection(), &chat_id, &uuid, &task_id, rest.as_ref())
+                let attempt = read.attempt.as_deref();
+                withdraw_result(
+                    d.connection(),
+                    &chat_id,
+                    &read.uuid,
+                    attempt,
+                    &task_id,
+                    rest.as_ref(),
+                )
             })
         }
         fn enqueue_task_result(

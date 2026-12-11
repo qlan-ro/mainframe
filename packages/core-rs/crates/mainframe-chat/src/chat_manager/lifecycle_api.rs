@@ -132,7 +132,8 @@ impl ChatManager {
     /// and discarding first keeps the side chat from referencing a worktree the
     /// archive is about to remove.
     pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
-        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id).await);
+        let written =
+            storage_event!(self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await);
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Some(chat) =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
@@ -142,6 +143,7 @@ impl ChatManager {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
         self.lifecycle.archive_chat(chat_id, delete_worktree).await;
+        self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler
@@ -151,8 +153,10 @@ impl ChatManager {
     }
 
     pub async fn end_chat(&self, chat_id: &str) {
-        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id).await);
+        let written =
+            storage_event!(self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await);
         self.lifecycle.end_chat(chat_id).await;
+        self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::End);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler
@@ -227,54 +231,5 @@ impl ChatManager {
 
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {
         self.permission_handler.has_pending_permission(chat_id)
-    }
-}
-
-impl ChatManager {
-    pub(super) async fn cancel_maintenance_queue(
-        &self,
-        chat_id: &str,
-    ) -> Result<(), mainframe_types::seam_error::SeamError> {
-        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
-        // Disarmed under the write gate first, so no final check admits a
-        // row meanwhile; the store is updated after the gate is released.
-        self.shared.with_queue_write_gate(chat_id, |gate| {
-            for input in &inputs {
-                gate.disarm(&input.uuid);
-            }
-        });
-        for input in inputs {
-            if self.cancelled_input_may_have_arrived(chat_id, &input).await {
-                self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
-            } else {
-                self.shared.deps.idle_queue_discard(chat_id, &input.uuid)?;
-            }
-            self.remove_queued_ref(chat_id, &input.uuid);
-            self.shared
-                .messages
-                .lock_recover()
-                .remove_by_id(chat_id, &input.message.id);
-        }
-        Ok(())
-    }
-
-    /// A task result written without a receipt is unsent only when the
-    /// provider's transcript lacks it.
-    async fn cancelled_input_may_have_arrived(
-        &self,
-        chat_id: &str,
-        input: &mainframe_db::idle_compaction_queue::QueuedInput,
-    ) -> bool {
-        use mainframe_db::idle_compaction_queue::DeliveryState;
-        if input.delivery != DeliveryState::Unconfirmed || input.task_result_title().is_none() {
-            return false;
-        }
-        let markers = super::task_result_retry::result_markers(input);
-        self.provider_received_input(chat_id, &input.uuid, &markers)
-            .await
-            .unwrap_or_else(|error| {
-                tracing::warn!(chat_id, %error, "cancelled task result kept as delivered");
-                true
-            })
     }
 }

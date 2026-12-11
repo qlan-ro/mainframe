@@ -228,8 +228,6 @@ pub struct ChatDelegation {
     pub status: TaskStatus,
 }
 
-/// One message Mainframe holds for a busy chat until it is idle: a
-/// `chat_send` in queue mode, or a task result owed to a parent.
 #[path = "orchestration_outbox.rs"]
 mod outbox;
 pub use outbox::{AgentOutboxEntry, OutboxDelivery, QueuedTaskResult};

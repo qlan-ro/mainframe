@@ -110,3 +110,27 @@ async fn resume_ends_a_pause_with_what_let_results_past_it() {
     let pause = deps.idle_queue_pause("c").unwrap().unwrap();
     assert!(!pause.admits_results);
 }
+
+/// A parent listed after a restart, before its history restores, still
+/// offers Retry for a result its stored Stop holds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cold_parent_lists_a_result_its_stored_stop_holds_as_stalled() {
+    let (manager, _deps, _session) = fixture(claude()).await;
+    manager.shared.pause_maintenance_queue("c", "Stopped");
+    manager
+        .enqueue_task_result("c", "result", "Review", &task())
+        .await
+        .unwrap();
+    manager.shared.queue_pauses.clear();
+
+    let chat = manager.get_chat("c").unwrap();
+    let outbox = chat.orchestration.agent_outbox.unwrap();
+    assert_eq!(
+        outbox[0].delivery,
+        Some(mainframe_types::orchestration::OutboxDelivery::Stalled)
+    );
+    assert!(
+        !manager.shared.queue_pauses.contains_key("c"),
+        "listing restores nothing"
+    );
+}

@@ -37,18 +37,18 @@ async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
         .await
         .unwrap();
 
-    assert!(
-        !manager
-            .withdraw_queued_task_result("c", "other")
-            .await
-            .unwrap()
-    );
-    assert!(
-        manager
-            .withdraw_queued_task_result("c", "task")
-            .await
-            .unwrap()
-    );
+    let withdraw = |task: &'static str, wanted: bool| {
+        let manager = manager.clone();
+        async move {
+            let wanted = move || wanted;
+            let taken = manager.withdraw_queued_task_result("c", task, &wanted);
+            taken.await.unwrap().is_some()
+        }
+    };
+    assert!(!withdraw("other", true).await, "not queued");
+    assert!(!withdraw("task", false).await, "reader left");
+    assert_eq!(delivery_of(&deps, "task"), "queued");
+    assert!(withdraw("task", true).await);
     let row = deps.idle_queue_list("c").unwrap().remove(0);
     assert_eq!(row.content, block("task2"));
     assert_eq!(row.prepared_text, block("task2"));
@@ -57,12 +57,7 @@ async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
     assert_eq!(delivery_of(&deps, "task"), "acknowledged");
     assert_eq!(delivery_of(&deps, "task2"), "queued");
 
-    assert!(
-        manager
-            .withdraw_queued_task_result("c", "task2")
-            .await
-            .unwrap()
-    );
+    assert!(withdraw("task2", true).await);
     assert!(deps.idle_queue_list("c").unwrap().is_empty());
     assert_eq!(shown(&manager, &row.message.id), None);
     assert_eq!(delivery_of(&deps, "task2"), "acknowledged");
@@ -96,12 +91,8 @@ async fn a_result_written_without_a_receipt_is_not_withdrawn() {
     let row = &deps.idle_queue_list("c").unwrap()[0];
     assert_eq!(row.delivery, DeliveryState::Unconfirmed);
 
-    assert!(
-        !manager
-            .withdraw_queued_task_result("c", "task")
-            .await
-            .unwrap()
-    );
+    let withdrawn = manager.withdraw_queued_task_result("c", "task", &|| true);
+    assert_eq!(withdrawn.await.unwrap(), None);
     assert_eq!(deps.idle_queue_list("c").unwrap().len(), 1);
     assert_eq!(delivery(&deps), "queued");
 }
@@ -130,4 +121,33 @@ async fn ending_the_parent_drops_only_results_known_unsent() {
         assert!(deps.idle_queue_list("c").unwrap().is_empty(), "{case}");
         assert_eq!(delivery(&deps), settled, "{case}");
     }
+}
+
+/// End waits out a write the drain has in flight, and settles what it wrote
+/// by the provider's transcript rather than by a read taken before it.
+#[tokio::test(start_paused = true)]
+async fn ending_the_parent_waits_out_a_write_in_flight() {
+    let (manager, deps, _session) = fixture(unconfirmed()).await;
+    manager.shared.pause_maintenance_queue("c", "Stopped");
+    manager
+        .enqueue_task_result("c", &block("task"), "Review", &task())
+        .await
+        .unwrap();
+    let mut row = deps.idle_queue_list("c").unwrap().remove(0);
+    let drain = manager.handoff_locks.acquire("maintenance:c").await;
+    let mut ending = tokio::spawn({
+        let manager = manager.clone();
+        async move { manager.end_chat("c").await }
+    });
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(1), &mut ending);
+    assert!(waited.await.is_err(), "End read the queue past the drain");
+
+    row.attempt = Some("written".into());
+    row.set_delivery(DeliveryState::Unconfirmed);
+    deps.idle_queue_replace("c", &row.uuid, &row).unwrap();
+    seed_provider_history(&manager, &deps, Some(&row.uuid));
+    drop(drain);
+    ending.await.unwrap();
+    assert!(deps.idle_queue_list("c").unwrap().is_empty());
+    assert_eq!(delivery(&deps), "delivered");
 }

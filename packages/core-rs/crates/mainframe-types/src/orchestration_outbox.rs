@@ -1,3 +1,6 @@
+//! Messages Mainframe holds for a busy chat until it is idle (a `chat_send`
+//! in queue mode, or a task result owed to a parent), and the results a
+//! queued row carries.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

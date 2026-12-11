@@ -23,16 +23,37 @@ impl ChatShared {
     /// Whether a pause holds the input; `task_result` is a task result's uuid.
     pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: Option<&str>) -> bool {
         self.queue_pauses.get(chat_id).is_some_and(|reason| {
-            let Some(uuid) = task_result else {
-                return true;
-            };
-            reason.as_str() != "Session ended"
-                && !self.pause_overrides.admits_results.contains(chat_id)
-                && !self
-                    .pause_overrides
-                    .released
-                    .contains(&(chat_id.to_owned(), uuid.to_owned()))
+            let admits = self.pause_overrides.admits_results.contains(chat_id);
+            self.pause_holds(chat_id, &reason, admits, task_result)
         })
+    }
+
+    /// Whether `pause`, known only to the store, holds the task result `uuid`.
+    pub(super) fn stored_pause_holds(
+        &self,
+        chat_id: &str,
+        pause: &mainframe_db::idle_compaction_queue::QueuePause,
+        uuid: &str,
+    ) -> bool {
+        self.pause_holds(chat_id, &pause.reason, pause.admits_results, Some(uuid))
+    }
+
+    fn pause_holds(
+        &self,
+        chat_id: &str,
+        reason: &str,
+        admits_results: bool,
+        task_result: Option<&str>,
+    ) -> bool {
+        let Some(uuid) = task_result else {
+            return true;
+        };
+        reason != "Session ended"
+            && !admits_results
+            && !self
+                .pause_overrides
+                .released
+                .contains(&(chat_id.to_owned(), uuid.to_owned()))
     }
 
     pub(super) fn pause_epoch(&self, chat_id: &str) -> u64 {

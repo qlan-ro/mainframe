@@ -103,7 +103,9 @@ user retries it from its stalled notice. The user's queued prompts stay paused e
 reads a queued result through `task_status` withdraws it from the queue, recording `acknowledged` in the
 same write, unless it was already written or its batch's blocks can't be told apart (a result can quote
 another's markers); such a result is still delivered.
-Ending or archiving the parent records `dropped` only for a result known to be unsent.
+Ending or archiving the parent records `dropped` only for a result known to be unsent. It waits out a write
+in flight, and settles a result written without a receipt once the provider has closed, by its receipt or
+its final transcript.
 
 ### Stop cascade
 

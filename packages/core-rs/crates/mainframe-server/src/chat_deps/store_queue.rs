@@ -36,15 +36,23 @@ pub(super) fn take(db: &Db, chat_id: &str, uuid: &str, discard: bool) -> Result<
 pub(super) fn withdraw_result(
     db: &Db,
     chat_id: &str,
-    uuid: &str,
+    read: &QueuedInput,
     task_id: &str,
     rest: Option<&QueuedInput>,
-) -> Result<bool, SeamError> {
-    let (chat_id, uuid, task_id) = (chat_id.to_owned(), uuid.to_owned(), task_id.to_owned());
+) -> Result<Option<String>, SeamError> {
+    let (chat_id, read, task_id) = (chat_id.to_owned(), read.clone(), task_id.to_owned());
     let rest = rest.cloned();
     db.call_blocking(move |d| {
         use mainframe_db::idle_compaction_queue::withdraw_result;
-        withdraw_result(d.connection(), &chat_id, &uuid, &task_id, rest.as_ref())
+        let attempt = read.attempt.as_deref();
+        withdraw_result(
+            d.connection(),
+            &chat_id,
+            &read.uuid,
+            attempt,
+            &task_id,
+            rest.as_ref(),
+        )
     })
     .map_err(SeamError::new)
 }

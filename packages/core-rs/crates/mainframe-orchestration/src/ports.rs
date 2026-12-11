@@ -247,13 +247,15 @@ pub trait OrchestrationPort: Send + Sync {
         title: &'a str,
         results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Takes `task_id`'s result out of `chat_id`'s queue unless it went out; `true` when
-    /// taken, with the task recorded `acknowledged` in the same write.
+    /// Takes `task_id`'s result out of `chat_id`'s queue unless it went out or
+    /// `wanted` turned false; returns when the task was recorded `acknowledged`
+    /// in the same write.
     fn withdraw_task_result<'a>(
         &'a self,
         chat_id: &'a str,
         task_id: &'a str,
-    ) -> BoxFuture<'a, bool>;
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>>;
 
     /// Steers task results into `chat_id`'s running turn as the provider
     /// input `input_id`, so its receipt can be matched later.

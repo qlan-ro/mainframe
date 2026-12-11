@@ -16,6 +16,11 @@ pub(super) fn result_uuid(deps: &crate::test_support::FakeDeps) -> String {
     row.unwrap().uuid.clone()
 }
 
+/// The orchestration does not hold the result, so the queue's is retried.
+fn not_held() -> std::future::Ready<Option<bool>> {
+    std::future::ready(None)
+}
+
 fn outbox(manager: &ChatManager) -> Vec<mainframe_types::orchestration::AgentOutboxEntry> {
     let chat = manager.get_chat("c").unwrap();
     chat.orchestration.agent_outbox.unwrap_or_default()
@@ -45,12 +50,12 @@ async fn retry_sends_a_paused_result_and_leaves_the_users_prompts_paused() {
 
     assert_eq!(
         manager
-            .retry_queued_task_result("c", "missing")
+            .retry_task_result("c", "missing", not_held())
             .await
             .unwrap(),
         None
     );
-    let retried = manager.retry_queued_task_result("c", &entry.entry_id);
+    let retried = manager.retry_task_result("c", &entry.entry_id, not_held());
     assert_eq!(retried.await.unwrap(), Some(true));
     eventually("result sent", || sent(&session) == ["result"]).await;
     eventually("task delivered", || delivery(&deps) == "delivered").await;
@@ -76,7 +81,7 @@ async fn retry_resends_a_rejected_result_once() {
     let uuid = result_uuid(&deps);
     assert_eq!(delivery(&deps), "queued");
 
-    let retried = manager.retry_queued_task_result("c", &uuid);
+    let retried = manager.retry_task_result("c", &uuid, not_held());
     assert_eq!(retried.await.unwrap(), Some(true));
     eventually("result resent", || sent(&session).len() == 2).await;
     eventually("task delivered", || delivery(&deps) == "delivered").await;
@@ -98,7 +103,10 @@ async fn retry_of_an_unconfirmed_result_resends_only_what_the_provider_lacks() {
         manager.drain_scheduled_queue("c").await.unwrap();
         let uuid = result_uuid(&deps);
         assert_eq!(
-            manager.retry_queued_task_result("c", &uuid).await.unwrap(),
+            manager
+                .retry_task_result("c", &uuid, not_held())
+                .await
+                .unwrap(),
             Some(false),
             "awaiting its echo, provider_has_it={provider_has_it}"
         );
@@ -108,7 +116,7 @@ async fn retry_of_an_unconfirmed_result_resends_only_what_the_provider_lacks() {
         assert_eq!(entry.delivery, Some(OutboxDelivery::Stalled));
 
         seed_provider_history(&manager, &deps, provider_has_it.then_some(uuid.as_str()));
-        let retried = manager.retry_queued_task_result("c", &uuid).await;
+        let retried = manager.retry_task_result("c", &uuid, not_held()).await;
         assert_eq!(
             retried.unwrap(),
             Some(true),
@@ -186,7 +194,7 @@ async fn retry_sends_the_selected_result_past_an_earlier_held_one() {
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     let (_, second) = paused_results(&manager, &deps).await;
 
-    let retried = manager.retry_queued_task_result("c", &second);
+    let retried = manager.retry_task_result("c", &second, not_held());
     assert_eq!(retried.await.unwrap(), Some(true));
     let queue = || deps.idle_queue_list("c").unwrap();
     eventually("selected result taken", || queue().len() == 1).await;
@@ -195,16 +203,19 @@ async fn retry_sends_the_selected_result_past_an_earlier_held_one() {
     assert_eq!(delivery(&deps), "queued");
 }
 
+/// A Stop that lands while the retry waits on the orchestration (its flush
+/// lock) keeps the queued result held.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_since_the_retry_began_keeps_the_result_held() {
     let (manager, deps, session) = fixture(claude()).await;
     let (first, _) = paused_results(&manager, &deps).await;
-    let read = deps.idle_queue_list("c").unwrap().remove(0);
-    let epoch = manager.shared.pause_epoch("c");
-    manager.stop_chat("c").await.unwrap();
+    let stop_meanwhile = async {
+        manager.stop_chat("c").await.unwrap();
+        None
+    };
 
-    let released = manager.release_queued_task_result("c", &read, epoch);
-    assert_eq!(released.await.unwrap(), Some(false));
+    let retried = manager.retry_task_result("c", &first, stop_meanwhile);
+    assert_eq!(retried.await.unwrap(), Some(false));
     manager.drain_scheduled_queue("c").await.unwrap();
     assert!(sent(&session).is_empty());
     assert!(manager.shared.queue_input_paused("c", Some(&first)));
@@ -217,20 +228,25 @@ async fn retry_restarts_an_offloaded_parent_and_stays_retryable_when_it_cannot()
     let (first, _) = paused_results(&manager, &deps).await;
     let cell = manager.shared.active("c").unwrap();
     cell.lock_recover().chat.status = ChatStatus::Archived;
-    let archived = manager.retry_queued_task_result("c", &first).await;
+    let archived = manager.retry_task_result("c", &first, not_held()).await;
     assert_eq!(archived.unwrap(), Some(false), "archived");
     cell.lock_recover().chat.status = ChatStatus::Active;
     manager.shared.active_chats.remove("c");
 
     deps.set_spawn_ok(false);
-    assert!(manager.retry_queued_task_result("c", &first).await.is_err());
+    assert!(
+        manager
+            .retry_task_result("c", &first, not_held())
+            .await
+            .is_err()
+    );
     let entry = outbox(&manager).remove(0);
     assert_eq!(entry.delivery, Some(OutboxDelivery::Stalled));
     assert_eq!(delivery(&deps), "queued");
 
     deps.set_spawn_ok(true);
     deps.set_session_to_return(session.clone());
-    let retried = manager.retry_queued_task_result("c", &first);
+    let retried = manager.retry_task_result("c", &first, not_held());
     assert_eq!(retried.await.unwrap(), Some(true));
     eventually("result sent", || sent(&session) == ["first"]).await;
     eventually("task delivered", || delivery(&deps) == "delivered").await;

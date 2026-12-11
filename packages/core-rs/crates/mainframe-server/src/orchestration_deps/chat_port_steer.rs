@@ -25,13 +25,18 @@ impl DaemonOrchestrationPort {
             .map_err(|err| PortError::Internal(err.to_string()))
     }
 
-    pub(super) async fn withdraw_result(&self, chat_id: &str, task_id: &str) -> bool {
+    pub(super) async fn withdraw_result(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+        wanted: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Option<String> {
         self.chats
-            .withdraw_queued_task_result(chat_id, task_id)
+            .withdraw_queued_task_result(chat_id, task_id, wanted)
             .await
             .unwrap_or_else(|error| {
                 tracing::warn!(chat_id, task_id, %error, "queued task result not withdrawn");
-                false
+                None
             })
     }
 

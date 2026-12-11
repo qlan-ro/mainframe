@@ -43,15 +43,12 @@ async fn retry(
     if check_id("chatId", &chat_id).is_err() || check_id("entryId", &entry_id).is_err() {
         return fail(StatusCode::BAD_REQUEST, "Invalid id");
     }
-    let orchestration = &ctx.chat.orchestration;
-    let retried = match orchestration.retry_task_delivery(&chat_id, &entry_id).await {
-        Some(retried) => Ok(Some(retried)),
-        None => {
-            let chats = &ctx.chat.chat_manager;
-            chats.retry_queued_task_result(&chat_id, &entry_id).await
-        }
-    };
-    match retried {
+    let held = ctx
+        .chat
+        .orchestration
+        .retry_task_delivery(&chat_id, &entry_id);
+    let chats = &ctx.chat.chat_manager;
+    match chats.retry_task_result(&chat_id, &entry_id, held).await {
         Ok(Some(true)) => ok_empty(),
         Ok(Some(false)) => fail(StatusCode::CONFLICT, "Task result is still queued"),
         Ok(None) => fail(StatusCode::NOT_FOUND, "No such pending task result"),

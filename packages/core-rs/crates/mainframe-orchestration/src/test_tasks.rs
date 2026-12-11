@@ -39,6 +39,15 @@ impl FakeTasks {
         }
     }
 
+    pub fn acknowledge(&self, task_id: &str) {
+        use mainframe_types::orchestration::TaskDelivery;
+        for row in self.rows.lock_recover().iter_mut() {
+            if row.id == task_id && row.delivery == TaskDelivery::Queued {
+                row.delivery = TaskDelivery::Acknowledged;
+            }
+        }
+    }
+
     fn readable(&self) -> Result<(), PortError> {
         Self::check(&self.fail_reads)
     }

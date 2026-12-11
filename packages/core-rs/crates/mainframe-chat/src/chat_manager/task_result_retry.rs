@@ -7,13 +7,29 @@ use mainframe_types::chat::ChatStatus;
 use mainframe_types::orchestration::QueuedTaskResult;
 
 impl ChatManager {
-    /// `None` if absent, `Some(false)` while undecidable, else settled or released.
-    pub async fn retry_queued_task_result(
+    /// Retries a stalled result: `held` where the orchestration holds it, else
+    /// the chat's queued row. The pause epoch is read before `held` awaits
+    /// anything, so a Stop meanwhile keeps the queued row held.
+    pub async fn retry_task_result(
         &self,
         chat_id: &str,
         uuid: &str,
+        held: impl Future<Output = Option<bool>>,
     ) -> Result<Option<bool>, SendError> {
         let epoch = self.shared.pause_epoch(chat_id);
+        if let Some(retried) = held.await {
+            return Ok(Some(retried));
+        }
+        self.retry_queued_task_result(chat_id, uuid, epoch).await
+    }
+
+    /// `None` if absent, `Some(false)` while undecidable, else settled or released.
+    async fn retry_queued_task_result(
+        &self,
+        chat_id: &str,
+        uuid: &str,
+        epoch: u64,
+    ) -> Result<Option<bool>, SendError> {
         let Some(input) = self.queued_task_result(chat_id, uuid)? else {
             return Ok(None);
         };
@@ -111,13 +127,15 @@ impl ChatManager {
 
 impl ChatManager {
     /// Takes the result of `task_id` out of the unsent row carrying it, so it
-    /// is not delivered again; its siblings in a batch stay. `false` when no
-    /// unsent row carries it.
+    /// is not delivered again; its siblings in a batch stay. Returns when the
+    /// task was acknowledged; `None` when no unsent row carries it or the
+    /// reader stopped wanting it.
     pub async fn withdraw_queued_task_result(
         &self,
         chat_id: &str,
         task_id: &str,
-    ) -> Result<bool, SendError> {
+        wanted: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<Option<String>, SendError> {
         let _lock = self
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
@@ -130,30 +148,19 @@ impl ChatManager {
             .into_iter()
             .find(|input| carries(input))
         else {
-            return Ok(false);
+            return Ok(None);
         };
-        if input.delivery == DeliveryState::Unconfirmed {
-            return Ok(false);
+        if input.delivery == DeliveryState::Unconfirmed || !wanted() {
+            return Ok(None);
         }
-        let rest = if input.task_results.len() > 1 {
-            let Some(content) =
-                QueuedTaskResult::remove(&input.task_results, &input.content, task_id)
-            else {
-                return Ok(false);
-            };
-            let mut rest = input.clone();
-            rest.task_results.retain(|r| r.task_id != task_id);
-            super::maintenance_queue_edit::edit_input(&mut rest, &content);
-            Some(rest)
-        } else if self.release_queued_write(chat_id, &input) == MaintenanceEdit::Done {
-            None
-        } else {
-            return Ok(false);
+        let Some(rest) = self.without_result(chat_id, &input, task_id) else {
+            return Ok(None);
         };
         let deps = &self.shared.deps;
-        if !deps.idle_queue_withdraw_result(chat_id, &input.uuid, task_id, rest.as_ref())? {
-            return Ok(false);
-        }
+        let Some(at) = deps.idle_queue_withdraw_result(chat_id, &input, task_id, rest.as_ref())?
+        else {
+            return Ok(None);
+        };
         match &rest {
             Some(rest) => self.show_rewritten_input(chat_id, rest),
             None => self.forget_queued_input(chat_id, &input),
@@ -162,7 +169,26 @@ impl ChatManager {
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         self.refresh_agent_lineage(chat_id);
-        Ok(true)
+        Ok(Some(at))
+    }
+
+    /// What stays of `input` without `task_id`'s result: `Some(None)` when the
+    /// whole row goes, `None` when the result cannot be taken out.
+    fn without_result(
+        &self,
+        chat_id: &str,
+        input: &QueuedInput,
+        task_id: &str,
+    ) -> Option<Option<QueuedInput>> {
+        if input.task_results.len() <= 1 {
+            let released = self.release_queued_write(chat_id, input) == MaintenanceEdit::Done;
+            return released.then_some(None);
+        }
+        let content = QueuedTaskResult::remove(&input.task_results, &input.content, task_id)?;
+        let mut rest = input.clone();
+        rest.task_results.retain(|r| r.task_id != task_id);
+        super::maintenance_queue_edit::edit_input(&mut rest, &content);
+        Some(Some(rest))
     }
 }
 

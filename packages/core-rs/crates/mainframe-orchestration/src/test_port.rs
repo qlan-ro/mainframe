@@ -221,8 +221,9 @@ impl OrchestrationPort for FakePort {
         &'a self,
         chat_id: &'a str,
         task_id: &'a str,
-    ) -> BoxFuture<'a, bool> {
-        Box::pin(std::future::ready(self.lock().withdraw(chat_id, task_id)))
+        wanted: &'a (dyn Fn() -> bool + Send + Sync),
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(self.withdraw_gated(chat_id, task_id, wanted))
     }
 
     fn steer<'a>(
@@ -230,15 +231,7 @@ impl OrchestrationPort for FakePort {
         chat_id: &'a str,
         text: &'a str,
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        Box::pin(async move {
-            let mut state = self.lock();
-            state.steer_attempts += 1;
-            if state.steer_fails {
-                return Err(PortError::Internal("steer refused".into()));
-            }
-            state.steered.push((chat_id.into(), text.into()));
-            Ok(())
-        })
+        Box::pin(std::future::ready(self.lock().steer(chat_id, text)))
     }
 
     fn steer_task_result<'a>(
