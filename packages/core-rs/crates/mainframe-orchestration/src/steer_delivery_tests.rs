@@ -97,7 +97,7 @@ async fn subprocess_exit_before_the_receipt_falls_back_to_one_idle_delivery() {
     assert_eq!(f.port.lock().steering.reads, [input]);
     assert_eq!(parent_sends(&f).len(), 1);
     assert!(parent_sends(&f)[0].contains("the answer"));
-    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Queued);
     assert_eq!(recorded_attempt(&f, &task_id), None);
     parent_idles(&f).await;
     assert_eq!(parent_sends(&f).len(), 1);
@@ -145,7 +145,7 @@ async fn an_unreadable_transcript_keeps_the_steer_stalled_without_resending() {
     assert_eq!(f.port.lock().steering.reads.len(), failed_reads + 1);
     assert_eq!(f.port.lock().steering.reads.last(), Some(&input));
     assert_eq!(parent_sends(&f).len(), 1);
-    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Queued);
 }
 
 /// The daemon dies with a steer unsettled; the next one reads its record.
@@ -194,7 +194,7 @@ async fn restart_delivers_once_a_steer_the_provider_never_received() {
     let (f, task_id) = restart_after_steer(|_, _| {}).await;
     assert_eq!(parent_sends(&f).len(), 1);
     assert!(f.port.lock().steered.is_empty());
-    assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
+    assert_eq!(delivery(&f, &task_id), TaskDelivery::Queued);
     parent_idles(&f).await;
     assert_eq!(parent_sends(&f).len(), 1);
 }

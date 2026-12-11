@@ -1,6 +1,7 @@
 use super::*;
 use crate::DatabaseManager;
 use mainframe_types::chat::ChatMessageType;
+use mainframe_types::orchestration::QueuedTaskResult;
 fn input(uuid: &str) -> QueuedInput {
     QueuedInput {
         delivery: DeliveryState::Pending,
@@ -28,8 +29,28 @@ fn input(uuid: &str) -> QueuedInput {
             metadata: None,
         },
         attempt: None,
+        task_results: Vec::new(),
     }
 }
+fn task_result(uuid: &str, task_id: &str) -> QueuedInput {
+    let mut row = input(uuid);
+    row.task_results = vec![QueuedTaskResult {
+        task_id: task_id.into(),
+        child_chat_id: format!("{task_id}-child"),
+    }];
+    row
+}
+
+fn delivery(db: &DatabaseManager, task_id: &str) -> String {
+    db.connection()
+        .query_row(
+            "SELECT delivery FROM delegated_tasks WHERE id=?1",
+            [task_id],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
 #[test]
 fn task_result_queue_write_rolls_back_when_delivery_update_fails() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,17 +65,51 @@ fn task_result_queue_write_rolls_back_when_delivery_update_fails() {
         CREATE TEMP TRIGGER interrupted_delivery BEFORE UPDATE OF delivery ON delegated_tasks
             BEGIN SELECT RAISE(ABORT, 'interrupted delivery'); END;
     ").unwrap();
-    let row = input("result");
-    let ids = ["task".to_owned()];
-    let failed = put_task_result(db.connection(), "c", &row, &ids);
+    let row = task_result("result", "task");
+    let failed = put_task_result(db.connection(), "c", &row);
     drop(db);
     let db = DatabaseManager::open(&path).unwrap();
     assert!(list(db.connection(), "c").unwrap().is_empty());
     assert!(failed.is_err());
-    assert!(put_task_result(db.connection(), "c", &row, &ids).unwrap());
+    assert!(put_task_result(db.connection(), "c", &row).unwrap());
     remove(db.connection(), "c", &row.uuid).unwrap();
-    assert!(!put_task_result(db.connection(), "c", &row, &ids).unwrap());
+    assert!(!put_task_result(db.connection(), "c", &row).unwrap());
     assert!(list(db.connection(), "c").unwrap().is_empty());
+}
+
+#[test]
+fn queued_task_settles_only_when_its_row_leaves_the_queue() {
+    let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+    db.connection().execute_batch("
+        INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','');
+        INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at)
+            VALUES ('c','p','claude','active','','');
+        INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
+            VALUES ('taken','c','a','completed',1,'owed','',''), ('discarded','c','b','completed',1,'owed','','');
+    ").unwrap();
+    for (task, leave, settled) in [
+        (
+            "taken",
+            remove as fn(&Connection, &str, &str) -> Result<bool, DbError>,
+            "delivered",
+        ),
+        ("discarded", discard, "dropped"),
+    ] {
+        let row = task_result(task, task);
+        assert!(
+            put_task_result(db.connection(), "c", &row).unwrap(),
+            "{task}"
+        );
+        assert_eq!(delivery(&db, task), "queued", "{task}");
+        assert_eq!(
+            list(db.connection(), "c").unwrap()[0].task_results,
+            row.task_results,
+            "{task}"
+        );
+        assert!(leave(db.connection(), "c", task).unwrap(), "{task}");
+        assert_eq!(delivery(&db, task), settled, "{task}");
+        assert!(!leave(db.connection(), "c", task).unwrap(), "{task}");
+    }
 }
 
 #[test]

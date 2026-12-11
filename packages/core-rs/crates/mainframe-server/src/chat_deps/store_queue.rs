@@ -15,18 +15,21 @@ pub(super) fn enqueue_task_result(
     db: &Db,
     chat_id: &str,
     input: &QueuedInput,
-    task_ids: &[String],
 ) -> Result<bool, SeamError> {
-    let (chat_id, input, task_ids) = (chat_id.to_owned(), input.clone(), task_ids.to_vec());
+    let (chat_id, input) = (chat_id.to_owned(), input.clone());
     db.call_blocking(move |d| {
-        mainframe_db::idle_compaction_queue::put_task_result(
-            d.connection(),
-            &chat_id,
-            &input,
-            &task_ids,
-        )
+        mainframe_db::idle_compaction_queue::put_task_result(d.connection(), &chat_id, &input)
     })
     .map_err(SeamError::new)
+}
+
+/// Removes a row: one its provider took, or one it `discard`s unsent.
+pub(super) fn take(db: &Db, chat_id: &str, uuid: &str, discard: bool) -> Result<bool, SeamError> {
+    use mainframe_db::idle_compaction_queue::{discard as drop_row, remove};
+    let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
+    let take = if discard { drop_row } else { remove };
+    db.call_blocking(move |d| take(d.connection(), &chat_id, &uuid))
+        .map_err(SeamError::new)
 }
 
 pub(super) fn idle_queue_replace(

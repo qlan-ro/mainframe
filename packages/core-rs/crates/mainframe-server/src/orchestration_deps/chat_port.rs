@@ -12,6 +12,7 @@ use mainframe_orchestration::ports::{
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID, ProcessState};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
@@ -215,11 +216,11 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
-        task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
-                .enqueue_task_result(chat_id, text, title, task_ids)
+                .enqueue_task_result(chat_id, text, title, results)
                 .await
                 .map_err(|err| PortError::Internal(err.to_string()))
         })

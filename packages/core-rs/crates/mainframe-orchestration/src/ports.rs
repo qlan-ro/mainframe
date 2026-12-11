@@ -5,7 +5,7 @@
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::html_preview::HtmlPreview;
-use mainframe_types::orchestration::DelegatedTask;
+use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
@@ -240,13 +240,13 @@ pub trait OrchestrationPort: Send + Sync {
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Queues a result for the next turn boundary.
+    /// Queues a result for the next turn boundary, marking its owed tasks `queued`.
     fn send_task_result<'a>(
         &'a self,
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
-        task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>>;
 
     /// Steers task results into `chat_id`'s running turn as the provider

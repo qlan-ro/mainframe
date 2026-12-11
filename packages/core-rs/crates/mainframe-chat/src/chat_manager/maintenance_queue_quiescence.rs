@@ -62,7 +62,7 @@ impl ChatManager {
             input.delivery.ready_to_dispatch()
                 && !self
                     .shared
-                    .queue_input_paused(chat_id, input.task_result_title().is_some())
+                    .queue_input_paused(chat_id, input.task_result_uuid())
                 && !self.shared.maintenance.active(chat_id)
         }))
     }

@@ -118,12 +118,28 @@ macro_rules! idle_store_methods {
         }
         fn idle_queue_remove(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
             crate::test_support::storage_call("idle_queue_remove");
+            self.idle_take(chat_id, uuid, false)
+        }
+        fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("idle_queue_discard");
+            self.idle_take(chat_id, uuid, true)
+        }
+        fn enqueue_task_result(
+            &self,
+            chat_id: &str,
+            input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        ) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("enqueue_task_result");
             let Some(db) = self.store.idle_db.get() else {
                 return Ok(false);
             };
-            let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
+            let (chat_id, input) = (chat_id.to_owned(), input.clone());
             db.call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::remove(d.connection(), &chat_id, &uuid)
+                mainframe_db::idle_compaction_queue::put_task_result(
+                    d.connection(),
+                    &chat_id,
+                    &input,
+                )
             })
             .map_err(SeamError::new)
         }
@@ -225,3 +241,21 @@ macro_rules! idle_store_methods {
     };
 }
 pub(crate) use idle_store_methods;
+
+impl super::FakeDeps {
+    pub(crate) fn idle_take(
+        &self,
+        chat_id: &str,
+        uuid: &str,
+        discard: bool,
+    ) -> Result<bool, mainframe_types::seam_error::SeamError> {
+        use mainframe_db::idle_compaction_queue::{discard as drop_row, remove};
+        let Some(db) = self.store.idle_db.get() else {
+            return Ok(false);
+        };
+        let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
+        let take = if discard { drop_row } else { remove };
+        db.call_blocking(move |d| take(d.connection(), &chat_id, &uuid))
+            .map_err(mainframe_types::seam_error::SeamError::new)
+    }
+}

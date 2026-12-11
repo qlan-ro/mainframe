@@ -64,13 +64,8 @@ impl ChatStore for DaemonChatDeps {
             })
             .map_err(SeamError::new)
     }
-    fn enqueue_task_result(
-        &self,
-        chat_id: &str,
-        input: &QueuedInput,
-        task_ids: &[String],
-    ) -> Result<bool, SeamError> {
-        super::store_queue::enqueue_task_result(&self.db, chat_id, input, task_ids)
+    fn enqueue_task_result(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
+        super::store_queue::enqueue_task_result(&self.db, chat_id, input)
     }
 
     fn idle_queue_replace(
@@ -91,12 +86,10 @@ impl ChatStore for DaemonChatDeps {
         super::store_queue::idle_queue_list(&self.db, chat_id)
     }
     fn idle_queue_remove(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
-        let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::remove(d.connection(), &chat_id, &uuid)
-            })
-            .map_err(SeamError::new)
+        super::store_queue::take(&self.db, chat_id, uuid, false)
+    }
+    fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
+        super::store_queue::take(&self.db, chat_id, uuid, true)
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {

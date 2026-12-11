@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::broadcast;
 
@@ -204,9 +205,13 @@ impl OrchestrationPort for FakePort {
         chat_id: &'a str,
         text: &'a str,
         _title: &'a str,
-        _task_ids: &'a [String],
+        results: &'a [QueuedTaskResult],
     ) -> BoxFuture<'a, Result<(), PortError>> {
-        self.send(chat_id, text)
+        Box::pin(async move {
+            self.send(chat_id, text).await?;
+            self.lock().mark_queued(results);
+            Ok(())
+        })
     }
 
     fn steer<'a>(

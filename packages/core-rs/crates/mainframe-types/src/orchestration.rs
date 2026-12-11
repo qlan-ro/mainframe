@@ -147,12 +147,14 @@ impl TaskRole {
 }
 
 /// Where the parent's completion delivery stands. `Owed` survives a restart;
+/// `Queued` waits in the parent's chat queue for its provider to take it;
 /// `Acknowledged` means the parent already read the result through a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskDelivery {
     Pending,
     Owed,
+    Queued,
     Delivered,
     Acknowledged,
     Dropped,
@@ -164,6 +166,7 @@ impl TaskDelivery {
         match self {
             Self::Pending => "pending",
             Self::Owed => "owed",
+            Self::Queued => "queued",
             Self::Delivered => "delivered",
             Self::Acknowledged => "acknowledged",
             Self::Dropped => "dropped",
@@ -175,6 +178,7 @@ impl TaskDelivery {
         Some(match raw {
             "pending" => Self::Pending,
             "owed" => Self::Owed,
+            "queued" => Self::Queued,
             "delivered" => Self::Delivered,
             "acknowledged" => Self::Acknowledged,
             "dropped" => Self::Dropped,
@@ -223,7 +227,7 @@ pub struct ChatDelegation {
 /// `chat_send` in queue mode, or a task result owed to a parent.
 #[path = "orchestration_outbox.rs"]
 mod outbox;
-pub use outbox::{AgentOutboxEntry, OutboxDelivery};
+pub use outbox::{AgentOutboxEntry, OutboxDelivery, QueuedTaskResult};
 
 /// Agent provenance and delegation state on a `Chat`, flattened into its wire
 /// shape. Only `created_by_chat_id` is stored; the rest is derived per read.

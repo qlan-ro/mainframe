@@ -45,6 +45,17 @@ pub struct FakeState {
     pub after_launch: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Called at the start of every `interrupt`.
     pub before_interrupt: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Where `send_task_result` marks tasks `queued`, as the parent's queue does.
+    pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
+}
+
+impl FakeState {
+    /// What the parent's chat queue records when it takes `results`.
+    pub fn mark_queued(&self, results: &[mainframe_types::orchestration::QueuedTaskResult]) {
+        if let Some(tasks) = &self.queued_tasks {
+            tasks.mark_queued(results);
+        }
+    }
 }

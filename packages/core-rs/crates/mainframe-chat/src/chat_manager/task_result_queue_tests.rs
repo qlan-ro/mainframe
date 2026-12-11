@@ -3,6 +3,15 @@ use super::maintenance_queue::wait_tests::finish_turn;
 use super::maintenance_queue_quiescence::tests::{claude, codex, sent, set};
 use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_types::orchestration::QueuedTaskResult;
+
+/// The owed task the fixture seeds, as the parent's queue carries it.
+pub(in crate::chat_manager) fn task() -> [QueuedTaskResult; 1] {
+    [QueuedTaskResult {
+        task_id: "task".into(),
+        child_chat_id: "child".into(),
+    }]
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn task_result_releases_at_parent_turn_end() {
@@ -15,7 +24,7 @@ async fn task_result_releases_at_parent_turn_end() {
         set(&session, InputQuiescence::Busy);
         manager.send_message("c", "user", None, None).await.unwrap();
         manager
-            .enqueue_task_result("c", "result", "Review", &["task".into()])
+            .enqueue_task_result("c", "result", "Review", &task())
             .await
             .unwrap();
         assert_eq!(manager.get_queued_for_chat("c").len(), 1);
@@ -37,7 +46,7 @@ async fn task_result_releases_promptly_for_an_idle_parent() {
     for test_session in [claude(), codex()] {
         let (manager, _, session) = fixture(test_session).await;
         manager
-            .enqueue_task_result("c", "result", "Review", &["task".into()])
+            .enqueue_task_result("c", "result", "Review", &task())
             .await
             .unwrap();
         manager.drain_scheduled_queue("c").await.unwrap();
@@ -62,7 +71,7 @@ async fn cold_restore_leaves_task_result_dispatchable() {
         .await
         .unwrap();
     manager
-        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .enqueue_task_result("c", "result", "Review", &task())
         .await
         .unwrap();
     manager.shared.merge_idle_history("c", Vec::new()).unwrap();
@@ -85,7 +94,7 @@ async fn unconfirmed_task_result_holds_prompt_until_stalled() {
     let (manager, deps, session) = fixture(fake).await;
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
-        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .enqueue_task_result("c", "result", "Review", &task())
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();
@@ -125,7 +134,7 @@ async fn task_result_stall_retries_after_queue_read_error() {
     let (manager, deps, session) = fixture(fake).await;
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
-        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .enqueue_task_result("c", "result", "Review", &task())
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();
@@ -187,7 +196,7 @@ async fn task_result_waits_for_native_compaction_and_dispatches_once() {
     ));
     active.lock_recover().chat.process_state = Some(Some(ProcessState::Idle));
     manager
-        .enqueue_task_result("c", result, "Review", &["task".into()])
+        .enqueue_task_result("c", result, "Review", &task())
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();

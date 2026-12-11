@@ -18,3 +18,10 @@ pub enum OutboxDelivery {
     Delivering,
     Stalled,
 }
+
+/// A task result a parent's queued input carries, settled when its provider takes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedTaskResult {
+    pub task_id: String,
+    pub child_chat_id: String,
+}

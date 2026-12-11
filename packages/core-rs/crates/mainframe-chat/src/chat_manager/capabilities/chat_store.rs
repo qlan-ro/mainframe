@@ -27,11 +27,11 @@ pub trait ChatStore: Send + Sync {
     ) -> Result<(), SeamError> {
         Err(SeamError::msg("maintenance queue unavailable"))
     }
+    /// Queues a task result and marks its owed tasks `queued`; `false` when none is owed.
     fn enqueue_task_result(
         &self,
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
-        _task_ids: &[String],
     ) -> Result<bool, SeamError> {
         self.idle_queue_put(chat_id, input)?;
         Ok(true)
@@ -60,8 +60,13 @@ pub trait ChatStore: Send + Sync {
     ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
         Ok(Vec::new())
     }
+    /// Removes a row its provider took; its queued tasks are delivered.
     fn idle_queue_remove(&self, _chat_id: &str, _uuid: &str) -> Result<bool, SeamError> {
         Ok(false)
+    }
+    /// Removes a row that never went out; its queued tasks are dropped.
+    fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
+        self.idle_queue_remove(chat_id, uuid)
     }
 
     fn idle_run_begin(&self, _chat_id: &str, _generation: &str) -> Result<(), SeamError> {

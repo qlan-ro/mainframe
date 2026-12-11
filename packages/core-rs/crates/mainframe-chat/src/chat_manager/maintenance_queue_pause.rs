@@ -1,4 +1,5 @@
 use super::*;
+use dashmap::DashSet;
 #[cfg(test)]
 use mainframe_types::sync::LockExt as _;
 
@@ -7,11 +8,66 @@ pub(super) struct QueuePauseOutcome {
     pub(super) save_result: Result<(), SendError>,
 }
 
+/// What lets task results past a pause, in memory; a fresh pause clears it.
+#[derive(Default)]
+pub(crate) struct PauseOverrides {
+    /// Chats whose running turn the user started past a pause.
+    resumed: DashSet<String>,
+    /// Task results the user retried past the pause, as `(chat, uuid)`.
+    released: DashSet<(String, String)>,
+}
+
 impl ChatShared {
-    pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: bool) -> bool {
-        self.queue_pauses
-            .get(chat_id)
-            .is_some_and(|reason| !task_result || reason.as_str() != "Session ended")
+    /// Whether a pause holds the input; `task_result` is a task result's uuid.
+    pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: Option<&str>) -> bool {
+        self.queue_pauses.get(chat_id).is_some_and(|reason| {
+            let Some(uuid) = task_result else {
+                return true;
+            };
+            reason.as_str() != "Session ended"
+                && !self
+                    .pause_overrides
+                    .released
+                    .contains(&(chat_id.to_owned(), uuid.to_owned()))
+        })
+    }
+
+    pub(super) fn note_turn_past_pause(&self, chat_id: &str) {
+        if self.queue_pauses.contains_key(chat_id) {
+            self.pause_overrides.resumed.insert(chat_id.to_owned());
+        }
+    }
+
+    /// A completed turn ends a pause that holds only task results.
+    pub(crate) fn finish_turn_past_pause(&self, chat_id: &str, completed: bool) {
+        if !completed {
+            self.pause_overrides.resumed.remove(chat_id);
+            return;
+        }
+        if !self.pause_overrides.resumed.contains(chat_id) {
+            return;
+        }
+        let Some(manager) = self.manager.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        let chat_id = chat_id.to_owned();
+        tokio::spawn(async move {
+            if let Err(error) = manager.end_resumed_pause(&chat_id).await {
+                tracing::warn!(chat_id, %error, "stale queue pause not ended");
+            }
+        });
+    }
+
+    pub(super) fn release_task_result(&self, chat_id: &str, uuid: &str) {
+        let key = (chat_id.to_owned(), uuid.to_owned());
+        self.pause_overrides.released.insert(key);
+    }
+
+    fn drop_pause_overrides(&self, chat_id: &str) {
+        self.pause_overrides.resumed.remove(chat_id);
+        self.pause_overrides
+            .released
+            .retain(|(chat, _)| chat != chat_id);
     }
 
     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
@@ -47,6 +103,7 @@ impl ChatShared {
                 return false;
             }
             self.drop_forced_release(chat_id);
+            self.drop_pause_overrides(chat_id);
             self.queue_pauses
                 .insert(chat_id.to_owned(), reason.to_owned());
             true
@@ -67,6 +124,39 @@ impl ChatShared {
 }
 
 impl ChatManager {
+    /// Under queue-control, so a Stop during the turn has already cleared `resumed`.
+    pub(crate) async fn end_resumed_pause(&self, chat_id: &str) -> Result<(), SendError> {
+        let _queue_control = self
+            .handoff_locks
+            .acquire(&format!("queue-control:{chat_id}"))
+            .await;
+        if !self.shared.pause_overrides.resumed.contains(chat_id) {
+            return Ok(());
+        }
+        if !self.shared.queue_pauses.contains_key(chat_id) {
+            self.shared.pause_overrides.resumed.remove(chat_id);
+            return Ok(());
+        }
+        let queue = self.shared.deps.idle_queue_list(chat_id)?;
+        if queue
+            .iter()
+            .any(|input| input.task_result_title().is_none())
+        {
+            self.shared.pause_overrides.resumed.remove(chat_id);
+            return Ok(());
+        }
+        self.shared.deps.idle_queue_set_pause(chat_id, None)?;
+        self.shared.with_queue_write_gate(chat_id, |_| {
+            self.shared.queue_pauses.remove(chat_id);
+            self.shared.drop_pause_overrides(chat_id);
+        });
+        info!(chat_id, "queue pause ended by a completed turn");
+        self.notify_queue_changed(chat_id);
+        self.emit_chat_updated(chat_id);
+        self.shared.schedule_maintenance_drain(chat_id);
+        Ok(())
+    }
+
     /// Resume ends a pause. The head still waits for the provider to be
     /// quiet; only Send now (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
@@ -171,3 +261,7 @@ impl ChatManager {
 #[cfg(test)]
 #[path = "maintenance_queue_pause_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_result_pause_tests.rs"]
+pub(in crate::chat_manager) mod task_result_tests;

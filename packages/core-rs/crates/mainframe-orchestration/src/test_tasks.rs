@@ -30,6 +30,15 @@ impl FakeTasks {
         self.all().into_iter().find(|t| t.id == id)
     }
 
+    pub fn mark_queued(&self, results: &[mainframe_types::orchestration::QueuedTaskResult]) {
+        use mainframe_types::orchestration::TaskDelivery;
+        for row in self.rows.lock_recover().iter_mut() {
+            if row.delivery == TaskDelivery::Owed && results.iter().any(|r| r.task_id == row.id) {
+                row.delivery = TaskDelivery::Queued;
+            }
+        }
+    }
+
     fn readable(&self) -> Result<(), PortError> {
         Self::check(&self.fail_reads)
     }

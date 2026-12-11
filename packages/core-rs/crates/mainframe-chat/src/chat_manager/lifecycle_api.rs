@@ -244,7 +244,7 @@ impl ChatManager {
             }
         });
         for input in inputs {
-            self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
+            self.shared.deps.idle_queue_discard(chat_id, &input.uuid)?;
             self.remove_queued_ref(chat_id, &input.uuid);
             self.shared
                 .messages

@@ -52,7 +52,11 @@ impl ChatShared {
                 Some(mainframe_types::orchestration::AgentOutboxEntry {
                     delivery: self.task_result_delivery(&chat.id, &input),
                     entry_id: input.uuid,
-                    from_chat_id: String::new(),
+                    from_chat_id: input
+                        .task_results
+                        .first()
+                        .map(|result| result.child_chat_id.clone())
+                        .unwrap_or_default(),
                     preview: title,
                     system_originated: true,
                 })
@@ -63,7 +67,7 @@ impl ChatShared {
 
     fn task_result_delivery(&self, chat_id: &str, input: &QueuedInput) -> Option<OutboxDelivery> {
         match input.delivery {
-            DeliveryState::Pending if !self.queue_input_paused(chat_id, true) => None,
+            DeliveryState::Pending if !self.queue_input_paused(chat_id, Some(&input.uuid)) => None,
             DeliveryState::Unconfirmed if self.awaiting_queue_echo(chat_id, input) => {
                 Some(OutboxDelivery::Delivering)
             }

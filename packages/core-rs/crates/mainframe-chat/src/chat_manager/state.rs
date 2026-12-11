@@ -18,6 +18,7 @@ pub(crate) struct ChatShared {
     pub(crate) input_receipts: DashMap<String, bool>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
+    pub(crate) pause_overrides: super::maintenance_queue_pause::PauseOverrides,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
     pub(crate) queue_write_gates:
         DashMap<String, Arc<Mutex<super::maintenance_queue_write::QueueWriteGate>>>,
@@ -57,6 +58,7 @@ impl ChatShared {
             input_receipts: DashMap::new(),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
+            pause_overrides: Default::default(),
             queue_holds: DashMap::new(),
             queue_write_gates: DashMap::new(),
             #[cfg(test)]

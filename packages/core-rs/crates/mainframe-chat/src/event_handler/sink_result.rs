@@ -190,6 +190,8 @@ impl SessionSinkImpl {
             };
             self.pause_held_queue(&reason);
         }
+        self.shared
+            .finish_turn_past_pause(&self.chat_id, !was_interrupted && !is_error);
         if was_interrupted {
             ChatUpdatedReason::Interrupted
         } else if is_error {

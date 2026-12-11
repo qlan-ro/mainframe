@@ -94,6 +94,9 @@ daemon restart: deliveries still owed at boot are held until the parent's CLI ha
 since boot, typically by the user's next message. This stops a restart from waking every parent at once.
 A delivery that fails (the CLI does not start) is held the same way, until the chat spawns, runs a turn,
 or is sent another message. A task whose own chat cannot be reached that way fails.
+A result handed to an idle parent waits in the parent's chat queue as `queued`, and becomes `delivered`
+only when the parent's provider takes it. A Stop holds it there until a turn the user starts afterwards
+completes, or until the user retries it from its stalled notice.
 
 ### Stop cascade
 
@@ -469,7 +472,7 @@ CREATE TABLE IF NOT EXISTS delegated_tasks (
   summary           TEXT,
   error             TEXT,
   cancel_reason     TEXT,
-  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|delivered|acknowledged|dropped
+  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|queued|delivered|acknowledged|dropped
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_delegated_tasks_parent ON delegated_tasks(parent_chat_id);

@@ -61,6 +61,7 @@ impl ChatManager {
         };
         info!(chat_id, "user message sent");
         self.mark_turn_accepted(&post, chat_id)?;
+        self.shared.note_turn_past_pause(chat_id);
 
         if let Some(cmd) = command {
             return self

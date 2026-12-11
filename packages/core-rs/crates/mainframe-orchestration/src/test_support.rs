@@ -72,6 +72,7 @@ pub(crate) fn service_with_stores(
     previews: FakePreviews,
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
+    port.lock().queued_tasks = Some(tasks.clone());
     let svc = Arc::new(OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),

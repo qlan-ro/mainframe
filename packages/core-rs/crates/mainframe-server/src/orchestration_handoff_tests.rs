@@ -52,7 +52,7 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     h.end_turn(&task.child_chat_id);
     // Handed to the chat's durable queue, which the compaction holds.
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
         .await;
     let held = chats
         .get_chat(&h.parent)
@@ -68,6 +68,8 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     drop(hold);
     until(|| h.result_sends(&task.id) == 1).await;
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
     h.announce(&h.parent).await;
     assert_eq!(h.result_sends(&task.id), 1);
     assert!(h.result_steers().is_empty());

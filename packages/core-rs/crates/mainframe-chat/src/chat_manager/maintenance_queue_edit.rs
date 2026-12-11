@@ -132,7 +132,7 @@ impl ChatManager {
         if outcome != MaintenanceEdit::Done {
             return Ok(outcome);
         }
-        if !self.shared.deps.idle_queue_remove(chat_id, uuid)? {
+        if !self.shared.deps.idle_queue_discard(chat_id, uuid)? {
             return Ok(MaintenanceEdit::Vanished);
         }
         self.shared
