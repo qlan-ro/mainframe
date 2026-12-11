@@ -459,6 +459,7 @@ plugin/task concepts.
 |---|---|---|---|
 | `GET /api/adapters` | List registered adapters with install/version probing | — | `AdapterInfo[]` |
 | `GET /api/commands` | Built-in Mainframe slash commands | — | Command list |
+| `GET /api/adapters/{adapterId}/cli-defaults` | The model and reasoning effort that a chat, or a new chat in a project, runs at when it chose neither: what its live session holds, else the CLI's own configuration (Codex `model` and `model_reasoning_effort`) | `?projectId=` or `?chatId=` | `{ model, effort }`. `model` is `null` when not reported, `effort` when the configuration sets none or the live session does not know it; `502` when there is no live session and the configuration cannot be read |
 | `GET /api/adapters/{adapterId}/agents` | List an adapter's subagents for a project | `?projectPath=` | Agent list — only `claude` (and the `mock-cli` test adapter) support this; any other adapter id 404s |
 | `POST /api/adapters/{adapterId}/agents` | Create a subagent | `{ projectPath?, name?, description?, content?, scope? }` | Created agent |
 | `PUT /api/adapters/{adapterId}/agents/{id}` | Update a subagent | — | Updated agent |
@@ -790,6 +791,10 @@ On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
 runtime mode, including `plan` when the CLI reports Planning. The saved request
 remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
 `effectivePermissionMode`, clear the previous runtime report.
+
+The optional `chat.sessionEffort` is the reasoning effort the live session's next
+turn runs at, whatever was saved since. `null` means the session cannot tell. If a
+snapshot omits it, no live session holds one: clear the previous value.
 
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI

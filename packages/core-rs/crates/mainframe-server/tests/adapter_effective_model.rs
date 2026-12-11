@@ -7,7 +7,9 @@
 use crate::support;
 
 use mainframe_adapter_claude::adapter::ClaudeAdapter;
-use serde_json::Value;
+use mainframe_adapter_codex::CodexAdapter;
+use mainframe_types::chat::{Chat, NO_PROJECT_ID, NewChat};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use support::spawn_test_server;
 
@@ -117,4 +119,88 @@ async fn provider_read_preserves_a_model_missing_from_the_catalog() {
         .await
         .unwrap();
     assert_eq!(response["data"]["claude"]["defaultModel"], "custom-opus");
+}
+
+/// An app-server that answers `config/read` with its directory's `config.json`; empty fails it.
+fn write_config_stub(exe: &std::path::Path) {
+    mainframe_runtime::test_support::write_python_script(
+        exe,
+        r#"import json
+for line in sys.stdin:
+    req = json.loads(line)
+    if 'id' not in req: continue
+    reply = {'id': req['id'], 'result': {}}
+    if req['method'] == 'config/read':
+        config = open('config.json').read()
+        if config: reply['result'] = {'config': json.loads(config)}
+        else: reply = {'id': req['id'], 'error': {'message': 'unreadable'}}
+    print(json.dumps(reply), flush=True)
+"#,
+    )
+    .unwrap();
+}
+
+/// A Codex stub in `dir` with a project there, and a chat that belongs to none.
+async fn place_codex(server: &support::TestServer, dir: &std::path::Path) -> (String, Chat) {
+    let registry = &server.ctx.core.adapter_registry;
+    registry.register(Arc::new(CodexAdapter::default()));
+    let exe = dir.join("codex-stub");
+    write_config_stub(&exe);
+    let path = dir.to_string_lossy().into_owned();
+    let executable = exe.to_string_lossy().into_owned();
+    let placed = server.ctx.core.db.call(move |db| {
+        db.settings
+            .set("provider", "codex.executablePath", &executable)?;
+        let chat = db.chats.create(&NewChat {
+            project_id: NO_PROJECT_ID.into(),
+            adapter_id: "codex".into(),
+            scratch_root: Some(path.clone()),
+            ..Default::default()
+        })?;
+        Ok((db.projects.create(&path, None)?.id, chat))
+    });
+    placed.await.unwrap()
+}
+
+#[tokio::test]
+async fn cli_defaults_tell_an_unset_effort_from_an_unreadable_configuration() {
+    let server = spawn_test_server(None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (project, loose) = place_codex(&server, dir.path()).await;
+    let scratch = loose.scratch_path.unwrap();
+    std::fs::create_dir_all(&scratch).unwrap();
+    let get = async |query: String| {
+        let url = format!("/api/adapters/codex/cli-defaults?{query}");
+        let response = reqwest::get(server.http_url(&url)).await.unwrap();
+        let status = response.status().as_u16();
+        let body: Value = response.json().await.unwrap();
+        (status, body["data"].clone())
+    };
+    let loose = format!("chatId={}", loose.id);
+    for (config, expected) in [
+        (
+            r#"{"model":"m","model_reasoning_effort":"high"}"#,
+            (200, json!({ "model": "m", "effort": "high" })),
+        ),
+        (
+            r#"{"model":"m"}"#,
+            (200, json!({ "model": "m", "effort": null })),
+        ),
+        ("", (502, Value::Null)),
+    ] {
+        for (directory, query) in [
+            (dir.path(), format!("projectId={project}")),
+            // Both clients send the hidden project of a chat without one.
+            (
+                std::path::Path::new(&scratch),
+                format!("{loose}&projectId={NO_PROJECT_ID}"),
+            ),
+        ] {
+            std::fs::write(directory.join("config.json"), config).unwrap();
+            assert_eq!(get(query.clone()).await, expected, "{config} at {query}");
+            std::fs::remove_file(directory.join("config.json")).unwrap();
+        }
+    }
+    assert_eq!(get("projectId=missing".into()).await.0, 404);
+    assert_eq!(get(format!("{loose}&projectId={project}")).await.0, 400);
 }

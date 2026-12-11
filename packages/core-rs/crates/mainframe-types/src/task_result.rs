@@ -1,5 +1,6 @@
 /// The tasks whose results a message is made of: every block a
-/// `<mainframe-task-result task="…" chat="…" status="…">…</…>`, or none.
+/// `<mainframe-task-result task="…" chat="…" status="…" effort="…">…</…>`
+/// (no effort when unknown), or none.
 pub fn task_results(text: &str) -> Vec<String> {
     task_result_statuses(text)
         .into_iter()
@@ -32,16 +33,25 @@ fn one_result(rest: &mut &str) -> Option<(String, String)> {
     let after = after.strip_prefix(" chat=\"")?;
     let (chat, after) = after.split_once('"')?;
     let after = after.strip_prefix(" status=\"")?;
-    let (status, after) = after.split_once("\">")?;
+    let (status, after) = after.split_once('"')?;
+    let (effort, after) = match after.strip_prefix(" effort=\"") {
+        Some(after) => after.split_once('"').map(|(e, rest)| (Some(e), rest))?,
+        None => (None, after),
+    };
+    let after = after.strip_prefix('>')?;
     let valid_id = |id: &str, max: usize| {
         (1..=max).contains(&id.len())
             && id
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     };
-    let valid_status =
-        !status.is_empty() && status.chars().all(|c| c.is_ascii_lowercase() || c == '_');
-    if !valid_id(task, 128) || !valid_id(chat, 64) || !valid_status {
+    let valid_word =
+        |word: &str| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+    if !valid_id(task, 128)
+        || !valid_id(chat, 64)
+        || !valid_word(status)
+        || !effort.is_none_or(valid_word)
+    {
         return None;
     }
     let end = after.find(CLOSE)?;

@@ -19,6 +19,7 @@ pub mod chat_seams;
 #[cfg(test)]
 pub(crate) mod chat_test_support;
 mod chat_viewers;
+mod cli_defaults;
 pub mod cli_update;
 pub mod cors_origin;
 pub mod ctx;

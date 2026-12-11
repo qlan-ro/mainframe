@@ -5,7 +5,7 @@
 //! Once terminal, later messages to the child never reopen it.
 
 use mainframe_types::events::ChatUpdatedReason;
-use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus, TaskWorkState};
+use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus};
 use mainframe_types::sync::LockExt as _;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
@@ -65,7 +65,7 @@ impl OrchestrationService {
         task.ok_or_else(|| task_not_found(task_id))
     }
 
-    async fn has_open_subtasks(&self, chat_id: &str) -> Result<bool, ToolError> {
+    pub(crate) async fn has_open_subtasks(&self, chat_id: &str) -> Result<bool, ToolError> {
         let tasks = self.tasks.by_parent(chat_id, u32::MAX).await?;
         Ok(tasks.iter().any(|t| !t.status.is_terminal()))
     }
@@ -190,6 +190,7 @@ impl OrchestrationService {
             let gone = Outcome::without_summary(TaskStatus::Failed, "The task's chat was deleted.");
             return self.finalize(guard, task, gone).await;
         };
+        let task = self.record_effort(task, &child).await?;
         let state = self.state_of(&child);
         let next = match state {
             ChatState::Ended | ChatState::Archived => {
@@ -274,19 +275,6 @@ impl OrchestrationService {
             "delegated task finished"
         );
         Ok(task)
-    }
-
-    pub(crate) async fn work_state(
-        &self,
-        task: &DelegatedTask,
-    ) -> Result<TaskWorkState, ToolError> {
-        Ok(if task.status.is_terminal() {
-            TaskWorkState::ResultAvailable
-        } else if self.has_open_subtasks(&task.child_chat_id).await? {
-            TaskWorkState::WaitingForChildren
-        } else {
-            TaskWorkState::Working
-        })
     }
 }
 

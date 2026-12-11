@@ -39,8 +39,12 @@ impl OrchestrationService {
             .chain(task.summary.as_deref())
             .collect::<Vec<_>>()
             .join("\n\n");
+        let effort = task
+            .effort
+            .map(|level| format!(" effort=\"{}\"", level.as_str()))
+            .unwrap_or_default();
         let body = format!(
-            "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\">\n{text}\n</mainframe-task-result>",
+            "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
             task.id,
             task.child_chat_id,
             task.status.as_str()

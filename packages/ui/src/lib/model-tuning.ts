@@ -10,7 +10,7 @@
  * on `@qlan-ro/mainframe-types`). TODO(dedup): lift to a shared bundleable
  * package alongside `convert-message` — tracked in MIGRATION-TRACKER.
  */
-import type { AdapterModel, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
+import type { AdapterModel, EffortLevel, FeatureKey, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { TUNABLE_FEATURES, clampEffortToSupported } from '@qlan-ro/mainframe-types';
 
 /** Element type of the `as const` TUNABLE_FEATURES array. */
@@ -46,16 +46,16 @@ export function visibleFeatures(model: AdapterModel) {
     }));
 }
 
-/** Provider-default slice the composer reads to display the EFFECTIVE (inherited) value. */
-export interface TuningDefaults {
-  defaultEffort?: EffortLevel;
-  defaultFast?: 'true' | 'false';
-  defaultUltracode?: 'true' | 'false';
-  defaultAdaptiveThinking?: 'true' | 'false';
-}
+/** What a chat that chose nothing runs at. */
+export type TuningDefaults = ProviderConfig & {
+  /** The effort set in the CLI's own configuration; absent when it sets none. */
+  configuredEffort?: EffortLevel | 'unknown';
+};
 
 type ChatTuningFields = {
   effort?: EffortLevel | null;
+  /** What the chat's live session holds (`Chat.sessionEffort`); null when it cannot tell. It outranks every setting. */
+  sessionEffort?: EffortLevel | null;
   fast?: boolean | null;
   ultracode?: boolean | null;
   adaptiveThinking?: boolean | null;
@@ -76,18 +76,23 @@ export function effectiveFeature(
 
 /**
  * Display-only effort for the chip. Mirrors the resolver's ultracode→xhigh coercion
- * and the inherit precedence (chat → provider default → model default) for presentation
- * WITHOUT persisting it. When ultracode is effectively on, the chip shows xhigh + locks.
+ * and the inherit precedence (chat → provider default → CLI configuration → model
+ * default) for presentation WITHOUT persisting it. When ultracode is effectively on,
+ * the chip shows xhigh + locks. A live session's own effort comes first: settings
+ * edited since do not reach it. The value is null while what it depends on is unknown.
  */
 export function displayEffort(
   chat: ChatTuningFields,
   model: AdapterModel,
   provider?: TuningDefaults,
-): { value: EffortLevel; locked: boolean } {
-  if (effectiveFeature(chat, provider, 'ultracode') && model.supportsUltracode) {
-    return { value: 'xhigh', locked: true };
-  }
-  const requested = chat.effort ?? provider?.defaultEffort ?? model.defaultEffort ?? 'medium';
+): { value: EffortLevel | null; locked: boolean } {
+  const { sessionEffort } = chat;
+  const locked = effectiveFeature(chat, provider, 'ultracode') && model.supportsUltracode === true;
+  if (sessionEffort !== undefined) return { value: sessionEffort, locked };
+  if (locked) return { value: 'xhigh', locked };
+  const inherited = chat.effort ?? provider?.defaultEffort ?? provider?.configuredEffort;
+  if (inherited === 'unknown') return { value: null, locked: false };
+  const requested = inherited ?? model.defaultEffort ?? 'medium';
   const value = clampEffortToSupported(requested, model.supportedEfforts ?? [], model.defaultEffort) ?? requested;
   return { value, locked: false };
 }

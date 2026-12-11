@@ -34,6 +34,10 @@ mod support;
 #[path = "../orchestration_handoff_tests.rs"]
 mod handoff_tests;
 
+#[cfg(test)]
+#[path = "../orchestration_effort_tests.rs"]
+mod effort_tests;
+
 pub use chat_port::DaemonOrchestrationPort;
 pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;

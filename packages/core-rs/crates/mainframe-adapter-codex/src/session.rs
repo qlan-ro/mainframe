@@ -60,6 +60,17 @@ struct PendingConfig {
     orchestration_enabled: bool,
 }
 
+/// Kept apart from `CodexSessionState`, which is locked while the sink reads the session back.
+#[derive(Default)]
+struct AcceptedConfig {
+    /// The model the app-server resolved on `thread/start`/`thread/resume` — the
+    /// turn-start fallback (`turn_model::resolve_turn_model`) when the chat has no
+    /// configured model.
+    model: Option<String>,
+    /// The effort the last accepted `turn/start` carried; `None` before one.
+    effort: Option<Option<mainframe_types::adapter::EffortLevel>>,
+}
+
 impl Default for PendingConfig {
     fn default() -> Self {
         Self {
@@ -104,6 +115,7 @@ pub struct CodexSession {
     state: Arc<Mutex<CodexSessionState>>,
     queued_write_guards: Mutex<QueuedWriteGuards>,
     config: Arc<Mutex<PendingConfig>>,
+    accepted: Mutex<AcceptedConfig>,
     pid: AtomicI64,
     last_activity_ms: Arc<AtomicI64>,
     idle_intake: Mutex<Arc<idle_intake::Intake>>,
@@ -142,6 +154,7 @@ impl CodexSession {
             state: Arc::new(Mutex::new(state)),
             queued_write_guards: Default::default(),
             config: Arc::new(Mutex::new(PendingConfig::default())),
+            accepted: Mutex::default(),
             pid: AtomicI64::new(0),
             last_activity_ms: Arc::new(AtomicI64::new(mainframe_types::time::now_ms())),
             idle_intake: Mutex::new(Arc::default()),
