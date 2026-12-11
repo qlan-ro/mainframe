@@ -133,7 +133,7 @@ Claude-specific project layout and transcript relocation (including sidechains) 
 | `mainframe-db` | `DatabaseManager`, the migration runner, and repositories for `projects`, `chats`, `settings`, `devices`, `tags`, `chat_tags`. Synchronous `rusqlite` on one connection, matching the synchronous `better-sqlite3` API it replaced; callers reach it through `mainframe-db::actor::SqliteActor`, owned by `mainframe-db` and used through the server’s `Db` alias and chat storage capability. |
 | `mainframe-git` | The git subprocess primitive, porcelain-output parsers, `GitService`, and a per-project async lock so concurrent git commands on one repo serialize. |
 | `mainframe-display` | Full and incremental message projection, presentation provenance, tool grouping, unified-diff parsing, and content truncation. Adapter-provided `ToolResultDecoders` interpret tool answers and command tags, selected by each transcript segment’s adapter. |
-| `mainframe-background-tasks` | Tracks long-running background tasks (spool files on disk), process-group kill, and liveness reconciliation after a daemon restart. |
+| `mainframe-background-tasks` | Tracks long-running background tasks (spool files on disk), stops their process trees, and recovers them after a daemon restart. |
 | `mainframe-claude-workflows` | Server-side state for Claude's `/workflows` runs — seeded from `task_started`, updated via `task_progress`, reconciled against on-disk `wf_<runId>.json` records. |
 | `mainframe-launch` | Runs `.mainframe/launch.json` dev-server/sandbox processes per project and manages `cloudflared` tunnels for exposing them (used by the mobile companion). |
 | `mainframe-lsp` | Proxies a WebSocket connection to a spawned LSP server's stdio, for in-app language-server features. |

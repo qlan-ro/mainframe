@@ -1,8 +1,10 @@
+//! What a CLI transcript says about the background commands it launched.
+
 use std::collections::HashMap;
 
 use serde_json::Value;
 use tokio::fs::File;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt as _, BufReader};
 
 pub(super) struct BashCall {
     pub id: String,
@@ -10,6 +12,8 @@ pub(super) struct BashCall {
     pub description: String,
 }
 
+/// The launching Bash call of each background task `session` started, keyed
+/// by task id.
 pub(super) async fn read_tasks(path: Option<&str>, session: &str) -> HashMap<String, BashCall> {
     let mut tasks = HashMap::new();
     let Some(path) = path else {
@@ -19,30 +23,45 @@ pub(super) async fn read_tasks(path: Option<&str>, session: &str) -> HashMap<Str
         return tasks;
     };
     let mut calls = HashMap::new();
-    let mut lines = BufReader::new(file).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let Ok(record) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if record["sessionId"].as_str() != Some(session) {
-            continue;
-        }
-        let Some(blocks) = record["message"]["content"].as_array() else {
-            continue;
-        };
-        for block in blocks {
-            if let Some(call) = bash_call(block) {
-                calls.insert(call.id.clone(), call);
-            } else if block["type"].as_str() == Some("tool_result")
-                && let Some(tool_id) = block["tool_use_id"].as_str()
-                && let Some(call) = calls.remove(tool_id)
-                && let Some((_, task_id)) = background_launch(&record, block)
-            {
-                tasks.insert(task_id.to_owned(), call);
+    let mut reader = BufReader::new(file);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        match reader.read_until(b'\n', &mut line).await {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(session, %error, "could not read the rest of a transcript");
+                break;
             }
+        }
+        // A damaged line hides one record, not the rest of the transcript.
+        if let Ok(record) = serde_json::from_slice::<Value>(&line)
+            && record["sessionId"].as_str() == Some(session)
+        {
+            collect_tasks(&record, &mut calls, &mut tasks);
         }
     }
     tasks
+}
+
+fn collect_tasks(
+    record: &Value,
+    calls: &mut HashMap<String, BashCall>,
+    tasks: &mut HashMap<String, BashCall>,
+) {
+    let Some(blocks) = record["message"]["content"].as_array() else {
+        return;
+    };
+    for block in blocks {
+        if let Some(call) = bash_call(block) {
+            calls.insert(call.id.clone(), call);
+        } else if let Some((tool_id, task_id)) = background_launch(record, block)
+            && let Some(call) = calls.remove(tool_id)
+        {
+            tasks.insert(task_id.to_owned(), call);
+        }
+    }
 }
 
 /// A transcript `tool_result` block of `record` that started a background

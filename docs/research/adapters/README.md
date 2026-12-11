@@ -32,7 +32,7 @@ ID | Surface | Upstream artifact | Mainframe consumer (file::symbol) | Coverage 
   (`mainframe-adapter-claude` or `mainframe-adapter-codex`), and a **full**
   worktree-relative `packages/…` path for anything else — another crate, the
   types crate, a UI mirror. Never a shorthand like
-  `mainframe-background-tasks/src/encoding.rs`; it resolves against neither
+  `mainframe-background-tasks/src/spool_root.rs`; it resolves against neither
   root and slips through unchecked.
 - **Coverage** names the existing test that would fail, or `none`. Only Rust
   unit and integration tests count — the e2e recordings in
