@@ -40,7 +40,7 @@ impl Adapter for StubAdapter {
         AdapterCapabilities {
             plan_mode: false,
             no_persistence: self.no_persistence,
-            fork: false,
+            fork: self.fork,
             ..AdapterCapabilities::default()
         }
     }

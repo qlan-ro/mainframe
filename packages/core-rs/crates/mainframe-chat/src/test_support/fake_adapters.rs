@@ -69,8 +69,7 @@ pub(crate) struct FakeAdapterPort {
     pub(crate) fork_capable: Mutex<bool>,
     /// `adapter_fork_info(adapter_id).unavailable_reason`.
     pub(crate) fork_unavailable_reason: Mutex<Option<String>>,
-    /// When `Some`, `pin_fork_point` fails with this instead of echoing the
-    /// source session id back as the snapshot path.
+    /// Makes `pin_fork_point` fail; `None` echoes the source session id as the snapshot path.
     pub(crate) pin_failure: Mutex<Option<PinFailure>>,
     pub(crate) pin_requests: Mutex<Vec<ForkPinRequest>>,
     /// Every `(adapter_id, session_id, cwd)` `unarchive_native_session` saw.

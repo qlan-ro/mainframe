@@ -38,6 +38,7 @@ static NEXT_SESSION_ID: AtomicUsize = AtomicUsize::new(1);
 pub(crate) struct StubAdapter {
     id: String,
     no_persistence: bool,
+    pub(crate) fork: bool,
     pub(crate) transcript_location: Option<TranscriptLocation>,
     pub(crate) conflicts: Vec<String>,
     pub(crate) tool_reader: Option<Arc<dyn Adapter>>,
@@ -63,6 +64,7 @@ impl StubAdapter {
         Arc::new(Self {
             id: id.to_string(),
             no_persistence,
+            fork: false,
             transcript_location: None,
             tool_reader: None,
             conflicts: Vec::new(),
@@ -78,6 +80,7 @@ impl StubAdapter {
         Arc::new(Self {
             id: id.to_string(),
             no_persistence: false,
+            fork: false,
             transcript_location: None,
             tool_reader: None,
             conflicts: Vec::new(),
