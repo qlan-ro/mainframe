@@ -1,67 +1,39 @@
-use crate::identity::ProcessIdentity;
-use std::collections::HashMap;
+//! The in-memory record of every chat's background tasks.
 
-use dashmap::DashMap;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::Arc;
+
+use dashmap::{DashMap, DashSet};
+use mainframe_runtime::ResolvedPath;
 use tokio::sync::broadcast;
 
-use mainframe_types::background_task::{
-    BackgroundTask, BackgroundTaskStatus, BackgroundTaskToolName, BackgroundTaskUsage,
-    BackgroundWorkKind,
-};
+use mainframe_types::background_task::{BackgroundTask, BackgroundTaskStatus, BackgroundWorkKind};
 use mainframe_types::time::now_ms;
 
-/// Broadcast payload for the `background_task.started` / `.updated` / `.ended`
-/// events, each carrying the chat id and the task.
-#[derive(Debug, Clone)]
-pub enum TaskEvent {
-    Started {
-        chat_id: String,
-        task: BackgroundTask,
-    },
-    Updated {
-        chat_id: String,
-        task: BackgroundTask,
-    },
-    Ended {
-        chat_id: String,
-        task: BackgroundTask,
-    },
-}
+use crate::process::{OsProcesses, ProcessOps};
 
-/// The fields of a [`BackgroundTask`] its producer knows when the task starts.
-#[derive(Debug, Clone)]
-pub struct TaskSeed {
-    pub id: String,
-    pub kind: BackgroundWorkKind,
-    pub tool_name: BackgroundTaskToolName,
-    pub tool_use_id: String,
-    pub command: String,
-    pub description: String,
-    /// Set for a `local_workflow` task_type; carried onto the started
-    /// `BackgroundTask` so `run_id` (learned later) has a name to sit beside.
-    pub workflow_name: Option<String>,
-}
+mod changes;
 
-/// The terminal-transition update passed to [`BackgroundTaskTracker::end`].
-/// `status` is a terminal status (anything but `Running`).
-#[derive(Debug, Clone)]
-pub struct TerminalUpdate {
-    pub status: BackgroundTaskStatus,
-    pub output_path: String,
-    pub summary: String,
-    pub usage: Option<BackgroundTaskUsage>,
-}
+pub use changes::{TaskEvent, TaskSeed, TerminalUpdate};
 
 const EVENT_CHANNEL_CAPACITY: usize = 1024;
 
-#[derive(Debug)]
 pub struct BackgroundTaskTracker {
-    pub(crate) process: crate::process::ProcessDeps,
+    processes: Arc<dyn ProcessOps>,
     emitter: broadcast::Sender<TaskEvent>,
     by_chat: DashMap<String, HashMap<String, BackgroundTask>>,
-    running_bash: DashMap<String, std::collections::HashSet<String>>,
-    writers: writers::Writers,
-    recovered_outputs: dashmap::DashSet<String>,
+    /// Spool files of tasks from before a restart. They outlive their chat's
+    /// entries so a worktree sweep keeps sparing them.
+    recovered_outputs: DashSet<String>,
+}
+
+impl std::fmt::Debug for BackgroundTaskTracker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackgroundTaskTracker")
+            .field("by_chat", &self.by_chat)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for BackgroundTaskTracker {
@@ -71,21 +43,30 @@ impl Default for BackgroundTaskTracker {
 }
 
 impl BackgroundTaskTracker {
-    pub fn with_resolved_path(mut self, path: mainframe_runtime::ResolvedPath) -> Self {
-        self.process = crate::process::ProcessDeps::new(path);
+    pub fn new() -> Self {
+        let path = std::env::var("PATH").unwrap_or_default();
+        Self::with_processes(Arc::new(OsProcesses::new(ResolvedPath::from_value(path))))
+    }
+
+    /// Run `lsof`, `pgrep` and `ps` from `path` instead of the daemon's own
+    /// `PATH`.
+    pub fn with_resolved_path(mut self, path: ResolvedPath) -> Self {
+        self.processes = Arc::new(OsProcesses::new(path));
         self
     }
 
-    pub fn new() -> Self {
+    pub(crate) fn with_processes(processes: Arc<dyn ProcessOps>) -> Self {
         let (emitter, _rx) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         BackgroundTaskTracker {
-            process: crate::process::ProcessDeps::default(),
+            processes,
             emitter,
             by_chat: DashMap::new(),
-            running_bash: DashMap::new(),
-            writers: DashMap::new(),
-            recovered_outputs: dashmap::DashSet::new(),
+            recovered_outputs: DashSet::new(),
         }
+    }
+
+    pub(crate) fn processes(&self) -> &dyn ProcessOps {
+        self.processes.as_ref()
     }
 
     /// Subscribe to `background_task.started` / `.updated` / `.ended` events.
@@ -95,22 +76,11 @@ impl BackgroundTaskTracker {
 
     /// Record a task as running. A second start of a task that is still
     /// running (the CLI re-registers tasks on resume) keeps its original
-    /// `started_at` and last output line and emits `Updated` instead of
-    /// `Started`.
+    /// `started_at`, last output line and workflow run, and emits `Updated`
+    /// instead of `Started`.
     pub fn start(&self, chat_id: &str, seed: TaskSeed, output_path: String) -> BackgroundTask {
         let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
-        let resumed = chat
-            .get(&seed.id)
-            .filter(|existing| existing.status == BackgroundTaskStatus::Running);
-        let (started_at, last_output_line) = match resumed {
-            Some(existing) => (existing.started_at, existing.last_output_line.clone()),
-            None => (now_ms(), None),
-        };
-        let is_resume = resumed.is_some();
-        if !is_resume {
-            self.writers.remove(&(chat_id.to_owned(), seed.id.clone()));
-        }
-        let task = BackgroundTask {
+        let mut task = BackgroundTask {
             id: seed.id,
             kind: seed.kind,
             tool_name: seed.tool_name,
@@ -118,28 +88,40 @@ impl BackgroundTaskTracker {
             command: seed.command,
             description: seed.description,
             output_path: Some(output_path),
-            started_at,
+            started_at: now_ms(),
             ended_at: None,
             status: BackgroundTaskStatus::Running,
-            last_output_line,
+            last_output_line: None,
             summary: None,
             usage: None,
             recovered: None,
             workflow_name: seed.workflow_name,
             run_id: None,
         };
-        self.index_bash(chat_id, &task);
+        let running = chat
+            .get(&task.id)
+            .filter(|existing| existing.status == BackgroundTaskStatus::Running);
+        let resumed = running.is_some();
+        if let Some(existing) = running {
+            task.started_at = existing.started_at;
+            task.last_output_line.clone_from(&existing.last_output_line);
+            task.run_id.clone_from(&existing.run_id);
+            task.workflow_name = task
+                .workflow_name
+                .or_else(|| existing.workflow_name.clone());
+        }
         chat.insert(task.id.clone(), task.clone());
         let chat_id = chat_id.to_string();
-        self.emit(if is_resume {
+        let event_task = task.clone();
+        self.emit(if resumed {
             TaskEvent::Updated {
                 chat_id,
-                task: task.clone(),
+                task: event_task,
             }
         } else {
             TaskEvent::Started {
                 chat_id,
-                task: task.clone(),
+                task: event_task,
             }
         });
         task
@@ -168,7 +150,6 @@ impl BackgroundTaskTracker {
         task.summary = Some(update.summary);
         task.usage = update.usage;
         task.ended_at = Some(now_ms());
-        self.index_bash(chat_id, task);
         let ended = task.clone();
         self.emit(TaskEvent::Ended {
             chat_id: chat_id.to_string(),
@@ -209,18 +190,21 @@ impl BackgroundTaskTracker {
         });
     }
 
-    /// Insert a fully-formed task from reconciliation, replacing any entry
-    /// with the same id, and emit `Started` for a running task or `Ended` for
-    /// a terminal one.
+    /// Insert a fully-formed task from reconciliation and emit `Started` for
+    /// a running task or `Ended` for a terminal one. A task the tracker
+    /// already knows is left alone: what the CLI reported since boot is newer
+    /// than what its spool file shows.
     pub fn adopt(&self, chat_id: &str, task: BackgroundTask) {
+        let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
+        let Entry::Vacant(slot) = chat.entry(task.id.clone()) else {
+            return;
+        };
         if task.recovered == Some(true)
             && let Some(path) = &task.output_path
         {
             self.recovered_outputs.insert(path.clone());
         }
-        let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
-        self.index_bash(chat_id, &task);
-        chat.insert(task.id.clone(), task.clone());
+        slot.insert(task.clone());
         let chat_id = chat_id.to_string();
         self.emit(if task.status == BackgroundTaskStatus::Running {
             TaskEvent::Started { chat_id, task }
@@ -246,6 +230,31 @@ impl BackgroundTaskTracker {
             .into_iter()
             .filter(|t| t.status == BackgroundTaskStatus::Running)
             .collect()
+    }
+
+    /// Every chat's running shell tasks, the ones liveness can probe.
+    pub(crate) fn running_bash(&self) -> Vec<(String, BackgroundTask)> {
+        let mut running = Vec::new();
+        for chat in &self.by_chat {
+            let tasks = chat.values().filter(|task| is_running_bash(task));
+            running.extend(tasks.map(|task| (chat.key().clone(), task.clone())));
+        }
+        running
+    }
+
+    pub(crate) fn has_running_bash(&self) -> bool {
+        self.by_chat
+            .iter()
+            .any(|chat| chat.values().any(is_running_bash))
+    }
+
+    pub(crate) fn is_recovered_output(&self, path: &str) -> bool {
+        self.recovered_outputs.contains(path)
+    }
+
+    /// Forget a deleted chat's tasks without ending them.
+    pub fn remove_chat(&self, chat_id: &str) {
+        self.by_chat.remove(chat_id);
     }
 
     /// Stop every running task of a chat whose CLI process ended: its agents
@@ -275,12 +284,10 @@ impl BackgroundTaskTracker {
     }
 }
 
-#[path = "tracker_writers.rs"]
-mod writers;
+fn is_running_bash(task: &BackgroundTask) -> bool {
+    task.kind == BackgroundWorkKind::Bash && task.status == BackgroundTaskStatus::Running
+}
 
 #[cfg(test)]
 #[path = "tracker_tests.rs"]
 mod tests;
-
-#[path = "tracker_running.rs"]
-mod running;
