@@ -52,6 +52,7 @@ fn stdout_trace_records_frame_metadata_without_payload() {
     tracing::subscriber::set_global_default(TraceCapture(fields.clone())).unwrap();
     let session = ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "chat".into(),

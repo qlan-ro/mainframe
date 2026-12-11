@@ -76,6 +76,7 @@ pub use session_sink::SessionSink;
 /// Claude adapter copies the transcript there).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ForkPinRequest {
+    pub codex_home: Option<std::path::PathBuf>,
     pub source_session_id: String,
     pub cwd: String,
     pub session_file_path: Option<String>,
@@ -234,6 +235,7 @@ pub trait Adapter: Send + Sync {
         session_id: String,
         project_path: String,
         session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         let _ = (session_id, project_path, session_file_path);
         Box::pin(async { Ok(None) })
@@ -268,6 +270,7 @@ pub trait Adapter: Send + Sync {
         &self,
         session_id: String,
         cwd: String,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         let _ = (session_id, cwd);
         Box::pin(async { Err(AdapterError::Unsupported("unarchive a session")) })

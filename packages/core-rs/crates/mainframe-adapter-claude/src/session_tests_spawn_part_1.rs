@@ -190,6 +190,7 @@ async fn a_from_message_fork_resumes_the_prefix_snapshot_with_fork_session() {
     )
     .unwrap();
     let source = crate::fork::pin_fork_point(mainframe_adapter_api::ForkPinRequest {
+        codex_home: None,
         source_session_id: "parent".to_string(),
         cwd: "/unused".to_string(),
         session_file_path: Some(transcript.to_string_lossy().into_owned()),

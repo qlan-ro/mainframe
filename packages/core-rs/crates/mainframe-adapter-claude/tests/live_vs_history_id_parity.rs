@@ -69,6 +69,7 @@ impl SessionSink for IdRecordingSink {
 fn session() -> Arc<ClaudeSession> {
     let s = Arc::new(ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: "/tmp".to_string(),
             chat_id: None,
             mainframe_chat_id: "test-chat-id".to_string(),

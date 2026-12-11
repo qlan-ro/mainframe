@@ -52,7 +52,7 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     h.end_turn(&task.child_chat_id);
     // Handed to the chat's durable queue, which the compaction holds.
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
         .await;
     let held = chats
         .get_chat(&h.parent)
@@ -68,9 +68,44 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     drop(hold);
     until(|| h.result_sends(&task.id) == 1).await;
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
     h.announce(&h.parent).await;
     assert_eq!(h.result_sends(&task.id), 1);
     assert!(h.result_steers().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_result_the_parent_reads_through_task_status_is_never_sent() {
+    let (h, task) = Handoff::start(false).await;
+    let chats = h.ctx.chat.chat_manager.clone();
+    h.end_turn(&h.parent);
+    h.until_idle(&h.parent).await;
+    let hold = h.hold_maintenance().await;
+    h.end_turn(&task.child_chat_id);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
+        .await;
+
+    let args = serde_json::json!({"taskId": task.id});
+    let read = h.call(&h.parent, "task_status", args).await;
+    assert_eq!(read["status"], "completed");
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Acknowledged);
+    let parent = chats.get_chat(&h.parent).unwrap();
+    assert!(parent.orchestration.agent_outbox.is_none());
+
+    drop(hold);
+    chats
+        .send_message(&h.parent, "next", None, None)
+        .await
+        .unwrap();
+    let sends = || {
+        h.live()
+            .sent()
+            .into_iter()
+            .filter(|(chat, _)| *chat == h.parent)
+    };
+    until(|| sends().any(|(_, text)| text.contains("next"))).await;
+    assert_eq!(h.result_sends(&task.id), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

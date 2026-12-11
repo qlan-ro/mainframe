@@ -268,6 +268,19 @@ const MIGRATIONS: &[Migration] = &[
         "effort",
         "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
     ),
+    // Set when the user sends a turn past the pause: task results pass it.
+    column!(
+        45,
+        "chats",
+        "queue_pause_admits_results",
+        "ALTER TABLE chats ADD COLUMN queue_pause_admits_results INTEGER NOT NULL DEFAULT 0"
+    ),
+    column!(
+        46,
+        "chats",
+        "vendor_store",
+        "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

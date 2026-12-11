@@ -146,6 +146,7 @@ async fn claude_history_files_survive_cache_hits_and_appends() {
     let adapter = ClaudeAdapter::default();
     let session = || {
         adapter.create_session(SessionOptions {
+            codex_home: None,
             project_path: dir.path().to_string_lossy().into_owned(),
             chat_id: Some("session".into()),
             session_file_path: Some(source.to_string_lossy().into_owned()),

@@ -96,6 +96,16 @@ daemon restart: deliveries still owed at boot are held until the parent's CLI ha
 since boot, typically by the user's next message. This stops a restart from waking every parent at once.
 A delivery that fails (the CLI does not start) is held the same way, until the chat spawns, runs a turn,
 or is sent another message. A task whose own chat cannot be reached that way fails.
+A result handed to an idle parent waits in the parent's chat queue as `queued`, and becomes `delivered`
+only when the parent's provider takes it. A Stop holds it there until the user sends a turn past the
+Stop (recorded with the pause, so it survives a restart; a later Stop holds results again), or until the
+user retries it from its stalled notice. The user's queued prompts stay paused either way. A parent that
+reads a queued result through `task_status` withdraws it from the queue, recording `acknowledged` in the
+same write, unless it was already written or its batch's blocks can't be told apart (a result can quote
+another's markers); such a result is still delivered.
+Ending or archiving the parent records `dropped` only for a result known to be unsent. It waits out a write
+in flight, and settles a result written without a receipt once the provider has closed, by its receipt or
+its final transcript.
 
 ### Stop cascade
 
@@ -481,7 +491,7 @@ CREATE TABLE IF NOT EXISTS delegated_tasks (
   summary           TEXT,
   error             TEXT,
   cancel_reason     TEXT,
-  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|delivered|acknowledged|dropped
+  delivery          TEXT NOT NULL DEFAULT 'pending', -- pending|owed|queued|delivered|acknowledged|dropped
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_delegated_tasks_parent ON delegated_tasks(parent_chat_id);

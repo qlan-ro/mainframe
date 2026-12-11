@@ -59,8 +59,79 @@ pub struct FakeState {
     pub after_launch: Option<Arc<dyn Fn() + Send + Sync>>,
     /// Called at the start of every `interrupt`.
     pub before_interrupt: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Where `send_task_result` marks tasks `queued`, as the parent's queue does.
+    pub queued_tasks: Option<crate::test_tasks::FakeTasks>,
+    /// `(chat, task)` results still unsent in a parent's queue, so withdrawable.
+    pub unsent_results: Vec<(String, String)>,
     /// Awaited at the start of every `send`.
     pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
+    /// Awaited at the start of every withdrawal, as the parent's queue lock is.
+    pub before_withdraw: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
+}
+
+impl FakeState {
+    /// Takes `(chat, task)` out of `unsent_results`; `true` when it was there.
+    pub fn steer(&mut self, chat_id: &str, text: &str) -> Result<(), PortError> {
+        self.steer_attempts += 1;
+        if self.steer_fails {
+            return Err(PortError::Internal("steer refused".into()));
+        }
+        self.steered.push((chat_id.into(), text.into()));
+        Ok(())
+    }
+
+    /// The task is acknowledged with it, as the daemon's single write does.
+    pub fn withdraw(&mut self, chat_id: &str, task_id: &str) -> bool {
+        let held = self.unsent_results.len();
+        self.unsent_results
+            .retain(|(chat, task)| (chat.as_str(), task.as_str()) != (chat_id, task_id));
+        let taken = self.unsent_results.len() < held;
+        if taken && let Some(tasks) = &self.queued_tasks {
+            tasks.acknowledge(task_id);
+        }
+        taken
+    }
+
+    pub fn interrupt(
+        &mut self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, crate::errors::PortError> {
+        self.interrupted.push(chat_id.into());
+        match self.chats.get_mut(chat_id) {
+            Some(chat) if !self.ignore_interrupt => {
+                chat.working = false;
+                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
+            }
+            _ => Err(crate::errors::PortError::Internal(
+                "Turn termination was not confirmed".into(),
+            )),
+        }
+    }
+
+    /// What the parent's chat queue records when it takes `results`.
+    pub fn mark_queued(&self, results: &[mainframe_types::orchestration::QueuedTaskResult]) {
+        if let Some(tasks) = &self.queued_tasks {
+            tasks.mark_queued(results);
+        }
+    }
+}
+
+impl crate::test_port::FakePort {
+    /// Waits on [`FakeState::before_withdraw`], then asks `wanted`, as the
+    /// daemon does once it holds the parent's queue.
+    pub(crate) async fn withdraw_gated(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+        wanted: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Option<String> {
+        let gate = self.lock().before_withdraw.clone();
+        if let Some(gate) = gate {
+            gate().await;
+        }
+        let mut state = self.lock();
+        (wanted() && state.withdraw(chat_id, task_id)).then(crate::tasks::now)
+    }
 }
 
 /// Any existing worktree path but one containing `bad` passes.

@@ -18,7 +18,7 @@ pub(super) async fn fixture(
     let adapter_id = chat.adapter_id.clone();
     let db = mainframe_db::actor::SqliteActor::spawn(move || {
         let d = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
-        d.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','')", [])?;
+        d.connection().execute_batch("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','',''); INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at) VALUES ('task','c','child','completed',1,'owed','','')")?;
         d.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p1',?1,'active','','')", [&adapter_id])?;
         Ok(d)
     }).unwrap();

@@ -28,6 +28,7 @@ impl CodexSession {
             self.fork_source.as_ref(),
             no_persistence,
             override_present,
+            self.codex_home.as_deref(),
         )
         .await
     }

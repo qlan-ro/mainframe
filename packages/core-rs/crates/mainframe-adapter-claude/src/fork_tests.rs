@@ -48,6 +48,7 @@ async fn pin(
         std::fs::write(dir.join("agent-1.jsonl"), subagent).unwrap();
     }
     let pinned = pin_fork_point(ForkPinRequest {
+        codex_home: None,
         source_session_id: "parent-session".to_string(),
         cwd: "/unused".to_string(),
         session_file_path: Some(parent.to_string_lossy().to_string()),
@@ -130,6 +131,7 @@ async fn a_snapshot_holds_the_settled_transcript_up_to_the_cut_message() {
 async fn pinning_a_missing_transcript_says_so() {
     let dest = tempfile::tempdir().unwrap();
     let pinned = pin_fork_point(ForkPinRequest {
+        codex_home: None,
         source_session_id: "no-such-session".to_string(),
         cwd: "/nonexistent/project".to_string(),
         session_file_path: Some("/nonexistent/path.jsonl".to_string()),
