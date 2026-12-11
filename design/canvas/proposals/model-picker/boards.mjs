@@ -1,0 +1,56 @@
+import { compareBody } from './compare.mjs';
+import { narrowBody } from './narrow.mjs';
+import { permissionStatesBody, stateBody } from './states.mjs';
+
+const VIEW = ['icons.mjs', 'catalog.mjs', 'slider.mjs', 'picker.mjs', 'composer.mjs'];
+const STYLES = ['theme.css', 'menu.css', 'sliders.css', 'composer.css', 'board.css'];
+
+export const BOARDS = [
+  {
+    file: 'Proposal-ModelPicker-Compare',
+    title: 'Model picker: today and proposed',
+    width: 1708,
+    height: 2196,
+    styles: STYLES,
+    body: compareBody(),
+  },
+  {
+    file: 'Proposal-ModelPicker-Flow',
+    title: 'Model picker: try it',
+    width: 1240,
+    height: 820,
+    styles: [...STYLES, 'flow.css'],
+    modules: [...VIEW, 'morph.mjs', 'interact.mjs', 'keys.mjs', 'flow.mjs'],
+    script: `class Component extends DCLogic {
+  constructor(props) { super(props); this.mount = (node) => { if (node && !node.picker) node.picker = new KeyedPicker(node, flowView); }; }
+  renderVals() { return { mode: this.props.mode ?? 'light', mount: this.mount }; }
+}`,
+    body: `<h1>Model picker: try it</h1>
+<p>Open the model or the permissions, with the pointer or the keyboard. The list on the right shows each change the app would send.</p>
+<div class="flow" ref="{{ mount }}"></div>`,
+  },
+  {
+    file: 'Proposal-ModelPicker-States',
+    title: 'Model picker: model and effort states',
+    width: 1576,
+    height: 3366,
+    styles: STYLES,
+    body: stateBody(),
+  },
+  {
+    file: 'Proposal-ModelPicker-Permissions',
+    title: 'Model picker: permission states',
+    width: 1576,
+    height: 1594,
+    styles: STYLES,
+    body: permissionStatesBody(),
+  },
+  {
+    file: 'Proposal-ModelPicker-Narrow',
+    title: 'Model picker: narrow composer and mobile sheet',
+    width: 2084,
+    height: 1744,
+    styles: [...STYLES, 'mobile.css'],
+    body: narrowBody(),
+  },
+];

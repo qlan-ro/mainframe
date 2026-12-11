@@ -1,0 +1,259 @@
+.cmp {
+  position: relative;
+}
+.card {
+  position: relative;
+  padding: 10px 10px 8px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+.card:focus-within:has(textarea:focus) {
+  outline: 2px solid var(--focus);
+}
+.card textarea {
+  display: block;
+  width: 100%;
+  height: 31px;
+  padding: 2px 4px 8px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font:
+    14px/21px -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+.card textarea::placeholder {
+  color: var(--meta);
+  opacity: 1;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.bar .gap {
+  flex: 1;
+}
+.mp .tb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+.mp .tb.round {
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+.mp .tb:hover {
+  background: var(--hover);
+}
+.mp .tb[data-open] {
+  background: var(--press);
+}
+.mp .tb[aria-disabled]:hover {
+  background: none;
+}
+.tb .tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tb .sub {
+  color: var(--meta);
+  font-weight: 400;
+}
+.mp .tb.pm {
+  font-weight: 500;
+}
+.tb > .ic:last-child {
+  color: var(--meta);
+}
+.mp .tb[data-tone='warn'] {
+  color: var(--warn);
+}
+.mp .tb[data-tone='chip'] {
+  color: var(--warn);
+  background: var(--warn-bg);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.mp .tb[data-tone='plan'] {
+  color: var(--accent-ink);
+}
+.tb[data-tone]:is([data-tone='warn'], [data-tone='chip']) > .ic:last-child {
+  color: var(--warn);
+}
+.tb .differs {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-dot);
+}
+.ctx {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--meta);
+}
+.mp .send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 50%;
+  border: 1px solid var(--hair2);
+  color: var(--faint);
+}
+.mp .send.is-stop {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.send b {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--card);
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 38px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--tip);
+  color: var(--tipink);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  z-index: 3;
+}
+.anchor {
+  position: relative;
+  flex: none;
+}
+:is(.cmp, .anchor) > .pop {
+  position: absolute;
+  z-index: 2;
+}
+.cmp > .pop {
+  bottom: 44px;
+  left: 38px;
+}
+.anchor > .pop {
+  bottom: 34px;
+  left: 0;
+}
+.mp .pop > .info:first-child {
+  padding-top: 6px;
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--scrim);
+  border-radius: inherit;
+}
+.dlg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 448px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+.dlg h4 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mp .dlg p {
+  margin-top: 8px;
+  color: var(--ink2);
+  line-height: 19px;
+}
+.dlg .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--meta);
+}
+.dlg .chk input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.dlg .act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.mp .btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.mp .btn:focus-visible,
+.mp .btn.is-focus {
+  outline-offset: 2px;
+}
+.mp .btn.line {
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+.mp .btn.blue {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.mp .btn.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px var(--warn-bd);
+}
+.dlg.ask-run {
+  translate: none;
+  width: 300px;
+  padding: 14px 14px 12px;
+}
+.mp .ask-run p {
+  margin-top: 4px;
+}
+.ask-run .act {
+  margin-top: 12px;
+}
+.mp .ask-run .btn {
+  height: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp * {
+    transition: none !important;
+    animation-duration: 3s !important;
+  }
+}

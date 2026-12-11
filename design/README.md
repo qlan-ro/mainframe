@@ -61,6 +61,7 @@ Add the proposal artboard under `canvas/project/` and register it on the Proposa
 ```bash
 bash design/canvas/capture/run.sh <area>          # product boards, from the running app (canvas/capture/README.md)
 python3 design/canvas/foundations/build.py        # Foundations-Tokens, from DESIGN.md
+node design/canvas/proposals/model-picker/build.mjs  # Proposal-ModelPicker-*, all five from one set of view modules
 ```
 
 ## Checking board drift
