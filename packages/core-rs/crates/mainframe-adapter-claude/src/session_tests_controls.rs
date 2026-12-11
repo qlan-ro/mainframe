@@ -101,6 +101,7 @@ async fn set_model_sends_control_request_and_awaits_success() {
 
 #[tokio::test]
 async fn the_applied_effort_is_the_last_one_the_cli_accepted() {
+    use AdapterError::{NotSpawned, StdinFull};
     use mainframe_types::adapter::EffortLevel::{High, Low};
     for (case, at_spawn, live, expected) in [
         (
@@ -142,13 +143,12 @@ async fn the_applied_effort_is_the_last_one_the_cli_accepted() {
 
         let (full, _unread) = StdinTx::channel(1);
         full.try_write(vec![b'x']).unwrap();
-        for stdin in [None, Some(full)] {
-            s.set_stdin_for_test(stdin);
-            match s.apply_tuning(tuning(High)).await {
-                Err(AdapterError::NotSpawned(_) | AdapterError::StdinFull(_)) => {}
-                other => panic!("{case}: {other:?}"),
-            }
-        }
+        s.set_stdin_for_test(None);
+        let missing = s.apply_tuning(tuning(High)).await;
+        s.set_stdin_for_test(Some(full));
+        let errors = (missing, s.apply_tuning(tuning(High)).await);
+        let distinct = matches!(errors, (Err(NotSpawned(_)), Err(StdinFull(_))));
+        assert!(distinct, "{case}: {errors:?}");
         let _held_around_sink_calls = s.state();
         assert_eq!(s.effort().next, Some(expected[1]), "{case}: unsent");
     }

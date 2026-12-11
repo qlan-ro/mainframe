@@ -49,7 +49,7 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
 
 /**
  * Resolve the EFFECTIVE model for a chat, mirroring the desktop cascade:
- * chat.model → `cliModelId` when the choice is the CLI's → provider default → the adapter's `isDefault` model → its first model.
+ * chat.model (unless it is `default` and the CLI's model is known) → `cliModelId` → provider default → the adapter's `isDefault` model → its first model.
  * Returns a concrete model whenever the adapter has any, so the chip shows a real
  * name (never a bare "Default" placeholder) and the sheet can highlight it — even
  * when the session inherits the adapter default (`chat.model` unset).
@@ -65,7 +65,7 @@ export function resolveModel(
   if (!provider) return null;
   const models = provider.models;
   const model =
-    (modelId ? models.find((m) => m.id === modelId) : undefined) ??
+    (modelId && (modelId !== 'default' || !cliModelId) ? models.find((m) => m.id === modelId) : undefined) ??
     (cliModelId
       ? (models.find((m) => m.id === cliModelId) ?? { id: cliModelId, label: cliModelId, supportedEfforts: [] })
       : undefined) ??

@@ -24,7 +24,7 @@ export function useTuningDefaults(
   const provider = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
   const codex = adapterId === 'codex';
   // A live session keeps the model it started with, whatever the provider default says since.
-  const held = !chat?.model && chat?.sessionEffort !== undefined;
+  const held = inherits(chat?.model) && chat?.sessionEffort !== undefined;
   const inheritsModel = held || (codex && inherits(chat?.model || provider?.defaultModel));
   const inheritsEffort = codex && !chat?.effort && !provider?.defaultEffort;
   const reads = inheritsModel || inheritsEffort;

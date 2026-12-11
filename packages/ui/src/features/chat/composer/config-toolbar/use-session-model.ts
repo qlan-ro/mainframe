@@ -29,11 +29,10 @@ export function useSessionModel(
     ]),
   );
   const configured = provider?.configuredModel;
-  const adapter = catalog
-    ? withCliModel(catalog, inherited ? (draft?.cliModel ?? cliModel ?? configured) : null)
-    : null;
+  // A live session's next-turn model outranks the model its thread last reported.
+  const running = chat?.sessionEffort === undefined ? cliModel : (configured ?? cliModel);
+  const adapter = catalog ? withCliModel(catalog, inherited ? (draft?.cliModel ?? running ?? configured) : null) : null;
   const model = chat ? selectedModel(adapter, selectedId) : null;
-  const running = cliModel ?? (chat?.sessionEffort === undefined ? null : configured);
   const runningModel = !draft && running ? resolveModel(catalog, running) : null;
   return { adapter, model, runningModel };
 }

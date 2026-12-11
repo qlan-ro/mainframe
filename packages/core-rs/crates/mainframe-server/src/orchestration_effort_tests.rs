@@ -236,12 +236,8 @@ async fn a_resumed_chat_is_tuned_for_the_provider_model_it_starts_on() {
     let out = h.call(&h.parent, "delegate_task", args).await;
     let child = out["childChatId"].as_str().unwrap().to_string();
     let chats = &h.ctx.chat.chat_manager;
-    chats
-        .get_session_for_chat(&child)
-        .unwrap()
-        .kill()
-        .await
-        .unwrap();
+    let session = chats.get_session_for_chat(&child).unwrap();
+    session.kill().await.unwrap();
     let client = RouteClient::start(h.ctx.clone()).await;
     let tuning = format!("PATCH /api/chats/{child}/tuning");
     client.data(&tuning, json!({ "effort": "xhigh" })).await;
@@ -285,13 +281,17 @@ async fn a_slow_config_read_does_not_undo_an_effort_chosen_meanwhile() {
     let route = format!("PATCH /api/chats/{child}/tuning");
     let mut events = h.ctx.core.broadcast.subscribe();
     client.data(&route, json!({ "effort": "medium" })).await;
-    let announced = loop {
-        if let DaemonEvent::ChatUpdated { chat, .. } = events.recv().await.unwrap()
-            && chat.id == child
-        {
-            break chat.session_effort;
+    let announced = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let DaemonEvent::ChatUpdated { chat, .. } = events.recv().await.unwrap()
+                && chat.id == child
+            {
+                break chat.session_effort;
+            }
         }
-    };
+    })
+    .await
+    .expect("no chat.updated for the child");
     assert_eq!(announced, Some(Some(Medium)), "the old effort flashed");
     std::fs::remove_file(&hold).unwrap();
     slow.await.unwrap();

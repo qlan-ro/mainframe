@@ -94,6 +94,20 @@ describe('a chat that leaves its model or effort to the CLI', () => {
     expect(result.current.effortForModel(small as CatalogModel)?.value).toBe('low');
   });
 
+  it.each([
+    ['claude', [{ ...small, id: 'default', label: 'Default' }, big]],
+    ['codex', [small, big]],
+  ])('after "Use CLI setting" a live %s chat tunes the model it switched to', async (adapterId, models) => {
+    useAdaptersStore.setState({
+      adapters: [{ id: adapterId, name: adapterId, models }] as unknown as ComposerAdapter[],
+    });
+    vi.mocked(getCliDefaults).mockResolvedValue({ model: 'big', effort: 'low' });
+    show({ adapterId, model: 'default', sessionEffort: 'low' });
+    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    await settle();
+    expect([result.current.modelLabel, result.current.supportedEfforts]).toEqual(['Big', ['low', 'xhigh']]);
+  });
+
   it('offers no efforts while it cannot tell which model the live session holds', async () => {
     vi.mocked(getCliDefaults).mockRejectedValue(new Error('502'));
     show({ sessionEffort: 'high' });
