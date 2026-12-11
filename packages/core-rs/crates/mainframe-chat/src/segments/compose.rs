@@ -258,6 +258,7 @@ pub(super) fn native_session(
         return None;
     }
     let options = SessionOptions {
+        codex_home: None,
         project_path: cwd.to_string(),
         chat_id: native.native_session_id.clone(),
         mainframe_chat_id: chat.id.clone(),

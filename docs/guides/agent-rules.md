@@ -1,0 +1,59 @@
+# Agent rules
+
+House rules for coding agents working in this repository. They apply to every task, so a brief only needs to describe the task. A brief may tighten a rule or grant an exception by naming it.
+
+## The installed app is off limits
+
+The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, daemon port `31415`, data directory `~/.mainframe`) usually hosts the session you are running in, and other sessions beside it. Stopping it stops them all.
+
+- Never stop, restart, connect to, drive or screenshot the installed app or its daemon. That includes the Tauri MCP driver and webview JavaScript.
+- Stop only processes you started, and stop them by port (`bash .agents/test-env.sh down <ports>`). Never kill by a name pattern.
+- When you need a running app or daemon, start an isolated one with `bash .agents/test-env.sh up browser` (or `tauri`). Give it its own run directory and ports, as [the live QA notes](../../.agents/live-qa.md) describe.
+- Read the installed app's databases with `sqlite3 -readonly`. Change todos only through the operations in the [issue tracker guide](issue-tracker.md).
+- If a check needs real data, copy only `mainframe.db` into your isolated data directory. Never copy `config.json`: a daemon started with it joins the production tunnel. Check that no `cloudflared` child started, then stop your instance and delete its data directory when you finish.
+
+## End-to-end tests run on GitHub
+
+- Do not run the Playwright suite locally (`pnpm test:e2e`, `playwright test`). It builds the app and launches it many times, and agents running it side by side have exhausted the machine's memory.
+- Feature PRs do not wait on it. CI skips the suite on feature PRs and runs it nightly on `main` and on the release PR.
+- Run it only when your brief asks, once, after the whole series of changes is pushed: `gh workflow run e2e-mock.yml --ref <branch>`. Do not add the `run-e2e` label on your own.
+- You may edit specs and recordings your change breaks, such as a renamed `data-testid`, without running them.
+- The board capture tool (`design/canvas/capture/run.sh`) starts the same harness. Run it only when your brief allows a local capture. See the [design workflow](../../design/README.md).
+
+## Test scope
+
+- Run the tests you touched and the touched crate or package, with the commands in the [development reference](development.md). CI runs the full suites, so do not.
+- Check once that each main new test fails without its fix. Do not run mutation passes, where every fix is disabled in turn and the tests are rerun.
+- A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
+- Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
+
+## Disk and machine load
+
+Other agents build on the same machine, and each worktree's `packages/core-rs/target` takes 0.5 to 11 GB.
+
+- Build only what the task needs. A UI-only change builds no Rust.
+- Never set `CARGO_TARGET_DIR`. See [Rust build constraints](rust-builds.md).
+- Cap Cargo at four jobs (`CARGO_BUILD_JOBS=4`) and build with `CARGO_INCREMENTAL=0`.
+- If you need a daemon and your change has no Rust, run an existing daemon binary as a separate process on its own port and data directory. Do not build one.
+- Check free space (`df -h`) before a Rust build. If it is short, stop and report.
+- Work in the one worktree you were given. Make no extra worktrees or copies.
+- When you finish, delete the `packages/core-rs/target` you created. Keep the worktree until its PR merges or closes, because fix rounds reuse it, then remove it with `git worktree remove`.
+- Keep scratch files in a directory of your own, or name them after your PR or todo (`pr-995-body.md`). Agents sharing a generic `pr-body.md` have posted one PR's description on another. Read the PR body back after you post it.
+
+## Evidence
+
+Write the PR so the reviewer can check the claim without trusting you.
+
+- Start from raw material, not the task's summary. That means the current `origin/main` code, the provider's own source when behaviour depends on it, and real data when the bug came from real use.
+- Reproduce a bug, or pin a behaviour, with a test that fails on `origin/main`. Put the before and after result in the PR's Validation section.
+- Show a visible change rendered with the real components, in a test render or an isolated app instance. Never use a screenshot of the installed app. Render the light theme only. Add dark when the change is about dark-theme colours.
+- Upload the images to the PR. A local path is not evidence.
+- For work on load, streaming or memory, give before and after numbers from the existing benchmark harnesses.
+- List each product decision you made in the PR's Changes section, with the alternatives and the reason.
+- The repository is public. Keep local paths, user names, client names and chat content out of code, commits, PRs and boards.
+
+## Reports
+
+- An implementation report is a few lines. Say what changed per item, which tests ran and their result, the PR link and the head SHA. Then end your turn.
+- A review report ranks findings most severe first. Each one gives `file:line`, a concrete failure scenario, a suggested fix and whether it blocks the merge. Say plainly when nothing blocks. Stay under 40 lines.
+- Pair every PR or todo number with its title.

@@ -250,9 +250,10 @@ impl ChatManager {
         }
     }
 
-    /// Live-apply resolved tuning to the running session, if any.
+    /// Live-apply resolved tuning to the running session, if any, then broadcast the chat.
     pub async fn apply_tuning(&self, chat_id: &str) {
         apply_tuning_impl(&self.shared.active_chats, &self.shared.deps, chat_id).await;
+        self.emit_chat_updated(chat_id);
     }
 
     /// Record a mention and refresh the session context.

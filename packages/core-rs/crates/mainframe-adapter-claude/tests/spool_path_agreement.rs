@@ -13,10 +13,10 @@ use std::process::Command;
 use std::sync::Arc;
 
 use mainframe_adapter_claude::task_events::{ClaudeTaskEvents, TaskStartedCtx, TaskStartedPayload};
-use mainframe_background_tasks::encoding::encode_cwd_segment;
 use mainframe_background_tasks::spool_root::{is_spool_task_output, spool_root};
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_claude_workflows::store::ClaudeWorkflowStore;
+use mainframe_types::paths::encode_claude_project_path;
 
 fn oracle_uid() -> u32 {
     let output = Command::new("id").arg("-u").output().unwrap();
@@ -59,7 +59,7 @@ async fn recorded_task_output_path_passes_the_spool_check() {
 
     // Constructed before anything is written — a no-op cleanup if a later
     // assertion panics before the spool directory is ever created.
-    let _cleanup = RemoveDirOnDrop(spool_root().join(encode_cwd_segment(&real_cwd)));
+    let _cleanup = RemoveDirOnDrop(spool_root().join(encode_claude_project_path(&real_cwd)));
 
     events.handle_task_started(
         "chat-agree",

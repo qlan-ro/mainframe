@@ -1,3 +1,6 @@
+//! Messages Mainframe holds for a busy chat until it is idle (a `chat_send`
+//! in queue mode, or a task result owed to a parent), and the results a
+//! queued row carries.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,3 +21,67 @@ pub enum OutboxDelivery {
     Delivering,
     Stalled,
 }
+
+/// A task result a parent's queued input carries, settled when its provider takes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedTaskResult {
+    pub task_id: String,
+    pub child_chat_id: String,
+}
+
+const RESULT_OPEN: &str = "<mainframe-task-result task=\"";
+const RESULT_CLOSE: &str = "\n</mainframe-task-result>";
+
+impl QueuedTaskResult {
+    /// The result opening a body queued before rows stored theirs. Later
+    /// markers are left out: a result's text can quote one.
+    pub fn leading(body: &str) -> Option<Self> {
+        let (task_id, rest) = body.strip_prefix(RESULT_OPEN)?.split_once('"')?;
+        let (child_chat_id, _) = rest.strip_prefix(" chat=\"")?.split_once('"')?;
+        Some(Self {
+            task_id: task_id.to_owned(),
+            child_chat_id: child_chat_id.to_owned(),
+        })
+    }
+
+    /// `body`, the blocks of `results` in order, without `task_id`'s block.
+    /// `None` when any boundary is ambiguous, as result text can quote markers.
+    pub fn remove(results: &[Self], body: &str, task_id: &str) -> Option<String> {
+        let at = results.iter().position(|r| r.task_id == task_id)?;
+        let mut blocks = Self::blocks(results, body)?;
+        blocks.remove(at);
+        Some(blocks.join("\n\n"))
+    }
+
+    fn opening(&self) -> String {
+        format!(
+            "{RESULT_OPEN}{}\" chat=\"{}\" ",
+            self.task_id, self.child_chat_id
+        )
+    }
+
+    /// Each result's block, cut where exactly one boundary names the next result.
+    fn blocks<'a>(results: &[Self], body: &'a str) -> Option<Vec<&'a str>> {
+        let (first, rest) = results.split_first()?;
+        if !body.starts_with(&first.opening()) || !body.ends_with(RESULT_CLOSE) {
+            return None;
+        }
+        let (mut blocks, mut start) = (Vec::with_capacity(results.len()), 0);
+        for result in rest {
+            let boundary = format!("{RESULT_CLOSE}\n\n{}", result.opening());
+            let mut found = body.match_indices(&boundary).map(|(at, _)| at);
+            let end = found.next()? + RESULT_CLOSE.len();
+            if found.next().is_some() || end <= start {
+                return None;
+            }
+            blocks.push(&body[start..end]);
+            start = end + 2;
+        }
+        blocks.push(&body[start..]);
+        Some(blocks)
+    }
+}
+
+#[cfg(test)]
+#[path = "orchestration_outbox_tests.rs"]
+mod tests;

@@ -5,10 +5,13 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use mainframe_types::chat::Chat;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::settings_kv::SettingsKv as _;
 use serde::Deserialize;
 
 use crate::{
+    cli_defaults::{self, Place},
     ctx::AppCtx,
     respond::{fail, ok},
 };
@@ -41,6 +44,73 @@ pub(super) async fn resolve(
         Err(err) => return crate::async_err::internal_error("get provider executable", &err),
     };
     ok(adapter.configured_model(cwd, executable).await)
+}
+
+/// What a chat, or a new chat in a project, that chose no model or effort runs at. A live
+/// session answers with what it holds, and only a failed read without one is an error.
+pub(super) async fn cli_defaults(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(adapter_id): Path<String>,
+    Query(query): Query<ModelQuery>,
+) -> Response {
+    if ctx.core.adapter_registry.get(&adapter_id).is_none() {
+        return fail(StatusCode::NOT_FOUND, "Adapter not found");
+    }
+    let defaults = match &query.chat_id {
+        Some(id) => {
+            let chat = match ctx.require_chat(id).await {
+                Ok(chat) => chat,
+                Err(error) => return error.into_response(),
+            };
+            if query.project_id.is_some_and(|id| id != chat.project_id) {
+                return fail(StatusCode::BAD_REQUEST, "Chat does not match project");
+            }
+            chat_defaults(&ctx, &adapter_id, &chat).await
+        }
+        None => {
+            if let Some(id) = &query.project_id
+                && let Err(error) = ctx.require_project(id).await
+            {
+                return error.into_response();
+            }
+            let place = Place {
+                project_id: query.project_id.as_deref(),
+                directory: None,
+            };
+            read_defaults(&ctx, &adapter_id, place).await
+        }
+    };
+    match defaults {
+        Some(defaults) => ok(defaults),
+        None => fail(
+            StatusCode::BAD_GATEWAY,
+            "Could not read the CLI configuration",
+        ),
+    }
+}
+
+async fn read_defaults(ctx: &AppCtx, adapter_id: &str, place: Place<'_>) -> Option<CliDefaults> {
+    cli_defaults::read(&ctx.core.db, &ctx.core.adapter_registry, adapter_id, place).await
+}
+
+async fn chat_defaults(ctx: &AppCtx, adapter_id: &str, chat: &Chat) -> Option<CliDefaults> {
+    let session = ctx
+        .chat
+        .chat_manager
+        .get_session_for_chat(&chat.id)
+        .filter(|_| chat.adapter_id == adapter_id);
+    let held = session.map(|session| session.effort());
+    let Some((model, effort)) = held.and_then(|held| Some((held.model, held.next?))) else {
+        return read_defaults(ctx, adapter_id, Place::of(chat)).await;
+    };
+    let model = match model {
+        Some(model) => Some(model),
+        // The CLI still has to choose: it reads its configuration when the first turn starts.
+        None => read_defaults(ctx, adapter_id, Place::of(chat))
+            .await
+            .and_then(|defaults| defaults.model),
+    };
+    Some(CliDefaults { model, effort })
 }
 
 async fn observed_model(

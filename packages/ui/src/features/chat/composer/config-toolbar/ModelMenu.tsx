@@ -8,18 +8,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type {
-  AdapterInfo,
-  AdapterModel,
-  Chat,
-  EffortLevel,
-  FeatureKey,
-  ProviderConfig,
-} from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import { displayEffort, effortOptions, EFFORT_META } from '@/lib/model-tuning';
+import { displayEffort, effortOptions, EFFORT_META, type TuningDefaults } from '@/lib/model-tuning';
 import { ModelMenuRow } from './ModelMenuRow';
 import { ModelTuning } from './ModelTuning';
 import { groupSlug, modelRows, partitionModels } from './model-menu-rows';
@@ -41,7 +34,7 @@ export interface ModelMenuProps {
   /** Why switching providers is unavailable right now (shown on the tabs), or null. */
   switchBlockedReason?: string | null;
   onSwitchProvider?: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
-  providerDefaults?: ProviderConfig;
+  providerDefaults?: TuningDefaults;
   setAdapter: (adapterId: string) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;
   draftMode?: boolean;
@@ -56,7 +49,7 @@ interface ActiveModel {
   active: AdapterInfo | null;
   currentModelId: string;
   modelLabel: string;
-  /** Null for a model with no effort axis. */
+  /** Null for a model with no effort axis, or while the effort is unknown. */
   effortLabel: string | null;
 }
 
@@ -71,15 +64,16 @@ export function activeModel({
 }: ModelMenuProps): ActiveModel {
   const active = adapter ?? adapters.find((a) => a.installed) ?? adapters[0] ?? null;
   const currentModelId = model?.id ?? chat.model ?? '';
-  const displayed = runningModel ?? model;
+  const displayed = runningModel ?? model ?? { id: '', label: '' };
   const modelLabel =
     runningModel?.label ??
     modelRows(active, currentModelId).find((m) => m.id === currentModelId)?.label ??
     (currentModelId || (active?.name ?? ''));
-  const effortLabel =
-    displayed != null && effortOptions(displayed).length > 0
-      ? EFFORT_META[displayEffort(chat, displayed, providerDefaults).value].label
+  const effort =
+    chat.sessionEffort || effortOptions(displayed).length > 0
+      ? displayEffort(chat, displayed, providerDefaults).value
       : null;
+  const effortLabel = effort ? EFFORT_META[effort].label : null;
   return { activeId: chat.adapterId ?? active?.id ?? '', active, currentModelId, modelLabel, effortLabel };
 }
 
@@ -134,7 +128,9 @@ function ModelMenuBody(props: ModelMenuProps) {
   const browsingOther = shownId !== activeId;
   const shown = browsingOther ? (adapters.find((a) => a.id === shownId) ?? active) : active;
   const catalog = partitionModels(modelRows(shown, browsingOther ? '' : currentModelId));
-  const tuned = browsingOther ? null : model;
+  // A chat that names no model keeps the one its live session holds, whatever the provider default says since.
+  const held = runningModel ?? (chat.sessionEffort === undefined ? model : null);
+  const tuned = browsingOther ? null : chat.model ? model : held;
 
   const onPickModel = (id: string): boolean => {
     if (pendingPick.current || (!browsingOther && id === currentModelId)) return true;

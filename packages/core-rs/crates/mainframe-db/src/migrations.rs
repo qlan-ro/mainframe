@@ -261,6 +261,26 @@ const MIGRATIONS: &[Migration] = &[
         version: 43,
         up: v43_chat_children::up,
     },
+    // What a delegated child ran at, kept after its session is gone.
+    column!(
+        44,
+        "delegated_tasks",
+        "effort",
+        "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
+    ),
+    // Set when the user sends a turn past the pause: task results pass it.
+    column!(
+        45,
+        "chats",
+        "queue_pause_admits_results",
+        "ALTER TABLE chats ADD COLUMN queue_pause_admits_results INTEGER NOT NULL DEFAULT 0"
+    ),
+    column!(
+        46,
+        "chats",
+        "vendor_store",
+        "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

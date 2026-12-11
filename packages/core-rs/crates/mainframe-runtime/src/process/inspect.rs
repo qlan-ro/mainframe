@@ -68,38 +68,3 @@ pub async fn children(pid: u32, path: Option<&ResolvedPath>) -> std::io::Result<
         ))),
     }
 }
-
-pub async fn descendants(pid: u32, path: Option<&ResolvedPath>) -> Vec<u32> {
-    let mut all = vec![pid];
-    let mut index = 0;
-    while index < all.len() {
-        for child in children(all[index], path).await.unwrap_or_default() {
-            if !all.contains(&child) {
-                all.push(child);
-            }
-        }
-        index += 1;
-    }
-    all.remove(0);
-    all
-}
-
-pub fn parse_pids(stdout: &str, accept: impl Fn(&str) -> bool) -> Vec<u32> {
-    let mut pids: Vec<u32> = Vec::new();
-    let mut pending_pid: Option<u32> = None;
-    for line in stdout.split('\n') {
-        let Some(tag) = line.chars().next() else {
-            continue;
-        };
-        let rest = &line[tag.len_utf8()..];
-        if tag == 'p' {
-            pending_pid = rest.parse::<u32>().ok().filter(|pid| *pid > 0);
-        } else if tag == 'a'
-            && accept(rest)
-            && let Some(pid) = pending_pid.take()
-        {
-            pids.push(pid);
-        }
-    }
-    pids
-}

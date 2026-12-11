@@ -133,7 +133,7 @@ Claude-specific project layout and transcript relocation (including sidechains) 
 | `mainframe-db` | `DatabaseManager`, the migration runner, and repositories for `projects`, `chats`, `settings`, `devices`, `tags`, `chat_tags`. Synchronous `rusqlite` on one connection, matching the synchronous `better-sqlite3` API it replaced; callers reach it through `mainframe-db::actor::SqliteActor`, owned by `mainframe-db` and used through the server’s `Db` alias and chat storage capability. |
 | `mainframe-git` | The git subprocess primitive, porcelain-output parsers, `GitService`, and a per-project async lock so concurrent git commands on one repo serialize. |
 | `mainframe-display` | Full and incremental message projection, presentation provenance, tool grouping, unified-diff parsing, and content truncation. Adapter-provided `ToolResultDecoders` interpret tool answers and command tags, selected by each transcript segment’s adapter. |
-| `mainframe-background-tasks` | Tracks long-running background tasks (spool files on disk), process-group kill, and liveness reconciliation after a daemon restart. |
+| `mainframe-background-tasks` | Tracks long-running background tasks (spool files on disk), stops their process trees, and recovers them after a daemon restart. |
 | `mainframe-claude-workflows` | Server-side state for Claude's `/workflows` runs — seeded from `task_started`, updated via `task_progress`, reconciled against on-disk `wf_<runId>.json` records. |
 | `mainframe-launch` | Runs `.mainframe/launch.json` dev-server/sandbox processes per project and manages `cloudflared` tunnels for exposing them (used by the mobile companion). |
 | `mainframe-lsp` | Proxies a WebSocket connection to a spawned LSP server's stdio, for in-app language-server features. |
@@ -230,8 +230,8 @@ module in the UI package allowed to know Tauri exists.
 
 `packages/ui` (`@qlan-ro/mainframe-ui`) is the shared React renderer, built
 with Vite and consumed by `app-tauri` as a workspace dependency. Its own
-`CLAUDE.md` is the authoritative depth reference for this package — this
-section is a summary only.
+`AGENTS.md` holds the package's rules, and its `docs/implementation-notes.md`
+holds the detail behind them. This section is a summary only.
 
 - **Runtime**: a `useExternalStoreRuntime` (from `@assistant-ui/react`) fed by
   one controller per open chat, not `AssistantTransport`. The daemon is the
@@ -252,7 +252,8 @@ section is a summary only.
 
 For anything beyond this summary — the assistant-ui integration decisions,
 composer/permission-gate architecture, tab/pane persistence model, and known
-gaps — read `packages/ui/CLAUDE.md` directly rather than duplicating it here.
+gaps — read `packages/ui/AGENTS.md` and `packages/ui/docs/implementation-notes.md`
+directly rather than duplicating them here.
 
 ## Shared types (`packages/types`)
 
@@ -288,6 +289,15 @@ owns its own transcript on disk (Claude's `~/.claude/` JSONL, Codex's own
 session store) and the daemon replays it via the adapter's resume mechanism
 (`--resume <sessionId>` for Claude) rather than reading its own cache back.
 Attachments live under `~/.mainframe/attachments/{chatId}/`.
+
+New Codex chats use `<dataDir>/codex-home/`. Mainframe records the store on
+the first Codex spawn and forks inherit their source chat's store. Existing and
+imported chats keep the owner store, resolved from `$CODEX_HOME` or `~/.codex`.
+New chats also use the owner store when Codex is configured with a non-file
+credential store. The Mainframe home links existing shared config, credentials,
+and selected agent assets. Its transcripts, SQLite state, and memories live
+under its own directory. History and fork helper processes use the same home as
+the chat. Import scans the owner store.
 
 One chat can run on several provider sessions in turn (switching between
 Claude and Codex in place, or a fresh session after `/clear`). Three more
@@ -325,7 +335,7 @@ never in a normal boot.
 - `mainframe-adapter-claude` speaks Claude's `stream-json` protocol over
   stdio, including `control_request`/`control_response` permission
   round-trips. Protocol-level detail lives in `docs/research/adapters/claude/` — see
-  the root `CLAUDE.md` for the current, verified set of docs there.
+  the root `AGENTS.md` for the current, verified set of docs there.
 - `mainframe-adapter-codex` speaks Codex's app-server JSON-RPC protocol.
   Protocol-level detail lives in `docs/research/adapters/codex/`.
 - `mainframe-adapter-mock` replays recorded fixtures instead of spawning a
@@ -399,7 +409,7 @@ Chromium, and talks to a real `mainframe-daemon` process built from
 native webview directly). The daemon runs with `E2E_MODE=mock`, which
 registers `mainframe-adapter-mock` as a real adapter choice so specs get
 deterministic, recorded CLI behavior instead of live Claude/Codex calls. See
-`pnpm test:e2e` in the root `CLAUDE.md` for how to run it; the suite's own
+`docs/guides/development.md` for how it runs; the suite's own
 fixtures are the source of truth for scenario coverage, not this document.
 
 ## History: why this doc changed
