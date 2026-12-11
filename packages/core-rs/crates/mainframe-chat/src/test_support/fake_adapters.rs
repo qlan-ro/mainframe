@@ -181,7 +181,11 @@ impl AdapterPort for FakeDeps {
     ) -> BoxFuture<'a, ()> {
         self.adapters.scan(files)
     }
-    fn resolve_tuning<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, Option<ResolvedTuning>> {
+    fn resolve_tuning<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        _model: Option<&'a str>,
+    ) -> BoxFuture<'a, Option<ResolvedTuning>> {
         let resolved = self.adapters.resolved_tuning.lock_recover().clone();
         Box::pin(async move { resolved })
     }
@@ -230,12 +234,9 @@ impl AdapterPort for FakeDeps {
             .map(str::to_string)
             .unwrap_or_else(|| format!("/transcripts/{session_id}.jsonl"));
         Box::pin(async move {
-            present.map(|present| {
-                if present {
-                    TranscriptLocation::Present(path)
-                } else {
-                    TranscriptLocation::Missing
-                }
+            present.map(|present| match present {
+                true => TranscriptLocation::Present(path),
+                false => TranscriptLocation::Missing,
             })
         })
     }

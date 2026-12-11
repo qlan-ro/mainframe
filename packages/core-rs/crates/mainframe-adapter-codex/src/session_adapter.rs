@@ -215,18 +215,16 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
+    fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
+        self.read_effort()
+    }
     fn send_command(
         &self,
         _command: String,
         _args: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (async move {
-                tracing::warn!(session_id = %self.id, "sendCommand not supported");
-                Ok(())
-            })
-            .instrument(self.span.clone()),
-        )
+        tracing::warn!(session_id = %self.id, "sendCommand not supported");
+        Box::pin(async { Ok(()) })
     }
     fn send_queued_command(
         &self,

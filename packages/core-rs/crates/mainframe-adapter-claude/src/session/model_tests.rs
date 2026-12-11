@@ -89,4 +89,8 @@ printf '%s\n' '{"type":"control_response","response":{"request_id":"effective-mo
         .control
         .resolve(id, Some(json!({"subtype":"success"})));
     result.await.unwrap().unwrap();
+    assert_eq!(
+        AdapterSession::effort(&*session).model.as_deref(),
+        Some("claude-fable-5-1")
+    );
 }

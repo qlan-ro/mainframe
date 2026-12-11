@@ -51,6 +51,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         project_id: project_id.into(),
         adapter_id: "claude".into(),
         model: None,
+        effort: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -77,6 +78,7 @@ fn running_task(id: &str, parent: &str, child: &str) -> DelegatedTask {
         created_at: "t".into(),
         updated_at: "t".into(),
         completed_at: None,
+        effort: None,
     }
 }
 

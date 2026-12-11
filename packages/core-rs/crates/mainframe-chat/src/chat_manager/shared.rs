@@ -65,7 +65,8 @@ pub(crate) async fn apply_tuning_impl(
     let Some(session) = session else {
         return;
     };
-    let Some(resolved) = deps.resolve_tuning(chat_id).await else {
+    let model = session.effort().model;
+    let Some(resolved) = deps.resolve_tuning(chat_id, model.as_deref()).await else {
         return;
     };
     if let Err(err) = session.apply_tuning(resolved).await {

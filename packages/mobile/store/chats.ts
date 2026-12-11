@@ -31,7 +31,7 @@ interface ChatsState {
  * "unchanged". `delegation` is deliberately not here: it is read from the stored task row, not
  * derived per event, so a snapshot without it says nothing about whether the task still exists.
  */
-const LIVE_SNAPSHOT_FIELDS = ['agentOutbox', 'delegatedWaiting', 'effectivePermissionMode'] as const;
+const LIVE_SNAPSHOT_FIELDS = ['agentOutbox', 'delegatedWaiting', 'effectivePermissionMode', 'sessionEffort'] as const;
 
 function mergeSnapshot(current: Chat, snapshot: Chat): Chat {
   const next = { ...current, ...snapshot } as Chat & Record<string, unknown>;

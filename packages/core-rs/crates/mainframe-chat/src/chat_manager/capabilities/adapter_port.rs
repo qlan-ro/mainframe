@@ -44,9 +44,11 @@ pub trait AdapterPort: Send + Sync {
         files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
     ) -> BoxFuture<'a, ()>;
 
+    /// `model` is what the session runs when the chat leaves its model open.
     fn resolve_tuning<'a>(
         &'a self,
         chat_id: &'a str,
+        model: Option<&'a str>,
     ) -> BoxFuture<'a, Option<mainframe_types::chat::ResolvedTuning>>;
 
     fn generate_title<'a>(

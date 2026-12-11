@@ -55,11 +55,8 @@ it.each<[string, ProviderConfig | undefined, Partial<DraftCfg>]>([
   ],
   ['keeps a configured model absent from the catalog', { defaultModel: 'stale' }, { model: 'stale' }],
   ['forces off features an inherited model does not report', ALL_FEATURES, {}],
-  [
-    'forces off features the model does not support',
-    { ...ALL_FEATURES, defaultModel: 'sonnet' },
-    { model: 'sonnet', effort: 'medium' },
-  ],
+  ['forces off features the model does not support', { ...ALL_FEATURES, defaultModel: 'sonnet' }, { model: 'sonnet' }],
+  ['leaves an unchosen effort to the daemon', { defaultModel: 'opus' }, { model: 'opus', effort: null }],
   ['clamps the effort to the model', { defaultModel: 'opus', defaultEffort: 'max' }, { model: 'opus', effort: 'low' }],
   [
     'raises the effort to xhigh with ultracode',

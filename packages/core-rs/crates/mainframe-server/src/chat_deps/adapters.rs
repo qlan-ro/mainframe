@@ -91,33 +91,22 @@ impl AdapterPort for DaemonChatDeps {
     ) -> BoxFuture<'a, ()> {
         Box::pin(self.scan_history(chat_id, canonical, files))
     }
-    fn resolve_tuning<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<ResolvedTuning>> {
+    fn resolve_tuning<'a>(
+        &'a self,
+        chat_id: &'a str,
+        model: Option<&'a str>,
+    ) -> BoxFuture<'a, Option<ResolvedTuning>> {
         Box::pin(async move {
-            let chat = match self.chats_get(chat_id) {
-                Ok(chat) => chat?,
-                Err(error) => {
-                    self.emit_storage_error(chat_id, error);
-                    return None;
+            let mut chat = self.stored_chat(chat_id)?;
+            loop {
+                let tuning = self.tuning_of(&chat, model).await;
+                // Reading the CLI configuration takes a while; a choice made meanwhile wins.
+                let latest = self.stored_chat(chat_id)?;
+                if tuning_inputs(&latest) == tuning_inputs(&chat) {
+                    return Some(tuning);
                 }
-            };
-            let models = match self.adapters.get(&chat.adapter_id) {
-                Some(adapter) => {
-                    let catalog = adapter.catalog();
-                    if catalog.is_empty() {
-                        match adapter.refresh_catalog(None).await {
-                            Ok(models) => models.unwrap_or_default(),
-                            Err(error) => {
-                                tracing::warn!(%error, "tuning catalog refresh failed");
-                                Vec::new()
-                            }
-                        }
-                    } else {
-                        catalog
-                    }
-                }
-                None => Vec::new(),
-            };
-            Some(resolve_tuning_for_chat(&chat, &self.db, &models).await)
+                chat = latest;
+            }
         })
     }
     fn generate_title<'a>(
@@ -250,7 +239,47 @@ impl AdapterPort for DaemonChatDeps {
     }
 }
 
+/// Everything on a chat row its resolved tuning depends on.
+fn tuning_inputs(chat: &Chat) -> impl PartialEq + '_ {
+    let Chat {
+        adapter_id,
+        model,
+        tuning,
+        project_id,
+        worktree_path,
+        scratch_path,
+        ..
+    } = chat;
+    let place = (project_id, worktree_path, scratch_path);
+    (adapter_id, model, tuning, place)
+}
+
 impl DaemonChatDeps {
+    fn stored_chat(&self, chat_id: &str) -> Option<Chat> {
+        self.chats_get(chat_id).unwrap_or_else(|error| {
+            self.emit_storage_error(chat_id, error);
+            None
+        })
+    }
+
+    async fn tuning_of(&self, chat: &Chat, model: Option<&str>) -> ResolvedTuning {
+        let models = match self.adapters.get(&chat.adapter_id) {
+            Some(adapter) => match adapter.catalog() {
+                catalog if catalog.is_empty() => adapter
+                    .refresh_catalog(None)
+                    .await
+                    .inspect_err(|error| tracing::warn!(%error, "tuning catalog refresh failed"))
+                    .unwrap_or_default()
+                    .unwrap_or_default(),
+                catalog => catalog,
+            },
+            None => Vec::new(),
+        };
+        let place = crate::cli_defaults::Place::of(chat);
+        let cli = crate::cli_defaults::read(&self.db, &self.adapters, &chat.adapter_id, place);
+        resolve_tuning_for_chat(chat, model, &self.db, &models, cli).await
+    }
+
     fn display_decoders(&self, chat_id: &str) -> Arc<dyn mainframe_display::ToolResultDecoders> {
         let layout = mainframe_chat::segments::SegmentStore::layout(self, chat_id);
         let initial = layout

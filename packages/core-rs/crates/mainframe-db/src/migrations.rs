@@ -261,8 +261,15 @@ const MIGRATIONS: &[Migration] = &[
         version: 43,
         up: v43_chat_children::up,
     },
+    // What a delegated child ran at, kept after its session is gone.
     column!(
         44,
+        "delegated_tasks",
+        "effort",
+        "ALTER TABLE delegated_tasks ADD COLUMN effort TEXT"
+    ),
+    column!(
+        45,
         "chats",
         "vendor_store",
         "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"

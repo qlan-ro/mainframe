@@ -21,6 +21,7 @@ use mainframe_types::adapter::{
 use mainframe_types::chat::{ChatMessage, MessageContent, ResolvedTuning, TodoItem};
 use mainframe_types::context::{ContextFile, SkillFileEntry};
 use mainframe_types::display::ToolCategories;
+use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::settings::ExecutionMode;
 use mainframe_types::transcript::TranscriptLocation;
 use serde::{Deserialize, Serialize};
@@ -50,14 +51,6 @@ pub struct ContextFiles {
     pub project: Vec<ContextFile>,
 }
 
-/// Result of `AdapterSession::stop_background_task`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct StopBackgroundTaskResult {
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
 /// Payload of `SessionSink::on_skill_loaded`: `{ skillName, path, content }`
 /// on the wire.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,7 +65,8 @@ mod adapter_session;
 mod session_sink;
 pub use adapter_session::{
     AdapterSession, CollectedHistoryFiles, FirstWrite, HistoryFiles, HistoryPage,
-    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard, WindowRequest,
+    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard,
+    StopBackgroundTaskResult, WindowRequest,
 };
 pub use session_sink::SessionSink;
 
@@ -187,6 +181,15 @@ pub trait Adapter: Send + Sync {
         _executable_path: Option<String>,
     ) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
+    }
+
+    /// What the CLI runs `project_path` with when Mainframe chooses nothing.
+    fn cli_defaults(
+        &self,
+        _project_path: String,
+        _executable_path: Option<String>,
+    ) -> BoxFuture<'_, Result<CliDefaults, AdapterError>> {
+        Box::pin(async { Ok(CliDefaults::default()) })
     }
 
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession>;

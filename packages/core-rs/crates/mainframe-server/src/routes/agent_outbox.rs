@@ -102,6 +102,7 @@ mod tests {
                 created_at: now.clone(),
                 updated_at: now.clone(),
                 completed_at: Some(now),
+                effort: None,
             })?;
             Ok(parent.id)
         });

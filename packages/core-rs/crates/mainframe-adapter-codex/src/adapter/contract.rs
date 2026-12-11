@@ -199,6 +199,21 @@ impl Adapter for CodexAdapter {
         })
     }
 
+    fn cli_defaults(
+        &self,
+        project_path: String,
+        executable_path: Option<String>,
+    ) -> BoxFuture<'_, Result<mainframe_types::model_choice::CliDefaults, AdapterError>> {
+        Box::pin(async move {
+            crate::effective_model::configured_defaults(
+                executable_path.as_deref().unwrap_or("codex"),
+                self.resolved_path.as_str(),
+                &project_path,
+            )
+            .await
+        })
+    }
+
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
         let session = Arc::new(CodexSession::new(
             options,
