@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../../../store/chats';
@@ -97,7 +97,13 @@ export function useComposerConfig(
 
   const adapterId = chat?.adapterId;
   const modelId = chat?.model;
-  const providerDefaults = useTuningDefaults(chat, (isDraft ? draftProjectId : realChat?.projectId) ?? undefined);
+  // The optimistic model is in the store before the session runs it, so its defaults are read again once it does.
+  const [modelSwitches, acknowledgeModel] = useReducer((n: number) => n + 1, 0);
+  const providerDefaults = useTuningDefaults(
+    chat,
+    (isDraft ? draftProjectId : realChat?.projectId) ?? undefined,
+    modelSwitches,
+  );
 
   const match = useMemo(
     () =>
@@ -153,7 +159,7 @@ export function useComposerConfig(
       const prev = { adapterId: chat?.adapterId, model: chat?.model };
       update({ adapterId: providerId, model: nextModelId });
       if (isDraft) return;
-      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).catch((err) => {
+      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).then(acknowledgeModel, (err) => {
         console.warn('[composer] setModel failed:', err);
         update(prev);
       });

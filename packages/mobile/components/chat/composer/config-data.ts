@@ -1,6 +1,7 @@
 import type { ComposerAdapter } from '../../../store/adapters';
 import type { EffortLevel, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { MV_ADAPTERS, MV_DARK } from '../../../theme/tokens';
+import { matchCatalogModel } from '../../../lib/model-catalog';
 
 /** Neutral provider dot when an adapter isn't in the fetched catalog. */
 export const FALLBACK_ADAPTER_COLOR = MV_DARK.accent;
@@ -9,6 +10,8 @@ export interface CatalogModel {
   id: string;
   label: string;
   isDefault?: boolean;
+  /** The concrete model an alias row runs. */
+  resolvedModel?: string;
   supportedEfforts: EffortLevel[];
   defaultEffort?: EffortLevel;
   supportsFast?: boolean;
@@ -38,6 +41,7 @@ export function buildProviders(adapters: readonly ComposerAdapter[]): CatalogPro
         id: m.id,
         label: m.label ?? m.id,
         isDefault: m.isDefault,
+        resolvedModel: m.resolvedModel,
         supportedEfforts: m.supportedEfforts ?? [],
         defaultEffort: m.defaultEffort,
         supportsFast: m.supportsFast,
@@ -67,7 +71,7 @@ export function resolveModel(
   const model =
     (modelId && (modelId !== 'default' || !cliModelId) ? models.find((m) => m.id === modelId) : undefined) ??
     (cliModelId
-      ? (models.find((m) => m.id === cliModelId) ?? { id: cliModelId, label: cliModelId, supportedEfforts: [] })
+      ? (matchCatalogModel(models, cliModelId) ?? { id: cliModelId, label: cliModelId, supportedEfforts: [] })
       : undefined) ??
     (defaultModelId ? models.find((m) => m.id === defaultModelId) : undefined) ??
     models.find((m) => m.isDefault) ??

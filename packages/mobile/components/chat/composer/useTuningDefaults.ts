@@ -14,11 +14,13 @@ const inherits = (model: string | undefined) => !model || model === 'default';
 /**
  * What a chat inherits when it chose nothing: its provider settings, the model its
  * live session holds and, for Codex, the model and effort of the CLI's own
- * configuration. `projectId` places a draft, which has no chat id yet.
+ * configuration. `projectId` places a draft, which has no chat id yet; a new
+ * `acknowledged` re-reads them once the daemon has applied a model switch.
  */
 export function useTuningDefaults(
   chat: Partial<Chat> | undefined,
   projectId: string | undefined,
+  acknowledged = 0,
 ): InheritedTuning | undefined {
   const { adapterId, id: chatId, worktreePath, processState } = chat ?? {};
   const provider = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
@@ -29,7 +31,7 @@ export function useTuningDefaults(
   const inheritsEffort = codex && !chat?.effort && !provider?.defaultEffort;
   const reads = inheritsModel || inheritsEffort;
   const place = JSON.stringify([adapterId, projectId, chatId, worktreePath]);
-  const refresh = JSON.stringify([chat?.model, processState, chat?.sessionEffort]);
+  const refresh = JSON.stringify([chat?.model, processState, chat?.sessionEffort, acknowledged]);
   const [result, setResult] = useState<{ place: string; cli: CliDefaults | null }>();
 
   useEffect(() => {
