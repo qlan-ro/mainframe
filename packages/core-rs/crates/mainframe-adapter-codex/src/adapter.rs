@@ -20,7 +20,7 @@ use crate::fork_pin::pin_fork_point;
 use crate::plan_mode_handler::CodexPlanModeHandler;
 use crate::session::{CodexSession, spawn_temp_app_server};
 use crate::title_generator::generate_codex_title;
-use crate::transcript::locate_codex_transcript;
+use crate::transcript::locate_in_home;
 use crate::types::{ModelInfo, ModelListResult};
 
 pub fn map_codex_model(m: &ModelInfo) -> AdapterModel {
@@ -140,7 +140,8 @@ impl CodexAdapter {
             return cached;
         }
         let client =
-            match spawn_temp_app_server(executable, None, false, self.resolved_path.as_str()).await
+            match spawn_temp_app_server(executable, None, false, self.resolved_path.as_str(), None)
+                .await
             {
                 Ok(c) => c,
                 Err(err) => {

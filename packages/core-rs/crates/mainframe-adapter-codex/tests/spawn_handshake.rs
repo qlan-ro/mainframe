@@ -29,6 +29,7 @@ async fn a_rejected_handshake_leaves_the_session_unspawned() {
     mainframe_runtime::test_support::write_shell_script(&fake, REJECTING_APP_SERVER).unwrap();
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: dir.path().to_string_lossy().into_owned(),
             chat_id: None,
             mainframe_chat_id: "chat-1".to_string(),

@@ -41,7 +41,8 @@ async fn resolve(client: &JsonRpcClient, cwd: &str) -> Result<Resolved, JsonRpcE
 /// What Codex itself runs `cwd` with, its config layers merged by the app-server.
 async fn read(executable: &str, path: &str, cwd: &str) -> Result<Resolved, AdapterError> {
     let read = async {
-        let client = spawn_temp_app_server(executable, Some(Path::new(cwd)), true, path).await?;
+        let client =
+            spawn_temp_app_server(executable, Some(Path::new(cwd)), true, path, None).await?;
         let resolved = resolve(&client, cwd).await;
         client.close();
         Ok(resolved?)

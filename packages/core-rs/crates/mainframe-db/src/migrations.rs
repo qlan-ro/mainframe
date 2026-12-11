@@ -275,6 +275,12 @@ const MIGRATIONS: &[Migration] = &[
         "queue_pause_admits_results",
         "ALTER TABLE chats ADD COLUMN queue_pause_admits_results INTEGER NOT NULL DEFAULT 0"
     ),
+    column!(
+        46,
+        "chats",
+        "vendor_store",
+        "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

@@ -42,3 +42,5 @@ mod side_chats;
 mod tags;
 #[path = "turn_bookmarks.rs"]
 mod turn_bookmarks;
+
+mod codex_store;

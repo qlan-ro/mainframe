@@ -69,10 +69,8 @@ pub(crate) struct FakeAdapterPort {
     pub(crate) fork_capable: Mutex<bool>,
     /// `adapter_fork_info(adapter_id).unavailable_reason`.
     pub(crate) fork_unavailable_reason: Mutex<Option<String>>,
-    /// When `Some`, `pin_fork_point` fails with this instead of echoing the
-    /// source session id back as the snapshot path.
+    /// Makes `pin_fork_point` fail; `None` echoes the source session id as the snapshot path.
     pub(crate) pin_failure: Mutex<Option<PinFailure>>,
-    /// Every `pin_fork_point` request, in order.
     pub(crate) pin_requests: Mutex<Vec<ForkPinRequest>>,
     /// Every `(adapter_id, session_id, cwd)` `unarchive_native_session` saw.
     pub(crate) unarchive_requests: Mutex<Vec<(String, String, String)>>,
@@ -217,6 +215,7 @@ impl AdapterPort for FakeDeps {
     }
     fn locate_transcript<'a>(
         &'a self,
+        _chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         _project_path: &'a str,
@@ -252,6 +251,7 @@ impl AdapterPort for FakeDeps {
     }
     fn unarchive_native_session<'a>(
         &'a self,
+        _chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         cwd: &'a str,
@@ -265,6 +265,7 @@ impl AdapterPort for FakeDeps {
     }
     fn pin_fork_point<'a>(
         &'a self,
+        _chat_id: &'a str,
         _adapter_id: &'a str,
         request: ForkPinRequest,
     ) -> BoxFuture<'a, Result<ForkSource, ForkPinError>> {

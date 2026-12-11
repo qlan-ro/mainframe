@@ -1,6 +1,18 @@
 use super::*;
 
 impl ExternalSessionDeps for DaemonChatDeps {
+    fn create_imported_chat(&self, project_id: &str, adapter_id: &str) -> Result<Chat, SeamError> {
+        let new_chat = NewChat {
+            project_id: project_id.into(),
+            adapter_id: adapter_id.into(),
+            scratch_root: Some(self.data_dir.join("scratch").to_string_lossy().into_owned()),
+            ..Default::default()
+        };
+        self.db
+            .call_blocking(move |db| db.chats.create_imported(&new_chat))
+            .map_err(SeamError::new)
+    }
+
     fn external_session_adapter_ids(&self) -> Vec<String> {
         self.adapters
             .get_all()

@@ -88,15 +88,8 @@ async fn resolve_one(ctx: &Arc<AppCtx>, chat_id: String) -> TranscriptResolution
     };
     let cwd = chat.worktree_path.clone().unwrap_or(project_path);
 
-    let Some(adapter) = ctx.core.adapter_registry.get(&chat.adapter_id) else {
-        return TranscriptResolution::Unknown { chat_id };
-    };
-
-    match adapter
-        .locate_transcript(session_id, cwd, chat.session_file_path.clone())
-        .await
-    {
-        Ok(None) => TranscriptResolution::Unknown { chat_id },
+    match locate_chat_transcript(ctx, &chat, session_id, cwd).await {
+        Ok(None) | Err(_) => TranscriptResolution::Unknown { chat_id },
         Ok(Some(TranscriptLocation::Missing)) => TranscriptResolution::Unavailable {
             chat_id,
             reason: TranscriptUnavailableReason::TranscriptMissing,
@@ -104,9 +97,33 @@ async fn resolve_one(ctx: &Arc<AppCtx>, chat_id: String) -> TranscriptResolution
         Ok(Some(TranscriptLocation::Present(path))) => {
             TranscriptResolution::Resolved { chat_id, path }
         }
-        Err(err) => {
-            tracing::warn!(chat_id = %chat_id, error = %err, "locate_transcript failed");
-            TranscriptResolution::Unknown { chat_id }
+    }
+}
+
+pub(super) async fn locate_chat_transcript(
+    ctx: &AppCtx,
+    chat: &mainframe_types::chat::Chat,
+    session_id: String,
+    cwd: String,
+) -> Result<Option<TranscriptLocation>, mainframe_types::seam_error::SeamError> {
+    let Some(adapter) = ctx.core.adapter_registry.get(&chat.adapter_id) else {
+        return Ok(None);
+    };
+    let codex_home = crate::codex_home::home_for_chat(
+        &ctx.core.db,
+        &ctx.core.data_dir,
+        &chat.adapter_id,
+        &chat.id,
+    )
+    .await?;
+    match adapter
+        .locate_transcript(session_id, cwd, chat.session_file_path.clone(), codex_home)
+        .await
+    {
+        Ok(location) => Ok(location),
+        Err(error) => {
+            tracing::warn!(chat_id = %chat.id, %error, "transcript lookup failed");
+            Ok(None)
         }
     }
 }

@@ -49,6 +49,7 @@ async fn a_forks_first_message_sends_thread_fork_and_the_new_id_flows_through() 
 
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: project_dir.path().to_str().unwrap().to_string(),
             ..options(
                 None,
@@ -145,6 +146,7 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
     adapter.set_pin_executable(fake.to_str().unwrap());
     let pinned = adapter
         .pin_fork_point(ForkPinRequest {
+            codex_home: None,
             source_session_id: "parent-1".to_string(),
             cwd: project_dir.path().to_str().unwrap().to_string(),
             session_file_path: None,
@@ -161,6 +163,7 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
     // no prior thread/start or thread/resume anywhere for it.
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: project_dir.path().to_str().unwrap().to_string(),
             ..options(None, Some(pinned))
         },

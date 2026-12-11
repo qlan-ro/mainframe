@@ -53,14 +53,30 @@ impl AdapterPort for DaemonChatDeps {
             .get(adapter_id)?
             .initial_transcript_path(session_id, cwd)
     }
+    fn prepare_session_spawn<'a>(
+        &'a self,
+        chat_id: &'a str,
+        adapter_id: &'a str,
+    ) -> BoxFuture<'a, Result<(), SeamError>> {
+        Box::pin(async move {
+            if adapter_id == "codex" {
+                let owner = self.codex_owner_home.as_deref();
+                crate::codex_home::prepare_spawn(&self.db, &self.data_dir, owner, chat_id).await?;
+            }
+            Ok(())
+        })
+    }
+
     fn create_session(
         &self,
         adapter_id: &str,
-        options: SessionOptions,
+        mut options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
-        self.adapters
-            .get(adapter_id)
-            .map(|adapter| adapter.create_session(options))
+        let adapter = self.adapters.get(adapter_id)?;
+        if adapter_id == "codex" {
+            options.codex_home = self.session_codex_home(&options.mainframe_chat_id).ok()?;
+        }
+        Some(adapter.create_session(options))
     }
     fn create_plan_mode_handler(&self, adapter_id: &str) -> Option<Arc<dyn PlanModeActionHandler>> {
         self.adapters
@@ -86,7 +102,7 @@ impl AdapterPort for DaemonChatDeps {
                 let tuning = self.tuning_of(&chat, model).await;
                 // Reading the CLI configuration takes a while; a choice made meanwhile wins.
                 let latest = self.stored_chat(chat_id)?;
-                if tuning_inputs(&latest) == tuning_inputs(&chat) {
+                if tuning::tuning_inputs(&latest) == tuning::tuning_inputs(&chat) {
                     return Some(tuning);
                 }
                 chat = latest;
@@ -125,6 +141,7 @@ impl AdapterPort for DaemonChatDeps {
     }
     fn locate_transcript<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         project_path: &'a str,
@@ -138,8 +155,9 @@ impl AdapterPort for DaemonChatDeps {
                 tracing::warn!(adapter_id, "no adapter registered");
                 return None;
             };
+            let codex_home = self.lookup_codex_home(adapter_id, chat_id).ok()?;
             match adapter
-                .locate_transcript(session_id, project_path, session_file_path)
+                .locate_transcript(session_id, project_path, session_file_path, codex_home)
                 .await
             {
                 Ok(location) => location,
@@ -176,19 +194,24 @@ impl AdapterPort for DaemonChatDeps {
     }
     fn pin_fork_point<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
-        request: ForkPinRequest,
+        mut request: ForkPinRequest,
     ) -> BoxFuture<'a, Result<mainframe_types::adapter::ForkSource, ForkPinError>> {
         let adapter = self.adapters.get(adapter_id);
         Box::pin(async move {
             let Some(adapter) = adapter else {
                 return Err(ForkPinError::Unsupported);
             };
+            request.codex_home = self
+                .lookup_codex_home(adapter_id, chat_id)
+                .map_err(|error| ForkPinError::Failed(error.to_string()))?;
             adapter.pin_fork_point(request).await
         })
     }
     fn unarchive_native_session<'a>(
         &'a self,
+        chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         cwd: &'a str,
@@ -200,8 +223,11 @@ impl AdapterPort for DaemonChatDeps {
                     "unarchive a session",
                 ));
             };
+            let codex_home = self
+                .lookup_codex_home(adapter_id, chat_id)
+                .map_err(|error| AdapterError::Message(error.to_string()))?;
             adapter
-                .unarchive_native_session(session_id.to_string(), cwd.to_string())
+                .unarchive_native_session(session_id.to_string(), cwd.to_string(), codex_home)
                 .await
         })
     }
@@ -213,47 +239,7 @@ impl AdapterPort for DaemonChatDeps {
     }
 }
 
-/// Everything on a chat row its resolved tuning depends on.
-fn tuning_inputs(chat: &Chat) -> impl PartialEq + '_ {
-    let Chat {
-        adapter_id,
-        model,
-        tuning,
-        project_id,
-        worktree_path,
-        scratch_path,
-        ..
-    } = chat;
-    let place = (project_id, worktree_path, scratch_path);
-    (adapter_id, model, tuning, place)
-}
-
 impl DaemonChatDeps {
-    fn stored_chat(&self, chat_id: &str) -> Option<Chat> {
-        self.chats_get(chat_id).unwrap_or_else(|error| {
-            self.emit_storage_error(chat_id, error);
-            None
-        })
-    }
-
-    async fn tuning_of(&self, chat: &Chat, model: Option<&str>) -> ResolvedTuning {
-        let models = match self.adapters.get(&chat.adapter_id) {
-            Some(adapter) => match adapter.catalog() {
-                catalog if catalog.is_empty() => adapter
-                    .refresh_catalog(None)
-                    .await
-                    .inspect_err(|error| tracing::warn!(%error, "tuning catalog refresh failed"))
-                    .unwrap_or_default()
-                    .unwrap_or_default(),
-                catalog => catalog,
-            },
-            None => Vec::new(),
-        };
-        let place = crate::cli_defaults::Place::of(chat);
-        let cli = crate::cli_defaults::read(&self.db, &self.adapters, &chat.adapter_id, place);
-        resolve_tuning_for_chat(chat, model, &self.db, &models, cli).await
-    }
-
     fn display_decoders(&self, chat_id: &str) -> Arc<dyn mainframe_display::ToolResultDecoders> {
         let layout = mainframe_chat::segments::SegmentStore::layout(self, chat_id);
         let initial = layout
