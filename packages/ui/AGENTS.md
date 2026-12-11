@@ -1,6 +1,6 @@
 # `@qlan-ro/mainframe-ui`
 
-The React renderer for the desktop app, consumed by `packages/app-tauri`. Read the root `CLAUDE.md` first. This file holds the rules for this package. How each part is built, and why, is in the [implementation notes](docs/implementation-notes.md) and the [chat area notes](docs/chat-area-notes.md).
+The React renderer for the desktop app, consumed by `packages/app-tauri`. Read the root `AGENTS.md` first. This file holds the rules for this package. How each part is built, and why, is in the [implementation notes](docs/implementation-notes.md) and the [chat area notes](docs/chat-area-notes.md).
 
 ## assistant-ui boundary
 

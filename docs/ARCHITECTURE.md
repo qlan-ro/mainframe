@@ -230,7 +230,7 @@ module in the UI package allowed to know Tauri exists.
 
 `packages/ui` (`@qlan-ro/mainframe-ui`) is the shared React renderer, built
 with Vite and consumed by `app-tauri` as a workspace dependency. Its own
-`CLAUDE.md` holds the package's rules, and its `docs/implementation-notes.md`
+`AGENTS.md` holds the package's rules, and its `docs/implementation-notes.md`
 holds the detail behind them. This section is a summary only.
 
 - **Runtime**: a `useExternalStoreRuntime` (from `@assistant-ui/react`) fed by
@@ -252,7 +252,7 @@ holds the detail behind them. This section is a summary only.
 
 For anything beyond this summary — the assistant-ui integration decisions,
 composer/permission-gate architecture, tab/pane persistence model, and known
-gaps — read `packages/ui/CLAUDE.md` and `packages/ui/docs/implementation-notes.md`
+gaps — read `packages/ui/AGENTS.md` and `packages/ui/docs/implementation-notes.md`
 directly rather than duplicating them here.
 
 ## Shared types (`packages/types`)
@@ -326,7 +326,7 @@ never in a normal boot.
 - `mainframe-adapter-claude` speaks Claude's `stream-json` protocol over
   stdio, including `control_request`/`control_response` permission
   round-trips. Protocol-level detail lives in `docs/research/adapters/claude/` — see
-  the root `CLAUDE.md` for the current, verified set of docs there.
+  the root `AGENTS.md` for the current, verified set of docs there.
 - `mainframe-adapter-codex` speaks Codex's app-server JSON-RPC protocol.
   Protocol-level detail lives in `docs/research/adapters/codex/`.
 - `mainframe-adapter-mock` replays recorded fixtures instead of spawning a
@@ -400,7 +400,7 @@ Chromium, and talks to a real `mainframe-daemon` process built from
 native webview directly). The daemon runs with `E2E_MODE=mock`, which
 registers `mainframe-adapter-mock` as a real adapter choice so specs get
 deterministic, recorded CLI behavior instead of live Claude/Codex calls. See
-`pnpm test:e2e` in the root `CLAUDE.md` for how to run it; the suite's own
+`docs/guides/development.md` for how it runs; the suite's own
 fixtures are the source of truth for scenario coverage, not this document.
 
 ## History: why this doc changed

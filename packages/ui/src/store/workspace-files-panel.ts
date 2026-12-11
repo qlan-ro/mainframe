@@ -7,7 +7,7 @@
  * doesn't force it open, or closed, in another.
  *
  * Reversal of the earlier transient, light-dismissed floating panel (see
- * packages/ui/CLAUDE.md, 2026-08-15, for the why) — the panel is a persistent
+ * packages/ui/AGENTS.md, 2026-08-15, for the why) — the panel is a persistent
  * docked sidebar now, so its open state persists like any other docked chrome.
  *
  * Lives in store/ (not features/) because the intent subscriber opens it for

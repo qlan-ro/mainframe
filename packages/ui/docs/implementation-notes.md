@@ -1,6 +1,6 @@
 # UI package implementation notes
 
-These notes moved out of [`../CLAUDE.md`](../CLAUDE.md) on 2026-12-09, so that file holds only rules. They record how parts of this package were built and why. Each entry reads as it did when it was written, so check the code before you rely on a detail.
+These notes moved out of [`../AGENTS.md`](../AGENTS.md) on 2026-12-09, so that file holds only rules. They record how parts of this package were built and why. Each entry reads as it did when it was written, so check the code before you rely on a detail.
 
 Known to be out of date:
 
