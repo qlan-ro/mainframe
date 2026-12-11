@@ -80,6 +80,7 @@ pub(super) const CHAT: &str = "test-chat-id";
 pub(super) fn session_at(path: &str, tracker: Arc<BackgroundTaskTracker>) -> Arc<ClaudeSession> {
     let session = Arc::new(ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: path.to_string(),
             chat_id: None,
             mainframe_chat_id: CHAT.to_string(),

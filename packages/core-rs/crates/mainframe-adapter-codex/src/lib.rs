@@ -43,6 +43,9 @@ mod history_collab_resolve;
 mod history_convert;
 mod history_load;
 mod history_page;
+pub mod home;
+#[cfg(test)]
+mod home_protocol;
 mod image_generation_history;
 mod image_generation_render;
 mod item_outcome;

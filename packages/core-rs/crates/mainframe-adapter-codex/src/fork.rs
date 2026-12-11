@@ -8,7 +8,7 @@
 use mainframe_types::adapter::ForkSource;
 use mainframe_types::transcript::TranscriptLocation;
 
-use crate::transcript::locate_codex_transcript;
+use crate::transcript::locate_in_home;
 
 /// The first Codex CLI release with `ThreadForkParams.last_turn_id` (Established
 /// facts: rust-v0.143.0 has it, rust-v0.142.0 doesn't). `thread/fork` itself
@@ -73,6 +73,7 @@ pub(crate) async fn resolve_target(
     fork_source: Option<&ForkSource>,
     no_persistence: bool,
     transcript_present_override: Option<bool>,
+    codex_home: Option<&std::path::Path>,
 ) -> ThreadTarget {
     if no_persistence {
         return ThreadTarget::Start;
@@ -81,7 +82,7 @@ pub(crate) async fn resolve_target(
         (Some(id), Some(_)) => match transcript_present_override {
             Some(present) => present,
             None => matches!(
-                locate_codex_transcript(id, None).await,
+                locate_in_home(id, codex_home).await,
                 Some(TranscriptLocation::Present(_))
             ),
         },

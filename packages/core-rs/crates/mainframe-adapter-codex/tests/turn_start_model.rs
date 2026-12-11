@@ -15,7 +15,6 @@
 )]
 
 use crate::common;
-
 use std::fs;
 use std::path::Path;
 
@@ -127,6 +126,7 @@ async fn spawn_test_session(
     let project_dir = tempdir().unwrap();
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: project_dir.path().to_str().unwrap().to_string(),
             chat_id: None,
             mainframe_chat_id: "chat-1".to_string(),

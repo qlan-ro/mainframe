@@ -127,6 +127,7 @@ pub(crate) fn build_history_session(
     deps.create_session(
         &chat.adapter_id,
         SessionOptions {
+            codex_home: None,
             project_path: cwd,
             chat_id: own_id,
             mainframe_chat_id: chat_id.to_string(),

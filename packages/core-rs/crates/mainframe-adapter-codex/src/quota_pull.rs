@@ -68,7 +68,7 @@ pub async fn pull_codex_quota_via_temp_app_server(
     executable: &str,
     path: &str,
 ) -> Result<ProviderQuota, AdapterError> {
-    let client = spawn_temp_app_server(executable, None, false, path).await?;
+    let client = spawn_temp_app_server(executable, None, false, path, None).await?;
 
     let run_rate_limits: Box<RunRateLimits> = {
         let client = Arc::clone(&client);

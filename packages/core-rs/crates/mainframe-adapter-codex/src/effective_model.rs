@@ -31,13 +31,14 @@ async fn resolve(client: &JsonRpcClient, cwd: &str) -> Result<Option<String>, Js
 }
 
 pub(crate) async fn probe(executable: &str, path: &str, cwd: &str) -> Option<String> {
-    let client = match spawn_temp_app_server(executable, Some(Path::new(cwd)), true, path).await {
-        Ok(client) => client,
-        Err(error) => {
-            tracing::warn!(%error, "could not start Codex model probe");
-            return None;
-        }
-    };
+    let client =
+        match spawn_temp_app_server(executable, Some(Path::new(cwd)), true, path, None).await {
+            Ok(client) => client,
+            Err(error) => {
+                tracing::warn!(%error, "could not start Codex model probe");
+                return None;
+            }
+        };
     let result = tokio::time::timeout(Duration::from_secs(10), resolve(&client, cwd)).await;
     client.close();
     match result {

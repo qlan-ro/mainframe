@@ -261,6 +261,12 @@ const MIGRATIONS: &[Migration] = &[
         version: 43,
         up: v43_chat_children::up,
     },
+    column!(
+        44,
+        "chats",
+        "vendor_store",
+        "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

@@ -67,6 +67,7 @@ impl DaemonChatDeps {
         self.create_session(
             &chat.adapter_id,
             SessionOptions {
+                codex_home: None,
                 project_path: effective_path,
                 chat_id: own_id,
                 mainframe_chat_id: chat_id.to_string(),

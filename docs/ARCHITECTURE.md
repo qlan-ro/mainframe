@@ -289,6 +289,15 @@ session store) and the daemon replays it via the adapter's resume mechanism
 (`--resume <sessionId>` for Claude) rather than reading its own cache back.
 Attachments live under `~/.mainframe/attachments/{chatId}/`.
 
+New Codex chats use `<dataDir>/codex-home/`. Mainframe records the store on
+the first Codex spawn and forks inherit their source chat's store. Existing and
+imported chats keep the owner store, resolved from `$CODEX_HOME` or `~/.codex`.
+New chats also use the owner store when Codex is configured with a non-file
+credential store. The Mainframe home links existing shared config, credentials,
+and selected agent assets. Its transcripts, SQLite state, and memories live
+under its own directory. History and fork helper processes use the same home as
+the chat. Import scans the owner store.
+
 One chat can run on several provider sessions in turn (switching between
 Claude and Codex in place, or a fresh session after `/clear`). Three more
 tables track that: `chat_native_sessions` (one row per provider-native

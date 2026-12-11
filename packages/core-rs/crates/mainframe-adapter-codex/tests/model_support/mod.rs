@@ -74,6 +74,7 @@ for line in sys.stdin:
     ) -> CodexSession {
         let session = CodexSession::new(
             SessionOptions {
+                codex_home: None,
                 project_path: self.project(),
                 chat_id: resume.then(|| "thread-1".into()),
                 mainframe_chat_id: "chat-1".into(),

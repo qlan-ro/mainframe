@@ -21,6 +21,14 @@ pub trait AdapterPort: Send + Sync {
         cwd: &str,
     ) -> Option<String>;
 
+    fn prepare_session_spawn<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        _adapter_id: &'a str,
+    ) -> BoxFuture<'a, Result<(), SeamError>> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn create_session(
         &self,
         adapter_id: &str,
@@ -52,6 +60,7 @@ pub trait AdapterPort: Send + Sync {
 
     fn locate_transcript<'a>(
         &'a self,
+        _chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         project_path: &'a str,
@@ -70,6 +79,7 @@ pub trait AdapterPort: Send + Sync {
 
     fn pin_fork_point<'a>(
         &'a self,
+        _chat_id: &'a str,
         adapter_id: &'a str,
         request: ForkPinRequest,
     ) -> BoxFuture<'a, Result<ForkSource, ForkPinError>> {
@@ -80,6 +90,7 @@ pub trait AdapterPort: Send + Sync {
     /// `Adapter::unarchive_native_session` on `adapter_id`'s adapter.
     fn unarchive_native_session<'a>(
         &'a self,
+        _chat_id: &'a str,
         adapter_id: &'a str,
         session_id: &'a str,
         cwd: &'a str,

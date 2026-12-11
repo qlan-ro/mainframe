@@ -57,7 +57,9 @@ mod validate_tag_name;
 pub use chat_handoffs::HandoffsRepository;
 pub use chat_segments::{RecordOutcome, SegmentResultDelta, SegmentsRepository};
 pub use chat_tags::ChatTagsRepository;
-pub use chats::{ChatListFilters, ChatsRepository, ClearedWorktreeBase, ForkInsert, PendingFork};
+pub use chats::{
+    ChatListFilters, ChatsRepository, ClearedWorktreeBase, ForkInsert, PendingFork, VendorStore,
+};
 pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
 pub use external_mcp::ExternalMcpRepository;

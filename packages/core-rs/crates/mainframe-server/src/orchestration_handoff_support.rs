@@ -62,6 +62,7 @@ pub(super) struct Handoff {
     pub(super) parent: String,
     pub(super) store: DbTaskStore,
     pump: tokio::task::JoinHandle<()>,
+    _data_dir: tempfile::TempDir,
 }
 
 impl Drop for Handoff {
@@ -73,7 +74,16 @@ impl Drop for Handoff {
 impl Handoff {
     /// A parent mid-turn that has delegated one task, whose child is working.
     pub(super) async fn start(replay_ack: bool) -> (Self, DelegatedTask) {
-        let ctx = AppCtx::test_ctx();
+        let data_dir = tempfile::tempdir().unwrap();
+        let db = crate::db::Db::spawn(|| {
+            mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))
+        })
+        .unwrap();
+        let ctx = Arc::new(
+            AppCtx::test_builder(db, data_dir.path().to_owned())
+                .build()
+                .unwrap(),
+        );
         let adapter = StubAdapter::live("claude");
         adapter
             .live
@@ -87,7 +97,7 @@ impl Handoff {
         registry.seed_static_snapshots();
         registry.allow_refresh();
         registry.refresh_all().await;
-        let dir = std::env::temp_dir().join(format!("mf-handoff-{}", nanoid::nanoid!()));
+        let dir = data_dir.path().join("project");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.to_string_lossy().into_owned();
         let project = ctx
@@ -117,6 +127,7 @@ impl Handoff {
             adapter,
             parent,
             pump,
+            _data_dir: data_dir,
         };
         let task = handoff.delegate(&handoff.parent, "claude").await;
         until(|| handoff.live().has_sink(&task.child_chat_id)).await;
