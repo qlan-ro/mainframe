@@ -12,11 +12,8 @@
     )
 )]
 
-pub mod encoding;
-mod identity;
 pub mod kill;
 pub mod liveness;
-mod lsof;
 mod process;
 pub mod reconcile;
 pub mod spool_root;
