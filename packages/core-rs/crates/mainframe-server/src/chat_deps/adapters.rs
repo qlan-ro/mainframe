@@ -75,11 +75,15 @@ impl AdapterPort for DaemonChatDeps {
     ) -> BoxFuture<'a, ()> {
         Box::pin(self.scan_history(chat_id, canonical, files))
     }
-    fn resolve_tuning<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<ResolvedTuning>> {
+    fn resolve_tuning<'a>(
+        &'a self,
+        chat_id: &'a str,
+        model: Option<&'a str>,
+    ) -> BoxFuture<'a, Option<ResolvedTuning>> {
         Box::pin(async move {
             let mut chat = self.stored_chat(chat_id)?;
             loop {
-                let tuning = self.tuning_of(&chat).await;
+                let tuning = self.tuning_of(&chat, model).await;
                 // Reading the CLI configuration takes a while; a choice made meanwhile wins.
                 let latest = self.stored_chat(chat_id)?;
                 if tuning_inputs(&latest) == tuning_inputs(&chat) {
@@ -232,7 +236,7 @@ impl DaemonChatDeps {
         })
     }
 
-    async fn tuning_of(&self, chat: &Chat) -> ResolvedTuning {
+    async fn tuning_of(&self, chat: &Chat, model: Option<&str>) -> ResolvedTuning {
         let models = match self.adapters.get(&chat.adapter_id) {
             Some(adapter) => match adapter.catalog() {
                 catalog if catalog.is_empty() => adapter
@@ -247,7 +251,7 @@ impl DaemonChatDeps {
         };
         let place = crate::cli_defaults::Place::of(chat);
         let cli = crate::cli_defaults::read(&self.db, &self.adapters, &chat.adapter_id, place);
-        resolve_tuning_for_chat(chat, &self.db, &models, cli).await
+        resolve_tuning_for_chat(chat, model, &self.db, &models, cli).await
     }
 
     fn display_decoders(&self, chat_id: &str) -> Arc<dyn mainframe_display::ToolResultDecoders> {

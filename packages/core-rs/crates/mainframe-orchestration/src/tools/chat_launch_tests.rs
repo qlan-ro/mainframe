@@ -40,6 +40,8 @@ async fn launches_with_caller_defaults_and_wraps_the_prompt() {
     working_caller(&port, ExecutionMode::AcceptEdits);
     let (svc, ctx) = service_with(port.clone(), "caller");
     port.lock().send_runs_at = Some(Some(EffortLevel::Low));
+    let cli = ("claude".into(), "default".into());
+    port.lock().cli_models.extend([cli]);
     let args = json!({ "prompt": "review it", "effort": "low" });
     let out = run(&svc, &ctx, args).await.unwrap();
     assert_eq!(out["effort"], "low");

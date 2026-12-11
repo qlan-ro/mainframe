@@ -3,7 +3,7 @@ use mainframe_types::model_choice::SessionEffort;
 use mainframe_types::sync::LockExt as _;
 use serde_json::json;
 
-use super::CodexSession;
+use super::{CodexSession, PendingConfig};
 use crate::turn_model::non_empty;
 
 pub(super) fn explicit_model(model: Option<&str>) -> Option<String> {
@@ -37,10 +37,13 @@ impl CodexSession {
     }
 
     pub(super) fn read_effort(&self) -> SessionEffort {
-        let tuning = self.config.lock_recover().tuning.clone();
+        let live = mainframe_adapter_api::AdapterSession::is_spawned(self);
+        let PendingConfig { model, tuning, .. } = self.config.lock_recover().clone();
+        let accepted = self.accepted.lock_recover();
         SessionEffort {
-            applied: self.state.lock_recover().applied_effort,
-            next: tuning.map(|t| t.effort),
+            model: model.or_else(|| accepted.model.clone()),
+            applied: accepted.effort,
+            next: tuning.filter(|_| live).map(|t| t.effort),
         }
     }
 

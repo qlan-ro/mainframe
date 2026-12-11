@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api', () => ({
   getChatSegments: vi.fn().mockRejectedValue(new Error('HTTP 404')),
@@ -21,7 +21,9 @@ import { getChatSegments, getCliDefaults } from '../../../../lib/api';
 import { switchProviderWithConfirm } from '../../../../lib/switch-provider';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore, type ComposerAdapter } from '../../../../store/adapters';
+import { useProviderSettingsStore } from '../../../../store/provider-settings';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../../store/draft-session';
+import type { CatalogModel } from '../config-data';
 import { useComposerConfig } from '../useComposerConfig';
 
 const chat: Chat = {
@@ -75,6 +77,7 @@ describe('a Codex chat that leaves its model or effort to the CLI', () => {
 
   beforeEach(() => {
     vi.mocked(getCliDefaults).mockReset();
+    useProviderSettingsStore.setState({ settings: {} });
     useAdaptersStore.setState({
       adapters: [{ id: 'codex', name: 'Codex', models: [small, big] }] as unknown as ComposerAdapter[],
     });
@@ -100,6 +103,37 @@ describe('a Codex chat that leaves its model or effort to the CLI', () => {
     expect(result.current.modelLabel).toBe(modelLabel);
     expect(result.current.effortLabel).toBe(effortLabel);
     expect(getCliDefaults).toHaveBeenCalledWith('codex', 'proj-1', 'chat-1');
+  });
+
+  it('keeps what a live session runs at when the settings change, until it stops', async () => {
+    const provider = (config: ProviderConfig) =>
+      act(() => useProviderSettingsStore.setState({ settings: { codex: config } }));
+    const labels = () => [result.current.modelLabel, result.current.effortLabel];
+    vi.mocked(getCliDefaults).mockResolvedValue({ model: 'big', effort: 'xhigh' });
+    show({ sessionEffort: 'xhigh' });
+    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    await settle();
+    expect(labels()).toEqual(['Big', 'Extra-high']);
+
+    provider({ defaultModel: 'small', defaultEffort: 'low' });
+    await settle();
+    expect(labels()).toEqual(['Big', 'Extra-high']);
+    expect(result.current.effortForModel(small as CatalogModel)?.value).toBe('low');
+
+    act(() => useChatsStore.getState().applyChatSnapshot({ ...chat, adapterId: 'codex' }));
+    expect(labels()).toEqual(['Small', 'Low']);
+  });
+
+  it.each([
+    ['an effort it knows, while its model cannot be read', 'high', new Error('502'), 'High'],
+    ['no effort while it cannot tell, whatever the settings say', null, { model: 'big', effort: null }, null],
+  ] as const)('shows for a live session %s', async (_name, sessionEffort, cli, label) => {
+    if (cli instanceof Error) vi.mocked(getCliDefaults).mockRejectedValue(cli);
+    else vi.mocked(getCliDefaults).mockResolvedValue(cli);
+    show({ sessionEffort });
+    const { result } = renderHook(() => useComposerConfig('chat-1'));
+    await settle();
+    expect(result.current.effortLabel).toBe(label);
   });
 
   it('re-reads at each turn boundary: keeps the label meanwhile, drops it on a failure, then recovers', async () => {

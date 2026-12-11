@@ -101,7 +101,8 @@ impl ClaudeSession {
                     }
                 })),
             )
-            .await;
+            .await
+            .unwrap_or_default();
         if !is_terminal_ctrl(&response) {
             self.permission_report
                 .lock_recover()
@@ -135,15 +136,23 @@ impl ClaudeSession {
                 Some(&stdin),
                 &json!({ "subtype": "set_permission_mode", "mode": cli_mode }),
             )
-            .map_err(|error| match error {
-                crate::session_control::StdinWriteError::Full => {
-                    AdapterError::StdinFull(self.id.clone())
-                }
-                crate::session_control::StdinWriteError::Closed => {
-                    AdapterError::NotSpawned(self.id.clone())
-                }
-            })?;
+            .map_err(|error| self.not_written(error))?;
         Ok(())
+    }
+    fn not_written(&self, error: crate::session_control::StdinWriteError) -> AdapterError {
+        match error {
+            crate::session_control::StdinWriteError::Full => {
+                AdapterError::StdinFull(self.id.clone())
+            }
+            crate::session_control::StdinWriteError::Closed => {
+                AdapterError::NotSpawned(self.id.clone())
+            }
+        }
+    }
+    pub(super) fn record_chosen_model(&self, model: Option<&str>) {
+        *self.chosen_model.lock_recover() = model
+            .filter(|_| !mainframe_types::model_choice::inherits_model(model))
+            .map(str::to_owned);
     }
     pub(super) async fn await_terminal(&self, request: Value, label: &str) -> Option<Value> {
         let stdin = self.stdin_clone();
@@ -173,6 +182,7 @@ impl ClaudeSession {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
+        let chosen = model.clone();
         let model = if model == "default" {
             let executable = self.executable.lock_recover().clone();
             crate::effective_model::required_probe(
@@ -189,7 +199,9 @@ impl ClaudeSession {
             json!({ "subtype": "set_model", "model": bare }),
             "set_model",
         )
-        .await
+        .await?;
+        self.record_chosen_model(Some(&chosen));
+        Ok(())
     }
     pub async fn apply_tuning(&self, tuning: ResolvedTuning) -> Result<(), AdapterError> {
         if !self.is_spawned() {
@@ -209,7 +221,8 @@ impl ClaudeSession {
                 },
                 Some(self.effort_recorder(tuning.effort)),
             )
-            .await;
+            .await
+            .map_err(|error| self.not_written(error))?;
         if raw.is_none() {
             // Unanswered: the CLI may or may not have taken it.
             *self.applied_effort.lock_recover() = Some(None);

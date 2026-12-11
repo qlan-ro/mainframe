@@ -74,6 +74,20 @@ it.each<[string, ...Parameters<typeof displayEffort>, ReturnType<typeof displayE
     { value: null, locked: false },
   ],
   [
+    'the live session’s effort before anything chosen or configured since',
+    { effort: 'low', sessionEffort: 'high' },
+    model({ supportedEfforts: ['low', 'medium', 'high'], supportsUltracode: true }),
+    { defaultEffort: 'medium', defaultUltracode: 'true' },
+    { value: 'high', locked: true },
+  ],
+  [
+    'nothing while the live session cannot tell what it runs at',
+    { sessionEffort: null },
+    model({ supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'low' }),
+    { defaultEffort: 'medium' },
+    { value: null, locked: false },
+  ],
+  [
     'ultra downgrades to the highest supported level',
     { effort: 'ultra' },
     model({ supportedEfforts: ['low', 'medium', 'high', 'max'] }),

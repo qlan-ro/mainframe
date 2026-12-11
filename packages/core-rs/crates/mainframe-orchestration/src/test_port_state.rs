@@ -35,6 +35,8 @@ pub struct FakeState {
     pub cli_reads: usize,
     /// What each adapter's CLI runs at; `None` fails the read.
     pub cli: HashMap<String, Option<CliDefaults>>,
+    /// The model each adapter's CLI runs; an adapter without one cannot tell.
+    pub cli_models: HashMap<String, String>,
     /// What a `send` makes its chat's session report as applied.
     pub send_runs_at: Option<Option<EffortLevel>>,
     /// `send` fails for these chats (their CLI does not start).

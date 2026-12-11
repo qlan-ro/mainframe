@@ -223,6 +223,13 @@ pub trait OrchestrationPort: Send + Sync {
         project_id: &'a str,
         workspace: &'a LaunchWorkspace,
     ) -> BoxFuture<'a, Result<Option<CliDefaults>, PortError>>;
+    /// The concrete model the adapter's CLI runs in `workspace`, under the same rules.
+    fn configured_model<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<String>, PortError>>;
     /// Creates (and, for `NewWorktree`, provisions) a chat. Workspace problems
     /// come back as `PortError::Public(workspace_invalid)`.
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>>;

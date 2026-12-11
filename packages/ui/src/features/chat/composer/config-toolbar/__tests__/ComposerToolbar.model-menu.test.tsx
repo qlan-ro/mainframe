@@ -14,9 +14,10 @@ import {
   seedCatalog,
   thread,
 } from './toolbar-rig';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdapterInfo, AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import { getDraftConfig, setDraftConfig } from '@/features/sessions/runtime/draft-config';
+import { useSettingsStore } from '@/store/settings';
 
 const ROW = 'composer-model-select-option-';
 const testIds = (pattern: RegExp) => screen.getAllByTestId(pattern).map((el) => el.dataset.testid!);
@@ -98,6 +99,52 @@ it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string;
 
   fireEvent.click(modelRow(chat.model!));
   expect(api.setChatConfig).not.toHaveBeenCalled();
+});
+
+describe('a Codex chat that leaves its model and effort open', () => {
+  const codex = {
+    ...CODEX,
+    models: [
+      { id: 'small', label: 'Small', supportedEfforts: ['low', 'medium'], isDefault: true },
+      { id: 'big', label: 'Big', supportedEfforts: ['low', 'xhigh'] },
+    ],
+  } as AdapterInfo;
+  const open = { adapterId: 'codex', model: undefined, effort: undefined };
+  const label = () => modelTrigger().getAttribute('aria-label');
+
+  it('shows what the CLI configuration makes it start at', async () => {
+    seedCatalog(codex);
+    api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'xhigh' });
+    renderToolbar(open);
+    await waitFor(() => expect(label()).toBe('Provider and model: Use CLI setting · Big Extra-high'));
+  });
+
+  it('keeps what its session runs at when the settings change, until it stops', async () => {
+    seedCatalog(codex);
+    api.getEffectiveModel.mockResolvedValue('big');
+    api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'xhigh' });
+    const { broadcast } = renderToolbar({ ...open, processState: 'idle', sessionEffort: 'xhigh' });
+    await waitFor(() => expect(label()).toBe('Provider and model: Big Extra-high'));
+
+    const defaults = { defaultModel: 'small', defaultEffort: 'low' } as const;
+    await act(async () => useSettingsStore.getState().loadProviders({ codex: defaults }));
+    expect(label()).toBe('Provider and model: Big Extra-high');
+
+    api.getEffectiveModel.mockResolvedValue(null);
+    broadcast({ ...open, processState: null });
+    await waitFor(() => expect(label()).toBe('Provider and model: Small Low'));
+  });
+
+  it.each([
+    ['the model its session holds', { model: 'big', effort: 'xhigh' }, 'Big Extra-high'],
+    ['the effort alone when that fails too', new Error('502'), 'Use CLI setting Extra-high'],
+  ] as const)('shows, while its running model cannot be read, %s', async (_case, held, shown) => {
+    seedCatalog(codex);
+    if (held instanceof Error) api.getCliDefaults.mockRejectedValue(held);
+    else api.getCliDefaults.mockResolvedValue(held);
+    renderToolbar({ ...open, sessionEffort: 'xhigh' });
+    await waitFor(() => expect(label()).toBe(`Provider and model: ${shown}`));
+  });
 });
 
 it('folds older and endpoint models into sections below; a draft picks from any of them at once', async () => {

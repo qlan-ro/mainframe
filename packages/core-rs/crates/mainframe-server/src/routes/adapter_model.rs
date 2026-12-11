@@ -46,8 +46,8 @@ pub(super) async fn resolve(
     ok(adapter.configured_model(cwd, executable).await)
 }
 
-/// What a chat, or a new chat in a project, that chose no model or effort runs at.
-/// A live session answers for the effort it holds; a failed read is an error, not `null`.
+/// What a chat, or a new chat in a project, that chose no model or effort runs at. A live
+/// session answers with what it holds, and only a failed read without one is an error.
 pub(super) async fn cli_defaults(
     State(ctx): State<Arc<AppCtx>>,
     Path(adapter_id): Path<String>,
@@ -98,16 +98,17 @@ async fn chat_defaults(ctx: &AppCtx, adapter_id: &str, chat: &Chat) -> Option<Cl
         .chat
         .chat_manager
         .get_session_for_chat(&chat.id)
-        .filter(|session| session.is_spawned() && chat.adapter_id == adapter_id);
-    let Some((session, effort)) = session.and_then(|s| s.effort().next.map(|next| (s, next)))
-    else {
+        .filter(|_| chat.adapter_id == adapter_id);
+    let held = session.map(|session| session.effort());
+    let Some((model, effort)) = held.and_then(|held| Some((held.model, held.next?))) else {
         return read_defaults(ctx, adapter_id, Place::of(chat)).await;
     };
-    // The session was tuned without a readable configuration, so nobody knows its effort.
-    let effort = Some(effort?);
-    let model = match session.effective_model().await {
+    let model = match model {
         Some(model) => Some(model),
-        None => read_defaults(ctx, adapter_id, Place::of(chat)).await?.model,
+        // The CLI still has to choose: it reads its configuration when the first turn starts.
+        None => read_defaults(ctx, adapter_id, Place::of(chat))
+            .await
+            .and_then(|defaults| defaults.model),
     };
     Some(CliDefaults { model, effort })
 }

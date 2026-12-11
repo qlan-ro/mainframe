@@ -3,22 +3,30 @@ use std::future::Future;
 use mainframe_services::settings::get_provider_config;
 use mainframe_types::adapter::AdapterModel;
 use mainframe_types::chat::{Chat, ResolvedTuning};
-use mainframe_types::model_choice::{CliDefaults, catalog_model, unlisted_model};
+use mainframe_types::model_choice::{
+    CliDefaults, catalog_model, find_model, inherits_model, unlisted_model,
+};
 use mainframe_types::settings_kv::SettingsKv;
 
 use crate::resolve_tuning::{ProviderTuningDefaults, resolve_tuning};
 
 /// The tuning `chat` runs with; `cli` is polled only when its model or effort is left to the CLI.
+/// `session_model` is what the session runs when the chat leaves its model open.
 pub async fn resolve_tuning_for_chat(
     chat: &Chat,
+    session_model: Option<&str>,
     settings: &dyn SettingsKv,
     models: &[AdapterModel],
     cli: impl Future<Output = Option<CliDefaults>>,
 ) -> ResolvedTuning {
-    let model_id = chat.model.as_deref();
+    let own_model = chat.model.as_deref();
+    let model_id = match inherits_model(own_model) {
+        true => session_model.or(own_model),
+        false => own_model,
+    };
     let cfg = get_provider_config(settings, &chat.adapter_id).await;
     let chosen = chat.tuning.effort.flatten().or(cfg.default_effort);
-    let model_listed = models.iter().any(|m| Some(m.id.as_str()) == model_id);
+    let model_listed = model_id.is_some_and(|id| find_model(models, id).is_some());
     let cli = if chosen.is_some() && model_listed {
         Some(CliDefaults::default())
     } else {

@@ -137,16 +137,19 @@ impl ControlRequestChannel {
         request: &Value,
         opts: SendAwaitingOpts,
     ) -> Raw {
-        self.send_observed(stdin, request, opts, None).await
+        self.send_observed(stdin, request, opts, None)
+            .await
+            .unwrap_or_default()
     }
 
+    /// `Err` when the request never reached the CLI; `Ok(None)` when its answer is unknown.
     pub(crate) async fn send_observed(
         &self,
         stdin: Option<&StdinTx>,
         request: &Value,
         opts: SendAwaitingOpts,
         on_response: Option<ResponseCallback>,
-    ) -> Raw {
+    ) -> Result<Raw, StdinWriteError> {
         let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
@@ -169,13 +172,13 @@ impl ControlRequestChannel {
                 "{} control_request not written",
                 opts.label
             );
-            return None;
+            return Err(error);
         }
 
         let timeout = opts
             .timeout_ms
             .map_or_else(|| default_timeout(request), Duration::from_millis);
-        match tokio::time::timeout(timeout, rx).await {
+        Ok(match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(raw)) => raw,
             Ok(Err(_)) => None,
             Err(_) => {
@@ -188,7 +191,7 @@ impl ControlRequestChannel {
                 );
                 None
             }
-        }
+        })
     }
 
     /// Route a control_response to its awaiting caller. Returns false when unmatched

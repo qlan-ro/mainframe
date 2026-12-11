@@ -8,7 +8,7 @@ use super::support::{Handoff, until};
 use crate::routes::route_test_support::RouteClient;
 
 /// An app-server over a `config.json` (no file: the read fails). Codex's own
-/// default is `gpt-native`; `gpt-x` is the catalog's. `hold` delays reads.
+/// default is `gpt-native`; `gpt-x` is the catalog's. `hold` delays reads, `complete` ends turns.
 struct CodexStub(tempfile::TempDir);
 
 impl CodexStub {
@@ -32,12 +32,15 @@ for line in sys.stdin:
         except OSError: config = None
         while os.path.exists(here + '/hold'): time.sleep(0.01)
         reply = {'result': {'config': config}} if config is not None else {'error': {'message': 'unreadable'}}
-    if method == 'thread/start':
+    if method in ('thread/start', 'thread/resume'):
         reply = {'result': {'thread': {'id': 'thread-1'}, 'model': params.get('model') or 'gpt-native'}}
     if method == 'turn/start':
         with open(here + '/turns', 'a') as turns: turns.write(line)
         reply = {'result': {'turn': {'id': 'turn-1', 'status': 'inProgress'}}}
     print(json.dumps({'id': req['id'], **reply}), flush=True)
+    if method == 'turn/start' and os.path.exists(here + '/complete'):
+        done = {'threadId': 'thread-1', 'turn': {'id': 'turn-1', 'status': 'completed', 'items': []}}
+        print(json.dumps({'method': 'turn/completed', 'params': done}), flush=True)
 "#;
         let exe = stub.0.path().join("codex");
         mainframe_runtime::test_support::write_python_script(&exe, script).unwrap();
@@ -73,84 +76,55 @@ for line in sys.stdin:
     }
 }
 
-struct Case {
-    name: &'static str,
-    asked: Option<EffortLevel>,
-    provider: Option<&'static str>,
-    codex_config: Option<&'static str>,
-    sent: Option<EffortLevel>,
-}
+/// The effort asked for, the provider setting, the Codex config, and what the child is sent.
+type Case = (
+    &'static str,
+    Option<EffortLevel>,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<EffortLevel>,
+);
 
+#[rustfmt::skip]
 const CASES: [Case; 5] = [
-    Case {
-        name: "nothing chosen: the Codex config, not the catalog's low",
-        asked: None,
-        provider: None,
-        codex_config: Some("high"),
-        sent: Some(High),
-    },
-    Case {
-        name: "the effort asked for",
-        asked: Some(Low),
-        provider: Some("medium"),
-        codex_config: Some("high"),
-        sent: Some(Low),
-    },
-    Case {
-        name: "the provider setting",
-        asked: None,
-        provider: Some("medium"),
-        codex_config: Some("high"),
-        sent: Some(Medium),
-    },
-    Case {
-        name: "configured nowhere: the catalog default",
-        asked: None,
-        provider: None,
-        codex_config: None,
-        sent: Some(Low),
-    },
-    Case {
-        name: "unreadable Codex config: left to Codex, reported as unknown",
-        asked: None,
-        provider: None,
-        codex_config: Some("fail"),
-        sent: None,
-    },
+    ("nothing chosen: the Codex config, not the catalog's low", None, None, Some("high"), Some(High)),
+    ("the effort asked for", Some(Low), Some("medium"), Some("high"), Some(Low)),
+    ("the provider setting", None, Some("medium"), Some("high"), Some(Medium)),
+    ("configured nowhere: the catalog default", None, None, None, Some(Low)),
+    ("unreadable Codex config: left to Codex, reported as unknown", None, None, Some("fail"), None),
 ];
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_child_runs_at_the_first_effort_anyone_chose_and_reports_it() {
-    for case in CASES {
-        let codex = CodexStub::new(case.codex_config);
-        if case.codex_config == Some("fail") {
+    for (name, asked, provider, codex_config, sent) in CASES {
+        let codex = CodexStub::new(codex_config);
+        if codex_config == Some("fail") {
             codex.break_config();
         }
         let h = Handoff::parent(false, Some(codex.executable())).await;
-        if let Some(level) = case.provider {
+        if let Some(level) = provider {
             let db = &h.ctx.core.db;
             db.call(move |d| d.settings.set("provider", "codex.defaultEffort", level))
                 .await
                 .unwrap();
         }
         let mut args = json!({ "task": "Review the change", "adapterId": "codex" });
-        if let Some(level) = case.asked {
+        if let Some(level) = asked {
             args["effort"] = json!(level);
         }
         let out = h.call(&h.parent, "delegate_task", args).await;
 
-        let name = case.name;
         let turns = codex.turns();
         assert_eq!(turns.len(), 1, "{name}");
-        assert_eq!(turns[0]["reasoning_effort"], json!(case.sent), "{name}");
-        assert_eq!(out["effort"], json!(case.sent), "{name}");
+        assert_eq!(turns[0]["reasoning_effort"], json!(sent), "{name}");
+        assert_eq!(out["effort"], json!(sent), "{name}");
         let child = out["childChatId"].as_str().unwrap().to_string();
         let stored = h.ctx.core.db.call(move |d| d.chats.get(&child)).await;
         let stored = stored.unwrap().unwrap().tuning.effort.flatten();
-        assert_eq!(stored, case.asked, "{name}");
+        assert_eq!(stored, asked, "{name}");
         let status = json!({ "taskId": out["taskId"] });
         let status = h.call(&h.parent, "task_status", status).await;
-        assert_eq!(status["effort"], json!(case.sent), "{name}");
+        assert_eq!(status["effort"], json!(sent), "{name}");
         h.ctx.core.adapter_registry.kill_all();
     }
 }
@@ -214,20 +188,82 @@ async fn inheriting_child(codex: &CodexStub) -> (Handoff, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_running_chat_shows_the_effort_its_session_holds_whatever_the_config_says_since() {
+async fn a_running_chat_shows_what_its_next_turn_runs_at_whatever_the_settings_say_since() {
     let codex = CodexStub::new(Some("high"));
+    std::fs::write(codex.0.path().join("complete"), "").unwrap();
     let (h, child) = inheriting_child(&codex).await;
-    codex.configure(json!({ "model": "gpt-x", "model_reasoning_effort": "low" }));
+    let (chats, db) = (&h.ctx.chat.chat_manager, &h.ctx.core.db);
     let client = RouteClient::start(h.ctx.clone()).await;
     let route = format!("GET /api/adapters/codex/cli-defaults?chatId={child}");
-    let reads = codex.reads();
-    assert_eq!(client.data(&route, "").await["effort"], "high");
+    let shown = || chats.get_chat(&child).unwrap().session_effort;
 
-    let chats = &h.ctx.chat.chat_manager;
+    codex.configure(json!({ "model": "gpt-native", "model_reasoning_effort": "low" }));
+    db.call(|d| d.settings.set("provider", "codex.defaultEffort", "medium"))
+        .await
+        .unwrap();
+    let held = json!({ "model": "gpt-x", "effort": "high" });
+    assert_eq!(client.data(&route, "").await, held);
+    codex.break_config();
+    assert_eq!(client.data(&route, "").await, held);
+    assert_eq!(shown(), Some(Some(High)));
+    send(&h, &child, &codex, 2).await;
+    assert_eq!(codex.turns()[1]["reasoning_effort"], "high");
+
+    chats.apply_tuning(&child).await;
+    assert_eq!(shown(), Some(Some(Medium)));
+    db.call(|d| d.settings.set("provider", "codex.defaultEffort", ""))
+        .await
+        .unwrap();
+    chats.apply_tuning(&child).await;
+    assert_eq!(shown(), Some(None));
+    let unknown = json!({ "model": "gpt-x", "effort": null });
+    assert_eq!(client.data(&route, "").await, unknown);
+
+    codex.configure(json!({ "model": "gpt-native", "model_reasoning_effort": "low" }));
     let session = chats.get_session_for_chat(&child).unwrap();
     session.kill().await.unwrap();
-    assert_eq!(client.data(&route, "").await["effort"], "low");
-    assert!(codex.reads() > reads);
+    assert_eq!(shown(), None);
+    let configured = json!({ "model": "gpt-native", "effort": "low" });
+    assert_eq!(client.data(&route, "").await, configured);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resumed_chat_is_tuned_for_the_provider_model_it_starts_on() {
+    let codex = CodexStub::new(None);
+    let h = Handoff::parent(false, Some(codex.executable())).await;
+    let args = json!({ "task": "t", "adapterId": "codex" });
+    let out = h.call(&h.parent, "delegate_task", args).await;
+    let child = out["childChatId"].as_str().unwrap().to_string();
+    let chats = &h.ctx.chat.chat_manager;
+    chats
+        .get_session_for_chat(&child)
+        .unwrap()
+        .kill()
+        .await
+        .unwrap();
+    let client = RouteClient::start(h.ctx.clone()).await;
+    let tuning = format!("PATCH /api/chats/{child}/tuning");
+    client.data(&tuning, json!({ "effort": "xhigh" })).await;
+    let db = &h.ctx.core.db;
+    db.call(|d| {
+        d.settings
+            .set("provider", "codex.defaultModel", "gpt-native")
+    })
+    .await
+    .unwrap();
+
+    send(&h, &child, &codex, 2).await;
+    let turn = &codex.turns()[1];
+    assert_eq!(turn["model"], "gpt-native");
+    assert_eq!(turn["reasoning_effort"], "xhigh");
+    h.ctx.core.adapter_registry.kill_all();
+}
+
+/// Sends a message and waits for the app-server's `count`th turn.
+async fn send(h: &Handoff, chat: &str, codex: &CodexStub, count: usize) {
+    let chats = &h.ctx.chat.chat_manager;
+    chats.send_message(chat, "next", None, None).await.unwrap();
+    until(|| codex.turns().len() == count).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

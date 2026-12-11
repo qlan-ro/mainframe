@@ -1,6 +1,8 @@
 //! Reads what a provider's own CLI is configured for in a directory.
 
-use mainframe_adapter_api::AdapterRegistry;
+use std::sync::Arc;
+
+use mainframe_adapter_api::{Adapter, AdapterRegistry};
 use mainframe_types::chat::Chat;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::settings_kv::SettingsKv as _;
@@ -46,13 +48,19 @@ impl<'a> Place<'a> {
     }
 }
 
-/// `None`, logged, when the configuration could not be read.
-pub(crate) async fn read(
+/// An adapter with the directory and executable its CLI runs with.
+struct Cli {
+    adapter: Arc<dyn Adapter>,
+    cwd: String,
+    executable: Option<String>,
+}
+
+async fn locate(
     db: &Db,
     adapters: &AdapterRegistry,
     adapter_id: &str,
     place: Place<'_>,
-) -> Option<CliDefaults> {
+) -> Option<Cli> {
     let adapter = adapters.get(adapter_id)?;
     let cwd = place.path(db).await?;
     let key = format!("{adapter_id}.executablePath");
@@ -62,8 +70,34 @@ pub(crate) async fn read(
         .inspect_err(|error| tracing::warn!(%error, "provider executable read failed"))
         .ok()?
         .filter(|value| !value.is_empty());
-    adapter
-        .cli_defaults(cwd, executable)
+    Some(Cli {
+        adapter,
+        cwd,
+        executable,
+    })
+}
+
+/// The model the CLI itself runs in `place`; `None` when it could not be read.
+pub(crate) async fn read_model(
+    db: &Db,
+    adapters: &AdapterRegistry,
+    adapter_id: &str,
+    place: Place<'_>,
+) -> Option<String> {
+    let cli = locate(db, adapters, adapter_id, place).await?;
+    cli.adapter.configured_model(cli.cwd, cli.executable).await
+}
+
+/// `None`, logged, when the configuration could not be read.
+pub(crate) async fn read(
+    db: &Db,
+    adapters: &AdapterRegistry,
+    adapter_id: &str,
+    place: Place<'_>,
+) -> Option<CliDefaults> {
+    let cli = locate(db, adapters, adapter_id, place).await?;
+    cli.adapter
+        .cli_defaults(cli.cwd, cli.executable)
         .await
         .inspect_err(
             |error| tracing::warn!(%error, adapter_id, "CLI configuration could not be read"),

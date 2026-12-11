@@ -43,7 +43,7 @@ async fn the_effort_is_the_chats_own_or_the_stored_default_on_the_probed_model()
             assert_eq!(chat_model, "default", "read although nothing depends on it");
             None
         };
-        let tuning = resolve_tuning_for_chat(&chat, &settings, &[probed], cli).await;
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &[probed], cli).await;
         assert_eq!(tuning.effort, Some(expected), "{case}");
     }
 }
@@ -125,8 +125,34 @@ async fn a_codex_effort_is_the_chats_own_then_the_clis_then_that_of_the_model_co
         chat.model = Some(chat_model.into());
         chat.tuning.effort = own.map(Some);
         let settings = MemorySettings::default();
-        let tuning = resolve_tuning_for_chat(&chat, &settings, &models, async { cli }).await;
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &models, async { cli }).await;
         assert_eq!(tuning.effort, expected, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn an_effort_is_clamped_to_the_model_the_session_runs() {
+    let mut big = model("big", false, &[Low, Xhigh]);
+    big.resolved_model = Some("concrete".into());
+    let models = [model("small", true, &[Low, High]), big];
+    for (case, own_model, session_model, expected) in [
+        ("the chat's own", Some("small"), Some("big"), High),
+        ("its concrete id", Some("concrete"), None, Xhigh),
+        ("the session's, none stored", None, Some("big"), Xhigh),
+        (
+            "the session's, left open",
+            Some("default"),
+            Some("big"),
+            Xhigh,
+        ),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.model = own_model.map(str::to_string);
+        chat.tuning.effort = Some(Some(Xhigh));
+        let settings = MemorySettings::default();
+        let cli = async { panic!("{case}: nothing is left to the CLI") };
+        let tuning = resolve_tuning_for_chat(&chat, session_model, &settings, &models, cli).await;
+        assert_eq!(tuning.effort, Some(expected), "{case}");
     }
 }
 
@@ -136,6 +162,6 @@ async fn ultracode_runs_at_xhigh_whatever_the_cli_is_configured_for() {
     probed.supports_ultracode = Some(true);
     let chat = crate::test_support::test_chat("c");
     let settings = MemorySettings::default().with("provider", "claude.defaultUltracode", "true");
-    let tuning = resolve_tuning_for_chat(&chat, &settings, &[probed], async { None }).await;
+    let tuning = resolve_tuning_for_chat(&chat, None, &settings, &[probed], async { None }).await;
     assert_eq!((tuning.ultracode, tuning.effort), (true, Some(Xhigh)));
 }

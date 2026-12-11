@@ -91,13 +91,9 @@ impl OrchestrationPort for FakePort {
         _archived: bool,
     ) -> BoxFuture<'a, Result<Vec<ChatView>, PortError>> {
         Box::pin(async move {
-            let state = self.lock();
-            Ok(state
-                .chats
-                .values()
-                .filter(|c| c.project_id == project_id)
-                .cloned()
-                .collect())
+            let mut chats: Vec<_> = self.lock().chats.values().cloned().collect();
+            chats.retain(|c| c.project_id == project_id);
+            Ok(chats)
         })
     }
 
@@ -107,11 +103,8 @@ impl OrchestrationPort for FakePort {
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
         Box::pin(async move {
-            self.lock()
-                .messages
-                .get(chat_id)
-                .cloned()
-                .unwrap_or_default()
+            let messages = self.lock().messages.get(chat_id).cloned();
+            messages.unwrap_or_default()
         })
     }
 
@@ -135,6 +128,18 @@ impl OrchestrationPort for FakePort {
         Box::pin(async move {
             check_workspace(workspace)?;
             Ok(self.lock().read_cli(adapter_id))
+        })
+    }
+
+    fn configured_model<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        _project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<String>, PortError>> {
+        Box::pin(async move {
+            check_workspace(workspace)?;
+            Ok(self.lock().cli_models.get(adapter_id).cloned())
         })
     }
 

@@ -1,14 +1,15 @@
-import type { AdapterInfo, Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { resolveModel, selectedModel, withCliModel } from '@/lib/cli-model';
 import { useCliModel } from '@/lib/use-cli-model';
+import type { InheritedTuning } from './use-provider-defaults';
 
 export function useSessionModel(
   port: number | null,
   catalog: AdapterInfo | null,
   chat: Chat | null,
   state: ChatThreadState | undefined,
-  provider?: ProviderConfig,
+  provider?: InheritedTuning,
   draft?: { cliModel?: string },
 ) {
   const selectedId = chat?.model || provider?.defaultModel || undefined;
@@ -27,8 +28,12 @@ export function useSessionModel(
       state?.loadState?.type,
     ]),
   );
-  const adapter = catalog ? withCliModel(catalog, inherited ? (draft?.cliModel ?? cliModel) : null) : null;
+  const configured = provider?.configuredModel;
+  const adapter = catalog
+    ? withCliModel(catalog, inherited ? (draft?.cliModel ?? cliModel ?? configured) : null)
+    : null;
   const model = chat ? selectedModel(adapter, selectedId) : null;
-  const runningModel = !draft && cliModel ? resolveModel(catalog, cliModel) : null;
+  const running = cliModel ?? (chat?.sessionEffort === undefined ? null : configured);
+  const runningModel = !draft && running ? resolveModel(catalog, running) : null;
   return { adapter, model, runningModel };
 }

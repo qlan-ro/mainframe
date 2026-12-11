@@ -427,7 +427,7 @@ export function clampEffortToSupported(
 export interface CliDefaults {
   /** Null when the adapter does not report one. */
   model: string | null;
-  /** Null when the CLI's configuration sets none. */
+  /** Null when the CLI's configuration sets none, or the live session cannot tell. */
   effort: EffortLevel | null;
 }
 

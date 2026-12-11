@@ -6,6 +6,7 @@ impl ClaudeSession {
         sink: Option<Arc<dyn SessionSink>>,
     ) -> Result<AdapterProcess, AdapterError> {
         let active_sink = sink.unwrap_or_else(|| Arc::new(NullSink));
+        self.record_chosen_model(options.model.as_deref());
         let (options, proxy_env) = self.endpoint_options(options).await?;
         let (options, executable, resume_target, include_partial) =
             self.probe_spawn_options(options).await?;

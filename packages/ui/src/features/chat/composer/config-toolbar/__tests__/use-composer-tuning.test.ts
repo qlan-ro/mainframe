@@ -272,8 +272,8 @@ describe('provider defaults', () => {
   });
 
   it.each([
-    ['chose one', { adapterId: 'codex', effort: 'low' as const }, {}],
-    ['has a provider setting', { adapterId: 'codex' }, { codex: { defaultEffort: 'low' as const } }],
+    ['chose one', { adapterId: 'codex', model: 'gpt-6-astra', effort: 'low' as const }, {}],
+    ['has provider settings', { adapterId: 'codex' }, { codex: { defaultModel: 'm', defaultEffort: 'low' as const } }],
     ['runs on Claude', {}, {}],
   ])('does not read the Codex config when the chat %s', async (_name, chat, providers) => {
     loadProviders(providers);

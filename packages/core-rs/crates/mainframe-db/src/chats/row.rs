@@ -139,6 +139,7 @@ impl ChatRow {
             no_project,
             context_lost_at: self.context_lost_at,
             effective_permission_mode: None,
+            session_effort: None,
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),

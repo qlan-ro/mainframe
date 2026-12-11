@@ -286,8 +286,9 @@ impl AdapterSession for ClaudeSession {
     fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
         let applied = *self.applied_effort.lock_recover();
         mainframe_types::model_choice::SessionEffort {
+            model: self.chosen_model.lock_recover().clone(),
             applied,
-            next: applied,
+            next: applied.filter(|_| self.stdin_tx.lock_recover().is_some()),
         }
     }
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {

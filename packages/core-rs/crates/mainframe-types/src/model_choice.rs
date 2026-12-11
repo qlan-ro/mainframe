@@ -31,11 +31,13 @@ pub struct CliDefaults {
 }
 
 /// What a live session knows of its effort; an inner `None` is an effort left to the provider.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionEffort {
+    /// The model the next turn starts on; `None` when the CLI still has to choose it.
+    pub model: Option<String>,
     /// What the provider last accepted; `None` before it accepted anything.
     pub applied: Option<Option<EffortLevel>>,
-    /// What the next turn starts at; `None` when the session does not hold it.
+    /// What the next turn starts at; `None` when no live process holds it.
     pub next: Option<Option<EffortLevel>>,
 }
 
@@ -45,6 +47,20 @@ pub fn inherits_model(id: Option<&str>) -> bool {
     matches!(id, None | Some("" | "default"))
 }
 
+/// The catalog entry of a concrete model: by id, by what an alias resolves to, or the same
+/// model with another context window.
+#[must_use]
+pub fn find_model<'a>(models: &'a [AdapterModel], id: &str) -> Option<&'a AdapterModel> {
+    let base = |id: &str| id.trim_end_matches("[1m]").to_string();
+    let named = || models.iter().filter(|m| !inherits_model(Some(&m.id)));
+    models
+        .iter()
+        .find(|m| m.id == id)
+        .or_else(|| named().find(|m| m.resolved_model.as_deref() == Some(id)))
+        .or_else(|| named().find(|m| base(&m.id) == base(id)))
+        .or_else(|| named().find(|m| m.resolved_model.as_deref().map(base) == Some(base(id))))
+}
+
 /// The catalog entry a stored model id runs on; `None` when the CLI runs an unlisted `configured`.
 #[must_use]
 pub fn catalog_model<'a>(
@@ -52,7 +68,7 @@ pub fn catalog_model<'a>(
     id: Option<&str>,
     configured: Option<&str>,
 ) -> Option<&'a AdapterModel> {
-    let find = |id: &str| models.iter().find(|m| m.id == id);
+    let find = |id: &str| find_model(models, id);
     id.and_then(find).or_else(|| match configured {
         Some(configured) if inherits_model(id) => find(configured),
         _ => models.iter().find(|m| m.is_default == Some(true)),

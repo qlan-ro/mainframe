@@ -50,6 +50,8 @@ pub struct ClaudeSession {
     pub(crate) base_permission_mode: Mutex<String>,
     pub(crate) permission_report: Mutex<PermissionReport>,
     executable: Mutex<String>,
+    /// The model Mainframe chose; `None` leaves it to the CLI.
+    chosen_model: Mutex<Option<String>>,
     /// Set from the CLI's answers; `None` before the first one.
     applied_effort: Arc<Mutex<Option<Option<mainframe_types::adapter::EffortLevel>>>>,
     shared: Arc<SharedSurface>,
@@ -97,6 +99,7 @@ impl ClaudeSession {
             base_permission_mode: Mutex::new("default".to_string()),
             permission_report: Mutex::new(PermissionReport::default()),
             executable: Mutex::new("claude".to_string()),
+            chosen_model: Mutex::default(),
             applied_effort: Default::default(),
             shared: Arc::new(SharedSurface::starting()),
             state: Arc::new(Mutex::new(ClaudeSessionState {

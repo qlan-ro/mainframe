@@ -110,9 +110,9 @@ export function useComposerConfig(
   const supportedEfforts = model?.supportedEfforts ?? [];
 
   // Mirrors the daemon resolver, including the ultracode lock.
-  const effortDisplay = model ? displayEffort(chat ?? {}, model, providerDefaults) : null;
-  const modelUnknown = providerDefaults?.configuredModel === null;
-  const effort = effortDisplay && supportedEfforts.length > 0 && !modelUnknown ? effortDisplay.value : null;
+  const effortDisplay = displayEffort(chat ?? {}, model ?? { id: '', label: '' }, providerDefaults);
+  const modelKnown = supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
+  const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
   const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
 
@@ -129,10 +129,11 @@ export function useComposerConfig(
   const effortForModel = useCallback(
     (m: CatalogModel): ModelEffort | null => {
       if (!m.supportedEfforts || m.supportedEfforts.length === 0) return null;
-      const d = displayEffort(chat ?? {}, m, providerDefaults);
+      const current = m.id === model?.id;
+      const d = displayEffort(current ? (chat ?? {}) : { ...chat, sessionEffort: undefined }, m, providerDefaults);
       return { value: d.value, label: d.value && EFFORT_LABELS[d.value], locked: d.locked };
     },
-    [chat, providerDefaults],
+    [chat, model?.id, providerDefaults],
   );
 
   const update = useCallback(
@@ -187,12 +188,12 @@ export function useComposerConfig(
 
   const setEffort = useCallback(
     (next: EffortLevel) => {
-      const prev = chat?.effort ?? null;
-      update({ effort: next });
+      const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
+      update({ effort: next, ...(chat?.sessionEffort !== undefined && { sessionEffort: next }) });
       if (isDraft) return;
       patchChatEffort(chatId, next).catch((err) => {
         console.warn('[composer] setEffort failed:', err);
-        update({ effort: prev });
+        update(prev);
       });
     },
     [isDraft, chat, chatId, update],
@@ -251,7 +252,7 @@ export function useComposerConfig(
     modelLabel: model?.label ?? modelId ?? 'Default',
     effort,
     effortLabel: effort ? EFFORT_LABELS[effort] : null,
-    effortLocked: effortDisplay?.locked ?? false,
+    effortLocked: effortDisplay.locked,
     supportedEfforts,
     effortForModel,
     permissionMode,

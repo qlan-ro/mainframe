@@ -23,11 +23,13 @@ export function useTuningDefaults(
   const { adapterId, id: chatId, worktreePath, processState } = chat ?? {};
   const provider = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
   const codex = adapterId === 'codex';
-  const inheritsModel = codex && inherits(chat?.model || provider?.defaultModel);
+  const live = chat?.sessionEffort !== undefined;
+  // A live session keeps the model it started with, whatever the provider default says since.
+  const inheritsModel = codex && inherits(chat?.model || (live ? undefined : provider?.defaultModel));
   const inheritsEffort = codex && !chat?.effort && !provider?.defaultEffort;
   const reads = inheritsModel || inheritsEffort;
   const place = JSON.stringify([projectId, chatId, worktreePath]);
-  const refresh = JSON.stringify([chat?.model, processState]);
+  const refresh = JSON.stringify([chat?.model, processState, chat?.sessionEffort]);
   const [result, setResult] = useState<{ place: string; cli: CliDefaults | null }>();
 
   useEffect(() => {

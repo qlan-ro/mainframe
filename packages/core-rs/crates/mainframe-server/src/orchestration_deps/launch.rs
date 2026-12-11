@@ -143,6 +143,20 @@ impl DaemonOrchestrationPort {
         Ok(cli_defaults::read(&self.db, &self.adapters, adapter_id, place).await)
     }
 
+    pub(super) async fn model_in(
+        &self,
+        adapter_id: &str,
+        project_id: &str,
+        workspace: &LaunchWorkspace,
+    ) -> Result<Option<String>, PortError> {
+        let placement = self.place(project_id, workspace).await?;
+        let place = Place {
+            project_id: Some(project_id),
+            directory: placement.worktree_path.as_deref(),
+        };
+        Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
+    }
+
     /// Effort, plan mode, title, and provenance, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
         if let Some(effort) = request.effort

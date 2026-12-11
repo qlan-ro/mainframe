@@ -142,6 +142,14 @@ async fn the_applied_effort_is_the_last_one_the_cli_accepted() {
             "{case}"
         );
         assert_eq!(s.effort().applied, Some(expected[1]), "{case}: live");
+
+        let (full, _unread) = StdinTx::channel(1);
+        full.try_write(vec![b'x']).unwrap();
+        s.set_stdin_for_test(Some(full));
+        let unsent = s.apply_tuning(tuning(High)).await;
+        assert!(matches!(unsent, Err(AdapterError::StdinFull(_))), "{case}");
+        let _held_around_sink_calls = s.state();
+        assert_eq!(s.effort().next, Some(expected[1]), "{case}: unsent");
     }
 }
 

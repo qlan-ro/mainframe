@@ -46,10 +46,6 @@ pub struct CodexSessionState {
     pub compact_item_ids: std::collections::HashSet<String>,
     pub thread_id: Option<String>,
     pub command_state: crate::command_state::CommandState,
-    /// The model the app-server resolved on `thread/start`/`thread/resume` — the
-    /// turn-start fallback (`turn_model::resolve_turn_model`) when the chat has no
-    /// configured model.
-    pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
     pub reconciled_inactive_turn: Option<String>,
     pub send_generation: u64,
@@ -61,8 +57,6 @@ pub struct CodexSessionState {
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
     /// turn — the id whose window the context percentage divides by.
     pub resolved_turn_model: Option<String>,
-    /// The effort the last accepted `turn/start` carried; `None` before one.
-    pub applied_effort: Option<Option<mainframe_types::adapter::EffortLevel>>,
     /// child thread id → delegation card.
     pub sub_agent_cards: HashMap<String, SubAgentCard>,
     pub raw_spawn_briefs: HashMap<String, String>,

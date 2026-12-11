@@ -64,13 +64,13 @@ export function activeModel({
 }: ModelMenuProps): ActiveModel {
   const active = adapter ?? adapters.find((a) => a.installed) ?? adapters[0] ?? null;
   const currentModelId = model?.id ?? chat.model ?? '';
-  const displayed = runningModel ?? model;
+  const displayed = runningModel ?? model ?? { id: '', label: '' };
   const modelLabel =
     runningModel?.label ??
     modelRows(active, currentModelId).find((m) => m.id === currentModelId)?.label ??
     (currentModelId || (active?.name ?? ''));
   const effort =
-    displayed != null && effortOptions(displayed).length > 0
+    chat.sessionEffort || effortOptions(displayed).length > 0
       ? displayEffort(chat, displayed, providerDefaults).value
       : null;
   const effortLabel = effort ? EFFORT_META[effort].label : null;

@@ -159,6 +159,15 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         Box::pin(self.configured_defaults(adapter_id, project_id, workspace))
     }
 
+    fn configured_model<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        project_id: &'a str,
+        workspace: &'a LaunchWorkspace,
+    ) -> BoxFuture<'a, Result<Option<String>, PortError>> {
+        Box::pin(self.model_in(adapter_id, project_id, workspace))
+    }
+
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>> {
         Box::pin(async move { self.launch(request).await })
     }

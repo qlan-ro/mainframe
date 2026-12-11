@@ -54,6 +54,8 @@ export type TuningDefaults = ProviderConfig & {
 
 type ChatTuningFields = {
   effort?: EffortLevel | null;
+  /** What the chat's live session holds (`Chat.sessionEffort`); it outranks every setting. */
+  sessionEffort?: EffortLevel | null;
   fast?: boolean | null;
   ultracode?: boolean | null;
   adaptiveThinking?: boolean | null;
@@ -76,17 +78,19 @@ export function effectiveFeature(
  * Display-only effort for the chip. Mirrors the resolver's ultracode→xhigh coercion
  * and the inherit precedence (chat → provider default → CLI configuration → model
  * default) for presentation WITHOUT persisting it. When ultracode is effectively on,
- * the chip shows xhigh + locks. The value is null while the CLI configuration it
- * depends on is unknown.
+ * the chip shows xhigh + locks. A live session's own effort comes first: settings
+ * edited since do not reach it. The value is null while what it depends on is unknown.
  */
 export function displayEffort(
   chat: ChatTuningFields,
   model: AdapterModel,
   provider?: TuningDefaults,
 ): { value: EffortLevel | null; locked: boolean } {
-  if (effectiveFeature(chat, provider, 'ultracode') && model.supportsUltracode) {
-    return { value: 'xhigh', locked: true };
-  }
+  const { sessionEffort } = chat;
+  const locked = effectiveFeature(chat, provider, 'ultracode') && model.supportsUltracode === true;
+  if (sessionEffort) return { value: sessionEffort, locked };
+  if (sessionEffort === null && !chat.effort && !chat.ultracode) return { value: null, locked };
+  if (locked) return { value: 'xhigh', locked };
   const inherited = chat.effort ?? provider?.defaultEffort ?? provider?.configuredEffort;
   if (inherited === 'unknown') return { value: null, locked: false };
   const requested = inherited ?? model.defaultEffort ?? 'medium';

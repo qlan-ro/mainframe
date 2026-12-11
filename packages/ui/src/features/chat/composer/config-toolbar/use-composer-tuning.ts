@@ -20,10 +20,9 @@ import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/dr
 import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
 import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
-import type { TuningDefaults } from '@/lib/model-tuning';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
-import { useProviderDefaults, useTuningDefaults } from './use-provider-defaults';
+import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
 
 // ---------------------------------------------------------------------------
@@ -46,7 +45,7 @@ export interface ComposerTuningHook {
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
   runningModel: AdapterModel | null;
-  providerDefaults: TuningDefaults | undefined;
+  providerDefaults: InheritedTuning | undefined;
   setEffort: (effort: EffortLevel) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
   setModel: (model: string, onSettled?: () => void) => boolean | void;

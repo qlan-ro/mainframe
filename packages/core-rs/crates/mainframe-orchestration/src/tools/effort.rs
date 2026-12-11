@@ -1,7 +1,7 @@
 //! The reasoning effort an agent asks for a new chat.
 
 use mainframe_types::adapter::{AdapterModel, EffortLevel};
-use mainframe_types::model_choice::inherits_model;
+use mainframe_types::model_choice::{find_model, inherits_model};
 
 use super::launch_common::Target;
 use crate::errors::{ErrorCode, ToolError};
@@ -39,45 +39,30 @@ pub(super) async fn resolve_effort(
     if target.model.is_none() {
         target.model = svc.port.launch_defaults(&target.adapter.id).await.model;
     }
-    if named(target).is_none() && inherits_model(target.model.as_deref()) {
-        let cli = svc
+    let adapter = &target.adapter;
+    let id = match target.model.take() {
+        Some(id) if !inherits_model(Some(&id)) => id,
+        _ => svc
             .port
-            .cli_defaults(&target.adapter.id, project_id, workspace)
+            .configured_model(&adapter.id, project_id, workspace)
             .await?
             .ok_or_else(|| {
                 refused(format!(
                     "The model adapter {} is configured for could not be read, so effort {effort} \
                      cannot be checked. Omit effort or name a model from capabilities.",
-                    target.adapter.id
+                    adapter.id
                 ))
-            })?;
-        target.model = cli.model.or_else(|| target.model.take());
-    }
-    // Only an adapter that reports no model of its own still inherits here.
-    let default = || {
-        let models = target.adapter.models.iter();
-        models
-            .filter(|_| inherits_model(target.model.as_deref()))
-            .find(|m| m.is_default == Some(true))
+            })?,
     };
-    let Some(model) = named(target).or_else(default) else {
+    let Some(model) = find_model(&adapter.models, &id) else {
         return Err(refused(format!(
-            "The efforts of model {} on adapter {} are unknown. Omit effort or name a model from capabilities.",
-            target.model.as_deref().unwrap_or("default"),
-            target.adapter.id
+            "The efforts of model {id} on adapter {} are unknown. Omit effort or name a model from capabilities.",
+            adapter.id
         )));
     };
-    supported_level(model, effort).map(Some)
-}
-
-/// The catalog entry of the model the target names, by id or by what an alias resolves to.
-fn named(target: &Target) -> Option<&AdapterModel> {
-    let (id, models) = (target.model.as_deref()?, &target.adapter.models);
-    let resolves = |m: &&AdapterModel| m.resolved_model.as_deref() == Some(id);
-    models
-        .iter()
-        .find(|m| m.id == id)
-        .or_else(|| models.iter().find(resolves))
+    let level = supported_level(model, effort)?;
+    target.model = Some(id);
+    Ok(Some(level))
 }
 
 fn supported_level(model: &AdapterModel, effort: &str) -> Result<EffortLevel, ToolError> {

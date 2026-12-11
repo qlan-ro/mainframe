@@ -1,86 +1,83 @@
 use mainframe_types::adapter::EffortLevel::{High, Low, Medium, Xhigh};
-use mainframe_types::model_choice::CliDefaults;
 use serde_json::json;
 
 use super::*;
 use crate::ports::LaunchDefaults;
-use crate::test_fixture::{finish, fixture};
+use crate::test_fixture::{Fixture, finish, fixture};
 use crate::test_support::{FakePort, announce, model};
 use crate::tools::Tool;
 
-/// Claude offers `default`, `plain` (no efforts) and `configured`.
+/// Claude recommends `default`, which a workspace may overrule; `alias` runs `concrete`.
 fn with_models(port: &FakePort) {
-    port.lock().adapters[0].models = vec![
-        model("default", &[Low, High]),
-        model("plain", &[]),
-        model("configured", &[Medium]),
-    ];
+    let mut default = model("default", &[Low, High]);
+    default.is_default = Some(true);
+    let mut alias = model("alias", &[Medium]);
+    alias.resolved_model = Some("concrete".into());
+    port.lock().adapters[0].models = vec![default, model("plain", &[]), alias];
+}
+
+/// Who names the model of a child: the call, the provider settings, or the CLI in the workspace.
+struct Choice(
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+async fn delegate(choice: Choice, effort: &str) -> (Fixture, Result<serde_json::Value, ToolError>) {
+    let Choice(asked, provider, cli) = choice;
+    let f = fixture();
+    with_models(&f.port);
+    f.port.update("parent", |c| c.model = None);
+    let defaults = LaunchDefaults {
+        model: provider.map(str::to_string),
+        ..Default::default()
+    };
+    f.port.lock().defaults.insert("claude".into(), defaults);
+    if let Some(cli) = cli {
+        let models = &mut f.port.lock().cli_models;
+        models.insert("claude".into(), cli.into());
+    }
+    let args = json!({ "task": "t", "model": asked, "effort": effort });
+    let out = Tool::DelegateTask.run(&f.svc, &f.ctx, args).await;
+    (f, out)
 }
 
 #[tokio::test]
 async fn an_effort_the_resolved_model_lacks_creates_nothing_and_names_the_choices() {
-    let configured = |model: &str| {
-        Some(CliDefaults {
-            model: Some(model.into()),
-            effort: None,
-        })
-    };
-    for (model, provider, cli, effort, message) in [
+    for (choice, effort, message) in [
         (
-            Some("default"),
-            None,
-            None,
-            "max",
-            "Model default does not support effort max. Supported: low, high.",
-        ),
-        (
-            Some("plain"),
-            None,
-            None,
+            Choice(Some("plain"), None, None),
             "low",
             "Model plain has no reasoning effort setting. Omit effort.",
         ),
         (
-            None,
-            Some("plain"),
-            None,
+            Choice(None, Some("plain"), None),
             "low",
             "Model plain has no reasoning effort setting. Omit effort.",
         ),
         (
-            None,
-            None,
-            configured("configured"),
+            Choice(Some("default"), None, Some("plain")),
             "low",
-            "Model configured does not support effort low. Supported: medium.",
+            "Model plain has no reasoning effort setting. Omit effort.",
         ),
         (
-            None,
-            None,
-            configured("private"),
+            Choice(None, None, Some("concrete")),
+            "low",
+            "Model alias does not support effort low. Supported: medium.",
+        ),
+        (
+            Choice(None, None, Some("private")),
             "low",
             "The efforts of model private on adapter claude are unknown. Omit effort or name a model from capabilities.",
         ),
         (
-            None,
-            None,
-            None,
+            Choice(Some("default"), None, None),
             "low",
             "The model adapter claude is configured for could not be read, so effort low cannot be checked. Omit effort or name a model from capabilities.",
         ),
     ] {
-        let f = fixture();
-        with_models(&f.port);
-        f.port.update("parent", |c| c.model = None);
-        let defaults = LaunchDefaults {
-            model: provider.map(str::to_string),
-            ..Default::default()
-        };
-        f.port.lock().defaults.insert("claude".into(), defaults);
-        f.port.lock().cli.insert("claude".into(), cli);
-        let args = json!({ "task": "t", "model": model, "effort": effort });
-        let err = Tool::DelegateTask.run(&f.svc, &f.ctx, args).await;
-        let err = err.unwrap_err();
+        let (f, out) = delegate(choice, effort).await;
+        let err = out.unwrap_err();
         assert_eq!(err.code, ErrorCode::EffortUnsupported, "{message}");
         assert_eq!(err.message, message);
         assert!(f.port.lock().launched.is_empty(), "{message}");
@@ -90,42 +87,28 @@ async fn an_effort_the_resolved_model_lacks_creates_nothing_and_names_the_choice
 
 #[tokio::test]
 async fn the_child_is_fixed_to_the_model_its_effort_was_checked_against() {
-    for (case, provider, cli, effort, expected) in [
+    for (case, choice, expected) in [
         (
-            "the provider setting",
-            Some("configured"),
-            None,
-            Medium,
-            Some("configured"),
+            "provider setting",
+            Choice(None, Some("alias"), None),
+            "alias",
         ),
         (
-            "the CLI's model",
-            None,
-            Some("configured"),
-            Medium,
-            Some("configured"),
+            "the CLI's",
+            Choice(None, None, Some("concrete")),
+            "concrete",
         ),
-        ("a CLI that reports none", None, None, High, None),
+        (
+            "the CLI's, for the `default` entry",
+            Choice(Some("default"), None, Some("concrete[1m]")),
+            "concrete[1m]",
+        ),
     ] {
-        let f = fixture();
-        with_models(&f.port);
-        f.port.lock().adapters[0].models[0].is_default = Some(true);
-        f.port.update("parent", |c| c.model = None);
-        let defaults = LaunchDefaults {
-            model: provider.map(str::to_string),
-            ..Default::default()
-        };
-        let cli = CliDefaults {
-            model: cli.map(str::to_string),
-            effort: None,
-        };
-        f.port.lock().defaults.insert("claude".into(), defaults);
-        f.port.lock().cli.insert("claude".into(), Some(cli));
-        let args = json!({ "task": "t", "effort": effort });
-        Tool::DelegateTask.run(&f.svc, &f.ctx, args).await.unwrap();
+        let (f, out) = delegate(choice, "medium").await;
+        out.unwrap();
         let launched = f.port.lock().launched[0].clone();
-        assert_eq!(launched.model.as_deref(), expected, "{case}");
-        assert_eq!(launched.effort, Some(effort), "{case}");
+        assert_eq!(launched.model.as_deref(), Some(expected), "{case}");
+        assert_eq!(launched.effort, Some(Medium), "{case}");
     }
 }
 
@@ -144,6 +127,8 @@ async fn a_task_keeps_the_last_effort_its_child_was_known_to_run_at() {
         ("offloaded since", vec![Some(Some(Low)), None], Some(Low)),
     ] {
         let f = fixture();
+        let cli = ("claude".into(), "default".into());
+        f.port.lock().cli_models.extend([cli]);
         f.port.lock().send_runs_at = reports[0];
         let args = json!({ "task": "t", "effort": "low" });
         let out = Tool::DelegateTask.run(&f.svc, &f.ctx, args).await.unwrap();

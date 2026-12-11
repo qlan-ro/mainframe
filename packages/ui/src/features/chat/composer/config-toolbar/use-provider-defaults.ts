@@ -2,7 +2,7 @@
 
 /**
  * What a chat inherits when it chose nothing: the adapter's saved ProviderConfig,
- * read live from the shared settings store, and the CLI's own configured effort.
+ * read live from the shared settings store, and the CLI's own configuration.
  *
  * Lives apart from useComposerTuning so that file keeps room for the tuning-warning
  * wiring; useProviderDefaults is still re-exported from there.
@@ -11,7 +11,7 @@
 import { useEffect, useMemo } from 'react';
 import type { Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
 import type { TuningDefaults } from '@/lib/model-tuning';
-import { useConfiguredEffort } from '@/lib/use-configured-effort';
+import { useCliDefaults } from '@/lib/use-cli-defaults';
 import { getProviderSettings } from '@/lib/api/settings';
 import { useSettingsStore } from '@/store/settings';
 import { useChatExtras } from '../../runtime/chat-extras';
@@ -39,16 +39,30 @@ export function useProviderDefaults(adapterId: string | null): ProviderConfig | 
   return config;
 }
 
-/** The provider defaults of `chat`, with the CLI's configured effort behind them. */
-export function useTuningDefaults(port: number | null, chat: Chat | null): TuningDefaults | undefined {
+export type InheritedTuning = TuningDefaults & {
+  /** The model the CLI runs for a chat that names none; null while it is unknown. */
+  configuredModel?: string | null;
+};
+
+/** The provider defaults of `chat`, with Codex's own model and effort behind them. */
+export function useTuningDefaults(port: number | null, chat: Chat | null): InheritedTuning | undefined {
   const provider = useProviderDefaults(chat?.adapterId ?? null);
-  const chosen = chat?.effort ?? provider?.defaultEffort;
+  const codex = chat?.adapterId === 'codex';
+  // A live session keeps the model it started with, whatever the provider default says since.
+  const model = chat?.model || (chat?.sessionEffort === undefined ? provider?.defaultModel : undefined);
+  const inheritsModel = codex && (!model || model === 'default');
+  const inheritsEffort = codex && !chat.effort && !provider?.defaultEffort;
   const draft = chat?.id.startsWith('__LOCALID_');
-  const configuredEffort = useConfiguredEffort(
+  const cli = useCliDefaults(
     port,
-    chosen ? undefined : chat?.adapterId,
+    inheritsModel || inheritsEffort,
     { projectId: chat?.projectId, chatId: draft ? undefined : chat?.id, worktreePath: chat?.worktreePath },
-    JSON.stringify([chat?.model, chat?.processState]),
+    JSON.stringify([chat?.model, chat?.processState, chat?.sessionEffort]),
   );
-  return useMemo(() => (configuredEffort ? { ...provider, configuredEffort } : provider), [provider, configuredEffort]);
+  const configuredModel = inheritsModel ? (cli?.model ?? null) : undefined;
+  const configuredEffort = !inheritsEffort ? undefined : cli ? (cli.effort ?? undefined) : 'unknown';
+  return useMemo(
+    () => (inheritsModel || inheritsEffort ? { ...provider, configuredModel, configuredEffort } : provider),
+    [provider, inheritsModel, inheritsEffort, configuredModel, configuredEffort],
+  );
 }
