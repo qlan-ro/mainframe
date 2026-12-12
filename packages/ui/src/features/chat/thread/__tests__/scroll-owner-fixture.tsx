@@ -24,9 +24,9 @@ const DRIVEN: PropertyDescriptorMap = {
   },
 };
 
-const observers = new Set<() => void>();
+const observers = new Set<(entries: ResizeObserverEntry[]) => void>();
 /** The resize callback, in the frame the layout changed. */
-export const resized = () => act(() => observers.forEach((callback) => callback()));
+export const resized = () => act(() => observers.forEach((callback) => callback([])));
 
 /** Frame callbacks by id, so a cancelled one never runs. */
 const frames = new Map<number, FrameRequestCallback>();
@@ -59,7 +59,7 @@ export function driveLayout() {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(private readonly callback: () => void) {
+        constructor(private readonly callback: (entries: ResizeObserverEntry[]) => void) {
           observers.add(callback);
         }
         observe() {}

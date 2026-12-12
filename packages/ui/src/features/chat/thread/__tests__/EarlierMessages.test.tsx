@@ -193,6 +193,23 @@ it('loads a page once per upward gesture near the top, not while a landed page w
   expect(chat.load).toHaveBeenCalledTimes(1);
 });
 
+it('loads earlier only when input leaves nested output and scrolls the transcript up', () => {
+  show({ owned: true });
+  message.style.overflowY = 'auto';
+  Object.defineProperties(message, { scrollHeight: { value: 800 }, clientHeight: { value: 200 } });
+  message.scrollTop = 100;
+  fireEvent.keyDown(message, { key: 'PageUp' });
+  fireEvent.touchStart(message, { touches: [{ clientY: 20 }] });
+  fireEvent.touchMove(message, { touches: [{ clientY: 80 }] });
+  message.scrollTop = 0;
+  fireEvent.scroll(message);
+  fireEvent.wheel(message, { deltaY: -100 });
+  expect(chat.load).not.toHaveBeenCalled();
+  layout.top = 50;
+  fireEvent.scroll(viewport);
+  expect(chat.load).toHaveBeenCalledTimes(1);
+});
+
 describe('the row above the first message', () => {
   const pending = { get: () => true, subscribe: () => () => undefined, set: () => undefined };
   it.each<[string, Partial<typeof chat.now>, Partial<TranscriptScrollController>, string]>([

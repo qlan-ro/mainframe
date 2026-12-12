@@ -15,6 +15,7 @@ import {
 } from '@/features/sessions/runtime/boot-restore';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import { emitUserSent } from '../../controller/user-sent';
 import { bottom, driveLayout, layout, resized, runFrame } from './scroll-owner-fixture';
 
@@ -78,7 +79,7 @@ beforeEach(() => {
 });
 afterEach(() => useUiPrefs.setState({ transcriptScroller: useUiPrefs.getInitialState().transcriptScroller }));
 
-it.each(['plain', 'virtualized'] as const)(
+it.each(['plain', 'shadcn', 'virtualized'] as const)(
   'offers the way down once the reader is more than 2 px above the bottom, over the footer (%s)',
   (scroller) => {
     open(scroller);
@@ -104,6 +105,16 @@ it.each(['plain', 'virtualized'] as const)(
     expect(button).toBeDisabled();
   },
 );
+
+it.each(['plain', 'shadcn'] as const)('leaves a history jump in place before its scroll event (%s)', (scroller) => {
+  open(scroller);
+  fireEvent(window, new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId: 'chat-1' } }));
+  viewport().scrollTop = 400;
+  layout.height += 100;
+  resized();
+  runFrame();
+  expect(layout.top).toBe(400);
+});
 
 it('fades the virtualized list above its footer, which sticks inside the scroller', () => {
   open('virtualized');
@@ -151,6 +162,7 @@ it('re-pins shadcn after this thread sends while a downward wheel is parked at t
   runFrame();
   emitUserSent(['thread-1']);
   layout.height += 104;
+  resized();
   runFrame();
   expect(layout.top).toBe(bottom());
 
