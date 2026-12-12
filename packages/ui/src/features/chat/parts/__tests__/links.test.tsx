@@ -13,6 +13,7 @@ import { NestedTranscriptScope } from '../../messages/turn/transcript-scope';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
 import { normalizeMessages } from '../../view-model/aui-bridge';
+import { ReplyPaths } from '../ReplyPaths';
 
 const { getFileForView, emitSurfaceIntent, openExternal } = vi.hoisted(() => ({
   getFileForView: vi.fn(),
@@ -37,12 +38,14 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
 });
 
-/** A press from character `from` to `to`; jsdom has no layout, so x stands for the offset in the link's text. */
-function press(link: HTMLElement, from: number, to: number): boolean {
+/** jsdom has no layout, so x counts characters across the link and any following prose. */
+function press(link: HTMLElement, from: number, to: number, following?: Node): boolean {
   const text = [...link.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+  const length = link.textContent.length;
   document.caretRangeFromPoint = (x: number) => {
     const range = document.createRange();
-    range.setStart(text, x);
+    if (following && x >= length) range.setStart(following, x - length);
+    else range.setStart(text, x);
     return range;
   };
   fireEvent.mouseDown(link, { button: 0, clientX: from });
@@ -149,6 +152,25 @@ it('reads a file only once its preview opens, and describes the link with it', a
   expect(getFileForView.mock.calls).toEqual([[4321, 'project', 'src/server.ts', 'chat']]);
   expect(link).toHaveAccessibleDescription('export const port = 5173;');
   expect(document.getElementById(link.getAttribute('aria-describedby')!)).toHaveAttribute('aria-live', 'polite');
+});
+
+it.each([
+  ['the right padding', ''],
+  ['the following word', ' returns'],
+])('dragging to %s skips the file preview', async (_end, suffix) => {
+  getFileForView.mockResolvedValue({ content: 'export const route = "Island Express";' });
+  const label = 'src/a.ts:12';
+  render(
+    <p>
+      <ReplyPaths text={label} inlineCode={(content) => <code>{content}</code>} /> returns a time
+    </p>,
+  );
+  const link = screen.getByRole('link', { name: label });
+  fireEvent.focus(link);
+  expect(await within(screen.getByRole('tooltip')).findByText(/Island Express/)).toBeVisible();
+  press(link, 0, label.length + suffix.length, screen.getByRole('paragraph').lastChild!);
+  expect(String(window.getSelection())).toBe(label + suffix);
+  expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
 
 const nestedBases = { projectPath: '/repo', worktreePath: '/repo/.worktrees/x' };
