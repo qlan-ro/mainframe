@@ -136,14 +136,22 @@ it.each(scrollers)('keeps PageUp and End local to focused command output (%s)', 
   expect(layout.top).toBe(4200);
 });
 
-it.each(scrollers)('keeps following a late wheel at the output edge until the transcript moves (%s)', (scroller) => {
+function atOutputStart(scroller: ChatProps['scroller']) {
   const { viewport, output } = openOutput(scroller);
   fireEvent.scroll(viewport);
   output.scrollTop = 0;
   fireEvent.scroll(output);
+  return { viewport, output };
+}
+
+const lateWheels = scrollers.flatMap((scroller) => [0, 68].map((growth) => ({ scroller, growth })));
+
+it.each(lateWheels)('keeps following after a late wheel ($scroller, $growth px growth)', ({ scroller, growth }) => {
+  const { viewport, output } = atOutputStart(scroller);
   fireEvent.wheel(output, { deltaY: -700 });
   layout.client += 40;
   clamp();
+  layout.height += growth;
   fireEvent.scroll(viewport);
   settle(5006);
   expect(layout.top).toBe(bottom());
@@ -161,6 +169,18 @@ it.each(scrollers)('keeps following a late wheel at the output edge until the tr
   fireEvent.wheel(output, { deltaY: 200 });
   settle(5128);
   expect(layout.top).toBe(bottom());
+});
+
+it.each(scrollers)('respects a late wheel that scrolls past the footer clamp (%s)', (scroller) => {
+  const { viewport, output } = atOutputStart(scroller);
+  layout.client += 40;
+  clamp();
+  viewport.scrollTop -= 100;
+  layout.height += 68;
+  fireEvent.scroll(viewport);
+  fireEvent.wheel(output, { deltaY: -100 });
+  settle(5006);
+  expect(layout.top).toBe(4136);
 });
 
 it.each(scrollers)('holds a selection until the reader sends (%s)', (scroller) => {
