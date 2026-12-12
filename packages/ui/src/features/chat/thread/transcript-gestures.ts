@@ -1,5 +1,5 @@
 import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
-import { AT_BOTTOM_PX, isAtBottom } from './bottom-pin';
+import { isAtBottom } from './bottom-pin';
 
 const CHAIN_MS = 100;
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
@@ -9,6 +9,14 @@ const FIELDS = 'input, textarea, [contenteditable="true"]';
 type Direction = 'up' | 'down';
 type Source = 'wheel' | 'touch' | 'key' | 'end';
 type Gesture = (direction: Direction, source: Source) => void;
+
+// Follow and paging both capture scroll before the owner consumes its layout samples.
+const layoutChecks = new WeakMap<HTMLElement, (top: number) => boolean>();
+
+export function registerLayoutCheck(viewport: HTMLElement, explains: (top: number) => boolean) {
+  layoutChecks.set(viewport, explains);
+  return () => layoutChecks.delete(viewport);
+}
 
 function nestedScroller(viewport: HTMLElement, target: Element) {
   for (let node: Element | null = target; node && node !== viewport; node = node.parentElement) {
@@ -21,23 +29,18 @@ function nestedScroller(viewport: HTMLElement, target: Element) {
 // WebKit can deliver the wheel after the scroll, even when only the inner scroller reached its edge.
 function scrollChain(viewport: HTMLElement, gesture: Gesture) {
   let top = viewport.scrollTop;
-  let contentHeight = viewport.scrollHeight;
   let moved: { direction: Direction; at: number } | undefined;
   let pending: { direction: Direction; at: number; source: Source } | undefined;
   const scroll = (event: Event) => {
     moved = undefined;
     if (event.target !== viewport) return;
-    // A taller viewport can clamp against the old content before more output lands and scroll fires.
-    const clampTop = Math.max(0, contentHeight - viewport.clientHeight);
-    contentHeight = viewport.scrollHeight;
     const nextTop = viewport.scrollTop;
     if (nextTop === top) return;
-    const clamped = clampTop < top && Math.abs(nextTop - clampTop) <= AT_BOTTOM_PX;
     const direction = nextTop < top ? 'up' : 'down';
     top = nextTop;
     const previous = pending;
     pending = undefined;
-    if (direction === 'up' && (clamped || isAtBottom(viewport))) return;
+    if (direction === 'up' && (layoutChecks.get(viewport)?.(nextTop) ?? isAtBottom(viewport))) return;
     const at = performance.now();
     if (previous?.direction === direction && at - previous.at < CHAIN_MS) gesture(direction, previous.source);
     else moved = { direction, at };

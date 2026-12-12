@@ -13,7 +13,11 @@ import { bottom, clamp, driveLayout, layout, resized, runFrame } from './scroll-
 vi.mock('../../messages/AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => 'thread' }));
 vi.mock('../ThreadFooter', () => ({
-  ThreadFooter: ({ footerRef }: { footerRef: RefCallback<HTMLDivElement> }) => <div ref={footerRef} />,
+  ThreadFooter: ({ footerRef }: { footerRef: RefCallback<HTMLDivElement> }) => (
+    <div ref={footerRef} data-testid="footer">
+      <span />
+    </div>
+  ),
 }));
 
 driveLayout();
@@ -181,6 +185,41 @@ it.each(scrollers)('respects a late wheel that scrolls past the footer clamp (%s
   fireEvent.wheel(output, { deltaY: -100 });
   settle(5006);
   expect(layout.top).toBe(4136);
+});
+
+const footerSwaps = scrollers.flatMap((scroller) =>
+  (['wheel first', 'scroll first'] as const).map((order) => ({ scroller, order })),
+);
+
+async function swapFooter(scroller: ChatProps['scroller']) {
+  const { viewport, output } = atOutputStart(scroller);
+  await act(async () => {
+    screen.getByTestId('footer').replaceChildren(document.createElement('span'));
+    layout.top -= 28;
+  });
+  return (order: (typeof footerSwaps)[number]['order']) => {
+    const wheel = () => fireEvent.wheel(output, { deltaY: -100 });
+    if (order === 'wheel first') wheel();
+    fireEvent.scroll(viewport);
+    if (order === 'scroll first') wheel();
+  };
+}
+
+it.each(footerSwaps)('keeps following through a footer swap ($scroller, $order)', async ({ scroller, order }) => {
+  const scroll = await swapFooter(scroller);
+  scroll(order);
+  settle(layout.height + 50);
+  expect(bottom() - layout.top).toBeLessThanOrEqual(2);
+});
+
+it.each(footerSwaps)('lets the reader scroll past a footer swap ($scroller, $order)', async ({ scroller, order }) => {
+  const scroll = await swapFooter(scroller);
+  const reading = layout.top - 100;
+  layout.top = reading;
+  layout.height += 68;
+  scroll(order);
+  settle(layout.height + 50);
+  expect(layout.top).toBe(reading);
 });
 
 it.each(scrollers)('holds a selection until the reader sends (%s)', (scroller) => {
