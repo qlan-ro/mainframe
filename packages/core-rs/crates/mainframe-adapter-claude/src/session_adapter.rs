@@ -255,13 +255,15 @@ impl AdapterSession for ClaudeSession {
                 let skills = files
                     .skill_names
                     .into_iter()
-                    .map(|display_name| SkillFileEntry {
-                        path: crate::skill_path::resolve_skill_path(
-                            Some(&project),
-                            &display_name,
-                            None,
-                        ),
-                        display_name,
+                    .filter_map(|display_name| {
+                        Some(SkillFileEntry {
+                            path: crate::skill_path::resolve_skill_path(
+                                Some(&project),
+                                &display_name,
+                                None,
+                            )?,
+                            display_name,
+                        })
                     })
                     .collect();
                 mainframe_adapter_api::HistoryFiles {

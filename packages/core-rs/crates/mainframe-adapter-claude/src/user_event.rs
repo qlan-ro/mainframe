@@ -1,5 +1,4 @@
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
@@ -9,12 +8,15 @@ use mainframe_types::context::SkillFileEntry;
 use crate::assistant_event::blocks_to_message_content;
 use crate::history_tool_result::{build_tool_result_blocks, extract_tool_result_content};
 use crate::session::{ClaudeSession, ClaudeSessionState};
-use crate::skill_path::{read_skill_content, resolve_existing_skill_path, resolve_skill_path};
+use crate::skill_path::SkillLookup;
 const COMPACT_SUMMARY_PREAMBLE: &str =
     "This session is being continued from a previous conversation that ran out of context";
 
 pub(crate) fn is_local_command_wrapper(text: &str) -> bool {
     let text = text.trim();
+    if is_skill_wrapper(text) {
+        return true;
+    }
     [
         ("<local-command-stdout>", "</local-command-stdout>"),
         ("<local-command-stderr>", "</local-command-stderr>"),
@@ -55,7 +57,7 @@ pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &d
         return;
     }
 
-    let project_path = session.project_path.clone();
+    let skills = SkillLookup::new(Some(&session.project_path));
     let mut guard = session.state.lock_recover();
     let st: &mut ClaudeSessionState = &mut guard;
     if let Some(parent) = event
@@ -64,20 +66,21 @@ pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &d
         .filter(|s| !s.is_empty())
     {
         let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
-        handle_subagent_user_event(event, &project_path, st, &parent, sink);
+        handle_subagent_user_event(event, &skills, &parent, sink);
         return;
     }
     if let Some(text) = content.and_then(Value::as_str) {
-        handle_user_text(text, &project_path, st, sink, is_replay, is_meta);
+        handle_user_text(text, &skills, sink, is_replay, is_meta);
         return;
     }
-    handle_user_blocks(event, message, st, sink, &project_path, is_replay, is_meta);
+    handle_user_blocks(event, message, st, sink, &skills, is_replay, is_meta);
 }
 
 #[path = "user_event_content.rs"]
 mod content;
 #[path = "user_event_tools.rs"]
 mod tools;
+pub(crate) use content::history_skill;
 use content::*;
 pub(crate) use tools::subagent_user_blocks;
 use tools::*;
@@ -111,33 +114,16 @@ fn report_replay(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink,
 
 fn handle_user_text(
     text: &str,
-    project_path: &str,
-    st: &mut ClaudeSessionState,
+    skills: &SkillLookup,
     sink: &dyn SessionSink,
     is_replay: bool,
     is_meta: bool,
 ) {
-    if let Some(skill_name) = command_name(text) {
-        let cached = st.skill_path_cache.get(&skill_name).cloned();
-        let skill_path =
-            cached.or_else(|| resolve_existing_skill_path(Some(project_path), &skill_name));
-        if let Some(skill_path) = skill_path {
-            st.skill_path_cache
-                .insert(skill_name.clone(), skill_path.clone());
-            let body = read_skill_content(&skill_path).unwrap_or_default();
-            sink.on_skill_loaded(LoadedSkill {
-                skill_name: skill_name.clone(),
-                path: skill_path.clone(),
-                content: body,
-            });
-            sink.on_skill_file(SkillFileEntry {
-                path: skill_path,
-                display_name: skill_name,
-            });
-        }
+    if let Some(skill) = command_block(text, skills) {
+        emit_skill(skill, sink);
         return;
     }
-    if !is_replay && !is_meta {
+    if !is_replay && !is_meta && command_name(text).is_none() {
         let trimmed = text.trim();
         if !trimmed.is_empty()
             && !is_local_command_wrapper(trimmed)
@@ -153,7 +139,7 @@ fn handle_user_blocks(
     message: &Value,
     st: &mut ClaudeSessionState,
     sink: &dyn SessionSink,
-    project_path: &str,
+    skills: &SkillLookup,
     is_replay: bool,
     is_meta: bool,
 ) {
@@ -179,7 +165,7 @@ fn handle_user_blocks(
         return;
     };
     for block in blocks {
-        handle_user_block(block, st, sink, project_path, is_replay, is_meta);
+        handle_user_block(block, st, sink, skills, is_replay, is_meta);
     }
 }
 
@@ -187,7 +173,7 @@ fn handle_user_block(
     block: &Value,
     st: &mut ClaudeSessionState,
     sink: &dyn SessionSink,
-    project_path: &str,
+    skills: &SkillLookup,
     is_replay: bool,
     is_meta: bool,
 ) {
@@ -204,18 +190,8 @@ fn handle_user_block(
         if text.trim().is_empty() {
             return;
         }
-        if let Some(skill_block) =
-            extract_skill_block(text, project_path, &mut st.skill_path_cache, None)
-        {
-            sink.on_skill_loaded(LoadedSkill {
-                skill_name: skill_block.skill_name.clone(),
-                path: skill_block.path.clone(),
-                content: skill_block.content.clone(),
-            });
-            sink.on_skill_file(SkillFileEntry {
-                path: skill_block.path,
-                display_name: skill_block.skill_name,
-            });
+        if let Some(skill) = extract_skill_block(text, skills) {
+            emit_skill(skill, sink);
             return;
         }
         if !is_replay && !is_meta {
@@ -228,4 +204,13 @@ fn handle_user_block(
             }
         }
     }
+}
+
+fn emit_skill(skill: LoadedSkill, sink: &dyn SessionSink) {
+    let file = SkillFileEntry {
+        path: skill.path.clone(),
+        display_name: skill.skill_name.clone(),
+    };
+    sink.on_skill_loaded(skill);
+    sink.on_skill_file(file);
 }

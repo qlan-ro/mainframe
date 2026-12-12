@@ -29,6 +29,14 @@ it('a delegated child is named as one and is not a fork', () => {
   expect(delegatedByValue('"Ship it"', task('t', 'interrupted'))).toBe('"Ship it" · review · interrupted');
 });
 
+it('counts forks and lists delegated tasks for a parent that still has its local thread id', () => {
+  const parent = { ...item('__LOCALID_x'), remoteId: 'p' };
+  const items = [parent, item('fork', { parentChatId: 'p' }), child('kid')];
+
+  expect(forkCount(items, parent.id)).toBe(1);
+  expect(delegatedTasksOf(items, parent.id).map((row) => row.itemId)).toEqual(['kid']);
+});
+
 it('names the creator of a launched chat by its remote id, and of no other chat', () => {
   const items = [{ ...item('local', { title: 'Boss' }), remoteId: 'boss' }];
   expect(startedByTitle(items, { createdByChatId: 'boss' })).toBe('"Boss"');

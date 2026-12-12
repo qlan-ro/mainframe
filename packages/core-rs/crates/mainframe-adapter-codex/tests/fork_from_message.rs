@@ -30,8 +30,8 @@ use tempfile::tempdir;
 
 /// Three completed turns, each opened by a `userMessage` (`u1`..`u3`) and
 /// answered by an `agentMessage` (`ONE`..`THREE`).
-const THREE_TURNS: &str = r#"    thread/read)
-      printf '{"id":%s,"result":{"thread":{"id":"parent-1","turns":[{"id":"turn-1","status":"completed","items":[{"type":"userMessage","id":"u1","text":"first"},{"type":"agentMessage","id":"a1","text":"ONE"}]},{"id":"turn-2","status":"completed","items":[{"type":"userMessage","id":"u2","text":"second"},{"type":"agentMessage","id":"a2","text":"TWO"}]},{"id":"turn-3","status":"completed","items":[{"type":"userMessage","id":"u3","text":"third"},{"type":"agentMessage","id":"a3","text":"THREE"}]}]}}}\n' "$id"
+const THREE_TURNS: &str = r#"    thread/turns/list)
+      printf '{"id":%s,"result":{"data":[{"id":"turn-3","status":"completed","items":[{"type":"userMessage","id":"u3","text":"third"},{"type":"agentMessage","id":"a3","text":"THREE"}]},{"id":"turn-2","status":"completed","items":[{"type":"userMessage","id":"u2","text":"second"},{"type":"agentMessage","id":"a2","text":"TWO"}]},{"id":"turn-1","status":"completed","items":[{"type":"userMessage","id":"u1","text":"first"},{"type":"agentMessage","id":"a1","text":"ONE"}]}],"nextCursor":null}}\n' "$id"
       ;;
     thread/fork)
       printf '{"id":%s,"result":{"thread":{"id":"fork-1","forkedFromId":"parent-1"},"model":"gpt-5.5"}}\n' "$id"
@@ -164,3 +164,6 @@ async fn a_cut_at_the_first_prompt_or_an_unknown_id_is_point_not_found() {
         );
     }
 }
+
+#[path = "fork_pin_paging.rs"]
+mod paging;

@@ -1,4 +1,12 @@
 import { create } from 'zustand';
+import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
+
+export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
+  return daemonScopedKey(
+    JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, fileOpenPaths(path, bases).key]),
+  );
+}
 
 /**
  * Per-file view-state snapshot: selection anchor/head + scroll offset.
@@ -55,7 +63,7 @@ function evictOldest<K, V>(map: Map<K, V>): Map<K, V> {
 interface EditorStore {
   /** view-state (selection + scroll) per absolute path */
   viewStates: Map<string, EditorViewState>;
-  /** in-memory value cache per absolute path */
+  /** in-memory value cache per daemon, project, worktree and path */
   buffers: Map<string, EditorBufferState>;
   /**
    * Pending reveal targets keyed by absolute path. Set by intent-subscriber

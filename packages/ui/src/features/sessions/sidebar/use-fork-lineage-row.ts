@@ -6,6 +6,7 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
+import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { classifyParent, parentLineageInteractive, type ParentLineageState } from '../view-model/fork-lineage';
 import { useSessionLineage } from '../SessionLineageContext';
@@ -32,8 +33,7 @@ export function useForkLineageRow(item: SessionItem, depth: 0 | 1 | 2): ForkRowL
   const { allItems, listedIds, unfilteredIds } = useSessionLineage();
   const parentChatId = item.custom.parentChatId ?? null;
 
-  const classification =
-    depth === 0 && parentChatId != null ? classifyParent(parentChatId, listedIds, unfilteredIds) : 'none';
+  const classification = depth > 0 ? 'linked' : classifyParent(parentChatId, listedIds, unfilteredIds);
   // Only asks the daemon when nothing local resolves it (archived or deleted).
   const external = useParentChat(classification === 'unresolved' ? parentChatId : null);
 
@@ -43,16 +43,9 @@ export function useForkLineageRow(item: SessionItem, depth: 0 | 1 | 2): ForkRowL
 
   if (parentChatId == null) return { nested: depth > 0, depth };
 
-  if (depth > 0) {
-    // nestForks only nests onto a parent present in this same group, so the
-    // title always resolves locally — no daemon round trip for a nested row.
-    const title = allItems.find((it) => it.id === parentChatId)?.title ?? 'Untitled session';
-    return { nested: true, depth, parentState: { kind: 'linked', title }, onOpenParent: activateParent };
-  }
-
   let state: ParentLineageState | undefined;
-  if (classification === 'different-group' || classification === 'filtered-out') {
-    const title = allItems.find((it) => it.id === parentChatId)?.title ?? 'Untitled session';
+  if (classification === 'linked' || classification === 'different-group' || classification === 'filtered-out') {
+    const title = findByChatId(allItems, parentChatId)?.title ?? 'Untitled session';
     state = { kind: classification, title };
   } else if (external?.kind === 'archived') {
     state = { kind: 'archived', title: external.title ?? 'Untitled session' };
@@ -62,8 +55,8 @@ export function useForkLineageRow(item: SessionItem, depth: 0 | 1 | 2): ForkRowL
 
   if (state == null) return { nested: false, depth: 0 }; // still resolving — no line while pending
   return {
-    nested: false,
-    depth: 0,
+    nested: depth > 0,
+    depth,
     parentState: state,
     onOpenParent: parentLineageInteractive(state) ? activateParent : undefined,
   };

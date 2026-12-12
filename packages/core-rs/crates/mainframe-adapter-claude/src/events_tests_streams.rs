@@ -61,9 +61,17 @@ fn stderr_reports_failures_and_keeps_notices_out_of_them() {
             vec![("on_cli_message", json!(connectors_notice))],
         ),
         (model, vec![]),
+        (
+            "Two Claude Code config files exist: this run uses /h/.claude/.config.json, not /h/.claude.json.",
+            vec![(
+                "on_cli_message",
+                json!("Claude found two config files and is using only one of them."),
+            )],
+        ),
     ];
     for failure in [
         "Something went wrong",
+        "Managed settings failed to load; policies from the failed source are NOT in effect:",
         "FatalError: this workspace has not been trusted and the process crashed unexpectedly",
         "API Error: 400 unknown model gpt-6-astra",
         "[claude-code:other_error] request failed",
@@ -73,7 +81,7 @@ fn stderr_reports_failures_and_keeps_notices_out_of_them() {
     for (line, expected) in cases {
         let sink = RecordingSink::default();
         let session = session_at("/home/me/proj", Arc::default());
-        handle_stderr(&session, line.as_bytes(), &sink);
+        handle_stderr(&session, line, &sink, &mut false);
         assert_eq!(sink.0.into_inner().unwrap(), expected, "{line}");
     }
 }

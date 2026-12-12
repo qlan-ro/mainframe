@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { FilePreviewMessage } from '../../links/FilePreview';
+import { NativeMessageActions } from '../../messages/native-message-actions';
 import { MessagePathContextMenu } from '../../messages/MessagePathContextMenu';
 import { NO_CHILDREN } from '../../messages/turn/live-children';
 import { NestedTurnsProvider } from '../../messages/turn/nested-turns';
@@ -123,6 +124,17 @@ it('a file link has a file’s menu, and opens and copies the file of its own ch
   fireEvent.click(screen.getByTestId('chat-fileref-copy-relative-src/a.ts'));
   await act(async () => {});
   expect(writeText.mock.calls).toEqual([['/wt/kid/src/a.ts'], ['src/a.ts']]);
+});
+
+it('leaves file references as plain text for native message actions on touch', () => {
+  render(
+    <NativeMessageActions.Provider value={vi.fn()}>
+      <SmartLink href="/repo/docs/a.md">Document</SmartLink>
+    </NativeMessageActions.Provider>,
+  );
+  expect(screen.queryByRole('link')).toBeNull();
+  fireEvent.click(screen.getByText('Document'));
+  expect(emitSurfaceIntent).not.toHaveBeenCalled();
 });
 
 it('reads a file only once its preview opens, and describes the link with it', async () => {

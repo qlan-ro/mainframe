@@ -65,3 +65,6 @@ fn first_answer(calls: &Calls, qid: &str) -> String {
         .unwrap()
         .to_string()
 }
+
+#[path = "approval_handler/terminal_input.rs"]
+mod terminal_input;

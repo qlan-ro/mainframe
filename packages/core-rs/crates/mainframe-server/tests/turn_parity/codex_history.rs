@@ -1,6 +1,4 @@
-//! History half of the Codex parity tests: a recorded `codex app-server`
-//! stream served back as `thread/read` by a fake app-server, loaded through
-//! the production `CodexSession::load_history`.
+//! Recorded Codex history served as full descending `thread/turns/list` pages.
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -53,10 +51,7 @@ impl Recording {
         Self { lines, parent }
     }
 
-    /// What `thread/read {includeTurns}` returns for `thread`: each turn as
-    /// `turn/completed` reported it (falling back to `turn/started`), with the
-    /// thread's completed items in arrival order.
-    fn thread_read(&self, thread: &str) -> Value {
+    fn turns_page(&self, thread: &str) -> Value {
         let mut turns: BTreeMap<usize, (String, Value, Vec<Value>)> = BTreeMap::new();
         let mut order: Vec<String> = Vec::new();
         for line in &self.lines {
@@ -93,6 +88,7 @@ impl Recording {
         }
         let turns: Vec<Value> = turns
             .into_values()
+            .rev()
             .map(|(_, mut turn, items)| {
                 turn["items"] = json!(items);
                 if turn["status"] == "inProgress" {
@@ -101,7 +97,7 @@ impl Recording {
                 turn
             })
             .collect();
-        json!({ "thread": { "id": thread, "turns": turns } })
+        json!({ "data": turns, "nextCursor": null })
     }
 
     /// The rollout Codex writes for `thread`: each turn's start and end
@@ -172,7 +168,7 @@ while IFS= read -r line; do
     initialize)
       printf '{{"id":%s,"result":{{"userAgent":"codex/0.155.1","codexHome":"/tmp/.codex"}}}}\n' "$id" ;;
     initialized) ;;
-    thread/read)
+    thread/turns/list)
       tid=$(printf '%s' "$line" | sed -n 's/.*"threadId":"\([^"]*\)".*/\1/p')
       if [ -f '{dir}/'"$tid"'.json' ]; then
         printf '{{"id":%s,"result":' "$id"; cat '{dir}/'"$tid"'.json'; printf '}}\n'
@@ -257,7 +253,7 @@ pub async fn run_history_with(
     let served = recording.threads().into_iter();
     let served = served.filter(|thread| sessions.is_none() || *thread == recording.parent);
     for thread in served {
-        let body = serde_json::to_string(&recording.thread_read(&thread)).unwrap();
+        let body = serde_json::to_string(&recording.turns_page(&thread)).unwrap();
         std::fs::write(dir.path().join(format!("{thread}.json")), body).unwrap();
     }
     let fake = fake_app_server(dir.path());

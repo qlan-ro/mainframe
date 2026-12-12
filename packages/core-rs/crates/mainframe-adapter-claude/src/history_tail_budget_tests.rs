@@ -27,7 +27,16 @@ async fn a_window_the_first_read_projects_past_the_cap_stops_after_that_read() {
         min_file: 0,
     };
     let mut held = Held::default();
-    let found = read_tail(&file.path, SESSION, &HashSet::new(), 10, limits, &mut held).unwrap();
+    let found = read_tail(
+        &file.path,
+        SESSION,
+        &HashSet::new(),
+        10,
+        limits,
+        &mut held,
+        &SkillLookup::default(),
+    )
+    .unwrap();
     assert!(found.is_none());
     assert_eq!(held.bytes.len(), 2 << 20, "no second read was made");
 }
@@ -43,6 +52,7 @@ async fn a_longer_attempt_reuses_the_bytes_the_last_one_read() {
         2,
         small(700),
         &mut held,
+        &SkillLookup::default(),
     )
     .unwrap();
     let held_before = held.bytes.len();
@@ -61,6 +71,7 @@ async fn a_longer_attempt_reuses_the_bytes_the_last_one_read() {
         2,
         small(700),
         &mut held,
+        &SkillLookup::default(),
     )
     .unwrap();
     assert_eq!(json_of(&again.unwrap()), json_of(&first.unwrap()));
@@ -83,6 +94,7 @@ async fn a_window_that_fits_the_cap_grows_to_it_when_doubling_would_pass_it() {
         35,
         limits,
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_some());
