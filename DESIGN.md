@@ -1,6 +1,6 @@
 ---
 name: Mainframe
-description: A calm, native workbench for running several coding agents at once. The system of the window revamp, approved 24 Nov 2026. Failure rose, the focus line, overlay scrollbars, the accent's text and fill pair (accent-ink, accent-fill), the composer and the gates are built in packages/ui; the rest is the target the revamp builds towards.
+description: Visual system for the Mainframe desktop workbench.
 colors:
   ground: "#fafafa"
   side: "#fafafa"
@@ -353,10 +353,11 @@ components:
     rounded: "{rounded.row}"
     padding: "5px 9px"
   toast:
-    backgroundColor: "{colors.card}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.menu}"
-    padding: "16px"
+    backgroundColor: "{colors.tipbg}"
+    textColor: "{colors.tipink}"
+    rounded: "{rounded.tab}"
+    padding: "12px"
+    description: "Short info and success messages without controls use a pill with 7px 14px padding."
   shortcuts-sheet:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.lg}"
@@ -373,27 +374,15 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Calm Workbench"**
+Mainframe is a keyboard-first desktop workbench for several concurrent agent sessions. Keep the chrome quiet so the user can see what is running, what needs attention and where to act.
 
-Mainframe is a native Mac work surface for someone running four to six coding agents at once. The workbench steps back so the work leads: grey ground, white sheets, hairlines a single pixel thin, and a system font in a few weights. Nothing in the chrome asks for attention unless an agent needs the user, something is running, or an action is ready. When several sessions are busy, the window should still read as quiet, scannable status.
+This file defines the current visual rules. Use the [area map](design/areas.json) to find interaction briefs and product boards. Check the implementation for shipped behaviour. The [decision log](design/redesign/DECISIONS.md) is historical. Unbuilt alternatives belong on Proposals.
 
-The layout is the category standard that users of the Claude desktop app, Codex and Antigravity already know: a title bar with tabs, a session list on the left, a centred reading column with the composer under it, and optional panels on the right. Distinction comes from craft, not from a themed look. Columns line up from the title bar down, one 28 px row pitch runs through every list, each shortcut has a visible control, and narrowing the window never drops a control. Bold themed directions were explored and rejected; consumer-chat softness was rejected too.
-
-Density is moderate and keyboard-first. Body text is 13 px, the transcript 14 px, and controls are 24–32 px. Colour is a signal, never decoration: blue for action, focus and live work, amber and red only when a state earns them, and provider brand colours only as small dots. Light and dark are equal citizens: every colour token has a `-dark` twin, and the dark theme compensates contrast instead of simply inverting.
-
-This file is the approved target for the window revamp (sidebar, title bar, transcript, composer, session panel, workspace). The decision log is `design/redesign/DECISIONS.md`, and the rendered states are the `Proposal-Redesign-*` boards in `design/canvas/project/`. A row of the log that says "Implemented" is in `packages/ui`; everything else here is still to be built. The `Foundations-Tokens` board is generated from this file's frontmatter. Settings, automations, tasks and mobile adopt the system later.
-
-**Key Characteristics:**
-- Grey ground, white sheets and cards, one-pixel hairlines; depth by tone first, shadow second.
-- The system font stack only, in three weights (400, 500, 600) and sizes from 11.5 to 15 px.
-- One 28 px row pitch in the sidebar, session panel, activity strip, menus and toolbar.
-- Blue only where something can act or is acting; amber and red only for earned states.
-- Columns aligned from the title bar down; nothing disappears at narrow widths.
-- Status outranks settings: what the agent is doing is always the loudest thing on screen.
+The Foundations-Tokens board is generated from the colour, type, radius and spacing tables above. Use the [theme mappings](#tokens-in-code) in components. Check both the light and dark values for each role.
 
 ## Colors
 
-A cool, near-neutral grey scale carries almost everything; a single system blue and two state hues (amber and red) carry meaning.
+Use neutrals for the work area. Give colour a specific meaning.
 
 ### Primary
 - **System Blue** (`accent`): the ready Send button, the caret, range accents and the gate-card outline tint. It is the "go" colour and appears only on things that can act.
@@ -420,7 +409,7 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
 - **Selection and interaction fills** (`sel`, `hover`, `press`): the selected sidebar row and current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
-- **Tooltip** (`tipbg`, `tipink`): the tooltip surface, inverted per theme. Toasts are not inverted (see Tooltips and toasts).
+- **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
 - **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
 - **Provider dots** (`claude`, `codex`): 8 px dots beside a model or provider name.
 
@@ -431,13 +420,15 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 
 **The Provider Dot Rule.** Provider brand colours appear only as small dots beside a name. They never tint text, fills or borders.
 
-**The First Frame Rule.** The window is the ground from its first frame: `ground` in light, `ground-dark` in dark, in the native window colour, the page background and the stored theme before any script of the bundle runs. Nothing white flashes, and nothing guessed is painted while the last chat is restored: the app holds the frame (rail, a covered card) and then shows the restored chat once. The cover is opaque, never `visibility:hidden`: the composer keeps its focus underneath.
+**First frame.** Match the native window background to the light `--sidebar` value. Paint the page in the stored theme’s sidebar colour before the bundle runs. Keep the rail and an opaque cover in place until the restored chat is ready. The composer must still receive focus under the cover.
 
 ### Tokens in code
-Built so far in the base theme of `packages/ui`, each with a light and a dark value and a Tailwind mapping:
+Design names and Tailwind utility names can differ. Check `packages/ui/src/styles/theme-utilities.css` and `domain-tokens.css` for the available mappings.
 
 | Here | CSS variable | Utilities |
 | --- | --- | --- |
+| System Blue (`accent`) | `--primary` | `bg-primary` for ready Send. CSS `--accent` is neutral. |
+| Amber (`warn`) | `--warning` | `text-warning` |
 | `fail` | `--fail` | `text-fail`, `bg-fail`, `border-fail` |
 | `focus` | `--focus` (`--ring` and `--sidebar-ring` alias it) | `focus-line`, `focus-line-inset`, `*-focus` |
 | `live` | `--live` | `text-live` on the session row spinner |
@@ -454,7 +445,7 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 
 ## Typography
 
-**Display Font:** none. The largest size is 15 px.
+**Desktop chrome:** use the 11.5–15 px scale below. Small code blocks use 11 px mono. Touch input sizing follows the embedded and native controls.
 **Body Font:** the system UI stack, `-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif`.
 **Label/Mono Font:** `ui-monospace, "SF Mono", Menlo, monospace`.
 
@@ -474,7 +465,7 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 - **Mono** (400, 12 px, 19 px; Code Block's small size sets 11 px on a 17.9 px line): code blocks, terminal, diffs, tool names and commands (13 px semibold for the tool name in gates), branches, paths and keycaps. Inline code sits at 0.92 em with a 5 px tint.
 
 ### Named Rules
-**The Native Stack Rule.** Use the system font stack and the system monospace only. No webfonts, no display sizes above 15 px, and weights only 400, 500 and 600.
+**System fonts.** Use the system UI and monospace stacks. In desktop chrome, use weights 400, 500 and 600 and sizes up to 15 px.
 
 **The Mono Means Machine Rule.** Monospace marks strings the machine owns: code, commands, branches, paths, file names and rule patterns. UI labels such as "Worktree" stay in the UI face. The bottom strip sets the branch and its recorded `from <base>` suffix in one monospaced label.
 
@@ -486,11 +477,11 @@ The window is a set of fixed columns that line up from the title bar to the comp
 
 - Each pane has a 48 px drag header. Session tabs lead the chat header. The Info button ends the session tab row. A 6% foreground hairline divides each header from its pane and separates the two panes.
 - The full-height left column contains a 48 px header above the 55 px rail and resizable session list. Its header reserves 80 px for native traffic lights, followed by Chat, Workspace and right-aligned Search. Provider usage lives in a disclosure at the bottom. Collapsing the list hides the title controls and Usage. Show sidebar leads the first pane after the lights.
-- **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane, so its scrollbar sits at the pane edge. The reading column and the composer share one centred width (`--cw`, default 740 px) with at least 24 px gutters. The composer sits 16 px above the window bottom.
+- **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
-- **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 320 px the merged chip shows only the permission status, and the ring, Stop and split wrap onto a second toolbar row.
-- **Rhythm**: rows are 28 px everywhere: sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), and panel section labels are 22 px with 12 px above, both bottom-aligned close to their rows. Panel sections end with 10 px, and their dividers are inset 16 px to line up with the text. Transcript turns are 16 px apart.
+- **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 320 px the merged chip shows only the permission status, and the context button, Stop and split wrap onto a second toolbar row.
+- **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), and panel section labels are 22 px with 12 px above, both bottom-aligned close to their rows. Panel sections end with 10 px, and their dividers are inset 16 px to line up with the text. Transcript turns are 16 px apart.
 - **Overflow**: the activity strip caps at 6 rows and the gate slot at 45 % of the height, both scrolling inside. Menus cap at the viewport height minus 16 px. Overflowing tab rows scroll with a 28 px fade at the right edge.
 
 ### Named Rules
@@ -520,7 +511,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toasts take `--radius` (10 px). Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -555,7 +546,7 @@ An outlined “N% context” button beside Send uses tabular figures. An unsent 
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
-- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, tinted with it at 7 %), attachment chips (40 px), the field, then the toolbar: `+`, model with a dimmed effort suffix and provider dot, permissions label (always visible, amber chip for Auto and Unattended), spacer, context button, Send/Stop.
+- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, on the 6 % tint), attachment chips (40 px), the field, then the toolbar: `+`, model with a dimmed effort suffix and provider dot, permissions label (always visible, amber chip for Auto and Unattended), spacer, context button, Send/Stop.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
@@ -577,7 +568,7 @@ Use shadcn Questionnaire (`components/ui/questionnaire.tsx`) for questions the a
 
 Use Trace for compact status rows and expandable groups such as the session panel's Plan. Keep warning rows on `warning`, stopped rows on `muted-foreground`, and failed rows on `fail`, including on hover. Give statuses spoken labels and use a solid 2 px inset Focus Blue outline on keyboard-focused disclosures.
 
-The transcript's rows, run groups, turn record, thinking row, marker pills and web sources are Trace too, in its "Whole Turn" shape: the record ("Worked for 2m 4s, 1 command failed"), then a group's summary ("Ran 2 commands, 1 failed"), then the rows, each nested level under Trace's guide line and indent. The chevron follows a line's words, the receipt sits after the title in `TraceDescription`, and icons take the line's tone. Rows are 24 px lines on a 28 px rhythm. Actions sit beside a trigger, never inside it. A call the user or a permission rule refused is a plain line with no status, "Denied running rm -rf build", which opens on why it never ran (never the change or output it proposed), and a group counts it apart from failures ("Ran 2 commands, 1 denied"), never in the fail tone. A call that waits on an approval is a plain running line; the question is the gate card above the composer. Running command titles shimmer unless reduced motion is enabled. The finished record uses the fail tone for failed steps, including attempts that succeeded on retry. Finished work keeps its content mounted while folded so expanded steps stay open. Transcript collapsibles open without the height animation (`animate={false}`, the row anchor holds them in place) and keep their open state in the transcript's own store (`retain={false}`).
+The transcript's rows, run groups, turn record, thinking row, marker pills and web sources are Trace too, in its "Whole Turn" shape: the record ("Worked for 2m 4s"), then a group's summary ("Ran 2 commands, 1 failed"), then the rows, each nested level under Trace's guide line and indent. The chevron follows a line's words, the receipt sits after the title in `TraceDescription`, and icons take the line's tone. Rows are 24 px lines on a 28 px rhythm. Actions sit beside a trigger, never inside it. A call the user or a permission rule refused is a plain line with no status, "Denied running rm -rf build", which opens on why it never ran (never the change or output it proposed), and a group counts it apart from failures ("Ran 2 commands, 1 denied"), never in the fail tone. A call that waits on an approval is a plain running line; the question is the gate card above the composer. Running command titles shimmer unless reduced motion is enabled. Finished work keeps its content mounted while folded so expanded steps stay open. Transcript collapsibles open without the height animation (`animate={false}`, the row anchor holds them in place) and keep their open state in the transcript's own store (`retain={false}`).
 
 When Thinking takes over a command group, its Trace disclosure keeps the title's shimmer and shares the summary's expanded state. The chevron appears on hover or keyboard focus when closed and stays visible when open. A separate live region announces Thinking while the button keeps its visible label.
 
@@ -604,7 +595,7 @@ A `card` surface with 10 px radius, the float shadow and 4 px padding. Items hav
 ### Transcript
 - **User bubbles:** right-aligned and neutral (`bubble`), 14 px radius, at most 85 % wide.
 - **Agent prose:** sits on the sheet with no container.
-- **Folded turns:** one 28 px row per turn ("✓ Worked for 2m 14s · edited 3 files…") that expands to 26 px tool rows with mono targets. The row carries the turn's agents and "N failed" (Muted Rose; grey once retried). This replaces the tool cards and their primitives.
+- **Folded turns:** one expandable work record per finished turn. A child still running does not keep the parent turn open. See the [transcript brief](packages/ui/.impeccable/surfaces/src-features-chat-thread.md) for grouping, failure disclosure and scroll behaviour.
 - **Markers:** events (skills, plans, schedules, monitors, worktrees, notifications) are 26 px pills centred on the spine, outside the fold. One with content opens a 12 px card under it, at most 600 px wide.
 - **Links:** one style, Blue Ink with an underline; a raw URL or a file path is in mono, with no glyph.
 - **Changed lines:** ink on the tint; colour only in the +/− column. The workspace terminal fills its pane with the workspace surface, uses secondary ink for text and cursor, and keeps 10 px vertical and 14 px horizontal padding. Open terminals follow theme changes in place.
@@ -626,7 +617,7 @@ Exception: the HTML file preview keeps the engine's own scrollbars. It is a sand
 ### Tooltips and toasts
 Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge.
 
-At the owner's request (2026-12-02), Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
+Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
 
 ### Motion
 Motion is functional and short:
@@ -656,14 +647,14 @@ Motion is functional and short:
 - **Do** show status in the right slot of a row (spinner, "needs you", count) and keep the project letter in the leading slot.
 - **Do** use tabular figures for every number that changes in place.
 - **Do** design every surface in light and dark together, using the `-dark` twin of each token.
-- **Do** keep text at 4.5:1 (`meta` is the lowest text colour), targets at 24 px or more, and toolbar targets at 28 px.
+- **Do** keep text at 4.5:1 (`meta` is the lowest text colour), desktop targets at 24 px or more, and desktop toolbar targets at 28 px.
 - **Do** give every shortened or icon-only control a tooltip and accessible name that carry its full meaning and shortcut.
 
 ### Don't:
-- **Don't** use webfonts, sizes above 15 px, uppercase labels or weights other than 400, 500 and 600.
+- **Don't** use webfonts, uppercase labels or weights outside 400, 500 and 600 in desktop chrome.
 - **Don't** use blue, amber or red as decoration, a background wash or a resting border.
 - **Don't** tint text, fills or borders with a provider colour; it is a dot only.
-- **Don't** add shadows beyond the card lift and the float shadow, or any resting border thicker than 1 px.
+- **Don't** add shadows outside the [shadow vocabulary](#shadow-vocabulary) or resting borders thicker than 1 px.
 - **Don't** wrap the composer in a frame or a different-grey box; strips tuck under the card.
 - **Don't** hide a control at narrow widths; merge, shorten or iconify it.
 - **Don't** confirm Stop; the one confirmation in the composer is turning on Unattended, once per session.

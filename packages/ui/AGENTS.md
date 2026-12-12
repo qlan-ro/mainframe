@@ -42,10 +42,7 @@ Do not look for an assistant-ui answer to transcript code.
 
 ## Components and theme
 
-- Use shadcn/ui, not raw Radix. Build the `components/ui/` primitives once, and compose them in features.
-- Theme through the tokens in `src/styles/globals.css`. Read the `mainframe-design-system` skill before writing markup or class names.
-- Use only `mf-*` names that `@theme inline` maps. A typo renders as nothing, with no error. The same holds for stock names Tailwind never generated, such as `text-xl`. Use `text-xs`, `text-sm`, `text-base` or `text-lg`.
-- The `/opacity` modifier works, except on `accent`, `border` and `input`, which are already alpha.
+Before writing markup or classes, load the [Mainframe design skill](../../.agents/skills/mainframe-design-system/SKILL.md) for shadcn, token mappings and verification.
 
 ## Conventions
 
