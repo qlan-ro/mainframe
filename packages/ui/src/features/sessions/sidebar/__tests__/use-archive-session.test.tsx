@@ -81,3 +81,13 @@ it('says a discard failed and lets the user try again, leaving no discard staged
   expect(toastError).toHaveBeenCalledTimes(1);
   expect(takeDiscard('chat-1')).toBe(false);
 });
+
+it('says why an archive was refused and leaves no choice staged', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
+  const refusal = 'The session of chat chat-1 did not stop, so nothing was archived. Try again.';
+  archive.mockRejectedValueOnce(new Error(refusal));
+  await row(false, false).click();
+  expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not archive the chat', { description: refusal });
+  expect(takeArchiveChoice('chat-1')).toBeUndefined();
+});

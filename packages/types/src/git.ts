@@ -5,6 +5,8 @@ export interface BranchInfo {
   ahead?: number;
   behind?: number;
   worktree?: string;
+  /** The checked-out worktree's path as git lists it; names the worktree when two share a directory name. */
+  worktreePath?: string;
 }
 
 export interface BranchListResult {
@@ -46,13 +48,10 @@ export type MergeResult =
 export type RebaseResult = { status: 'success' } | { status: 'conflict'; conflicts: string[]; message: string };
 
 export type PushResult =
-  | { status: 'success'; branch: string; remote: string }
-  | { status: 'rejected'; message: string };
+  { status: 'success'; branch: string; remote: string } | { status: 'rejected'; message: string };
 
 export type DeleteBranchResult =
-  | { status: 'success' }
-  | { status: 'not-merged'; message: string }
-  | { status: 'is-current'; message: string };
+  { status: 'success' } | { status: 'not-merged'; message: string } | { status: 'is-current'; message: string };
 
 export interface BranchUpdateStatus {
   branch: string;
@@ -64,4 +63,18 @@ export interface UpdateAllResult {
   fetched: boolean;
   pull: PullResult;
   branches: BranchUpdateStatus[];
+}
+
+export interface DeleteWorktreeResult {
+  /** The worktree is gone but its branch stayed: the branch moved during the delete, or another checkout has it. */
+  branchKept: boolean;
+}
+
+/** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
+export type WorktreeRemoval =
+  'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
+
+export interface ArchiveChatResult {
+  /** Null when the archive did not ask for the worktree's removal, or the chat had none. */
+  worktree: WorktreeRemoval | null;
 }

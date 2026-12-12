@@ -7,12 +7,18 @@ use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
     /// The per-chat teardown `remove_project` runs for every chat in a removed
-    /// project, extracted so `discard_chat` reuses the exact same steps: kill
-    /// tasks, kill the session, drop the active entry, drop the message cache,
-    /// forget per-chat state (including pending gates and worktree offers),
-    /// remove it from the tracker and the workflow-run store, and notify the
-    /// chat-surface `ChatEnded`.
-    pub(super) async fn teardown_live_chat(&self, chat: &Chat) {
+    /// project, extracted so `discard_chat` reuses the exact same steps: stop
+    /// the chat ([`Self::stop_live_chat`]), then forget it
+    /// ([`Self::forget_live_chat`]). A session that will not stop keeps its
+    /// handle and the chat's state.
+    pub(super) async fn teardown_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
+        self.stop_live_chat(chat).await?;
+        self.forget_live_chat(chat);
+        Ok(())
+    }
+
+    /// Kills the chat's tasks, then its session.
+    pub(super) async fn stop_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
         let cell = self.get_active(&chat.id);
         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
         // A side chat's worktree_path mirrors its parent's (rule 2's seed), so
@@ -27,14 +33,17 @@ impl ChatManager {
             .deps
             .kill_tasks_for_chat(&chat.id, worktree_sweep_path, session.clone())
             .await;
-        if let Some(session) = &session
-            && let Err(err) = session.kill().await
-        {
-            tracing::warn!(error = ?err,
-                chat_id = chat.id,
-                "session.kill failed during teardown"
-            );
+        if let Some(session) = &session {
+            session.kill().await?;
         }
+        Ok(())
+    }
+
+    /// Drops the active entry and message cache, forgets per-chat state
+    /// (including pending gates and worktree offers), removes it from the
+    /// tracker and the workflow-run store, and notifies the chat-surface
+    /// `ChatEnded`.
+    pub(super) fn forget_live_chat(&self, chat: &Chat) {
         self.lifecycle.orchestration().revoke(&chat.id);
         self.teardown.clear(&chat.id, TeardownMode::Discard);
         self.shared.deps.tracker_remove_chat(&chat.id);
@@ -66,7 +75,9 @@ impl ChatManager {
         }
 
         self.lifecycle.orchestration().stopping(chat_id).await;
-        self.teardown_live_chat(&chat).await;
+        self.teardown_live_chat(&chat)
+            .await
+            .map_err(DiscardError::SessionWouldNotStop)?;
         self.shared.deps.attachment_delete_chat(chat_id).await;
         if !side_chat && let Some(scratch_path) = &chat.scratch_path {
             // NotFound counts as success (already gone); any other error stops

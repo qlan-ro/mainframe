@@ -174,7 +174,9 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     }
 
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.chats.archive_chat(chat_id, delete_worktree).await })
+        Box::pin(async move {
+            self.chats.archive_chat(chat_id, delete_worktree).await;
+        })
     }
 
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {

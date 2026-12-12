@@ -76,8 +76,10 @@ mod tool_call_timing;
 mod transcript_presence;
 mod window_marker;
 mod worktree_offer_scan;
+mod worktree_sharing;
 
 pub use history_validation::HistoryValidation;
+pub use worktree_sharing::WorktreeUser;
 
 #[cfg(any(test, feature = "test-support"))]
 #[expect(dead_code, reason = "Shared test helpers")]

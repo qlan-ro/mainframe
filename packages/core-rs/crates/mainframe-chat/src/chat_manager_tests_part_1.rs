@@ -10,6 +10,8 @@ use mainframe_types::http_status::{HttpStatus, StatusKind};
 use mainframe_types::settings::ExecutionMode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "chat_manager_tests_archive_shared_worktree.rs"]
+mod archive_shared_worktree;
 #[path = "chat_manager_tests_chat_surface_wiring.rs"]
 mod chat_surface_wiring;
 #[path = "chat_manager_tests_fork_chat.rs"]

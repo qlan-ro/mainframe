@@ -153,6 +153,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
+        self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         if !self.shared.queue_pauses.contains_key(chat_id) {
             return Ok(());
@@ -167,9 +168,7 @@ impl ChatManager {
             if !head.delivery.ready_to_dispatch() {
                 return Ok(());
             }
-            if !self.session_is_spawned(chat_id) {
-                self.lifecycle.start_chat(chat_id).await;
-            }
+            self.start_for_send(chat_id).await?;
             let (_, session) = self.require_live_session(chat_id)?;
             if !session.ready_for_input() {
                 return Err(AdapterError::Unavailable(

@@ -125,16 +125,16 @@ async fn archive(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
     Query(q): Query<ArchiveQuery>,
-) -> Response {
-    let delete_worktree = q.delete_worktree.as_deref() != Some("false");
+) -> Result<Response, ApiError> {
+    let delete_worktree = q.delete_worktree.as_deref() == Some("true");
     let cm = &ctx.chat.chat_manager;
     if let Some(chat) = cm.get_chat(&id)
         && let Some(resp) = refuse_if_temporary(&chat, "archive")
     {
-        return resp;
+        return Ok(resp);
     }
-    cm.archive_chat(&id, delete_worktree).await;
-    crate::respond::ok_empty()
+    let worktree = cm.try_archive_chat(&id, delete_worktree).await?;
+    Ok(ok(serde_json::json!({ "worktree": worktree })))
 }
 
 async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {

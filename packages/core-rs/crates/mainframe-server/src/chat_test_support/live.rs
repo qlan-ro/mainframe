@@ -21,6 +21,8 @@ pub(crate) struct LiveStub {
     pub(crate) work_busy: AtomicBool,
     /// Sessions refuse input, as a provider busy with maintenance does.
     pub(crate) not_ready: AtomicBool,
+    /// Sessions never confirm they stopped.
+    pub(crate) refuse_kill: AtomicBool,
 }
 
 impl LiveStub {

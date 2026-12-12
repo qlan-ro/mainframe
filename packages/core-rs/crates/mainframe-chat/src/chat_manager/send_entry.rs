@@ -43,6 +43,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
+        self.refuse_if_closing(chat_id)?;
         if !plan_restart
             && let Some(message_id) = self
                 .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
@@ -124,20 +125,39 @@ impl ChatManager {
             }
         };
 
-        if !self.session_is_spawned(chat_id)
-            && let Err(error) = self.lifecycle.start_chat_result(chat_id).await
-        {
-            #[cfg(unix)]
-            if let crate::lifecycle_manager::LifecycleError::Adapter(err @ AdapterError::Io(io)) =
-                &error
-                && mainframe_runtime::process::is_fd_exhaustion(io)
-            {
-                return Err(AdapterError::DeliveryRejected(err.to_string()).into());
-            }
-            self.lifecycle.emit_start_error(chat_id, &error);
-        }
-
+        self.start_for_send(chat_id).await?;
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
+    }
+
+    /// Refuses input to a chat being archived or removed, before it is queued or starts a session.
+    pub(super) fn refuse_if_closing(&self, chat_id: &str) -> Result<(), SendError> {
+        if !self.lifecycle.is_closing(chat_id) {
+            return Ok(());
+        }
+        let closing = crate::lifecycle_manager::LifecycleError::Closing(chat_id.to_owned());
+        Err(AdapterError::DeliveryRejected(closing.to_string()).into())
+    }
+
+    /// A start an archive holds off refuses the send instead of reporting the chat stopped.
+    pub(super) async fn start_for_send(&self, chat_id: &str) -> Result<(), SendError> {
+        use crate::lifecycle_manager::LifecycleError;
+        if self.session_is_spawned(chat_id) {
+            return Ok(());
+        }
+        let Err(error) = self.lifecycle.start_chat_result(chat_id).await else {
+            return Ok(());
+        };
+        if let LifecycleError::Closing(_) = &error {
+            return Err(AdapterError::DeliveryRejected(error.to_string()).into());
+        }
+        #[cfg(unix)]
+        if let LifecycleError::Adapter(err @ AdapterError::Io(io)) = &error
+            && mainframe_runtime::process::is_fd_exhaustion(io)
+        {
+            return Err(AdapterError::DeliveryRejected(err.to_string()).into());
+        }
+        self.lifecycle.emit_start_error(chat_id, &error);
+        Ok(())
     }
 
     /// Stamp turn start (for `onResult`'s `turnDurationMs`) and tell the chat

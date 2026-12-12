@@ -8,11 +8,10 @@
  * attempt returns "not-merged", a second "Force delete?" before retrying.
  * handleDeleteWorktree lives in use-worktree-actions to keep this file < 300 lines.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { mfToast } from '@/lib/toast';
 import type { BranchListResult } from '@qlan-ro/mainframe-types';
 import {
-  getGitBranches,
   getGitStatus,
   gitCheckout,
   gitCreateBranch,
@@ -28,14 +27,9 @@ import {
 } from '@/lib/api/git';
 import type { GitStatusFile } from '@/lib/api/git';
 import { useBranchBusy } from './use-branch-busy';
+import { useBranchList } from './use-branch-list';
 import { requestGitConfirm } from './git-confirm';
 import { useWorktreeActions } from './use-worktree-actions';
-
-const CONFLICT_STATUSES = new Set(['UU', 'AA', 'DD', 'AU', 'UA', 'UD', 'DU']);
-
-function isConflictStatus(status: string): boolean {
-  return CONFLICT_STATUSES.has(status);
-}
 
 export interface BranchActionsProps {
   port: number;
@@ -48,7 +42,7 @@ export interface BranchActions {
   conflictFiles: GitStatusFile[];
   busy: boolean;
   busyAction: string | null;
-  loadBranches: () => Promise<void>;
+  loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
   handlePush: (branch: string) => Promise<boolean>;
@@ -56,7 +50,11 @@ export interface BranchActions {
   handleRebase: (branch: string) => Promise<boolean>;
   handleRename: (oldName: string, newName: string) => Promise<boolean>;
   handleDelete: (branch: string, isRemote?: boolean) => Promise<boolean>;
-  handleDeleteWorktree: (worktreeDirName: string, branchName: string | undefined) => Promise<boolean>;
+  handleDeleteWorktree: (
+    worktreeDirName: string,
+    worktreePath: string | undefined,
+    branchName: string | undefined,
+  ) => Promise<boolean>;
   handleFetch: () => Promise<boolean>;
   handleUpdateAll: () => Promise<boolean>;
   handleAbort: () => Promise<boolean>;
@@ -64,32 +62,8 @@ export interface BranchActions {
 }
 
 export function useBranchActions({ port, projectId, chatId }: BranchActionsProps): BranchActions {
-  const [branches, setBranches] = useState<BranchListResult | null>(null);
-  const [conflictFiles, setConflictFiles] = useState<GitStatusFile[]>([]);
+  const { branches, conflictFiles, loadBranches } = useBranchList({ port, projectId, chatId });
   const { busy, busyAction, withBusy } = useBranchBusy();
-
-  // Reopen-race guard: close-then-reopen fires a second loadBranches() while
-  // the first is still in flight. A superseded call skips applying its
-  // result, so a late stale response can never overwrite fresher data.
-  const requestIdRef = useRef(0);
-
-  const loadBranches = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-    const isStale = () => requestIdRef.current !== requestId;
-    try {
-      const [branchData, statusData] = await Promise.all([
-        getGitBranches(port, projectId, chatId),
-        getGitStatus(port, projectId, chatId),
-      ]);
-      if (isStale()) return;
-      setBranches(branchData);
-      setConflictFiles(statusData.filter((f) => isConflictStatus(f.status)));
-    } catch (err) {
-      if (isStale()) return;
-      console.warn('[useBranchActions] loadBranches failed', err);
-      mfToast.error('Failed to load branches');
-    }
-  }, [port, projectId, chatId]);
 
   // loadBranches is NOT called automatically on mount — the BranchPopover gates
   // it behind the `open` state so closed popovers never fire git fetches.

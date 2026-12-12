@@ -136,19 +136,29 @@ async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
     let id = body["data"]["chatId"].as_str().unwrap();
     let fork = stored_chat(&ctx, id).await;
     assert_eq!(fork.base_branch.as_deref(), Some("release"));
-    let request = serde_json::json!({ "worktreePath": fork.worktree_path });
-    let (status, _) = read(
-        delete_worktree(
-            State(ctx.clone()),
-            Path(project_id),
-            axum::body::Bytes::from(request.to_string()),
-        )
-        .await,
-    )
-    .await
-    .unwrap();
-    assert_eq!(status, StatusCode::OK);
+    let mut request = serde_json::json!({ "worktreePath": fork.worktree_path });
+    let mut answers = Vec::new();
+    for _ in 0..2 {
+        let body = axum::body::Bytes::from(request.to_string());
+        let response = delete_worktree(State(ctx.clone()), Path(project_id.clone()), body).await;
+        let (status, body) = read(response).await.unwrap();
+        request["acknowledged"] = body["confirmToken"].clone();
+        answers.push(status);
+    }
+    assert_eq!(answers, [StatusCode::CONFLICT, StatusCode::OK]);
     let deleted = stored_chat(&ctx, id).await;
     assert_eq!(deleted.base_branch, None);
     assert_eq!(deleted.worktree_path, fork.worktree_path);
 }
+
+#[path = "worktree_delete_tests.rs"]
+mod delete;
+
+#[path = "worktree_shared_project_tests.rs"]
+mod shared_project;
+
+#[path = "worktree_hidden_loss_tests.rs"]
+mod hidden_loss;
+
+#[path = "worktree_delete_target_tests.rs"]
+mod delete_target;

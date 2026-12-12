@@ -18,7 +18,11 @@ export interface BranchRowActions {
   onDelete: (branch: string, isRemote?: boolean) => void;
   onNewBranchFrom: (branch: string) => void;
   onNewSession?: (worktreeDirName: string, branchName: string | undefined) => void;
-  onDeleteWorktree?: (worktreeDirName: string, branchName: string | undefined) => void;
+  onDeleteWorktree?: (
+    worktreeDirName: string,
+    worktreePath: string | undefined,
+    branchName: string | undefined,
+  ) => void;
   busy: boolean;
 }
 
@@ -28,6 +32,8 @@ export interface BranchSubmenuProps {
   isRemote?: boolean;
   /** The worktree directory this branch is checked out in, if any. */
   worktree?: string;
+  /** That worktree's path, which the delete names. */
+  worktreePath?: string;
   actions: BranchRowActions;
 }
 
@@ -46,7 +52,7 @@ function truncateLabel(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) + '...' : s;
 }
 
-function buildItems({ branch, isCurrent, isRemote, worktree, actions }: BranchSubmenuProps): MenuEntry[] {
+function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actions }: BranchSubmenuProps): MenuEntry[] {
   const { onCheckout, onPull, onPush, onMerge, onRebase, onRename, onDelete, onNewBranchFrom, busy } = actions;
   const label = truncateLabel(branch, 20);
   const isWorktree = worktree != null;
@@ -164,7 +170,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, actions }: BranchSu
         label: 'Delete Worktree',
         icon: <Trash2 />,
         testid: 'git-submenu-delete-worktree',
-        action: () => actions.onDeleteWorktree!(worktree, branch),
+        action: () => actions.onDeleteWorktree!(worktree, worktreePath, branch),
         destructive: true,
       });
     }

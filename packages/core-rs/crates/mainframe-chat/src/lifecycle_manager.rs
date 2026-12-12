@@ -68,6 +68,9 @@ pub enum LifecycleError {
     /// `forkToWorktree` dirty-tree rejection (HTTP 409 upstream).
     #[error("Commit or stash your changes before forking")]
     DirtyWorkingTree,
+    /// An archive of the chat, or a removal of its project, is under way.
+    #[error("Chat {0} is being archived or removed")]
+    Closing(String),
     #[error(transparent)]
     Adapter(#[from] AdapterError),
 }
@@ -77,9 +80,10 @@ impl HttpStatus for LifecycleError {
         match self {
             Self::Store(_) => StatusKind::Internal,
             Self::NotFound(_) => StatusKind::NotFound,
-            Self::WorktreeMissing(_) | Self::ProjectDirMissing(_) | Self::DirtyWorkingTree => {
-                StatusKind::Conflict
-            }
+            Self::WorktreeMissing(_)
+            | Self::ProjectDirMissing(_)
+            | Self::DirtyWorkingTree
+            | Self::Closing(_) => StatusKind::Conflict,
             Self::NotLoaded(_) | Self::Adapter(_) => StatusKind::Internal,
         }
     }
@@ -266,6 +270,9 @@ impl ChatLifecycleManager {
 /// Offload/send/history single-flight claims sharing the `Guards` above. A child
 /// module so it can see the private `Guards` without widening their visibility.
 mod flight_claims;
+
+mod closing;
+pub(crate) use closing::StartSlot;
 
 mod session_helpers;
 #[cfg(test)]

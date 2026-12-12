@@ -1,9 +1,18 @@
 use super::*;
+use crate::workspace::{BranchAt, branch_tip};
 
-/// A linked worktree goes with its branch, even when git's metadata for it was
-/// already pruned.
+async fn tip(repo: &str, branch: &str) -> String {
+    branch_tip(repo, branch).await.unwrap()
+}
+
+fn at<'a>(name: &'a str, tip: &'a str) -> Option<BranchAt<'a>> {
+    Some(BranchAt { name, tip })
+}
+
+/// A linked worktree goes with its branch. One whose git metadata was pruned is
+/// no longer verifiably this repository's, so git's refusal stands and nothing goes.
 #[tokio::test]
-async fn removes_linked_worktrees_and_their_branches() {
+async fn removes_linked_worktrees_and_keeps_unverifiable_ones() {
     let dir = repo_with_commit().await;
     let repo = dir.path().to_str().unwrap();
     let (live, pruned) = (dir.path().join("wt"), dir.path().join("pruned"));
@@ -11,11 +20,42 @@ async fn removes_linked_worktrees_and_their_branches() {
     add_linked(repo, &pruned, "feat/y").await;
     std::fs::remove_dir_all(dir.path().join(".git/worktrees/pruned")).unwrap();
 
-    for (path, branch) in [(&live, "feat/x"), (&pruned, "feat/y")] {
-        remove_worktree(repo, path.to_str().unwrap(), branch).await;
-        assert!(!path.exists(), "{branch} directory");
-        assert!(!branch_exists(repo, branch).await, "{branch} branch");
-    }
+    let (x, y) = (tip(repo, "feat/x").await, tip(repo, "feat/y").await);
+    let removed = remove_worktree(repo, live.to_str().unwrap(), at("feat/x", &x), false).await;
+    assert_eq!(removed.unwrap(), WorktreeRemoval::Removed);
+    assert!(!live.exists());
+    assert!(!branch_exists(repo, "feat/x").await);
+
+    let refused = remove_worktree(repo, pruned.to_str().unwrap(), at("feat/y", &y), false).await;
+    assert!(refused.is_err());
+    assert!(pruned.join(".git").is_file());
+    assert!(branch_exists(repo, "feat/y").await);
+}
+
+/// A locked worktree survives a single force and reports it; unlocking removes it.
+#[tokio::test]
+async fn a_locked_worktree_needs_unlock_and_reports_the_refusal() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let locked = dir.path().join("locked");
+    add_linked(repo, &locked, "feat/l").await;
+    run_git(repo, &["worktree", "lock", locked.to_str().unwrap()]).await;
+    let path = locked.to_str().unwrap();
+    let l = tip(repo, "feat/l").await;
+
+    assert!(
+        remove_worktree(repo, path, at("feat/l", &l), false)
+            .await
+            .is_err()
+    );
+    assert!(locked.exists());
+    assert!(branch_exists(repo, "feat/l").await);
+
+    remove_worktree(repo, path, at("feat/l", &l), true)
+        .await
+        .unwrap();
+    assert!(!locked.exists());
+    assert!(!branch_exists(repo, "feat/l").await);
 }
 
 /// The main checkout, a plain directory and an ancestor of the project are
@@ -29,6 +69,7 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
     let repo = repo_dir.to_str().unwrap();
     init_repo(repo).await;
     run_git(repo, &["branch", "keep"]).await;
+    let keep = tip(repo, "keep").await;
     let other = tempfile::tempdir().unwrap();
     std::fs::write(other.path().join("notes.txt"), "mine").unwrap();
 
@@ -37,12 +78,106 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
         ("plain dir", other.path()),
         ("ancestor", parent.path()),
     ] {
-        remove_worktree(repo, target.to_str().unwrap(), "keep").await;
+        let result = remove_worktree(repo, target.to_str().unwrap(), at("keep", &keep), true).await;
+        assert!(result.is_err(), "{name}: refusal reported");
         assert!(repo_dir.join(".git").is_dir(), "{name}: main checkout kept");
         assert!(branch_exists(repo, "keep").await, "{name}: branch kept");
     }
     assert!(other.path().join("notes.txt").exists());
     assert!(parent.path().join("notes.txt").exists());
+}
+
+/// A forced delete reviewed one branch commit. A branch that moved since, or
+/// that another checkout has, is rebasing or is bisecting, outlives the worktree.
+#[tokio::test]
+async fn a_forced_delete_keeps_a_branch_that_moved_or_another_checkout_holds() {
+    for case in ["moved", "checked out", "rebasing", "bisecting"] {
+        let dir = repo_with_commit().await;
+        let repo = dir.path().to_str().unwrap();
+        let wt = dir.path().join("wt");
+        add_linked(repo, &wt, "feat/m").await;
+        let reviewed = tip(repo, "feat/m").await;
+        let path = wt.to_str().unwrap();
+        if case == "moved" {
+            run_git(path, &["commit", "-q", "--allow-empty", "-m", "late"]).await;
+        } else {
+            run_git(path, &["switch", "-q", "--detach"]).await;
+            hold_elsewhere(dir.path(), case).await;
+        }
+
+        let removal = remove_worktree(repo, path, at("feat/m", &reviewed), false).await;
+
+        assert_eq!(removal.unwrap(), WorktreeRemoval::BranchKept, "{case}");
+        assert!(!wt.exists(), "{case}");
+        assert!(
+            branch_exists(repo, "feat/m").await,
+            "{case}: branch deleted"
+        );
+    }
+}
+
+/// Checks `feat/m` out in a second worktree, then leaves it detached mid-rebase or mid-bisect.
+async fn hold_elsewhere(root: &Path, how: &str) {
+    let other = root.join("other");
+    let (repo, other_path) = (root.to_str().unwrap(), other.to_str().unwrap());
+    run_git(repo, &["worktree", "add", "-q", other_path, "feat/m"]).await;
+    if how == "checked out" {
+        return;
+    }
+    if how == "bisecting" {
+        run_git(other_path, &["bisect", "start"]).await;
+        run_git(other_path, &["switch", "-q", "--detach"]).await;
+    } else if how == "rebasing" {
+        let editor = root.join("pause.sh");
+        let script =
+            "#!/bin/sh\nprintf 'break\\n' | cat - \"$1\" > \"$1.t\" && mv \"$1.t\" \"$1\"\n";
+        std::fs::write(&editor, script).unwrap();
+        let rebase = tokio::process::Command::new("sh")
+            .args(["-c", "GIT_SEQUENCE_EDITOR=\"sh $0\" git rebase -i HEAD"])
+            .arg(&editor)
+            .current_dir(&other)
+            .output()
+            .await
+            .unwrap();
+        assert!(rebase.status.success(), "{rebase:?}");
+    }
+    let on_branch = tokio::process::Command::new("git")
+        .args(["symbolic-ref", "-q", "HEAD"])
+        .current_dir(&other)
+        .status()
+        .await
+        .unwrap();
+    assert!(
+        !on_branch.success(),
+        "{how}: the other checkout is not detached"
+    );
+}
+
+/// A branch swapped for a symbolic ref to another branch at the reviewed
+/// commit is deleted as that ref, never through it.
+#[tokio::test]
+async fn a_forced_delete_never_deletes_the_branch_a_symbolic_ref_points_at() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let wt = dir.path().join("wt");
+    add_linked(repo, &wt, "feat/s").await;
+    let reviewed = tip(repo, "feat/s").await;
+    let path = wt.to_str().unwrap();
+    run_git(path, &["switch", "-q", "--detach"]).await;
+    run_git(
+        repo,
+        &["symbolic-ref", "refs/heads/feat/s", "refs/heads/main"],
+    )
+    .await;
+
+    let removal = remove_worktree(repo, path, at("feat/s", &reviewed), false).await;
+
+    assert_eq!(removal.unwrap(), WorktreeRemoval::Removed);
+    assert!(!wt.exists(), "the worktree was not removed");
+    assert!(
+        branch_exists(repo, "main").await,
+        "main was deleted through feat/s"
+    );
 }
 
 fn project(id: &str, path: &str, parent: Option<&str>) -> Project {

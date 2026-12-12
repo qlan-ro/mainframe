@@ -1,0 +1,196 @@
+//! Removing a chat's worktree and branch without losing work.
+
+use mainframe_git::GitTimeout;
+use serde::Serialize;
+
+use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
+use super::worktree::{branch_exists, run_worktree_git};
+
+/// What a removal that keeps unsaved work did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeRemoval {
+    Removed,
+    /// The worktree is gone; its branch holds commits no other ref has.
+    BranchKept,
+    /// Another open chat is bound to the worktree.
+    InUse,
+    UncommittedChanges,
+    /// HEAD holds commits no branch, tag or remote has.
+    UnpushedCommits,
+    /// Git refused, or the directory could not be checked.
+    Refused,
+}
+
+/// One thing a removal would destroy, or one reason it cannot be checked. The
+/// counts make an acknowledgement of the losses stale once they grow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemovalLoss {
+    /// How many entries `git status` lists.
+    UncommittedChanges(usize),
+    /// Files marked `assume-unchanged` or `skip-worktree`, whose edits `git status` hides.
+    HiddenEdits,
+    /// How many commits only HEAD or a per-worktree ref holds.
+    WorktreeCommits(u64),
+    /// How many commits only the worktree's branch holds.
+    BranchCommits(u64),
+    /// Another worktree's directory is inside this one.
+    NestedWorktree(String),
+    /// A repository, or another repository's worktree, inside an untracked or ignored folder.
+    NestedRepository(String),
+    /// Submodule directories with content, which `git status` does not look into.
+    Submodules,
+    /// A rebase stopped midway; its original commits may be held nowhere else.
+    PausedRebase,
+    Locked,
+    Unreadable,
+}
+
+impl RemovalLoss {
+    /// Whether a forced removal can be bound to exactly this loss. Nested
+    /// repositories, submodules, paused rebases and unreadable state hold work
+    /// the acknowledgement cannot name, so nothing may force past them.
+    pub fn can_be_acknowledged(&self) -> bool {
+        !matches!(
+            self,
+            Self::NestedWorktree(_)
+                | Self::NestedRepository(_)
+                | Self::Submodules
+                | Self::PausedRebase
+                | Self::Unreadable
+        )
+    }
+
+    fn kept_as(&self) -> WorktreeRemoval {
+        match self {
+            Self::UncommittedChanges(_) => WorktreeRemoval::UncommittedChanges,
+            Self::WorktreeCommits(_) => WorktreeRemoval::UnpushedCommits,
+            Self::BranchCommits(_) => WorktreeRemoval::BranchKept,
+            _ => WorktreeRemoval::Refused,
+        }
+    }
+}
+
+/// Removes the worktree only when it is clean, and its branch only when every
+/// commit on it is reachable from another branch, a tag or a remote.
+pub async fn remove_worktree_keeping_work(
+    project_path: &str,
+    worktree_path: &str,
+    branch_name: Option<&str>,
+) -> WorktreeRemoval {
+    // expected: an unreadable path reads as present, so the checks below decide
+    if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
+        if let Some(kept) = unsaved_work(worktree_path).await.first() {
+            return kept.kept_as();
+        }
+        let remove = ["worktree", "remove", "--", worktree_path];
+        if let Err(error) = run_worktree_git(&remove, project_path, GitTimeout::Default).await {
+            tracing::warn!(%error, path = %worktree_path, "git refused to remove the worktree; leaving it in place");
+            return WorktreeRemoval::Refused;
+        }
+    } else if let Err(error) =
+        run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await
+    {
+        tracing::warn!(%error, path = %project_path, operation = "worktree_prune", "failed to prune removed worktree references");
+    }
+    match branch_name {
+        Some(branch) if branch_exists(project_path, branch).await => {
+            delete_branch_without_own_commits(project_path, branch).await
+        }
+        _ => WorktreeRemoval::Removed,
+    }
+}
+
+/// Everything removing the worktree and its branch now would lose. Removes nothing.
+pub async fn work_lost_by_removal(
+    project_path: &str,
+    worktree_path: &str,
+    branch_name: Option<&str>,
+) -> Vec<RemovalLoss> {
+    // expected: an unreadable path reads as present, so the checks below decide
+    let mut lost = if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
+        unsaved_work(worktree_path).await
+    } else {
+        Vec::new()
+    };
+    if let Some(branch) = branch_name
+        && branch_exists(project_path, branch).await
+    {
+        let head = format!("refs/heads/{branch}");
+        match branch_only_commits(project_path, branch, &head).await {
+            Some(0) => {}
+            Some(count) => lost.push(RemovalLoss::BranchCommits(count)),
+            None => lost.push(RemovalLoss::Unreadable),
+        }
+    }
+    lost
+}
+
+async fn unsaved_work(worktree_path: &str) -> Vec<RemovalLoss> {
+    let mut found = match super::removal_hazards::status_losses(worktree_path).await {
+        Some(losses) => losses,
+        None => return vec![RemovalLoss::Unreadable],
+    };
+    // Per-worktree refs are deleted with the worktree, so their commits count as HEAD's do.
+    let own = ["HEAD", "--glob=refs/worktree/*", "--glob=refs/bisect/*"];
+    let elsewhere = ["--branches", "--tags", "--remotes"];
+    match commits_only_on(&own, &elsewhere, worktree_path).await {
+        Some(0) => {}
+        Some(count) => found.push(RemovalLoss::WorktreeCommits(count)),
+        None => found.push(RemovalLoss::Unreadable),
+    }
+    found.extend(super::removal_hazards::hazards(worktree_path).await);
+    super::removal_hazards::name_nested_worktrees_once(&mut found).await;
+    let mut unique = Vec::with_capacity(found.len());
+    for loss in found {
+        if !unique.contains(&loss) {
+            unique.push(loss);
+        }
+    }
+    unique
+}
+
+/// How many commits `rev` reaches that no branch but `branch`, no tag and no remote holds.
+async fn branch_only_commits(project_path: &str, branch: &str, rev: &str) -> Option<u64> {
+    let exclude = format!("--exclude={branch}");
+    let elsewhere = ["--tags", "--remotes", &exclude, "--branches"];
+    commits_only_on(&[rev], &elsewhere, project_path).await
+}
+
+/// Deletes the branch at the commit its check read, so a commit added after the check keeps it.
+async fn delete_branch_without_own_commits(project_path: &str, branch: &str) -> WorktreeRemoval {
+    let Some(tip) = branch_tip(project_path, branch).await else {
+        return WorktreeRemoval::BranchKept;
+    };
+    if branch_only_commits(project_path, branch, &tip).await != Some(0) {
+        return WorktreeRemoval::BranchKept;
+    }
+    let target = BranchAt {
+        name: branch,
+        tip: &tip,
+    };
+    if delete_branch_at(project_path, target).await {
+        WorktreeRemoval::Removed
+    } else {
+        WorktreeRemoval::BranchKept
+    }
+}
+
+/// How many commits `revs` reach that none of `elsewhere` does.
+async fn commits_only_on(revs: &[&str], elsewhere: &[&str], cwd: &str) -> Option<u64> {
+    let mut args = vec!["rev-list", "--count"];
+    args.extend_from_slice(revs);
+    args.push("--not");
+    args.extend_from_slice(elsewhere);
+    match run_worktree_git(&args, cwd, GitTimeout::Default).await {
+        Ok(count) => count.trim().parse().ok(),
+        Err(error) => {
+            tracing::warn!(%error, path = %cwd, "could not count commits; keeping them");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "safe_remove_tests.rs"]
+mod tests;

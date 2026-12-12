@@ -11,17 +11,18 @@ impl ChatLifecycleManager {
         let project_id = new_chat.project_id.clone();
         let adapter_id = new_chat.adapter_id.clone();
         let mut chat = self.shared.deps.chats_create(&new_chat)?;
-        if let (Some(wt), Some(branch)) = (worktree_path, branch_name) {
+        if let Some(wt) = worktree_path {
+            let branch = branch_name.map(str::to_string);
             self.shared.deps.chats_update(
                 &chat.id,
                 &ChatPatch {
                     worktree_path: Some(Some(wt.to_string())),
-                    branch_name: Some(Some(branch.to_string())),
+                    branch_name: Some(branch.clone()),
                     ..Default::default()
                 },
             )?;
             chat.worktree_path = Some(wt.to_string());
-            chat.branch_name = Some(branch.to_string());
+            chat.branch_name = branch;
         }
         info!(
             chat_id = chat.id,

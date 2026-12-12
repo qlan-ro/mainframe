@@ -1,5 +1,6 @@
 import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { archiveChat, discardChat } from './api';
 import { useChatsStore } from '../store/chats';
 
@@ -23,14 +24,19 @@ export function archiveSessionWithConfirm(chat: Chat, close: () => void): void {
     ]);
     return;
   }
-  performArchive(chat, true);
+  performArchive(chat, false);
 }
 
 function performArchive(chat: Chat, deleteWorktree: boolean): void {
   const { updateChat } = useChatsStore.getState();
   updateChat({ id: chat.id, status: 'archived' });
-  void archiveChat(chat.id, deleteWorktree).catch(() => {
-    updateChat({ id: chat.id, status: chat.status });
-    Alert.alert('Could not archive session');
-  });
+  void archiveChat(chat.id, deleteWorktree)
+    .then(({ worktree }) => {
+      const notice = worktreeRemovalNotice(worktree);
+      if (notice) Alert.alert(notice.title, notice.body);
+    })
+    .catch((error: unknown) => {
+      updateChat({ id: chat.id, status: chat.status });
+      Alert.alert('Could not archive session', error instanceof Error ? error.message : undefined);
+    });
 }

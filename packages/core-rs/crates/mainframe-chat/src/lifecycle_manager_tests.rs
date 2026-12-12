@@ -67,15 +67,16 @@ async fn archiving_kills_the_chats_work_and_the_last_chat_of_a_scope_releases_it
         let cells = &mgr.shared.active_chats;
         cells.insert("c1".to_string(), Arc::new(Mutex::new(cell)));
 
-        mgr.archive_chat("c1", delete).await;
+        let stopped = mgr.stop_for_archive("c1").await.unwrap();
+        mgr.finish_archive_chat("c1", delete, stopped).await;
 
         assert_eq!(session.kills(), 1, "{case}");
         let killed = if delete {
-            "kill:c1:/wt/x"
+            &["kill:c1:no-wt", "kill:c1:/wt/x"][..]
         } else {
-            "kill:c1:no-wt"
+            &["kill:c1:no-wt"][..]
         };
-        assert_eq!(*deps.workspace.order.lock().unwrap(), [killed], "{case}");
+        assert_eq!(*deps.workspace.order.lock().unwrap(), killed, "{case}");
         let scope = released.map(|path| ("p1".to_string(), path.to_string()));
         let scope = Vec::from_iter(scope);
         let tunnels = deps.workspace.tunnel_stop_calls.lock().unwrap();

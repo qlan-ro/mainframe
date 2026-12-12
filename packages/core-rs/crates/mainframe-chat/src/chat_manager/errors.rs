@@ -127,6 +127,9 @@ pub enum DiscardError {
     /// retry stays possible.
     #[error(transparent)]
     ScratchDir(#[from] SeamError),
+    /// The chat's session did not stop, so its state and row were kept.
+    #[error("The session of this chat did not stop, so it was not discarded. Try again. ({0})")]
+    SessionWouldNotStop(#[source] AdapterError),
 }
 
 impl HttpStatus for DiscardError {
@@ -134,7 +137,29 @@ impl HttpStatus for DiscardError {
         match self {
             Self::NotFound(_) => StatusKind::NotFound,
             Self::ScratchDir(_) => StatusKind::Internal,
+            Self::SessionWouldNotStop(_) => StatusKind::Conflict,
         }
+    }
+}
+
+/// Error surfaced by `try_archive_chat`. Nothing was archived, and the
+/// session keeps its handle so a retry or a worktree delete still sees it.
+#[derive(Debug, thiserror::Error)]
+pub enum ArchiveError {
+    /// Its background tasks were already stopped, and stay stopped.
+    #[error(
+        "The session of chat {chat_id} did not stop, so nothing was archived. Its background tasks were stopped. Try again. ({source})"
+    )]
+    SessionWouldNotStop {
+        chat_id: String,
+        #[source]
+        source: mainframe_adapter_api::AdapterError,
+    },
+}
+
+impl HttpStatus for ArchiveError {
+    fn status_kind(&self) -> StatusKind {
+        StatusKind::Conflict
     }
 }
 
@@ -145,6 +170,15 @@ pub enum RemoveProjectError {
     /// non-project chat's row.
     #[error("cannot remove the hidden scratch project")]
     ScratchProject,
+    /// Nothing was removed; chats stopped before it stay stopped.
+    #[error(
+        "The session of chat {chat_id} did not stop, so the project was not removed. Try again. ({source})"
+    )]
+    SessionWouldNotStop {
+        chat_id: String,
+        #[source]
+        source: mainframe_adapter_api::AdapterError,
+    },
     #[error(transparent)]
     Store(#[from] SeamError),
 }
@@ -153,6 +187,7 @@ impl HttpStatus for RemoveProjectError {
     fn status_kind(&self) -> StatusKind {
         match self {
             Self::ScratchProject => StatusKind::BadRequest,
+            Self::SessionWouldNotStop { .. } => StatusKind::Conflict,
             Self::Store(_) => StatusKind::Internal,
         }
     }
