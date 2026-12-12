@@ -69,9 +69,10 @@ const MAX_ATTEMPTS: usize = 3;
 pub(crate) async fn load_window(
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: &str,
     req: WindowRequest<'_>,
 ) -> Result<Option<HistoryPage>, AdapterError> {
-    load_window_within(session_id, discovered, req, Limits::PRODUCTION).await
+    load_window_within(session_id, discovered, project, req, Limits::PRODUCTION).await
 }
 
 /// Whether a window read could start at all: one complete main transcript, at
@@ -93,6 +94,7 @@ async fn eligible_within(discovered: &DiscoveredFiles, min_file: u64) -> bool {
 async fn load_window_within(
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: &str,
     req: WindowRequest<'_>,
     limits: Limits,
 ) -> Result<Option<HistoryPage>, AdapterError> {
@@ -104,9 +106,10 @@ async fn load_window_within(
     for _ in 0..MAX_ATTEMPTS {
         let (id, path) = (session_id.to_owned(), discovered.primary_path.clone());
         let children = discovered.subagent_files.clone();
+        let skills = SkillLookup::new(Some(project));
         let mut kept = std::mem::take(&mut held);
         let (read, kept) = run_history_worker(move || {
-            let read = read_tail(&path, &id, &children, turns, limits, &mut kept);
+            let read = read_tail(&path, &id, &children, turns, limits, &mut kept, &skills);
             (read, kept)
         })
         .await?;
@@ -145,6 +148,7 @@ pub(super) fn read_tail(
     turns: usize,
     limits: Limits,
     held: &mut Held,
+    skills: &SkillLookup,
 ) -> std::io::Result<Option<Vec<ChatMessage>>> {
     let mut file = std::fs::File::open(path)?;
     let length = file.metadata()?.len();
@@ -171,6 +175,7 @@ pub(super) fn read_tail(
                 children,
                 turns,
                 &own_session,
+                skills,
             ));
         }
         if held.start == 0 {
@@ -215,8 +220,9 @@ fn settle(
     children: &HashSet<String>,
     turns: usize,
     own_session: &str,
+    skills: &SkillLookup,
 ) -> Option<Vec<ChatMessage>> {
-    let mut load = HistoryLoad::default();
+    let mut load = HistoryLoad::new(skills.clone());
     let mut facts = history_agent_facts::AgentFacts::default();
     for raw in lines {
         // The full read ends at a line that is not UTF-8; where that leaves
@@ -245,10 +251,7 @@ fn settle(
     {
         return None;
     }
-    let agent_ids = std::mem::take(&mut load.agent_id_to_parent_tool_use_id);
-    let mut rows = load.finish();
-    facts.apply(&mut rows, &agent_ids, children);
-    history_agent_facts::preview::inject(&mut rows, &agent_ids, children, &facts.resume_rounds());
+    let mut rows = load.finish_with_previews(&facts, children);
     let rows = rows.split_off(kept);
     if has_orphan_result(&rows) || has_unresolved_task_update(&rows) {
         return None;

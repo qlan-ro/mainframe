@@ -15,7 +15,7 @@ async fn load(bytes: Vec<u8>, mode: ParseMode) -> (String, String) {
         subagent_files: Default::default(),
         complete: false,
     };
-    let (rows, carried) = load_with_reader(SESSION, &files, "/base", true, mode, |p| {
+    let (rows, carried) = load_with_reader(SESSION, &files, None, "/base", true, mode, |p| {
         reader::open_reader(p)
     })
     .await
@@ -107,7 +107,7 @@ async fn load_stream(
         subagent_files: Default::default(),
         complete: false,
     };
-    let (rows, carried) = load_with_reader(SESSION, &files, "/base", true, mode, move |_| {
+    let (rows, carried) = load_with_reader(SESSION, &files, None, "/base", true, mode, move |_| {
         Ok(BufReader::with_capacity(97, make()))
     })
     .await

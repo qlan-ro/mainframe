@@ -270,9 +270,6 @@ fn converts_image_generation_with_inline_result_to_assistant_text_plus_image() {
     );
 }
 
-// `.png` (the no-savedPath sentinel) has a leading dot and no second dot, so Rust's
-// `Path::extension()` treats it as a dotfile with no extension — same quirk the
-// live path (`image_generation_render.rs`) already has; not this task's to fix.
 #[test]
 fn converts_image_generation_without_a_prompt_to_a_bare_image_block() {
     let out = convert(json!([
@@ -309,11 +306,8 @@ fn derives_the_image_media_type_from_the_saved_path_extension() {
     );
 }
 
-// A savedPath-only item (no inline result) needs a disk read to recover the image
-// bytes; convert_thread_items returns a plain Vec synchronously with no sink to
-// deliver a late-arriving message, so this reload case is dropped, not rendered.
 #[test]
-fn skips_image_generation_reload_when_only_a_saved_path_is_present() {
+fn skips_image_generation_without_a_prompt_or_usable_image() {
     let out = convert(json!([
         {
             "id": "img4",

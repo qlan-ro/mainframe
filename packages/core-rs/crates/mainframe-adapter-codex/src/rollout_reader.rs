@@ -30,9 +30,7 @@ impl RolloutOutput {
     }
 }
 
-/// Only paths inside `~/.codex/sessions` (or its sibling `archived_sessions`)
-/// are allowed — `rollout_path` comes from an externally-owned SQLite DB so we
-/// treat it as untrusted input.
+/// The rollout path comes from an external database, so restrict it to the sessions roots.
 fn default_sessions_root() -> Option<PathBuf> {
     crate::home::owner_home().map(|home| home.join("sessions"))
 }
@@ -162,15 +160,7 @@ pub(crate) async fn resolve_rollout_path(
     Some(resolved)
 }
 
-/// Walks the JSONL, dispatching each `response_item` payload to its handler.
-/// Each record kind gets its own pending map — call_id spaces from
-/// exec_command, MCP function_calls, and apply_patch custom_tool_calls are not
-/// guaranteed disjoint, and a bug in one pairing lifecycle must not be able to
-/// steal or corrupt another kind's pending entry.
-///
-/// A `spawn_agent(fork_turns: "all")` child rollout opens with a copy of the
-/// parent's own history — `forked_child_start_line`
-/// skips that prefix so it doesn't leak into the child's nested card.
+/// Skip inherited history so a forked child's card only shows its own steps.
 pub(crate) fn parse_rollout_lines(raw: &str) -> Vec<ThreadItem> {
     let lines: Vec<&str> = raw.lines().collect();
     let start = forked_child_start_line(&lines).unwrap_or(0);
@@ -182,7 +172,17 @@ pub(crate) fn parse_response_items(
     counter: &mut usize,
     prefer_user_events: bool,
 ) -> Vec<ThreadItem> {
+    parse_response_items_with(lines, counter, prefer_user_events, |_, _| None)
+}
+
+pub(crate) fn parse_response_items_with(
+    lines: &[&str],
+    counter: &mut usize,
+    prefer_user_events: bool,
+    mut child_item: impl FnMut(&str, &serde_json::Value) -> Option<ThreadItem>,
+) -> Vec<ThreadItem> {
     let mut items = Vec::new();
+    // Different tools can reuse a call id, so their pending calls stay separate.
     let mut pending_exec = HashMap::new();
     let mut pending_mcp = HashMap::new();
     let mut pending_patch = HashMap::new();
@@ -191,18 +191,19 @@ pub(crate) fn parse_response_items(
         let Ok(rec) = serde_json::from_str::<RolloutLine>(line) else {
             continue;
         };
-        let Some(payload) = rec.payload else { continue };
-        if prefer_user_events
-            && rec.kind.as_deref() == Some("event_msg")
-            && payload["type"] == "user_message"
-        {
+        let (Some(kind), Some(payload)) = (rec.kind, rec.payload) else {
+            continue;
+        };
+        if let Some(item) = child_item(&kind, &payload) {
+            items.push(item);
+        } else if prefer_user_events && kind == "event_msg" && payload["type"] == "user_message" {
             items.push(ThreadItem::UserMessage(UserMessageItem {
                 id: next_id(counter),
                 client_id: payload["client_id"].as_str().map(str::to_owned),
                 content: None,
                 text: payload["message"].as_str().map(str::to_owned),
             }));
-        } else if rec.kind.as_deref() == Some("response_item")
+        } else if kind == "response_item"
             && !(prefer_user_events && payload["role"] == "user")
             && let Ok(p) = serde_json::from_value::<RolloutPayload>(payload)
         {

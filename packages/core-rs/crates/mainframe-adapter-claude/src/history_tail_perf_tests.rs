@@ -24,13 +24,13 @@ async fn time_to_window(
     // Warm the page cache; the first read of a fresh file is not what is compared.
     let _ = full_read(path).await;
     let started = std::time::Instant::now();
-    let page = load_window(SESSION, &files, request())
+    let page = load_window(SESSION, &files, "/project", request())
         .await
         .unwrap()
         .expect("a window");
     let tail = started.elapsed();
     let started = std::time::Instant::now();
-    let (rows, _) = history_worker::load_discovered_history(SESSION, &files, "/base", true)
+    let (rows, _) = history_worker::load_discovered_history(SESSION, &files, None, "/base", true)
         .await
         .unwrap();
     let full = started.elapsed();

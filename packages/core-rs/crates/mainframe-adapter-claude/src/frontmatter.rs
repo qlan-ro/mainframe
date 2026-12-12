@@ -20,6 +20,7 @@ pub struct Frontmatter {
 }
 
 pub fn parse_frontmatter(content: &str) -> Frontmatter {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
