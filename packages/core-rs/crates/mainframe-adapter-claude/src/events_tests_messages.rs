@@ -184,6 +184,8 @@ fn a_skill_name_resolves_to_the_installed_file_else_the_home_convention() {
         .join("apps/web/.claude/skills/deploy/SKILL.md");
     std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
     std::fs::write(&nested, "# Deploy").unwrap();
+    let installed = installed.canonicalize().unwrap();
+    let nested = nested.canonicalize().unwrap();
     let missing = "__definitely-not-installed";
     let home = crate::skills::home_dir().join(".claude/skills");
     for (name, path) in [

@@ -102,7 +102,7 @@ pub(super) fn extract_skill_block(text: &str, skills: &SkillLookup) -> Option<Lo
 }
 
 pub(super) fn command_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
-    if is_skill_wrapper(text) {
+    if base_dir(text).is_some() {
         return extract_skill_block(text, skills);
     }
     let skill_name = command_name(text)?;

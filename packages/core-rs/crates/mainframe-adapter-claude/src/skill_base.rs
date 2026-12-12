@@ -64,31 +64,59 @@ impl SkillLookup {
         }
         let target = file.canonicalize().ok()?;
         let name = match name {
-            Some(name) => name,
+            Some(name) => self.matching_name(name, &target)?,
             None => {
                 let parent = file.parent()?;
-                if let Some(skill) = self.root_skill(parent, &target) {
-                    return Some(skill);
-                }
-                parent.file_name()?.to_str()?.to_owned()
+                self.scoped_name(parent)
+                    .and_then(|name| self.matching_name(name, &target))
+                    .or_else(|| self.plugin_name(parent, &target))
+                    .or_else(|| {
+                        self.matching_name(parent.file_name()?.to_str()?.to_owned(), &target)
+                    })?
             }
         };
-        let resolved = self.resolve(&name)?.canonicalize().ok()?;
-        (resolved == target).then_some((name, resolved.to_str()?.to_owned()))
+        Some((name, target.to_str()?.to_owned()))
     }
 
-    fn root_skill(&self, parent: &Path, target: &Path) -> Option<(String, String)> {
+    fn matching_name(&self, name: String, target: &Path) -> Option<String> {
+        (self.resolve(&name)? == target).then_some(name)
+    }
+
+    fn scoped_name(&self, parent: &Path) -> Option<String> {
+        let skills = parent.parent()?;
+        if !skills.ends_with(".claude/skills") {
+            return None;
+        }
+        let root = self.project.as_ref()?.canonicalize().ok()?;
+        let base = skills.parent()?.parent()?.canonicalize().ok()?;
+        let scope = base
+            .strip_prefix(root)
+            .ok()?
+            .to_str()?
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        let leaf = parent.file_name()?.to_str()?;
+        (!scope.is_empty()).then(|| format!("{scope}:{leaf}"))
+    }
+
+    fn plugin_name(&self, parent: &Path, target: &Path) -> Option<String> {
         let registry = self.home.join(".claude/plugins/installed_plugins.json");
         let plugins = installations(&fs::read(registry).ok()?, self.project.as_deref())?;
-        let parent = parent.canonicalize().ok()?;
+        let dir = parent.canonicalize().ok()?;
         plugins.by_name.values().flatten().find_map(|plugin| {
             let root = plugin.root.canonicalize().ok()?;
-            if root != parent {
+            if !target.starts_with(&root) {
                 return None;
             }
-            let (name, path) = plugin_root_skill(plugin, &root)?;
-            (path == target)
-                .then_some((format!("{}:{name}", plugin.name), path.to_str()?.to_owned()))
+            let (name, path) = if root == dir {
+                plugin_root_skill(plugin, &root)?
+            } else {
+                let leaf = parent
+                    .file_name()?
+                    .to_str()
+                    .filter(|s| is_safe_identifier(s))?;
+                (leaf.to_owned(), plugin_skill(&root, leaf, None)?)
+            };
+            (path == target).then(|| format!("{}:{name}", plugin.name))
         })
     }
 }

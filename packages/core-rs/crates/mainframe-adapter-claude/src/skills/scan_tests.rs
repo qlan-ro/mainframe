@@ -193,7 +193,10 @@ fn scoped_skill_skips_outside_links_before_matching_aliases() {
     let inside = dir.join("publish/SKILL.md");
     std::fs::create_dir_all(inside.parent().unwrap()).unwrap();
     std::fs::write(&inside, "---\nname: deploy\n---\n").unwrap();
-    assert_eq!(lookup("apps/web:deploy"), Some(inside));
+    assert_eq!(
+        lookup("apps/web:deploy"),
+        Some(inside.canonicalize().unwrap())
+    );
 }
 
 #[cfg(unix)]

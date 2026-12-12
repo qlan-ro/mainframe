@@ -31,27 +31,27 @@ pub(crate) fn resolve_in(home: &Path, project: Option<&Path>, name: &str) -> Opt
     let (prefix, leaf) = name
         .split_once(':')
         .map_or((None, name), |(p, n)| (Some(p), n));
-    if let Some(scope) = prefix {
-        if let Some(path) = project.and_then(|p| scoped_skill(p, scope, leaf)) {
-            return Some(path);
-        }
-        if scope.contains('/') {
-            return None;
-        }
-    } else {
-        let mut roots = project
-            .into_iter()
-            .chain([home])
-            .map(|base| base.join(".claude/skills"));
-        if let Some(path) = roots
-            .clone()
-            .find_map(|dir| exact_skill(&dir, leaf))
-            .or_else(|| roots.find_map(|dir| skill_alias(&dir, leaf, None)))
-        {
-            return Some(path);
-        }
+    let local = project.and_then(|project| {
+        let root = project.canonicalize().ok()?;
+        let dir = root.join(prefix.unwrap_or_default()).join(".claude/skills");
+        let dir = dir.canonicalize().ok()?;
+        dir.starts_with(&root).then_some((dir, Some(root)))
+    });
+    let personal = prefix
+        .is_none()
+        .then(|| (home.join(".claude/skills"), None));
+    let dirs = [local, personal];
+    let mut candidates = dirs.iter().flatten();
+    if let Some(path) = candidates
+        .clone()
+        .find_map(|(dir, root)| exact_skill(dir, leaf, root.as_deref()))
+        .or_else(|| candidates.find_map(|(dir, root)| skill_alias(dir, leaf, root.as_deref())))
+    {
+        return Some(path);
     }
-
+    if prefix.is_some_and(|scope| scope.contains('/')) {
+        return None;
+    }
     resolve_plugin(home, project, name, prefix, leaf)
 }
 
@@ -87,9 +87,9 @@ fn resolve_plugin(
     legacy_plugin_path(&plugins, &registered, prefix, leaf)
 }
 
-fn confined_file(root: &Path, path: &Path) -> Option<PathBuf> {
+fn resolved_file(root: Option<&Path>, path: &Path) -> Option<PathBuf> {
     let target = path.canonicalize().ok()?;
-    (target.starts_with(root) && target.is_file()).then_some(target)
+    (root.is_none_or(|root| target.starts_with(root)) && target.is_file()).then_some(target)
 }
 
 fn plugin_skill(root: &Path, leaf: &str, invocation: Option<&str>) -> Option<PathBuf> {
@@ -97,30 +97,16 @@ fn plugin_skill(root: &Path, leaf: &str, invocation: Option<&str>) -> Option<Pat
     if !dir.starts_with(root) {
         return None;
     }
-    confined_file(root, &dir.join(leaf).join("SKILL.md")).or_else(|| {
-        let path = skill_alias(&dir, invocation?, Some(root))?;
-        confined_file(root, &path)
-    })
+    exact_skill(&dir, leaf, Some(root)).or_else(|| skill_alias(&dir, invocation?, Some(root)))
 }
 
 fn plugin_root_skill(plugin: &Plugin, root: &Path) -> Option<(String, PathBuf)> {
-    let path = confined_file(root, &root.join("SKILL.md"))?;
-    let manifest = confined_file(root, &root.join(".claude-plugin/plugin.json"))?;
+    let path = resolved_file(Some(root), &root.join("SKILL.md"))?;
+    let manifest = resolved_file(Some(root), &root.join(".claude-plugin/plugin.json"))?;
     let raw = read_header(&path)?;
     let manifest = fs::read(manifest).ok()?;
     let name = plugin.root_skill_name(&raw, &manifest, root.join("skills").is_dir())?;
     Some((name, path))
-}
-
-fn scoped_skill(project: &Path, scope: &str, leaf: &str) -> Option<PathBuf> {
-    let dir = project.join(scope).join(".claude/skills");
-    let root = project.canonicalize().ok()?;
-    if !dir.canonicalize().ok()?.starts_with(&root) {
-        return None;
-    }
-    exact_skill(&dir, leaf)
-        .filter(|path| path.canonicalize().is_ok_and(|p| p.starts_with(&root)))
-        .or_else(|| skill_alias(&dir, leaf, Some(&root)))
 }
 
 fn read_header(path: &Path) -> Option<String> {
@@ -136,18 +122,13 @@ fn read_header(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn exact_skill(dir: &Path, leaf: &str) -> Option<PathBuf> {
-    let exact = dir.join(leaf).join("SKILL.md");
-    exact.is_file().then_some(exact)
+fn exact_skill(dir: &Path, leaf: &str, root: Option<&Path>) -> Option<PathBuf> {
+    resolved_file(root, &dir.join(leaf).join("SKILL.md"))
 }
 
 fn skill_alias(dir: &Path, invocation: &str, root: Option<&Path>) -> Option<PathBuf> {
     fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
-        let path = entry.path().join("SKILL.md");
-        let candidate = path.canonicalize().ok()?;
-        if root.is_some_and(|root| !candidate.starts_with(root)) {
-            return None;
-        }
+        let candidate = resolved_file(root, &entry.path().join("SKILL.md"))?;
         let raw = read_header(&candidate)?;
         let parsed = parse_frontmatter(&raw);
         let name = parsed.attributes.get("name")?.trim_matches(['"', '\'']);
@@ -155,7 +136,7 @@ fn skill_alias(dir: &Path, invocation: &str, root: Option<&Path>) -> Option<Path
             || invocation
                 .split_once(':')
                 .is_some_and(|(_, leaf)| leaf == name))
-        .then_some(path)
+        .then_some(candidate)
     })
 }
 
