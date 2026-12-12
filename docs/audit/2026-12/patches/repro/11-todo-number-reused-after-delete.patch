@@ -1,0 +1,40 @@
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
+index d736391c8..2574639dc 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
+@@ -240,3 +240,35 @@ async fn unknown_stored_enums_round_trip_through_list_and_save_unchanged() {
+     assert_eq!(status, StatusCode::BAD_REQUEST);
+     assert_eq!(out, json!({ "error": "Invalid status" }));
+ }
++
++async fn number_after_deleting(h: &Harness, count: usize, delete_index: usize) -> (Vec<String>, Value) {
++    let mut ids = Vec::new();
++    for i in 0..count {
++        let deps = if i == 0 { json!([count]) } else { json!([]) };
++        let todo = create_todo(h, json!({ "projectId": "p1", "title": format!("T{i}"), "dependencies": deps })).await;
++        ids.push(id_of(&todo));
++    }
++    delete_todo(state(h), Path(ids[delete_index].clone())).await;
++    let next = create_todo(h, json!({ "projectId": "p1", "title": "unrelated" })).await;
++    (ids, next)
++}
++
++#[tokio::test]
++async fn deleting_highest_numbered_todo_does_not_reuse_its_number() {
++    let h = setup().await;
++    let (ids, next) = number_after_deleting(&h, 2, 1).await;
++    assert_eq!(next["number"], json!(3), "number 2 was reused after delete");
++    let first = super::repo::fetch(&h.ctx, &ids[0]).await.unwrap().unwrap();
++    let deps = super::repo::dependencies(&h.ctx, &first).await.unwrap();
++    assert!(
++        deps.iter().all(|d| d.title != "unrelated"),
++        "#1's dependency on deleted #2 now resolves to the unrelated new todo"
++    );
++}
++
++#[tokio::test]
++async fn deleting_middle_todo_keeps_next_number() {
++    let h = setup().await;
++    let (_, next) = number_after_deleting(&h, 3, 1).await;
++    assert_eq!(next["number"], json!(4));
++}

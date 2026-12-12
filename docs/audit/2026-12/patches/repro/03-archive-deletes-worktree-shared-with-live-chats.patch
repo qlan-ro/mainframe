@@ -1,0 +1,70 @@
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs
+new file mode 100644
+index 000000000..e9adbaa3e
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_archive_shared_worktree.rs
+@@ -0,0 +1,51 @@
++//! Archiving with `delete_worktree` while another live chat shares the worktree.
++use super::*;
++
++fn worktree_chat(id: &str, wt: &str) -> Chat {
++    std::fs::create_dir_all("/tmp/test").expect("create the fake project dir");
++    let mut c = test_chat(id);
++    c.status = ChatStatus::Active;
++    c.worktree_path = Some(wt.to_string());
++    c.branch_name = Some("feat/shared".to_string());
++    c.base_branch = Some("main".to_string());
++    c
++}
++
++fn fake_worktree() -> (tempfile::TempDir, String) {
++    let dir = tempfile::TempDir::new().unwrap();
++    std::fs::create_dir(dir.path().join(".git")).unwrap();
++    let path = dir.path().to_string_lossy().into_owned();
++    (dir, path)
++}
++
++#[tokio::test]
++async fn archiving_a_fork_with_delete_keeps_a_worktree_its_parent_still_uses() {
++    let (_dir, wt) = fake_worktree();
++    let parent = worktree_chat("parent", &wt);
++    let mut fork = worktree_chat("fork", &wt);
++    fork.parent_chat_id = Some(Some("parent".to_string()));
++    let deps = FakeDeps::with_chats(vec![parent, fork]);
++    let mgr = ChatManager::new(deps.clone());
++
++    mgr.archive_chat("fork", true).await;
++
++    let removed = deps.workspace.removed_worktrees.lock().unwrap().clone();
++    assert!(
++        removed.is_empty(),
++        "removed a worktree the active parent chat is still bound to: {removed:?}"
++    );
++}
++
++#[tokio::test]
++async fn archiving_the_only_chat_on_a_worktree_with_delete_removes_it() {
++    let (_dir, wt) = fake_worktree();
++    let deps = FakeDeps::with_chats(vec![worktree_chat("solo", &wt)]);
++    let mgr = ChatManager::new(deps.clone());
++
++    mgr.archive_chat("solo", true).await;
++
++    let removed = deps.workspace.removed_worktrees.lock().unwrap().clone();
++    assert_eq!(removed.len(), 1, "{removed:?}");
++    assert_eq!(removed[0].1, wt);
++    assert_eq!(removed[0].2, "feat/shared");
++}
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
+index c367d720b..4c4a1885c 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager_tests_part_1.rs
+@@ -46,6 +46,8 @@ mod resume_overlay;
+ mod resume_snapshot;
+ #[path = "chat_manager_tests_segment_fake.rs"]
+ mod segment_fake;
++#[path = "chat_manager_tests_archive_shared_worktree.rs"]
++mod archive_shared_worktree;
+ #[path = "chat_manager_tests_side_chat.rs"]
+ mod side_chat;
+ #[path = "chat_manager_tests_steer_waits.rs"]

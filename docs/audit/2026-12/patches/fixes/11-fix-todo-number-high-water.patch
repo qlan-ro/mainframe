@@ -1,0 +1,212 @@
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos/migrations.rs b/packages/core-rs/crates/mainframe-plugins/src/todos/migrations.rs
+index 2a80a44b8..584a3110a 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos/migrations.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos/migrations.rs
+@@ -12,7 +12,7 @@ use crate::PluginError;
+ use crate::context::PluginContext;
+ use crate::todos_github::schema::apply_github_schema;
+ 
+-const TARGET_VERSION: i64 = 2;
++const TARGET_VERSION: i64 = 3;
+ 
+ const BASE_DDL: &str = "
+ CREATE TABLE IF NOT EXISTS todos (
+@@ -54,6 +54,10 @@ const MIGRATIONS: &[Migration] = &[
+         version: 2,
+         up: link_identity,
+     },
++    Migration {
++        version: 3,
++        up: number_high_water,
++    },
+ ];
+ 
+ fn link_identity(db: &Connection) -> Result<(), DbError> {
+@@ -64,6 +68,16 @@ fn link_identity(db: &Connection) -> Result<(), DbError> {
+     Ok(())
+ }
+ 
++/// Seeds each project's last issued number from its existing todos.
++fn number_high_water(db: &Connection) -> Result<(), DbError> {
++    db.execute_batch(
++        "CREATE TABLE todo_numbers (project_id TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
++        INSERT INTO todo_numbers (project_id, last_number)
++          SELECT project_id, MAX(number) FROM todos GROUP BY project_id",
++    )?;
++    Ok(())
++}
++
+ pub(crate) async fn run(ctx: &PluginContext) -> Result<(), PluginError> {
+     ctx.db()?
+         .call(|db| Ok(run_versioned(db, MIGRATIONS, TARGET_VERSION)?))
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos/repo.rs b/packages/core-rs/crates/mainframe-plugins/src/todos/repo.rs
+index 8b212252e..a9e673f77 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos/repo.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos/repo.rs
+@@ -12,9 +12,13 @@ use crate::PluginError;
+ use crate::context::PluginContext;
+ use crate::todos_github::touch;
+ 
++const NEXT_NUMBER: &str = "INSERT INTO todo_numbers (project_id, last_number) \
++     VALUES (?1, (SELECT COALESCE(MAX(number), 0) + 1 FROM todos WHERE project_id = ?1)) \
++     ON CONFLICT (project_id) DO UPDATE SET last_number = MAX(last_number, excluded.last_number - 1) + 1 \
++     RETURNING last_number";
++
+ const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at) \
+-     VALUES (?1, (SELECT COALESCE(MAX(number), 0) + 1 FROM todos WHERE project_id = ?2), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12) \
+-     RETURNING number";
++     VALUES (?1, ?13, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12)";
+ 
+ pub(crate) fn fetch_in(db: &Connection, id: &str) -> Result<Option<Todo>, PluginError> {
+     query_opt(db, "SELECT * FROM todos WHERE id = ?", [id])
+@@ -66,14 +70,15 @@ pub(super) async fn dependencies(
+ }
+ 
+ /// Inserts a todo with the next number in its project and returns that
+-/// number. Stamps nothing.
++/// number. Numbers are never reissued, even after a delete. Stamps nothing.
+ pub(crate) fn insert_row(
+     db: &Connection,
+     id: &str,
+     input: &CreateTodo,
+     now: &str,
+ ) -> rusqlite::Result<i64> {
+-    db.query_row(
++    let number: i64 = db.query_row(NEXT_NUMBER, [&input.project_id], |row| row.get(0))?;
++    db.execute(
+         INSERT,
+         params![
+             id,
+@@ -88,9 +93,10 @@ pub(crate) fn insert_row(
+             input.milestone,
+             JsonCol(&input.dependencies),
+             now,
++            number,
+         ],
+-        |row| row.get(0),
+-    )
++    )?;
++    Ok(number)
+ }
+ 
+ /// Inserts a todo created through the board, stamping every tracked field.
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
+index d736391c8..1a824109d 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_mutations.rs
+@@ -240,3 +240,43 @@ async fn unknown_stored_enums_round_trip_through_list_and_save_unchanged() {
+     assert_eq!(status, StatusCode::BAD_REQUEST);
+     assert_eq!(out, json!({ "error": "Invalid status" }));
+ }
++
++async fn number_after_deleting(
++    h: &Harness,
++    count: usize,
++    delete_index: usize,
++) -> (Vec<String>, Value) {
++    let mut ids = Vec::new();
++    for i in 0..count {
++        let deps = if i == 0 { json!([count]) } else { json!([]) };
++        let todo = create_todo(
++            h,
++            json!({ "projectId": "p1", "title": format!("T{i}"), "dependencies": deps }),
++        )
++        .await;
++        ids.push(id_of(&todo));
++    }
++    delete_todo(state(h), Path(ids[delete_index].clone())).await;
++    let next = create_todo(h, json!({ "projectId": "p1", "title": "unrelated" })).await;
++    (ids, next)
++}
++
++#[tokio::test]
++async fn deleting_highest_numbered_todo_does_not_reuse_its_number() {
++    let h = setup().await;
++    let (ids, next) = number_after_deleting(&h, 2, 1).await;
++    assert_eq!(next["number"], json!(3), "number 2 was reused after delete");
++    let first = super::repo::fetch(&h.ctx, &ids[0]).await.unwrap().unwrap();
++    let deps = super::repo::dependencies(&h.ctx, &first).await.unwrap();
++    assert!(
++        deps.iter().all(|d| d.title != "unrelated"),
++        "#1's dependency on deleted #2 now resolves to the unrelated new todo"
++    );
++}
++
++#[tokio::test]
++async fn deleting_middle_todo_keeps_next_number() {
++    let h = setup().await;
++    let (_, next) = number_after_deleting(&h, 3, 1).await;
++    assert_eq!(next["number"], json!(4));
++}
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_sessions.rs b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_sessions.rs
+index 16a76fc7d..4227bb784 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos/tests_sessions.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos/tests_sessions.rs
+@@ -9,7 +9,7 @@ use mainframe_types::plugin::PluginCapability;
+ use serde_json::{Value, json};
+ 
+ use super::attachments::post_attachment;
+-use super::routes::start_session;
++use super::routes::{delete_todo, start_session};
+ use super::tests::{create_todo, id_of, read, setup, setup_with_settings, state};
+ use super::tests_support::{FakeHostDb, build_context};
+ use super::{activate, migrations};
+@@ -219,7 +219,32 @@ async fn legacy_database_converges_to_current_schema_version() {
+         .await
+         .unwrap()
+         .unwrap();
+-    assert_eq!(version["user_version"], json!(2));
++    assert_eq!(version["user_version"], json!(3));
++}
++
++#[tokio::test]
++async fn upgrade_seeds_the_number_high_water_from_existing_todos() {
++    let h = setup().await;
++    let mut ids = Vec::new();
++    for title in ["A", "B", "C"] {
++        ids.push(id_of(
++            &create_todo(&h, json!({ "projectId": "p1", "title": title })).await,
++        ));
++    }
++    h.ctx
++        .raw_execute("DROP TABLE todo_numbers", vec![])
++        .await
++        .unwrap();
++    h.ctx
++        .raw_execute("PRAGMA user_version = 2", vec![])
++        .await
++        .unwrap();
++
++    migrations::run(&h.ctx).await.unwrap();
++    delete_todo(state(&h), Path(ids[2].clone())).await;
++
++    let next = create_todo(&h, json!({ "projectId": "p1", "title": "D" })).await;
++    assert_eq!(next["number"], json!(4));
+ }
+ 
+ /// Without `storage` the typed repo and the migrations hit the capability
+diff --git a/packages/core-rs/crates/mainframe-plugins/src/todos_github/store_tests_pairs.rs b/packages/core-rs/crates/mainframe-plugins/src/todos_github/store_tests_pairs.rs
+index 1e43914cf..e6f09a135 100644
+--- a/packages/core-rs/crates/mainframe-plugins/src/todos_github/store_tests_pairs.rs
++++ b/packages/core-rs/crates/mainframe-plugins/src/todos_github/store_tests_pairs.rs
+@@ -146,10 +146,10 @@ async fn renumbering_keeps_the_pair_keyed_on_todo_id() {
+     let second =
+         todos::tests::create_todo(&h, json!({ "projectId": "p1", "title": "Second" })).await;
+     let second_id = second["id"].as_str().unwrap().to_string();
+-    assert_eq!(
++    assert_ne!(
+         second["number"].as_i64().unwrap(),
+         first_number,
+-        "the number is reused"
++        "numbers are never reissued"
+     );
+ 
+     assert!(
+@@ -164,6 +164,6 @@ async fn renumbering_keeps_the_pair_keyed_on_todo_id() {
+             .await
+             .unwrap()
+             .is_none(),
+-        "the new todo that reused the number does not inherit the deleted todo's pair"
++        "the new todo does not inherit the deleted todo's pair"
+     );
+ }

@@ -1,0 +1,56 @@
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
+index cbafcdd5e..46f632b31 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
+@@ -18,3 +18,51 @@ async fn result_cancels_both_interrupt_fallbacks() {
+     tokio::task::yield_now().await;
+     assert!(ctrl.signals.lock().unwrap().is_empty());
+ }
++
++#[tokio::test(start_paused = true)]
++async fn idle_interrupt_fallback_does_not_signal_the_next_turn() {
++    let s = session();
++    let (child, ctrl) = test_child();
++    s.set_child_for_test(child);
++    let (tx, mut rx) = StdinTx::channel(64);
++    s.set_stdin_for_test(Some(tx));
++
++    s.interrupt().await.unwrap();
++    tokio::task::yield_now().await;
++    let request = read_json(&mut rx);
++    assert_eq!(request["request"]["subtype"], "interrupt");
++    let ack = json!({
++        "type": "control_response",
++        "response": { "subtype": "success", "request_id": request["request_id"] }
++    });
++    crate::events::handle_stdout(&s, format!("{ack}\n").as_bytes(), &NullSink);
++
++    tokio::time::advance(Duration::from_secs(5)).await;
++    s.send_message("next task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    crate::events::handle_stdout(
++        &s,
++        b"{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"sess-1\"}\n",
++        &NullSink,
++    );
++    tokio::time::advance(Duration::from_secs(6)).await;
++    tokio::task::yield_now().await;
++    assert!(
++        ctrl.signals.lock().unwrap().is_empty(),
++        "the idle Stop's SIGINT fallback fired into the next turn: {:?}",
++        ctrl.signals.lock().unwrap()
++    );
++}
++
++#[tokio::test(start_paused = true)]
++async fn unanswered_interrupt_mid_turn_falls_back_to_sigint() {
++    let s = session();
++    let (child, ctrl) = test_child();
++    s.set_child_for_test(child);
++    s.interrupt().await.unwrap();
++    tokio::task::yield_now().await;
++    tokio::time::advance(Duration::from_secs(11)).await;
++    tokio::task::yield_now().await;
++    assert_eq!(*ctrl.signals.lock().unwrap(), vec![Signal::Int]);
++}

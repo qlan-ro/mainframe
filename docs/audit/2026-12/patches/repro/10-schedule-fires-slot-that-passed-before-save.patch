@@ -1,0 +1,39 @@
+diff --git a/packages/core-rs/crates/mainframe-automations/src/triggers/sweep_tests.rs b/packages/core-rs/crates/mainframe-automations/src/triggers/sweep_tests.rs
+index 124650c29..4cff8f6a9 100644
+--- a/packages/core-rs/crates/mainframe-automations/src/triggers/sweep_tests.rs
++++ b/packages/core-rs/crates/mainframe-automations/src/triggers/sweep_tests.rs
+@@ -249,3 +249,34 @@ async fn exactly_five_minutes_late_is_still_fresh_beyond_is_stale() {
+     h.sweeper.sweep(at("2026-07-12T21:05:01+02:00")).await;
+     assert!(h.runs.list_runs(&id2, 10).await.unwrap().is_empty());
+ }
++
++#[tokio::test]
++async fn run_once_does_not_fire_a_slot_that_passed_before_the_automation_existed() {
++    let h = harness().await;
++    // Created at 15:00 (the store stamps real time; the sweep reads no
++    // automation timestamp at all). Today's 09:00 slot predates it.
++    let id = create(&h, "a", daily_definition("t1", "09:00", OnMissed::RunOnce)).await;
++
++    h.sweeper.sweep(at("2026-07-12T15:00:30+02:00")).await;
++
++    assert!(
++        h.runs.list_runs(&id, 10).await.unwrap().is_empty(),
++        "a slot from before the automation existed is not a missed run"
++    );
++}
++
++#[tokio::test]
++async fn run_once_makes_up_a_slot_missed_while_the_daemon_was_off() {
++    let h = harness().await;
++    let id = create(&h, "a", daily_definition("t1", "09:00", OnMissed::RunOnce)).await;
++    // Swept the day before, then off over today's 09:00.
++    h.sweeper.sweep(at("2026-07-11T09:00:30+02:00")).await;
++    h.sweeper.sweep(at("2026-07-12T08:59:30+02:00")).await;
++
++    h.sweeper.sweep(at("2026-07-12T15:00:30+02:00")).await;
++
++    let runs = h.runs.list_runs(&id, 10).await.unwrap();
++    assert_eq!(runs.len(), 2);
++    assert!(runs.iter().any(|r| r.checkpoint.trigger.scheduled_for.as_deref()
++        == Some("2026-07-12T09:00:00")));
++}
