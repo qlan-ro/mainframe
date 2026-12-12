@@ -76,9 +76,9 @@ async fn a_send_registered_while_maintenance_reserves_keeps_the_chat() {
     assert!(mgr.try_claim_maintenance("c1").is_some());
 }
 
-/// An archive waits out a start already in flight, and holds new starts until it lets go.
+/// An archive waits out a start already in flight; a new start fails at once until it lets go.
 #[tokio::test(flavor = "multi_thread")]
-async fn closing_waits_out_a_running_start_and_holds_off_new_ones() {
+async fn closing_waits_out_a_running_start_and_refuses_new_ones() {
     let mgr = claims_manager();
     let super::StartSlot::Claimed(running) = mgr.claim_start("c1").await else {
         panic!("the first start leads");
@@ -93,15 +93,16 @@ async fn closing_waits_out_a_running_start_and_holds_off_new_ones() {
         .await
         .expect("the archive proceeds once the start ends")
         .unwrap();
-    let starter = mgr.clone();
-    let mut next = tokio::spawn(async move { starter.claim_start("side").await });
-    let waited = tokio::time::timeout(std::time::Duration::from_millis(50), &mut next).await;
-    assert!(waited.is_err(), "a new start waits for the archive");
+    for chat_id in ["side", "c1"] {
+        let slot =
+            tokio::time::timeout(std::time::Duration::from_secs(1), mgr.claim_start(chat_id));
+        assert!(
+            matches!(slot.await, Ok(super::StartSlot::Closing)),
+            "{chat_id}'s start did not fail at once"
+        );
+    }
 
     drop(held);
-    let slot = tokio::time::timeout(std::time::Duration::from_secs(1), next)
-        .await
-        .expect("a refused or finished archive lets the start in")
-        .unwrap();
-    assert!(matches!(slot, super::StartSlot::AfterClose));
+    let slot = tokio::time::timeout(std::time::Duration::from_secs(1), mgr.claim_start("side"));
+    assert!(matches!(slot.await, Ok(super::StartSlot::Claimed(_))));
 }

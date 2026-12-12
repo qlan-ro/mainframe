@@ -24,8 +24,8 @@ impl ChatLifecycleManager {
                     .or_else(|| g.maintenance.get(chat_id))
                 {
                     (waiter, None)
-                } else if let Some(waiter) = g.closing.get(chat_id) {
-                    (waiter, Some(StartSlot::AfterClose))
+                } else if g.closing.contains_key(chat_id) {
+                    return StartSlot::Closing;
                 } else {
                     match g.starting.claim(chat_id) {
                         Ok(claim) => return StartSlot::Claimed(claim),

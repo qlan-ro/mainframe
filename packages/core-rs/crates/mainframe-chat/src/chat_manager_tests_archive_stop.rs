@@ -5,6 +5,9 @@ use crate::test_support::FakeSession;
 use mainframe_services::workspace::WorktreeRemoval;
 use std::time::Duration;
 
+#[path = "chat_manager_tests_archive_race.rs"]
+mod race;
+
 fn unkillable() -> Arc<FakeSession> {
     let session = FakeSession {
         spawned: true,
@@ -159,19 +162,11 @@ async fn a_side_chat_cannot_restart_while_its_parent_stops() {
     while stopping.kills() == 0 {
         tokio::task::yield_now().await;
     }
-    let starter = mgr.clone();
-    let mut start = tokio::spawn(async move { starter.start_chat("side").await });
-    let waited = tokio::time::timeout(Duration::from_millis(50), &mut start).await;
-    assert!(
-        waited.is_err(),
-        "the side chat's start waits for the archive"
-    );
+    tokio::time::timeout(Duration::from_secs(1), mgr.start_chat("side"))
+        .await
+        .expect("the side chat's start fails at once during the archive");
     gate.add_permits(1);
     let removal = archive.await.unwrap().unwrap();
-    tokio::time::timeout(Duration::from_secs(1), start)
-        .await
-        .expect("the start ends once the archive does")
-        .unwrap();
 
     assert!(
         !restarted.is_spawned(),
@@ -207,4 +202,43 @@ async fn discarding_a_chat_whose_session_will_not_stop_keeps_it() {
     assert_eq!(refused.unwrap_err().status_kind(), StatusKind::Conflict);
     assert!(deps.chats_get("draft").unwrap().is_some());
     assert!(mgr.is_chat_running("draft"));
+}
+
+/// Every session stops before anything is torn down, so one that will not
+/// stop keeps the project, every chat's row and the chats stopped before it.
+#[tokio::test]
+async fn removing_a_project_whose_session_will_not_stop_keeps_it_and_its_chats() {
+    let mut first = test_chat("first");
+    first.project_id = "p1".to_string();
+    let mut stuck = test_chat("stuck");
+    stuck.project_id = "p1".to_string();
+    let deps = FakeDeps::with_chats(vec![first.clone(), stuck.clone()]);
+    let mgr = ChatManager::new(deps.clone());
+    seed_active(&mgr, "first", first, Arc::new(FakeSession::spawned()));
+    seed_active(&mgr, "stuck", stuck, unkillable());
+
+    let refused = mgr.remove_project("p1").await.unwrap_err();
+
+    assert_eq!(refused.status_kind(), StatusKind::Conflict);
+    assert!(
+        matches!(&refused, RemoveProjectError::SessionWouldNotStop { chat_id, .. } if chat_id == "stuck")
+    );
+    assert!(deps.paths.project_removed.lock().unwrap().is_empty());
+    for chat_id in ["first", "stuck"] {
+        assert!(
+            deps.chats_get(chat_id).unwrap().is_some(),
+            "{chat_id}'s row"
+        );
+        assert!(
+            mgr.shared.active_chats.contains_key(chat_id),
+            "{chat_id}'s live state was dropped"
+        );
+    }
+    assert!(mgr.is_chat_running("stuck"));
+    assert!(
+        !deps
+            .events()
+            .iter()
+            .any(|event| matches!(event, DaemonEvent::ChatEnded { .. }))
+    );
 }

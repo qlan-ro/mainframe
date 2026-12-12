@@ -6,8 +6,9 @@ pub(crate) enum StartSlot {
     Claimed(FlightClaim),
     /// Another start finished first.
     Joined,
-    /// An archive of the chat finished first.
-    AfterClose,
+    /// An archive holds the chat: the start fails rather than wait, since the
+    /// caller may hold a lock the archive needs.
+    Closing,
 }
 
 impl ChatLifecycleManager {
@@ -35,12 +36,7 @@ impl ChatLifecycleManager {
         claims
     }
 
-    /// The archive a start waited for went through, so the chat must not run again.
-    pub(super) fn closed_for_good(&self, chat_id: &str) -> bool {
-        match self.shared.deps.chats_get(chat_id) {
-            Ok(None) => true,
-            Ok(Some(chat)) => chat.status == ChatStatus::Archived,
-            Err(_) => false,
-        }
+    pub(crate) fn is_closing(&self, chat_id: &str) -> bool {
+        self.guards.lock_recover().closing.contains_key(chat_id)
     }
 }

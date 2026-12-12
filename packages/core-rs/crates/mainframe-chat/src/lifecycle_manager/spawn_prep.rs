@@ -81,8 +81,9 @@ impl ChatLifecycleManager {
             match self.claim_start(chat_id).await {
                 super::StartSlot::Claimed(claim) => break claim,
                 super::StartSlot::Joined => {}
-                super::StartSlot::AfterClose if self.closed_for_good(chat_id) => return Ok(()),
-                super::StartSlot::AfterClose => {}
+                super::StartSlot::Closing => {
+                    return Err(LifecycleError::Closing(chat_id.to_owned()));
+                }
             }
         };
         if opening && !self.can_resume_codex_on_open(chat_id) {

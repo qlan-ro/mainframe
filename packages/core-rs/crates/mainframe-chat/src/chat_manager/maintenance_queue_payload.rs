@@ -5,6 +5,7 @@ use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
+    /// Refused while the chat is archived, so the orchestration outbox keeps the result.
     pub async fn enqueue_task_result(
         &self,
         chat_id: &str,
@@ -17,6 +18,10 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
+        if self.lifecycle.is_closing(chat_id) {
+            let closing = crate::lifecycle_manager::LifecycleError::Closing(chat_id.to_owned());
+            return Err(AdapterError::DeliveryRejected(closing.to_string()).into());
+        }
         self.shared.restore_queue_pause(chat_id)?;
         let outgoing = self.prepare_outgoing(chat_id, content, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
