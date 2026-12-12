@@ -162,6 +162,7 @@ pub(super) fn build_spawn_command(
             .env("ANTHROPIC_AUTH_TOKEN", &proxy.auth_token)
             .env("ANTHROPIC_DEFAULT_HAIKU_MODEL", &proxy.small_fast_model)
             .env("ANTHROPIC_SMALL_FAST_MODEL", &proxy.small_fast_model)
+            .env("CLAUDE_CODE_DISABLE_1M_CONTEXT", "1")
             .env_remove("ANTHROPIC_API_KEY");
     }
     cmd
