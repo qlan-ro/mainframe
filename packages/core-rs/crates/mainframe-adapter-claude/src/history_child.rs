@@ -40,7 +40,7 @@ fn resolve(discovered: &DiscoveredFiles, id: &str) -> Result<String, AdapterErro
     if let Some(path) = children.iter().find(|file| agent_id(file) == Some(id)) {
         return Ok(path.clone());
     }
-    let memo = parent_agents(discovered);
+    let memo = parent_agents(discovered.parent_files());
     // An agent the parent names whose file is gone: no call id can match it.
     if memo.agents.contains_key(id) {
         return Err(unavailable());
@@ -53,9 +53,36 @@ fn resolve(discovered: &DiscoveredFiles, id: &str) -> Result<String, AdapterErro
         .ok_or_else(unavailable)
 }
 
-fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
-    let stamps: Vec<_> = discovered
-        .parent_files()
+fn fork_launch(files: &DiscoveredFiles, agent: &str) -> Option<String> {
+    let root = parent_agents(files.parent_files());
+    if let Some(call) = root.agents.get(agent) {
+        return Some(call.clone());
+    }
+
+    // A nested fork's receipt lives in the transcript of the agent that launched it.
+    let mut remaining: HashMap<_, _> = files
+        .subagent_files
+        .iter()
+        .filter_map(|path| Some((agent_id(path)?, path)))
+        .collect();
+    let mut pending = Vec::new();
+    let mut parent = root;
+    loop {
+        pending.extend(
+            parent
+                .agents
+                .keys()
+                .filter_map(|id| remaining.remove(id.as_str())),
+        );
+        parent = parent_agents(std::iter::once(pending.pop()?));
+        if let Some(call) = parent.agents.get(agent) {
+            return Some(call.clone());
+        }
+    }
+}
+
+fn parent_agents<'a>(files: impl Iterator<Item = &'a String>) -> Arc<CallMemo> {
+    let stamps: Vec<_> = files
         .map(|path| (path.clone(), Stamp::read(Path::new(path)).ok()))
         .collect();
     let mut memos = CALLS.lock_recover();
@@ -147,10 +174,7 @@ fn parse(
         Some(Err(shared)) => (shared.parse.clone(), shared.messages.as_ref().clone()),
         None => (ParseState::default(), Vec::new()),
     };
-    let launch = || {
-        let agent = agent_id(&path)?;
-        parent_agents(parent?).agents.get(agent).cloned()
-    };
+    let launch = || fork_launch(parent?, agent_id(&path)?);
     let lines = reader::visit_lines_from(&path, state.end, |line| {
         state.observe(line, &mut rows, launch)
     })?;
