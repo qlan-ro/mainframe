@@ -21,6 +21,14 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Keep absolute paths outside the active worktree intact. Open external files read-only when the daemon allows access.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
+## HTML files
+
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Load the saved document and its permitted local styles and images when the tab first appears.
+
+- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
+- Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
+- Open in browser requires a verified local file. Explain why the action is unavailable on remote connections or before the file loads.
+
 ## Agent tabs
 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.

@@ -26,11 +26,11 @@ import {
 } from './run-pane';
 
 /** Kinds backed by a file path, and therefore carrying a preview/permanent mode. */
-export type FileTabKind = Extract<RunTabKind, 'code' | 'diff' | 'skill' | 'viewer'>;
+export type FileTabKind = Extract<RunTabKind, 'code' | 'diff' | 'skill' | 'viewer' | 'html'>;
 
-const FILE_KINDS: ReadonlySet<RunTabKind> = new Set<RunTabKind>(['code', 'diff', 'skill', 'viewer']);
+const FILE_KINDS: ReadonlySet<RunTabKind> = new Set<RunTabKind>(['code', 'diff', 'skill', 'viewer', 'html']);
 
-/** True for a file-backed tab (code/diff/skill/viewer). */
+/** True for a file-backed tab (code/diff/skill/viewer/html). */
 export function isFileTab(tab: RunTab): boolean {
   return FILE_KINDS.has(tab.kind);
 }
@@ -54,6 +54,7 @@ export interface OpenFileTarget {
   kind: FileTabKind;
   path: string;
   alternatePath?: string;
+  daemonId?: string;
   title: string;
   /** Pre-resolved diff sides (a chat Edit card); absent means HEAD-vs-working. */
   original?: string;
@@ -77,16 +78,18 @@ function buildFileTab(target: OpenFileTarget, mode: TabMode): RunTab {
     mode,
     scopeKey: target.scopeKey,
   };
+  if (target.daemonId) tab.daemonId = target.daemonId;
   if (target.kind === 'diff') return { ...tab, original: target.original, modified: target.modified };
   return tab;
 }
 
 /** Identity of an open file tab: kind + path within one launch scope. */
-export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'alternatePath' | 'scopeKey'>;
+export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'alternatePath' | 'scopeKey' | 'daemonId'>;
 
 function sameFile(target: FileTabIdentity): (t: RunTab) => boolean {
   return (t) =>
     t.kind === target.kind &&
+    t.daemonId === target.daemonId &&
     t.path != null &&
     (t.path === target.path || t.path === target.alternatePath) &&
     (t.scopeKey ?? null) === (target.scopeKey ?? null);

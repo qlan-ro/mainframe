@@ -16,9 +16,9 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { toFileRef } from '@/lib/files/file-ref';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
-export function useViewerAbsolutePath(path: string): string | null {
+export function useViewerAbsolutePath(path: string | null): string | null {
   const bases = useActiveBasesStore((s) => s.bases);
-  return toFileRef(path, bases).absolute ?? null;
+  return path ? (toFileRef(path, bases).absolute ?? null) : null;
 }
 
 export type NativeFileAction = 'reveal' | 'open';
@@ -34,16 +34,18 @@ interface NativeFileActionState {
  * `open` opens it with its default app. Both need the daemon's filesystem to
  * be this machine's and an absolute path.
  */
-export function useNativeFileAction(path: string, action: NativeFileAction): NativeFileActionState {
+export function useNativeFileAction(path: string | null, action: NativeFileAction): NativeFileActionState {
   const host = useHost();
   const isLocal = useDaemonIsLocal();
   const absolutePath = useViewerAbsolutePath(path);
 
   const disabledReason = !isLocal
     ? 'Unavailable: file lives on the remote server'
-    : absolutePath === null
-      ? 'Unavailable: project root is unknown for this relative path'
-      : null;
+    : path === null
+      ? 'Open in browser requires a loaded local file'
+      : absolutePath === null
+        ? 'Unavailable: project root is unknown for this relative path'
+        : null;
 
   async function run() {
     if (disabledReason !== null || absolutePath === null) return;

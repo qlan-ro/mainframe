@@ -39,10 +39,8 @@ vi.mock('../context-menu/EditorContextMenu', () => ({
 
 type CmProps = ComponentProps<typeof import('../inline-comments/CmEditorWithComments').CmEditorWithComments>;
 type MdProps = ComponentProps<typeof import('../MarkdownEditorTab').MarkdownEditorTab>;
-type HtmlProps = ComponentProps<typeof import('../HtmlEditorTab').HtmlEditorTab>;
 const cmProps: CmProps[] = [];
 const mdProps: MdProps[] = [];
-const htmlProps: HtmlProps[] = [];
 const FAKE_VIEW = { fake: 'view' };
 
 vi.mock('../inline-comments/CmEditorWithComments', () => ({
@@ -58,13 +56,6 @@ vi.mock('../MarkdownEditorTab', () => ({
     return <div data-testid="markdown-editor-mock" />;
   },
 }));
-vi.mock('../HtmlEditorTab', () => ({
-  HtmlEditorTab: (props: HtmlProps) => {
-    htmlProps.push(props);
-    return <div data-testid="html-editor-mock" />;
-  },
-}));
-
 const fileChangeListeners = new Map<string, () => void>();
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
@@ -112,7 +103,6 @@ const lastCm = () => cmProps[cmProps.length - 1]!;
 beforeEach(() => {
   cmProps.length = 0;
   mdProps.length = 0;
-  htmlProps.length = 0;
   lspCallOrder.length = 0;
   mockConnected = false;
   identity.projectId = 'proj-1';
@@ -177,17 +167,22 @@ describe('EditorTab — read-only', () => {
 });
 
 describe('EditorTab — routing and LSP', () => {
-  it('routes an .html file to HtmlEditorTab with the live buffer value (no-project host read)', async () => {
+  it('reads HTML outside a project through the daemon without a chat or writable buffer', async () => {
     identity.projectId = undefined;
-    setHostForTesting(new FakeHostBridge({ fs: { readFile: 'host content' } }));
-    const { rerender } = render(<EditorTab tabId="t" path="/project/site/index.html" />);
-    await screen.findByTestId('html-editor-mock');
-    expect(htmlProps[htmlProps.length - 1]?.value).toBe('host content');
-
-    act(() => htmlProps[htmlProps.length - 1]!.onChange('<h1>edited</h1>'));
-    rerender(<EditorTab tabId="t" path="/project/site/index.html" />);
-    expect(htmlProps[htmlProps.length - 1]?.value).toBe('<h1>edited</h1>');
-    expect(screen.queryByTestId('cm-editor-mock')).toBeNull();
+    const path = '/studio/notes.htm';
+    const content = '<h1>External</h1>';
+    const response = Response.json({ success: true, data: { absolutePath: path, access: 'external', content } });
+    const read = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+    try {
+      render(<EditorTab tabId="t" path={path} />);
+      await screen.findByTestId('cm-editor-mock');
+      expect(lastCm()).toMatchObject({ value: content, readOnly: true });
+      expect(JSON.parse(String(read.mock.calls[0]?.[1]?.body))).toEqual({ purpose: 'source', path });
+      expect(fileChangeListeners.has(path)).toBe(false);
+      expect(useEditorStore.getState().buffers.size).toBe(0);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it.each([

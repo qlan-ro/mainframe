@@ -57,6 +57,23 @@ describe('openFileTab — preview slot', () => {
     expect(paneTabs(fallback.run, 0).map((t) => t.id)).toEqual(['term', a.tabId, fallback.tabId]);
   });
 
+  it('focuses an HTML tab across panes and keeps same-path tabs on another daemon separate', () => {
+    const base = split();
+    const target = code('site/../report.html', { kind: 'html', scopeKey: 'p:/r', daemonId: 'local' });
+    const first = openFileTab(base, target, 'permanent', base.panes[1]!.id);
+    const second = openFileTab(first.run, { ...target, daemonId: 'other' }, 'permanent');
+    const again = openFileTab(
+      second.run,
+      { ...target, alternatePath: target.path, path: '/r/' + target.path },
+      'permanent',
+    );
+    expect(second.tabId).not.toBe(first.tabId);
+    expect(again.run.panes[1]!.active).toBe(first.tabId);
+    expect(again.tabId).toBe(first.tabId);
+    expect(activeFileTab({ ...again.run, panes: [again.run.panes[1]!] })?.path).toBe('/r/site/../report.html');
+    expect(paneTabs(again.run, 0).map((t) => t.id)).toEqual(['term', second.tabId]);
+  });
+
   it('keeps one preview per scope', () => {
     const a = openFileTab(null, code('/a.ts', { scopeKey: 'proj:/wt-a' }), 'preview');
     const b = openFileTab(a.run, code('/b.ts', { scopeKey: 'proj:/wt-b' }), 'preview');
@@ -102,6 +119,7 @@ it.each<[RunTab['kind'], boolean]>([
   ['diff', true],
   ['skill', true],
   ['viewer', true],
+  ['html', true],
   ['preview', false],
   ['console', false],
   ['terminal', false],

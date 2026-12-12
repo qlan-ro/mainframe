@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/context-menu';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useHost } from '@/lib/host';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { useLayoutStore } from '@/store/layout';
@@ -43,7 +44,8 @@ interface FileTreeRowMenuProps {
  */
 function KeepOpenMenuItem({ entry }: { entry: FileTreeEntry }) {
   const scopeKey = useActiveBasesStore((s) => s.scopeKey ?? undefined);
-  const target = { kind: kindForPath(entry.path), path: entry.path, scopeKey };
+  const kind = kindForPath(entry.path);
+  const target = { kind, path: entry.path, scopeKey, daemonId: kind === 'html' ? getActiveDaemon().id : undefined };
   const existing = useLayoutStore((s) => findOpenFileTab(s.run, target));
   const alreadyPermanent = existing != null && (existing.mode ?? 'permanent') === 'permanent';
   if (entry.type === 'directory' || alreadyPermanent) return null;

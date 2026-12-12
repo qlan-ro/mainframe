@@ -12,6 +12,7 @@
  * Pure view-derivation: the global store is untouched; this only shapes what
  * the workspace renders for the current scope.
  */
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isConversationTab, type RunPane, type RunState } from './run-pane';
 
 /**
@@ -26,9 +27,13 @@ import { isConversationTab, type RunPane, type RunState } from './run-pane';
 export function filterRunByScope(run: RunState | null, activeScopeKey: string | null): RunState | null {
   if (!run) return null;
 
+  const daemonId = getActiveDaemon().id;
   const panes: RunPane[] = [];
   for (const pane of run.panes) {
-    const tabs = pane.tabs.filter((t) => isConversationTab(t) || (t.scopeKey ?? null) === activeScopeKey);
+    const tabs = pane.tabs.filter(
+      (t) =>
+        isConversationTab(t) || ((!t.daemonId || t.daemonId === daemonId) && (t.scopeKey ?? null) === activeScopeKey),
+    );
     if (tabs.length === 0) continue;
     const active = tabs.some((t) => t.id === pane.active) ? pane.active : tabs[0]!.id;
     panes.push({ ...pane, tabs, active });

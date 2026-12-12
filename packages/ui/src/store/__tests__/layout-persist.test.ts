@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { layoutPersistOptions, sanitizeRun, serializeSessions } from '../layout-persist';
+import { layoutPersistOptions, reviveSessions, sanitizeRun, serializeSessions } from '../layout-persist';
 import { useLayoutStore } from '../layout';
 import type { RunState } from '../run-pane';
 import type { SessionWorkspace } from '../layout';
@@ -36,6 +36,23 @@ describe('layout-persist', () => {
         ]),
       ),
     ).toBeNull();
+  });
+
+  it('restores only stable HTML tab metadata on the originating daemon', () => {
+    const report = {
+      id: 'report',
+      title: 'report.htm',
+      path: 'docs/report.htm',
+      kind: 'html',
+      mode: 'permanent',
+      scopeKey: 'p:/repo',
+      daemonId: 'local',
+    };
+    const loaded = { ...report, openRequest: 3, srcDoc: '<p>Private</p>', ticket: 'temporary' };
+    const other = { ...loaded, id: 'other', daemonId: 'remote' };
+    const sessions = serializeSessions(new Map([['chat', { layout, run: run([loaded, other]) }]]));
+    expect(sessions['chat']?.run?.panes[0]?.tabs).toEqual([report]);
+    expect(reviveSessions(sessions).get('chat')?.run?.panes[0]?.tabs).toEqual([report]);
   });
 
   it('serializeSessions sanitizes run and skips __LOCALID_ drafts', () => {

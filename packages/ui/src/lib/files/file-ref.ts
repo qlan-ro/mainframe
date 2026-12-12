@@ -99,6 +99,10 @@ export function toFileRef(rawPath: string, bases: FileBases): FileRef {
   return { relative: normalized, absolute: normalized, isExternal: true };
 }
 
+export function isHtmlFile(path: string): boolean {
+  return /\.html?$/i.test(path);
+}
+
 function cleanOpenPath(path: string): string {
   const normalized = normalizeSeparators(path);
   const segments = normalized.split('/').filter((segment) => segment && segment !== '.');

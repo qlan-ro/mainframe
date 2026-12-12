@@ -2,20 +2,16 @@ import { create } from 'zustand';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
 
+export function editorViewKey(key: string, scopeKey: string | null): string {
+  return daemonScopedKey(JSON.stringify([scopeKey, key]));
+}
+
 export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
   return daemonScopedKey(
     JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, fileOpenPaths(path, bases).key]),
   );
 }
 
-/**
- * Per-file view-state snapshot: selection anchor/head + scroll offset.
- * Replaces Monaco's free `editor.saveViewState()` / `editor.restoreViewState()`.
- *
- * Keyed by the absolute file path so switching tabs and back restores exactly
- * where the user was. The tab model (Phase 7) will extend this store with
- * open-tabs; here we only keep the minimal view-state cache needed by CmEditor.
- */
 export interface EditorViewState {
   selectionAnchor: number;
   selectionHead: number;
@@ -36,7 +32,7 @@ export interface EditorBufferState {
  * Target position to reveal when an editor for a given path first mounts (or
  * when the reveal target changes). Stashed by intent-subscriber when an
  * `open-file` intent includes a `line`/`character` position. Consumed
- * (and cleared) by CmEditor on mount to scroll to the target line.
+ * (and cleared) by CmEditor as soon as the document is available.
  */
 export interface RevealTarget {
   /** 0-based line number. */
@@ -61,15 +57,10 @@ function evictOldest<K, V>(map: Map<K, V>): Map<K, V> {
 }
 
 interface EditorStore {
-  /** view-state (selection + scroll) per absolute path */
+  /** Selection and scroll per daemon, scope and file. */
   viewStates: Map<string, EditorViewState>;
   /** in-memory value cache per daemon, project, worktree and path */
   buffers: Map<string, EditorBufferState>;
-  /**
-   * Pending reveal targets keyed by absolute path. Set by intent-subscriber
-   * when an `open-file` intent carries a position. Consumed and cleared by
-   * CmEditor on mount so the scroll fires exactly once.
-   */
   revealTargets: Map<string, RevealTarget>;
 
   saveViewState: (path: string, state: EditorViewState) => void;
@@ -128,7 +119,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     set((prev) => {
       const next = new Map(prev.revealTargets);
       next.set(path, target);
-      return { revealTargets: next };
+      return { revealTargets: evictOldest(next) };
     });
   },
 
@@ -142,7 +133,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     set((prev) => {
       const next = new Map(prev.revealTargets);
       next.delete(path);
-      return { revealTargets: next };
+      return { revealTargets: evictOldest(next) };
     });
     return target;
   },

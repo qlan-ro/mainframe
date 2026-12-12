@@ -13,6 +13,7 @@
  */
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
 import { PreviewInstance } from '@/features/preview/PreviewInstance';
+import { WorkspaceHtmlTab } from '@/features/url-tab/WorkspaceHtmlTab';
 import { UrlTabInstance } from '@/features/url-tab/UrlTabInstance';
 import { ConsolePane } from '@/features/run/ConsolePane';
 import { ConversationTabBody } from '@/features/workspace-chat/ConversationTabBody';
@@ -67,6 +68,7 @@ function WorkspaceTabBody({
       />
     );
   }
+  if (tab.kind === 'html') return <WorkspaceHtmlTab tab={tab} visible={active && visible} />;
   if (tab.kind === 'url') {
     // A corrupt persisted tab with no url resolves to the `invalid` body, which
     // still carries a live address bar — never the placeholder below.
