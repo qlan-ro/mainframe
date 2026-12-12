@@ -96,9 +96,19 @@ async fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
     let root = crate::skill_path::versioned_plugin("/project");
     let dir = tempfile::tempdir().unwrap();
     let transcript = dir.path().join("session.jsonl");
-    for base in [root.clone(), root.join("SKILL.md")] {
+    let tags = concat!(
+        "<command-message>pdf</command-message>\n",
+        "<command-name>/tools:pdf</command-name>\n",
+        "<command-args></command-args>\n",
+        "<skill-format>true</skill-format>\n",
+    );
+    for (prefix, base) in [
+        ("", root.clone()),
+        ("", root.join("SKILL.md")),
+        (tags, root.clone()),
+    ] {
         let text = format!(
-            "Base directory for this skill: {}\nRead PDFs",
+            "{prefix}Base directory for this skill: {}\nRead PDFs",
             base.display()
         );
         let entry = json!({"type":"user","uuid":"skill","isMeta":true,
@@ -108,8 +118,10 @@ async fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
             .await
             .unwrap();
         assert_eq!(messages.len(), 1);
+        let content = json!(messages[0].content);
+        assert_eq!(content[0]["content"], "Read PDFs", "{prefix}");
         assert_eq!(
-            json!(messages[0].content)[0]["path"],
+            content[0]["path"],
             json!(root.canonicalize().unwrap().join("SKILL.md")),
             "{base:?}"
         );

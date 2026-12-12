@@ -19,18 +19,33 @@ pub(super) fn command_name(text: &str) -> Option<String> {
         Some(inner.to_string())
     }
 }
-pub(super) fn base_dir(text: &str) -> Option<&str> {
-    const PREFIX: &str = "Base directory for this skill:";
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix(PREFIX) {
-            let v = rest.trim();
-            if !v.is_empty() {
-                return Some(v);
-            }
+
+fn skill_header(text: &str) -> Option<(&str, &str)> {
+    const BASE_DIR: &str = "Base directory for this skill:";
+    let mut rest = text.trim_start();
+    while let Some(open) = rest.strip_prefix('<') {
+        let (tag, body) = open.split_once('>')?;
+        let close = match tag {
+            "command-name" => "</command-name>",
+            "command-message" => "</command-message>",
+            "command-args" => "</command-args>",
+            "skill-format" => "</skill-format>",
+            _ => return None,
+        };
+        let (value, tail) = body.split_once(close)?;
+        if (tag == "skill-format" && value != "true")
+            || (tag != "command-args" && value.contains('<'))
+        {
+            return None;
         }
+        rest = tail.trim_start();
     }
-    None
+    let rest = rest.strip_prefix(BASE_DIR)?;
+    let (dir, body) = rest.split_once('\n').unwrap_or((rest, ""));
+    let dir = dir.trim();
+    (!dir.is_empty()).then_some((dir, body))
 }
+
 pub(super) fn strip_tag(text: &str, tag: &str) -> String {
     let open = format!("<{tag}>");
     let close = format!("</{tag}>");
@@ -54,46 +69,30 @@ pub(super) fn strip_tag(text: &str, tag: &str) -> String {
     out.push_str(rest);
     out
 }
-pub(super) fn strip_base_dir_line(text: &str) -> String {
-    const PREFIX: &str = "Base directory for this skill:";
-    let mut result = String::with_capacity(text.len());
-    let mut removed = false;
-    let mut chars = text;
-    while !chars.is_empty() {
-        let line_end = chars.find('\n').map(|i| i + 1).unwrap_or(chars.len());
-        let line = &chars[..line_end];
-        if !removed && line.trim_end_matches('\n').starts_with(PREFIX) {
-            removed = true; // drop this line (incl. its newline)
-        } else {
-            result.push_str(line);
-        }
-        chars = &chars[line_end..];
-    }
-    result
-}
 
 const SKILL_FORMAT: &str = "<skill-format>true</skill-format>";
 
 pub(super) fn is_skill_wrapper(text: &str) -> bool {
-    base_dir(text).is_some()
+    skill_header(text).is_some()
         || (text.trim_start().starts_with('<')
             && text.contains(SKILL_FORMAT)
             && command_name(text).is_some())
 }
 
 pub(super) fn extract_skill_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
-    let base = base_dir(text);
-    if !text.contains(SKILL_FORMAT) && base.is_none() {
+    let header = skill_header(text);
+    if header.is_none() && !text.contains(SKILL_FORMAT) {
         return None;
     }
-    let (skill_name, final_path) = skills.injection(command_name(text), base)?;
-
-    let content = strip_tag(text, "command-message");
-    let content = strip_tag(&content, "command-name");
-    let content = strip_tag(&content, "skill-format");
-    let content = strip_base_dir_line(&content);
-    let content = content.trim().to_string();
-
+    let (skill_name, final_path) =
+        skills.injection(command_name(text), header.map(|(dir, _)| dir))?;
+    let content = if let Some((_, body)) = header {
+        body.trim().to_owned()
+    } else {
+        let content = strip_tag(text, "command-message");
+        let content = strip_tag(&content, "command-name");
+        strip_tag(&content, "skill-format").trim().to_owned()
+    };
     Some(LoadedSkill {
         skill_name,
         path: final_path,
@@ -102,7 +101,7 @@ pub(super) fn extract_skill_block(text: &str, skills: &SkillLookup) -> Option<Lo
 }
 
 pub(super) fn command_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
-    if base_dir(text).is_some() {
+    if skill_header(text).is_some() {
         return extract_skill_block(text, skills);
     }
     let skill_name = command_name(text)?;
@@ -115,6 +114,6 @@ pub(super) fn command_block(text: &str, skills: &SkillLookup) -> Option<LoadedSk
 }
 
 pub(crate) fn history_skill(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
-    base_dir(text)?;
+    skill_header(text)?;
     extract_skill_block(text, skills)
 }

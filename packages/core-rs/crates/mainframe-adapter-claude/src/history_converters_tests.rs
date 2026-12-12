@@ -53,13 +53,11 @@ fn only_what_the_transcript_shows_is_converted() {
     let user = |content: &Value, field: &str, value: Value| json!({"type": "user", field: value, "message": {"role": "user", "content": content}});
     let compacted = "<local-command-stdout>Compacted </local-command-stdout>";
     let quoting = format!("Explain {compacted} in the transcript.");
+    let quoted_skill =
+        "Explain this output:\nBase directory for this skill: /tmp/example\nWhy did it fail?";
     let wrapper = "<local-command-stdout>Example</local-command-stdout>";
     let remote = "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nInstructions";
     let mut cases = vec![
-        (
-            user(&text(&quoting), "uuid", json!("u1")),
-            Some(text(&quoting)),
-        ),
         // An empty thinking block carries only a signature.
         (
             json!({"type": "assistant", "uuid": "a1", "message": {"content": [
@@ -87,6 +85,12 @@ fn only_what_the_transcript_shows_is_converted() {
         |text: &str| json!(text),
         |text: &str| json!([{"type": "text", "text": text}]),
     ] {
+        for prompt in [quoting.as_str(), quoted_skill] {
+            cases.push((
+                user(&shape(prompt), "uuid", json!("u1")),
+                Some(text(prompt)),
+            ));
+        }
         cases.push((user(&shape(compacted), "uuid", json!("u1")), None));
         cases.push((user(&shape(remote), "uuid", json!("u1")), None));
         // A person's prompt survives even when it is nothing but a wrapper.
