@@ -66,13 +66,12 @@ beforeEach(async () => {
   vi.spyOn(git, 'dismissWorktreeOffer').mockResolvedValue(undefined);
   await rig.ctrl.load();
 });
-afterEach(async () => {
+afterEach(() => {
   cleanup();
   toast.dismiss();
   rig.ctrl.dispose();
   vi.restoreAllMocks();
   preferences.persist.clearStorage();
-  await new Promise((resolve) => setTimeout(resolve, 250));
 });
 
 it('keeps the grouped permission actionable and restores only the pending offer when busy', async () => {
