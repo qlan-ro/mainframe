@@ -122,8 +122,12 @@ async function expectOnlyFreshResult(view: ReturnType<typeof render>, status: Ta
   expect(screen.queryAllByText(/Review filters|Audit the store/)).toHaveLength(0);
 }
 
-it('treats the first successful list after a failed startup as history', async () => {
+it.each([
+  { scenario: 'no list succeeded', loaded: false },
+  { scenario: 'a superseded list succeeded', loaded: true },
+])('treats the first successful list after a failed startup as history when $scenario', async ({ loaded }) => {
   resetSessionListLoadState();
+  if (loaded) useSessionListLoadState.getState().markLoaded();
   useSessionListLoadState.getState().setFailed(true);
   f.items = [];
   const view = render(app());
@@ -137,6 +141,16 @@ it('treats the first successful list after a failed startup as history', async (
   f.loading = false;
   view.rerender(app());
   await expectOnlyFreshResult(view);
+});
+
+it('keeps the active delivery warning and shows live results during a failed refresh', async () => {
+  list('completed', [stalled]);
+  const view = render(app());
+  const retry = await screen.findByRole('button', { name: 'Retry delivery' });
+  act(() => useSessionListLoadState.getState().setFailed(true));
+  await expectOnlyFreshResult(view);
+  act(() => useSessionListLoadState.getState().setFailed(false));
+  expect(screen.getByRole('button', { name: 'Retry delivery' })).toBe(retry);
 });
 
 it('skips results completed while away when returning to a daemon on the same port', async () => {

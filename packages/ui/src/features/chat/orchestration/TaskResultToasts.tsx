@@ -20,9 +20,10 @@ interface SeenTasks {
 let generation = 0;
 const seenByDaemon = new Map<string, SeenTasks>();
 
-function taskHistory(daemonId: string, port: number, epoch: number) {
+function taskHistory(daemonId: string, port: number, epoch: number, failed: boolean) {
   const previous = seenByDaemon.get(daemonId);
   if (previous?.epoch === epoch && previous.port === port) return { seen: previous, initial: false };
+  if (failed) return null;
   const seen: SeenTasks = {
     epoch,
     port,
@@ -127,6 +128,7 @@ export function TaskResultToasts({ port }: { port: number }) {
   const showResults = useRequestToastPreferences((s) => s.delegatedChatResults);
   const loading = useAuiState((s) => s.threads.isLoading);
   const epoch = useSessionListLoadState((s) => (s.loaded ? sessionListEpoch() : null));
+  const failed = useSessionListLoadState((s) => s.failed);
   const daemonId = getActiveDaemon().id;
 
   useEffect(
@@ -140,7 +142,9 @@ export function TaskResultToasts({ port }: { port: number }) {
 
   useEffect(() => {
     if (loading || epoch === null) return;
-    const { seen, initial } = taskHistory(daemonId, port, epoch);
+    const history = taskHistory(daemonId, port, epoch, failed);
+    if (!history) return;
+    const { seen, initial } = history;
     const notify = showResults && !initial;
     const visible = new Map(
       items.filter((item) => !item.custom.hiddenAutomationChat).map((item) => [item.remoteId, item]),
@@ -164,7 +168,7 @@ export function TaskResultToasts({ port }: { port: number }) {
         chatId,
       });
     }
-  }, [daemonId, epoch, items, loading, port, showResults]);
+  }, [daemonId, epoch, failed, items, loading, port, showResults]);
 
   return null;
 }
