@@ -1,0 +1,48 @@
+diff --git a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
+index 46b7a940b..f0f66e029 100644
+--- a/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
++++ b/packages/core-rs/crates/mainframe-chat/src/chat_manager/maintenance_queue_pause_tests.rs
+@@ -290,3 +290,43 @@ async fn stop_repairs_stale_working_and_pauses_queue() {
+         );
+     }
+ }
++
++async fn queued_after_stop_with_empty_queue(stop: bool) -> Vec<String> {
++    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
++    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
++    manager.send_message("c", "first", None, None).await.unwrap();
++    if stop {
++        manager.stop_chat("c").await.unwrap();
++    }
++    finish_turn(&session, false);
++    manager.send_message("c", "a", None, None).await.unwrap();
++    assert_eq!(session.sent.lock_recover().len(), 2);
++    let b = manager
++        .send_message_with_queue_id("c", "b", None, None)
++        .await
++        .unwrap();
++    assert!(b.is_some(), "b is queued behind a's turn");
++    finish_turn(&session, false);
++    manager.drain_maintenance_queue("c").await.unwrap();
++    assert!(deps.idle_queue_list("c").unwrap().len() <= 1);
++    let sent = session.sent.lock_recover().iter().map(|s| s.0.clone()).collect();
++    sent
++}
++
++#[tokio::test]
++async fn message_queued_without_a_stop_is_delivered_after_the_turn() {
++    assert_eq!(queued_after_stop_with_empty_queue(false).await, ["first", "a", "b"]);
++}
++
++#[tokio::test]
++async fn stop_with_empty_queue_does_not_hold_messages_queued_later() {
++    assert_eq!(queued_after_stop_with_empty_queue(true).await, ["first", "a", "b"]);
++}
++
++#[tokio::test]
++async fn stop_with_empty_queue_stores_no_pause() {
++    let (manager, deps, _) = fixture(IdleTestSession::new()).await;
++    manager.stop_chat("c").await.unwrap();
++    assert!(!manager.shared.queue_input_paused("c", false));
++    assert_eq!(deps.idle_queue_pause_reason("c").unwrap(), None);
++}

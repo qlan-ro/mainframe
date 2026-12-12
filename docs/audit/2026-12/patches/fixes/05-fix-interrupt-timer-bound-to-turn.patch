@@ -1,0 +1,470 @@
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence.rs
+index ecf331c5e..eff857ff7 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence.rs
+@@ -66,6 +66,10 @@ pub(crate) struct Quiescence {
+     /// A turn is starting or running.
+     busy: bool,
+     turn_running: bool,
++    /// Turns started on this process: what an interrupt's fallback targets.
++    turns: u64,
++    /// A prompt went to stdin and no turn has started or ended since.
++    prompt_pending: bool,
+     /// Live background agents.
+     agents: HashSet<String>,
+     /// Shell tasks by id, from the type their start or a task list carried.
+@@ -91,6 +95,24 @@ impl Quiescence {
+         }
+     }
+ 
++    pub(crate) fn prompt_written(&mut self) {
++        self.prompt_pending = true;
++    }
++
++    /// The turn an interrupt sent now would stop: the running one, else the
++    /// one a written prompt is starting.
++    pub(crate) fn interrupt_target(&self) -> Option<u64> {
++        if self.turn_running {
++            Some(self.turns)
++        } else {
++            self.prompt_pending.then_some(self.turns + 1)
++        }
++    }
++
++    pub(crate) fn is_running(&self, turn: u64) -> bool {
++        self.turn_running && self.turns == turn
++    }
++
+     pub(crate) fn status(&self, now: Instant) -> InputQuiescence {
+         if self.busy || !self.agents.is_empty() {
+             return InputQuiescence::Busy;
+@@ -171,6 +193,7 @@ impl Quiescence {
+             (Some("result"), _) if !is_subagent(event) => {
+                 tracing::info!(subtype, "provider turn ended");
+                 self.turn_running = false;
++                self.prompt_pending = false;
+                 if !self.state_events {
+                     self.busy = false;
+                 }
+@@ -221,6 +244,10 @@ impl Quiescence {
+         if !self.busy {
+             tracing::info!(signal, "provider turn started");
+         }
++        if !self.turn_running {
++            self.turns += 1;
++            self.prompt_pending = false;
++        }
+         self.busy = true;
+         self.turn_running = true;
+         // This turn carries any notification that came before it.
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_session_tests.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_session_tests.rs
+index fd89c32ce..95a337a6d 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_session_tests.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_session_tests.rs
+@@ -257,3 +257,21 @@ fn a_reported_turn_keeps_the_queued_line_unwritten() {
+     // Lines without a guard pass.
+     assert!(write_line(&guards, &recorder));
+ }
++
++#[test]
++fn only_a_queued_line_that_went_out_awaits_a_turn_for_interrupts() {
++    let (guards, recorder) = guarded();
++    let tracker = &recorder.tracker;
++    tracker
++        .lock_recover()
++        .observe(&state("running"), Instant::now());
++    assert!(!write_line(&guards, &recorder));
++    tracker
++        .lock_recover()
++        .observe(&state("idle"), Instant::now());
++    assert_eq!(tracker.lock_recover().interrupt_target(), None);
++
++    let (guards, recorder) = guarded();
++    assert!(write_line(&guards, &recorder));
++    assert_eq!(recorder.tracker.lock_recover().interrupt_target(), Some(1));
++}
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_write.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_write.rs
+index f8cd8e194..40203140a 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_write.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/quiescence_write.rs
+@@ -51,13 +51,19 @@ struct QueuedLine {
+ impl WriteGate for QueuedLine {
+     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
+         {
+-            let tracker = self.tracker.lock_recover();
++            let mut tracker = self.tracker.lock_recover();
+             let quiescence = if self.guard.waits_only_for_turn() {
+                 tracker.turn_quiescence()
+             } else {
+                 tracker.status(Instant::now())
+             };
+-            self.guard.admit(quiescence, write);
++            self.guard.admit(quiescence, &mut || {
++                let first = write();
++                if first == FirstWrite::Accepted {
++                    tracker.prompt_written();
++                }
++                first
++            });
+         }
+         self.guard.released();
+     }
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session.rs
+index 839bf361a..6e5c2e7e7 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/session.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session.rs
+@@ -215,6 +215,8 @@ mod adapter;
+ mod compaction;
+ #[path = "session_controls.rs"]
+ mod controls;
++#[path = "session_interrupt.rs"]
++mod interrupt;
+ #[path = "session_lifecycle.rs"]
+ mod lifecycle;
+ #[cfg(test)]
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session_interrupt.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session_interrupt.rs
+new file mode 100644
+index 000000000..6d5404f1c
+--- /dev/null
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session_interrupt.rs
+@@ -0,0 +1,41 @@
++use super::*;
++impl ClaudeSession {
++    pub(super) fn install_interrupt_timer(&self, child_for_timer: ChildHandle) {
++        let Some(turn) = self.quiescence.lock_recover().interrupt_target() else {
++            return;
++        };
++        let quiescence = Arc::clone(&self.quiescence);
++        let state = self.state.clone();
++        let session_id = self.id.clone();
++        let mut current = self.state();
++        let handle = tokio::spawn(async move {
++            tokio::time::sleep(Duration::from_millis(10_000)).await;
++            let running = quiescence.lock_recover().is_running(turn);
++            let mut st = state.lock_recover();
++            let timer_id = st.interrupt_timer.as_ref().map(|timer| timer.id());
++            if timer_id != Some(tokio::task::id()) {
++                return;
++            }
++            st.interrupt_timer = None;
++            let same = st
++                .child
++                .as_ref()
++                .is_some_and(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited));
++            if running && same && !child_for_timer.exited() {
++                tracing::warn!(
++                    session_id = %session_id,
++                    "protocol interrupt timed out, sending SIGINT fallback"
++                );
++                child_for_timer.signal(Signal::Int);
++            }
++        });
++        if let Some(previous) = current.interrupt_timer.replace(handle) {
++            previous.abort();
++        }
++    }
++    pub(crate) fn clear_interrupt_timer(&self) {
++        if let Some(h) = self.state().interrupt_timer.take() {
++            h.abort();
++        }
++    }
++}
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session_lifecycle.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session_lifecycle.rs
+index e78a50764..f8ce7d1fe 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/session_lifecycle.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session_lifecycle.rs
+@@ -68,39 +68,6 @@ impl ClaudeSession {
+         self.state().active_tasks.retain(|_, task| task.completed);
+         Ok(())
+     }
+-    fn install_interrupt_timer(&self, child_for_timer: ChildHandle) {
+-        let state = self.state.clone();
+-        let session_id = self.id.clone();
+-        let mut current = self.state();
+-        let handle = tokio::spawn(async move {
+-            tokio::time::sleep(Duration::from_millis(10_000)).await;
+-            let mut st = state.lock_recover();
+-            let timer_id = st.interrupt_timer.as_ref().map(|timer| timer.id());
+-            if timer_id != Some(tokio::task::id()) {
+-                return;
+-            }
+-            st.interrupt_timer = None;
+-            let same = st
+-                .child
+-                .as_ref()
+-                .is_some_and(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited));
+-            if same && !child_for_timer.exited() {
+-                tracing::warn!(
+-                    session_id = %session_id,
+-                    "protocol interrupt timed out, sending SIGINT fallback"
+-                );
+-                child_for_timer.signal(Signal::Int);
+-            }
+-        });
+-        if let Some(previous) = current.interrupt_timer.replace(handle) {
+-            previous.abort();
+-        }
+-    }
+-    pub(crate) fn clear_interrupt_timer(&self) {
+-        if let Some(h) = self.state().interrupt_timer.take() {
+-            h.abort();
+-        }
+-    }
+     pub(crate) fn request_context_usage(&self) {
+         if self.state().child.is_none() {
+             return;
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session_prompt.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session_prompt.rs
+index bb628978d..18d3e4a42 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/session_prompt.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session_prompt.rs
+@@ -11,6 +11,17 @@ impl ClaudeSession {
+         self.bump_last_activity();
+         Ok(())
+     }
++    /// A line that starts a turn. A queued line is marked by its gate when written.
++    fn write_prompt(&self, line: String, uuid: Option<&str>) -> Result<(), AdapterError> {
++        let guards = self.queued_write_guards.lock_recover();
++        let gated = uuid.is_some_and(|id| guards.contains_key(id));
++        drop(guards);
++        self.write_stdin(line)?;
++        if !gated {
++            self.quiescence.lock_recover().prompt_written();
++        }
++        Ok(())
++    }
+     fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
+         match tx.try_write(bytes) {
+             Ok(()) => Ok(()),
+@@ -60,7 +71,7 @@ impl ClaudeSession {
+             tx.try_write(bytes)
+                 .map_err(|_| AdapterError::Message("native compaction stdin unavailable".into()))
+         } else {
+-            self.write_stdin(payload.to_string())
++            self.write_prompt(payload.to_string(), uuid)
+         }
+     }
+     pub async fn send_message(
+@@ -75,7 +86,7 @@ impl ClaudeSession {
+         let chat_id = self.state().chat_id.clone();
+         let payload =
+             crate::user_payload::build_user_payload(&chat_id, &message, &images, uuid.as_deref());
+-        self.write_stdin(payload.to_string())
++        self.write_prompt(payload.to_string(), uuid.as_deref())
+     }
+     /// A user message the CLI folds into the running turn at its next tool
+     /// boundary (`priority: "next"`). Never `"now"`: that aborts in-flight
+diff --git a/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs b/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
+index cbafcdd5e..7aee437f1 100644
+--- a/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
++++ b/packages/core-rs/crates/mainframe-adapter-claude/src/session_tests_lifecycle_tests_interrupt.rs
+@@ -1,20 +1,200 @@
+ use super::*;
+ 
+-#[tokio::test(start_paused = true)]
+-async fn result_cancels_both_interrupt_fallbacks() {
+-    let s = session();
++fn emit(s: &ClaudeSession, event: Value) {
++    crate::events::handle_stdout(s, format!("{event}\n").as_bytes(), &NullSink);
++}
++
++fn start_turn(s: &ClaudeSession) {
++    emit(
++        s,
++        json!({ "type": "system", "subtype": "init", "session_id": "sess-1" }),
++    );
++}
++
++fn end_turn(s: &ClaudeSession) {
++    emit(s, json!({ "type": "result", "subtype": "success" }));
++}
++
++fn with_stdin(s: &ClaudeSession) -> (TestChild, mpsc::Receiver<Vec<u8>>) {
+     let (child, ctrl) = test_child();
+     s.set_child_for_test(child);
++    let (tx, rx) = StdinTx::channel(64);
++    s.set_stdin_for_test(Some(tx));
++    (ctrl, rx)
++}
++
++fn acknowledge_interrupt(s: &ClaudeSession, rx: &mut mpsc::Receiver<Vec<u8>>) {
++    let request = read_json(rx);
++    assert_eq!(request["request"]["subtype"], "interrupt");
++    emit(
++        s,
++        json!({
++            "type": "control_response",
++            "response": { "subtype": "success", "request_id": request["request_id"] }
++        }),
++    );
++}
++
++async fn interrupt(s: &ClaudeSession) {
+     s.interrupt().await.unwrap();
+     tokio::task::yield_now().await;
+-    s.interrupt().await.unwrap();
++}
++
++async fn signals_after(ctrl: &TestChild, secs: u64) -> Vec<Signal> {
++    tokio::time::advance(Duration::from_secs(secs)).await;
+     tokio::task::yield_now().await;
+-    crate::events::handle_stdout(
++    ctrl.signals.lock().unwrap().clone()
++}
++
++#[tokio::test(start_paused = true)]
++async fn result_cancels_both_interrupt_fallbacks() {
++    let s = session();
++    let (child, ctrl) = test_child();
++    s.set_child_for_test(child);
++    start_turn(&s);
++    interrupt(&s).await;
++    interrupt(&s).await;
++    end_turn(&s);
++    assert!(signals_after(&ctrl, 11).await.is_empty());
++}
++
++#[tokio::test(start_paused = true)]
++async fn idle_interrupt_fallback_does_not_signal_the_next_turn() {
++    let s = session();
++    let (ctrl, mut rx) = with_stdin(&s);
++
++    interrupt(&s).await;
++    acknowledge_interrupt(&s, &mut rx);
++
++    tokio::time::advance(Duration::from_secs(5)).await;
++    s.send_message("next task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    start_turn(&s);
++    let signals = signals_after(&ctrl, 6).await;
++    assert!(
++        signals.is_empty(),
++        "the idle Stop's SIGINT fallback fired into the next turn: {signals:?}"
++    );
++}
++
++#[tokio::test(start_paused = true)]
++async fn unacknowledged_idle_interrupt_does_not_signal_the_next_turn() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    interrupt(&s).await;
++    tokio::time::advance(Duration::from_secs(5)).await;
++    s.send_message("next task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    start_turn(&s);
++    assert!(signals_after(&ctrl, 6).await.is_empty());
++}
++
++#[tokio::test(start_paused = true)]
++async fn interrupted_turn_that_ended_does_not_signal_the_next_turn() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    start_turn(&s);
++    interrupt(&s).await;
++    end_turn(&s);
++    tokio::time::advance(Duration::from_secs(5)).await;
++    s.send_message("next task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    start_turn(&s);
++    assert!(signals_after(&ctrl, 6).await.is_empty());
++}
++
++#[tokio::test(start_paused = true)]
++async fn turn_ended_by_idle_state_does_not_leave_the_fallback_on_the_next_turn() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    start_turn(&s);
++    interrupt(&s).await;
++    emit(
+         &s,
+-        b"{\"type\":\"result\",\"subtype\":\"success\"}\n",
+-        &NullSink,
++        json!({ "type": "system", "subtype": "session_state_changed", "state": "idle" }),
+     );
+-    tokio::time::advance(Duration::from_secs(11)).await;
+-    tokio::task::yield_now().await;
+-    assert!(ctrl.signals.lock().unwrap().is_empty());
++    tokio::time::advance(Duration::from_secs(5)).await;
++    emit(
++        &s,
++        json!({ "type": "system", "subtype": "session_state_changed", "state": "running" }),
++    );
++    assert!(signals_after(&ctrl, 6).await.is_empty());
++}
++
++#[tokio::test(start_paused = true)]
++async fn unanswered_interrupt_mid_turn_falls_back_to_sigint() {
++    let s = session();
++    let (child, ctrl) = test_child();
++    s.set_child_for_test(child);
++    start_turn(&s);
++    interrupt(&s).await;
++    assert_eq!(signals_after(&ctrl, 11).await, vec![Signal::Int]);
++}
++
++#[tokio::test(start_paused = true)]
++async fn acknowledged_interrupt_whose_turn_keeps_running_still_falls_back() {
++    let s = session();
++    let (ctrl, mut rx) = with_stdin(&s);
++    start_turn(&s);
++    interrupt(&s).await;
++    acknowledge_interrupt(&s, &mut rx);
++    assert_eq!(signals_after(&ctrl, 11).await, vec![Signal::Int]);
++}
++
++#[tokio::test(start_paused = true)]
++async fn repeated_interrupts_mid_turn_signal_once() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    start_turn(&s);
++    interrupt(&s).await;
++    tokio::time::advance(Duration::from_secs(3)).await;
++    interrupt(&s).await;
++    assert!(signals_after(&ctrl, 8).await.is_empty());
++    assert_eq!(signals_after(&ctrl, 3).await, vec![Signal::Int]);
++}
++
++#[tokio::test(start_paused = true)]
++async fn interrupt_racing_a_written_prompt_targets_its_turn() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    s.send_message("task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    interrupt(&s).await;
++    start_turn(&s);
++    assert_eq!(signals_after(&ctrl, 11).await, vec![Signal::Int]);
++}
++
++#[tokio::test(start_paused = true)]
++async fn interrupt_racing_a_written_prompt_spares_the_turn_after() {
++    let s = session();
++    let (ctrl, _rx) = with_stdin(&s);
++    s.send_message("task".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    interrupt(&s).await;
++    start_turn(&s);
++    end_turn(&s);
++    s.send_message("next".into(), Vec::new(), None)
++        .await
++        .unwrap();
++    start_turn(&s);
++    assert!(signals_after(&ctrl, 11).await.is_empty());
++}
++
++#[tokio::test(start_paused = true)]
++async fn respawned_process_inside_the_window_is_not_signalled() {
++    let s = session();
++    let (old, old_ctrl) = test_child();
++    s.set_child_for_test(old);
++    start_turn(&s);
++    interrupt(&s).await;
++    s.process_exited(&NullSink);
++    let (ctrl, _rx) = with_stdin(&s);
++    start_turn(&s);
++    assert!(signals_after(&ctrl, 11).await.is_empty());
++    assert!(old_ctrl.signals.lock().unwrap().is_empty());
+ }

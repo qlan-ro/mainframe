@@ -1,0 +1,23 @@
+diff --git a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
+index 288247448..d6e3cc622 100644
+--- a/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
++++ b/packages/core-rs/crates/mainframe-server/src/automations_deps_tests_part_2.rs
+@@ -112,3 +112,18 @@ async fn event_source_projects_terminal_chat_updates_only() {
+         }
+     );
+ }
++
++#[tokio::test]
++async fn reattached_watch_on_a_chat_that_is_not_running_settles() {
++    // After a restart the chat's CLI is gone and boot reset it to idle with a
++    // silent DB write: no terminal chat.updated will ever arrive.
++    let fake = Arc::new(FakeChatPort::default());
++    let (tx, _rx) = broadcast::channel(16);
++    let port = agent_port(fake, tx);
++
++    let settled = tokio::time::timeout(Duration::from_secs(2), port.watch("chat_1")).await;
++    assert!(
++        settled.is_ok(),
++        "re-attached watch on an idle chat never settled"
++    );
++}

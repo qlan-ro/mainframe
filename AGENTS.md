@@ -29,3 +29,4 @@ Read only what the current task needs. Keep information used in fewer than rough
 - Module ownership and runtime boundaries: [architecture](docs/ARCHITECTURE.md).
 - CLI protocol work: [adapter references](docs/research/adapters/README.md); use the relevant protocol-debugger skill for live behavior.
 - Tracker work: [issue tracker](docs/guides/issue-tracker.md) and [triage labels](docs/guides/triage-labels.md).
+- Known bugs, fix patches and test-suite findings from the December 2026 audit: [audit index](docs/audit/2026-12/README.md).
