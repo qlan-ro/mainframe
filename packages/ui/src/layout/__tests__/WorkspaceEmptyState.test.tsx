@@ -37,7 +37,7 @@ it('opens what each row names', () => {
   render(<WorkspaceEmptyState />);
   expect(screen.getByText('Recent')).toBeInTheDocument();
   for (const [name, intent] of [
-    ['open-file', { type: 'open-file-picker' }],
+    ['search-files', { type: 'open-file-picker' }],
     ['view-changes', { type: 'open-review' }],
     ['new-terminal', { type: 'new-terminal' }],
     ['recent-src/a.ts', { type: 'open-file', path: 'src/a.ts' }],

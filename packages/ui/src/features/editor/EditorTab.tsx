@@ -94,17 +94,10 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
     setIsExternal(false);
   }, [path]);
 
-  // Load file content — read the cache ONCE inside the effect (not subscribed)
-  // so that keystrokes (setBuffer → new buffer object) do not re-run this
-  // effect. Project files load via the daemon (worktree-aware; resolves
-  // repo-relative tree paths AND absolute chat-card paths); absolute paths the
-  // daemon rejects as outside the project fall back to the read-only external
-  // endpoint. Falls back to the Tauri bridge only when there is no active project.
+  // Read once per load so typing into the buffer cannot trigger another file read.
   useEffect(() => {
     const cached = useEditorStore.getState().getBuffer(bufferKey);
     if (cached) {
-      // Only project files are ever cached (external loads skip setBuffer
-      // below), so a cache hit is always an editable project buffer.
       setIsExternal(false);
       setLoadState({ status: 'ready', value: cached.value });
       return;
@@ -125,9 +118,7 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
         }
         dismissFileLoadError(bufferKey);
         setIsExternal(external);
-        // External files never enter the buffer cache: buffers persist
-        // globally, and the cache-hit path above renders them editable — a
-        // cached external file would reopen WITHOUT its read-only guard.
+        // A cache hit skips the daemon's containment check and restores an editable buffer.
         if (!external) setBuffer(bufferKey, content, false);
         setLoadState({ status: 'ready', value: content });
       })

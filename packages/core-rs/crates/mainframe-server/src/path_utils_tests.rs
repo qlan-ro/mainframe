@@ -46,6 +46,10 @@ async fn a_path_resolves_to_its_real_location_anywhere_inside_the_base() {
         ("/nonexistent-base-path-12345", "file.txt", None),
     ] {
         let resolved = resolve_readable_path(base, requested).await;
-        assert_eq!(resolved.as_deref(), expected, "{requested} in {base}");
+        assert_eq!(
+            resolved,
+            expected.map(|path| (path.to_owned(), true)),
+            "{requested} in {base}"
+        );
     }
 }

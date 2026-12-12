@@ -3,9 +3,9 @@ import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
 
 export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
-  return daemonScopedKey(
-    JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, fileOpenPaths(path, bases).key]),
-  );
+  // Only unresolved parent segments can give a tab two equivalent read paths.
+  const key = path.split('/').includes('..') ? fileOpenPaths(path, bases).key : path;
+  return daemonScopedKey(JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, key]));
 }
 
 /**

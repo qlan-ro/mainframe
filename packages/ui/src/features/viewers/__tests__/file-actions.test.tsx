@@ -39,6 +39,7 @@ const PROJECT = { projectPath: '/home/proj' };
 const WORKTREE = { ...PROJECT, worktreePath: '/home/proj/.wt/a' };
 it.each([
   ['an absolute path as it is', true, PROJECT, '/elsewhere/a.zip', '/elsewhere/a.zip'],
+  ['a literal backslash', true, PROJECT, 'a\\b.zip', '/home/proj/a\\b.zip'],
   ['a relative path against the project', true, PROJECT, 'src/a.zip', '/home/proj/src/a.zip'],
   ['a relative path against the worktree first', true, WORKTREE, 'src/a.zip', '/home/proj/.wt/a/src/a.zip'],
   ['nothing for a relative path with no known base', true, {}, 'src/a.zip', null],

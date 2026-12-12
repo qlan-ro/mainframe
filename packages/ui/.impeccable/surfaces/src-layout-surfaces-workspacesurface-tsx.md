@@ -13,12 +13,20 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Recolour scrollback on theme changes.
 
-## Transcript file links
+## Open files
+
+With an active project, offer "Open file…" in the + menu and empty Workspace. Start in the connected daemon's home folder. Keep "Search project files…" beside it for name matches in the active checkout.
+
+- Enable Select only for files. Leave the layout alone until confirmation.
+- Cancel browsing on a daemon, project or worktree change. Ignore late folder listings, even when the new picker shows the same path.
+- Clear the listing and selection when navigation starts. If the folder lookup fails, keep Select disabled and let the user enter another location.
+
+## File tabs
 
 When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
 
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
-- Keep absolute paths outside the active worktree intact. Open external files read-only when the daemon allows access.
+- Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
 ## Agent tabs

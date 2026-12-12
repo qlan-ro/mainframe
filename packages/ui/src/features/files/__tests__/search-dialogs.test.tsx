@@ -63,7 +63,7 @@ describe('FilePickerDialog', () => {
     expect(searchFiles).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'A', 'chat-1');
     expect(rows().map((row) => row.textContent)).toEqual(['App.tsx.', 'App.tsxsrc/ui']);
     fireEvent.click(rows()[1]!);
-    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/ui/App.tsx' });
+    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/ui/App.tsx', resolved: true });
     expect(useFilesStore.getState().pickerOpen).toBe(false);
   });
 
@@ -81,7 +81,7 @@ describe('FilePickerDialog', () => {
     expect(selected()).toBe(0);
     press('ArrowDown');
     press('Enter');
-    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'y.ts' });
+    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'y.ts', resolved: true });
     expect(useFilesStore.getState().pickerOpen).toBe(false);
   });
 

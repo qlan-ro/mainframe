@@ -269,10 +269,10 @@
       "y": 0
     },
     "Settings-Palette.dc.html": {
-      "h": 900,
+      "h": 1088,
       "page": "settings",
       "title": "Search palette",
-      "w": 1440,
+      "w": 3024,
       "x": 4608,
       "y": 5204
     },
@@ -560,7 +560,7 @@
       "y": 0
     },
     "Workspace-Tabs.dc.html": {
-      "h": 1452,
+      "h": 1610,
       "page": "workspace",
       "title": "Workspace — tabs in the title bar",
       "w": 2172,

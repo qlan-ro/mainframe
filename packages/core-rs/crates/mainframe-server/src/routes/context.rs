@@ -59,7 +59,7 @@ async fn session_file(
     };
 
     let session_base = chat.worktree_path.clone().unwrap_or(project.path);
-    let Some(full_path) = resolve_readable_path(&session_base, &file_path).await else {
+    let Some((full_path, _)) = resolve_readable_path(&session_base, &file_path).await else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
     };
     match tokio::fs::read_to_string(&full_path).await {

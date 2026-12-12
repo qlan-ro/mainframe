@@ -76,6 +76,9 @@ async fn tree_returns_403_envelope_when_path_is_outside_project() {
     );
 }
 
+#[path = "routes_files_scope.rs"]
+mod scope;
+
 // ── handleFileContent ────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -86,7 +89,7 @@ async fn file_content_returns_content_wrapped_in_envelope_on_success() {
     assert_eq!(body["success"], true);
     assert_eq!(
         body["data"],
-        json!({ "path": "hello.txt", "content": "hello world\n" })
+        json!({ "path": "hello.txt", "content": "hello world\n", "contained": true })
     );
 }
 

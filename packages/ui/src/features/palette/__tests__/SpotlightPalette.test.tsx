@@ -107,7 +107,7 @@ it('searches files by default, says so while it waits, and lists what the daemon
   type('PALETTE');
   await waitFor(() => expect(rows()).toEqual(['Build paletteAlpha', 'z.tssrc']));
   fireEvent.click(get('file-row-src/z.ts'));
-  expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/z.ts' });
+  expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/z.ts', resolved: true });
 });
 
 it('asks the TypeScript server for symbols once one is named', async () => {
