@@ -92,7 +92,7 @@ it.each(["O'Connor", 'O’Connor'])('keeps apostrophes inside %s and surrounding
   const label = path + ':12';
   const text = `'${label}', ${label} and \`‘${label}’\``;
   const { container } = render(<MarkdownBody text={text} />);
-  expect(container.textContent).toBe(text.replaceAll('`', ''));
+  expect(container.textContent).toBe(text.replace(/`/g, ''));
   expect(labels()).toEqual([label, label, label]);
   for (const link of chips()) {
     fireEvent.click(link);
@@ -106,7 +106,7 @@ it.each([
   ['`b/src/a.ts#L42C3`', 'b/src/a.ts', 2],
 ] as const)('opens %s at the specified position without stripping path segments', (text, path, character) => {
   render(<MarkdownBody text={text} />);
-  fireEvent.click(screen.getByRole('link', { name: text.replaceAll('`', '') }));
+  fireEvent.click(screen.getByRole('link', { name: text.replace(/`/g, '') }));
   expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path, line: 41, character });
 });
 
