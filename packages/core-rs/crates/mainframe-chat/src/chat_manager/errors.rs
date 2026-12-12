@@ -127,6 +127,9 @@ pub enum DiscardError {
     /// retry stays possible.
     #[error(transparent)]
     ScratchDir(#[from] SeamError),
+    /// The chat's session did not stop, so its state and row were kept.
+    #[error("The session of this chat did not stop, so it was not discarded. Try again. ({0})")]
+    SessionWouldNotStop(#[source] AdapterError),
 }
 
 impl HttpStatus for DiscardError {
@@ -134,6 +137,7 @@ impl HttpStatus for DiscardError {
         match self {
             Self::NotFound(_) => StatusKind::NotFound,
             Self::ScratchDir(_) => StatusKind::Internal,
+            Self::SessionWouldNotStop(_) => StatusKind::Conflict,
         }
     }
 }

@@ -60,6 +60,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) list_calls: AtomicUsize,
     /// A chat that `kill_tasks_for_chat` opens, as if it attached during teardown.
     pub(crate) opened_during_kill: Mutex<Option<mainframe_types::chat::Chat>>,
+    /// The chats whose task kill was handed a session that could still stop them.
+    pub(crate) tasks_stopped_by_session: Mutex<Vec<String>>,
 }
 
 impl WorkspacePort for FakeDeps {
@@ -170,8 +172,12 @@ impl WorkspacePort for FakeDeps {
         &'a self,
         chat_id: &'a str,
         worktree_path: Option<String>,
-        _session: Option<Arc<dyn AdapterSession>>,
+        session: Option<Arc<dyn AdapterSession>>,
     ) -> BoxFuture<'a, ()> {
+        if session.is_some_and(|session| session.is_spawned()) {
+            let mut stopped = self.workspace.tasks_stopped_by_session.lock_recover();
+            stopped.push(chat_id.to_owned());
+        }
         self.workspace.order.lock_recover().push(format!(
             "kill:{chat_id}:{}",
             worktree_path.as_deref().unwrap_or("no-wt")

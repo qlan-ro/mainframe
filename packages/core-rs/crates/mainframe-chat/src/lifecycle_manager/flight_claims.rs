@@ -14,30 +14,28 @@ pub(crate) type HistoryRead = Result<Vec<ChatMessage>, String>;
 pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
 
 impl ChatLifecycleManager {
-    pub(crate) async fn claim_start(&self, chat_id: &str) -> Option<FlightClaim> {
+    pub(crate) async fn claim_start(&self, chat_id: &str) -> StartSlot {
         loop {
-            let (blocked, claim) = {
+            let (blocked, after) = {
                 let g = self.guards.lock_recover();
-                match g
+                if let Some(waiter) = g
                     .offloading
                     .get(chat_id)
                     .or_else(|| g.maintenance.get(chat_id))
                 {
-                    Some(waiter) => (Some(waiter), None),
-                    None => (None, Some(g.starting.claim(chat_id))),
+                    (waiter, None)
+                } else if let Some(waiter) = g.closing.get(chat_id) {
+                    (waiter, Some(StartSlot::AfterClose))
+                } else {
+                    match g.starting.claim(chat_id) {
+                        Ok(claim) => return StartSlot::Claimed(claim),
+                        Err(waiter) => (waiter, Some(StartSlot::Joined)),
+                    }
                 }
             };
-            if let Some(waiter) = blocked {
-                waiter.wait().await;
-                continue;
-            }
-            match claim {
-                Some(Ok(claim)) => return Some(claim),
-                Some(Err(waiter)) => {
-                    waiter.wait().await;
-                    return None;
-                }
-                None => continue,
+            blocked.wait().await;
+            if let Some(after) = after {
+                return after;
             }
         }
     }

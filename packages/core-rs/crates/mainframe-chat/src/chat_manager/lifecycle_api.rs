@@ -143,10 +143,10 @@ impl ChatManager {
         }
     }
 
-    /// The chat's and its side chat's sessions are stopped first: one that
-    /// will not stop refuses the archive before anything is torn down. The side
-    /// chat is then discarded before the lifecycle archive runs — the worktree
-    /// removal `delete_worktree` may trigger happens there.
+    /// No session starts in the chat or its side chat until this returns. Both
+    /// stop their tasks and sessions first: one that will not stop refuses the
+    /// archive before anything is torn down. The side chat is then discarded
+    /// before the worktree removal `delete_worktree` may trigger.
     pub async fn try_archive_chat(
         &self,
         chat_id: &str,
@@ -155,14 +155,22 @@ impl ChatManager {
         let side_chat_id =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), Ok(None))
                 .and_then(|chat| chat.side_chat_id);
-        for id in side_chat_id.iter().map(String::as_str).chain([chat_id]) {
-            self.lifecycle.try_stop_chat(id).await.map_err(|source| {
-                ArchiveError::SessionWouldNotStop {
-                    chat_id: id.to_owned(),
+        let held: Vec<&str> = side_chat_id
+            .iter()
+            .map(String::as_str)
+            .chain([chat_id])
+            .collect();
+        let _closing = self.lifecycle.claim_closing(&held).await;
+        if let Some(side_chat_id) = &side_chat_id {
+            self.lifecycle
+                .stop_with_tasks(side_chat_id)
+                .await
+                .map_err(|source| ArchiveError::SessionWouldNotStop {
+                    chat_id: side_chat_id.clone(),
                     source,
-                }
-            })?;
+                })?;
         }
+        let stopped = self.lifecycle.stop_for_archive(chat_id).await?;
         let written = storage_event!(
             self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, Ok(None)
         );
@@ -172,9 +180,11 @@ impl ChatManager {
         {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
-        let archived = self.lifecycle.archive_chat(chat_id, delete_worktree).await;
+        let removal = self
+            .lifecycle
+            .finish_archive_chat(chat_id, delete_worktree, stopped)
+            .await;
         self.settle_closed_queue(chat_id, written).await;
-        let removal = archived?;
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
         self.event_handler

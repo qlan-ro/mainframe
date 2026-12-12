@@ -11,8 +11,9 @@ impl ChatManager {
     /// tasks, kill the session, drop the active entry, drop the message cache,
     /// forget per-chat state (including pending gates and worktree offers),
     /// remove it from the tracker and the workflow-run store, and notify the
-    /// chat-surface `ChatEnded`.
-    pub(super) async fn teardown_live_chat(&self, chat: &Chat) {
+    /// chat-surface `ChatEnded`. A session that will not stop keeps its handle
+    /// and the chat's state.
+    pub(super) async fn teardown_live_chat(&self, chat: &Chat) -> Result<(), AdapterError> {
         let cell = self.get_active(&chat.id);
         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
         // A side chat's worktree_path mirrors its parent's (rule 2's seed), so
@@ -27,13 +28,8 @@ impl ChatManager {
             .deps
             .kill_tasks_for_chat(&chat.id, worktree_sweep_path, session.clone())
             .await;
-        if let Some(session) = &session
-            && let Err(err) = session.kill().await
-        {
-            tracing::warn!(error = ?err,
-                chat_id = chat.id,
-                "session.kill failed during teardown"
-            );
+        if let Some(session) = &session {
+            session.kill().await?;
         }
         self.lifecycle.orchestration().revoke(&chat.id);
         self.teardown.clear(&chat.id, TeardownMode::Discard);
@@ -43,6 +39,7 @@ impl ChatManager {
             .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
                 chat_id: chat.id.clone(),
             });
+        Ok(())
     }
 
     /// Rule 5: discard a temporary chat. The route owns the 404 (unknown chat)
@@ -66,7 +63,9 @@ impl ChatManager {
         }
 
         self.lifecycle.orchestration().stopping(chat_id).await;
-        self.teardown_live_chat(&chat).await;
+        self.teardown_live_chat(&chat)
+            .await
+            .map_err(DiscardError::SessionWouldNotStop)?;
         self.shared.deps.attachment_delete_chat(chat_id).await;
         if !side_chat && let Some(scratch_path) = &chat.scratch_path {
             // NotFound counts as success (already gone); any other error stops

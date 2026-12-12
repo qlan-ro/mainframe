@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::fake_session_helpers::{err, ok};
 use crate::{
     AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
     StopBackgroundTaskResult,
@@ -28,6 +29,9 @@ pub struct FakeSession {
     pub activity_override: Mutex<Option<i64>>,
     pub kill_count: AtomicUsize,
     pub fail_kill: AtomicBool,
+    pub closing: AtomicBool,
+    /// When set, each `kill` waits for a permit first.
+    pub kill_gate: Option<Arc<tokio::sync::Semaphore>>,
     pub apply_tuning_calls: AtomicUsize,
     pub set_model_calls: Mutex<Vec<String>>,
     pub set_permission_mode_calls: Mutex<Vec<ExecutionMode>>,
@@ -69,15 +73,6 @@ pub struct FakeSession {
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
 }
 
-fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
-    Box::pin(async { Ok(()) })
-}
-
-fn err<'a, T: Send + 'a>(msg: &str) -> BoxFuture<'a, Result<T, AdapterError>> {
-    let msg = msg.to_string();
-    Box::pin(async move { Err(AdapterError::Message(msg)) })
-}
-
 impl AdapterSession for FakeSession {
     fn apply_tuning(
         &self,
@@ -97,6 +92,9 @@ impl AdapterSession for FakeSession {
     }
     fn is_spawned(&self) -> bool {
         self.spawned || self.spawned_after_spawn.load(Ordering::SeqCst)
+    }
+    fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::SeqCst)
     }
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         *self.effective_permission_mode.lock_recover()
@@ -135,9 +133,11 @@ impl AdapterSession for FakeSession {
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.kill_count.fetch_add(1, Ordering::SeqCst);
-        let failed = self.fail_kill.load(Ordering::SeqCst);
         Box::pin(async move {
-            if failed {
+            if let Some(gate) = &self.kill_gate {
+                gate.acquire().await.map(|permit| permit.forget()).ok();
+            }
+            if self.fail_kill.load(Ordering::SeqCst) {
                 return Err(AdapterError::Message(
                     "fixture did not confirm shutdown".into(),
                 ));

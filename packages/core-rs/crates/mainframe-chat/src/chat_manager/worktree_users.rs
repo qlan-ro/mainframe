@@ -43,11 +43,14 @@ impl ChatManager {
         running
     }
 
-    /// The users whose session is still running.
+    /// The users whose session process may still be alive, including one closing toward an unconfirmed exit.
     pub fn live_sessions_of<'a>(&self, users: &'a [crate::WorktreeUser]) -> Vec<&'a str> {
         users
             .iter()
-            .filter(|user| self.is_chat_running(&user.chat_id))
+            .filter(|user| {
+                self.get_session_for_chat(&user.chat_id)
+                    .is_some_and(|session| session.is_spawned() || session.is_closing())
+            })
             .map(|user| user.chat_id.as_str())
             .collect()
     }

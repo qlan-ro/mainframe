@@ -267,6 +267,9 @@ impl ChatLifecycleManager {
 /// module so it can see the private `Guards` without widening their visibility.
 mod flight_claims;
 
+mod closing;
+pub(crate) use closing::StartSlot;
+
 mod session_helpers;
 #[cfg(test)]
 mod title_logging_tests;

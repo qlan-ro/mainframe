@@ -181,7 +181,9 @@ impl ChatManager {
         // chat's live state and row are torn down along with the project.
         let chats = self.shared.deps.chats_list(project_id)?;
         for chat in &chats {
-            self.teardown_live_chat(chat).await;
+            if let Err(error) = self.teardown_live_chat(chat).await {
+                tracing::warn!(%error, chat_id = chat.id, "session would not stop while removing its project");
+            }
         }
         self.shared
             .deps
