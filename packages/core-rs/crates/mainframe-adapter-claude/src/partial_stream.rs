@@ -1,6 +1,6 @@
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -152,11 +152,18 @@ pub(crate) struct CliCapabilities {
     pub prompt_snapshot: bool,
 }
 
+type CapabilityCache = Mutex<HashMap<String, Arc<OnceCell<CliCapabilities>>>>;
+static CAPABILITIES: LazyLock<CapabilityCache> = LazyLock::new(Default::default);
+
+pub(crate) fn invalidate_cli_capabilities(executable: &str) {
+    let mut cache = CAPABILITIES.lock_recover();
+    cache.remove(executable);
+    // The registry resolves a path, but unconfigured sessions launch by name.
+    cache.remove("claude");
+}
+
 pub(crate) async fn cli_capabilities(executable: &str, resolved_path: &str) -> CliCapabilities {
-    type Cache = Mutex<HashMap<String, Arc<OnceCell<CliCapabilities>>>>;
-    static CACHE: OnceLock<Cache> = OnceLock::new();
-    let cache = CACHE.get_or_init(Default::default);
-    let cell = cache
+    let cell = CAPABILITIES
         .lock_recover()
         .entry(executable.to_string())
         .or_insert_with(|| Arc::new(OnceCell::new()))
@@ -171,7 +178,7 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities
         None => {
             warn!(
                 reason = executable,
-                "--include-partial-messages probe failed or timed out; downgrading to legacy streaming"
+                "Claude version probe failed or timed out. Disabling --include-partial-messages and --system-prompt-snapshot"
             );
             CliCapabilities::default()
         }
@@ -179,14 +186,24 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities
             warn!(
                 reason = executable,
                 version,
-                "CLI version below --include-partial-messages minimum; downgrading to legacy streaming"
+                "Claude version lacks --include-partial-messages and --system-prompt-snapshot support"
             );
             CliCapabilities::default()
         }
-        Some(version) => CliCapabilities {
-            partial_messages: true,
-            prompt_snapshot: version_at_least(&version, PROMPT_SNAPSHOT_MIN_VERSION),
-        },
+        Some(version) => {
+            let prompt_snapshot = version_at_least(&version, PROMPT_SNAPSHOT_MIN_VERSION);
+            if !prompt_snapshot {
+                warn!(
+                    reason = executable,
+                    version,
+                    "Claude lacks --system-prompt-snapshot support. Resumes may keep earlier prompt additions"
+                );
+            }
+            CliCapabilities {
+                partial_messages: true,
+                prompt_snapshot,
+            }
+        }
     }
 }
 

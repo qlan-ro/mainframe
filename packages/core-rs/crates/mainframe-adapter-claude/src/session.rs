@@ -62,6 +62,11 @@ pub struct ClaudeSession {
     weak_self: OnceLock<Weak<ClaudeSession>>,
     resolved_path: ResolvedPath,
     history_files: Mutex<Option<mainframe_adapter_api::CollectedHistoryFiles>>,
+    pub(crate) caches: SessionCaches,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionCaches {
     pub(crate) prompt_snapshot: crate::prompt_snapshot::PromptSnapshot,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
@@ -72,8 +77,8 @@ impl ClaudeSession {
         index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
         originals: Arc<crate::prompt_snapshot::OriginalPrompts>,
     ) -> Self {
-        self.prompt_snapshot.originals = originals;
-        self.history_index = index;
+        self.caches.prompt_snapshot.originals = originals;
+        self.caches.history_index = index;
         self
     }
 
@@ -107,19 +112,32 @@ impl ClaudeSession {
             chosen_model: Mutex::default(),
             applied_effort: Default::default(),
             shared: Arc::new(SharedSurface::starting()),
-            state: Arc::new(Mutex::new(ClaudeSessionState::new(
+            state: Arc::new(Mutex::new(ClaudeSessionState {
                 chat_id,
-                options.mainframe_chat_id,
-                options.project_path,
-                ClaudeTaskEvents::new(background_tasks, workflow_store),
-            ))),
+                mainframe_chat_id: options.mainframe_chat_id,
+                real_project_path: options.project_path,
+                buffer: Vec::new(),
+                last_assistant_usage: None,
+                rejection_stop: Default::default(),
+                child: None,
+                active_stop_hooks: Default::default(),
+                active_tasks: HashMap::new(),
+                interrupt_timer: None,
+                skill_path_cache: HashMap::new(),
+                task_v2_events: Vec::new(),
+                task_v2_list_shown: false,
+                task_events: ClaudeTaskEvents::new(background_tasks, workflow_store),
+                partial: crate::partial_stream::PartialMessageState::default(),
+                seen_api_message_ids: std::collections::HashSet::new(),
+                presentation: Default::default(),
+                agent_facts: Default::default(),
+            })),
             stdin_tx: Mutex::new(None),
             queued_write_guards: Default::default(),
             weak_self: OnceLock::new(),
             resolved_path,
             history_files: Mutex::default(),
-            prompt_snapshot: Default::default(),
-            history_index: None,
+            caches: Default::default(),
         }
     }
     pub fn init_weak(self: &Arc<Self>) {

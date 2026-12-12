@@ -116,6 +116,7 @@ impl Adapter for ClaudeAdapter {
         let path = self.resolved_path.clone();
         Box::pin(async move {
             let exe = executable_path.unwrap_or_else(|| "claude".to_string());
+            crate::partial_stream::invalidate_cli_capabilities(&exe);
             if let Some(result) = crate::probe_models::probe_models(&exe, path.as_str()).await {
                 let enriched =
                     enrich_with_context_window(result.models, result.resolved_model.as_deref());

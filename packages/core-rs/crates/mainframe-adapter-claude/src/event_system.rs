@@ -89,7 +89,7 @@ fn handle_init(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    session.prompt_snapshot.on_init(&session_id);
+    session.caches.prompt_snapshot.on_init(&session_id);
     session.state.lock_recover().chat_id = session_id.clone();
     session.set_status(mainframe_types::adapter::AdapterProcessStatus::Ready);
     sink.on_init(&session_id);

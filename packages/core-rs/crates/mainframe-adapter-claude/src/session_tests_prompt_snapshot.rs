@@ -14,12 +14,12 @@ struct Fixture {
 impl Fixture {
     fn new(version: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("stub.version"), version).unwrap();
+        std::fs::write(dir.path().join("claude.version"), version).unwrap();
         write_shell_script(
-            &dir.path().join("stub"),
+            &dir.path().join("claude"),
             r#"
 if [ "$1" = --version ]; then cat "$0.version"; exit; fi
-printf '%s\0' "$@" > argv
+printf '%s\0' "$@" > "$0.argv"
 id=original
 while [ "$#" -gt 0 ]; do
     if [ "$1" = --resume ]; then id=$2; break; fi
@@ -29,15 +29,21 @@ printf '{"type":"system","subtype":"init","session_id":"%s"}\n' "$id"
 "#,
         )
         .unwrap();
-        Self {
-            dir,
-            adapter: ClaudeAdapter::default(),
-        }
+        let adapter = ClaudeAdapter::new(
+            Arc::new(BackgroundTaskTracker::new()),
+            Arc::new(ClaudeWorkflowStore::new()),
+            ResolvedPath::from_value(format!("{}:/usr/bin:/bin", dir.path().display())),
+        );
+        Self { dir, adapter }
     }
 
     async fn launch(&self, target: ResumeTarget, mut options: SessionSpawnOptions) -> Vec<String> {
+        options.executable_path = Some(self.dir.path().join("claude").to_str().unwrap().into());
+        self.spawn(target, options).await
+    }
+
+    async fn spawn(&self, target: ResumeTarget, mut options: SessionSpawnOptions) -> Vec<String> {
         let path = self.dir.path();
-        options.executable_path = Some(path.join("stub").to_str().unwrap().into());
         options.model = Some("opus".into());
         let (chat_id, fork_source) = match target {
             Fresh => (None, None),
@@ -67,7 +73,7 @@ printf '{"type":"system","subtype":"init","session_id":"%s"}\n' "$id"
         )
         .await
         .unwrap();
-        std::fs::read_to_string(path.join("argv"))
+        std::fs::read_to_string(path.join("claude.argv"))
             .unwrap()
             .split_terminator('\0')
             .map(str::to_owned)
@@ -175,4 +181,44 @@ async fn temporary_forks_keep_the_default_snapshot_behavior() {
         .launch(Fork("parent.jsonl".into()), options)
         .await;
     assert!(values(&args, "--system-prompt-snapshot").is_empty());
+}
+
+#[tokio::test]
+async fn catalog_refresh_picks_up_an_in_place_cli_upgrade() {
+    // Isolate the process-wide proxy config so refresh cannot discover a live proxy.
+    if std::env::var_os("MAINFRAME_TEST_CLAUDE_UPGRADE").is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("catalog_refresh_picks_up_an_in_place_cli_upgrade")
+            .env("HOME", home.path())
+            .env("MAINFRAME_TEST_CLAUDE_UPGRADE", "1")
+            .env("MAINFRAME_CLIPROXY_CONFIG", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let fixture = Fixture::new("2.1.266");
+    let path = fixture.dir.path();
+    let exe = path.join("claude").to_str().unwrap().to_owned();
+    for upgraded in [false, true] {
+        if upgraded {
+            std::fs::write(path.join("claude.version"), "2.1.267").unwrap();
+            fixture
+                .adapter
+                .refresh_catalog(Some(exe.clone()))
+                .await
+                .unwrap();
+        }
+        for executable in [Some(exe.clone()), None] {
+            let mut options = spawn_opts(None);
+            options.executable_path = executable.clone();
+            let args = fixture.spawn(Own("imported".into()), options).await;
+            assert_eq!(
+                values(&args, "--system-prompt-snapshot"),
+                upgraded.then_some("off").as_slice(),
+                "upgraded={upgraded}, executable={executable:?}"
+            );
+        }
+    }
 }

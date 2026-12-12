@@ -102,7 +102,10 @@ impl ClaudeSession {
             );
         }
         let addition = append_system_prompt_text(options);
-        let bypass = self.prompt_snapshot.prepare(resume, addition.as_deref())
+        let bypass = self
+            .caches
+            .prompt_snapshot
+            .prepare(resume, addition.as_deref())
             && capabilities.prompt_snapshot;
         let (args, base_mode) = build_args(
             options,
