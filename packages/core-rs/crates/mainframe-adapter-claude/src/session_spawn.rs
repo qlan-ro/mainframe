@@ -1,4 +1,7 @@
 use super::*;
+use crate::fork::ResumeTarget;
+use crate::partial_stream::cli_capabilities;
+
 impl ClaudeSession {
     pub async fn spawn(
         &self,
@@ -7,9 +10,8 @@ impl ClaudeSession {
     ) -> Result<AdapterProcess, AdapterError> {
         let active_sink = sink.unwrap_or_else(|| Arc::new(NullSink));
         self.record_chosen_model(options.model.as_deref());
-        let (options, proxy_env) = self.endpoint_options(options).await?;
-        let (options, executable, resume, partial) = self.probe_spawn_options(options).await?;
-        let (args, base_mode) = build_args(&options, &resume, partial, &self.prompt_snapshot);
+        let (mut options, proxy_env) = self.endpoint_options(options).await?;
+        let (executable, args, base_mode) = self.prepare_spawn(&mut options).await?;
         self.reset_permission_report(&base_mode, options.plan_mode == Some(true));
         self.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
         *self.base_permission_mode.lock_recover() = base_mode;
@@ -71,24 +73,20 @@ impl ClaudeSession {
 
         Ok((options, proxy_env))
     }
-    async fn probe_spawn_options(
+    async fn prepare_spawn(
         &self,
-        mut options: SessionSpawnOptions,
-    ) -> Result<(SessionSpawnOptions, String, crate::fork::ResumeTarget, bool), AdapterError> {
+        options: &mut SessionSpawnOptions,
+    ) -> Result<(String, Vec<String>, String), AdapterError> {
         let executable = options
             .executable_path
             .clone()
             .unwrap_or_else(|| "claude".to_string());
 
         *self.executable.lock_recover() = executable.clone();
-        let include_partial = crate::partial_stream::supports_partial_messages(
-            &executable,
-            self.resolved_path.as_str(),
-        )
-        .await;
-        let resume_target = self.resume_target().await;
-        if options.no_persistence != Some(true)
-            && !matches!(resume_target, crate::fork::ResumeTarget::Fresh)
+        let capabilities = cli_capabilities(&executable, self.resolved_path.as_str()).await;
+        let target = self.resume_target().await;
+        let resume = persistent_target(options, &target);
+        if matches!(resume, Some(ResumeTarget::Own(_) | ResumeTarget::Fork(_)))
             && options
                 .model
                 .as_deref()
@@ -103,7 +101,17 @@ impl ClaudeSession {
                 .await?,
             );
         }
-        Ok((options, executable, resume_target, include_partial))
+        let addition = append_system_prompt_text(options);
+        let bypass = self.prompt_snapshot.prepare(resume, addition.as_deref())
+            && capabilities.prompt_snapshot;
+        let (args, base_mode) = build_args(
+            options,
+            resume,
+            capabilities.partial_messages,
+            addition,
+            bypass,
+        );
+        Ok((executable, args, base_mode))
     }
     pub(super) fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
         *self.applied_effort.lock_recover() = None;
@@ -167,11 +175,19 @@ pub(super) fn build_spawn_command(
     cmd
 }
 
+pub(super) fn persistent_target<'a>(
+    options: &SessionSpawnOptions,
+    target: &'a ResumeTarget,
+) -> Option<&'a ResumeTarget> {
+    (options.no_persistence != Some(true)).then_some(target)
+}
+
 pub(super) fn build_args(
     options: &SessionSpawnOptions,
-    resume: &crate::fork::ResumeTarget,
+    resume: Option<&ResumeTarget>,
     include_partial_messages: bool,
-    snapshot: &crate::prompt_snapshot::PromptSnapshot,
+    addition: Option<String>,
+    bypass: bool,
 ) -> (Vec<String>, String) {
     let mut args: Vec<String> = [
         "--output-format",
@@ -190,7 +206,10 @@ pub(super) fn build_args(
         args.push("--include-partial-messages".to_string());
     }
 
-    append_resume_args(&mut args, options, resume, snapshot);
+    if let Some(text) = addition {
+        args.extend(["--append-system-prompt".into(), text]);
+    }
+    append_resume_args(&mut args, resume, bypass);
     if let Some(m) = options.model.as_ref().filter(|m| m.as_str() != "default") {
         args.push("--model".to_string());
         args.push(m.clone());
@@ -215,7 +234,7 @@ pub(super) fn build_args(
 }
 
 // Claude keeps only the last --append-system-prompt value.
-fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option<String> {
+pub(super) fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option<String> {
     let mut parts: Vec<&str> = Vec::new();
     if options.system_prompt.as_deref() == Some("enabled") {
         parts.push(MAINFRAME_SYSTEM_PROMPT_APPEND);
@@ -226,34 +245,14 @@ fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
-fn append_resume_args(
-    args: &mut Vec<String>,
-    options: &SessionSpawnOptions,
-    resume: &crate::fork::ResumeTarget,
-    snapshot: &crate::prompt_snapshot::PromptSnapshot,
-) {
-    let addition = append_system_prompt_text(options);
-    let persistent = options.no_persistence != Some(true);
-    let bypass = snapshot.prepare(persistent.then_some(resume), addition.as_deref());
-    if let Some(text) = addition {
-        args.push("--append-system-prompt".into());
-        args.push(text);
-    }
-    if !persistent {
-        args.push("--no-session-persistence".into());
-        return;
-    }
+fn append_resume_args(args: &mut Vec<String>, resume: Option<&ResumeTarget>, bypass: bool) {
     match resume {
-        crate::fork::ResumeTarget::Own(id) => {
-            args.push("--resume".to_string());
-            args.push(id.clone());
+        None => args.push("--no-session-persistence".into()),
+        Some(ResumeTarget::Fresh) => {}
+        Some(ResumeTarget::Own(id)) => args.extend(["--resume".into(), id.clone()]),
+        Some(ResumeTarget::Fork(path)) => {
+            args.extend(["--resume".into(), path.clone(), "--fork-session".into()])
         }
-        crate::fork::ResumeTarget::Fork(path) => {
-            args.push("--resume".to_string());
-            args.push(path.clone());
-            args.push("--fork-session".to_string());
-        }
-        crate::fork::ResumeTarget::Fresh => {}
     }
     if bypass {
         args.extend(["--system-prompt-snapshot".into(), "off".into()]);

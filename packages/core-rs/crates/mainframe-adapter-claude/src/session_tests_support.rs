@@ -53,7 +53,13 @@ fn build_args(
     resume: &crate::fork::ResumeTarget,
     partial: bool,
 ) -> (Vec<String>, String) {
-    super::spawn::build_args(options, resume, partial, &Default::default())
+    super::spawn::build_args(
+        options,
+        super::spawn::persistent_target(options, resume),
+        partial,
+        super::spawn::append_system_prompt_text(options),
+        false,
+    )
 }
 
 pub(super) fn mode_arg(args: &[String]) -> &str {

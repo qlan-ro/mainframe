@@ -13,6 +13,7 @@ use mainframe_types::content::LeafContent;
 
 use crate::session::ClaudeSession;
 const PARTIAL_MESSAGES_MIN_VERSION: (u64, u64, u64) = (1, 0, 109);
+const PROMPT_SNAPSHOT_MIN_VERSION: (u64, u64, u64) = (2, 1, 267);
 const PARTIAL_EMIT_INTERVAL_MS: i64 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,8 +145,16 @@ fn accumulate_delta(
     let block = partial.block.as_ref()?;
     Some((message_id, block.kind, block.text.clone()))
 }
-pub(crate) async fn supports_partial_messages(executable: &str, resolved_path: &str) -> bool {
-    static CACHE: OnceLock<Mutex<HashMap<String, Arc<OnceCell<bool>>>>> = OnceLock::new();
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CliCapabilities {
+    pub partial_messages: bool,
+    pub prompt_snapshot: bool,
+}
+
+pub(crate) async fn cli_capabilities(executable: &str, resolved_path: &str) -> CliCapabilities {
+    type Cache = Mutex<HashMap<String, Arc<OnceCell<CliCapabilities>>>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
     let cell = cache
         .lock_recover()
@@ -156,14 +165,15 @@ pub(crate) async fn supports_partial_messages(executable: &str, resolved_path: &
         .get_or_init(|| probe_and_log(executable, resolved_path))
         .await
 }
-async fn probe_and_log(executable: &str, resolved_path: &str) -> bool {
+
+async fn probe_and_log(executable: &str, resolved_path: &str) -> CliCapabilities {
     match probe_version(executable, resolved_path).await {
         None => {
             warn!(
                 reason = executable,
                 "--include-partial-messages probe failed or timed out; downgrading to legacy streaming"
             );
-            false
+            CliCapabilities::default()
         }
         Some(version) if !version_at_least(&version, PARTIAL_MESSAGES_MIN_VERSION) => {
             warn!(
@@ -171,9 +181,12 @@ async fn probe_and_log(executable: &str, resolved_path: &str) -> bool {
                 version,
                 "CLI version below --include-partial-messages minimum; downgrading to legacy streaming"
             );
-            false
+            CliCapabilities::default()
         }
-        Some(_) => true,
+        Some(version) => CliCapabilities {
+            partial_messages: true,
+            prompt_snapshot: version_at_least(&version, PROMPT_SNAPSHOT_MIN_VERSION),
+        },
     }
 }
 

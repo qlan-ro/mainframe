@@ -98,6 +98,36 @@ pub struct ClaudeSessionState {
     pub seen_api_message_ids: std::collections::HashSet<String>,
 }
 
+impl ClaudeSessionState {
+    pub(super) fn new(
+        chat_id: String,
+        mainframe_chat_id: String,
+        real_project_path: String,
+        task_events: ClaudeTaskEvents,
+    ) -> Self {
+        Self {
+            chat_id,
+            mainframe_chat_id,
+            real_project_path,
+            buffer: Vec::new(),
+            last_assistant_usage: None,
+            rejection_stop: Default::default(),
+            child: None,
+            active_stop_hooks: Default::default(),
+            active_tasks: HashMap::new(),
+            interrupt_timer: None,
+            skill_path_cache: HashMap::new(),
+            task_v2_events: Vec::new(),
+            task_v2_list_shown: false,
+            task_events,
+            partial: crate::partial_stream::PartialMessageState::default(),
+            seen_api_message_ids: std::collections::HashSet::new(),
+            presentation: Default::default(),
+            agent_facts: Default::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::adapter::ClaudeAdapter;
-use crate::fork::ResumeTarget;
+use crate::fork::ResumeTarget::{self, Fork, Fresh, Own};
 use mainframe_adapter_api::Adapter;
 use mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT;
 use mainframe_runtime::test_support::{poll_until, write_shell_script};
@@ -12,12 +12,13 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn new() -> Self {
+    fn new(version: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("stub.version"), version).unwrap();
         write_shell_script(
             &dir.path().join("stub"),
             r#"
-if [ "$1" = --version ]; then echo 2.1.346; exit; fi
+if [ "$1" = --version ]; then cat "$0.version"; exit; fi
 printf '%s\0' "$@" > argv
 id=original
 while [ "$#" -gt 0 ]; do
@@ -34,17 +35,29 @@ printf '{"type":"system","subtype":"init","session_id":"%s"}\n' "$id"
         }
     }
 
-    async fn launch(&self, id: Option<&str>, mut options: SessionSpawnOptions) -> Vec<String> {
+    async fn launch(&self, target: ResumeTarget, mut options: SessionSpawnOptions) -> Vec<String> {
         let path = self.dir.path();
         options.executable_path = Some(path.join("stub").to_str().unwrap().into());
         options.model = Some("opus".into());
+        let (chat_id, fork_source) = match target {
+            Fresh => (None, None),
+            Own(id) => (Some(id), None),
+            Fork(path) => (
+                None,
+                Some(mainframe_types::adapter::ForkSource {
+                    source_session_id: "parent".into(),
+                    resume_path: Some(path),
+                    last_turn_id: None,
+                }),
+            ),
+        };
         let session = self.adapter.create_session(SessionOptions {
             codex_home: None,
             project_path: path.to_str().unwrap().into(),
-            chat_id: id.map(str::to_owned),
+            chat_id,
             mainframe_chat_id: "chat".into(),
             session_file_path: None,
-            fork_source: None,
+            fork_source,
         });
         session.spawn(Some(options), None).await.unwrap();
         poll_until(
@@ -71,7 +84,7 @@ fn values<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
 
 #[tokio::test]
 async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::new("2.1.346");
     let mut both = spawn_opts(None);
     both.system_prompt = Some("enabled".into());
     both.orchestration_mcp = Some(OrchestrationMcpLaunch {
@@ -79,7 +92,7 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
         token: SecretToken::new("fixture".into()),
     });
     let combined = format!("{MAINFRAME_SYSTEM_PROMPT_APPEND}\n\n{ORCHESTRATION_SYSTEM_PROMPT}");
-    let fresh = fixture.launch(None, both.clone()).await;
+    let fresh = fixture.launch(Fresh, both.clone()).await;
     assert!(values(&fresh, "--system-prompt-snapshot").is_empty());
     let mut tools = both.clone();
     tools.system_prompt = None;
@@ -98,7 +111,7 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
         ("still removed", neither, None, true),
         ("restored", both, original, false),
     ] {
-        let args = fixture.launch(Some("original"), options).await;
+        let args = fixture.launch(Own("original".into()), options).await;
         assert_eq!(values(&args, "--resume"), ["original"], "{name}");
         assert_eq!(mode_arg(&args), "default", "{name}");
         assert_eq!(
@@ -116,10 +129,10 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
 
 #[tokio::test]
 async fn an_unknown_snapshot_stays_unknown_even_when_resuming_without_additions() {
-    let fixture = Fixture::new();
-    fixture.launch(None, spawn_opts(None)).await;
+    let fixture = Fixture::new("2.1.346");
+    fixture.launch(Fresh, spawn_opts(None)).await;
     for id in ["imported", "imported", "original"] {
-        let args = fixture.launch(Some(id), spawn_opts(None)).await;
+        let args = fixture.launch(Own(id.into()), spawn_opts(None)).await;
         let expected = (id == "imported").then_some("off");
         assert_eq!(
             values(&args, "--system-prompt-snapshot"),
@@ -129,13 +142,37 @@ async fn an_unknown_snapshot_stays_unknown_even_when_resuming_without_additions(
     }
 }
 
-#[test]
-fn only_a_persistent_fork_resumes_with_the_snapshot_disabled() {
-    let fork = ResumeTarget::Fork("/snap/parent.jsonl".into());
+#[tokio::test]
+async fn snapshot_opt_out_requires_cli_support_on_resume_and_fork() {
+    for (version, partial, bypass) in [
+        ("2.1.266", true, false),
+        ("2.1.267 (Claude Code)", true, true),
+        ("unknown", false, false),
+    ] {
+        let fixture = Fixture::new(version);
+        for target in [Own("imported".into()), Fork("parent.jsonl".into())] {
+            let args = fixture.launch(target, spawn_opts(None)).await;
+            assert_eq!(values(&args, "--resume").len(), 1, "{version}");
+            assert_eq!(
+                args.iter().any(|a| a == "--include-partial-messages"),
+                partial,
+                "{version}"
+            );
+            assert_eq!(
+                values(&args, "--system-prompt-snapshot"),
+                bypass.then_some("off").as_slice(),
+                "{version}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn temporary_forks_keep_the_default_snapshot_behavior() {
     let mut options = spawn_opts(None);
-    let (args, _) = build_args(&options, &fork, false);
-    assert_eq!(values(&args, "--system-prompt-snapshot"), ["off"]);
     options.no_persistence = Some(true);
-    let (args, _) = build_args(&options, &fork, false);
+    let args = Fixture::new("2.1.346")
+        .launch(Fork("parent.jsonl".into()), options)
+        .await;
     assert!(values(&args, "--system-prompt-snapshot").is_empty());
 }
