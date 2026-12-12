@@ -1,39 +1,39 @@
-//! `imageGeneration` history-reload conversion — the `convert_thread_items` counterpart
-//! to the live path's `handle_image_generation` (`image_generation_render.rs`). Split
-//! into its own module so `history.rs` only gains a thin dispatch arm (per the file's
-//! line-ceiling note) rather than the full content-block construction inline.
+use std::path::Path;
 
-use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
+use mainframe_types::chat::{ChatMessage, ChatMessageType};
 
-use crate::history::{image_block, make_message, text_block};
-use crate::image_generation_render::media_type_from_extension;
-use crate::item_types::ImageGenerationItem;
+use crate::generated_image;
+use crate::history::make_message;
+use crate::image_generation_render::image_content;
+use crate::item_types::{ImageGenerationItem, ThreadItem};
 
-/// Mirrors `handle_image_generation`'s inline-`result` branch. The savedPath-only
-/// disk-read fallback needs an async read plus a sink to deliver the late-arriving
-/// message; `convert_thread_items` returns a plain `Vec` synchronously with no sink,
-/// so that case is dropped here (logged, not silent) rather than reproduced.
+pub(crate) async fn load_turn_images(
+    turns: &mut [crate::types::ThreadReadTurn],
+    thread: &str,
+    home: Option<&Path>,
+) {
+    load_images(turns.iter_mut().flat_map(|t| &mut t.items), thread, home).await;
+}
+
+pub(crate) async fn load_images<'a>(
+    items: impl Iterator<Item = &'a mut ThreadItem>,
+    thread: &str,
+    home: Option<&Path>,
+) {
+    for item in items {
+        if let ThreadItem::ImageGeneration(img) = item
+            && img.needs_file()
+        {
+            generated_image::load(img, thread, home).await;
+        }
+    }
+}
+
 pub(crate) fn image_generation_message(
     img: &ImageGenerationItem,
     chat_id: &str,
 ) -> Option<ChatMessage> {
-    let Some(inline) = &img.result else {
-        tracing::debug!(
-            id = %img.id,
-            "imageGeneration history item has no inline result, savedPath-only reload is unsupported"
-        );
-        return None;
-    };
-    let prompt = img.revised_prompt.as_deref().filter(|p| !p.is_empty());
-    let media = media_type_from_extension(img.saved_path.as_deref().unwrap_or(".png"));
-    let mut content: Vec<MessageContent> = vec![image_block(&media, inline)];
-    if let Some(p) = prompt {
-        content.insert(0, text_block(p));
-    }
-    Some(make_message(
-        &img.id,
-        chat_id,
-        ChatMessageType::Assistant,
-        content,
-    ))
+    let content = image_content(img);
+    (!content.is_empty())
+        .then(|| make_message(&img.id, chat_id, ChatMessageType::Assistant, content))
 }

@@ -1634,6 +1634,7 @@ dependencies = [
  "mainframe-types",
  "nanoid",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

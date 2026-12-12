@@ -56,7 +56,7 @@ impl CodexSession {
         let result = load_history_inner(
             &temp,
             &read_thread_id,
-            &self.project_path,
+            self.codex_home.as_deref(),
             turn_cap.as_deref(),
             deps.as_ref(),
         )
@@ -151,9 +151,15 @@ impl CodexSession {
             }
         };
         let deps = self.scan_deps.lock_recover().clone();
-        let window =
-            crate::history_page::load_window(&temp, &executable, &thread_id, req, deps.as_ref())
-                .await;
+        let window = crate::history_page::load_window(
+            &temp,
+            &executable,
+            &thread_id,
+            req,
+            deps.as_ref(),
+            self.codex_home.as_deref(),
+        )
+        .await;
         temp.close();
         window
     }

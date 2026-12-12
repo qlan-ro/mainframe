@@ -22,6 +22,7 @@ use crate::collab_protocol::{
     CollabTool, SubAgentKind, classify_collab_tool, classify_sub_agent_kind,
 };
 use crate::history_load::build_history;
+use crate::image_generation_history::load_turn_images;
 use crate::item_types::ThreadItem;
 use crate::jsonrpc::JsonRpcClient;
 use crate::session::de;
@@ -92,6 +93,7 @@ pub(crate) async fn load_window(
     thread_id: &str,
     req: WindowRequest<'_>,
     deps: Option<&crate::session::CodexScanDeps>,
+    home: Option<&std::path::Path>,
 ) -> Result<Option<HistoryPage>, AdapterError> {
     let mut turns: Vec<ThreadReadTurn> = Vec::new();
     let mut cursor: Option<String> = None;
@@ -103,14 +105,7 @@ pub(crate) async fn load_window(
         let value = match fetch(temp, thread_id, req.turns, cursor.as_deref()).await {
             Ok(value) => value,
             Err(error) if page_index == 0 => {
-                if is_unknown_method(&error.0) {
-                    remember_lacking(executable);
-                }
-                tracing::debug!(
-                    error = %error.0,
-                    thread_id,
-                    "thread/turns/list unavailable, reading the whole thread"
-                );
+                first_page_failed(executable, thread_id, &error.0);
                 return Ok(None);
             }
             Err(error) => {
@@ -118,7 +113,8 @@ pub(crate) async fn load_window(
                 break;
             }
         };
-        let page: TurnsPage = de(value)?;
+        let mut page: TurnsPage = de(value)?;
+        load_turn_images(&mut page.data, thread_id, home).await;
         cursor = page.next_cursor.filter(|cursor| !cursor.is_empty());
         older = cursor.is_some();
         // The CLI answers newest first; the transcript reads oldest first.
@@ -131,7 +127,7 @@ pub(crate) async fn load_window(
             converted = None;
             continue;
         }
-        let loaded = build_history(temp, thread_id, &turns, Some(&mut children), deps).await?;
+        let loaded = build_history(temp, thread_id, &turns, &mut children, deps, home).await?;
         let done = !older || (req.enough)(&loaded.messages);
         converted = Some(loaded.messages);
         if done {
@@ -139,6 +135,17 @@ pub(crate) async fn load_window(
         }
     }
     Ok(converted.map(|messages| HistoryPage { messages, older }))
+}
+
+fn first_page_failed(executable: &str, thread_id: &str, error: &str) {
+    if is_unknown_method(error) {
+        remember_lacking(executable);
+    }
+    tracing::debug!(
+        error,
+        thread_id,
+        "thread/turns/list unavailable, reading the whole thread"
+    );
 }
 
 /// Whether the turns name a sub-agent they never open. A card opens on a

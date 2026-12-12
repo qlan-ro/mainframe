@@ -8,6 +8,7 @@ use mainframe_adapter_api::AdapterError;
 use mainframe_types::chat::ChatMessage;
 use serde_json::json;
 
+use crate::image_generation_history::{load_images, load_turn_images};
 use crate::jsonrpc::JsonRpcClient;
 use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
@@ -56,11 +57,10 @@ pub(crate) struct LoadedHistory {
 pub(crate) async fn load_history_inner(
     temp: &Arc<JsonRpcClient>,
     resume_thread_id: &str,
-    project_path: &str,
+    home: Option<&std::path::Path>,
     turn_cap: Option<&str>,
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
-    let _ = project_path;
     let read: ThreadReadResult = de(temp
         .request(
             "thread/read",
@@ -69,13 +69,22 @@ pub(crate) async fn load_history_inner(
         .await
         .map_err(AdapterError::from)?)?;
 
-    let turns = truncate_at_turn_cap(
+    let mut turns = truncate_at_turn_cap(
         read.thread.turns.unwrap_or_default(),
         turn_cap,
         resume_thread_id,
     );
 
-    build_history(temp, resume_thread_id, &turns, None, deps).await
+    load_turn_images(&mut turns, resume_thread_id, home).await;
+    build_history(
+        temp,
+        resume_thread_id,
+        &turns,
+        &mut Children::default(),
+        deps,
+        home,
+    )
+    .await
 }
 
 /// Nest the child threads the `turns` name and convert them to messages.
@@ -86,11 +95,12 @@ pub(crate) async fn build_history(
     turns: &[ThreadReadTurn],
     // Children already read by an earlier call over the same thread; a window
     // that converts again after each page passes one so no child is re-read.
-    known_children: Option<&mut Children>,
+    children: &mut Children,
     // Where the sub-agent registry and child rollouts are read from; `None`
     // is the real `~/.codex` (tests inject temp ones through
     // `CodexSession::set_scan_deps`).
     deps: Option<&CodexScanDeps>,
+    home: Option<&std::path::Path>,
 ) -> Result<LoadedHistory, AdapterError> {
     let spliced = crate::session::question_records_root(deps)
         .and_then(|root| crate::question_record::splice(turns, &root));
@@ -113,30 +123,22 @@ pub(crate) async fn build_history(
                 && !structured_prompts.contains_key(&activity.agent_thread_id)
         )
     });
-    let (children, dependencies) = match known_children {
-        None => {
-            let (mut children, dependencies) =
-                load_children(temp, &child_thread_ids, &agent_meta_by_thread, rollout).await?;
-            load_spawn_briefs(&mut children, needs_briefs, thread_id, deps).await;
-            (children, dependencies)
-        }
-        Some(known) => {
-            let missing: Vec<String> = child_thread_ids
-                .iter()
-                .filter(|id| !known.items.contains_key(*id))
-                .cloned()
-                .collect();
-            let (loaded, dependencies) =
-                load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
-            known.extend(loaded);
-            load_spawn_briefs(known, needs_briefs, thread_id, deps).await;
-            (known.clone(), dependencies)
-        }
-    };
+    drop(all_items);
+    let missing: Vec<_> = child_thread_ids
+        .into_iter()
+        .filter(|id| !children.items.contains_key(id))
+        .collect();
+    let (mut loaded, dependencies) =
+        load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
+    for (id, items) in &mut loaded.items {
+        load_images(items.iter_mut(), id, home).await;
+    }
+    children.extend(loaded);
+    load_spawn_briefs(children, needs_briefs, thread_id, deps).await;
     Ok(LoadedHistory {
         dependencies,
         state: json!(agent_meta_by_thread),
-        messages: convert_turns(turns, thread_id, &children, &agent_meta_by_thread),
+        messages: convert_turns(turns, thread_id, children, &agent_meta_by_thread),
     })
 }
 

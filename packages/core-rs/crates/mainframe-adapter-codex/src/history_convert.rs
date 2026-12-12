@@ -224,7 +224,7 @@ fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageCont
     Some(image.unwrap_or_else(|| text_block("[Image unavailable]")))
 }
 
-const LOCAL_IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
+pub(crate) const LOCAL_IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
 
 fn local_user_image(path: &str) -> Option<MessageContent> {
     let path = std::path::Path::new(path);
