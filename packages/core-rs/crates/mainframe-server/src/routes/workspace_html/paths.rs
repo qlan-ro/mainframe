@@ -44,6 +44,37 @@ fn allowed(path: &Path) -> bool {
     })
 }
 
+fn permits_chain(requested: &Path, resolved: &Path, root: Option<&Path>, external: bool) -> bool {
+    if requested == resolved {
+        return true;
+    }
+    // A second alias can hide a blocked directory or lead back inside after an escape.
+    let within = |path: &Path| root.is_some_and(|base| path.starts_with(base));
+    let mut child_inside = within(resolved);
+    for parent in requested.ancestors().skip(1) {
+        let Ok(real) = parent.canonicalize() else {
+            return false;
+        };
+        let inside = within(&real);
+        if inside && !child_inside {
+            return false;
+        }
+        if real == parent {
+            break;
+        }
+        if external {
+            let Ok(tail) = requested.strip_prefix(parent) else {
+                return false;
+            };
+            if !allowed(&real.join(tail)) {
+                return false;
+            }
+        }
+        child_inside = inside;
+    }
+    true
+}
+
 fn classify(path: &Path, scope: Option<&ScopePath>, root: Option<&Path>) -> Access {
     let (Some(scope), Some(root)) = (scope, root) else {
         return Access::External;
@@ -81,6 +112,7 @@ impl Target {
         if !is_html(&path)
             || path.to_str().is_none()
             || (external && !allowed(&path))
+            || !permits_chain(&requested, &path, root.as_deref(), external)
             || (!external && !root.as_ref().is_some_and(|base| path.starts_with(base)))
         {
             return Err(denied());
@@ -145,7 +177,14 @@ impl Target {
             return None;
         }
         let resolved = path.canonicalize().ok()?;
-        self.permits(&resolved).then_some((path, resolved))
+        (self.permits(&resolved)
+            && permits_chain(
+                &path,
+                &resolved,
+                Some(base),
+                self.access == Access::External,
+            ))
+        .then_some((path, resolved))
     }
 }
 

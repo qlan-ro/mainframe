@@ -126,12 +126,15 @@ fn stylesheets_resolve_once_and_reject_traversal_and_aliases() {
     symlink(base.join(".gnupg/private.png"), base.join("hidden.png")).unwrap();
     symlink(dir.path().join("outside.png"), base.join("escape.png")).unwrap();
     symlink(base.join("my icon.PNG"), base.join(".gnupg/alias.png")).unwrap();
+    symlink(base.join(".gnupg"), base.join("masked")).unwrap();
+    symlink(dir.path(), base.join("outside")).unwrap();
     fs::write(base.join("wrong.png"), b"GIF89a").unwrap();
     fs::write(base.join("secret.txt"), PNG).unwrap();
     symlink(base.join("secret.txt"), base.join("txt.png")).unwrap();
     let html = r#"<link rel="stylesheet" href="styles/theme.css">
         <img src="/my icon.PNG"><img src="styles%2f..%2fmy icon.PNG">
         <img src="../outside.png"><img src="styles\..\my icon.PNG">
+        <img src="masked/alias.png"><img src="outside/report/my%20icon.PNG">
         <img src="escape.png"><img src="wrong.png"><img src="missing.png">
         <img src="hidden.png"><img src=".gnupg/alias.png"><img src="txt.png">
         <table><tr><td>Report</td></tr></table>"#;

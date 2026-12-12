@@ -204,3 +204,6 @@ async fn remote_requires_the_same_authenticated_device_even_behind_a_proxy() {
 }
 
 mod permissions;
+
+#[cfg(unix)]
+mod browse;
