@@ -1,3 +1,4 @@
+use crate::image_generation_history::HistoryImages;
 use crate::jsonrpc::JsonRpcClient;
 use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
 use crate::session::de;
@@ -35,11 +36,12 @@ pub(super) async fn load_children(
     ids: &[String],
     metadata: &HashMap<String, AgentMetadata>,
     rollout: Option<&RolloutReaderDeps>,
+    images: &mut HistoryImages<'_>,
 ) -> Result<(Children, Option<Vec<HistoryDependency>>), AdapterError> {
     let mut children = Children::default();
     let mut dependencies = Some(Vec::new());
     for id in ids {
-        let Some(child) = read_child(temp, id, metadata.get(id), rollout).await? else {
+        let Some(child) = read_child(temp, id, metadata.get(id), rollout, images).await? else {
             dependencies = None;
             continue;
         };
@@ -64,22 +66,13 @@ async fn read_child(
     id: &str,
     metadata: Option<&AgentMetadata>,
     deps: Option<&RolloutReaderDeps>,
+    images: &mut HistoryImages<'_>,
 ) -> Result<Option<ChildHistory>, AdapterError> {
     let rollout = metadata.and_then(|m| m.rollout_path.as_deref());
-    if let Some(path) = rollout.filter(|path| !is_compressed(path)) {
-        let before = HistoryDependency::capture(path.into()).await;
-        if let Some(resolved) = resolve_rollout_path(path, Some(id), deps).await
-            && let Ok(raw) = tokio::fs::read_to_string(&resolved).await
-        {
-            let (items, turns) = rollout::child_turns(&raw, id);
-            if !items.is_empty() {
-                return Ok(Some(ChildHistory {
-                    items,
-                    turns: Some(turns),
-                    source: still_current(before).await,
-                }));
-            }
-        }
+    if let Some(path) = rollout.filter(|path| !is_compressed(path))
+        && let Some(history) = read_rollout(path, id, deps).await
+    {
+        return Ok(Some(history));
     }
     // The CLI reads the rollout for us here, including a zstd-compressed one
     // the text reader cannot. Stamping that file around the call keeps the
@@ -102,14 +95,36 @@ async fn read_child(
             return Ok(None);
         }
     };
-    let result: ThreadReadResult = de(value)?;
-    let turns = result.thread.turns.unwrap_or_default();
-    let items = turns.iter().flat_map(|turn| turn.items.clone()).collect();
+    let mut result: ThreadReadResult = de(value)?;
+    let turns = result.thread.turns.take().unwrap_or_default();
+    let mut items: Vec<_> = turns.iter().flat_map(|turn| turn.items.clone()).collect();
+    images
+        .load(items.iter_mut(), id, result.thread.fork_parent(id))
+        .await;
     Ok(Some(ChildHistory {
         items,
         turns: Some(turns),
         source: still_current(before).await,
     }))
+}
+
+async fn read_rollout(
+    path: &str,
+    id: &str,
+    deps: Option<&RolloutReaderDeps>,
+) -> Option<ChildHistory> {
+    let before = HistoryDependency::capture(path.into()).await;
+    let resolved = resolve_rollout_path(path, Some(id), deps).await?;
+    let raw = tokio::fs::read_to_string(resolved).await.ok()?;
+    let (items, turns) = rollout::child_turns(&raw, id)?;
+    if items.is_empty() {
+        return None;
+    }
+    Some(ChildHistory {
+        items,
+        turns: Some(turns),
+        source: still_current(before).await,
+    })
 }
 
 async fn still_current(stamp: Option<HistoryDependency>) -> Option<HistoryDependency> {

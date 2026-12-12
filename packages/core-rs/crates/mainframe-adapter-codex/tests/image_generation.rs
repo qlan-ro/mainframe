@@ -13,20 +13,31 @@ use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
 use serde_json::{Value, json};
 
+#[path = "image_generation/history.rs"]
+mod history;
+
 const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
 fn session(home: &Path, items: Value) -> CodexSession {
+    fork_session(home, items, "thread-1", Value::Null)
+}
+
+fn fork_session(home: &Path, items: Value, read_id: &str, parent: Value) -> CodexSession {
     let turn = json!({"id":"turn-1","status":"completed","items":items});
     let cases = format!(
         r#"    thread/read)
-      printf '{{"id":%s,"result":{{"thread":{{"id":"thread-1","turns":[{turn}]}}}}}}\n' "$id"
+      printf '{{"id":%s,"result":{{"thread":{{"id":"{read_id}","forkedFromId":{parent},"turns":[{turn}]}}}}}}\n' "$id"
       ;;
     thread/turns/list)
       printf '{{"id":%s,"result":{{"data":[{turn}],"nextCursor":null}}}}\n' "$id"
       ;;"#
     );
-    let fake = write_fake_app_server(home, &home.join("capture"), &cases);
+    server_session(home, &cases)
+}
+
+fn server_session(home: &Path, cases: &str) -> CodexSession {
+    let fake = write_fake_app_server(home, &home.join("capture"), cases);
     let mut opts = options(Some("thread-1"), None);
     opts.codex_home = Some(home.to_owned());
     let session = CodexSession::new(
@@ -56,6 +67,7 @@ async fn reload_recovers_saved_images_in_full_and_paged_history() {
         ]),
     );
     let full = session.load_history().await.unwrap();
+    assert!(session.history_dependencies().is_none());
     let page = session
         .load_history_window(WindowRequest {
             turns: 2,
@@ -90,6 +102,7 @@ async fn empty_results_and_missing_files_keep_only_revised_prompts() {
         ]),
     );
     let messages = session.load_history().await.unwrap();
+    assert!(session.history_dependencies().is_none());
     assert_eq!(messages.len(), 2);
     assert_eq!(
         json!(messages[0].content),
@@ -101,30 +114,31 @@ async fn empty_results_and_missing_files_keep_only_revised_prompts() {
     );
 }
 
-#[tokio::test]
-async fn reload_rejects_unrelated_or_invalid_files() {
+fn invalid_images(home: &Path) -> Vec<Value> {
     use std::os::unix::fs::symlink;
 
-    let home = tempfile::tempdir().unwrap();
-    let dir = home.path().join("generated_images/thread-1");
-    let other = home.path().join("generated_images/thread-2");
+    let dir = home.join("generated_images/thread-1");
+    let other = home.join("generated_images/thread-2");
     fs::create_dir_all(&dir).unwrap();
     fs::create_dir_all(&other).unwrap();
     let png = STANDARD.decode(PNG).unwrap();
-    fs::write(home.path().join("outside.png"), &png).unwrap();
+    fs::write(home.join("outside.png"), &png).unwrap();
     fs::write(dir.join("traversal.png"), &png).unwrap();
     fs::write(other.join("other.png"), &png).unwrap();
     fs::write(dir.join("valid.png"), &png).unwrap();
-    symlink(home.path().join("outside.png"), dir.join("link.png")).unwrap();
-    fs::write(home.path().join("linked.png"), &png).unwrap();
-    fs::hard_link(home.path().join("linked.png"), dir.join("hard.png")).unwrap();
+    symlink(home.join("outside.png"), dir.join("link.png")).unwrap();
+    fs::write(home.join("linked.png"), &png).unwrap();
+    fs::hard_link(home.join("linked.png"), dir.join("hard.png")).unwrap();
     fs::write(dir.join("bad.png"), b"plain text").unwrap();
     fs::write(dir.join("partial.png"), &png[..32]).unwrap();
+    let mut corrupt = png.clone();
+    corrupt[42] ^= 1;
+    fs::write(dir.join("corrupt.png"), corrupt).unwrap();
     fs::create_dir(dir.join("folder.png")).unwrap();
     write_oversized_png(&dir.join("large.png"), &png);
 
     let cases = [
-        ("outside", home.path().join("outside.png")),
+        ("outside", home.join("outside.png")),
         ("other", other.join("other.png")),
         ("wrong", dir.join("valid.png")),
         ("traversal", dir.join("../thread-1/traversal.png")),
@@ -132,12 +146,19 @@ async fn reload_rejects_unrelated_or_invalid_files() {
         ("hard", dir.join("hard.png")),
         ("bad", dir.join("bad.png")),
         ("partial", dir.join("partial.png")),
+        ("corrupt", dir.join("corrupt.png")),
         ("folder", dir.join("folder.png")),
         ("large", dir.join("large.png")),
     ];
-    let items = cases.map(|(id, path)| json!({
+    cases.into_iter().map(|(id, path)| json!({
         "type":"imageGeneration","id":id,"status":"completed","savedPath":path,"revisedPrompt":id
-    }));
+    })).collect()
+}
+
+#[tokio::test]
+async fn reload_rejects_unrelated_or_invalid_files() {
+    let home = tempfile::tempdir().unwrap();
+    let items = invalid_images(home.path());
     let messages = session(home.path(), json!(items))
         .load_history()
         .await

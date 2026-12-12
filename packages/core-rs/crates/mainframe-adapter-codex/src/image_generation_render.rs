@@ -21,7 +21,13 @@ pub(crate) fn handle_image_generation(
         let home = home.map(Path::to_owned);
         let sink = sink.clone();
         tokio::spawn(async move {
-            generated_image::load(&mut img, &thread, home.as_deref()).await;
+            generated_image::load(
+                &mut img,
+                &thread,
+                home.as_deref(),
+                &mut generated_image::ImageBudget::default(),
+            )
+            .await;
             emit_image(&img, &sink);
         });
     } else {

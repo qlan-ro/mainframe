@@ -24,8 +24,8 @@ use mainframe_display::parse_unified_diff::parse_unified_diff;
     clippy::too_many_lines,
     reason = "exhaustive thread item conversion dispatch table"
 )]
-pub fn convert_thread_items<'a>(
-    items: &[ThreadItem],
+pub fn convert_thread_items<'a, 'i>(
+    items: impl IntoIterator<Item = &'i ThreadItem> + Clone,
     chat_id: &str,
     children: impl Into<ChildSources<'a>>,
     agent_meta_by_thread: &HashMap<String, AgentMetadata>,
@@ -34,7 +34,7 @@ pub fn convert_thread_items<'a>(
     let mut messages: Vec<ChatMessage> = Vec::new();
     // Stash spawnAgent prompts (keyed by child thread id) so the matching `wait`
     // item can use them as the TaskGroup card's description.
-    let spawn_prompts = crate::history_collab_resolve::spawn_prompts(items);
+    let spawn_prompts = crate::history_collab_resolve::spawn_prompts(items.clone());
     let mut cards: CardMap = HashMap::new();
     let ctx = CollabCtx {
         chat_id,

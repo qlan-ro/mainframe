@@ -49,10 +49,15 @@ async fn only_a_compressed_rollout_of_the_child_itself_keeps_its_history_cacheab
     std::fs::write(&other, [1, 2, 3]).unwrap();
     let server = empty_thread_server();
     for (path, stamped) in [(&missing, false), (&other, false), (&rollout, true)] {
-        let (children, dependencies) =
-            load_children(&server, &["child-1".into()], &metadata(path), None)
-                .await
-                .unwrap();
+        let (children, dependencies) = load_children(
+            &server,
+            &["child-1".into()],
+            &metadata(path),
+            None,
+            &mut HistoryImages::new(None),
+        )
+        .await
+        .unwrap();
         assert_eq!(children.items["child-1"].len(), 0, "{path:?}");
         assert_eq!(dependencies.is_some(), stamped, "{path:?}");
         let [stamp] = &dependencies.unwrap_or_default()[..] else {
@@ -94,7 +99,7 @@ fn each_childs_step_keeps_its_own_turn_and_card() {
         (turns[0].items.clone(), turns)
     };
     let legacy_rollout = |turn: &str, text: &str, child: &str| {
-        rollout::child_turns(&legacy_child_rollout(turn, text), child)
+        rollout::child_turns(&legacy_child_rollout(turn, text), child).unwrap()
     };
     let started = |card: &str, child: &str| json!({"type":"subAgentActivity","id":card,"kind":"started","agentThreadId":child,"agentPath":"/root/x"});
     let parent = json!([{"id":"turn","status":"completed","items":[started("card-a", "child-a"), started("card-b", "child-b")]}]);
@@ -144,7 +149,7 @@ fn child_rollout_keeps_recorded_user_input_without_exposing_injected_context() {
         r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"input","content":[{"type":"text","text":"Read the diff."}]}}}"#,
         "\n",
     );
-    let (items, _) = super::rollout::child_turns(raw, "child");
+    let (items, _) = super::rollout::child_turns(raw, "child").unwrap();
     assert_eq!(items.len(), 1);
     let ThreadItem::UserMessage(input) = &items[0] else {
         panic!("expected recorded child input");

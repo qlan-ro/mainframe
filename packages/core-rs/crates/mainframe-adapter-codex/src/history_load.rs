@@ -1,21 +1,20 @@
 //! `load_history_inner` — the loadHistory temp-app-server + thread/read
 //! recursion, kept apart from `session.rs` to keep that file smaller.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::chat::ChatMessage;
 use serde_json::json;
 
-use crate::image_generation_history::{load_images, load_turn_images};
+use crate::image_generation_history::HistoryImages;
 use crate::jsonrpc::JsonRpcClient;
 use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
 mod children;
 use crate::session::CodexScanDeps;
 use crate::session::de;
-use crate::thread_registry::{AgentMetadata, lookup_agent_metadata_with};
+use crate::thread_registry::lookup_agent_metadata_with;
 use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
 pub(crate) use children::Children;
 use children::load_children;
@@ -61,7 +60,7 @@ pub(crate) async fn load_history_inner(
     turn_cap: Option<&str>,
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
-    let read: ThreadReadResult = de(temp
+    let mut read: ThreadReadResult = de(temp
         .request(
             "thread/read",
             Some(json!({ "threadId": resume_thread_id, "includeTurns": true })),
@@ -70,19 +69,26 @@ pub(crate) async fn load_history_inner(
         .map_err(AdapterError::from)?)?;
 
     let mut turns = truncate_at_turn_cap(
-        read.thread.turns.unwrap_or_default(),
+        read.thread.turns.take().unwrap_or_default(),
         turn_cap,
         resume_thread_id,
     );
 
-    load_turn_images(&mut turns, resume_thread_id, home).await;
+    let mut images = HistoryImages::new(home);
+    images
+        .load(
+            turns.iter_mut().rev().flat_map(|t| &mut t.items),
+            resume_thread_id,
+            read.thread.fork_parent(resume_thread_id),
+        )
+        .await;
     build_history(
         temp,
         resume_thread_id,
         &turns,
         &mut Children::default(),
         deps,
-        home,
+        &mut images,
     )
     .await
 }
@@ -100,43 +106,40 @@ pub(crate) async fn build_history(
     // is the real `~/.codex` (tests inject temp ones through
     // `CodexSession::set_scan_deps`).
     deps: Option<&CodexScanDeps>,
-    home: Option<&std::path::Path>,
+    images: &mut HistoryImages<'_>,
 ) -> Result<LoadedHistory, AdapterError> {
     let spliced = crate::session::question_records_root(deps)
         .and_then(|root| crate::question_record::splice(turns, &root));
     let turns = spliced.as_deref().unwrap_or(turns);
-    let all_items: Vec<ThreadItem> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
+    let mut all_items = turns.iter().flat_map(|t| &t.items);
 
-    let child_thread_ids = collect_child_thread_ids(&all_items);
+    let child_thread_ids = collect_child_thread_ids(all_items.clone());
 
-    let agent_meta_by_thread: HashMap<String, AgentMetadata> = if child_thread_ids.is_empty() {
-        HashMap::new()
-    } else {
-        lookup_agent_metadata_with(&child_thread_ids, deps.map(|d| &d.registry))
-    };
+    let agent_meta_by_thread =
+        lookup_agent_metadata_with(&child_thread_ids, deps.map(|d| &d.registry));
 
     let rollout = deps.map(|d| &d.rollout);
-    let structured_prompts = crate::history_collab_resolve::spawn_prompts(&all_items);
-    let needs_briefs = all_items.iter().any(|item| {
+    let structured_prompts = crate::history_collab_resolve::spawn_prompts(all_items.clone());
+    let needs_briefs = all_items.any(|item| {
         matches!(
             item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
                 && !structured_prompts.contains_key(&activity.agent_thread_id)
         )
     });
-    drop(all_items);
     let missing: Vec<_> = child_thread_ids
         .into_iter()
         .filter(|id| !children.items.contains_key(id))
         .collect();
-    let (mut loaded, dependencies) =
-        load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
-    for (id, items) in &mut loaded.items {
-        load_images(items.iter_mut(), id, home).await;
-    }
+    let (loaded, dependencies) =
+        load_children(temp, &missing, &agent_meta_by_thread, rollout, images).await?;
     children.extend(loaded);
     load_spawn_briefs(children, needs_briefs, thread_id, deps).await;
     Ok(LoadedHistory {
-        dependencies,
+        dependencies: if images.depends_on_files {
+            None
+        } else {
+            dependencies
+        },
         state: json!(agent_meta_by_thread),
         messages: convert_turns(turns, thread_id, children, &agent_meta_by_thread),
     })
@@ -169,7 +172,9 @@ async fn load_spawn_briefs(
 /// Child thread ids to fetch and nest, from both naming routes: a
 /// `subAgentActivity` ping of any kind, and a `wait`'s `receiverThreadIds` (the
 /// legacy route). Deduped and order-preserving.
-fn collect_child_thread_ids(all_items: &[ThreadItem]) -> Vec<String> {
+fn collect_child_thread_ids<'a>(
+    all_items: impl IntoIterator<Item = &'a ThreadItem>,
+) -> Vec<String> {
     let mut child_thread_ids: Vec<String> = Vec::new();
     let mut push_unique = |id: &str| {
         if !child_thread_ids.iter().any(|existing| existing == id) {

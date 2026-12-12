@@ -18,8 +18,11 @@ use crate::rollout_fork::forked_child_start_line;
 use crate::rollout_reader::parse_response_items;
 use crate::types::{ThreadItem, ThreadReadTurn};
 
-/// The child's items in order, and its turns.
-pub(super) fn child_turns(raw: &str, child: &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>) {
+/// Generated images need the saved path and prompt reconstructed by `thread/read`.
+pub(super) fn child_turns(
+    raw: &str,
+    child: &str,
+) -> Option<(Vec<ThreadItem>, Vec<ThreadReadTurn>)> {
     let lines: Vec<&str> = raw.lines().collect();
     let start = forked_child_start_line(&lines).unwrap_or(0);
     let mut turns = Turns {
@@ -27,10 +30,10 @@ pub(super) fn child_turns(raw: &str, child: &str) -> (Vec<ThreadItem>, Vec<Threa
         ..Turns::default()
     };
     for line in &lines[start..] {
-        turns.line(line);
+        turns.line(line)?;
     }
     turns.flush("inProgress", None);
-    (turns.items, turns.turns)
+    Some((turns.items, turns.turns))
 }
 
 #[derive(Default)]
@@ -48,12 +51,19 @@ struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
-    fn line(&mut self, line: &'a str) {
+    fn line(&mut self, line: &'a str) -> Option<()> {
         let Ok(record) = serde_json::from_str::<Value>(line) else {
-            return;
+            return Some(());
         };
         let payload = &record["payload"];
         match (record["type"].as_str(), payload["type"].as_str()) {
+            (Some("response_item"), Some("image_generation_call"))
+            | (Some("event_msg"), Some("image_generation_end")) => return None,
+            (Some("event_msg"), Some("item_completed"))
+                if payload["item"]["type"] == "ImageGeneration" =>
+            {
+                return None;
+            }
             (Some("response_item"), _) => self.kept.push(line),
             (Some("event_msg"), Some("task_started" | "turn_started")) => {
                 self.flush("inProgress", None);
@@ -82,6 +92,7 @@ impl<'a> Turns<'a> {
             }
             _ => {}
         }
+        Some(())
     }
 
     /// Rebuild the open turn's items, give them their live ids, and close it.
