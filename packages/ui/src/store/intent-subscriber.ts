@@ -9,11 +9,7 @@
  * re-subscribed on state changes — the callbacks capture live store state via
  * `getState()` calls, not via closure.
  *
- * Path normalization (F1 fix): before opening a tab the raw intent path is
- * normalized via `toFileRef` against the active bases (worktreePath /
- * projectPath, pushed into `useActiveBasesStore` by `useActiveBases`). This
- * gives all flavors — absolute tool-card paths, base-relative tree paths,
- * file:// LSP URIs — the same canonical relative key in the pane model.
+ * Only raw paths need normalization. Daemon-resolved paths are literal POSIX names.
  *
  * Behaviour mirrored from 04-engine.jsx openTargetWS:
  *  - open-file: openFileTab(path, intent.mode ?? 'preview') in the workspace's
@@ -115,7 +111,9 @@ export function subscribeToFileIntents(): () => void {
       const { path: rawPath, line, character } = intent;
 
       const { bases, scopeKey } = useActiveBasesStore.getState();
-      const { path, alternatePath } = fileOpenPaths(rawPath, bases);
+      const { path, alternatePath } = intent.resolved
+        ? { path: rawPath, alternatePath: undefined }
+        : fileOpenPaths(rawPath, bases);
       const title = path.split('/').pop() ?? path;
       const kind = kindForPath(path);
       const layout = useLayoutStore.getState();

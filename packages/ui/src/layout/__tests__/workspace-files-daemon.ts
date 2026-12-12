@@ -48,6 +48,7 @@ export function serveFiles() {
     [local.baseUrl, daemon('Local notes', 'YWJj')],
     [remote.baseUrl, daemon('Remote notes', 'ZGVm')],
   ]);
+  const aliases = new Map<string, string>();
   const reads: string[] = [];
   const denied = new Set<string>();
   request.mockImplementation(async (input, init) => {
@@ -56,13 +57,17 @@ export function serveFiles() {
     const path = searchParams.get('path')!;
     if (pathname === '/api/filesystem/browse') {
       if (path !== '~' || searchParams.get('includeFiles') !== 'true') return error('Access denied');
-      return ok(listing(origin === local.baseUrl ? '/Desktop.txt' : '/Server.txt', main, tree, notes, image));
+      return ok(listing(origin === local.baseUrl ? '/Desktop.txt' : '/Server.txt', ...disk.keys(), ...aliases.keys()));
     }
     if (pathname === '/api/projects/p/search/files') return ok([file('src/a.ts')]);
     const project = pathname === '/api/projects/p/files';
-    if (!project && pathname !== '/api/files/external') throw new Error('Unexpected route ' + pathname);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     const root = (body?.chatId ?? searchParams.get('chatId')) === 'topic' ? topic : '/repo';
+    if (pathname === '/api/projects/p/paths/resolve') {
+      const absolute = aliases.get(path) ?? path;
+      return ok({ absolute, relative: absolute.slice(root.length + 1), contained: absolute.startsWith(root + '/') });
+    }
+    if (!project && pathname !== '/api/files/external') throw new Error('Unexpected route ' + pathname);
     const target = body?.path ?? path;
     const absolute = target.startsWith('/') ? target : root + '/' + target;
     if (project && !absolute.startsWith(root + '/')) return error('Path outside project');
@@ -76,5 +81,5 @@ export function serveFiles() {
     if (absolute === image && searchParams.get('encoding') !== 'base64') return error('Expected base64');
     return ok({ content: disk.get(absolute), ...(project && { contained: true }) });
   });
-  return { disks, reads, denied };
+  return { disks, reads, denied, aliases };
 }
