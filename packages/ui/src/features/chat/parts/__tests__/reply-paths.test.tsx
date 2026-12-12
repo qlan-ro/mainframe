@@ -1,13 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { HostProvider } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { NativeMessageActions } from '../../messages/native-message-actions';
 import { Prose } from '../../messages/turn/Prose';
 import { MarkdownBody } from '../markdown-text';
-import { item, mountState, shown, threadState } from './transcript-harness';
+import { installRevealClock, item, mountState, shown, threadState, tick } from './transcript-harness';
 
 const { emitSurfaceIntent } = vi.hoisted(() => ({ emitSurfaceIntent: vi.fn() }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent }));
@@ -22,25 +21,35 @@ const chips = () => screen.queryAllByTestId(/^chat-fileref-/);
 const labels = () => chips().map((link) => link.textContent);
 const paths = '(/repo/src/a.ts:12:3), file:///repo/a%20b.ts';
 
-it.each(['claude', 'codex', 'mock-cli'])('links %s text in a streamed reply and on replay', async (adapterId) => {
-  const text = paths + ' and `' + paths + '`';
-  const reply = (value: string, running: boolean, origin: 'live' | 'replay' = 'live') => ({
-    ...threadState([item(value, { origin, streaming: running })], { running }),
-    chatConfig: { adapterId } as Chat,
+describe('streaming paths', () => {
+  installRevealClock();
+
+  it('links the same text while streaming, after settlement and on replay', async () => {
+    const text = paths + ' and `' + paths + '`';
+    const reply = (value: string, running: boolean, origin: 'live' | 'replay' = 'live') =>
+      threadState([item(value, { origin, streaming: running })], { running });
+    const { update, unmount } = mountState(reply('(/repo/', true));
+    // Streamdown supplies the closing backtick until the final chunk arrives.
+    await update(reply(text.slice(0, -1), true));
+    tick(500);
+    const expected = ['/repo/src/a.ts:12:3', 'file:///repo/a%20b.ts', '/repo/src/a.ts:12:3', 'file:///repo/a%20b.ts'];
+    expect(shown()).toBe(paths + ' and ' + paths);
+    expect(labels()).toEqual(expected);
+    await update(reply(text, false));
+    tick(500);
+    expect(labels()).toEqual(expected);
+    unmount();
+    mountState(reply(text, false, 'replay'));
+    expect(labels()).toEqual(expected);
+    fireEvent.click(chips()[0]!);
+    expect(emitSurfaceIntent).toHaveBeenCalledWith({
+      type: 'open-file',
+      path: '/repo/src/a.ts',
+      line: 11,
+      character: 2,
+    });
+    expect(screen.getAllByTestId('chat-fileref-/repo/a b.ts')).toHaveLength(2);
   });
-  const { update, unmount } = mountState(reply('(/repo/', true));
-  await update(reply(text, true));
-  const expected = ['/repo/src/a.ts:12:3', 'file:///repo/a%20b.ts', '/repo/src/a.ts:12:3', 'file:///repo/a%20b.ts'];
-  await waitFor(() => expect(shown()).toBe(paths + ' and ' + paths));
-  expect(labels()).toEqual(expected);
-  await update(reply(text, false));
-  expect(labels()).toEqual(expected);
-  unmount();
-  mountState(reply(text, false, 'replay'));
-  expect(labels()).toEqual(expected);
-  fireEvent.click(chips()[0]!);
-  expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path: '/repo/src/a.ts', line: 11, character: 2 });
-  expect(screen.getAllByTestId('chat-fileref-/repo/a b.ts')).toHaveLength(2);
 });
 
 it('links only qualified relative paths inside inline code', () => {
@@ -60,6 +69,22 @@ it('preserves quotes and punctuation and decodes each target only once', () => {
   expect(container.textContent).toBe(text);
   expect(labels()).toEqual(['/Makefile.md', '/bin/tool', 'file://localhost/repo/a%2520b.ts']);
   expect(screen.getByTestId('chat-fileref-/repo/a%20b.ts')).toBeInTheDocument();
+});
+
+it('keeps balanced delimiters inside paths and strips surrounding punctuation', () => {
+  const route = 'packages/mobile/app/chat/[chatId].tsx';
+  const layout = 'packages/mobile/app/(tabs)/_layout.tsx';
+  const prose = '/repo/app/(tabs)/[id].tsx:42';
+  const text = 'See (' + prose + '), `' + route + '` and `[' + layout + ']. (tabs)/feed.tsx [locale]/index.tsx`';
+  render(<MarkdownBody text={text} />);
+  expect(labels()).toEqual([prose, route, layout, '(tabs)/feed.tsx', '[locale]/index.tsx']);
+});
+
+it('opens an encoded path as a whole even when the first segment resembles an instruction', () => {
+  const label = '/My%20Project/src/a.ts';
+  render(<MarkdownBody text={'Run /review on ' + label + '.'} />);
+  fireEvent.click(screen.getByRole('link', { name: label }));
+  expect(emitSurfaceIntent).toHaveBeenCalledWith(expect.objectContaining({ path: '/My Project/src/a.ts' }));
 });
 
 it('keeps existing links and inline labels intact and leaves fences alone', () => {
@@ -104,11 +129,24 @@ it('uses a known local home and drops both file actions when switching to a remo
   expect(container.querySelector('code')).toHaveTextContent('~/notes/a.md');
 });
 
-it('preserves the whole home path in inline code when the desktop has no home', async () => {
-  const { container } = render(<MarkdownBody text={'~/notes/a.md and `~/notes/a.md`'} />);
+it.each(['empty', 'error'])('retries the home lookup when a reply reopens after an %s result', async (outcome) => {
+  const host = new FakeHostBridge({ app: { getHomedir: '/local' } });
+  const home = vi.spyOn(host.app, 'getHomedir');
+  if (outcome === 'empty') home.mockResolvedValueOnce('');
+  else home.mockRejectedValueOnce(new Error('Unavailable'));
+  const reply = (
+    <HostProvider host={host}>
+      <MarkdownBody text={'~/notes/a.md and `~/notes/a.md`'} />
+    </HostProvider>
+  );
+  const { container, unmount } = render(reply);
   await act(async () => {});
   expect(container.querySelector('code')).toHaveTextContent('~/notes/a.md');
   expect(chips()).toHaveLength(0);
+  unmount();
+  render(reply);
+  await waitFor(() => expect(labels()).toEqual(['~/notes/a.md', '~/notes/a.md']));
+  for (const link of chips()) expect(link).toHaveAttribute('data-file-path', '/local/notes/a.md');
 });
 
 it('leaves tool prose and native replies alone', () => {

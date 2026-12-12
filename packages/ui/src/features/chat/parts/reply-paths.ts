@@ -18,7 +18,8 @@ export const remarkReplyPaths: Plugin<[], Root> = () => (tree) => {
   });
 };
 
-const TOKEN = /(?<=^|[\s([{"'“‘<])[^\s()[\]{}"'“”‘’<>]+/gu;
+const TOKEN = /(?<=^|[\s"'“‘<])[^\s"'“”‘’<>]+/gu;
+const RELATIVE = /^(?:[\p{L}\p{N}_.@+%-]+|\([\w-]+\)|\[[\w-]+\])\//u;
 const LOCAL_URL = /^file:\/\/(?:localhost)?\//;
 const EXTENSION = /[^/.]\.[\w-]+$/u;
 
@@ -31,15 +32,32 @@ function candidate(label: string, inline: boolean) {
   if (LOCAL_URL.test(path) || path.startsWith('~/')) return target;
   if (path.startsWith('//')) return null;
   if (path.startsWith('/')) return path.includes('/', 1) || EXTENSION.test(path) ? target : null;
-  return inline && /^[\p{L}\p{N}_.@+%-]+\//u.test(label) && EXTENSION.test(path) ? target : null;
+  return inline && RELATIVE.test(label) && EXTENSION.test(path) ? target : null;
+}
+
+function pathLabel(token: string) {
+  let offset = 0;
+  while (offset < token.length && '([{'.includes(token[offset]!) && !RELATIVE.test(token.slice(offset))) offset++;
+  const closing: string[] = [];
+  let end = token.length;
+  for (let i = offset; i < token.length; i++) {
+    const char = token[i]!;
+    const open = '([{'.indexOf(char);
+    if (open !== -1) closing.push(')]}'[open]!);
+    else if (')]}'.includes(char) && closing.pop() !== char) {
+      end = i;
+      break;
+    }
+  }
+  while (end && '.,;:!?…'.includes(token[end - 1]!)) end--;
+  return { offset, label: token.slice(offset, end) };
 }
 
 export function* replyPaths(text: string, inline: boolean) {
   for (const match of text.matchAll(TOKEN)) {
-    let end = match[0].length;
-    while (end && '.,;:!?…'.includes(match[0][end - 1]!)) end--;
-    const label = match[0].slice(0, end);
+    if (!match[0].includes('/')) continue;
+    const { offset, label } = pathLabel(match[0]);
     const target = candidate(label, inline);
-    if (target) yield { start: match.index, label, target };
+    if (target) yield { start: match.index + offset, label, target };
   }
 }

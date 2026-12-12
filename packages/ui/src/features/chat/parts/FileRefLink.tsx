@@ -99,7 +99,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
 
   return (
     <ContextMenu onOpenChange={copyFeedback.handleOpenChange}>
-      <LinkPreview label={relative} preview={<FilePreview path={relative} />}>
+      <LinkPreview label={relative} preview={<FilePreview path={fileTarget.path} />}>
         <ContextMenuTrigger asChild className="select-text">
           <a
             {...props}

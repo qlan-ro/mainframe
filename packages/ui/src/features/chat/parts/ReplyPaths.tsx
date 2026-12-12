@@ -17,7 +17,13 @@ function HomeLink({ label, target, fallback }: { label: string; target: FileHref
     if (!local) return;
     let pending = homes.get(host);
     if (!pending) {
-      pending = host.app.getHomedir().catch(() => '');
+      pending = host.app
+        .getHomedir()
+        .catch(() => '')
+        .then((path) => {
+          if (!path.startsWith('/')) homes.delete(host);
+          return path;
+        });
       homes.set(host, pending);
     }
     void pending.then(setHome);
