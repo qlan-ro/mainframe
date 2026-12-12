@@ -24,6 +24,9 @@ mod router_match_tests;
 mod router_tests;
 
 #[cfg(test)]
+mod sweep_baseline_tests;
+
+#[cfg(test)]
 mod sweep_tests;
 
 #[cfg(test)]
