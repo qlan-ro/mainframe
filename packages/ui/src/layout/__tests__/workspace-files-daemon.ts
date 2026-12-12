@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { vi } from 'vitest';
 
 export const local = {
@@ -43,6 +44,14 @@ function daemon(name: string, png: string) {
   ]);
 }
 
+function searchFiles(disk: Map<string, string>, root: string, query: string) {
+  const hits = [...disk.keys()]
+    .filter((name) => name.startsWith(root + '/'))
+    .map((name) => posix.relative(root, name))
+    .filter((name) => name.includes(query));
+  return ok(hits.map(file));
+}
+
 export function serveFiles() {
   const disks = new Map<string, Map<string, string>>([
     [local.baseUrl, daemon('Local notes', 'YWJj')],
@@ -59,13 +68,22 @@ export function serveFiles() {
       if (path !== '~' || searchParams.get('includeFiles') !== 'true') return error('Access denied');
       return ok(listing(origin === local.baseUrl ? '/Desktop.txt' : '/Server.txt', ...disk.keys(), ...aliases.keys()));
     }
-    if (pathname === '/api/projects/p/search/files') return ok([file('src/a.ts')]);
     const project = pathname === '/api/projects/p/files';
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     const root = (body?.chatId ?? searchParams.get('chatId')) === 'topic' ? topic : '/repo';
+    if (pathname === '/api/projects/p/search/files') {
+      const query = searchParams.get('q')!;
+      return searchFiles(disk, root, query);
+    }
     if (pathname === '/api/projects/p/paths/resolve') {
       const absolute = aliases.get(path) ?? path;
-      return ok({ absolute, relative: absolute.slice(root.length + 1), contained: absolute.startsWith(root + '/') });
+      return ok({
+        absolute,
+        relative: posix.relative(root, absolute),
+        basePath: root,
+        baseKind: root === topic ? 'worktree' : 'project',
+        contained: disk.has(absolute) && absolute.startsWith(root + '/'),
+      });
     }
     if (!project && pathname !== '/api/files/external') throw new Error('Unexpected route ' + pathname);
     const target = body?.path ?? path;

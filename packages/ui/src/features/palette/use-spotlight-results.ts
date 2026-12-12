@@ -147,7 +147,7 @@ function fileModeRows(
     testid: `search-palette-file-row-${r.path}`,
     title: r.name,
     sub: dirOf(r.path),
-    run: () => emitSurfaceIntent({ type: 'open-file', path: r.path }),
+    run: () => emitSurfaceIntent({ type: 'open-file', path: r.path, resolved: true }),
   }));
   return [...sessionRows, ...fileRows];
 }

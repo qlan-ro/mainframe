@@ -1,10 +1,17 @@
 import { FileSearch, FolderOpen } from 'lucide-react';
-import { resolvePath } from '@/lib/api/files';
+import { resolvePath, type ResolvePathResult } from '@/lib/api/files';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore, type ActiveFileTree } from '@/store/active-bases-store';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useDirectoryPicker } from './use-directory-picker';
+
+// Missing files have contained=false. Only the read response decides whether the editor can save.
+function tabPath({ basePath, absolute, relative }: ResolvePathResult) {
+  if (relative.split('/').some((part) => !part || part === '.' || part === '..')) return absolute;
+  const prefix = basePath.endsWith('/') ? basePath : basePath + '/';
+  return absolute === prefix + relative ? relative : absolute;
+}
 
 async function resolveSelection(tree: ActiveFileTree, path: string, key: string, cancelled: () => boolean) {
   let result;
@@ -16,7 +23,7 @@ async function resolveSelection(tree: ActiveFileTree, path: string, key: string,
   }
   if (cancelled()) return;
   dismissFileLoadError(key);
-  emitSurfaceIntent({ type: 'open-file', resolved: true, path: result.contained ? result.relative : result.absolute });
+  emitSurfaceIntent({ type: 'open-file', resolved: true, path: tabPath(result) });
 }
 
 async function browseWorkspaceFile() {
