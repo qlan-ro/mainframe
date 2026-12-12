@@ -27,7 +27,7 @@
  *    useFilesStore.revealTarget; FileTree auto-expands ancestors and scrolls.
  */
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
-import { toFileRef, type FileBases } from '@/lib/files/file-ref';
+import { fileOpenKey, toFileRef, type FileBases } from '@/lib/files/file-ref';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope } from './surface-intents';
@@ -115,7 +115,7 @@ export function subscribeToFileIntents(): () => void {
       const { path: rawPath, line, character } = intent;
 
       const { bases, scopeKey } = useActiveBasesStore.getState();
-      const path = scopedFileRef(rawPath, bases).relative;
+      const path = fileOpenKey(rawPath, bases);
       const title = path.split('/').pop() ?? path;
       const kind = kindForPath(path);
       const layout = useLayoutStore.getState();

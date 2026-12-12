@@ -77,6 +77,21 @@ describe('open-file', () => {
     expect(tabs()).toHaveLength(2);
   });
 
+  it.each([
+    ['relative', '././docs//./a.md', 'docs/a.md'],
+    ['absolute', '/r//.worktrees/./x//docs/a.md', 'docs/a.md'],
+    ['encoded URI', 'file:///r/.worktrees/x/docs/%2E//a.md', 'docs/a.md'],
+    ['outside the worktree', '/r//docs/./a.md', '/r/docs/a.md'],
+    ['relative parent', 'link//./../docs/a.md', 'link/../docs/a.md'],
+    ['absolute parent', '/r/.worktrees/x/link/../docs/a.md', '/r/.worktrees/x/link/../docs/a.md'],
+  ])('reuses one tab for equivalent spellings without resolving symlinks (%s)', (_, raw, expected) => {
+    useActiveBasesStore.setState({ bases: { projectPath: '/r', worktreePath: '/r/.worktrees/x' } });
+    emit({ type: 'open-file', path: raw, mode: 'permanent' });
+    const first = activeTabId();
+    emit({ type: 'open-file', path: expected, mode: 'permanent' });
+    expect(tabs().map(({ id, path }) => ({ id, path }))).toEqual([{ id: first, path: expected }]);
+  });
+
   it('stashes a reveal target when the intent carries a position', () => {
     emit({ type: 'open-file', path: '/src/lib.ts', line: 42, character: 7 });
     expect(useEditorStore.getState().getRevealTarget('/src/lib.ts')).toEqual({ line: 42, character: 7 });

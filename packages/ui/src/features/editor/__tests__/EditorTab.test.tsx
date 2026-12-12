@@ -19,17 +19,6 @@ vi.mock('@/lib/editor/file-types', () => ({
   inferLanguage: (path: string) => (path.endsWith('.md') ? 'markdown' : path.endsWith('.html') ? 'html' : 'javascript'),
 }));
 
-let mockBuffer: { value: string; dirty: boolean } | null = null;
-const editorState = {
-  setBuffer: vi.fn(),
-  getBuffer: (_path: string) => mockBuffer,
-  clearBuffer: vi.fn(),
-};
-function useEditorStoreMock(sel: (s: typeof editorState) => unknown) {
-  return sel(editorState);
-}
-useEditorStoreMock.getState = () => editorState;
-vi.mock('@/store/editor', () => ({ useEditorStore: useEditorStoreMock }));
 vi.mock('@/store/layout', () => ({
   useLayoutStore: (sel: (s: { promoteFileTab: () => void }) => unknown) => sel({ promoteFileTab: vi.fn() }),
 }));
@@ -111,6 +100,7 @@ vi.mock('../lsp/cm-lsp-extensions', () => ({
   createLspExtensions: vi.fn(() => [{ _fakeLspMarker: true }]),
 }));
 
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
 import { saveProjectFile, getProjectFile, getFileForView } from '@/lib/api/files';
 import { lspClientManager } from '@/lib/lsp';
@@ -126,7 +116,7 @@ beforeEach(() => {
   lspCallOrder.length = 0;
   mockConnected = false;
   identity.projectId = 'proj-1';
-  mockBuffer = null;
+  useEditorStore.setState({ buffers: new Map() });
   fileChangeListeners.clear();
   vi.clearAllMocks();
   vi.mocked(getProjectFile).mockResolvedValue('disk content v2');
@@ -150,7 +140,10 @@ describe('EditorTab — read-only', () => {
     expect(lastCm().readOnly).toBe(false);
     expect(screen.queryByTestId('editor-tab-readonly')).toBeNull();
     expect(screen.getByTestId('viewer-shell-status').textContent).toMatch(/^Ln \d+, Col \d+$/);
-    expect(editorState.setBuffer).toHaveBeenCalledWith('/project/src/app.js', 'content', false);
+    expect(useEditorStore.getState().getBuffer(editorBufferKey('/project/src/app.js', identity))).toEqual({
+      value: 'content',
+      dirty: false,
+    });
     await act(async () => lastCm().onSave?.('mine'));
     expect(saveProjectFile).toHaveBeenCalledTimes(1);
 
@@ -171,7 +164,7 @@ describe('EditorTab — read-only', () => {
     await act(async () => lastCm().onSave?.('attempted save'));
     expect(saveProjectFile).not.toHaveBeenCalled();
     // A cached buffer reopens through the cache-hit path, which renders it editable.
-    expect(editorState.setBuffer).not.toHaveBeenCalled();
+    expect(useEditorStore.getState().buffers.size).toBe(0);
     expect(fileChangeListeners.has('/tmp/outside/notes.txt')).toBe(false);
   });
 
@@ -191,7 +184,7 @@ describe('EditorTab — routing and LSP', () => {
     await screen.findByTestId('html-editor-mock');
     expect(htmlProps[htmlProps.length - 1]?.value).toBe('host content');
 
-    mockBuffer = { value: '<h1>edited</h1>', dirty: true };
+    act(() => htmlProps[htmlProps.length - 1]!.onChange('<h1>edited</h1>'));
     rerender(<EditorTab tabId="t" path="/project/site/index.html" />);
     expect(htmlProps[htmlProps.length - 1]?.value).toBe('<h1>edited</h1>');
     expect(screen.queryByTestId('cm-editor-mock')).toBeNull();
@@ -276,7 +269,7 @@ describe('EditorTab — live disk-change reload', () => {
       applied: false,
     },
   ])('dirty buffer shows the conflict banner; $name', async ({ path, testId, button, applied }) => {
-    mockBuffer = { value: 'dirty content', dirty: true };
+    useEditorStore.getState().setBuffer(editorBufferKey(path, identity), 'dirty content', true);
     await openAndChangeOnDisk(path, testId);
     expect(screen.getByTestId('editor-tab-disk-conflict')).toBeTruthy();
     expect(mockApplyValueUpdate).not.toHaveBeenCalled();

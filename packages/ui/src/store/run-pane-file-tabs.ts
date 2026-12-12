@@ -111,7 +111,7 @@ function focusExisting(run: RunState, paneId: string, existing: RunTab, target: 
   const patched: RunTab =
     target.kind === 'diff'
       ? { ...existing, mode: nextMode, title: target.title, original: target.original, modified: target.modified }
-      : { ...existing, mode: nextMode };
+      : { ...existing, mode: nextMode, openRequest: (existing.openRequest ?? 0) + 1 };
   const panes = run.panes.map((p) =>
     p.id === paneId ? { ...p, tabs: p.tabs.map((t) => (t.id === existing.id ? patched : t)) } : p,
   );

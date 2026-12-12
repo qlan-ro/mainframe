@@ -17,6 +17,7 @@
  */
 import { type ReactNode, useEffect, useState } from 'react';
 import { getFileForView } from '@/lib/api/files';
+import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -45,6 +46,7 @@ function imageDataUrl(ext: string, base64: string): string {
 interface ViewerRouterProps {
   /** Absolute or repo-relative file path to display. */
   path: string;
+  openRequest?: number;
   /**
    * Render prop called when the path resolves to a `"code"` kind.
    * Phase 7 wires this to `<CmEditor>` via the workspace surface.
@@ -59,8 +61,9 @@ type LoadState =
   | { status: 'ready'; kind: ViewerKind; content: string | null }
   | { status: 'error'; message: string };
 
-export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
+export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
   const { projectId, chatId } = useActiveIdentity();
 
@@ -124,7 +127,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
     return () => {
       cancelled = true;
     };
-  }, [path, port, projectId, chatId]);
+  }, [path, port, projectId, chatId, retry]);
 
   if (state.status === 'idle' || state.status === 'loading') {
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;
