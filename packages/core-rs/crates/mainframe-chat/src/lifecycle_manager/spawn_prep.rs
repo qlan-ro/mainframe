@@ -21,9 +21,11 @@ pub(super) struct SpawnPlan {
 }
 
 impl ChatLifecycleManager {
+    /// A start refused because the chat is being archived or removed reports nothing.
     pub async fn start_chat(&self, chat_id: &str) {
-        if let Err(error) = self.start_chat_result(chat_id).await {
-            self.emit_start_error(chat_id, &error);
+        match self.start_chat_result(chat_id).await {
+            Ok(()) | Err(LifecycleError::Closing(_)) => {}
+            Err(error) => self.emit_start_error(chat_id, &error),
         }
     }
 
@@ -55,6 +57,9 @@ impl ChatLifecycleManager {
         chat_id: &str,
         opening: bool,
     ) -> Result<(), LifecycleError> {
+        if self.is_closing(chat_id) {
+            return Err(LifecycleError::Closing(chat_id.to_owned()));
+        }
         // See `load_chat`'s matching wait: a start racing an offload must not
         // read the registry mid-teardown.
         self.await_offload(chat_id).await;

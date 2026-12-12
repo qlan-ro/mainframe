@@ -172,8 +172,9 @@ impl ChatManager {
 
     /// Remove a project and all its chats' live resources. Refuses the hidden
     /// scratch project: removing it would cascade-delete every non-project
-    /// chat's row. Every session stops before anything is torn down, so one
-    /// that will not stop keeps the project and all its chats.
+    /// chat's row. No session starts in its chats until this returns. Every
+    /// session stops before anything is torn down, so one that will not stop
+    /// keeps the project and all its chats.
     pub async fn remove_project(&self, project_id: &str) -> Result<(), RemoveProjectError> {
         if project_id == mainframe_types::chat::NO_PROJECT_ID {
             return Err(RemoveProjectError::ScratchProject);
@@ -181,6 +182,8 @@ impl ChatManager {
         // Unfiltered `ChatsRepository::list` (via `chats_list`), so a temporary
         // chat's live state and row are torn down along with the project.
         let chats = self.shared.deps.chats_list(project_id)?;
+        let chat_ids: Vec<&str> = chats.iter().map(|chat| chat.id.as_str()).collect();
+        let _closing = self.lifecycle.claim_closing(&chat_ids).await;
         for chat in &chats {
             self.stop_live_chat(chat).await.map_err(|source| {
                 RemoveProjectError::SessionWouldNotStop {

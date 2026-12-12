@@ -153,6 +153,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
+        self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         if !self.shared.queue_pauses.contains_key(chat_id) {
             return Ok(());

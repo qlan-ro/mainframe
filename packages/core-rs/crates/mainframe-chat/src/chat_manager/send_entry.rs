@@ -43,6 +43,7 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
+        self.refuse_if_closing(chat_id)?;
         if !plan_restart
             && let Some(message_id) = self
                 .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
@@ -126,6 +127,15 @@ impl ChatManager {
 
         self.start_for_send(chat_id).await?;
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
+    }
+
+    /// Refuses input to a chat being archived or removed, before it is queued or starts a session.
+    pub(super) fn refuse_if_closing(&self, chat_id: &str) -> Result<(), SendError> {
+        if !self.lifecycle.is_closing(chat_id) {
+            return Ok(());
+        }
+        let closing = crate::lifecycle_manager::LifecycleError::Closing(chat_id.to_owned());
+        Err(AdapterError::DeliveryRejected(closing.to_string()).into())
     }
 
     /// A start an archive holds off refuses the send instead of reporting the chat stopped.

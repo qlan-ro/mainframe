@@ -14,7 +14,7 @@ pub(super) struct Guards {
     /// before touching the registry or cache.
     pub(super) maintenance: SingleFlight,
     pub(super) offloading: SingleFlight,
-    /// An archive tearing the chat down (`closing.rs`); starts wait it out.
+    /// An archive or project removal tearing the chat down (`closing.rs`); starts are refused.
     pub(super) closing: SingleFlight,
     /// In-flight `send_message` calls per chat (`flight_claims.rs`).
     /// A count, not a flag: nothing in this codebase serializes concurrent

@@ -1,4 +1,4 @@
-//! The archive's hold on its chats: no session starts in one while it tears down.
+//! An archive's or project removal's hold on its chats: no session starts in one while it tears down.
 use super::*;
 
 /// How a start's wait for the start slot ended.
@@ -6,8 +6,8 @@ pub(crate) enum StartSlot {
     Claimed(FlightClaim),
     /// Another start finished first.
     Joined,
-    /// An archive holds the chat: the start fails rather than wait, since the
-    /// caller may hold a lock the archive needs.
+    /// An archive or project removal holds the chat: the start fails rather
+    /// than wait, since the caller may hold a lock the teardown needs.
     Closing,
 }
 

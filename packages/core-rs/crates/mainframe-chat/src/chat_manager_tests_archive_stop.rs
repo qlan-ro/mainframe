@@ -242,3 +242,54 @@ async fn removing_a_project_whose_session_will_not_stop_keeps_it_and_its_chats()
             .any(|event| matches!(event, DaemonEvent::ChatEnded { .. }))
     );
 }
+
+/// A chat stopped early in a project removal cannot start again while a later
+/// chat stops: the removal would forget the new session and leave it running.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_cannot_restart_while_its_project_is_removed() {
+    let (_dir, wt) = fake_worktree();
+    let mut first = worktree_chat("first", &wt);
+    first.project_id = "p1".to_string();
+    let mut stopping = worktree_chat("stopping", &wt);
+    stopping.project_id = "p1".to_string();
+    let deps = FakeDeps::with_chats(vec![first.clone(), stopping.clone()]);
+    let mgr = Arc::new(ChatManager::new(deps.clone()));
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let gated = Arc::new(FakeSession {
+        spawned: true,
+        kill_gate: Some(gate.clone()),
+        ..Default::default()
+    });
+    // Already stopped, as the removal's first loop leaves it.
+    seed_active(&mgr, "first", first, Arc::new(FakeSession::default()));
+    seed_active(&mgr, "stopping", stopping, gated.clone());
+    let restarted = Arc::new(FakeSession {
+        spawn_ok: true,
+        ..Default::default()
+    });
+    deps.set_session_to_return(restarted.clone());
+
+    let remover = mgr.clone();
+    let removal = tokio::spawn(async move { remover.remove_project("p1").await });
+    while gated.kills() == 0 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::timeout(Duration::from_secs(1), mgr.start_chat("first"))
+        .await
+        .expect("the start fails at once during the removal");
+    gate.add_permits(1);
+    removal.await.unwrap().unwrap();
+
+    assert!(
+        !restarted.is_spawned(),
+        "a session started during the project removal and was left running"
+    );
+    assert_eq!(*deps.paths.project_removed.lock().unwrap(), ["p1"]);
+    assert!(
+        !deps
+            .events()
+            .iter()
+            .any(|event| matches!(event, DaemonEvent::Error { .. })),
+        "the refused start was reported as a daemon error"
+    );
+}

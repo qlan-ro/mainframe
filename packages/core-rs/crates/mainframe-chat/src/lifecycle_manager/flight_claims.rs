@@ -18,14 +18,14 @@ impl ChatLifecycleManager {
         loop {
             let (blocked, after) = {
                 let g = self.guards.lock_recover();
-                if let Some(waiter) = g
+                if g.closing.contains_key(chat_id) {
+                    return StartSlot::Closing;
+                } else if let Some(waiter) = g
                     .offloading
                     .get(chat_id)
                     .or_else(|| g.maintenance.get(chat_id))
                 {
                     (waiter, None)
-                } else if g.closing.contains_key(chat_id) {
-                    return StartSlot::Closing;
                 } else {
                     match g.starting.claim(chat_id) {
                         Ok(claim) => return StartSlot::Claimed(claim),

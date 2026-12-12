@@ -17,6 +17,16 @@ struct Stopping {
 async fn archive_while_the_side_chat_stops(wt: &str) -> Stopping {
     let (parent, side) = with_side_chat(wt);
     let deps = FakeDeps::with_chats(vec![parent, side.clone()]);
+    let queue = mainframe_db::actor::SqliteActor::spawn(|| {
+        let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
+        db.connection().execute_batch(
+            "INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','');
+             INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('solo','p1','claude','active','','')",
+        )?;
+        Ok(db)
+    })
+    .unwrap();
+    assert!(deps.store.idle_db.set(queue).is_ok());
     let mgr = Arc::new(ChatManager::new(deps.clone()));
     let gate = Arc::new(tokio::sync::Semaphore::new(0));
     let stopping = Arc::new(FakeSession {
@@ -51,6 +61,11 @@ async fn arrive(mgr: &ChatManager, input: &str) -> Result<(), SendError> {
     }];
     match input {
         "send" => mgr.send_message("solo", "hello", None, None).await,
+        "send behind a queued message" => {
+            mgr.enqueue_maintenance_input("solo", "earlier", None, None)
+                .await?;
+            mgr.send_message("solo", "hello", None, None).await
+        }
         "task result" => {
             mgr.enqueue_task_result("solo", "done", "Review", &result)
                 .await
@@ -60,10 +75,11 @@ async fn arrive(mgr: &ChatManager, input: &str) -> Result<(), SendError> {
 }
 
 /// Before the fix the input held the chat's queue lock while it waited for
-/// the archive, and the archive waited for that lock: both hung.
+/// the archive, and the archive waited for that lock: both hung. A send behind
+/// a queued message was queued and reported sent, then the archive dropped it.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_input_during_an_archive_is_refused_and_the_archive_finishes() {
-    for input in ["send", "task result"] {
+    for input in ["send", "send behind a queued message", "task result"] {
         let (_dir, wt) = fake_worktree();
         let run = archive_while_the_side_chat_stops(&wt).await;
 
@@ -77,7 +93,11 @@ async fn an_input_during_an_archive_is_refused_and_the_archive_finishes() {
             other => panic!("the {input} was not refused: {other:?}"),
         }
         assert!(
-            run.deps.idle_queue_list("solo").unwrap().is_empty(),
+            run.deps
+                .idle_queue_list("solo")
+                .unwrap()
+                .iter()
+                .all(|queued| queued.content == "earlier"),
             "the {input} was queued for an archived chat"
         );
 
