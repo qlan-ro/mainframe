@@ -139,6 +139,7 @@ mod routes_tunnel_port_dns;
 mod routes_tunnel_port_scheme;
 #[path = "routes_tunnel_ports.rs"]
 mod routes_tunnel_ports;
+mod routes_workspace_html;
 #[path = "scope_routes.rs"]
 mod scope_routes;
 #[path = "side_chat_lifecycle.rs"]

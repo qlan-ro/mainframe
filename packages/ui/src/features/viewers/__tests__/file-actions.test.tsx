@@ -70,6 +70,6 @@ it('names the file it cannot preview, and reveals it in the tree from the card a
   await userEvent.click(screen.getByTestId('viewer-unsupported-reveal'));
   await userEvent.click(screen.getByTestId('viewer-shell-reveal'));
   unsubscribe();
-  const reveal = { type: 'reveal-file', path: '/a/archive.zip' };
+  const reveal = { type: 'reveal-file', resolved: true, path: '/a/archive.zip' };
   expect(intents.mock.calls).toEqual([[reveal], [reveal]]);
 });

@@ -135,7 +135,13 @@ describe('FindInPathModal', () => {
     await type('foo');
     expect(screen.queryByTestId('find-in-path-error')).toBeNull();
     fireEvent.click(row()!);
-    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'src/a.ts', line: 9, character: 3 });
+    expect(emit).toHaveBeenCalledExactlyOnceWith({
+      type: 'open-file',
+      path: 'src/a.ts',
+      resolved: true,
+      line: 9,
+      character: 3,
+    });
     expect(useOverlaysStore.getState().findInPath).toBeNull();
   });
 

@@ -8,6 +8,7 @@ import {
   stub,
   WORKSPACE_FILES,
 } from '../../seed.mts';
+import { htmlFiles, htmlStates } from './workspace-html.mts';
 import { TAB_FILES, VIEWER_FILES, talkedSession, fileBesideTree } from './workspace-seed.mts';
 import type { CaptureArea } from '../../types.mts';
 
@@ -74,7 +75,7 @@ export const groups: CaptureArea['groups'] = [
     board: 'Workspace-Viewers',
     before: stubUsage,
     seed: async ({ page }) => {
-      const { chats } = await seedWorkbench(page, VIEWER_FILES);
+      const { chats } = await seedWorkbench(page, { ...VIEWER_FILES, ...htmlFiles });
       await openTab(page, chats.at(-1)!);
     },
     states: [
@@ -106,6 +107,7 @@ export const groups: CaptureArea['groups'] = [
         },
         wait: 1_200,
       },
+      ...htmlStates,
     ],
   },
   {

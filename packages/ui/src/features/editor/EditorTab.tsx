@@ -1,39 +1,29 @@
-/**
- * EditorTab — renders the active 'code' or 'viewer' tab in the workspace surface.
- *
- * Responsibilities:
- *  - loads file content via lib/tauri bridge
- *  - routes through ViewerRouter (code → CmEditor, non-code → specific viewer)
- *  - mounts LSP extensions when projectId is available (Phase 3 seam)
- *  - promotes the tab to 'permanent' on first edit (mirrors prototype double-click)
- *  - syncs buffer state to the editor store on change
- *
- * data-testid: "editor-tab" on the root wrapper.
- */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
-import { useHost } from '@/lib/host';
-import { getFileForView, saveProjectFile } from '@/lib/api/files';
-import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
-import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
+import { saveProjectFile } from '@/lib/api/files';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { inferLanguage } from '@/lib/editor/file-types';
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
 import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
+import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
-import { HtmlEditorTab } from './HtmlEditorTab';
+import { useEditorSource } from './use-editor-source';
 import { SaveStatusChip } from './SaveStatusChip';
 import { useFileWatchReload } from './use-file-watch-reload';
 import { useLspDocument } from './use-lsp-document';
 
 interface EditorTabProps {
+  active?: boolean;
+  htmlIdentity?: string;
   tabId: string;
   path: string;
   openRequest?: number;
@@ -41,233 +31,177 @@ interface EditorTabProps {
   readOnly?: boolean;
 }
 
-type LoadState = { status: 'loading' } | { status: 'ready'; value: string } | { status: 'error'; message: string };
+function HtmlSourceNotes({ identity, children }: { identity?: string; children: ReactNode }) {
+  const notes = useFileNotes();
+  const [target, setTarget] = useState(identity);
+  if (target !== identity) {
+    setTarget(identity);
+    if (target) notes.clearAll();
+  }
+  return <SourceTabNotes value={notes}>{children}</SourceTabNotes>;
+}
 
-export function EditorTab({ tabId, path, openRequest, readOnly = false }: EditorTabProps) {
-  const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
-  const [isExternal, setIsExternal] = useState(false);
+export function EditorTab(props: EditorTabProps) {
+  const identity = useActiveIdentity();
+  const bufferKey = editorBufferKey(props.path, identity);
+  const html = isHtmlFile(props.path);
+  const historyRef = useRef<EditorHistory | null>(null);
+  const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
+  const editor =
+    props.active === false ? null : (
+      <EditorFile
+        key={key}
+        {...props}
+        bufferKey={bufferKey}
+        identity={identity}
+        historyRef={html ? historyRef : undefined}
+      />
+    );
+  return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
+}
+
+type EditorFileProps = EditorTabProps & {
+  historyRef?: RefObject<EditorHistory | null>;
+  bufferKey: string;
+  identity: ReturnType<typeof useActiveIdentity>;
+};
+
+function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean) {
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [cursorPos, setCursorPos] = useState<{ ln: number; col: number }>({ ln: 1, col: 1 });
-  const host = useHost();
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.promoteFileTab);
   const port = useDaemonPort();
-  const identity = useActiveIdentity();
-  const { projectId, chatId, projectPath } = identity;
-  const bufferKey = editorBufferKey(path, identity);
-  const retry = useFileLoadRetry(openRequest, loadState.status === 'error');
-  const viewRef = useRef<EditorView | null>(null);
-  const buffer = useEditorStore((s) => s.getBuffer(bufferKey));
-  const isDirty = buffer?.dirty ?? false;
-  const liveBufferValue = buffer?.value;
-
-  const handleSilentReload = useCallback(
-    (content: string) => {
-      setBuffer(bufferKey, content, false);
-      setLoadState({ status: 'ready', value: content });
+  const { projectId, chatId } = identity;
+  const onChange = useCallback(
+    (value: string) => {
+      if (readOnly) return;
+      setBuffer(bufferKey, value, true);
+      promoteTab(tabId);
     },
-    [bufferKey, setBuffer],
+    [bufferKey, setBuffer, promoteTab, tabId, readOnly],
   );
 
-  // File-watch live reload (D4): subscribe to disk changes and apply them
-  // silently (clean buffer) or via the conflict banner (dirty buffer).
-  // Watch only after the load resolved: before that we don't yet know whether
-  // the path is external (watching an out-of-project path would just 403).
-  const {
-    diskConflict,
-    reload: reloadFromDisk,
-    keepMine,
-  } = useFileWatchReload({
-    path,
+  const onSave = useCallback(
+    async (value: string) => {
+      if (readOnly || !projectId) return;
+      const store = useEditorStore.getState();
+      const saving = store.getBuffer(bufferKey);
+      try {
+        await saveProjectFile(port, projectId, path, value, chatId);
+        if (!saving || store.getBuffer(bufferKey) !== saving) return;
+        setBuffer(bufferKey, value, false);
+        setSaveError(null);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly],
+  );
+  return { saveError, onChange, onSave, readOnly };
+}
+
+function useFileEditor(props: EditorFileProps) {
+  const { path, openRequest, identity, tabId } = props;
+  const { projectId, chatId, projectPath } = identity;
+  const port = useDaemonPort();
+  const base = identity.worktreePath ?? projectPath;
+  const { state, reload, bufferKey, writePath } = useEditorSource(
+    { path, projectId, chatId, port, tabId, base },
+    props.bufferKey,
+    openRequest,
+  );
+  const external = state.status === 'ready' && state.external;
+  const scoped = state.status === 'ready' && !external ? projectId : undefined;
+  const buffer = useEditorStore((s) => (external ? undefined : s.getBuffer(bufferKey)));
+  const viewRef = useRef<EditorView | null>(null);
+  const watch = useFileWatchReload({
+    path: writePath,
     bufferKey,
-    enabled: !!projectId && !isExternal && loadState.status === 'ready',
+    enabled: !!scoped,
     port,
     projectId,
     chatId,
     viewRef,
-    onSilentReload: handleSilentReload,
+    onSilentReload: reload,
   });
-
-  // The preview tab slot reuses this component instance across path changes —
-  // never carry the previous file's external flag onto the next one.
-  useEffect(() => {
-    setIsExternal(false);
-  }, [path]);
-
-  // Read once per load so typing into the buffer cannot trigger another file read.
-  useEffect(() => {
-    const cached = useEditorStore.getState().getBuffer(bufferKey);
-    if (cached) {
-      setIsExternal(false);
-      setLoadState({ status: 'ready', value: cached.value });
-      return;
-    }
-
-    let cancelled = false;
-    setLoadState({ status: 'loading' });
-
-    const load = projectId
-      ? getFileForView(port, projectId, path, chatId)
-      : host.fs.readFile(path).then((content) => ({ content, external: false }));
-    load
-      .then(({ content, external }) => {
-        if (cancelled) return;
-        if (content == null) {
-          setLoadState(reportFileLoadError(bufferKey, path));
-          return;
-        }
-        dismissFileLoadError(bufferKey);
-        setIsExternal(external);
-        // A cache hit skips the daemon's containment check and restores an editable buffer.
-        if (!external) setBuffer(bufferKey, content, false);
-        setLoadState({ status: 'ready', value: content });
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const message = err instanceof Error ? err.message : String(err);
-        console.warn('[EditorTab] failed to load file', path, message);
-        setLoadState(reportFileLoadError(bufferKey, path, message));
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [bufferKey, path, setBuffer, port, projectId, chatId, host, retry]);
-
-  // On unmount: clear the buffer unless it is dirty (preserves unsaved edits
-  // across an accidental tab reopen; clean tabs re-read from disk).
-  useEffect(() => {
-    return () => {
-      const store = useEditorStore.getState();
-      const buf = store.getBuffer(bufferKey);
-      if (buf && !buf.dirty) store.clearBuffer(bufferKey);
-    };
-  }, [bufferKey]);
-
-  // External files live outside the project: no LSP, no watch, no save.
-  const effectiveReadOnly = readOnly || isExternal;
-  const lspProjectId = isExternal ? undefined : projectId;
-  const lspLanguage = lspProjectId ? getLspLanguage(path) : null;
-  const loadedValue = loadState.status === 'ready' ? loadState.value : null;
-
-  // LSP lifecycle: ensure-client (with startup-race fix + identity reset),
-  // ensure-document-open, and CM6 extension builder.
   const { lspReady, extraExtensions } = useLspDocument({
-    path,
-    projectId: lspProjectId,
+    path: writePath,
+    projectId: scoped,
     projectPath,
     chatId,
-    loadedValue,
+    loadedValue: state.status === 'ready' ? state.value : null,
   });
+  const language = scoped ? getLspLanguage(path) : null;
+  const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
+  const { saveError, ...edits } = useFileEdits({ ...props, path: writePath, bufferKey }, !!props.readOnly || external);
+  const documentKey = isHtmlFile(path) ? bufferKey : undefined;
+  const historyRef = edits.readOnly ? undefined : props.historyRef;
+  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
+}
 
-  const handleChange = useCallback(
-    (value: string) => {
-      setBuffer(bufferKey, value, true);
-      // First edit promotes preview → permanent (mirrors prototype behaviour).
-      promoteTab(tabId);
-    },
-    [bufferKey, setBuffer, promoteTab, tabId],
-  );
-
-  const handleCursorChange = useCallback((line: number, col: number) => {
-    setCursorPos({ ln: line, col });
-  }, []);
-
-  const handleSave = useCallback(
-    (value: string) => {
-      if (readOnly || isExternal) return;
-      if (!projectId) return;
-      const saving = useEditorStore.getState().getBuffer(bufferKey);
-      saveProjectFile(port, projectId, path, value, chatId)
-        .then(() => {
-          if (!saving || useEditorStore.getState().getBuffer(bufferKey) !== saving) return;
-          setBuffer(bufferKey, value, false);
-          setSaveError(null);
-        })
-        .catch((err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.warn('[EditorTab] save failed', { path, msg });
-          setSaveError(msg);
-        });
-    },
-    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly, isExternal],
-  );
-
-  if (loadState.status === 'loading') {
+function EditorFile(props: EditorFileProps) {
+  const { path } = props;
+  const editor = useFileEditor(props);
+  const { state, watch, saveError } = editor;
+  if (state.status !== 'ready') {
+    const ink = state.status === 'error' ? 'text-fail' : 'text-muted-foreground';
     return (
-      <div data-testid="editor-tab" className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        Loading…
+      <div data-testid="editor-tab" className={`flex h-full items-center justify-center text-sm ${ink}`}>
+        {state.status === 'error' ? state.message : 'Loading…'}
       </div>
     );
   }
-
-  if (loadState.status === 'error') {
-    return (
-      <div data-testid="editor-tab" className="flex h-full items-center justify-center text-sm text-fail">
-        {loadState.message}
-      </div>
-    );
-  }
-
-  const language = inferLanguage(path);
-
-  // Save status chip for the ViewerShell header actions slot. Meaningless for a
-  // read-only buffer (nothing can ever be unsaved), so omit it there.
-  const saveStatusChip = effectiveReadOnly ? null : <SaveStatusChip dirty={isDirty} />;
-
   return (
     <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
-      {/* Above ViewerRouter so every code branch (plain, markdown, html) shows them. */}
       {saveError !== null && <SaveErrorBanner message={saveError} />}
-      {diskConflict !== null && <DiskConflictBanner onReload={reloadFromDisk} onKeepMine={keepMine} />}
+      {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
       <ViewerRouter
         path={path}
-        renderCode={() =>
-          language === 'markdown' ? (
-            <MarkdownEditorTab
-              value={liveBufferValue ?? loadState.value}
-              path={path}
-              onChange={handleChange}
-              onSave={handleSave}
-              readOnly={effectiveReadOnly}
-            />
-          ) : language === 'html' ? (
-            // .svg also infers 'html' but routes to SvgViewer before renderCode.
-            <HtmlEditorTab
-              value={liveBufferValue ?? loadState.value}
-              path={path}
-              onChange={handleChange}
-              onSave={handleSave}
-              readOnly={effectiveReadOnly}
-            />
-          ) : (
-            <ViewerShell path={path} status={`Ln ${cursorPos.ln}, Col ${cursorPos.col}`} actions={saveStatusChip}>
-              {effectiveReadOnly && <ReadOnlyBanner external={isExternal} />}
-              <EditorContextMenu
-                filePath={path}
-                viewRef={viewRef}
-                providers={projectId && lspLanguage ? lspClientManager : undefined}
-                lspConfig={projectId && lspLanguage ? { projectId, language: lspLanguage, lspReady } : undefined}
-              >
-                <CmEditorWithComments
-                  value={loadState.value}
-                  language={language}
-                  readOnly={effectiveReadOnly}
-                  onChange={handleChange}
-                  onSave={handleSave}
-                  onCursorChange={handleCursorChange}
-                  path={path}
-                  filePath={path}
-                  extraExtensions={extraExtensions}
-                  onViewReady={(v) => {
-                    viewRef.current = v;
-                  }}
-                />
-              </EditorContextMenu>
-            </ViewerShell>
-          )
-        }
+        renderCode={() => <SourceEditor path={path} value={state.value} external={state.external} editor={editor} />}
       />
     </div>
+  );
+}
+
+interface SourceProps {
+  path: string;
+  value: string;
+  external: boolean;
+  editor: ReturnType<typeof useFileEditor>;
+}
+
+function SourceEditor({ path, value, external, editor }: SourceProps) {
+  const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
+  const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const language = inferLanguage(path);
+  if (language === 'markdown') {
+    return <MarkdownEditorTab value={buffer?.value ?? value} path={path} {...edits} />;
+  }
+  const status = edits.readOnly ? null : <SaveStatusChip dirty={buffer?.dirty ?? false} />;
+  return (
+    <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={status}>
+      {edits.readOnly && <ReadOnlyBanner external={external} />}
+      <EditorContextMenu
+        filePath={path}
+        viewRef={viewRef}
+        providers={lspConfig ? lspClientManager : undefined}
+        lspConfig={lspConfig}
+      >
+        <CmEditorWithComments
+          value={value}
+          historyRef={editor.historyRef}
+          documentKey={editor.documentKey}
+          language={language}
+          {...edits}
+          onCursorChange={(line, col) => setCursor({ line, col })}
+          path={path}
+          filePath={path}
+          extraExtensions={extraExtensions}
+          onViewReady={(v) => {
+            viewRef.current = v;
+          }}
+        />
+      </EditorContextMenu>
+    </ViewerShell>
   );
 }

@@ -4,7 +4,7 @@ import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { CmEditor } from '../CmEditor';
-import { useEditorStore } from '@/store/editor';
+import { editorViewKey, useEditorStore } from '@/store/editor';
 import { useTheme } from '@/store/theme';
 import { jumpHistory } from '../lsp/navigation';
 import * as surfaceIntents from '@/store/surface-intents';
@@ -55,7 +55,9 @@ describe('CmEditor', () => {
   it('restores selection from store on remount with same path', () => {
     const path = '/test/restore-sel.ts';
     act(() => {
-      useEditorStore.getState().saveViewState(path, { selectionAnchor: 3, selectionHead: 3, scrollTop: 0 });
+      useEditorStore
+        .getState()
+        .saveViewState(editorViewKey(path, null), { selectionAnchor: 3, selectionHead: 3, scrollTop: 0 });
     });
     const { view } = renderEditor({ value: 'abcdefghij', path });
     expect(view().state.selection.main.anchor).toBe(3);
@@ -68,18 +70,20 @@ describe('CmEditor', () => {
   ])('a reveal target moves the cursor to $name, over saved view state', ({ line, character, expected }) => {
     const path = `/test/reveal-${line}.ts`;
     act(() => {
-      useEditorStore.getState().saveViewState(path, { selectionAnchor: 1, selectionHead: 1, scrollTop: 0 });
-      useEditorStore.getState().setRevealTarget(path, { line, character });
+      useEditorStore
+        .getState()
+        .saveViewState(editorViewKey(path, null), { selectionAnchor: 1, selectionHead: 1, scrollTop: 0 });
+      useEditorStore.getState().setRevealTarget(editorViewKey(path, null), { line, character });
     });
     const { view } = renderEditor({ value: 'line0\nline1\nline2 with content\nline3', path });
     expect(view().state.selection.main.head).toBe(expected);
-    expect(useEditorStore.getState().consumeRevealTarget(path)).toBeUndefined();
+    expect(useEditorStore.getState().consumeRevealTarget(editorViewKey(path, null))).toBeUndefined();
   });
 
   it('warns instead of throwing when the reveal target is past the end of the doc', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const path = '/test/reveal-out-of-range.ts';
-    act(() => useEditorStore.getState().setRevealTarget(path, { line: 50, character: 0 }));
+    act(() => useEditorStore.getState().setRevealTarget(editorViewKey(path, null), { line: 50, character: 0 }));
     const { view } = renderEditor({ value: 'one\ntwo', path });
     expect(view().state.selection.main.head).toBe(0);
     expect(warn).toHaveBeenCalledWith('[CmEditor] revealPosition skipped:', expect.any(RangeError));

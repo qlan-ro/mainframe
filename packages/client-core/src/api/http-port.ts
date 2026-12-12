@@ -7,6 +7,9 @@ export interface ClientRequestInit {
   headers?: Record<string, string>;
   body?: string;
   signal?: ClientAbortSignal;
+  cache?: 'no-store';
+  redirect?: 'error';
+  referrerPolicy?: 'no-referrer';
 }
 
 export interface ClientResponse {

@@ -11,18 +11,49 @@
  * paths (including external files) pass through. A relative path with no known
  * base resolves to null.
  */
-import { useHost } from '@/lib/host';
+import { useEffect, useState } from 'react';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
+import { errorMessage } from '@/lib/error-message';
+import { useHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
-export function useViewerAbsolutePath(path: string): string | null {
+export function useViewerAbsolutePath(path: string | null): string | null {
   const bases = useActiveBasesStore((s) => s.bases);
+  if (!path) return null;
   if (path.startsWith('/')) return path;
   const base = bases.worktreePath ?? bases.projectPath;
   return base ? `${base.replace(/\/$/u, '')}/${path}` : null;
 }
 
-export type NativeFileAction = 'reveal' | 'open';
+export type NativeFileAction = 'reveal' | 'open' | 'browser';
+
+function useFileActionRestriction(path: string | null, action: NativeFileAction) {
+  const host = useHost();
+  const local = useDaemonIsLocal();
+  const checkHome = local && action === 'browser';
+  const [home, setHome] = useState<string>();
+  useEffect(() => {
+    if (!checkHome) return;
+    let active = true;
+    void host.app
+      .getHomedir()
+      .catch(() => '')
+      .then((path) => {
+        if (active) setHome(path);
+      });
+    return () => {
+      active = false;
+    };
+  }, [checkHome, host]);
+
+  if (!local) return 'Unavailable: file lives on the remote server';
+  if (action !== 'browser') return path ? null : 'Unavailable: project root is unknown for this relative path';
+  if (!path) return 'Open in browser requires a loaded local file';
+  if (home === undefined) return 'Checking file location…';
+  if (!home.startsWith('/')) return 'Could not verify your home folder';
+  return path.startsWith(home.replace(/\/+$/, '') + '/') ? null : 'This file is outside your home folder';
+}
 
 interface NativeFileActionState {
   /** Why the action is unavailable, or null when it can run. */
@@ -32,19 +63,13 @@ interface NativeFileActionState {
 
 /**
  * A native file action on the viewer's file: `reveal` shows it in Finder,
- * `open` opens it with its default app. Both need the daemon's filesystem to
- * be this machine's and an absolute path.
+ * `open` uses its default app. Browser previews supply a canonical path,
+ * so we can check the native home folder restriction before launch.
  */
-export function useNativeFileAction(path: string, action: NativeFileAction): NativeFileActionState {
+export function useNativeFileAction(path: string | null, action: NativeFileAction): NativeFileActionState {
   const host = useHost();
-  const isLocal = useDaemonIsLocal();
   const absolutePath = useViewerAbsolutePath(path);
-
-  const disabledReason = !isLocal
-    ? 'Unavailable: file lives on the remote server'
-    : absolutePath === null
-      ? 'Unavailable: project root is unknown for this relative path'
-      : null;
+  const disabledReason = useFileActionRestriction(absolutePath, action);
 
   async function run() {
     if (disabledReason !== null || absolutePath === null) return;
@@ -52,7 +77,8 @@ export function useNativeFileAction(path: string, action: NativeFileAction): Nat
       if (action === 'reveal') await host.fs.showItemInFolder(absolutePath);
       else await host.fs.openPath(absolutePath);
     } catch (err) {
-      console.warn(`[viewer] ${action} failed`, absolutePath, err);
+      const title = action === 'browser' ? 'Could not open in browser' : `Could not ${action} file`;
+      mfToast.error(title, { description: errorMessage(err) });
     }
   }
 

@@ -23,7 +23,7 @@ export function OpenInEditor({ path, line, testId }: { path: string; line?: numb
       label="Open in editor"
       testId={testId}
       onClick={() => {
-        openFile(path, line && line > 1 ? { line: line - 1, character: 0 } : undefined);
+        openFile(path, line != null && line >= 1 ? { source: true, line: line - 1, character: 0 } : { source: true });
         revealFile(path);
       }}
     >
@@ -60,7 +60,7 @@ export function CodeBody({
         {language && <span data-testid={`${testId}-language`}>{language}</span>}
         <CodeBlockActions>
           <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
-          {path && openable && <OpenInEditor path={path} line={start} testId={`${testId}-open`} />}
+          {path && openable && <OpenInEditor path={path} line={lines[0]?.number} testId={`${testId}-open`} />}
           <CodeBlockCopyButton value={lines.map((line) => line.text).join('\n')} data-testid={`${testId}-copy`} />
         </CodeBlockActions>
       </CodeBlockHeader>
