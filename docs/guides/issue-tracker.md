@@ -24,7 +24,7 @@ Issues (todos) for this repo live in the Mainframe app's own todos plugin — a 
 
 A todo's number is issued once per project and is never handed out again, even after the todo is deleted. Dependencies, briefs, branches and sync reports refer to todos by number, so a reused number would silently point them at an unrelated todo.
 
-The table `todo_numbers (project_id, last_number)` holds each project's last issued number. Triggers on `todos` raise it after every insert or renumber, and abort any insert or renumber to a number at or below it with `todo number already issued in this project`.
+The table `todo_numbers (project_id, last_number)` holds each project's last issued number. Triggers on `todos` raise it after every insert or renumber, and abort any insert or renumber to a number at or below it with `todo number already issued in this project`. The same error applies to a number in `todo_reserved_numbers`, which holds old numbers that a dependency still refers to above the mark. When the mark reaches the number just below a reserved run, it moves to the end of that run, so `last_number + 1` is always free.
 
 Allocate the number inside the insert, in one statement, so no other writer can take it between the read and the write:
 
@@ -40,12 +40,12 @@ Report the number `RETURNING` gives, not one computed beforehand. Do not compute
 
 Limits:
 
-- A number deleted before the database reached schema version 3 is only protected if something still refers to it. The upgrade seeds the mark from the remaining todos, their `dependencies` and the GitHub sync report rows. A number nothing refers to any more can be issued once more. Dependencies count only when the column is a JSON array of 64-bit integers, as the daemon reads it, and only references from 1 to 2147483647 count. That cap is a conservative limit on unverified dependency references, so a malformed or extreme value cannot exhaust a project. Existing todo numbers count as issued, and sync report rows count up to 9007199254740991.
+- A number deleted before the database reached schema version 3 is only protected if something still refers to it. The upgrade seeds the mark from the remaining todos, their `dependencies` and the GitHub sync report rows. A number nothing refers to any more can be issued once more. Dependencies count only when the column is a JSON array of 64-bit integers, as the daemon reads it. A reference from 1 to 2147483647 raises the mark. A larger one, up to 9007199254740991, is reserved alone and skipped, so one extreme value cannot exhaust a project. Existing todo numbers count as issued, and sync report rows count up to 9007199254740991.
 - Check `PRAGMA user_version` before inserting. Below 3 there is no `todo_numbers` table; use `COALESCE(MAX(number), 0) + 1` from `todos` inside the insert instead.
 - Numbers stop at 9007199254740991 (2^53 − 1), the largest integer the UI's JavaScript numbers keep distinct. An insert or renumber past it, or to a non-integer, fails with `todo number out of range`.
 - A failed or rolled-back insert does not consume a number. No row was committed, so nothing can refer to it.
 - `todos` has no unique index on `(project_id, number)`, because older databases can already hold a duplicate. The triggers stop new duplicates.
-- The triggers live in the database. A writer that drops them, edits `todo_numbers` by hand or lowers `last_number` can still reuse a number.
+- The triggers live in the database. A writer that drops them, edits `todo_numbers` or `todo_reserved_numbers` by hand or lowers `last_number` can still reuse a number.
 - Older Mainframe builds open a version 3 database with a warning. Their inserts use `MAX(number) + 1` and fail after the highest todo is deleted, rather than reuse its number.
 
 ## When a skill says "publish to the issue tracker"

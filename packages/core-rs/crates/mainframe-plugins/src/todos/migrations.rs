@@ -60,23 +60,52 @@ const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// Dependencies are unverified references, so a conservative 1..=i32::MAX cap keeps a stray one from exhausting a project.
+/// Dependencies are unverified references: 1..=i32::MAX raises the mark, and a
+/// valid larger one is reserved alone, so a stray value cannot exhaust a project.
 const SEED_HIGH_WATER: &str = "
+CREATE TEMP TABLE valid_dependencies AS
+SELECT todos.project_id, dependency.value AS number FROM todos, json_each(todos.dependencies) AS dependency
+  WHERE json_valid(todos.dependencies) AND json_type(todos.dependencies) = 'array'
+    AND NOT EXISTS (SELECT 1 FROM json_each(todos.dependencies)
+      WHERE type <> 'integer' OR typeof(value) <> 'integer')
+    AND dependency.value BETWEEN 1 AND 9007199254740991;
+
 CREATE TABLE todo_numbers (project_id TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
 INSERT INTO todo_numbers (project_id, last_number)
 SELECT project_id, MAX(number) FROM (
   SELECT project_id, number FROM todos
   UNION ALL
-  SELECT todos.project_id, dependency.value FROM todos, json_each(todos.dependencies) AS dependency
-    WHERE json_valid(todos.dependencies) AND json_type(todos.dependencies) = 'array'
-      AND NOT EXISTS (SELECT 1 FROM json_each(todos.dependencies)
-        WHERE type <> 'integer' OR typeof(value) <> 'integer')
-      AND dependency.value BETWEEN 1 AND 2147483647
+  SELECT project_id, number FROM valid_dependencies WHERE number <= 2147483647
   UNION ALL
   SELECT runs.project_id, report.todo_number FROM github_report_rows AS report
     JOIN github_runs AS runs ON runs.id = report.run_id
     WHERE report.todo_number BETWEEN 1 AND 9007199254740991
-) GROUP BY project_id;";
+) GROUP BY project_id;
+
+CREATE TABLE todo_reserved_numbers (
+  project_id TEXT NOT NULL, number INTEGER NOT NULL, PRIMARY KEY (project_id, number)
+) WITHOUT ROWID;
+INSERT OR IGNORE INTO todo_reserved_numbers (project_id, number)
+SELECT dependency.project_id, dependency.number FROM valid_dependencies AS dependency
+  JOIN todo_numbers AS mark ON mark.project_id = dependency.project_id
+  WHERE dependency.number > mark.last_number;
+DROP TABLE temp.valid_dependencies;";
+
+/// Keeps `last_number + 1` free for writers outside the daemon: whenever the
+/// mark lands just below reserved numbers, it moves to the end of that run.
+const SKIP_RESERVED: &str = "
+CREATE TRIGGER todo_numbers_skip_reserved AFTER UPDATE OF last_number ON todo_numbers
+WHEN EXISTS (SELECT 1 FROM todo_reserved_numbers
+  WHERE project_id = NEW.project_id AND number = NEW.last_number + 1)
+BEGIN
+  UPDATE todo_numbers SET last_number = (
+    SELECT MIN(run.number) FROM todo_reserved_numbers AS run
+    WHERE run.project_id = NEW.project_id AND run.number > NEW.last_number
+      AND NOT EXISTS (SELECT 1 FROM todo_reserved_numbers AS next
+        WHERE next.project_id = run.project_id AND next.number = run.number + 1))
+  WHERE project_id = NEW.project_id;
+END;
+UPDATE todo_numbers SET last_number = last_number;";
 
 /// Holds every writer to the mark, `sqlite3` included: refuse at or below it,
 /// and past 2^53 − 1, where the UI's JavaScript numbers stop being distinct.
@@ -86,6 +115,7 @@ BEGIN SELECT CASE
   WHEN typeof(NEW.number) <> 'integer' OR NEW.number > 9007199254740991
     THEN RAISE(ABORT, 'todo number out of range; the project may be out of numbers')
   WHEN NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+    OR EXISTS (SELECT 1 FROM todo_reserved_numbers WHERE project_id = NEW.project_id AND number = NEW.number)
     THEN RAISE(ABORT, 'todo number already issued in this project') END; END;
 
 CREATE TRIGGER todos_number_update_guard BEFORE UPDATE OF number, project_id ON todos
@@ -94,6 +124,7 @@ BEGIN SELECT CASE
   WHEN typeof(NEW.number) <> 'integer' OR NEW.number > 9007199254740991
     THEN RAISE(ABORT, 'todo number out of range; the project may be out of numbers')
   WHEN NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+    OR EXISTS (SELECT 1 FROM todo_reserved_numbers WHERE project_id = NEW.project_id AND number = NEW.number)
     THEN RAISE(ABORT, 'todo number already issued in this project') END; END;
 
 CREATE TRIGGER todos_number_insert_mark AFTER INSERT ON todos
@@ -110,6 +141,7 @@ END;";
 
 fn number_high_water(db: &Connection) -> Result<(), DbError> {
     db.execute_batch(SEED_HIGH_WATER)?;
+    db.execute_batch(SKIP_RESERVED)?;
     db.execute_batch(GUARD_HIGH_WATER)?;
     Ok(())
 }

@@ -1,6 +1,5 @@
-//! A todo number is issued once per project: deletes, raw writers and the
-//! upgrade from a database that predates the high-water mark never hand it out
-//! again.
+//! A todo number is issued once per project: deletes and raw writers never
+//! hand it out again.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -37,7 +36,7 @@ async fn created_then_deleted(h: &Harness, count: usize, deleted: usize) -> Vec<
 }
 
 /// Runs `sql` with the harness project as `?1`, returning the error text.
-async fn raw(h: &Harness, sql: &str) -> Result<usize, String> {
+pub(super) async fn raw(h: &Harness, sql: &str) -> Result<usize, String> {
     let (sql, project) = (sql.to_string(), h.project.clone());
     let run = move |db: &rusqlite::Connection| {
         let mut statement = db.prepare(&sql)?;
@@ -87,111 +86,29 @@ async fn raw_writers_cannot_take_an_issued_number() {
         )
     };
     let max_plus_one = "(SELECT COALESCE(MAX(number), 0) + 1 FROM todos WHERE project_id = ?1)";
-    for (case, sql) in [
-        ("MAX(number)+1 after a delete", insert(max_plus_one)),
-        ("a number a live todo holds", insert("1")),
+    let (issued, out_of_range) = ("todo number already issued", "todo number out of range");
+    for (case, sql, expected) in [
+        ("MAX(number)+1 after a delete", insert(max_plus_one), issued),
+        ("a number a live todo holds", insert("1"), issued),
         (
             "renumbering onto a deleted number",
             "UPDATE todos SET number = 2 WHERE number = 1 AND project_id = ?1".into(),
+            issued,
+        ),
+        (
+            "a fractional number above the mark",
+            insert("3.5"),
+            out_of_range,
         ),
     ] {
         let error = raw(&h, &sql).await.unwrap_err();
-        assert!(
-            error.contains("todo number already issued"),
-            "{case}: {error}"
-        );
+        assert!(error.contains(expected), "{case}: {error}");
     }
 
     let raw_number = h.sql(DOCUMENTED_INSERT, &[&h.project]).await;
     assert_eq!(raw_number, [json!(3)]);
     let next = h.create_todo(json!({ "title": "after raw" })).await;
     assert_eq!(next["number"], json!(4), "the raw insert advanced the mark");
-}
-
-fn todo_row(id: &str, number: u32, project: &str, dependencies: &str) -> String {
-    format!(
-        "INSERT INTO todos (id, number, project_id, title, dependencies, created_at, updated_at)
-         VALUES ('{id}', {number}, '{project}', 'T', '{dependencies}', 'c', 'c');"
-    )
-}
-
-fn report_row(number: u32) -> String {
-    format!(
-        "INSERT INTO github_runs (id, project_id, started_at, finished_at) VALUES ('r', ?1, 's', 'f');
-         INSERT INTO github_report_rows (id, run_id, todo_id, todo_number, todo_title, issue_number,
-           field, winner, rule, winning_value, replaced_value)
-         VALUES ('rr', 'r', 'gone', {number}, 'T', 1, 'title', 'local', 'r', 'w', 'x');"
-    )
-}
-
-/// Upgrade fixtures: (case, rows for project `P`, next number issued).
-fn upgrade_cases() -> Vec<(&'static str, String, i64)> {
-    let deps = |dependencies: &str| todo_row("a", 2, "P", dependencies);
-    vec![
-        ("highest number left", todo_row("a", 4, "P", "[]"), 5),
-        (
-            "dependency on a deleted todo",
-            todo_row("a", 1, "P", "[9]"),
-            10,
-        ),
-        ("malformed dependencies", deps("not json"), 3),
-        ("object instead of array", deps(r#"{"bad":9}"#), 3),
-        ("scalar instead of array", deps("9"), 3),
-        ("array with a non-integer", deps(r#"[9,"x"]"#), 3),
-        ("array with a float", deps("[9.5]"), 3),
-        (
-            "array mixing a past-i64 integer",
-            deps("[9,9223372036854775808]"),
-            3,
-        ),
-        ("dependency at i32::MAX", deps("[2147483647]"), 2147483648),
-        ("dependency past i32", deps("[2147483648]"), 3),
-        (
-            "dependency at the JS safe limit",
-            deps("[9007199254740991]"),
-            3,
-        ),
-        ("dependency at i64::MAX", deps("[9223372036854775807]"), 3),
-        ("dependency past i64", deps("[9223372036854775808]"), 3),
-        (
-            "sync report row",
-            format!("{}{}", todo_row("a", 1, "P", "[]"), report_row(7)),
-            8,
-        ),
-    ]
-}
-
-/// A database at schema version 2 keeps no record of deleted numbers. The
-/// upgrade seeds the mark from every number the project still shows.
-#[tokio::test]
-async fn the_upgrade_seeds_the_mark_from_numbers_still_in_use() {
-    for (case, fixture, next) in upgrade_cases() {
-        let h = Harness::new().await;
-        let fixture = fixture.replace("'P'", "?1") + &todo_row("o", 50, "other", "[60]");
-        downgrade_to_v2(&h).await;
-        for statement in fixture
-            .split_terminator(';')
-            .filter(|s| !s.trim().is_empty())
-        {
-            raw(&h, statement).await.unwrap();
-        }
-
-        super::migrations::run(&h.ctx).await.unwrap();
-
-        let todo = h.create_todo(json!({ "title": "after upgrade" })).await;
-        assert_eq!(todo["number"], json!(next), "{case}");
-    }
-}
-
-async fn downgrade_to_v2(h: &Harness) {
-    let triggers = "SELECT json_quote(name) FROM sqlite_master WHERE type = 'trigger'";
-    for name in h.sql(triggers, &[]).await {
-        raw(h, &format!("DROP TRIGGER {}", name.as_str().unwrap()))
-            .await
-            .unwrap();
-    }
-    raw(h, "DROP TABLE IF EXISTS todo_numbers").await.unwrap();
-    raw(h, "PRAGMA user_version = 2").await.unwrap();
 }
 
 #[tokio::test]
@@ -226,11 +143,6 @@ async fn numbers_stop_at_the_javascript_safe_integer_limit() {
         (
             "renumber past the limit",
             "UPDATE todos SET number = 9007199254740992 WHERE number = 1 AND project_id = ?1"
-                .into(),
-        ),
-        (
-            "renumber to a real",
-            "UPDATE todos SET number = 9007199254740992.0 WHERE number = 1 AND project_id = ?1"
                 .into(),
         ),
     ] {
