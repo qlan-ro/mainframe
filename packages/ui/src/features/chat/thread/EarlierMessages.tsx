@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
 import { useChatExtras } from '../runtime/chat-extras';
+import { scrollsInside } from './scroll-owner-input';
 import { useTranscriptScroll } from './transcript-scroll-context';
 
 import { usePrependAnchor } from './use-prepend-anchor';
@@ -151,7 +152,8 @@ function useOlderPageGesture(
     const gesture = (event: Event) => {
       if ((event.target as Element).closest('input, textarea, [contenteditable="true"]')) return;
       if (event instanceof KeyboardEvent && !['ArrowUp', 'PageUp', 'Home'].includes(event.key)) return;
-      if (event instanceof WheelEvent && event.deltaY >= 0) return;
+      if (event instanceof WheelEvent && (event.deltaY >= 0 || scrollsInside(viewport, event.target, event.deltaY)))
+        return;
       armed = true;
       check();
     };

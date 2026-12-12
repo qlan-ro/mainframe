@@ -10,7 +10,7 @@ export interface KeyedRow {
 const NO_KEYS: ReadonlyMap<string, string> = new Map();
 const isPending = (id: string) => id.startsWith('local:');
 
-// A child-list mutation on a one-for-one swap makes shadcn look for an unhandled prompt anchor.
+// Keep the outer shadcn item mounted when the first reply replaces its placeholder.
 function carryReplyItem(
   before: readonly KeyedRow[],
   keys: ReadonlyMap<string, string>,

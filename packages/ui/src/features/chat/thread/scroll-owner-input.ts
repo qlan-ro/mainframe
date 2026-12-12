@@ -23,14 +23,15 @@ export interface ScrollInputHandlers {
   press: (down: boolean) => void;
 }
 
-export function listenForScrollInput(viewport: HTMLElement, { release, down, end, press }: ScrollInputHandlers) {
-  const wheel = (event: WheelEvent) => (event.deltaY < 0 ? release('wheel') : event.deltaY > 0 && down());
-  const key = (event: KeyboardEvent) => {
-    if ((event.target as Element).closest(FIELDS)) return;
-    if (event.key === 'End') end();
-    else if (UP_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) release('key');
-    else if (DOWN_KEYS.has(event.key)) down();
-  };
+export function scrollsInside(viewport: HTMLElement, target: EventTarget | null, deltaY: number) {
+  for (let node = target instanceof Element ? target : null; node && node !== viewport; node = node.parentElement) {
+    if (deltaY < 0 ? node.scrollTop <= 0 : node.scrollHeight - node.clientHeight <= node.scrollTop) continue;
+    if (['auto', 'scroll'].includes(getComputedStyle(node).overflowY)) return true;
+  }
+  return false;
+}
+
+function touchHandlers(viewport: HTMLElement, release: ScrollInputHandlers['release'], down: () => void) {
   let lastY: number | null = null;
   const touchStart = (event: TouchEvent) => {
     lastY = event.touches[0]?.clientY ?? null;
@@ -39,17 +40,39 @@ export function listenForScrollInput(viewport: HTMLElement, { release, down, end
     const y = event.touches[0]?.clientY;
     // A touchmove with no vertical movement (a sideways drag, a tap's jitter) scrolls nothing.
     if (y === undefined || y === lastY) return;
-    // A finger moving up scrolls the content down.
-    if (lastY !== null && y < lastY) down();
-    else release('touch');
+    const delta = (lastY ?? y) - y;
     lastY = y;
+    if (!delta || scrollsInside(viewport, event.target, delta)) return;
+    if (delta > 0) down();
+    else release('touch');
   };
+  return { touchStart, touchMove };
+}
+
+export function listenForScrollInput(viewport: HTMLElement, { release, down, end, press }: ScrollInputHandlers) {
+  const wheel = (event: WheelEvent) => {
+    if (!event.deltaY || scrollsInside(viewport, event.target, event.deltaY)) return;
+    if (event.deltaY < 0) release('wheel');
+    else down();
+  };
+  const selection = () => {
+    const range = document.getSelection();
+    if (range && !range.isCollapsed && viewport.contains(range.anchorNode)) release('selection');
+  };
+  const key = (event: KeyboardEvent) => {
+    if ((event.target as Element).closest(FIELDS)) return;
+    if (event.key === 'End') end();
+    else if (UP_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) release('key');
+    else if (DOWN_KEYS.has(event.key)) down();
+  };
+  const { touchStart, touchMove } = touchHandlers(viewport, release, down);
   const click = (event: MouseEvent) => {
     if ((event.target as Element).closest(DISCLOSURE)) release('disclosure');
   };
   // Only the primary button selects (a jsdom pointer event has no button).
   const pointerDown = (event: PointerEvent) => !(event.button > 0) && press(true);
   const pointerUp = () => press(false);
+  document.addEventListener('selectionchange', selection);
   viewport.addEventListener('wheel', wheel, { passive: true });
   viewport.addEventListener('touchstart', touchStart, { passive: true });
   viewport.addEventListener('touchmove', touchMove, { passive: true });
@@ -59,6 +82,7 @@ export function listenForScrollInput(viewport: HTMLElement, { release, down, end
   window.addEventListener('pointerup', pointerUp);
   window.addEventListener('pointercancel', pointerUp);
   return () => {
+    document.removeEventListener('selectionchange', selection);
     viewport.removeEventListener('wheel', wheel);
     viewport.removeEventListener('touchstart', touchStart);
     viewport.removeEventListener('touchmove', touchMove);
