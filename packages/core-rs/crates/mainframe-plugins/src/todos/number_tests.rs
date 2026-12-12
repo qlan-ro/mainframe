@@ -108,60 +108,66 @@ async fn raw_writers_cannot_take_an_issued_number() {
     assert_eq!(next["number"], json!(4), "the raw insert advanced the mark");
 }
 
+fn todo_row(id: &str, number: u32, project: &str, dependencies: &str) -> String {
+    format!(
+        "INSERT INTO todos (id, number, project_id, title, dependencies, created_at, updated_at)
+         VALUES ('{id}', {number}, '{project}', 'T', '{dependencies}', 'c', 'c');"
+    )
+}
+
+fn report_row(number: u32) -> String {
+    format!(
+        "INSERT INTO github_runs (id, project_id, started_at, finished_at) VALUES ('r', ?1, 's', 'f');
+         INSERT INTO github_report_rows (id, run_id, todo_id, todo_number, todo_title, issue_number,
+           field, winner, rule, winning_value, replaced_value)
+         VALUES ('rr', 'r', 'gone', {number}, 'T', 1, 'title', 'local', 'r', 'w', 'x');"
+    )
+}
+
+/// Upgrade fixtures: (case, rows for project `P`, next number issued).
+fn upgrade_cases() -> Vec<(&'static str, String, i64)> {
+    let deps = |dependencies: &str| todo_row("a", 2, "P", dependencies);
+    vec![
+        ("highest number left", todo_row("a", 4, "P", "[]"), 5),
+        (
+            "dependency on a deleted todo",
+            todo_row("a", 1, "P", "[9]"),
+            10,
+        ),
+        ("malformed dependencies", deps("not json"), 3),
+        ("object instead of array", deps(r#"{"bad":9}"#), 3),
+        ("scalar instead of array", deps("9"), 3),
+        ("array with a non-integer", deps(r#"[9,"x"]"#), 3),
+        ("array with a float", deps("[9.5]"), 3),
+        (
+            "array mixing a past-i64 integer",
+            deps("[9,9223372036854775808]"),
+            3,
+        ),
+        ("dependency at i32::MAX", deps("[2147483647]"), 2147483648),
+        ("dependency past i32", deps("[2147483648]"), 3),
+        (
+            "dependency at the JS safe limit",
+            deps("[9007199254740991]"),
+            3,
+        ),
+        ("dependency at i64::MAX", deps("[9223372036854775807]"), 3),
+        ("dependency past i64", deps("[9223372036854775808]"), 3),
+        (
+            "sync report row",
+            format!("{}{}", todo_row("a", 1, "P", "[]"), report_row(7)),
+            8,
+        ),
+    ]
+}
+
 /// A database at schema version 2 keeps no record of deleted numbers. The
 /// upgrade seeds the mark from every number the project still shows.
 #[tokio::test]
 async fn the_upgrade_seeds_the_mark_from_numbers_still_in_use() {
-    let todo = |id: &str, number: u32, project: &str, dependencies: &str| {
-        format!(
-            "INSERT INTO todos (id, number, project_id, title, dependencies, created_at, updated_at)
-             VALUES ('{id}', {number}, '{project}', 'T', '{dependencies}', 'c', 'c');"
-        )
-    };
-    let report = |number: u32| {
-        format!(
-            "INSERT INTO github_runs (id, project_id, started_at, finished_at) VALUES ('r', ?1, 's', 'f');
-             INSERT INTO github_report_rows (id, run_id, todo_id, todo_number, todo_title, issue_number,
-               field, winner, rule, winning_value, replaced_value)
-             VALUES ('rr', 'r', 'gone', {number}, 'T', 1, 'title', 'local', 'r', 'w', 'x');"
-        )
-    };
-    let cases = [
-        ("highest number left", todo("a", 4, "P", "[]"), 5),
-        ("dependency on a deleted todo", todo("a", 1, "P", "[9]"), 10),
-        ("malformed dependencies", todo("a", 2, "P", "not json"), 3),
-        (
-            "object instead of array",
-            todo("a", 2, "P", r#"{"bad":9}"#),
-            3,
-        ),
-        ("scalar instead of array", todo("a", 2, "P", "9"), 3),
-        (
-            "array with a non-integer",
-            todo("a", 2, "P", r#"[9,"x"]"#),
-            3,
-        ),
-        ("array with a float", todo("a", 2, "P", "[9.5]"), 3),
-        (
-            "dependency at i64::MAX",
-            todo("a", 2, "P", "[9223372036854775807]"),
-            3,
-        ),
-        (
-            "dependency past i64",
-            todo("a", 2, "P", "[9223372036854775808]"),
-            3,
-        ),
-        (
-            "sync report row",
-            format!("{}{}", todo("a", 1, "P", "[]"), report(7)),
-            8,
-        ),
-    ];
-    for (case, fixture, next) in cases {
+    for (case, fixture, next) in upgrade_cases() {
         let h = Harness::new().await;
-        let other_project = todo("o", 50, "other", "[60]");
-        let fixture = fixture.replace("'P'", "?1") + &other_project;
+        let fixture = fixture.replace("'P'", "?1") + &todo_row("o", 50, "other", "[60]");
         downgrade_to_v2(&h).await;
         for statement in fixture
             .split_terminator(';')
@@ -205,18 +211,38 @@ async fn a_rolled_back_insert_releases_its_number() {
     assert_eq!(next["number"], json!(2));
 }
 
+/// Past 2^53 − 1 two numbers parse to the same JavaScript number in the UI.
 #[tokio::test]
-async fn an_exhausted_project_refuses_instead_of_issuing_a_real() {
+async fn numbers_stop_at_the_javascript_safe_integer_limit() {
     let h = Harness::new().await;
     h.create_todo(json!({ "title": "first" })).await;
-    let exhaust = "UPDATE todo_numbers SET last_number = 9223372036854775807 WHERE project_id = ?1";
-    raw(&h, exhaust).await.unwrap();
+    let near = "UPDATE todo_numbers SET last_number = 9007199254740990 WHERE project_id = ?1";
+    raw(&h, near).await.unwrap();
 
-    let error = raw(&h, DOCUMENTED_INSERT).await.unwrap_err();
-    assert!(error.contains("todo number must be an integer"), "{error}");
+    let last = h.create_todo(json!({ "title": "last" })).await;
+    assert_eq!(last["number"], json!(9007199254740991_i64));
+    for (case, sql) in [
+        ("insert past the limit", DOCUMENTED_INSERT.to_string()),
+        (
+            "renumber past the limit",
+            "UPDATE todos SET number = 9007199254740992 WHERE number = 1 AND project_id = ?1"
+                .into(),
+        ),
+        (
+            "renumber to a real",
+            "UPDATE todos SET number = 9007199254740992.0 WHERE number = 1 AND project_id = ?1"
+                .into(),
+        ),
+    ] {
+        let error = raw(&h, &sql).await.unwrap_err();
+        assert!(
+            error.contains("todo number out of range"),
+            "{case}: {error}"
+        );
+    }
     let stored = h
         .sql(
-            "SELECT json_quote(COUNT(*)) FROM todos WHERE typeof(number) <> 'integer'",
+            "SELECT json_quote(COUNT(*)) FROM todos WHERE typeof(number) <> 'integer' OR number > 9007199254740991",
             &[],
         )
         .await;
