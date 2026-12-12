@@ -15,3 +15,6 @@ pub const MAINFRAME_SYSTEM_PROMPT_APPEND: &str = concat!(
 );
 
 pub const CLAUDE_ENTRYPOINT: &str = "mainframe";
+
+// Claude can spend 30 seconds finishing managed plugin installation after printing.
+pub const ONE_SHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);

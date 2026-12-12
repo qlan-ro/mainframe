@@ -33,6 +33,7 @@ impl parallel::ParseMode {
 pub(crate) async fn load_discovered_history(
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: Option<&str>,
     base: &str,
     messages: bool,
 ) -> Result<
@@ -45,6 +46,7 @@ pub(crate) async fn load_discovered_history(
     load_discovered_history_in(
         session_id,
         discovered,
+        project,
         base,
         messages,
         parallel::ParseMode::detect(),
@@ -58,6 +60,7 @@ pub(crate) async fn load_discovered_history_as(
     background: bool,
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: Option<&str>,
     base: &str,
     messages: bool,
 ) -> Result<
@@ -69,12 +72,13 @@ pub(crate) async fn load_discovered_history_as(
 > {
     let mode = parallel::ParseMode::detect();
     let mode = if background { mode.background() } else { mode };
-    load_discovered_history_in(session_id, discovered, base, messages, mode).await
+    load_discovered_history_in(session_id, discovered, project, base, messages, mode).await
 }
 
 async fn load_discovered_history_in(
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: Option<&str>,
     base: &str,
     messages: bool,
     mode: parallel::ParseMode,
@@ -88,6 +92,7 @@ async fn load_discovered_history_in(
     load_with_reader(
         session_id,
         discovered,
+        project,
         base,
         messages,
         mode,
@@ -99,6 +104,7 @@ async fn load_discovered_history_in(
 pub(super) async fn load_with_reader<R: std::io::BufRead + Send>(
     session_id: &str,
     discovered: &DiscoveredFiles,
+    project: Option<&str>,
     base: &str,
     messages: bool,
     mode: parallel::ParseMode,
@@ -114,7 +120,7 @@ pub(super) async fn load_with_reader<R: std::io::BufRead + Send>(
         return Ok(Default::default());
     }
     let mut paths = PathCollector::default();
-    let mut load = HistoryLoad::default();
+    let mut load = HistoryLoad::new(SkillLookup::new(project));
     let parents: Vec<_> = discovered.parent_files().cloned().collect();
     let children = discovered.subagent_files.clone();
     let (session_id, base) = (session_id.to_owned(), base.to_owned());
@@ -145,15 +151,7 @@ pub(super) async fn load_with_reader<R: std::io::BufRead + Send>(
                 paths.files.sources = None;
             }
         }
-        let agent_ids = std::mem::take(&mut load.agent_id_to_parent_tool_use_id);
-        let mut rows = load.finish();
-        facts.apply(&mut rows, &agent_ids, &children);
-        super::history_agent_facts::preview::inject(
-            &mut rows,
-            &agent_ids,
-            &children,
-            &facts.resume_rounds(),
-        );
+        let rows = load.finish_with_previews(&facts, &children);
         (rows, paths.files)
     })
     .await
@@ -199,6 +197,7 @@ mod tests {
         let (rows, _) = load_with_reader(
             "session",
             &discovered,
+            None,
             "",
             true,
             ParseMode::detect(),
@@ -251,10 +250,17 @@ mod tests {
             }
             Err(io::Error::other("injected open failure"))
         };
-        let (rows, carried) =
-            load_with_reader("session", &files, base, true, ParseMode::detect(), open)
-                .await
-                .unwrap();
+        let (rows, carried) = load_with_reader(
+            "session",
+            &files,
+            None,
+            base,
+            true,
+            ParseMode::detect(),
+            open,
+        )
+        .await
+        .unwrap();
         assert_eq!(rows.len(), usize::from(mid_read));
         assert!(carried.sources.is_none());
         assert!(carried.plans.is_empty());

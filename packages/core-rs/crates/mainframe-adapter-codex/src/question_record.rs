@@ -151,37 +151,28 @@ pub(crate) fn load(root: &Path, turn_id: &str) -> Vec<QuestionItem> {
 /// the order asked (a later question after an earlier one with the same
 /// anchor), or `None` when no turn has one.
 pub(crate) fn splice(turns: &[ThreadReadTurn], root: &Path) -> Option<Vec<ThreadReadTurn>> {
-    let mut found = false;
-    let spliced = turns
-        .iter()
-        .map(|turn| {
-            let records = load(root, &turn.id);
-            if records.is_empty() {
-                return turn.clone();
-            }
-            found = true;
-            let mut turn = turn.clone();
-            for record in records {
-                let at = record
-                    .after_item_id
-                    .as_deref()
-                    .and_then(|anchor| {
-                        turn.items
-                            .iter()
-                            .position(|item| item_id(item).as_deref() == Some(anchor))
-                    })
-                    .map_or(turn.items.len(), |index| index + 1);
-                let at = at
-                    + turn.items[at..]
+    let mut spliced = None;
+    for (index, turn) in turns.iter().enumerate() {
+        for record in load(root, &turn.id) {
+            let turn = &mut spliced.get_or_insert_with(|| turns.to_vec())[index];
+            let at = record
+                .after_item_id
+                .as_deref()
+                .and_then(|anchor| {
+                    turn.items
                         .iter()
-                        .take_while(|item| matches!(item, ThreadItem::MainframeQuestion(_)))
-                        .count();
-                turn.items.insert(at, ThreadItem::MainframeQuestion(record));
-            }
-            turn
-        })
-        .collect();
-    found.then_some(spliced)
+                        .position(|item| item_id(item).as_deref() == Some(anchor))
+                })
+                .map_or(turn.items.len(), |index| index + 1);
+            let at = at
+                + turn.items[at..]
+                    .iter()
+                    .take_while(|item| matches!(item, ThreadItem::MainframeQuestion(_)))
+                    .count();
+            turn.items.insert(at, ThreadItem::MainframeQuestion(record));
+        }
+    }
+    spliced
 }
 
 fn item_id(item: &ThreadItem) -> Option<String> {

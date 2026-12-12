@@ -21,7 +21,13 @@ fn reopened(steps: usize, agents: &[(&str, &str)]) -> Value {
         .map(|(agent, call)| (agent.to_string(), call.to_string()));
     let files = HashSet::from([path.to_string_lossy().into_owned()]);
     let messages = std::slice::from_mut(&mut message);
-    inject(messages, &agents.collect(), &files, &Rounds::new());
+    inject(
+        messages,
+        &agents.collect(),
+        &files,
+        &Rounds::new(),
+        &SkillLookup::new(None),
+    );
     let mut message = serde_json::to_value(message).unwrap();
     assert_eq!(message["content"].as_array_mut().unwrap().remove(0), launch);
     message

@@ -147,12 +147,14 @@ fn older_models_are_flagged_and_current_ones_are_not() {
 }
 
 #[test]
-fn catalog_offers_fast_only_for_opus_5() {
+fn catalog_offers_fast_for_opus_5_and_fable_5_2() {
     let catalog = claude_models();
     let fast = |id: &str| catalog.iter().find(|m| m.id == id).unwrap().supports_fast;
 
     assert_eq!(fast("claude-opus-5"), Some(true));
+    assert_eq!(fast("claude-fable-5-2"), Some(true));
     for id in [
+        "claude-fable-5-1",
         "claude-fable-5",
         "claude-sonnet-5",
         "claude-opus-4-8",

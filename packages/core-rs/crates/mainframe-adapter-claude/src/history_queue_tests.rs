@@ -90,3 +90,57 @@ async fn synthetic_task_result_remains_available_for_receipt_recovery() {
             if text == result
     ));
 }
+
+#[tokio::test]
+async fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
+    let root = crate::skill_path::versioned_plugin("/project");
+    let dir = tempfile::tempdir().unwrap();
+    let transcript = dir.path().join("session.jsonl");
+    let tags = concat!(
+        "<command-message>pdf</command-message>\n",
+        "<command-name>/tools:pdf</command-name>\n",
+        "<command-args></command-args>\n",
+        "<skill-format>true</skill-format>\n",
+    );
+    for (prefix, base) in [
+        ("", root.clone()),
+        ("", root.join("SKILL.md")),
+        (tags, root.clone()),
+    ] {
+        let text = format!(
+            "{prefix}Base directory for this skill: {}\nRead PDFs",
+            base.display()
+        );
+        let entry = json!({"type":"user","uuid":"skill","isMeta":true,
+            "message":{"role":"user","content":[{"type":"text","text":text}]}});
+        std::fs::write(&transcript, entry.to_string()).unwrap();
+        let messages = load_history("session", "/project", transcript.to_str())
+            .await
+            .unwrap();
+        assert_eq!(messages.len(), 1);
+        let content = json!(messages[0].content);
+        assert_eq!(content[0]["content"], "Read PDFs", "{prefix}");
+        assert_eq!(
+            content[0]["path"],
+            json!(root.canonicalize().unwrap().join("SKILL.md")),
+            "{base:?}"
+        );
+    }
+}
+
+#[test]
+fn reopened_skills_ignore_plugin_bases_owned_by_another_project() {
+    let root = crate::skill_path::versioned_plugin("/other-project");
+    let mut history = HistoryLoad::default();
+    let text = format!(
+        "Base directory for this skill: {}\nRead PDFs",
+        root.display()
+    );
+    history.entry(
+        &json!({"type":"user","uuid":"skill","isMeta":true,"cwd":"/other-project",
+        "message":{"role":"user","content":[{"type":"text","text":text}]}}),
+        "chat",
+        false,
+    );
+    assert!(history.finish().is_empty());
+}

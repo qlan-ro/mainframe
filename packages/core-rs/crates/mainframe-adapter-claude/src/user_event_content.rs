@@ -1,25 +1,4 @@
 use super::*;
-pub(super) struct SkillBlock {
-    pub(super) skill_name: String,
-    pub(super) path: String,
-    pub(super) content: String,
-    pub(super) parent_tool_use_id: Option<String>,
-}
-
-impl SkillBlock {
-    pub(super) fn to_value(&self) -> Value {
-        let mut v = json!({
-            "type": "skill_loaded",
-            "skillName": self.skill_name,
-            "path": self.path,
-            "content": self.content,
-        });
-        if let Some(p) = &self.parent_tool_use_id {
-            v["parentToolUseId"] = Value::String(p.clone());
-        }
-        v
-    }
-}
 
 pub(super) fn event_bool(event: &Value, keys: &[&str]) -> bool {
     keys.iter()
@@ -40,18 +19,33 @@ pub(super) fn command_name(text: &str) -> Option<String> {
         Some(inner.to_string())
     }
 }
-pub(super) fn base_dir(text: &str) -> Option<String> {
-    const PREFIX: &str = "Base directory for this skill:";
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix(PREFIX) {
-            let v = rest.trim();
-            if !v.is_empty() {
-                return Some(v.to_string());
-            }
+
+fn skill_header(text: &str) -> Option<(&str, &str)> {
+    const BASE_DIR: &str = "Base directory for this skill:";
+    let mut rest = text.trim_start();
+    while let Some(open) = rest.strip_prefix('<') {
+        let (tag, body) = open.split_once('>')?;
+        let close = match tag {
+            "command-name" => "</command-name>",
+            "command-message" => "</command-message>",
+            "command-args" => "</command-args>",
+            "skill-format" => "</skill-format>",
+            _ => return None,
+        };
+        let (value, tail) = body.split_once(close)?;
+        if (tag == "skill-format" && value != "true")
+            || (tag != "command-args" && value.contains('<'))
+        {
+            return None;
         }
+        rest = tail.trim_start();
     }
-    None
+    let rest = rest.strip_prefix(BASE_DIR)?;
+    let (dir, body) = rest.split_once('\n').unwrap_or((rest, ""));
+    let dir = dir.trim();
+    (!dir.is_empty()).then_some((dir, body))
 }
+
 pub(super) fn strip_tag(text: &str, tag: &str) -> String {
     let open = format!("<{tag}>");
     let close = format!("</{tag}>");
@@ -75,85 +69,51 @@ pub(super) fn strip_tag(text: &str, tag: &str) -> String {
     out.push_str(rest);
     out
 }
-pub(super) fn strip_base_dir_line(text: &str) -> String {
-    const PREFIX: &str = "Base directory for this skill:";
-    let mut result = String::with_capacity(text.len());
-    let mut removed = false;
-    let mut chars = text;
-    while !chars.is_empty() {
-        let line_end = chars.find('\n').map(|i| i + 1).unwrap_or(chars.len());
-        let line = &chars[..line_end];
-        if !removed && line.trim_end_matches('\n').starts_with(PREFIX) {
-            removed = true; // drop this line (incl. its newline)
-        } else {
-            result.push_str(line);
-        }
-        chars = &chars[line_end..];
-    }
-    result
+
+const SKILL_FORMAT: &str = "<skill-format>true</skill-format>";
+
+pub(super) fn is_skill_wrapper(text: &str) -> bool {
+    skill_header(text).is_some()
+        || (text.trim_start().starts_with('<')
+            && text.contains(SKILL_FORMAT)
+            && command_name(text).is_some())
 }
 
-pub(super) fn extract_skill_block(
-    text: &str,
-    project_path: &str,
-    cache: &mut HashMap<String, String>,
-    parent_tool_use_id: Option<&str>,
-) -> Option<SkillBlock> {
-    let has_skill_format = text.contains("<skill-format>true</skill-format>");
-    let base_dir_match = base_dir(text);
-    if !has_skill_format && base_dir_match.is_none() {
+pub(super) fn extract_skill_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    let header = skill_header(text);
+    if header.is_none() && !text.contains(SKILL_FORMAT) {
         return None;
     }
-
-    let raw_dir = base_dir_match.unwrap_or_default();
-    let skill_name = skill_name(text, &raw_dir);
-    if skill_name.is_empty() {
-        return None;
-    }
-
-    let resolved_path =
-        if !raw_dir.is_empty() && std::path::Path::new(&raw_dir).extension().is_none() {
-            std::path::Path::new(&raw_dir)
-                .join("SKILL.md")
-                .to_string_lossy()
-                .to_string()
-        } else {
-            raw_dir.clone()
-        };
-    let final_path = if !resolved_path.is_empty() {
-        resolved_path
+    let (skill_name, final_path) =
+        skills.injection(command_name(text), header.map(|(dir, _)| dir))?;
+    let content = if let Some((_, body)) = header {
+        body.trim().to_owned()
     } else {
-        resolve_skill_path(Some(project_path), &skill_name, Some(cache))
+        let content = strip_tag(text, "command-message");
+        let content = strip_tag(&content, "command-name");
+        strip_tag(&content, "skill-format").trim().to_owned()
     };
-    cache.insert(skill_name.clone(), final_path.clone());
-
-    let content = strip_tag(text, "command-message");
-    let content = strip_tag(&content, "command-name");
-    let content = strip_tag(&content, "skill-format");
-    let content = strip_base_dir_line(&content);
-    let content = content.trim().to_string();
-
-    Some(SkillBlock {
+    Some(LoadedSkill {
         skill_name,
         path: final_path,
         content,
-        parent_tool_use_id: parent_tool_use_id.map(str::to_string),
     })
 }
 
-fn skill_name(text: &str, raw_dir: &str) -> String {
-    let name_from_tag = command_name(text);
-    match name_from_tag {
-        Some(n) => n,
-        None => {
-            if raw_dir.is_empty() {
-                String::new()
-            } else {
-                std::path::Path::new(&raw_dir)
-                    .file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default()
-            }
-        }
+pub(super) fn command_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    if skill_header(text).is_some() {
+        return extract_skill_block(text, skills);
     }
+    let skill_name = command_name(text)?;
+    let (path, content) = skills.command(&skill_name)?;
+    Some(LoadedSkill {
+        skill_name,
+        path,
+        content,
+    })
+}
+
+pub(crate) fn history_skill(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    skill_header(text)?;
+    extract_skill_block(text, skills)
 }

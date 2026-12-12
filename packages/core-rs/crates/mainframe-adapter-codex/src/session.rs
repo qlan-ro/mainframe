@@ -153,6 +153,7 @@ impl CodexSession {
     ) -> Self {
         let scan_deps = options.codex_home.as_deref().map(CodexScanDeps::for_home);
         let state = CodexSessionState {
+            codex_home: options.codex_home.clone(),
             registry_deps: scan_deps.as_ref().map(|deps| deps.registry.clone()),
             mainframe_chat_id: options.mainframe_chat_id.clone(),
             background_tasks: Some(background_tasks),

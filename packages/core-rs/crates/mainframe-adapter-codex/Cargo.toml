@@ -30,6 +30,8 @@ chrono = { workspace = true }
 base64 = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
+png = "0.18"
+rustix = { workspace = true, features = ["fs"] }
 rusqlite = { workspace = true }
 mainframe-runtime = { workspace = true }
 mainframe-types = { workspace = true }
