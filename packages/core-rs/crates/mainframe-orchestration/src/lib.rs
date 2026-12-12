@@ -35,6 +35,7 @@ mod service;
 pub mod state;
 mod steer_backoff;
 mod steer_delivery;
+pub use steer_delivery::matches_steer_text;
 mod system_prompt;
 mod task_limits;
 mod tasks;

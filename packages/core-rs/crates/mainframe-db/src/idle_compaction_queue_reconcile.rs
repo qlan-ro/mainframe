@@ -72,52 +72,51 @@ fn apply(
     action: ResultAction,
 ) -> Result<Option<ResultChange>, DbError> {
     let tasks = members(tx, chat_id, &row)?;
-    let mut stalled = None;
-    let mut acknowledged_at = None;
-    let remaining = match action {
-        ResultAction::Dispatch(_) if row.delivery != DeliveryState::Pending => return Ok(None),
-        ResultAction::CheckRetry | ResultAction::Dispatch(_) => {
-            match tasks.and_then(|tasks| split(&row, &tasks)) {
-                Some((mut eligible, held)) => {
-                    stalled = held;
-                    if let (Some(input), ResultAction::Dispatch(attempt)) = (&mut eligible, action)
-                    {
-                        input.attempt = Some(attempt);
-                        input.set_delivery(DeliveryState::Unconfirmed);
-                    }
-                    eligible
-                }
-                None if matches!(action, ResultAction::CheckRetry) => return Ok(None),
-                None => {
-                    row.set_delivery(DeliveryState::Rejected);
-                    Some(row)
-                }
-            }
+    if let ResultAction::Acknowledge(id) = action {
+        let Some(remaining) = tasks.and_then(|tasks| without_read(&row, &tasks, &id)) else {
+            return Ok(None);
+        };
+        return Ok(acknowledge(tx, chat_id, &id)?.map(|at| ResultChange {
+            remaining,
+            stalled: None,
+            acknowledged_at: Some(at),
+        }));
+    }
+    if matches!(action, ResultAction::Dispatch(_)) && row.delivery != DeliveryState::Pending {
+        return Ok(None);
+    }
+    let (mut remaining, mut stalled) =
+        tasks
+            .and_then(|tasks| split(&row, &tasks))
+            .unwrap_or_else(|| {
+                row.set_delivery(DeliveryState::Rejected);
+                (None, Some(row))
+            });
+    if let Some(input) = &mut remaining {
+        if let ResultAction::Dispatch(attempt) = action {
+            input.attempt = Some(attempt);
+            input.set_delivery(DeliveryState::Unconfirmed);
         }
-        ResultAction::Acknowledge(id) => {
-            let Some(tasks) = tasks else {
-                return Ok(None);
-            };
-            if !tasks.iter().any(|m| m.result.task_id == id && m.eligible()) {
-                return Ok(None);
-            }
-            let Some(rest) = subset(&row, &tasks, |m| {
-                m.unresolved() || (m.eligible() && m.result.task_id != id)
-            }) else {
-                return Ok(None);
-            };
-            acknowledged_at = acknowledge(tx, chat_id, &id)?;
-            if acknowledged_at.is_none() {
-                return Ok(None);
-            }
-            rest
+    } else if stalled.is_some() {
+        if matches!(action, ResultAction::CheckRetry) {
+            return Ok(None);
         }
-    };
+        remaining = stalled.take();
+    }
     Ok(Some(ResultChange {
-        stalled,
         remaining,
-        acknowledged_at,
+        stalled,
+        acknowledged_at: None,
     }))
+}
+
+fn without_read(row: &QueuedInput, tasks: &[Member], id: &str) -> Option<Option<QueuedInput>> {
+    if !tasks.iter().any(|m| m.result.task_id == id && m.eligible()) {
+        return None;
+    }
+    subset(row, tasks, |m| {
+        m.unresolved() || (m.eligible() && m.result.task_id != id)
+    })
 }
 
 type Partition = (Option<QueuedInput>, Option<QueuedInput>);
@@ -126,7 +125,10 @@ fn split(row: &QueuedInput, tasks: &[Member]) -> Option<Partition> {
     let eligible = subset(row, tasks, Member::eligible)?;
     let mut held = subset(row, tasks, Member::unresolved)?;
     if let Some(input) = &mut held {
-        eligible.as_ref()?;
+        input.set_delivery(DeliveryState::Rejected);
+        if eligible.is_none() {
+            return Some((None, held));
+        }
         input.attempt = None;
         input.uuid = nanoid::nanoid!();
         input.message.id.clone_from(&input.uuid);
@@ -135,7 +137,6 @@ fn split(row: &QueuedInput, tasks: &[Member]) -> Option<Partition> {
             .metadata
             .as_mut()?
             .insert("uuid".into(), serde_json::json!(input.uuid));
-        input.set_delivery(DeliveryState::Rejected);
     }
     Some((eligible, held))
 }
@@ -152,7 +153,7 @@ fn subset(
     }
     let mut rest = row.clone();
     rest.task_results = tasks.iter().map(|m| m.result.clone()).collect();
-    if kept.len() == tasks.len() {
+    if kept.len() == tasks.len() && kept.iter().all(|m| m.eligible()) {
         return Some(Some(rest));
     }
     for task in tasks.iter().filter(|m| !keep(m)) {
@@ -160,6 +161,9 @@ fn subset(
         let body = QueuedTaskResult::remove(&rest.task_results, &rest.content, id)?;
         rest.task_results.retain(|r| &r.task_id != id);
         rest.edit_content(&body);
+    }
+    if row.task_results.is_empty() && kept.iter().any(|m| m.unresolved()) {
+        rest.task_results.clear();
     }
     let title = kept
         .iter()
@@ -231,7 +235,7 @@ fn members(
         return Ok(None);
     }
     let results = if row.task_results.is_empty() {
-        let Some(results) = legacy(db, parent, &row.content)? else {
+        let Some(results) = super::results::legacy(db, parent, &row.content)? else {
             return Ok(None);
         };
         results
@@ -252,31 +256,6 @@ fn members(
         members.push(member(db, parent, result)?);
     }
     Ok(Some(members))
-}
-
-pub(super) fn legacy(
-    db: &Connection,
-    parent: &str,
-    body: &str,
-) -> Result<Option<Vec<QueuedTaskResult>>, DbError> {
-    QueuedTaskResult::legacy(body, |result| answer(db, parent, result))
-}
-
-fn answer(
-    db: &Connection,
-    parent: &str,
-    result: &QueuedTaskResult,
-) -> Result<Option<String>, DbError> {
-    let fields = db
-        .query_row(
-            "SELECT error,summary FROM delegated_tasks
-             WHERE id=?1 AND parent_chat_id=?2 AND child_chat_id=?3",
-            params![result.task_id, parent, result.child_chat_id],
-            |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?]),
-        )
-        .optional()?;
-    Ok(fields
-        .map(|[error, summary]| QueuedTaskResult::answer(error.as_deref(), summary.as_deref())))
 }
 
 fn acknowledge(tx: &Connection, parent: &str, id: &str) -> Result<Option<String>, DbError> {

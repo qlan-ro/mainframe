@@ -67,7 +67,12 @@ impl QueuedTaskResult {
             }
             // A quoted boundary is indistinguishable from a sibling until the stored answer ends.
             let Some(answer) = lookup(&result)? else {
-                return Ok(None);
+                if results.is_empty() {
+                    return Ok(None);
+                }
+                // The verified prefix ends here. Keep this unknown block and its tail together.
+                results.push(result);
+                return Ok(Some(results));
             };
             let Some(tail) = text.strip_prefix(&answer) else {
                 return Ok(None);

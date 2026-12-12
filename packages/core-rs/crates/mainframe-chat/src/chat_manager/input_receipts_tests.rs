@@ -107,6 +107,9 @@ fn user(id: &str, text: &str, metadata: Option<serde_json::Value>) -> ChatMessag
 
 #[test]
 fn provider_history_receipt_matches_the_input_or_complete_result() {
+    let holds_input = |message: &ChatMessage, id: &str, body: &str| {
+        super::holds_input(message, id, |text| !body.is_empty() && text == body)
+    };
     // Claude records a steer read mid-turn as a queued command naming its uuid.
     let queued = user(
         "q1",

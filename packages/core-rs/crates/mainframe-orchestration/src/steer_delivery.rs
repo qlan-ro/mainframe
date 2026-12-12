@@ -25,13 +25,34 @@ use crate::service::OrchestrationService;
 
 /// A provider input id no other message shares: what the provider's receipt,
 /// replay or transcript entry names.
-fn new_input_id() -> String {
+fn new_input_id(body: &str) -> String {
     use base64::Engine as _;
     use rand::Rng as _;
     let mut bytes = [0u8; 16];
     rand::rng().fill_bytes(&mut bytes);
     let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-    format!("mf-steer-{id}")
+    format!("mf-steer-v2-{id}-{}", fingerprint(&id, body))
+}
+
+// An acknowledgement can remove a sibling before a text-only provider confirms the batch.
+fn fingerprint(salt: &str, body: &str) -> String {
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::new()
+        .chain_update(salt)
+        .chain_update(body)
+        .finalize();
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&digest[..16])
+}
+
+pub fn matches_steer_text(input_id: &str, outstanding: &str, text: &str) -> bool {
+    if let Some(record) = input_id.strip_prefix("mf-steer-v2-")
+        && let Some((salt, suffix)) = record.split_at_checked(22)
+        && let Some(expected) = suffix.strip_prefix('-')
+    {
+        return fingerprint(salt, text) == expected;
+    }
+    !outstanding.is_empty() && text == outstanding
 }
 
 pub(crate) fn task_ids(entries: &[OutboxEntry]) -> Vec<String> {
@@ -52,7 +73,8 @@ impl OrchestrationService {
             return;
         }
         let tasks = task_ids(&entries);
-        let input_id = new_input_id();
+        let body = batch_body(&entries);
+        let input_id = new_input_id(&body);
         // Durable before the provider can see it: a daemon that dies after
         // the write still knows which input to look for.
         if let Err(err) = self.tasks.set_steer_attempt(&tasks, Some(&input_id)).await {
@@ -63,7 +85,7 @@ impl OrchestrationService {
         self.set_delivering(Some(&target.id));
         let outcome = self
             .port
-            .steer_task_result(&target.id, &batch_body(&entries), &input_id)
+            .steer_task_result(&target.id, &body, &input_id)
             .await;
         self.set_delivering(None);
         tracing::info!(

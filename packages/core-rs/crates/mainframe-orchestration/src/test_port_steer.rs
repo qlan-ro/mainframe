@@ -57,11 +57,15 @@ impl FakeSteering {
         }
     }
 
-    pub(crate) fn received(&mut self, input_id: &str) -> Result<bool, PortError> {
+    pub(crate) fn received(&mut self, input_id: &str, body: &str) -> Result<bool, PortError> {
         self.reads.push(input_id.to_owned());
         if self.transcript_fails {
             return Err(PortError::Internal("transcript unreadable".into()));
         }
-        Ok(self.transcript.contains(input_id))
+        Ok(self.transcript.contains(input_id)
+            || self
+                .transcript
+                .iter()
+                .any(|text| crate::matches_steer_text(input_id, body, text)))
     }
 }

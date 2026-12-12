@@ -99,6 +99,16 @@ impl ChatManager {
         input_id: &str,
         body: &str,
     ) -> Result<bool, AdapterError> {
+        self.provider_received_matching(chat_id, input_id, |text| !body.is_empty() && text == body)
+            .await
+    }
+
+    pub async fn provider_received_matching(
+        &self,
+        chat_id: &str,
+        input_id: &str,
+        matches: impl Fn(&str) -> bool + Sync + Send,
+    ) -> Result<bool, AdapterError> {
         let deps = self.shared.deps.as_ref();
         let layout = deps
             .segment_store()
@@ -117,11 +127,11 @@ impl ChatManager {
         };
         Ok(history
             .iter()
-            .any(|message| holds_input(message, input_id, body)))
+            .any(|message| holds_input(message, input_id, &matches)))
     }
 }
 
-fn holds_input(message: &ChatMessage, input_id: &str, body: &str) -> bool {
+fn holds_input(message: &ChatMessage, input_id: &str, matches: impl Fn(&str) -> bool) -> bool {
     if message.r#type != ChatMessageType::User {
         return false;
     }
@@ -130,6 +140,7 @@ fn holds_input(message: &ChatMessage, input_id: &str, body: &str) -> bool {
         .as_ref()
         .and_then(|metadata| metadata.get("providerInputUuid"))
         .and_then(|uuid| uuid.as_str())
+        .filter(|id| !id.is_empty())
     {
         return uuid == input_id;
     }
@@ -140,7 +151,7 @@ fn holds_input(message: &ChatMessage, input_id: &str, body: &str) -> bool {
         MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
         _ => None,
     });
-    !body.is_empty() && blocks.flat_map(str::bytes).eq(body.bytes())
+    matches(&blocks.collect::<String>())
 }
 
 #[cfg(test)]

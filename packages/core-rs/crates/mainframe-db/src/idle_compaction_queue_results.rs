@@ -2,7 +2,8 @@
 
 use super::{QueuedInput, put};
 use crate::DbError;
-use rusqlite::{Connection, params};
+use mainframe_types::orchestration::QueuedTaskResult;
+use rusqlite::{Connection, OptionalExtension, params};
 
 /// Queues a task result and marks its owed tasks `queued`; `false` writes nothing.
 pub fn put_task_result(
@@ -30,8 +31,7 @@ pub(super) fn settle(
     let now = mainframe_types::time::now_iso8601();
     let mut updated = 0;
     let tasks = if input.task_results.is_empty() && input.task_result_title().is_some() {
-        super::reconcile::legacy(db, chat_id, &input.content)?
-            .unwrap_or_else(|| input.result_tasks())
+        legacy(db, chat_id, &input.content)?.unwrap_or_else(|| input.result_tasks())
     } else {
         input.task_results.clone()
     };
@@ -43,6 +43,31 @@ pub(super) fn settle(
         )?;
     }
     Ok(updated)
+}
+
+pub(super) fn legacy(
+    db: &Connection,
+    parent: &str,
+    body: &str,
+) -> Result<Option<Vec<QueuedTaskResult>>, DbError> {
+    QueuedTaskResult::legacy(body, |result| answer(db, parent, result))
+}
+
+fn answer(
+    db: &Connection,
+    parent: &str,
+    result: &QueuedTaskResult,
+) -> Result<Option<String>, DbError> {
+    let fields = db
+        .query_row(
+            "SELECT error,summary FROM delegated_tasks
+             WHERE id=?1 AND parent_chat_id=?2 AND child_chat_id=?3",
+            params![result.task_id, parent, result.child_chat_id],
+            |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?]),
+        )
+        .optional()?;
+    Ok(fields
+        .map(|[error, summary]| QueuedTaskResult::answer(error.as_deref(), summary.as_deref())))
 }
 
 #[cfg(test)]

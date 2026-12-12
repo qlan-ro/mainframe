@@ -88,7 +88,7 @@ impl ChatManager {
         if input.delivery != read.delivery || input.attempt != read.attempt {
             return Ok(Some(false));
         }
-        if input.delivery == DeliveryState::Rejected
+        if input.delivery != DeliveryState::Unconfirmed
             && self
                 .shared
                 .deps

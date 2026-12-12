@@ -256,9 +256,9 @@ impl OrchestrationPort for FakePort {
         &'a self,
         _chat_id: &'a str,
         input_id: &'a str,
-        _body: &'a str,
+        body: &'a str,
     ) -> BoxFuture<'a, Result<bool, PortError>> {
-        Box::pin(async move { self.lock().steering.received(input_id) })
+        Box::pin(async move { self.lock().steering.received(input_id, body) })
     }
 
     fn interrupt<'a>(
