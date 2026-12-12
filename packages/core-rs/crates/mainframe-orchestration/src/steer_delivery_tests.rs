@@ -199,37 +199,5 @@ async fn restart_delivers_once_a_steer_the_provider_never_received() {
     assert_eq!(parent_sends(&f).len(), 1);
 }
 
-#[tokio::test]
-async fn text_only_receipt_survives_partial_acknowledgement_and_restart() {
-    for restart in [false, true] {
-        let mut f = fixture();
-        let a = delegated(&f).await;
-        crate::test_fixture::delegate(&f, &f.ctx, "another").await;
-        let b = f.tasks.all().into_iter().find(|t| t.id != a.id).unwrap();
-        f.svc.hold("parent", crate::turn_flags::Hold::Boot);
-        finish(&f, &a.child_chat_id, "first").await;
-        finish(&f, &b.child_chat_id, "second").await;
-        f.svc.release("parent");
-        f.port.lock().steer_fails = false;
-        f.port.lock().steering.outcome = FakeSteer::Unconfirmed;
-        f.svc.try_flush("parent").await;
-        let body = f.port.lock().steered[0].1.clone();
-        assert!(body.contains(&a.id) && body.contains(&b.id));
-        f.svc
-            .acknowledge(&f.ctx, f.tasks.find(&a.id).unwrap())
-            .await
-            .unwrap();
-        if restart {
-            let (svc, ctx) = service_with_tasks(f.port.clone(), f.tasks.clone(), "parent");
-            svc.reconcile_boot().await;
-            svc.release("parent");
-            f.svc = svc;
-            f.ctx = ctx;
-        }
-        f.port.lock().steering.transcript.insert(body);
-        parent_idles(&f).await;
-        assert!(parent_sends(&f).is_empty());
-        assert_eq!(delivery(&f, &a.id), TaskDelivery::Acknowledged);
-        assert_eq!(delivery(&f, &b.id), TaskDelivery::Delivered);
-    }
-}
+#[path = "steer_text_tests.rs"]
+mod text;

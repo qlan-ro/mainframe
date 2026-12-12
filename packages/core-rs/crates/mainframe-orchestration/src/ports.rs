@@ -275,7 +275,7 @@ pub trait OrchestrationPort: Send + Sync {
         &'a self,
         chat_id: &'a str,
         input_id: &'a str,
-        body: &'a str,
+        matches: &'a mut (dyn FnMut(&str) -> bool + Send),
     ) -> BoxFuture<'a, Result<bool, PortError>>;
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)

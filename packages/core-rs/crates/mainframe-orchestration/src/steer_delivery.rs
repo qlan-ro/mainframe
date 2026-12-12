@@ -22,38 +22,7 @@ use mainframe_types::orchestration::TaskDelivery;
 use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt, batch_body};
 use crate::ports::{ChatView, SteerOutcome, SteerReceipt};
 use crate::service::OrchestrationService;
-
-/// A provider input id no other message shares: what the provider's receipt,
-/// replay or transcript entry names.
-fn new_input_id(body: &str) -> String {
-    use base64::Engine as _;
-    use rand::Rng as _;
-    let mut bytes = [0u8; 16];
-    rand::rng().fill_bytes(&mut bytes);
-    let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-    format!("mf-steer-v2-{id}-{}", fingerprint(&id, body))
-}
-
-// An acknowledgement can remove a sibling before a text-only provider confirms the batch.
-fn fingerprint(salt: &str, body: &str) -> String {
-    use base64::Engine as _;
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::new()
-        .chain_update(salt)
-        .chain_update(body)
-        .finalize();
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&digest[..16])
-}
-
-pub fn matches_steer_text(input_id: &str, outstanding: &str, text: &str) -> bool {
-    if let Some(record) = input_id.strip_prefix("mf-steer-v2-")
-        && let Some((salt, suffix)) = record.split_at_checked(22)
-        && let Some(expected) = suffix.strip_prefix('-')
-    {
-        return fingerprint(salt, text) == expected;
-    }
-    !outstanding.is_empty() && text == outstanding
-}
+use crate::steer_text::new_input_id;
 
 pub(crate) fn task_ids(entries: &[OutboxEntry]) -> Vec<String> {
     entries
@@ -144,10 +113,9 @@ impl OrchestrationService {
     /// The provider's transcript decides a steer that lost its receipt. A
     /// read that fails leaves the steer stalled until its backoff runs out.
     async fn reconcile_attempt(&self, target: &str, input_id: &str) {
-        let body = self.outbox.attempt_body(target, input_id);
-        let received = self.port.provider_received(target, input_id, &body).await;
+        let received = self.verify_steer(target, input_id).await;
         if let Err(err) = &received {
-            tracing::warn!(chat_id = target, error = %err, "failed to read the provider transcript; keeping the steer unconfirmed");
+            tracing::warn!(chat_id = target, error = %err, "failed to verify the provider receipt; keeping the steer unconfirmed");
             self.steer_backoff.failed(target, input_id);
             return;
         }

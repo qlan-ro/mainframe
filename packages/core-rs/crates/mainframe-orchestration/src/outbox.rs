@@ -182,15 +182,13 @@ impl Outbox {
         attempts
     }
 
-    /// Rebuild the text of a steer whose receipt was lost.
-    pub(crate) fn attempt_body(&self, target: &str, input_id: &str) -> String {
-        let entries: Vec<OutboxEntry> = self
-            .lock()
+    /// Results still owed under a steer whose receipt was lost.
+    pub(crate) fn attempt_entries(&self, target: &str, input_id: &str) -> Vec<OutboxEntry> {
+        self.lock()
             .iter()
             .filter(|e| e.target_chat_id == target && carries(e, input_id))
             .cloned()
-            .collect();
-        batch_body(&entries)
+            .collect()
     }
 
     /// One steer's receipt is gone: its fate waits for the provider's

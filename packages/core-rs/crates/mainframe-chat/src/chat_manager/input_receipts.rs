@@ -107,7 +107,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         input_id: &str,
-        matches: impl Fn(&str) -> bool + Sync + Send,
+        mut matches: impl FnMut(&str) -> bool + Send,
     ) -> Result<bool, AdapterError> {
         let deps = self.shared.deps.as_ref();
         let layout = deps
@@ -127,11 +127,11 @@ impl ChatManager {
         };
         Ok(history
             .iter()
-            .any(|message| holds_input(message, input_id, &matches)))
+            .any(|message| holds_input(message, input_id, &mut matches)))
     }
 }
 
-fn holds_input(message: &ChatMessage, input_id: &str, matches: impl Fn(&str) -> bool) -> bool {
+fn holds_input(message: &ChatMessage, input_id: &str, matches: impl FnOnce(&str) -> bool) -> bool {
     if message.r#type != ChatMessageType::User {
         return false;
     }

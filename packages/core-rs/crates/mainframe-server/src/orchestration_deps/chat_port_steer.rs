@@ -69,12 +69,10 @@ impl DaemonOrchestrationPort {
         &self,
         chat_id: &str,
         input_id: &str,
-        body: &str,
+        matches: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<bool, PortError> {
         self.chats
-            .provider_received_matching(chat_id, input_id, |text| {
-                mainframe_orchestration::matches_steer_text(input_id, body, text)
-            })
+            .provider_received_matching(chat_id, input_id, matches)
             .await
             .map_err(|err| PortError::Internal(err.to_string()))
     }
