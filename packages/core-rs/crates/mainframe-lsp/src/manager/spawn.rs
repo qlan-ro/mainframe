@@ -17,7 +17,7 @@ impl ManagerState {
         self: &Arc<Self>,
         project_id: &str,
         language: &str,
-        project_path: &str,
+        project_path: &Path,
     ) -> Result<Arc<LspServerHandle>, LspError> {
         let mut shutdown = self.shutting_down.subscribe();
         if *shutdown.borrow() {
@@ -34,9 +34,9 @@ impl ManagerState {
         self: &Arc<Self>,
         project_id: &str,
         language: &str,
-        project_path: &str,
+        project_path: &Path,
     ) -> Result<Arc<LspServerHandle>, LspError> {
-        let k = key(project_id, language);
+        let k = key(project_id, language, project_path);
         loop {
             let _claim = match self.flights.claim(&k) {
                 Ok(claim) => claim,
@@ -66,11 +66,11 @@ impl ManagerState {
         self: &Arc<Self>,
         project_id: &str,
         language: &str,
-        project_path: &str,
+        project_path: &Path,
     ) -> Result<Arc<LspServerHandle>, LspError> {
         let resolved = self
             .resolver
-            .resolve(language, Path::new(project_path))
+            .resolve(language, project_path)
             .await
             .ok_or_else(|| LspError::NotInstalled(language.to_owned()))?;
         self.spawn_resolved(project_id, language, project_path, &resolved)
@@ -80,14 +80,19 @@ impl ManagerState {
         self: &Arc<Self>,
         project_id: &str,
         language: &str,
-        project_path: &str,
+        project_path: &Path,
         resolved: &ResolvedCommand,
     ) -> Result<Arc<LspServerHandle>, LspError> {
         let _gate = self.spawn_gate.lock_recover();
         if *self.shutting_down.borrow() {
             return Err(LspError::ShuttingDown);
         }
-        tracing::info!(language, project_path, command = %resolved.command.display(), "spawning LSP server");
+        tracing::info!(
+            language,
+            project_path = %project_path.display(),
+            command = %resolved.command.display(),
+            "spawning LSP server"
+        );
         let mut command = Command::new(&resolved.command);
         command
             .args(&resolved.args)
@@ -100,18 +105,16 @@ impl ManagerState {
             path.apply(&mut command);
         }
         let mut child = command.spawn()?;
-        let shared = Arc::new(Shared::default());
         let pid = child.id().unwrap_or_default();
-        let stdin = spawn_stdin_writer(child.stdin.take());
+        let shared = Arc::new(Shared::new(spawn_stdin_writer(child.stdin.take())));
         let pumps = output_pumps(&mut child, &shared, language);
         let handle = Arc::new(LspServerHandle {
-            key: key(project_id, language),
+            key: key(project_id, language, project_path),
             project_id: project_id.to_owned(),
             language: language.to_owned(),
-            project_path: project_path.to_owned(),
+            project_path: project_path.to_path_buf(),
             pid,
             process: ManagedProcess::spawn(child, pumps),
-            stdin,
             shared,
         });
         self.handles.insert(handle.key.clone(), Arc::clone(&handle));
@@ -130,7 +133,7 @@ impl ManagerState {
             let code = exit.wait().await;
             if let Some(handle) = weak.upgrade() {
                 tracing::info!(
-                    language = %handle.language, project_path = %handle.project_path,
+                    language = %handle.language, project_path = %handle.project_path.display(),
                     pid = handle.pid, ?code, "LSP server exited"
                 );
                 state.remove_handle(&handle, 1001, "LSP server exited");

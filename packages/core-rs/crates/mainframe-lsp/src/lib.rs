@@ -1,6 +1,6 @@
 //! Language servers behind the editor's `/lsp/{projectId}/{language}`
-//! WebSocket: command discovery ([`LspRegistry`]), one child per
-//! `(projectId, language)` with an idle reaper and a graceful shutdown
+//! WebSocket: command discovery ([`LspRegistry`]), one child per project,
+//! language and root (a worktree chat gets its own) with an idle reaper and a graceful shutdown
 //! ([`LspManager`]), and editor sessions over a running child ([`LspClient`]).
 //! The server crate owns the socket and pumps it through an [`LspClient`].
 #![forbid(unsafe_code)]
@@ -17,6 +17,7 @@
 mod client;
 mod framing;
 mod manager;
+mod protocol;
 mod registry;
 #[cfg(test)]
 mod test_fixtures;

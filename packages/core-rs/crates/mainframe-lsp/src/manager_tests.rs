@@ -9,14 +9,18 @@ async fn connect_rejects_a_missing_path_and_an_unsupported_language() {
     let manager = echo_manager();
     assert!(matches!(
         manager
-            .connect("p1", "typescript", "/nonexistent-mainframe-lsp-scope")
+            .connect(
+                "p1",
+                "typescript",
+                Path::new("/nonexistent-mainframe-lsp-scope"),
+            )
             .await,
         Err(LspError::PathNotFound { .. })
     ));
     let root = tempfile::tempdir().unwrap();
     assert!(matches!(
         manager
-            .connect("p1", "rust", root.path().to_str().unwrap())
+            .connect("p1", "rust", root.path())
             .await,
         Err(LspError::Unsupported(language)) if language == "rust"
     ));
@@ -46,6 +50,31 @@ async fn one_server_runs_per_project_and_language() {
     manager.shutdown_all().await;
     assert!(manager.active_languages("p1").is_empty());
     assert!(manager.active_languages("p2").is_empty());
+}
+
+#[tokio::test]
+async fn a_worktree_root_gets_its_own_server() {
+    let (manager, resolver) = manager_with("cat", &[], timeouts());
+    let (main, worktree) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let in_main = manager
+        .connect("p1", "typescript", main.path())
+        .await
+        .unwrap();
+    let in_worktree = manager
+        .connect("p1", "typescript", worktree.path())
+        .await
+        .unwrap();
+    let main_again = manager
+        .connect("p1", "typescript", main.path())
+        .await
+        .unwrap();
+
+    assert!(!Arc::ptr_eq(&in_main, &in_worktree));
+    assert!(Arc::ptr_eq(&in_main, &main_again));
+    assert_eq!(in_worktree.project_path, worktree.path());
+    assert_eq!(resolver.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(manager.active_languages("p1"), ["typescript"]);
+    manager.shutdown_all().await;
 }
 
 #[tokio::test]
