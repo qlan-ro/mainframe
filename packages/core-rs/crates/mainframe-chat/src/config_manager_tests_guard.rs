@@ -88,7 +88,7 @@ async fn checked_config_defers_respawn_and_releases_sends() {
 
 #[tokio::test]
 async fn proxy_window_change_preserves_a_running_turn_and_registered_send() {
-    let session = proxy_session();
+    let session = Arc::new(proxy_session());
     let mut chat = proxy_chat();
     chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
     let cell = cell_with_chat(chat, session.clone());
@@ -199,11 +199,11 @@ fn proxy_chat() -> Chat {
     chat
 }
 
-fn proxy_session() -> Arc<FakeSession> {
-    Arc::new(FakeSession {
+fn proxy_session() -> FakeSession {
+    FakeSession {
         model_requires_restart: true,
         ..FakeSession::spawned()
-    })
+    }
 }
 
 async fn change_proxy_window(manager: &Harness, checked: bool) -> Result<(), ConfigError> {
@@ -225,13 +225,18 @@ async fn change_proxy_window(manager: &Harness, checked: bool) -> Result<(), Con
 
 #[tokio::test]
 async fn proxy_window_change_preserves_live_temporary_context() {
-    for (case, checked, starting) in [
-        ("ordinary", false, false),
-        ("checked", true, false),
-        ("finishing start", false, true),
+    for (case, checked, starting, inherited) in [
+        ("ordinary", false, false, false),
+        ("checked", true, false, false),
+        ("finishing start", false, true, false),
+        ("inherited proxy", false, true, true),
     ] {
-        let session = proxy_session();
+        let mut session = proxy_session();
         let mut chat = proxy_chat();
+        if inherited {
+            session.effort.model = chat.model.take();
+        }
+        let session = Arc::new(session);
         chat.temporary = true;
         let cell = Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None)));
         let manager = Harness::new(Setup::new(cell.clone()));
@@ -248,7 +253,6 @@ async fn proxy_window_change_preserves_live_temporary_context() {
         chat.vendor_session_id = Some("live".into());
         *cell.lock().unwrap() = ActiveChat::new(chat.clone(), Some(session.clone()));
         drop(start);
-
         let result = switch.await;
         assert_eq!(session.kills(), 0, "{case}");
         assert_eq!(manager.starts(), 0, "{case}");
@@ -277,7 +281,7 @@ async fn proxy_window_change_can_restart_an_empty_or_persistent_session() {
         chat.temporary = temporary;
         chat.vendor_session_ephemeral = ephemeral;
         chat.vendor_session_id = id.map(String::from);
-        let session = proxy_session();
+        let session = Arc::new(proxy_session());
         let cell = cell_with_chat(chat, session.clone());
         let manager = Harness::new(Setup::new(cell.clone()));
         change_proxy_window(&manager, false).await.unwrap();

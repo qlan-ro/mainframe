@@ -111,15 +111,16 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        self.lifecycle.await_starting(chat_id).await;
-        let claim = if restart && changes.model.is_some() {
-            Some(self.claim_model_change(chat_id, cell)?)
+        let claim = if let Some(model) = changes.model.as_deref() {
+            let claim = restart
+                .then(|| self.claim_model_change(chat_id, cell))
+                .transpose()?;
+            self.check_model_restart(chat_id, cell, model)?;
+            claim
         } else {
+            self.lifecycle.await_starting(chat_id).await;
             None
         };
-        if changes.model.is_some() {
-            self.check_model_restart(chat_id, cell)?;
-        }
         let was_spawned = self.detach_session(cell).await?;
 
         let mut updates = ChatPatch::default();

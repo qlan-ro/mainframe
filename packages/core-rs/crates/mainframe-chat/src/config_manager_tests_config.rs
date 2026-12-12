@@ -84,36 +84,42 @@ async fn moving_a_live_chat_onto_an_endpoint_model_respawns_instead_of_setting_t
 
 #[tokio::test]
 async fn switching_proxy_models_with_equal_windows_stays_live_during_a_turn() {
-    let session = Arc::new(FakeSession::spawned());
-    let mut chat = claude_live_chat();
-    chat.temporary = true;
-    chat.vendor_session_ephemeral = true;
-    chat.model = Some("cliproxy/gpt-5.6-sol".to_string());
-    chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
-    let cell = cell_with_chat(chat, session.clone());
-    let manager = Harness::new(Setup::new(cell.clone()));
+    for inherited in [false, true] {
+        let mut session = FakeSession::spawned();
+        let mut chat = claude_live_chat();
+        chat.temporary = true;
+        chat.vendor_session_ephemeral = true;
+        chat.model = Some("cliproxy/gpt-5.6-sol".to_string());
+        if inherited {
+            session.effort.model = chat.model.take();
+        }
+        let session = Arc::new(session);
+        chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
+        let cell = cell_with_chat(chat, session.clone());
+        let manager = Harness::new(Setup::new(cell.clone()));
 
-    manager
-        .update_chat_config(
-            "c1",
-            None,
-            Some("cliproxy/gpt-5.4-mini".to_string()),
-            None,
-            None,
-        )
-        .await
-        .unwrap();
+        manager
+            .update_chat_config(
+                "c1",
+                None,
+                Some("cliproxy/gpt-5.4-mini".to_string()),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
 
-    assert_eq!(
-        cell.lock().unwrap().chat.model.as_deref(),
-        Some("cliproxy/gpt-5.4-mini")
-    );
-    assert_eq!(
-        session.set_model_calls.lock().unwrap().as_slice(),
-        &["cliproxy/gpt-5.4-mini".to_string()]
-    );
-    assert_eq!(session.kills(), 0);
-    assert_eq!(manager.starts(), 0);
+        assert_eq!(
+            cell.lock().unwrap().chat.model.as_deref(),
+            Some("cliproxy/gpt-5.4-mini")
+        );
+        assert_eq!(
+            session.set_model_calls.lock().unwrap().as_slice(),
+            &["cliproxy/gpt-5.4-mini".to_string()]
+        );
+        assert_eq!(session.kills(), 0);
+        assert_eq!(manager.starts(), 0);
+    }
 }
 
 #[tokio::test]
@@ -122,8 +128,11 @@ async fn inherited_runtime_endpoint_requires_restart_when_selecting_native_model
         model_requires_restart: true,
         ..FakeSession::spawned()
     });
-    let cell = cell_with(session.clone());
-    cell.lock().unwrap().chat.model = None;
+    let mut chat = claude_live_chat();
+    chat.model = None;
+    chat.temporary = true;
+    chat.vendor_session_ephemeral = true;
+    let cell = cell_with_chat(chat, session.clone());
     let manager = Harness::new(Setup::new(cell.clone()));
 
     manager

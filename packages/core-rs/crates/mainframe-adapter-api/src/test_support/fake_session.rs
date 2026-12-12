@@ -39,6 +39,7 @@ pub struct FakeSession {
     /// When `false`, the corresponding setter resolves to `Err` (CLI rejected).
     pub set_model_ok: bool,
     pub model_requires_restart: bool,
+    pub effort: mainframe_types::model_choice::SessionEffort,
     pub model_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
     pub set_permission_mode_ok: bool,
     pub set_plan_mode_ok: bool,
@@ -102,10 +103,12 @@ impl AdapterSession for FakeSession {
     fn model_requires_restart(&self, _model: &str) -> bool {
         self.model_requires_restart
     }
+    fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
+        self.effort.clone()
+    }
     fn last_activity_at(&self) -> Option<i64> {
         self.activity_override.lock_recover().or(self.activity)
     }
-
     fn spawn(
         &self,
         options: Option<SessionSpawnOptions>,
@@ -211,10 +214,7 @@ impl AdapterSession for FakeSession {
         Box::pin(async { Ok(false) })
     }
     fn get_context_files(&self) -> ContextFiles {
-        ContextFiles {
-            global: Vec::new(),
-            project: Vec::new(),
-        }
+        ContextFiles::default()
     }
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
         if let Some(loads) = &self.history_loads {
