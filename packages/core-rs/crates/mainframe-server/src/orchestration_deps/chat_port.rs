@@ -224,9 +224,9 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         &'a self,
         chat_id: &'a str,
         input_id: &'a str,
-        task_ids: &'a [String],
+        matches: &'a mut (dyn FnMut(&str) -> bool + Send),
     ) -> BoxFuture<'a, Result<bool, PortError>> {
-        Box::pin(self.transcript_holds(chat_id, input_id, task_ids))
+        Box::pin(self.transcript_holds(chat_id, input_id, matches))
     }
 
     fn steer<'a>(

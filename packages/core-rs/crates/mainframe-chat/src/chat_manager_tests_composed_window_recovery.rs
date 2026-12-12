@@ -190,12 +190,12 @@ async fn a_composed_steer_receipt_fails_when_its_provider_session_is_unreadable(
             }
         }
         let (_, manager, sessions) = composed_manager((layout, transcripts));
-        let found = manager.provider_received_input("c1", "in-1", &[]).await;
+        let found = manager.provider_received_input("c1", "in-1", "").await;
         assert!(matches!(found, Ok(true)), "{holder}: {found:?}");
 
         let fails = sessions[holder].history_fails.as_ref().unwrap();
         fails.store(true, Ordering::SeqCst);
-        let unreadable = manager.provider_received_input("c1", "in-1", &[]).await;
+        let unreadable = manager.provider_received_input("c1", "in-1", "").await;
         assert!(unreadable.is_err(), "{holder}: {unreadable:?}");
     }
 }
@@ -223,5 +223,9 @@ async fn a_switched_no_project_chat_reloads_both_transcripts_from_its_scratch_di
     assert_eq!(full[10].id, "segdiv-s1");
     assert_eq!(reads(&sessions["c-1"]), 1);
     let created = deps.adapters.created_sessions.lock().unwrap();
-    assert!(created.iter().all(|o| o.project_path == "/isolated/scratch/c1"));
+    assert!(
+        created
+            .iter()
+            .all(|o| o.project_path == "/isolated/scratch/c1")
+    );
 }

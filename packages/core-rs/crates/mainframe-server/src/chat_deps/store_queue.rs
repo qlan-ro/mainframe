@@ -37,29 +37,16 @@ pub(super) fn take(db: &Db, chat_id: &str, uuid: &str, discard: bool) -> Result<
         .map_err(SeamError::new)
 }
 
-/// See [`ChatStore::idle_queue_withdraw_result`].
-pub(super) fn withdraw_result(
+pub(super) fn reconcile_result(
     db: &Db,
     chat_id: &str,
     read: &QueuedInput,
-    task_id: &str,
-    rest: Option<&QueuedInput>,
-) -> Result<Option<String>, SeamError> {
-    let (chat_id, read, task_id) = (chat_id.to_owned(), read.clone(), task_id.to_owned());
-    let rest = rest.cloned();
-    db.call_blocking(move |d| {
-        use mainframe_db::idle_compaction_queue::withdraw_result;
-        let attempt = read.attempt.as_deref();
-        withdraw_result(
-            d.connection(),
-            &chat_id,
-            &read.uuid,
-            attempt,
-            &task_id,
-            rest.as_ref(),
-        )
+    action: mainframe_db::idle_compaction_queue::ResultAction,
+) -> Result<Option<mainframe_db::idle_compaction_queue::ResultChange>, SeamError> {
+    let read = read.clone();
+    on_chat(db, chat_id, move |d, id| {
+        mainframe_db::idle_compaction_queue::reconcile_result(d.connection(), id, &read, action)
     })
-    .map_err(SeamError::new)
 }
 
 /// Runs `call` with `chat_id` on the daemon's database.

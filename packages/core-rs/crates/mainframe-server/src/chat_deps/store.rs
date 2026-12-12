@@ -94,14 +94,13 @@ impl ChatStore for DaemonChatDeps {
     fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         super::store_queue::take(&self.db, chat_id, uuid, true)
     }
-    fn idle_queue_withdraw_result(
+    fn idle_queue_reconcile_result(
         &self,
         chat_id: &str,
         read: &QueuedInput,
-        task_id: &str,
-        rest: Option<&QueuedInput>,
-    ) -> Result<Option<String>, SeamError> {
-        super::store_queue::withdraw_result(&self.db, chat_id, read, task_id, rest)
+        action: mainframe_db::idle_compaction_queue::ResultAction,
+    ) -> Result<Option<mainframe_db::idle_compaction_queue::ResultChange>, SeamError> {
+        super::store_queue::reconcile_result(&self.db, chat_id, read, action)
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
