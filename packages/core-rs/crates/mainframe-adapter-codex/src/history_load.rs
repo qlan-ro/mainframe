@@ -1,5 +1,4 @@
-//! `load_history_inner` — the loadHistory temp-app-server + thread/read
-//! recursion, kept apart from `session.rs` to keep that file smaller.
+//! Complete history loading and child-thread reconstruction.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -13,9 +12,8 @@ use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
 mod children;
 use crate::session::CodexScanDeps;
-use crate::session::de;
 use crate::thread_registry::{AgentMetadata, lookup_agent_metadata_with};
-use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
+use crate::types::{ThreadItem, ThreadReadTurn};
 pub(crate) use children::Children;
 use children::load_children;
 use mainframe_adapter_api::HistoryDependency;
@@ -56,24 +54,13 @@ pub(crate) struct LoadedHistory {
 pub(crate) async fn load_history_inner(
     temp: &Arc<JsonRpcClient>,
     resume_thread_id: &str,
-    project_path: &str,
+    executable: &str,
     turn_cap: Option<&str>,
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
-    let _ = project_path;
-    let read: ThreadReadResult = de(temp
-        .request(
-            "thread/read",
-            Some(json!({ "threadId": resume_thread_id, "includeTurns": true })),
-        )
-        .await
-        .map_err(AdapterError::from)?)?;
-
-    let turns = truncate_at_turn_cap(
-        read.thread.turns.unwrap_or_default(),
-        turn_cap,
-        resume_thread_id,
-    );
+    let turns =
+        crate::history_complete::read_complete(temp, resume_thread_id, Some(executable)).await?;
+    let turns = truncate_at_turn_cap(turns, turn_cap, resume_thread_id);
 
     build_history(temp, resume_thread_id, &turns, None, deps).await
 }

@@ -18,6 +18,7 @@ mod answers;
 mod approval_options;
 mod intake;
 mod question_answers;
+mod terminal_input;
 
 use crate::question_log::QuestionLog;
 use answers::{answer_approval, answer_user_input, question_ids};
@@ -36,6 +37,7 @@ struct PendingApproval {
     json_rpc_id: RequestId,
     respond: RespondFn,
     method: String,
+    terminal_decisions: Option<Vec<String>>,
     /// The Mainframe-side routed tool name (`ExitPlanMode`/`AskUserQuestion` for
     /// `requestUserInput`, or the approval tool name otherwise).
     tool_name: String,
@@ -162,7 +164,12 @@ impl ApprovalHandler {
             let result = if entry.method == "item/tool/requestUserInput" {
                 (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }))
             } else {
-                (entry.respond)(entry.json_rpc_id, json!({ "decision": "decline" }))
+                let decision = if entry.terminal_decisions.is_some() {
+                    "cancel"
+                } else {
+                    "decline"
+                };
+                (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
             };
             if let Err(error) = result {
                 tracing::warn!(%error, "pending approval not rejected");

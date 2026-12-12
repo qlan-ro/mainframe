@@ -56,7 +56,7 @@ impl CodexSession {
         let result = load_history_inner(
             &temp,
             &read_thread_id,
-            &self.project_path,
+            &executable,
             turn_cap.as_deref(),
             deps.as_ref(),
         )

@@ -52,19 +52,19 @@ fn remember_lacking(executable: &str) {
 /// Only a server's own rejection of the method marks the CLI. The client puts
 /// the method name in its timeout and write-failure texts too, so the name
 /// alone proves nothing; neither does a failure about one thread.
-fn is_unknown_method(message: &str) -> bool {
+pub(crate) fn is_unknown_method(message: &str) -> bool {
     message.contains("unknown variant") || message.to_lowercase().contains("method not found")
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TurnsPage {
-    data: Vec<ThreadReadTurn>,
+pub(crate) struct TurnsPage {
+    pub(crate) data: Vec<ThreadReadTurn>,
     #[serde(default)]
-    next_cursor: Option<String>,
+    pub(crate) next_cursor: Option<String>,
 }
 
-async fn fetch(
+pub(crate) async fn fetch(
     temp: &Arc<JsonRpcClient>,
     thread_id: &str,
     limit: usize,

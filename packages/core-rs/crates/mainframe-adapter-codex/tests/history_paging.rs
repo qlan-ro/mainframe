@@ -171,7 +171,9 @@ async fn an_unsent_fork_is_not_paged() {
 }
 
 const COLLAB_SERVER: &str = r#"    thread/turns/list)
-      if printf '%s' "$line" | grep -q '"cursor":"c2"'; then
+      if printf '%s' "$line" | grep -q '"threadId":"child-1"'; then
+        printf '{"id":%s,"result":{"data":[{"id":"c-turn","status":"completed","items":[{"type":"agentMessage","id":"cm1","text":"CHILD STEP"}]}],"nextCursor":null}}\n' "$id"
+      elif printf '%s' "$line" | grep -q '"cursor":"c2"'; then
         printf '{"id":%s,"result":{"data":[{"id":"turn-2","status":"completed","items":[{"type":"agentMessage","id":"mid","text":"MIDDLE"}]}],"nextCursor":"c1"}}\n' "$id"
       elif printf '%s' "$line" | grep -q '"cursor":"c1"'; then
         printf '{"id":%s,"result":{"data":[{"id":"turn-1","status":"completed","items":[{"type":"subAgentActivity","id":"task","kind":"started","agentThreadId":"child-1"}]}],"nextCursor":null}}\n' "$id"
@@ -180,11 +182,7 @@ const COLLAB_SERVER: &str = r#"    thread/turns/list)
       fi
       ;;
     thread/read)
-      if printf '%s' "$line" | grep -q '"threadId":"child-1"'; then
-        printf '{"id":%s,"result":{"thread":{"id":"child-1","turns":[{"id":"c-turn","status":"completed","items":[{"type":"agentMessage","id":"cm1","text":"CHILD STEP"}]}]}}}\n' "$id"
-      else
-        printf '{"id":%s,"result":{"thread":{"id":"thread-1","turns":[{"id":"turn-1","status":"completed","items":[{"type":"subAgentActivity","id":"task","kind":"started","agentThreadId":"child-1"}]},{"id":"turn-2","status":"completed","items":[{"type":"agentMessage","id":"mid","text":"MIDDLE"}]},{"id":"turn-3","status":"completed","items":[{"type":"collabAgentToolCall","id":"wait-1","tool":"wait","status":"completed","senderThreadId":"thread-1","receiverThreadIds":["child-1"],"agentsStates":{"child-1":{"status":"completed","message":"CHILD DONE"}}}]}]}}}\n' "$id"
-      fi
+      printf '{"id":%s,"error":{"code":-32600,"message":"unexpected hydration"}}\n' "$id"
       ;;"#;
 
 /// Everything a client renders from a message, without the load time.
@@ -249,7 +247,13 @@ async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one()
     let stale = root.join("rollout-2026-11-27-thread-1.jsonl");
     let (_db, registry) = common::temp_registry(&[("thread-1", None, None, stale.to_str())]);
     let capture = dir.path().join("capture.jsonl");
-    let fake = write_fake_app_server(dir.path(), &capture, PAGED_SERVER);
+    let fake = write_fake_app_server(
+        dir.path(),
+        &capture,
+        r#"    thread/turns/list)
+      printf '{"id":%s,"error":{"code":-32600,"message":"failed to read history"}}\n' "$id"
+      ;;"#,
+    );
     let session = session(Some("thread-1"), None, &fake);
     session.set_scan_deps(CodexScanDeps {
         question_records: None,
@@ -263,13 +267,12 @@ async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one()
     let rollout = archived.join("rollout-2026-11-27-thread-1.jsonl.zst");
     std::fs::write(rollout, []).unwrap();
     let error = session.load_history().await.unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("a paged read must never hydrate the thread")
-    );
+    assert!(error.to_string().contains("failed to read history"));
     assert_eq!(
-        requests_with_method(&captured_requests(&capture), "thread/read").len(),
+        requests_with_method(&captured_requests(&capture), "thread/turns/list").len(),
         2
     );
 }
+
+#[path = "history_paging/complete.rs"]
+mod complete;

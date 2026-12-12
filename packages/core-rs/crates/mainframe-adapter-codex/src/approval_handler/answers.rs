@@ -58,10 +58,14 @@ pub(super) fn answer_approval(
 ) -> Result<(), JsonRpcError> {
     // Session-scoped allow reaches Codex's own "stop asking
     // this session" decision, distinct from a one-off accept.
-    let decision = match (response.behavior, response.scope) {
-        (ControlBehavior::Allow, Some(PermissionScope::Session)) => "acceptForSession",
-        (ControlBehavior::Allow, _) => "accept",
-        (ControlBehavior::Deny, _) => "decline",
+    let decision = if let Some(decisions) = &entry.terminal_decisions {
+        super::terminal_input::decision(decisions, response)?
+    } else {
+        match (response.behavior, response.scope) {
+            (ControlBehavior::Allow, Some(PermissionScope::Session)) => "acceptForSession",
+            (ControlBehavior::Allow, _) => "accept",
+            (ControlBehavior::Deny, _) => "decline",
+        }
     };
     tracing::info!(request_id = %response.request_id, decision, "codex approval resolved");
     (entry.respond)(entry.json_rpc_id.clone(), json!({ "decision": decision }))

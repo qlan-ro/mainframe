@@ -4,7 +4,7 @@
   "mainframe-adapter-claude/src/task_events.rs": 319,
   "mainframe-adapter-claude/tests/workflow_task_events.rs": 362,
   "mainframe-adapter-codex/src/external_session_parse.rs": 307,
-  "mainframe-adapter-codex/src/external_sessions.rs": 355,
+  "mainframe-adapter-codex/src/external_sessions.rs": 353,
   "mainframe-adapter-codex/tests/agent_message_delta.rs": 496,
   "mainframe-adapter-codex/tests/collab_activity.rs": 513,
   "mainframe-adapter-codex/tests/event_mapper.rs": 1110,

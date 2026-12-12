@@ -1,15 +1,13 @@
 use crate::jsonrpc::JsonRpcClient;
 use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
-use crate::session::de;
 use crate::thread_registry::AgentMetadata;
-use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
+use crate::types::{ThreadItem, ThreadReadTurn};
 use mainframe_adapter_api::{AdapterError, HistoryDependency};
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The child threads a history nests: each one's items, and its turns, from
-/// `thread/read` or the rollout's turn events (#467).
+/// paged history or the rollout's turn events (#467).
 #[derive(Clone, Default)]
 pub(crate) struct Children {
     pub(crate) items: HashMap<String, Vec<ThreadItem>>,
@@ -81,29 +79,18 @@ async fn read_child(
             }
         }
     }
-    // The CLI reads the rollout for us here, including a zstd-compressed one
-    // the text reader cannot. Stamping that file around the call keeps the
-    // child cacheable: the parent's own history comes from `thread/read` and
-    // is pinned to its rollout's stamp the same way.
+    // The rollout stamp keeps CLI-loaded compressed children cacheable.
     let before = match rollout {
         Some(path) if names_thread(path, id) => HistoryDependency::capture(path.into()).await,
         _ => None,
     };
-    let value = match temp
-        .request(
-            "thread/read",
-            Some(json!({ "threadId": id, "includeTurns": true })),
-        )
-        .await
-    {
+    let turns = match crate::history_complete::read_complete(temp, id, None).await {
         Ok(value) => value,
         Err(error) => {
             tracing::warn!(error = %error.0, child_id = id, "failed to read child thread, nesting will be skipped");
             return Ok(None);
         }
     };
-    let result: ThreadReadResult = de(value)?;
-    let turns = result.thread.turns.unwrap_or_default();
     let items = turns.iter().flat_map(|turn| turn.items.clone()).collect();
     Ok(Some(ChildHistory {
         items,

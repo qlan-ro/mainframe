@@ -1,6 +1,3 @@
-//! The global meta/prompt caches (module statics) are shared across the whole test
-//! binary, so — like vitest's per-file serial run + `beforeEach` cache clear — each
-//! test takes a serial lock and clears the cache before running.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -393,3 +390,6 @@ async fn returns_empty_page_when_root_does_not_exist() {
     assert_eq!(page.total, 0);
     assert_eq!(page.next_offset, None);
 }
+
+#[path = "external_sessions/compressed.rs"]
+mod compressed;
