@@ -57,7 +57,7 @@ impl SessionSinkImpl {
         self.messages.lock_recover().append(&self.chat_id, message);
     }
 
-    pub(super) fn notify_result_complete(&self, cost: f64) {
+    pub(super) fn notify_result_complete(&self, cost: Option<f64>) {
         let last_text = {
             let msgs = self.messages.lock_recover();
             mainframe_types::chat_text::truncate_with_ellipsis(
@@ -68,7 +68,10 @@ impl SessionSinkImpl {
             )
         };
         let body = if last_text.is_empty() {
-            format!("Session finished (cost: ${cost:.4})")
+            cost.map_or_else(
+                || "Session finished".to_owned(),
+                |cost| format!("Session finished (cost: ${cost:.4})"),
+            )
         } else {
             last_text
         };

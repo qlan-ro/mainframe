@@ -64,6 +64,12 @@ fn divider() -> ChatMessage {
     crate::segments::divider::divider_for("c1", &layout, "s1", &|id: &str| id.to_string()).unwrap()
 }
 
+fn active_sink(mgr: &ChatManager) -> Arc<dyn SessionSink> {
+    let session = mgr.get_session_for_chat("c1").unwrap();
+    mgr.event_handler
+        .build_sink("c1", Some(session.id().into()))
+}
+
 /// "c1" after three live turns separated by a provider switch, idle since.
 async fn live_chat() -> (ChatManager, Arc<Surface>) {
     let mut chat = test_chat("c1");
@@ -93,7 +99,7 @@ async fn live_chat() -> (ChatManager, Arc<Surface>) {
     );
     mgr.shared.messages.lock().unwrap().pin("c1");
     mgr.shared.messages.lock().unwrap().set("c1", Vec::new());
-    let sink = mgr.event_handler.build_sink("c1", Some("sess-1".into()));
+    let sink = active_sink(&mgr);
     first_turn_and_switch(&mgr, sink.as_ref()).await;
     create_task(&mgr, sink.as_ref()).await;
     images_and_a_subagent(&mgr, sink.as_ref()).await;
@@ -229,29 +235,24 @@ async fn an_append_while_released_matches_an_incremental_append() {
     age(&mgr);
     scan(&mgr).await;
     assert!(!projected(&mgr));
-    let before: Vec<ChatMessage> = mgr
-        .shared
-        .messages
-        .lock()
-        .unwrap()
-        .get("c1")
-        .unwrap()
-        .clone();
+    let raw = || {
+        mgr.shared
+            .messages
+            .lock()
+            .unwrap()
+            .get("c1")
+            .unwrap()
+            .clone()
+    };
+    let before = raw();
 
-    let sink = mgr.event_handler.build_sink("c1", Some("sess-1".into()));
+    let sink = active_sink(&mgr);
     sink.on_message(
         blocks(json!([{ "type": "text", "text": "One more thing." }])),
         None,
     );
 
-    let after: Vec<ChatMessage> = mgr
-        .shared
-        .messages
-        .lock()
-        .unwrap()
-        .get("c1")
-        .unwrap()
-        .clone();
+    let after = raw();
     let mut reference = IncrementalProjector::new();
     let categories = mgr.shared.deps.get_tool_categories("c1");
     let project = |projector: &mut IncrementalProjector, raw: &[ChatMessage], changes| {

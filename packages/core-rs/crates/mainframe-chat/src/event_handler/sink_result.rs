@@ -1,26 +1,47 @@
 use super::*;
+use mainframe_db::chats::TurnResult;
 use std::borrow::Cow;
 
+enum ResultSource {
+    Claude(String),
+    PerTurn(Option<f64>),
+}
+
 impl SessionSinkImpl {
+    fn result_source(&self, active: &ActiveChat, cost: Option<f64>) -> Option<ResultSource> {
+        if !self.matches_session(active) {
+            return None;
+        }
+        let chat = &active.chat;
+        Some(
+            match (chat.adapter_id.as_str(), chat.vendor_session_id.as_deref()) {
+                ("claude", Some(id)) if !id.trim().is_empty() => {
+                    ResultSource::Claude(id.to_owned())
+                }
+                ("claude", _) => ResultSource::PerTurn(None),
+                _ => ResultSource::PerTurn(Some(cost.unwrap_or_default())),
+            },
+        )
+    }
+
     pub(super) fn handle_result(&self, data: SessionResult) {
-        // Adapters swallow their own compaction's result, so one that reaches a
-        // reserved chat ends a real turn, even one that streamed nothing first.
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        let Some(source) = self.result_source(&cell.lock_recover(), data.total_cost_usd) else {
+            return;
+        };
+        // Adapters swallow maintenance results, so this ends a real turn.
         if self.shared.maintenance.active(&self.chat_id) {
             self.promote_working();
         }
         if self.take_partial_overlay() {
             self.emit_display();
         }
-        let Some(cell) = self.shared.active(&self.chat_id) else {
-            return;
-        };
         self.shared
             .active_queue_echoes
             .remove_if(&self.chat_id, |_, echo| !echo.task_result);
         self.retire_fork();
-        let cost = data.total_cost_usd.unwrap_or(0.0);
-        let totals = self.result_totals(&cell, &data);
-        let now = now_iso8601();
         let held_queue = self.holds_turn_queue();
         let remaining = if held_queue {
             0
@@ -31,8 +52,9 @@ impl SessionSinkImpl {
         if reason == ChatUpdatedReason::Error {
             self.record_result_error(&data);
         }
-        let update = self.persist_result(&cell, &data, totals, remaining, now);
-        self.record_segment_result(&data);
+        let turn = self.turn_result(&data, remaining);
+        let (update, cost) = self.persist_result(&cell, turn, source);
+        self.deliver_handoff();
         let completed =
             reason == ChatUpdatedReason::Completed && data.subtype.as_deref() == Some("success");
         self.complete_run(&cell, completed);
@@ -97,79 +119,67 @@ impl SessionSinkImpl {
             });
         }
     }
-    fn result_totals(
-        &self,
-        cell: &Arc<Mutex<ActiveChat>>,
-        data: &SessionResult,
-    ) -> (f64, i64, i64) {
-        let cost = data.total_cost_usd.unwrap_or(0.0);
-        let tokens_input = data
-            .usage
-            .as_ref()
-            .and_then(|u| u.input_tokens)
-            .unwrap_or(0);
-        let tokens_output = data
-            .usage
-            .as_ref()
-            .and_then(|u| u.output_tokens)
-            .unwrap_or(0);
 
-        {
-            let guard = cell.lock_recover();
-            (
-                guard.chat.total_cost + cost,
-                guard.chat.total_tokens_input + tokens_input,
-                guard.chat.total_tokens_output + tokens_output,
-            )
+    fn turn_result(&self, data: &SessionResult, remaining: usize) -> TurnResult {
+        let (first_message_id, last_message_id) = self.turn_message_ids();
+        let usage = data.usage.as_ref();
+        TurnResult {
+            reported_cost: data.total_cost_usd,
+            tokens_input: usage.and_then(|u| u.input_tokens).unwrap_or_default(),
+            tokens_output: usage.and_then(|u| u.output_tokens).unwrap_or_default(),
+            first_message_id,
+            last_message_id,
+            context_tokens: data.context_tokens.filter(|&n| n > 0),
+            process_state: if remaining > 0 {
+                ProcessState::Working
+            } else {
+                ProcessState::Idle
+            },
+            updated_at: now_iso8601(),
         }
     }
+
     fn persist_result(
         &self,
         cell: &Arc<Mutex<ActiveChat>>,
-        data: &SessionResult,
-        totals: (f64, i64, i64),
-        queue_remaining: usize,
-        now: String,
-    ) -> crate::chat_manager::PendingChatUpdate<'_> {
-        let next_process_state = if queue_remaining > 0 {
-            ProcessState::Working
-        } else {
-            ProcessState::Idle
-        };
-
-        // Context size: prefer the adapter's explicit per-turn report
-        // (`contextTokens`; None = "unknown this turn — keep the stored value").
-        // Each adapter resolves the value at its source: claude sends the last
-        // parent assistant usage (or None when unknown), and Codex sends this
-        // turn's raw input usage. So None always means
-        // "keep stored" here; a zero must never clobber a real stored size.
-        let context_update: Option<i64> = data.context_tokens.filter(|&v| v > 0);
-
-        let update = self.shared.prepare_live_update(
-            &self.chat_id,
-            &ChatPatch {
-                total_cost: Some(totals.0),
-                total_tokens_input: Some(totals.1),
-                total_tokens_output: Some(totals.2),
-                last_context_tokens_input: context_update,
-                process_state: Some(Some(next_process_state)),
-                updated_at: Some(now.clone()),
-                ..Default::default()
-            },
-        );
-        {
-            let mut guard = cell.lock_recover();
-            guard.chat.total_cost = totals.0;
-            guard.chat.total_tokens_input = totals.1;
-            guard.chat.total_tokens_output = totals.2;
-            if let Some(v) = context_update {
-                guard.chat.last_context_tokens_input = v;
+        turn: TurnResult,
+        source: ResultSource,
+    ) -> (crate::chat_manager::PendingChatUpdate<'_>, Option<f64>) {
+        let (update, totals, cost) = match source {
+            ResultSource::Claude(id) => {
+                let (update, totals) = self.shared.prepare_claude_result(&self.chat_id, &id, &turn);
+                let cost = totals
+                    .as_ref()
+                    .and_then(|t| turn.reported_cost.map(|_| t.charge));
+                (update, totals, cost)
             }
-            guard.chat.process_state = Some(Some(next_process_state));
-            guard.chat.updated_at = now;
+            ResultSource::PerTurn(cost) => {
+                let charge = cost.unwrap_or_default();
+                let totals = turn.totals(&cell.lock_recover().chat, charge);
+                let update = self
+                    .shared
+                    .prepare_live_update(&self.chat_id, &turn.patch(&totals));
+                if let Some(store) = self.shared.deps.segment_store() {
+                    store.add_result(&self.chat_id, &turn.segment_delta(charge));
+                }
+                (update, Some(totals), cost)
+            }
+        };
+        let mut active = cell.lock_recover();
+        let chat = &mut active.chat;
+        chat.process_state = Some(Some(turn.process_state));
+        chat.updated_at = turn.updated_at;
+        if let Some(totals) = totals {
+            chat.total_cost = totals.total_cost;
+            chat.total_tokens_input = totals.total_tokens_input;
+            chat.total_tokens_output = totals.total_tokens_output;
+            if let Some(tokens) = turn.context_tokens {
+                chat.last_context_tokens_input = tokens;
+            }
         }
-        update
+        (update, cost)
     }
+
     fn result_reason(&self, data: &SessionResult) -> ChatUpdatedReason {
         let force_stopping = self.force_stopping.swap(false, Ordering::Relaxed);
         let was_interrupted = self

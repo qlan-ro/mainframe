@@ -52,6 +52,7 @@ mod chat_fork;
 mod chat_list_enrich;
 #[path = "chat_storage_failures.rs"]
 mod chat_storage_failures;
+mod claude_cost;
 #[path = "claude_history_prompt_boundaries.rs"]
 mod claude_history_prompt_boundaries;
 #[path = "claude_presentation_streaming.rs"]

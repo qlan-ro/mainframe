@@ -1,6 +1,15 @@
 use super::*;
 
 impl SessionSinkImpl {
+    pub(super) fn matches_session(&self, active: &ActiveChat) -> bool {
+        self.built_for_session_id.as_deref().is_none_or(|built| {
+            active
+                .session
+                .as_ref()
+                .is_some_and(|session| session.id() == built)
+        })
+    }
+
     pub(super) fn holds_turn_queue(&self) -> bool {
         self.shared.active(&self.chat_id).is_some_and(|cell| {
             cell.lock_recover().session.as_ref().is_some_and(|session| {

@@ -22,7 +22,7 @@ and a synthetic Claude adapter exposing its sink. Feed the three section 1
 results. After two, drop the process, manager and DB actor. Reopen the same
 file and resume the same vendor ID with a fresh process. Show the test failing
 before the fix ($0.027). Expect $0.0045 per turn in both chat and segment,
-$0.0135 on reopen, three turns and 3,000 input / 300 output tokens in both.
+$0.0135 on reopen, 3,000 input / 300 output tokens in both, and three turns on the segment.
 Compare dollars with tolerance. Enable completion notifications and omit assistant
 text to assert `Session finished (cost: $0.0045)` on the third turn.
 
@@ -66,6 +66,6 @@ charges alongside `event_handler_tests_storage_failures.rs`. Keep existing
 additive failure assertions with an explicit additive provider fixture.
 
 Run the failing replay again, then under `packages/core-rs` run
-`CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0 cargo test -p mainframe-adapter-claude -p mainframe-db -p mainframe-chat -p mainframe-server`.
+`caffeinate nice -n 10 env CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 cargo test -p mainframe-adapter-claude -p mainframe-db -p mainframe-chat -p mainframe-server`.
 From the root run `node .agents/skills/changelog-watch/scripts/check-surface.mjs`
 and add an app patch changeset. Keep pricing, quota and client contracts unchanged.

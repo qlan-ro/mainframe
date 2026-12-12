@@ -166,7 +166,7 @@ pub(crate) fn apply_patch(
     if patch.is_empty() {
         return Ok(());
     }
-    db.execute(
+    let changed = db.execute(
         "UPDATE chat_native_sessions SET
            adapter_id = COALESCE(?2, adapter_id),
            model = COALESCE(?3, model),
@@ -189,6 +189,9 @@ pub(crate) fn apply_patch(
             now_iso8601(),
         ],
     )?;
+    if changed != 1 {
+        return Err(DbError::Invariant("missing native session update".into()));
+    }
     Ok(())
 }
 
