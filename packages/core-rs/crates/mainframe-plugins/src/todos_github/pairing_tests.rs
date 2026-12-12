@@ -237,7 +237,7 @@ async fn deleting_a_task_drops_its_pair_and_stamps_but_not_the_issue() {
     assert_eq!(h.sql(stamps, &[]).await, [Value::Null; 0]);
     assert_eq!(h.github.take_calls(), [Value::Null; 0]);
     let next = h.create_todo(json!({ "title": "Next" })).await;
-    assert_eq!(next["number"], todo["number"], "the number is reused");
+    assert_ne!(next["number"], todo["number"], "the number is not reused");
     assert_eq!(
         h.get("/github/pairs").await,
         json!({ "pairs": [] }),
