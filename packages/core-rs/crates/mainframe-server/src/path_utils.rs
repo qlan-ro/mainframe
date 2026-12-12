@@ -13,22 +13,36 @@ pub(crate) async fn resolve_claude_config_path(
     is_within_base(&claude_dir, &full_path).then(|| path_to_string(&full_path))
 }
 
-/// Resolve a requested path for reading: validated inside the project base, or —
-/// as a fallback — under `~/.claude/` or a Codex global instruction file.
-pub(crate) async fn resolve_readable_path(base_path: &str, requested_path: &str) -> Option<String> {
-    match resolve_and_validate_path(base_path, requested_path).await {
-        Some(p) => Some(p),
-        None => {
-            if let Some(path) = resolve_claude_config_path(base_path, requested_path).await {
-                return Some(path);
-            }
-            let config = std::env::var_os("CODEX_HOME")
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-                .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))?;
-            resolve_codex_instruction_path(base_path, requested_path, &config).await
-        }
+/// The containment flag comes from the same resolution that authorizes the read.
+pub(crate) async fn resolve_readable_path(base: &str, requested: &str) -> Option<(String, bool)> {
+    if let Some(path) = resolve_and_validate_path(base, requested).await {
+        return Some((path, true));
     }
+    if let Some(path) = resolve_claude_config_path(base, requested).await {
+        return Some((path, false));
+    }
+    let config = std::env::var_os("CODEX_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))?;
+    resolve_codex_instruction_path(base, requested, &config)
+        .await
+        .map(|path| (path, false))
+}
+
+pub(crate) async fn missing_project_file(base: &str, requested: &str) -> bool {
+    let path = Path::new(requested);
+    let (Some(parent), Some(name)) = (path.parent().and_then(Path::to_str), path.file_name())
+    else {
+        return false;
+    };
+    let Some(directory) = resolve_and_validate_path(base, parent).await else {
+        return false;
+    };
+    // A dangling symlink is still an entry and must not disclose whether its target exists.
+    tokio::fs::symlink_metadata(Path::new(&directory).join(name))
+        .await
+        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
 }
 
 async fn resolve_codex_instruction_path(

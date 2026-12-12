@@ -1,6 +1,7 @@
 import { browserQuery } from './browser-query';
 import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
 import * as http from './http';
+import { getActiveDaemon } from '../daemon/active-daemon';
 export type {
   FileResult,
   FileTreeEntry,
@@ -23,4 +24,4 @@ export const {
   resolvePath,
   browseFilesystem,
   searchContent,
-} = createFilesApi(http, browserQuery);
+} = createFilesApi(http, browserQuery, () => getActiveDaemon().id);

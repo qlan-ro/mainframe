@@ -40,6 +40,8 @@ function useDocument(tab: RunTab, path: string) {
   const errorKey = JSON.stringify([daemonId, scopeKey, id, path]);
 
   useLayoutEffect(() => {
+    // A symlink may no longer point to the last document while this read is pending.
+    useLayoutStore.getState().resolveHtmlTab(id, path, null);
     const controller = new AbortController();
     const target = projectId ? { projectId, chatId, path } : { path };
     const current = () => !controller.signal.aborted && isCurrent({ id, path, daemonId, scopeKey });

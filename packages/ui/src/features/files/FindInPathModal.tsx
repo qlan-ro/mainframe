@@ -95,6 +95,7 @@ export function FindInPathModal() {
     emitSurfaceIntent({
       type: 'open-file',
       path: result.file,
+      resolved: true,
       line: result.line - 1,
       character: result.column - 1,
     });

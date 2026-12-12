@@ -1,4 +1,5 @@
 import {
+  literal,
   identity,
   file,
   main,
@@ -22,6 +23,7 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { MarkdownBody } from '@/features/chat/parts/markdown-text';
+import { DirectoryPickerModal } from '@/features/files/DirectoryPickerModal';
 import { FilePickerDialog } from '@/features/files/FilePickerDialog';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -171,4 +173,55 @@ it('keeps the main checkout read-only on a line jump and reopen even with an old
   expect(screen.getByTestId('editor-tab-readonly')).toBeVisible();
   await saveKey(reopened);
   expect(save).not.toHaveBeenCalled();
+});
+
+it('opens a valid target independently after its symlink preview fails to reload', async () => {
+  open('shortcut.html');
+  render(show());
+  await loaded(markup);
+  fetchFile.mockReturnValueOnce(Response.json({ success: false, error: 'Link removed' }, { status: 404 }));
+  reload();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Link removed');
+  setSaved('<p>Current</p>');
+  open();
+  const frame = await loaded('<p>Current</p>');
+  expect(frame).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(file);
+  expect(pane().tabs.map((tab) => tab.path)).toEqual(['shortcut.html', file]);
+});
+
+it('keeps a literal picker name through preview, native open, source, reveal and line links', async () => {
+  const basePath = identity.worktreePath;
+  const absolute = basePath + '/' + literal;
+  useActiveBasesStore.setState({ tree: { ...identity, port: 4321, daemonId: local.id } });
+  const entry = { name: literal, type: 'file', path: absolute };
+  const location = { absolute, basePath, relative: literal, baseKind: 'worktree', contained: true };
+  fetchFile.mockReturnValueOnce(Response.json({ success: true, data: { entries: [entry] } }));
+  fetchFile.mockReturnValueOnce(Response.json({ success: true, data: location }));
+  render(
+    <TooltipProvider>
+      <DirectoryPickerModal />
+      {show()}
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByTestId('workspace-picker-open-file'));
+  fireEvent.click(await screen.findByTestId('directory-picker-row-' + absolute));
+  fireEvent.click(screen.getByTestId('directory-picker-confirm'));
+  await loaded(markup);
+  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(literal);
+  fireEvent.click(native());
+  expect(openPath).toHaveBeenCalledWith(absolute);
+  source();
+  const view = await editor();
+  expect(pane().tabs.map((tab) => tab.path)).toEqual([literal, literal]);
+  fireEvent.click(screen.getByTestId('viewer-shell-reveal'));
+  const row = await screen.findByTestId('file-tree-row-' + literal);
+  await waitFor(() => expect(row).toHaveAttribute('data-highlighted', 'true'));
+  act(() => emitSurfaceIntent({ type: 'open-file', path: literal, resolved: true, line: 3, character: 2 }));
+  expect(view.state.selection.main.head).toBe(markup.indexOf('Worktree'));
+  await saveKey(view);
+  expect(save).toHaveBeenCalledExactlyOnceWith(4321, 'p', literal, markup, 'c');
+  fireEvent.click(row);
+  expect(pane().tabs).toHaveLength(2);
+  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(literal);
 });

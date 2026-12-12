@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { historyField, redoDepth, undoDepth } from '@codemirror/commands';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { LangPackId } from '@/lib/editor/file-types';
 import { applyValueUpdate, externalValueUpdate } from '@/lib/editor/apply-value-update';
 import { useActiveBasesStore } from '@/store/active-bases-store';
-import { fileOpenPaths } from '@/lib/files/file-ref';
 import { editorViewKey, useEditorStore } from '@/store/editor';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
@@ -28,7 +28,15 @@ function revealPosition(view: EditorView, line: number, character: number): void
 
 // ── Component ────────────────────────────────────────────────────────────────
 
+export interface EditorHistory {
+  key: string;
+  value: string;
+  history: unknown;
+}
+
 export interface CmEditorProps {
+  historyRef?: RefObject<EditorHistory | null>;
+  documentKey?: string;
   value: string;
   language: LangPackId;
   readOnly: boolean;
@@ -92,11 +100,11 @@ function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compart
   ];
 }
 
-function restorePosition(view: EditorView, key: string) {
+function restorePosition(view: EditorView, key: string, documentKey: string) {
   const store = useEditorStore.getState();
   const target = store.consumeRevealTarget(key);
   if (target) return revealPosition(view, target.line, target.character);
-  const saved = store.getViewState(key);
+  const saved = store.getViewState(documentKey);
   if (!saved) return;
   const length = view.state.doc.length;
   view.dispatch({
@@ -109,6 +117,7 @@ function restorePosition(view: EditorView, key: string) {
 }
 
 function useEditorView(props: CmEditorProps, key: string, compartments: Compartments) {
+  const { historyRef, documentKey = key } = props;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const latest = useRef(props);
@@ -117,17 +126,28 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
   }, [props]);
   useEffect(() => {
     if (!hostRef.current) return;
-    const state = EditorState.create({
-      doc: latest.current.value,
-      extensions: editorExtensions(latest, compartments),
-    });
+    const doc = latest.current.value;
+    const extensions = editorExtensions(latest, compartments);
+    const saved = historyRef?.current;
+    if (saved?.key === documentKey && saved.value === doc) {
+      extensions.push(historyField.init(() => saved.history));
+    }
+    if (historyRef) historyRef.current = null;
+    const state = EditorState.create({ doc, extensions });
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
     latest.current.onViewReady?.(view);
-    restorePosition(view, key);
+    restorePosition(view, key, documentKey);
     return () => {
       const { main } = view.state.selection;
-      useEditorStore.getState().saveViewState(key, {
+      if (historyRef && (undoDepth(view.state) || redoDepth(view.state))) {
+        historyRef.current = {
+          key: documentKey,
+          value: view.state.doc.toString(),
+          history: view.state.field(historyField),
+        };
+      }
+      useEditorStore.getState().saveViewState(documentKey, {
         selectionAnchor: main.anchor,
         selectionHead: main.head,
         scrollTop: view.scrollDOM.scrollTop,
@@ -135,7 +155,7 @@ function useEditorView(props: CmEditorProps, key: string, compartments: Compartm
       view.destroy();
       viewRef.current = null;
     };
-  }, [key, compartments]);
+  }, [key, documentKey, historyRef, compartments]);
   return { hostRef, viewRef };
 }
 
@@ -143,7 +163,7 @@ export function CmEditor(props: CmEditorProps) {
   const { path, language, readOnly, value, extraExtensions } = props;
   const [compartments] = useState(createEditorCompartments);
   const resolvedMode = useTheme((s) => s.resolvedMode);
-  const key = useActiveBasesStore(({ bases, scopeKey }) => editorViewKey(fileOpenPaths(path, bases).key, scopeKey));
+  const key = useActiveBasesStore(({ bases, scopeKey }) => editorViewKey(path, scopeKey, bases));
   const pending = useEditorStore((s) => s.getRevealTarget(key));
   const { hostRef, viewRef } = useEditorView(props, key, compartments);
 

@@ -52,7 +52,7 @@ function KeepOpenMenuItem({ entry }: { entry: FileTreeEntry }) {
   return (
     <ContextMenuItem
       data-testid={`file-tree-keep-open-${entry.path}`}
-      onSelect={() => emitSurfaceIntent({ type: 'open-file', path: entry.path, mode: 'permanent' })}
+      onSelect={() => emitSurfaceIntent({ type: 'open-file', resolved: true, path: entry.path, mode: 'permanent' })}
     >
       Keep open
     </ContextMenuItem>

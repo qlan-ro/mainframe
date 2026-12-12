@@ -32,6 +32,8 @@ Give the reader one record per finished turn, with the answer visible and the wo
 
 On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences, existing links and touch replies alone.
 
+Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
+
 ## Reading position and history
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.

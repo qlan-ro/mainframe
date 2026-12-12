@@ -4,8 +4,7 @@
  * Owns the flat tree, the current browse root, the selection, and the loading /
  * error flags, and exposes `navigate` (re-seed the tree at any absolute path —
  * this is what unlocks paste + roots outside `~`), `toggle` (lazy child expand),
- * and `select`. A monotonic `seqRef` guards stale root browses; stale child
- * browses self-guard (their target path is absent from the re-seeded tree).
+ * and `select`. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browseFilesystem } from '@/lib/api/files';
@@ -45,15 +44,16 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       const trimmed = target.trim();
       if (!trimmed) return;
       const seq = ++seqRef.current;
+      setRootPath(trimmed);
+      setTree(EMPTY_TREE);
+      setSelectedPath(null);
+      setSelectedType(null);
       setLoading(true);
       setRootError(null);
       browseFilesystem(port, trimmed, { includeFiles })
         .then((entries) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
-          setRootPath(trimmed);
-          setSelectedPath(null);
-          setSelectedType(null);
           setTree(buildTree(entries, 0));
         })
         .catch((err) => {
@@ -68,6 +68,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
 
   // Seed on open; reset on close. Bumping seqRef invalidates any in-flight browse.
   useEffect(() => {
+    if (pending) return navigate(HOME_PATH);
     seqRef.current++;
     setTree(EMPTY_TREE);
     setRootPath(HOME_PATH);
@@ -75,7 +76,6 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     setSelectedType(null);
     setRootError(null);
     setLoading(false);
-    if (pending) navigate(HOME_PATH);
   }, [pending, navigate]);
 
   const select = useCallback((node: FlatNode) => {
@@ -100,8 +100,10 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       const current = treeRef.current.nodes.get(path);
       if (!current || current.expanded || current.childrenPaths !== null) return;
 
+      const seq = seqRef.current;
       browseFilesystem(port, path, { includeFiles })
         .then((entries) => {
+          if (seq !== seqRef.current) return;
           setTree((prev) => {
             const target = prev.nodes.get(path);
             if (!target) return prev;
@@ -121,6 +123,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           });
         })
         .catch((err) => {
+          if (seq !== seqRef.current) return;
           console.warn('[directory-picker] child browse failed', err);
           setTree((prev) => {
             const target = prev.nodes.get(path);

@@ -39,11 +39,16 @@ async fn static_preview_preserves_report_and_source() {
     let dir = tempfile::tempdir().unwrap();
     let id = server.create_project(dir.path().to_str().unwrap()).await;
     let html = "<h1>Report</h1><script>alert(1)</script><img src='ok.png'>";
-    fs::write(dir.path().join("report.HTm"), html).unwrap();
+    let name = r"literal\report.HTm";
+    fs::write(dir.path().join(name), html).unwrap();
     fs::write(dir.path().join("ok.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-    let mut request = json!({"purpose":"source","path":"report.HTm","projectId":id});
+    let mut request = json!({"purpose":"source","path":name,"projectId":id});
     let source = data(post(&server, &request).await).await;
     assert_eq!(source["access"], "project");
+    assert_eq!(
+        source["absolutePath"],
+        json!(dir.path().canonicalize().unwrap().join(name))
+    );
     assert_eq!(source["content"], html);
     request["purpose"] = json!("preview");
     let grant = data(post(&server, &request).await).await;

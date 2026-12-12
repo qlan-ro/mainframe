@@ -207,15 +207,15 @@ export function moveTabToPaneEdge(run: RunState, tabId: string, edge: RunDropEdg
 
 export type HtmlLocation = Pick<WorkspaceHtmlSource, 'access' | 'absolutePath'>;
 
-export function resolveHtmlTab(run: RunState, tab: RunTab, { access, absolutePath }: HtmlLocation): OpenFileTabResult {
-  const htmlIdentity = JSON.stringify([access, absolutePath]);
+export function resolveHtmlTab(run: RunState, tab: RunTab, location: HtmlLocation | null): OpenFileTabResult {
+  const htmlIdentity = location ? JSON.stringify([location.access, location.absolutePath]) : undefined;
   if (tab.htmlIdentity === htmlIdentity) return { run, tabId: tab.id };
   const duplicate = (t: RunTab) =>
     t.kind === tab.kind &&
     t.daemonId === tab.daemonId &&
     t.scopeKey === tab.scopeKey &&
     t.htmlIdentity === htmlIdentity;
-  const owner = run.panes.find((pane) => pane.tabs.some(duplicate));
+  const owner = htmlIdentity && run.panes.find((pane) => pane.tabs.some(duplicate));
   if (owner) {
     const existing = owner.tabs.find(duplicate)!;
     const pending = run.panes.find((pane) => pane.tabs.includes(tab))!;

@@ -25,7 +25,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => dae
 const entry = (type: FileTreeEntry['type'], path: string) => ({ name: path.split('/').pop()!, path, type });
 const dir = (path: string) => entry('directory', path);
 const file = (path: string) => entry('file', path);
-const PREVIEW = { type: 'open-file', path: 'src/a.ts' };
+const PREVIEW = { type: 'open-file', resolved: true, mode: 'preview', path: 'src/a.ts' };
 const PERMANENT = { ...PREVIEW, mode: 'permanent' };
 
 const row = (path: string) => screen.findByTestId(`file-tree-row-${path}`);

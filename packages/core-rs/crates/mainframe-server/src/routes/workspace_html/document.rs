@@ -17,6 +17,9 @@ const ELEMENTS: &str = "
 ";
 const ATTRIBUTES: &str =
     "class id title lang dir alt width height colspan rowspan scope span start reversed type";
+const INLINE: &str = "
+ a abbr b bdi bdo cite code del em i ins kbd mark q s samp small span strong sub sup time u var
+";
 const VOID: &str = "area base br col embed hr img input link meta param source track wbr";
 const DISCARD: &str = "svg math iframe object script noscript template title textarea xmp noembed noframes audio video";
 
@@ -46,10 +49,15 @@ fn implied_end(open: &str, next: &str) -> bool {
     }
 }
 
+struct OpenElement {
+    name: LocalName,
+    inline: bool,
+}
+
 struct Builder<'a> {
     path: &'a Path,
     assets: Assets<'a>,
-    stack: Vec<LocalName>,
+    stack: Vec<OpenElement>,
     discard: Option<usize>,
     style: Option<String>,
     output: String,
@@ -98,6 +106,13 @@ impl TokenSink for Sink<'_> {
         match token {
             Token::TagToken(tag) if tag.kind == EndTag => builder.close(&tag.name),
             Token::TagToken(tag) => {
+                if tag.self_closing
+                    && std::iter::once(&tag.name)
+                        .chain(builder.stack.iter().rev().map(|open| &open.name))
+                        .any(|name| matches!(name.as_ref(), "svg" | "math"))
+                {
+                    return TokenSinkResult::Continue;
+                }
                 let raw = match tag.name.as_ref() {
                     "script" => Some(RawKind::ScriptData),
                     "style" | "iframe" | "xmp" | "noembed" | "noframes" => Some(RawKind::Rawtext),
@@ -153,20 +168,31 @@ impl Builder<'_> {
         self.push(&value[start..]);
     }
 
+    fn close_implied(&mut self, next: &str) {
+        let floor = self.discard.unwrap_or_default();
+        while let Some(index) = self.stack[floor..].iter().rposition(|open| !open.inline) {
+            let index = floor + index;
+            if !implied_end(&self.stack[index].name, next) {
+                break;
+            }
+            while let Some(open) = self.stack[index..].last() {
+                self.close(&open.name.clone());
+            }
+        }
+    }
+
     fn start(&mut self, tag: Tag) {
         let name = tag.name.as_ref();
-        while let Some(open) = self.stack.last().filter(|open| implied_end(open, name)) {
-            self.close(&open.clone());
-        }
+        self.close_implied(name);
         if !listed(VOID, name) {
-            if tag.self_closing && matches!(name, "svg" | "math") {
-                return;
-            }
             if self.stack.len() >= 64 {
                 self.excessive = true;
                 return;
             }
-            self.stack.push(tag.name.clone());
+            self.stack.push(OpenElement {
+                name: tag.name.clone(),
+                inline: listed(INLINE, name),
+            });
         }
         if self.discard.is_some() {
             return;
@@ -188,7 +214,7 @@ impl Builder<'_> {
     }
 
     fn close(&mut self, name: &LocalName) {
-        let Some(index) = self.stack.iter().rposition(|open| open == name) else {
+        let Some(index) = self.stack.iter().rposition(|open| &open.name == name) else {
             return;
         };
         if let Some(depth) = self.discard {

@@ -62,7 +62,7 @@ export function ViewerShell({ path, status, statusRight, actions, children }: Vi
   const dirParts = parts.slice(0, -1);
 
   function handleReveal() {
-    emitSurfaceIntent({ type: 'reveal-file', path });
+    emitSurfaceIntent({ type: 'reveal-file', resolved: true, path });
   }
 
   return (

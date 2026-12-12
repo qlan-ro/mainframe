@@ -77,7 +77,9 @@ export function kindForPath(path: string): FileTabKind {
 
 function openFile(intent: Extract<SurfaceIntent, { type: 'open-file' }>) {
   const { bases, scopeKey } = useActiveBasesStore.getState();
-  const { path, alternatePath, key } = fileOpenPaths(intent.path, bases);
+  const { path, alternatePath } = intent.resolved
+    ? { path: intent.path, alternatePath: undefined }
+    : fileOpenPaths(intent.path, bases);
   const title = path.split('/').pop() ?? path;
   const defaultKind = kindForPath(path);
   const html = defaultKind === 'html';
@@ -91,7 +93,7 @@ function openFile(intent: Extract<SurfaceIntent, { type: 'open-file' }>) {
     pane?.id,
   );
   if (typeof intent.line === 'number') {
-    useEditorStore.getState().setRevealTarget(editorViewKey(key, scopeKey), {
+    useEditorStore.getState().setRevealTarget(editorViewKey(path, scopeKey, bases), {
       line: intent.line,
       character: intent.character ?? 0,
     });
@@ -132,7 +134,9 @@ export function subscribeToFileIntents(): () => void {
       if (intent.scope) {
         void revealScopedFile(intent.path, intent.scope, () => request === revealRequest);
       } else {
-        showInFileTree(toFileRef(intent.path, useActiveBasesStore.getState().bases).relative);
+        showInFileTree(
+          intent.resolved ? intent.path : toFileRef(intent.path, useActiveBasesStore.getState().bases).relative,
+        );
       }
       return;
     }

@@ -2,14 +2,18 @@ import { create } from 'zustand';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
 
-export function editorViewKey(key: string, scopeKey: string | null): string {
-  return daemonScopedKey(JSON.stringify([scopeKey, key]));
+function editorPathKey(path: string, bases: FileBases): string {
+  // Only unresolved parent segments can give a tab two equivalent read paths.
+  return path.split('/').includes('..') ? fileOpenPaths(path, bases).key : path;
+}
+
+export function editorViewKey(path: string, scopeKey: string | null, bases: FileBases = {}): string {
+  return daemonScopedKey(JSON.stringify([scopeKey, editorPathKey(path, bases)]));
 }
 
 export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
-  return daemonScopedKey(
-    JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, fileOpenPaths(path, bases).key]),
-  );
+  const key = editorPathKey(path, bases);
+  return daemonScopedKey(JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, key]));
 }
 
 export interface EditorViewState {

@@ -13,12 +13,14 @@
  */
 import { useHost } from '@/lib/host';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
-import { toFileRef } from '@/lib/files/file-ref';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
 export function useViewerAbsolutePath(path: string | null): string | null {
   const bases = useActiveBasesStore((s) => s.bases);
-  return path ? (toFileRef(path, bases).absolute ?? null) : null;
+  if (!path) return null;
+  if (path.startsWith('/')) return path;
+  const base = bases.worktreePath ?? bases.projectPath;
+  return base ? `${base.replace(/\/$/u, '')}/${path}` : null;
 }
 
 export type NativeFileAction = 'reveal' | 'open';

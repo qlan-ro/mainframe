@@ -11,6 +11,7 @@ import {
   show,
   source,
 } from './workspace-html-harness';
+import { undo } from '@codemirror/commands';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { useLayoutStore } from '@/store/layout';
@@ -93,7 +94,10 @@ it('uses the authorized symlink destination for editing and keeps external alias
   expect(pane().tabs).toHaveLength(3);
 });
 
-it('keeps the dirty buffer tied to the verified file when an alias changes destinations', async () => {
+it.each([
+  { name: 'different text', content: markup + ' other' },
+  { name: 'identical text', content: 'Draft' + markup },
+])('keeps edits and undo with the verified file when an alias switches to a file with $name', async ({ content }) => {
   jump(alias);
   render(show());
   const view = await editor();
@@ -105,12 +109,30 @@ it('keeps the dirty buffer tied to the verified file when an alias changes desti
   fetchFile.mockReturnValueOnce(
     Response.json({
       success: true,
-      data: { absolutePath: '/repo/wt/different.html', access: 'worktree', content: markup + ' other' },
+      data: { absolutePath: '/repo/wt/different.html', access: 'worktree', content },
     }),
   );
   jump(alias);
-  expect((await editor()).state.doc.toString()).toBe(markup + ' other');
+  const replacement = await editor();
+  expect(replacement.state.doc.toString()).toBe(content);
+  expect(undo(replacement)).toBe(false);
   expect(screen.queryByTestId('editor-submit-review-btn')).toBeNull();
   jump(absolute);
   expect((await editor()).state.doc.toString()).toBe('Draft' + markup);
+});
+
+it('preserves the cursor and undo history when source reopens through another alias', async () => {
+  jump(alias);
+  render(show());
+  const view = await editor();
+  act(() => view.dispatch({ changes: { from: 0, insert: 'Draft' }, selection: { anchor: 4 } }));
+  const original = pane().active;
+  act(() => emitSurfaceIntent({ type: 'open-file', path: absolute, source: true }));
+  await waitFor(() => expect(pane().active).toBe(original));
+  const reopened = await editor();
+  expect(reopened.state.selection.main.head).toBe(4);
+  act(() => {
+    undo(reopened);
+  });
+  expect(reopened.state.doc.toString()).toBe(markup);
 });

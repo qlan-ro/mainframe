@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as files from '../files';
+import { setActiveDaemon } from '../../daemon/active-daemon';
 import { BASE, GET, PORT, calledUrl, fetchMock, send, itSendsRoutes, withLocalDaemon } from './route-harness';
 
 withLocalDaemon();
@@ -13,6 +14,7 @@ const ENTRIES = [
 const RESULTS = [{ file: 'src/a.ts', line: 10, column: 4, text: 'const foo = 1;' }];
 const RESOLVED = { relative: 'a.ts', absolute: '/r/a.ts', baseKind: 'project', basePath: '/r', contained: true };
 const content = (c: string) => ({ path: 'x', content: c });
+const projectFile = (c: string, contained = true) => ({ ...content(c), contained });
 
 describe('file routes', () => {
   itSendsRoutes([
@@ -21,7 +23,7 @@ describe('file routes', () => {
       call: () => files.getProjectFile(PORT, ID, 'src/a.ts', 'chat-abc'),
       url: `${P}/files?path=src%2Fa.ts&chatId=chat-abc`,
       init: GET,
-      data: content('x = 1'),
+      data: projectFile('x = 1'),
       result: 'x = 1',
     },
     {
@@ -29,7 +31,7 @@ describe('file routes', () => {
       call: () => files.getProjectFile(PORT, ID, '/repo/a.ts'),
       url: `${P}/files?path=%2Frepo%2Fa.ts`,
       init: GET,
-      data: content('abs'),
+      data: projectFile('abs'),
       result: 'abs',
     },
     {
@@ -37,7 +39,7 @@ describe('file routes', () => {
       call: () => files.getProjectFileBase64(PORT, ID, 'logo.png', 'chat-abc'),
       url: `${P}/files?path=logo.png&encoding=base64&chatId=chat-abc`,
       init: GET,
-      data: content('aGVsbG8='),
+      data: projectFile('aGVsbG8='),
       result: 'aGVsbG8=',
     },
     {
@@ -155,11 +157,33 @@ const OUTSIDE = 'Path outside project';
 
 describe('getFileForView', () => {
   it('serves a contained file from the project route', async () => {
-    fetchMock().mockResolvedValue(ok(content('inside')));
+    fetchMock().mockResolvedValue(ok(projectFile('inside')));
     expect(await files.getFileForView(PORT, 'p1', 'src/a.ts', 'chat-1')).toEqual({
       content: 'inside',
       external: false,
     });
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('keeps global symlinks read-only for base64=%s', async (base64) => {
+    fetchMock().mockResolvedValue(ok(projectFile('release', false)));
+    const file = await files.getFileForView(PORT, 'p1', 'link.txt', 'chat-1', { base64 });
+    expect(file).toEqual({ content: 'release', external: true });
+    expect(fetchMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { id: 'local', baseUrl: 'https://another.test' },
+    { id: 'next', baseUrl: BASE },
+  ])('never retries the previous path after switching to $id at $baseUrl', async ({ id, baseUrl }) => {
+    let finish!: (response: ReturnType<typeof refused>) => void;
+    fetchMock()
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      .mockResolvedValueOnce(ok(content('other')));
+    const read = files.getFileForView(PORT, 'p1', '/reports/old.txt');
+    setActiveDaemon({ id, kind: 'remote', label: 'Next', baseUrl, token: null });
+    finish(refused(OUTSIDE));
+    await expect(read).rejects.toThrow(OUTSIDE);
     expect(fetchMock()).toHaveBeenCalledTimes(1);
   });
 

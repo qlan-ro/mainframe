@@ -16,6 +16,7 @@ import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 
 export const identity = { projectId: 'p', chatId: 'c', projectPath: '/repo', worktreePath: '/repo/wt' };
 export const file = 'report.HtMl';
+export const literal = 'quota\\daily.htm';
 export const main = '/repo/' + file;
 export const local = getActiveDaemon();
 const host = new FakeHostBridge();
@@ -36,6 +37,8 @@ vi.mock('@assistant-ui/react', async (original) => ({
   useAui: () => ({}),
   useAuiState: (select: (s: object) => unknown) => select({ threads: { threadItems: [] } }),
 }));
+vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => [] }));
+vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => ({ configs: [], scopeStatuses: {} }) }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
 vi.mock('@/features/sessions/use-active-draft-config', () => ({ useActiveDraftConfig: () => undefined }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -45,7 +48,7 @@ vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => getActiveDaemon().kind === 'local' }));
 vi.mock('@/lib/api/files', async (original) => ({
   ...(await original<typeof import('@/lib/api/files')>()),
-  getFileTree: async () => [entry],
+  getFileTree: async () => [entry, { ...entry, path: literal, name: literal }],
   searchFiles: async () => [entry],
   saveProjectFile: (...args: Parameters<typeof save>) => save(...args),
 }));
@@ -60,7 +63,7 @@ function respond(_url: string, init: RequestInit): Response | Promise<Response> 
   }
   const location = external
     ? { absolutePath: main, access: 'external' }
-    : { absolutePath: '/repo/wt/' + file, access: 'worktree' };
+    : { absolutePath: '/repo/wt/' + (request.path === literal ? literal : file), access: 'worktree' };
   const data =
     request.purpose === 'source'
       ? { ...location, content: external ? other : saved }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { saveProjectFile } from '@/lib/api/files';
@@ -10,6 +10,7 @@ import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
 import { lspClientManager, getLspLanguage } from '@/lib/lsp';
+import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
@@ -44,13 +45,26 @@ export function EditorTab(props: EditorTabProps) {
   const identity = useActiveIdentity();
   const bufferKey = editorBufferKey(props.path, identity);
   const html = isHtmlFile(props.path);
+  const historyRef = useRef<EditorHistory | null>(null);
   const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
   const editor =
-    props.active === false ? null : <EditorFile key={key} {...props} bufferKey={bufferKey} identity={identity} />;
+    props.active === false ? null : (
+      <EditorFile
+        key={key}
+        {...props}
+        bufferKey={bufferKey}
+        identity={identity}
+        historyRef={html ? historyRef : undefined}
+      />
+    );
   return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
 }
 
-type EditorFileProps = EditorTabProps & { bufferKey: string; identity: ReturnType<typeof useActiveIdentity> };
+type EditorFileProps = EditorTabProps & {
+  historyRef?: RefObject<EditorHistory | null>;
+  bufferKey: string;
+  identity: ReturnType<typeof useActiveIdentity>;
+};
 
 function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean) {
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -120,7 +134,9 @@ function useFileEditor(props: EditorFileProps) {
   const language = scoped ? getLspLanguage(path) : null;
   const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
   const { saveError, ...edits } = useFileEdits({ ...props, path: writePath, bufferKey }, !!props.readOnly || external);
-  return { state, buffer, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
+  const documentKey = isHtmlFile(path) ? bufferKey : undefined;
+  const historyRef = edits.readOnly ? undefined : props.historyRef;
+  return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
 }
 
 function EditorFile(props: EditorFileProps) {
@@ -173,6 +189,8 @@ function SourceEditor({ path, value, external, editor }: SourceProps) {
       >
         <CmEditorWithComments
           value={value}
+          historyRef={editor.historyRef}
+          documentKey={editor.documentKey}
           language={language}
           {...edits}
           onCursorChange={(line, col) => setCursor({ line, col })}

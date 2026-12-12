@@ -80,7 +80,7 @@ export interface LayoutStore {
   openFileTab: (target: OpenFileTarget, mode: TabMode, paneId?: string) => string;
   /** Promote a preview tab to permanent (double-click / first edit). */
   promoteFileTab: (tabId: string) => void;
-  resolveHtmlTab: (tabId: string, path: string, location: HtmlLocation) => boolean;
+  resolveHtmlTab: (tabId: string, path: string, location: HtmlLocation | null) => boolean;
   /** Append a tab (terminal/preview). False when an explicit `paneId` no longer exists (M6). */
   addRunTab: (tab: RunTab, paneId?: string) => boolean;
   /** Append a tab to a session's remembered workspace and light it, whether or not it is the active one. */

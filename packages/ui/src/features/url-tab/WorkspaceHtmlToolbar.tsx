@@ -60,7 +60,7 @@ export function WorkspaceHtmlToolbar({ path, verifiedPath, reload }: ToolbarProp
           aria-label="Open source"
           variant="ghost"
           size="icon-xs"
-          onClick={() => emitSurfaceIntent({ type: 'open-file', path, source: true })}
+          onClick={() => emitSurfaceIntent({ type: 'open-file', path, resolved: true, source: true })}
         >
           <Code />
         </Button>

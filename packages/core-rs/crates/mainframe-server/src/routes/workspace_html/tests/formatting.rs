@@ -6,6 +6,9 @@ fn omitted_end_tags_do_not_count_siblings_as_nested_elements() {
     let target = report(dir.path());
     for (parent, item) in [
         ("ul", "<li><p>item"),
+        ("ul", "<li><span><em>item"),
+        ("article", "<p><strong>item"),
+        ("table", "<tr><td><a><span>item"),
         ("article", "<p>item<div>section</div>"),
         ("section", "<p>item"),
         ("dl", "<dt>term<dd>item"),
@@ -20,6 +23,16 @@ fn omitted_end_tags_do_not_count_siblings_as_nested_elements() {
         let out = build(&target, input).unwrap_or_else(|err| panic!("{item}: {err:?}"));
         assert_eq!(out.matches("item").count(), 100, "{item}");
     }
+}
+
+#[test]
+fn self_closing_svg_children_leave_surrounding_text_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = report(dir.path());
+    let paths = "<path d='M0 0'/>".repeat(100);
+    let html = format!("<p>before<svg>{paths}<title/><text>hidden</text></svg>after</p>");
+    let out = build(&target, html).unwrap();
+    assert!(out.contains("<p>beforeafter</p>"), "{out}");
 }
 
 #[test]

@@ -25,6 +25,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
+import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { useRecentFiles } from '@/features/files/use-recent-files';
 import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';
 
@@ -105,13 +106,16 @@ function RunRows() {
   const { configs, handleLaunch } = useLaunchActions(port, projectId ?? undefined, chatId ?? undefined);
   return (
     <>
-      <PickerRow
-        testid="workspace-picker-open-file"
-        icon={<FileText className="text-muted-foreground" />}
-        label="Open file…"
-        chevron
-        onClick={() => emitSurfaceIntent({ type: 'open-file-picker' })}
-      />
+      {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
+        <PickerRow
+          key={id}
+          testid={`workspace-picker-${id}`}
+          icon={<Icon className="text-muted-foreground" />}
+          label={label}
+          chevron
+          onClick={() => void run()}
+        />
+      ))}
       <PickerRow
         testid="workspace-picker-new-terminal"
         icon={<Terminal className="text-muted-foreground" />}
