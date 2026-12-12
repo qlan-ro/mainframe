@@ -93,7 +93,7 @@ impl ChatManager {
 
     /// An unreadable transcript counts as holding it.
     async fn provider_may_hold(&self, chat_id: &str, input: &QueuedInput) -> bool {
-        self.provider_received_result(chat_id, input)
+        self.provider_received_input(chat_id, &input.uuid, &input.prepared_text)
             .await
             .unwrap_or_else(|error| {
                 tracing::warn!(chat_id, %error, "cancelled task result kept as delivered");

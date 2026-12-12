@@ -122,8 +122,8 @@ impl OrchestrationService {
     /// The provider's transcript decides a steer that lost its receipt. A
     /// read that fails leaves the steer stalled until its backoff runs out.
     async fn reconcile_attempt(&self, target: &str, input_id: &str) {
-        let tasks = self.outbox.attempt_tasks(target, input_id);
-        let received = self.port.provider_received(target, input_id, &tasks).await;
+        let body = self.outbox.attempt_body(target, input_id);
+        let received = self.port.provider_received(target, input_id, &body).await;
         if let Err(err) = &received {
             tracing::warn!(chat_id = target, error = %err, "failed to read the provider transcript; keeping the steer unconfirmed");
             self.steer_backoff.failed(target, input_id);

@@ -247,3 +247,37 @@ async fn a_legacy_batch_awaits_its_own_receipt_after_restart() {
         assert_eq!(delivery_of(&deps, "task2"), "delivered");
     }
 }
+
+#[tokio::test]
+async fn missing_sibling_does_not_block_delivery_or_acknowledgement() {
+    for (legacy, read) in [(true, false), (false, false), (false, true)] {
+        let (old, deps, _) = fixture(claude()).await;
+        paused(&deps, &old, true, legacy).await;
+        deps.idle_call(|d| {
+            d.connection()
+                .execute("DELETE FROM delegated_tasks WHERE id='task2'", [])?;
+            Ok(())
+        })
+        .unwrap();
+        if read {
+            assert!(
+                old.withdraw_queued_task_result("c", "task", &|| true)
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+        }
+        drop(old);
+        let (manager, session) = restart(deps.clone());
+        manager.resume_maintenance_queue("c").await.unwrap();
+        manager.drain_scheduled_queue("c").await.unwrap();
+        let expected = if read { vec![] } else { vec![block("task")] };
+        assert_eq!(sent(&session), expected);
+        let rows = deps.idle_queue_list("c").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].content, block("task2"));
+        assert_eq!(rows[0].delivery, DeliveryState::Rejected);
+        let retry = manager.retry_task_result("c", &rows[0].uuid, std::future::ready(None));
+        assert_eq!(retry.await.unwrap(), Some(false));
+    }
+}

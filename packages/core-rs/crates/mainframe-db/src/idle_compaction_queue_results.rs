@@ -30,7 +30,8 @@ pub(super) fn settle(
     let now = mainframe_types::time::now_iso8601();
     let mut updated = 0;
     let tasks = if input.task_results.is_empty() && input.task_result_title().is_some() {
-        super::reconcile::legacy(db, chat_id, &input.content)?.unwrap_or_default()
+        super::reconcile::legacy(db, chat_id, &input.content)?
+            .unwrap_or_else(|| input.result_tasks())
     } else {
         input.task_results.clone()
     };

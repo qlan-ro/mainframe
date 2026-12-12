@@ -42,7 +42,10 @@ impl ChatManager {
             if working || self.shared.awaiting_queue_echo(chat_id, &input) {
                 return Ok(Some(false));
             }
-            if self.provider_received_result(chat_id, &input).await? {
+            if self
+                .provider_received_input(chat_id, &input.uuid, &input.prepared_text)
+                .await?
+            {
                 self.confirm_uncertain_input(chat_id, &input.message.id)
                     .await?;
                 self.refresh_agent_lineage(chat_id);
@@ -83,6 +86,15 @@ impl ChatManager {
             return Ok(Some(true));
         };
         if input.delivery != read.delivery || input.attempt != read.attempt {
+            return Ok(Some(false));
+        }
+        if input.delivery == DeliveryState::Rejected
+            && self
+                .shared
+                .deps
+                .idle_queue_reconcile_result(chat_id, &input, ResultAction::CheckRetry)?
+                .is_none()
+        {
             return Ok(Some(false));
         }
         self.acquire_result_session(chat_id).await?;
@@ -175,6 +187,13 @@ impl ChatManager {
         else {
             return Ok(false);
         };
+        if let Some(stalled) = change.stalled {
+            use mainframe_types::sync::LockExt as _;
+            self.shared
+                .messages
+                .lock_recover()
+                .append(chat_id, stalled.message);
+        }
         let Some(row) = change.remaining else {
             self.update_result_view(chat_id, input, None);
             return Ok(false);

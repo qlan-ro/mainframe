@@ -182,15 +182,15 @@ impl Outbox {
         attempts
     }
 
-    /// The tasks one steer carried, left in place.
-    pub(crate) fn attempt_tasks(&self, target: &str, input_id: &str) -> Vec<String> {
+    /// Rebuild the text of a steer whose receipt was lost.
+    pub(crate) fn attempt_body(&self, target: &str, input_id: &str) -> String {
         let entries: Vec<OutboxEntry> = self
             .lock()
             .iter()
             .filter(|e| e.target_chat_id == target && carries(e, input_id))
             .cloned()
             .collect();
-        crate::steer_delivery::task_ids(&entries)
+        batch_body(&entries)
     }
 
     /// One steer's receipt is gone: its fate waits for the provider's

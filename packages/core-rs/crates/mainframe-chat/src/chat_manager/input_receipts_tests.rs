@@ -106,44 +106,37 @@ fn user(id: &str, text: &str, metadata: Option<serde_json::Value>) -> ChatMessag
 }
 
 #[test]
-fn provider_history_receipt_matches_the_input_or_its_result_marker() {
-    let markers = ["<mainframe-task-result task=\"task\"".to_owned()];
-    let markers = Receipt::Steer(&markers);
+fn provider_history_receipt_matches_the_input_or_complete_result() {
     // Claude records a steer read mid-turn as a queued command naming its uuid.
     let queued = user(
         "q1",
         "anything",
         Some(serde_json::json!({"steered": true, "providerInputUuid": "in-1"})),
     );
-    assert!(holds_input(&queued, "in-1", &markers));
-    assert!(!holds_input(&queued, "in-2", &Receipt::Steer(&[])));
+    assert!(holds_input(&queued, "in-1", RESULT));
+    assert!(!holds_input(&queued, "in-2", ""));
     // A prompt the provider recorded under the input's own id.
-    assert!(holds_input(
-        &user("in-1", "x", None),
-        "in-1",
-        &Receipt::Steer(&[])
-    ));
+    assert!(holds_input(&user("in-1", "x", None), "in-1", ""));
     // Codex records the steered text.
-    assert!(holds_input(&user("u1", RESULT, None), "in-9", &markers));
-    assert!(!holds_input(
-        &user("u1", "unrelated", None),
-        "in-9",
-        &markers
-    ));
+    assert!(holds_input(&user("u1", RESULT, None), "in-9", RESULT));
+    assert!(!holds_input(&user("u1", "unrelated", None), "in-9", RESULT));
     for quote in [
+        format!("{RESULT} can you explain?"),
         format!("example: {RESULT}"),
         RESULT
             .replace("Done", RESULT)
             .replacen("task=\"task\"", "task=\"other\"", 1),
     ] {
-        assert!(!holds_input(
-            &user("quoted", &quote, None),
-            "in-9",
-            &markers
-        ));
+        assert!(!holds_input(&user("quoted", &quote, None), "in-9", RESULT));
     }
+    let pasted = user(
+        "paste",
+        RESULT,
+        Some(serde_json::json!({"providerInputUuid":"different"})),
+    );
+    assert!(!holds_input(&pasted, "in-9", RESULT));
     // An assistant quoting the marker is no receipt.
     let mut quoted = user("a1", RESULT, None);
     quoted.r#type = ChatMessageType::Assistant;
-    assert!(!holds_input(&quoted, "in-9", &markers));
+    assert!(!holds_input(&quoted, "in-9", RESULT));
 }

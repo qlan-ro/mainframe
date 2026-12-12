@@ -5,7 +5,7 @@
 //! and marked when the provider's replay names it.
 
 use mainframe_adapter_api::AdapterError;
-use mainframe_db::idle_compaction_queue::QueuedInput;
+
 use mainframe_types::chat::ChatMessageType;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
@@ -92,37 +92,12 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// Whether the provider's own transcript of `chat_id` holds the input
-    /// `input_id`, or a user message carrying one of `markers`: the receipt
-    /// for a steer whose answer was lost (with the subprocess, or with the
-    /// previous daemon). Read from the provider's files alone, never from
-    /// Mainframe's own copy, which stores a message before the provider
-    /// reads it. Every native session of a composed chat must load: one
-    /// that fails is an error, never an absent input.
+    /// Use native history because the local cache includes unsent inputs.
     pub async fn provider_received_input(
         &self,
         chat_id: &str,
         input_id: &str,
-        markers: &[String],
-    ) -> Result<bool, AdapterError> {
-        self.history_holds(chat_id, input_id, Receipt::Steer(markers))
-            .await
-    }
-
-    pub(super) async fn provider_received_result(
-        &self,
-        chat_id: &str,
-        input: &QueuedInput,
-    ) -> Result<bool, AdapterError> {
-        self.history_holds(chat_id, &input.uuid, Receipt::Batch(&input.prepared_text))
-            .await
-    }
-
-    async fn history_holds(
-        &self,
-        chat_id: &str,
-        input_id: &str,
-        receipt: Receipt<'_>,
+        body: &str,
     ) -> Result<bool, AdapterError> {
         let deps = self.shared.deps.as_ref();
         let layout = deps
@@ -142,41 +117,30 @@ impl ChatManager {
         };
         Ok(history
             .iter()
-            .any(|message| holds_input(message, input_id, &receipt)))
+            .any(|message| holds_input(message, input_id, body)))
     }
 }
 
-enum Receipt<'a> {
-    Steer(&'a [String]),
-    Batch(&'a str),
-}
-
-fn holds_input(message: &ChatMessage, input_id: &str, receipt: &Receipt<'_>) -> bool {
+fn holds_input(message: &ChatMessage, input_id: &str, body: &str) -> bool {
     if message.r#type != ChatMessageType::User {
         return false;
     }
-    let named = message.id == input_id
-        || message
-            .metadata
-            .as_ref()
-            .and_then(|metadata| metadata.get("providerInputUuid"))
-            .and_then(|uuid| uuid.as_str())
-            == Some(input_id);
-    if named {
+    if let Some(uuid) = message
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("providerInputUuid"))
+        .and_then(|uuid| uuid.as_str())
+    {
+        return uuid == input_id;
+    }
+    if message.id == input_id {
         return true;
     }
-    let mut blocks = message.content.iter().filter_map(|block| match block {
+    let blocks = message.content.iter().filter_map(|block| match block {
         MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
         _ => None,
     });
-    match receipt {
-        Receipt::Steer(markers) => blocks.next().is_some_and(|text| {
-            markers
-                .iter()
-                .any(|marker| text.starts_with(marker.as_str()))
-        }),
-        Receipt::Batch(body) => !body.is_empty() && blocks.flat_map(str::bytes).eq(body.bytes()),
-    }
+    !body.is_empty() && blocks.flat_map(str::bytes).eq(body.bytes())
 }
 
 #[cfg(test)]

@@ -270,14 +270,12 @@ pub trait OrchestrationPort: Send + Sync {
     /// Reports a settled receipt once.
     fn steer_receipt(&self, chat_id: &str, input_id: &str) -> SteerReceipt;
 
-    /// Whether the provider's own transcript of `chat_id` holds the input
-    /// `input_id` or a result of one of `task_ids`: the receipt of a steer
-    /// whose answer was lost.
+    /// Recover a lost steer receipt by input ID or complete batch text.
     fn provider_received<'a>(
         &'a self,
         chat_id: &'a str,
         input_id: &'a str,
-        task_ids: &'a [String],
+        body: &'a str,
     ) -> BoxFuture<'a, Result<bool, PortError>>;
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)

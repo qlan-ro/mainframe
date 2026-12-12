@@ -32,13 +32,10 @@ impl OrchestrationService {
     /// Queues `task`'s result, still settling the steer `steer` names when
     /// the previous daemon sent one.
     fn queue_delivery_as(&self, task: &DelegatedTask, steer: Option<SteerAttempt>) {
-        let text = task
-            .error
-            .as_deref()
-            .into_iter()
-            .chain(task.summary.as_deref())
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        let text = mainframe_types::orchestration::QueuedTaskResult::answer(
+            task.error.as_deref(),
+            task.summary.as_deref(),
+        );
         let effort = task
             .effort
             .map(|level| format!(" effort=\"{}\"", level.as_str()))

@@ -33,6 +33,59 @@ const RESULT_OPEN: &str = "<mainframe-task-result task=\"";
 const RESULT_CLOSE: &str = "\n</mainframe-task-result>";
 
 impl QueuedTaskResult {
+    pub fn answer(error: Option<&str>, summary: Option<&str>) -> String {
+        error
+            .into_iter()
+            .chain(summary)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    pub fn legacy<E>(
+        mut body: &str,
+        mut lookup: impl FnMut(&Self) -> Result<Option<String>, E>,
+    ) -> Result<Option<Vec<Self>>, E> {
+        let mut results = Vec::new();
+        loop {
+            let Some((header, text)) = body.split_once('\n') else {
+                return Ok(None);
+            };
+            let Some(result) = QueuedTaskResult::leading(header) else {
+                return Ok(None);
+            };
+            if !header.ends_with('>')
+                || crate::task_result::task_results(&format!("{header}{RESULT_CLOSE}")).len() != 1
+            {
+                return Ok(None);
+            }
+            let Some(answer_text) = text.strip_suffix(RESULT_CLOSE) else {
+                return Ok(None);
+            };
+            if !answer_text.contains(RESULT_CLOSE) {
+                results.push(result);
+                return Ok(Some(results));
+            }
+            // A quoted boundary is indistinguishable from a sibling until the stored answer ends.
+            let Some(answer) = lookup(&result)? else {
+                return Ok(None);
+            };
+            let Some(tail) = text.strip_prefix(&answer) else {
+                return Ok(None);
+            };
+            results.push(result);
+            if tail == RESULT_CLOSE {
+                return Ok(Some(results));
+            }
+            let Some(next) = tail
+                .strip_prefix(RESULT_CLOSE)
+                .and_then(|s| s.strip_prefix("\n\n"))
+            else {
+                return Ok(None);
+            };
+            body = next;
+        }
+    }
+
     /// The result opening a body queued before rows stored theirs. Later
     /// markers are left out: a result's text can quote one.
     pub fn leading(body: &str) -> Option<Self> {
