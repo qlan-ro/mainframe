@@ -1,12 +1,18 @@
 use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
 
+pub(super) enum Source {
+    Project { contained: bool },
+    External,
+}
+
 pub(super) async fn read_file(
     path: impl AsRef<std::path::Path>,
     display_path: &str,
     is_base64: bool,
-    external: bool,
+    source: Source,
 ) -> Response {
+    let external = matches!(source, Source::External);
     let is_html = path
         .as_ref()
         .extension()
@@ -37,11 +43,15 @@ pub(super) async fn read_file(
         }
         Err(_) => return fail(StatusCode::NOT_FOUND, "File not found"),
     };
-    if is_base64 {
-        let content = mainframe_types::base64_data::encode(&bytes);
-        ok(serde_json::json!({ "path": display_path, "content": content, "encoding": "base64" }))
-    } else {
-        let content = String::from_utf8_lossy(&bytes);
-        ok(serde_json::json!({ "path": display_path, "content": content }))
+    let mut data = serde_json::json!({ "path": display_path });
+    if let Source::Project { contained } = source {
+        data["contained"] = contained.into();
     }
+    if is_base64 {
+        data["encoding"] = "base64".into();
+        data["content"] = mainframe_types::base64_data::encode(&bytes).into();
+    } else {
+        data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
+    }
+    ok(data)
 }

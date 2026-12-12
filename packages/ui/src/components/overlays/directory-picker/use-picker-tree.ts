@@ -44,15 +44,16 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       const trimmed = target.trim();
       if (!trimmed) return;
       const seq = ++seqRef.current;
+      setRootPath(trimmed);
+      setTree(EMPTY_TREE);
+      setSelectedPath(null);
+      setSelectedType(null);
       setLoading(true);
       setRootError(null);
       browseFilesystem(port, trimmed, { includeFiles })
         .then((entries) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
-          setRootPath(trimmed);
-          setSelectedPath(null);
-          setSelectedType(null);
           setTree(buildTree(entries, 0));
         })
         .catch((err) => {
@@ -67,6 +68,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
 
   // Seed on open; reset on close. Bumping seqRef invalidates any in-flight browse.
   useEffect(() => {
+    if (pending) return navigate(HOME_PATH);
     seqRef.current++;
     setTree(EMPTY_TREE);
     setRootPath(HOME_PATH);
@@ -74,7 +76,6 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     setSelectedType(null);
     setRootError(null);
     setLoading(false);
-    if (pending) navigate(HOME_PATH);
   }, [pending, navigate]);
 
   const select = useCallback((node: FlatNode) => {

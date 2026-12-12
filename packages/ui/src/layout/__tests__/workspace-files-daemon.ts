@@ -74,7 +74,7 @@ export function serveFiles() {
     if (denied.has(absolute)) return error('Access denied');
     if (!disk.has(absolute)) return error('File not found');
     if (absolute === image && searchParams.get('encoding') !== 'base64') return error('Expected base64');
-    return ok({ content: disk.get(absolute) });
+    return ok({ content: disk.get(absolute), ...(project && { contained: true }) });
   });
   return { disks, reads, denied };
 }

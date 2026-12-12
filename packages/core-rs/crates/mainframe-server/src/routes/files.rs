@@ -20,7 +20,7 @@ use serde::Serialize;
 use crate::ctx::AppCtx;
 use crate::fs_utils::{is_ignored_dir, path_resolve, relative};
 use crate::input_error::InputError;
-use crate::path_utils::resolve_readable_path;
+use crate::path_utils::{missing_project_file, resolve_readable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
 use mainframe_runtime::fs::resolve_and_validate_path;
@@ -235,10 +235,15 @@ async fn file_content(
     };
     let is_base64 = qget(&q, "encoding") == Some("base64");
 
-    let Some(full) = resolve_readable_path(&base, file_path).await else {
-        return fail(StatusCode::FORBIDDEN, "Path outside project");
-    };
-    read_file(&full, file_path, is_base64, false).await
+    match resolve_readable_path(&base, file_path).await {
+        Some((full, contained)) => {
+            read_file(&full, file_path, is_base64, Source::Project { contained }).await
+        }
+        None if missing_project_file(&base, file_path).await => {
+            fail(StatusCode::NOT_FOUND, "File not found")
+        }
+        None => fail(StatusCode::FORBIDDEN, "Path outside project"),
+    }
 }
 
 // ── PUT /api/projects/:id/files ──────────────────────────────────────────────
@@ -335,14 +340,9 @@ async fn resolve_path(
     }))
 }
 
-/// Resolve `requested` against `base`: strict containment → `contained:true`;
-/// the `~/.claude` readable fallback or a best-effort realpath → `contained:false`.
 async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
-    if let Some(strict) = resolve_and_validate_path(base, requested).await {
-        return (strict, true);
-    }
-    if let Some(broad) = resolve_readable_path(base, requested).await {
-        return (broad, false);
+    if let Some(resolved) = resolve_readable_path(base, requested).await {
+        return resolved;
     }
     let lexical = path_resolve(base, requested);
     let absolute = tokio::fs::canonicalize(&lexical)
@@ -411,7 +411,7 @@ async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Resp
     if is_blocked_external(&resolved) {
         return fail(StatusCode::FORBIDDEN, "Access to this path is not allowed");
     }
-    read_file(&resolved, &resolved, is_base64, true).await
+    read_file(&resolved, &resolved, is_base64, Source::External).await
 }
 
 // ── GET /api/filesystem/browse ───────────────────────────────────────────────
@@ -563,7 +563,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod external;
-use external::read_file;
+use external::{Source, read_file};
 
 mod search;
 use search::{FileHit, file_hit};

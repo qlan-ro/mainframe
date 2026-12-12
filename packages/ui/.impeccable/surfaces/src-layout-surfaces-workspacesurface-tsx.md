@@ -19,14 +19,14 @@ With an active project, offer "Open file…" in the + menu and empty Workspace. 
 
 - Enable Select only for files. Leave the layout alone until confirmation.
 - Cancel browsing on a daemon, project or worktree change. Ignore late folder listings, even when the new picker shows the same path.
-- A failed folder lookup stays in the picker. Let the user enter another location.
+- Clear the listing and selection when navigation starts. If the folder lookup fails, keep Select disabled and let the user enter another location.
 
 ## File tabs
 
 When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
 
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
-- Keep absolute paths outside the active worktree intact. Open external files read-only when the daemon allows access.
+- Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
 
 ## Agent tabs

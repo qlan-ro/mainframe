@@ -15,7 +15,6 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { useHost } from '@/lib/host';
 import { getFileForView, saveProjectFile } from '@/lib/api/files';
-import { toFileRef } from '@/lib/files/file-ref';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -55,7 +54,6 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
   const port = useDaemonPort();
   const identity = useActiveIdentity();
   const { projectId, chatId, projectPath } = identity;
-  const root = identity.worktreePath ?? projectPath;
   const bufferKey = editorBufferKey(path, identity);
   const retry = useFileLoadRetry(openRequest, loadState.status === 'error');
   const viewRef = useRef<EditorView | null>(null);
@@ -96,17 +94,10 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
     setIsExternal(false);
   }, [path]);
 
-  // Load file content — read the cache ONCE inside the effect (not subscribed)
-  // so that keystrokes (setBuffer → new buffer object) do not re-run this
-  // effect. Project files load via the daemon (worktree-aware; resolves
-  // repo-relative tree paths AND absolute chat-card paths); absolute paths the
-  // daemon rejects as outside the project fall back to the read-only external
-  // endpoint. Falls back to the Tauri bridge only when there is no active project.
+  // Read once per load so typing into the buffer cannot trigger another file read.
   useEffect(() => {
     const cached = useEditorStore.getState().getBuffer(bufferKey);
     if (cached) {
-      // Only project files are ever cached (external loads skip setBuffer
-      // below), so a cache hit is always an editable project buffer.
       setIsExternal(false);
       setLoadState({ status: 'ready', value: cached.value });
       return;
@@ -126,10 +117,9 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
           return;
         }
         dismissFileLoadError(bufferKey);
-        // The project read route also serves global instructions outside the writable root.
-        const outside = external || (!!projectId && toFileRef(path, { worktreePath: root }).isExternal);
-        setIsExternal(outside);
-        if (!outside) setBuffer(bufferKey, content, false);
+        setIsExternal(external);
+        // A cache hit skips the daemon's containment check and restores an editable buffer.
+        if (!external) setBuffer(bufferKey, content, false);
         setLoadState({ status: 'ready', value: content });
       })
       .catch((err: unknown) => {
@@ -142,7 +132,7 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
     return () => {
       cancelled = true;
     };
-  }, [bufferKey, path, root, setBuffer, port, projectId, chatId, host, retry]);
+  }, [bufferKey, path, setBuffer, port, projectId, chatId, host, retry]);
 
   // On unmount: clear the buffer unless it is dirty (preserves unsaved edits
   // across an accidental tab reopen; clean tabs re-read from disk).
