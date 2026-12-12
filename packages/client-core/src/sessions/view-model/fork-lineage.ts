@@ -34,6 +34,21 @@ function nextDepth(depth: 0 | 1 | 2): 0 | 1 | 2 {
   return depth >= MAX_DEPTH ? MAX_DEPTH : ((depth + 1) as 0 | 1 | 2);
 }
 
+function indexSessionsById(items: readonly SessionItem[]): Map<string, SessionItem> {
+  const byId = new Map<string, SessionItem>();
+  for (const item of items) {
+    byId.set(item.id, item);
+    // A reload can also supply a fresher entry keyed by the daemon id.
+    if (item.remoteId != null && !byId.has(item.remoteId)) byId.set(item.remoteId, item);
+  }
+  return byId;
+}
+
+export function isChildOf(child: SessionItem, parent: Pick<SessionItem, 'id' | 'remoteId'>): boolean {
+  const id = child.custom.parentChatId;
+  return id != null && (id === parent.id || id === parent.remoteId);
+}
+
 /**
  * Reorders `items` (already sorted for the active mode) into contiguous
  * parent-then-descendants blocks. Self-references and cycles are treated as
@@ -41,17 +56,18 @@ function nextDepth(depth: 0 | 1 | 2): 0 | 1 | 2 {
  * always terminates.
  */
 export function nestForks(items: readonly SessionItem[]): LineageRow[] {
-  const byId = new Set(items.map((it) => it.id));
+  const byId = indexSessionsById(items);
   const childrenOf = new Map<string, SessionItem[]>();
   const hasLocalParent = new Set<string>();
 
   for (const it of items) {
     const parentId = it.custom.parentChatId;
-    if (parentId == null || parentId === it.id || !byId.has(parentId)) continue;
+    const parent = parentId == null ? undefined : byId.get(parentId);
+    if (parent == null || parent.id === it.id) continue;
     hasLocalParent.add(it.id);
-    const siblings = childrenOf.get(parentId);
+    const siblings = childrenOf.get(parent.id);
     if (siblings) siblings.push(it);
-    else childrenOf.set(parentId, [it]);
+    else childrenOf.set(parent.id, [it]);
   }
 
   const visited = new Set<string>();
@@ -94,7 +110,7 @@ export function nestForks(items: readonly SessionItem[]): LineageRow[] {
  * The walk stops at the first repeated id, so cycles terminate.
  */
 export function lineageAnchors(items: readonly SessionItem[]): Map<string, SessionItem> {
-  const byId = new Map(items.map((it) => [it.id, it]));
+  const byId = indexSessionsById(items);
   const anchors = new Map<string, SessionItem>();
   for (const it of items) {
     let anchor = it;
@@ -124,9 +140,10 @@ export function lineageRelation(custom: Pick<SessionCustom, 'delegation'>): Line
  * tasks, not forks.
  */
 export function forkCount(allItems: readonly SessionItem[], id: string): number {
+  const parent = allItems.find((it) => it.id === id) ?? { id };
   let count = 0;
   for (const it of allItems) {
-    if (it.id === id || it.custom.parentChatId !== id || it.status === 'archived') continue;
+    if (it.id === id || it.remoteId === id || it.status === 'archived' || !isChildOf(it, parent)) continue;
     if (lineageRelation(it.custom) === 'fork') count++;
   }
   return count;
