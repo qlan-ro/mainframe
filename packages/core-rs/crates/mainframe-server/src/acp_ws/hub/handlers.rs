@@ -8,13 +8,9 @@ use std::sync::{Arc, OnceLock};
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::encoder::{self, EncodedItem};
 use mainframe_acp::gate_request_id;
-use mainframe_chat::chat_surface::{
-    ChatSurface, ChatSurfaceEvent, CompactionPhase, TurnStopReason,
-};
+use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent, TurnStopReason};
 use mainframe_display::DisplayDelta;
-use mainframe_types::acp::extensions::{
-    CompactionWirePhase, MAINFRAME_META_NAMESPACE, RetryMarker, UsageMeta,
-};
+use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, UsageMeta};
 use mainframe_types::acp::update::{StopReason, UsageUpdate};
 use mainframe_types::adapter::{ContextUsage, ControlRequest};
 use mainframe_types::display::StreamingLeafKind;
@@ -51,6 +47,7 @@ impl FacadeHub {
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
+        self.finish_compaction(chat_id);
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
         self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
@@ -183,22 +180,6 @@ impl FacadeHub {
         self.push_notification(chat_id, &note, RawFrameKind::Resync);
     }
 
-    pub(super) fn handle_compaction(&self, chat_id: &str, phase: CompactionPhase) {
-        let wire_phase = match phase {
-            CompactionPhase::Started => CompactionWirePhase::Started,
-            CompactionPhase::Done => {
-                // A finished compaction rewrites history: the
-                // items an old cursor named may no longer exist under the
-                // same ids, so the epoch rotates rather than trying to
-                // reinterpret it.
-                self.reset_revision_epoch(chat_id);
-                CompactionWirePhase::Done
-            }
-        };
-        let note = mainframe_acp::compaction_notification(chat_id, wire_phase);
-        self.push_notification(chat_id, &note, RawFrameKind::Compaction);
-    }
-
     pub(super) fn handle_usage(&self, chat_id: &str, usage: &ContextUsage) {
         self.apply_stream_op(chat_id, StreamOp::Usage(usage_update(usage)));
     }
@@ -207,6 +188,7 @@ impl FacadeHub {
     /// bookkeeping, a connection's per-chat session state, or the chat's
     /// revision log.
     pub(super) fn handle_chat_ended(&self, chat_id: &str) {
+        self.compacting.remove(chat_id);
         self.locked_registry().forget_chat(chat_id);
         for entry in self.connections.iter() {
             entry.value().forget_chat(chat_id);

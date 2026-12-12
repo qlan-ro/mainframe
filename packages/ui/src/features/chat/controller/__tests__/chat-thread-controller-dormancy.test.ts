@@ -7,6 +7,7 @@ vi.mock('../../../../lib/api/chats', () => ({
   resumeChat: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { STAGED } from './acp-plane-kit';
 import { getChat, resumeChat } from '../../../../lib/api/chats';
 import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, type FakeAcpClient } from './acp-test-kit';
 
@@ -43,6 +44,29 @@ it('stops streaming a chat that leaves the screen, and picks up where it was set
     { type: 'item', itemId: 'm1' },
   ]);
 });
+
+it.each(['started', 'reset'] as const)(
+  'uses the resumed compaction phase %s while the turn keeps running',
+  async (phase) => {
+    const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: STAGED });
+    const replay = async (progress: 'started' | 'reset') => {
+      await flushMicrotasks();
+      acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+      acpClient.emitCompaction(CHAT_ID, progress);
+      acpClient.emitReplayComplete(CHAT_ID);
+      await flushMicrotasks();
+    };
+    const loading = ctrl.load();
+    await replay('started');
+    await loading;
+    expect(ctrl.getState().compacting).toBe(true);
+    ctrl.setActive(false);
+    acpClient.emitCompaction(CHAT_ID, 'done');
+    ctrl.setActive(true);
+    await replay(phase);
+    expect(ctrl.getState()).toMatchObject({ compacting: phase === 'started', runState: { type: 'running' } });
+  },
+);
 
 it('can prompt from a chat that was never on screen', async () => {
   const { ctrl, acpClient } = makeController(CHAT_ID, { active: false });

@@ -261,6 +261,7 @@ pub const ITEM_CREATED_META_KEY: &str = "created";
 #[serde(rename_all = "snake_case")]
 pub enum CompactionWirePhase {
     Started,
+    Reset,
     Done,
 }
 

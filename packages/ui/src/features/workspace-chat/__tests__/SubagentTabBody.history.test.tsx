@@ -109,7 +109,7 @@ it.each([
 
 it.each<[string, () => void, () => void, boolean?]>([
   ['the turn ends', () => set(running), () => set({ runState: { type: 'idle' } })],
-  ['compaction ends', () => set({ compacting: true }), () => set({ compacting: false })],
+  ['a boundary arrives', () => set({ compactionCount: 0 }), () => set({ compactionCount: 1 })],
   ['the transcript is reloaded', () => undefined, () => void (controller.historyGeneration += 1)],
   ['a task of its own appears', () => undefined, () => void (world.tasks = [bg()])],
   ['its task settles', () => void (world.tasks = [bg()]), () => void (world.tasks = [bg({ status: 'completed' })])],

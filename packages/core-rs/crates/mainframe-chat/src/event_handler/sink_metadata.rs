@@ -22,13 +22,13 @@ impl SessionSinkImpl {
         self.emit_display();
     }
 
-    pub(super) fn handle_compact_start(&self) {
+    pub(super) fn handle_compact_progress(&self, phase: CompactionPhase) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;
         }
         self.notify_surface(ChatSurfaceEvent::Compaction {
             chat_id: self.chat_id.clone(),
-            phase: CompactionPhase::Started,
+            phase,
         });
     }
 

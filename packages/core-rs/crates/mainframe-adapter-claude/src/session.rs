@@ -91,7 +91,8 @@ impl ClaudeSession {
     ) -> Self {
         let id = nanoid!();
         let control = Arc::new(ControlRequestChannel::new(id.clone()));
-        let chat_id = options.chat_id.clone().unwrap_or_default();
+        let task_events = ClaudeTaskEvents::new(background_tasks, workflow_store);
+        let state = ClaudeSessionState::new(&options, task_events);
         ClaudeSession {
             maintenance_ids: Default::default(),
             maintenance: Default::default(),
@@ -100,7 +101,7 @@ impl ClaudeSession {
             quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
             id,
-            project_path: options.project_path.clone(),
+            project_path: options.project_path,
             resume_session_id: options.chat_id,
             session_file_path: options.session_file_path,
             fork_source: options.fork_source,
@@ -112,26 +113,7 @@ impl ClaudeSession {
             chosen_model: Mutex::default(),
             applied_effort: Default::default(),
             shared: Arc::new(SharedSurface::starting()),
-            state: Arc::new(Mutex::new(ClaudeSessionState {
-                chat_id,
-                mainframe_chat_id: options.mainframe_chat_id,
-                real_project_path: options.project_path,
-                buffer: Vec::new(),
-                last_assistant_usage: None,
-                rejection_stop: Default::default(),
-                child: None,
-                active_stop_hooks: Default::default(),
-                active_tasks: HashMap::new(),
-                interrupt_timer: None,
-                skill_path_cache: HashMap::new(),
-                task_v2_events: Vec::new(),
-                task_v2_list_shown: false,
-                task_events: ClaudeTaskEvents::new(background_tasks, workflow_store),
-                partial: crate::partial_stream::PartialMessageState::default(),
-                seen_api_message_ids: std::collections::HashSet::new(),
-                presentation: Default::default(),
-                agent_facts: Default::default(),
-            })),
+            state: Arc::new(Mutex::new(state)),
             stdin_tx: Mutex::new(None),
             queued_write_guards: Default::default(),
             weak_self: OnceLock::new(),

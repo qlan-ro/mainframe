@@ -47,6 +47,34 @@ fn session_and_control_events_reach_only_their_callbacks() {
 }
 
 #[test]
+fn exit_without_a_result_resets_only_an_unfinished_compaction() {
+    let start = system("status", json!({"status": "compacting"}));
+    let reset = system("status", json!({"status": null}));
+    let boundary = system("compact_boundary", json!({"uuid": "boundary"}));
+    let started = ("on_compact_start", Value::Null);
+    let cleared = ("on_compact_reset", Value::Null);
+    let done = ("on_compact", json!("boundary"));
+    for (case, last, expected) in [
+        ("active", None, cleared.clone()),
+        ("already reset", Some(reset), cleared),
+        ("completed", Some(boundary), done),
+    ] {
+        let (session, sink) = (session(), RecordingSink::default());
+        feed(&session, &sink, start.clone());
+        if let Some(event) = last {
+            feed(&session, &sink, event);
+        }
+        session.process_exited(&sink);
+        feed(&session, &sink, start.clone());
+        assert_eq!(
+            sink.0.into_inner().unwrap(),
+            [started.clone(), expected, started.clone()],
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn every_suggestion_is_kept_and_only_the_readable_ones_can_be_granted() {
     let rule = json!({
         "type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "ls *"}],
