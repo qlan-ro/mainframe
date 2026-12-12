@@ -106,18 +106,21 @@ impl Style<'_, '_> {
         while !parser.is_exhausted() && !self.excessive {
             let start = self.output.len();
             let result: Parsed = parser.parse_until_after(Delimiter::Semicolon, |p| {
-                let name = p.expect_ident()?.to_ascii_lowercase();
-                if !PROPERTIES.split_ascii_whitespace().any(|key| key == name) {
-                    return Err(ParseError::custom(()));
-                }
+                let ident = p.expect_ident()?;
+                let name = if custom_property(ident) {
+                    ident.to_string()
+                } else {
+                    let name = ident.to_ascii_lowercase();
+                    if !PROPERTIES.split_ascii_whitespace().any(|key| key == name) {
+                        return Err(ParseError::custom(()));
+                    }
+                    name
+                };
                 p.expect_colon()?;
                 self.push(&name);
                 self.push(":");
-                self.value(
-                    p,
-                    matches!(name.as_str(), "background" | "background-image"),
-                    0,
-                )?;
+                let images = matches!(name.as_str(), "background" | "background-image");
+                self.value(p, images, 0)?;
                 self.push(";");
                 Ok(())
             });
@@ -186,6 +189,14 @@ impl Style<'_, '_> {
     }
 }
 
+fn custom_property(name: &str) -> bool {
+    name.starts_with("--")
+        && name.len() > 2
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 fn safe_function(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
@@ -193,6 +204,7 @@ fn safe_function(name: &str) -> bool {
             | "rgba"
             | "hsl"
             | "hsla"
+            | "var"
             | "calc"
             | "min"
             | "max"

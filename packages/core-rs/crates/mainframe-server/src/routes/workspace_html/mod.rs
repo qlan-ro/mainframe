@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::{
     ConnectInfo, DefaultBodyLimit, Path as AxPath, State,
@@ -14,10 +15,10 @@ use axum::{Extension, Json, Router};
 use mainframe_runtime::auth::TokenPayload;
 use serde::{Deserialize, Deserializer};
 use serde_json::json;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::ctx::AppCtx;
-use crate::net::{is_localhost, trust_proxy_client_ip};
+use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
 use crate::routes::files::is_html;
 
@@ -65,6 +66,16 @@ struct Service {
     builds: Arc<Semaphore>,
 }
 
+impl Service {
+    async fn build_permit(&self) -> Result<OwnedSemaphorePermit, ApiError> {
+        let acquire = self.builds.clone().acquire_owned();
+        match tokio::time::timeout(Duration::from_secs(2), acquire).await {
+            Ok(Ok(permit)) => Ok(permit),
+            _ => Err(ApiError::Unavailable("HTML preview service busy".into())),
+        }
+    }
+}
+
 type Caller = Option<TokenPayload>;
 
 async fn authorize(
@@ -73,19 +84,7 @@ async fn authorize(
     next: Next,
 ) -> Response {
     let caller = req.extensions().get::<TokenPayload>().cloned();
-    let local = req
-        .headers()
-        .get_all("x-forwarded-for")
-        .iter()
-        .all(|value| {
-            value.to_str().is_ok_and(|forwarded| {
-                is_localhost(&trust_proxy_client_ip(
-                    &peer.ip().to_string(),
-                    Some(forwarded),
-                ))
-            })
-        })
-        && is_localhost(&peer.ip().to_string());
+    let local = is_loopback_request(peer, req.headers());
     let mut response = if !local && caller.is_none() {
         fail(StatusCode::UNAUTHORIZED, "Unauthorized")
     } else {
@@ -186,11 +185,7 @@ async fn redeem(
     let Json(Object(body)) = body.map_err(|_| invalid())?;
     let (request, expected) = service.grants.consume(&id, &body.ticket, caller)?;
     let scope = request.scope(&ctx).await?;
-    let permit = service
-        .builds
-        .clone()
-        .try_acquire_owned()
-        .map_err(|_| ApiError::Unavailable("HTML preview service busy".into()))?;
+    let permit = service.build_permit().await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let (target, file) = paths::Target::open(&request, scope)?;

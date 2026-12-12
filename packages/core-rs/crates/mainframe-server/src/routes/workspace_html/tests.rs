@@ -2,6 +2,8 @@ use super::{Purpose, Request, document::build, paths::Target};
 use std::fs;
 use std::path::Path;
 
+mod formatting;
+
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn request(path: &Path, purpose: Purpose) -> Request {
@@ -145,6 +147,9 @@ fn nesting_limit_includes_the_sixty_fourth_element() {
     let target = report(dir.path());
     assert!(build(&target, "<div>".repeat(64)).is_ok());
     assert!(build(&target, "<div>".repeat(65)).is_err());
+    for nested in ["<ul><li>", "<table><tr><td>"] {
+        assert!(build(&target, nested.repeat(33)).is_err(), "{nested}");
+    }
 }
 
 #[test]
@@ -221,4 +226,25 @@ fn a_full_grant_table_recovers_after_redemption() {
     assert!(issue().is_err());
     assert!(grants.consume(&id, &ticket, None).is_ok());
     assert!(issue().is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn reload_waits_for_a_build_slot_but_times_out_under_sustained_load() {
+    use super::{Arc, Duration, Semaphore, Service, tickets::Grants};
+    use tokio::time::{advance, timeout};
+
+    let service = Service {
+        grants: Grants::default(),
+        builds: Arc::new(Semaphore::new(1)),
+    };
+    let active = service.build_permit().await.unwrap();
+    let (reload, ()) = tokio::join!(service.build_permit(), async {
+        advance(Duration::from_millis(100)).await;
+        drop(active);
+    });
+    let _active = reload.unwrap();
+    let result = timeout(Duration::from_secs(3), service.build_permit())
+        .await
+        .unwrap();
+    assert!(matches!(result, Err(super::ApiError::Unavailable(_))));
 }

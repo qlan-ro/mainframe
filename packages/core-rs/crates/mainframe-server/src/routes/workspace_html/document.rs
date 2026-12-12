@@ -24,6 +24,28 @@ fn listed(list: &str, name: &str) -> bool {
     list.split_ascii_whitespace().any(|entry| entry == name)
 }
 
+fn implied_end(open: &str, next: &str) -> bool {
+    match open {
+        "li" => next == "li",
+        "dt" | "dd" => matches!(next, "dt" | "dd"),
+        "rt" | "rp" => matches!(next, "rt" | "rp"),
+        "option" => matches!(next, "option" | "optgroup" | "hr"),
+        "optgroup" => matches!(next, "optgroup" | "hr"),
+        "colgroup" => !matches!(next, "col" | "template"),
+        "thead" | "tbody" => matches!(next, "tbody" | "tfoot"),
+        "tr" => matches!(next, "tr" | "tbody" | "tfoot"),
+        "td" | "th" => matches!(next, "td" | "th" | "tr" | "tbody" | "tfoot"),
+        "p" => listed(
+            "address article aside blockquote details div dl fieldset figcaption figure footer form
+             h1 h2 h3 h4 h5 h6 header hgroup hr main menu nav ol p pre search section table ul
+             li dt dd td th tr tbody tfoot",
+            next,
+        ),
+        "head" => next == "body",
+        _ => false,
+    }
+}
+
 struct Builder<'a> {
     path: &'a Path,
     assets: Assets<'a>,
@@ -133,6 +155,9 @@ impl Builder<'_> {
 
     fn start(&mut self, tag: Tag) {
         let name = tag.name.as_ref();
+        while let Some(open) = self.stack.last().filter(|open| implied_end(open, name)) {
+            self.close(&open.clone());
+        }
         if !listed(VOID, name) {
             if tag.self_closing && matches!(name, "svg" | "math") {
                 return;
