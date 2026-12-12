@@ -208,7 +208,7 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*) printf '{"id":%s,"result":{"userAgent":"codex/0.155.1"}}\n' "$id" ;;
     *'"method":"thread/resume"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1"},"model":"gpt-5.5"}}\n' "$id" ;;
-    *'"method":"thread/read"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1","turns":[]}}}\n' "$id" ;;
+    *'"method":"thread/turns/list"'*) printf '{"id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id" ;;
     *'"method":"turn/start"'*) printf '{"id":%s,"result":{"turn":{"id":"turn-1","status":"in_progress"}}}\n' "$id" ;;
   esac
 done
