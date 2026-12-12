@@ -27,6 +27,6 @@ Read only what the current task needs. Keep information used in fewer than rough
 - UI styling and component conventions: [Mainframe design skill](.agents/skills/mainframe-design-system/SKILL.md). Load it before writing markup or class names.
 - UI changes and the design canvas (area pages, surface briefs, the design check): [design workflow](design/README.md).
 - Module ownership and runtime boundaries: [architecture](docs/ARCHITECTURE.md).
-- CLI protocol work: [adapter references](docs/research/adapters/README.md); use the relevant protocol-debugger skill for live behavior.
+- For CLI protocol work, read the [adapter references](docs/research/adapters/README.md). Trace upstream code with the [Claude Code](.agents/skills/claude-source-researcher/SKILL.md) or [Codex](.agents/skills/codex-source-researcher/SKILL.md) source researcher. Use the matching protocol debugger for live behavior.
 - Tracker work: [issue tracker](docs/guides/issue-tracker.md) and [triage labels](docs/guides/triage-labels.md).
 - Known bugs, fix patches and test-suite findings from the December 2026 audit: [audit index](docs/audit/2026-12/README.md).
