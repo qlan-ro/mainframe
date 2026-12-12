@@ -114,7 +114,7 @@ fn collect_string(
                 "content": body,
                 "parentToolUseId": parent_tool_use_id,
             }));
-        } else if !is_synthetic {
+        } else if !is_synthetic && !is_skill_wrapper(text) {
             collected.push(
                 json!({ "type": "text", "text": text, "parentToolUseId": parent_tool_use_id }),
             );
@@ -149,7 +149,7 @@ fn collect_blocks(
                 collected.push(skill_block.to_value());
                 continue;
             }
-            if !is_synthetic {
+            if !is_synthetic && !is_skill_wrapper(text) {
                 collected.push(
                     json!({ "type": "text", "text": text, "parentToolUseId": parent_tool_use_id }),
                 );

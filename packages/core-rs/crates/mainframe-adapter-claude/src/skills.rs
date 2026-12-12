@@ -63,6 +63,15 @@ pub(crate) fn agent_to_skill_scope(scope: AgentScope) -> SkillScope {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn home_dir() -> PathBuf {
+    thread_local! {
+        static HOME: tempfile::TempDir = tempfile::tempdir().unwrap();
+    }
+    HOME.with(|dir| dir.path().to_owned())
+}
+
+#[cfg(not(test))]
 pub(crate) fn home_dir() -> PathBuf {
     dirs::home_dir().unwrap_or_default()
 }

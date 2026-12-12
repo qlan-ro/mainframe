@@ -15,6 +15,9 @@ const COMPACT_SUMMARY_PREAMBLE: &str =
 
 pub(crate) fn is_local_command_wrapper(text: &str) -> bool {
     let text = text.trim();
+    if is_skill_wrapper(text) {
+        return true;
+    }
     [
         ("<local-command-stdout>", "</local-command-stdout>"),
         ("<local-command-stderr>", "</local-command-stderr>"),

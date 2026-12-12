@@ -76,45 +76,57 @@ fn is_trust_permissions(lower: &str) -> bool {
     lower.contains("permissions.allow") || lower.contains("hastrustdialogaccepted")
 }
 
+pub(crate) enum StderrLine {
+    Ignore,
+    Notice(&'static str),
+    Diagnostic,
+}
+
+pub(crate) fn classify_stderr(line: &str, in_notices: &mut bool) -> StderrLine {
+    let continuation = *in_notices
+        && (line.starts_with("  policyHelper (") || line.starts_with("  policyHelper: "));
+    let message = line.trim();
+    *in_notices = continuation || message == "Managed settings notices:";
+    if message.is_empty()
+        || continuation
+        || is_informational(message)
+        || message.starts_with("[claude-code:unrecognized_model] ")
+    {
+        return StderrLine::Ignore;
+    }
+    if *in_notices {
+        return StderrLine::Notice(
+            "Claude reported a managed settings notice. Check /status for details.",
+        );
+    }
+    if message.starts_with("Two Claude Code config files exist: this run uses ") {
+        return StderrLine::Notice("Claude found two config files and is using only one of them.");
+    }
+    let notice = message.trim_start_matches(['⚠', '\u{fe0f}', ' ']);
+    if notice.starts_with("claude.ai connectors are disabled because ") {
+        return StderrLine::Notice(
+            "Claude account connectors are unavailable while using API or proxy authentication.",
+        );
+    }
+    StderrLine::Diagnostic
+}
+
 pub(crate) fn handle_stderr(
     session: &ClaudeSession,
     line: &str,
     sink: &dyn SessionSink,
     in_notices: &mut bool,
 ) {
-    let continuation = *in_notices
-        && (line.starts_with("  policyHelper (") || line.starts_with("  policyHelper: "));
-    let message = line.trim();
-    *in_notices = continuation || message == "Managed settings notices:";
+    let kind = classify_stderr(line, in_notices);
     if session.compaction_suppressing() {
         return;
     }
-    if message.is_empty() || continuation {
-        return;
+    match kind {
+        StderrLine::Ignore => return,
+        StderrLine::Notice(text) => return sink.on_cli_message(text),
+        StderrLine::Diagnostic => {}
     }
-    if *in_notices {
-        sink.on_cli_message(
-            "Claude reported a managed settings notice. Check /status for details.",
-        );
-        return;
-    }
-    if message.starts_with("Two Claude Code config files exist: this run uses ") {
-        sink.on_cli_message("Claude found two config files and is using only one of them.");
-        return;
-    }
-    if message.starts_with("[claude-code:unrecognized_model] ") {
-        return;
-    }
-    let notice = message.trim_start_matches(['⚠', '\u{fe0f}', ' ']);
-    if notice.starts_with("claude.ai connectors are disabled because ") {
-        sink.on_cli_message(
-            "Claude account connectors are unavailable while using API or proxy authentication.",
-        );
-        return;
-    }
-    if is_informational(message) {
-        return;
-    }
+    let message = line.trim();
     let lower = message.to_lowercase();
     if is_trust_not_trusted(&lower) && is_trust_permissions(&lower) {
         sink.on_trust_required(&session.project_path);

@@ -93,13 +93,21 @@ pub(super) fn strip_base_dir_line(text: &str) -> String {
     result
 }
 
+const SKILL_FORMAT: &str = "<skill-format>true</skill-format>";
+
+pub(super) fn is_skill_wrapper(text: &str) -> bool {
+    text.trim_start().starts_with('<')
+        && text.contains(SKILL_FORMAT)
+        && command_name(text).is_some()
+}
+
 pub(super) fn extract_skill_block(
     text: &str,
     project_path: &str,
     cache: &mut HashMap<String, String>,
     parent_tool_use_id: Option<&str>,
 ) -> Option<SkillBlock> {
-    let has_skill_format = text.contains("<skill-format>true</skill-format>");
+    let has_skill_format = text.contains(SKILL_FORMAT);
     let base_dir_match = base_dir(text);
     if !has_skill_format && base_dir_match.is_none() {
         return None;
@@ -111,21 +119,13 @@ pub(super) fn extract_skill_block(
         return None;
     }
 
-    let resolved_path =
-        if !raw_dir.is_empty() && std::path::Path::new(&raw_dir).extension().is_none() {
-            std::path::Path::new(&raw_dir)
-                .join("SKILL.md")
-                .to_string_lossy()
-                .to_string()
-        } else {
-            raw_dir.clone()
-        };
-    let final_path = if !resolved_path.is_empty() {
-        resolved_path
-    } else {
+    let final_path = if raw_dir.is_empty() {
         resolve_skill_path(Some(project_path), &skill_name, Some(cache))?
+    } else {
+        let path = crate::skill_path::skill_file_path(&raw_dir);
+        cache.insert(skill_name.clone(), path.clone());
+        path
     };
-    cache.insert(skill_name.clone(), final_path.clone());
 
     let content = strip_tag(text, "command-message");
     let content = strip_tag(&content, "command-name");

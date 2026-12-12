@@ -35,12 +35,24 @@ fn a_failed_title_call_prefers_stderr() {
 }
 
 #[test]
-fn failed_title_keeps_the_stdout_reason_alongside_a_sign_in_warning() {
-    let warning = "Warning: this sign-in ends between Monday and Tuesday.";
-    let err = interpret_output(exited(1, "Usage limit reached", warning), "claude").unwrap_err();
-    let detail = err.to_string();
-    assert!(detail.contains("Usage limit reached"), "{detail}");
-    assert!(detail.contains(warning), "{detail}");
+fn failed_title_keeps_the_stdout_reason_alongside_cli_notices() {
+    for notice in [
+        "Warning: this sign-in ends between Monday and Tuesday.",
+        "Warning: this sign-in ends soon.\nRun the CLI to refresh it.",
+        "Two Claude Code config files exist: this run uses /h/.claude/.config.json, not /h/.claude.json.",
+        "Managed settings notices:\n  policyHelper (policyHelper): using static settings",
+        "⚠ claude.ai connectors are disabled because another auth source is set",
+    ] {
+        let reason = format!("Usage limit reached{}", "x".repeat(1100));
+        let err = interpret_output(exited(1, &reason, notice), "claude").unwrap_err();
+        let detail = err.to_string();
+        assert!(detail.contains("Usage limit reached"), "{detail}");
+        assert!(detail.contains(notice), "{detail}");
+        assert!(
+            detail.ends_with('…') && !detail.contains(&reason),
+            "{notice}"
+        );
+    }
 }
 
 #[test]

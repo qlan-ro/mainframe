@@ -2,6 +2,7 @@
 //! short chat title. Lives in this crate so the owning adapter generates its own
 //! titles (#430).
 
+use crate::events::{StderrLine, classify_stderr};
 use mainframe_adapter_api::{AdapterError, finalize_title};
 use tokio::process::Command;
 
@@ -73,11 +74,12 @@ pub(crate) fn interpret_output(
             .unwrap_or_else(|| "unknown".to_string());
         let stderr = truncate_output(&output.stderr);
         let stdout = truncate_output(&output.stdout);
+
         let detail = match (stderr.as_str(), stdout.as_str()) {
             ("", "") => "<no stderr or stdout>".to_string(),
             ("", reason) => format!("stdout: {reason}"),
             (_, "") => stderr,
-            (warning, reason) if warning.lines().any(|line| line.starts_with("Warning:")) => {
+            (warning, reason) if keep_stdout(warning) => {
                 format!("{warning}\nstdout: {reason}")
             }
             _ => stderr,
@@ -102,6 +104,17 @@ pub(crate) fn interpret_output(
         );
     }
     Ok(title)
+}
+
+fn keep_stdout(stderr: &str) -> bool {
+    let mut in_notices = false;
+    stderr.lines().any(|line| line.starts_with("Warning:"))
+        || stderr.lines().all(|line| {
+            !matches!(
+                classify_stderr(line, &mut in_notices),
+                StderrLine::Diagnostic
+            )
+        })
 }
 
 /// Bounds one CLI output stream to 1024 *characters* (not bytes, so a multibyte

@@ -54,6 +54,7 @@ fn only_what_the_transcript_shows_is_converted() {
     let compacted = "<local-command-stdout>Compacted </local-command-stdout>";
     let quoting = format!("Explain {compacted} in the transcript.");
     let wrapper = "<local-command-stdout>Example</local-command-stdout>";
+    let remote = "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nInstructions";
     let mut cases = vec![
         (
             user(&text(&quoting), "uuid", json!("u1")),
@@ -87,6 +88,7 @@ fn only_what_the_transcript_shows_is_converted() {
         |text: &str| json!([{"type": "text", "text": text}]),
     ] {
         cases.push((user(&shape(compacted), "uuid", json!("u1")), None));
+        cases.push((user(&shape(remote), "uuid", json!("u1")), None));
         // A person's prompt survives even when it is nothing but a wrapper.
         for (field, value) in [
             ("promptSource", json!("sdk")),

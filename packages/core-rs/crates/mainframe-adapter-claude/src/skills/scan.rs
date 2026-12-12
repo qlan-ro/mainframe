@@ -205,7 +205,10 @@ async fn scan_installed_plugins(home: &Path, project: Option<&Path>, skills: &mu
     let Ok(registry) = fs::read(home.join(".claude/plugins/installed_plugins.json")).await else {
         return;
     };
-    for plugin in installations(&registry, project) {
+    let Some(plugins) = installations(&registry, project) else {
+        return;
+    };
+    for plugin in plugins.into_values().flatten() {
         let dir = plugin.root.join("skills");
         scan_skills_dir(&dir, SkillScope::Plugin, skills, Some(&plugin.name)).await;
         let Ok(path) = fs::canonicalize(plugin.root.join("SKILL.md")).await else {

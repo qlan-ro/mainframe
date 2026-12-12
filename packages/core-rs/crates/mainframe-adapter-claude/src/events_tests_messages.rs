@@ -162,7 +162,7 @@ fn a_skill_name_resolves_to_the_installed_file_else_the_home_convention() {
     std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
     std::fs::write(&nested, "# Deploy").unwrap();
     let missing = "__definitely-not-installed";
-    let home = dirs::home_dir().unwrap().join(".claude/skills");
+    let home = crate::skills::home_dir().join(".claude/skills");
     for (name, path) in [
         ("pencil", installed.clone()),
         ("apps/web:deploy", nested),
@@ -225,4 +225,24 @@ fn remote_skills_do_not_point_to_an_unrelated_local_file() {
         let call = assistant(json!([tool("tu_1", "Skill", json!({"skill": name}))]));
         assert!(run([call]).all("on_skill_file").is_empty(), "{name}");
     }
+}
+
+#[test]
+fn unresolved_skill_instructions_stay_out_of_parent_and_child_messages() {
+    let raw = "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nPrivate instructions";
+    for body in [text(raw), json!(raw)] {
+        let event = user(body, json!({}));
+        assert_eq!(reached(event.clone()), []);
+        assert_eq!(reached(child(event)), []);
+    }
+}
+
+#[test]
+fn versioned_plugin_root_links_to_its_skill_file() {
+    let raw = "<command-name>tools:pdf</command-name>\nBase directory for this skill: /cache/market/tools/1.2.3\nRead PDFs";
+    let sink = run([user(text(raw), json!({}))]);
+    assert_eq!(
+        sink.all("on_skill_file"),
+        [json!({"path":"/cache/market/tools/1.2.3/SKILL.md","displayName":"tools:pdf"})]
+    );
 }

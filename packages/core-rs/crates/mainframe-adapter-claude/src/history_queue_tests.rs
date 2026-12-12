@@ -90,3 +90,27 @@ async fn synthetic_task_result_remains_available_for_receipt_recovery() {
             if text == result
     ));
 }
+
+#[test]
+fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
+    for base in [
+        "/cache/market/tools/1.2.3",
+        "/cache/market/tools/1.2.3/SKILL.md",
+    ] {
+        let mut history = HistoryLoad::default();
+        let text = format!("Base directory for this skill: {base}\nRead PDFs");
+        history.entry(
+            &json!({"type":"user","uuid":"skill","isMeta":true,
+            "message":{"role":"user","content":[{"type":"text","text":text}]}}),
+            "chat",
+            false,
+        );
+        let messages = history.finish();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(
+            json!(messages[0].content)[0]["path"],
+            "/cache/market/tools/1.2.3/SKILL.md",
+            "{base}"
+        );
+    }
+}

@@ -1,38 +1,68 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use crate::frontmatter::parse_frontmatter;
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Scope {
+    User,
+    Project,
+    Local,
+}
+
 pub(crate) struct Plugin {
     pub name: String,
     pub root: PathBuf,
+    scope: Scope,
 }
 
-pub(crate) fn installations(raw: &[u8], project: Option<&Path>) -> Vec<Plugin> {
-    let Ok(registry) = serde_json::from_slice::<Value>(raw) else {
-        return Vec::new();
-    };
-    let mut plugins = Vec::new();
-    for (key, installs) in registry["plugins"].as_object().into_iter().flatten() {
+pub(crate) type Installations = BTreeMap<String, Option<Plugin>>;
+
+pub(crate) fn installations(raw: &[u8], project: Option<&Path>) -> Option<Installations> {
+    let registry = serde_json::from_slice::<Value>(raw).ok()?;
+    let mut plugins = Installations::new();
+    for (key, installs) in registry["plugins"].as_object()? {
         let name = key.split('@').next().unwrap_or(key);
+        // Keep the name reserved even if every installation belongs to another project.
+        let selected = plugins.entry(name.to_owned()).or_default();
         for install in installs.as_array().into_iter().flatten() {
-            if let Some(path) = install["projectPath"].as_str()
-                && Some(Path::new(path)) != project
-            {
+            let Some(scope) = matching_scope(install, project) else {
                 continue;
-            }
-            if let Some(root) = install["installPath"].as_str().map(PathBuf::from)
-                && root.is_absolute()
+            };
+            let Some(root) = install["installPath"].as_str().map(PathBuf::from) else {
+                continue;
+            };
+            if root.is_absolute()
+                && selected.as_ref().is_none_or(|current| {
+                    scope > current.scope || (scope == current.scope && root < current.root)
+                })
             {
-                plugins.push(Plugin {
-                    name: name.to_string(),
+                *selected = Some(Plugin {
+                    name: name.to_owned(),
                     root,
+                    scope,
                 });
             }
         }
     }
-    plugins
+    Some(plugins)
+}
+
+fn matching_scope(install: &Value, project: Option<&Path>) -> Option<Scope> {
+    let scope = install["scope"].as_str();
+    if install["projectPath"].is_null() && !matches!(scope, Some("project" | "local")) {
+        return Some(Scope::User);
+    }
+    if Path::new(install["projectPath"].as_str()?) != project? {
+        return None;
+    }
+    Some(if scope == Some("local") {
+        Scope::Local
+    } else {
+        Scope::Project
+    })
 }
 
 impl Plugin {
