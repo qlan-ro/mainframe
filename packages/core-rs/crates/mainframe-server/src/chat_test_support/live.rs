@@ -19,6 +19,8 @@ pub(crate) struct LiveStub {
     pub(crate) replay_ack: AtomicBool,
     /// Sessions report work outliving their turn (a background command).
     pub(crate) work_busy: AtomicBool,
+    /// Sessions refuse input, as a provider busy with maintenance does.
+    pub(crate) not_ready: AtomicBool,
 }
 
 impl LiveStub {

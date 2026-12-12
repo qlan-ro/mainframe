@@ -42,6 +42,12 @@ async fn a_turn_sent_past_a_stop_lets_task_results_through_until_the_next_stop()
         ("idle parent", false, Then::Nothing, true),
         ("after a restart", false, Then::Restart, true),
         ("with the user's prompt held", true, Then::Nothing, true),
+        (
+            "after a restart with the user's prompt held",
+            true,
+            Then::Restart,
+            true,
+        ),
         ("stopped again", false, Then::StopAgain, false),
     ];
     for (case, held_prompt, then, result_sent) in cases {

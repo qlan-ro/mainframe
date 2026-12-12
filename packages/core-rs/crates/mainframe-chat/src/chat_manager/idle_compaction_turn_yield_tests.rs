@@ -189,3 +189,25 @@ async fn a_send_while_the_reservation_is_held_runs_after_it_and_finishes() {
     sink.on_result(success());
     assert_eq!(state(&manager), Some(Some(ProcessState::Idle)));
 }
+
+/// A CLI turn that fails before streaming anything still reaches a reserved chat.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_error_only_cli_turn_under_a_held_reservation_reaches_the_chat() {
+    let (manager, _, session) = fixture(IdleTestSession::new()).await;
+    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
+    let claim = manager.lifecycle.try_claim_maintenance("c").unwrap();
+    let mut failed = success();
+    failed.subtype = Some("error_during_execution".into());
+    failed.is_error = Some(true);
+    failed.result = Some("provider failed".into());
+    sink.on_result(failed);
+    assert!(!manager.shared.maintenance.active("c"));
+    let errors = manager.shared.messages.lock_recover().get("c").map_or(0, |ms| {
+        ms.iter()
+            .filter(|m| m.content.iter().any(|c| matches!(c, MessageContent::Node(mainframe_types::chat::MessageContentNode::Error { message, .. }) if message == "provider failed")))
+            .count()
+    });
+    assert_eq!(errors, 1, "the turn's error result was dropped");
+    assert_eq!(state(&manager), Some(Some(ProcessState::Idle)));
+    drop(claim);
+}

@@ -77,7 +77,7 @@ fn is_trust_permissions(lower: &str) -> bool {
 }
 
 pub(crate) fn handle_stderr(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSink) {
-    if session.maintenance.suppressing() {
+    if session.compaction_suppressing() {
         return;
     }
     let message = String::from_utf8_lossy(chunk).trim().to_string();

@@ -3,8 +3,10 @@ use std::borrow::Cow;
 
 impl SessionSinkImpl {
     pub(super) fn handle_result(&self, data: SessionResult) {
+        // Adapters swallow their own compaction's result, so one that reaches a
+        // reserved chat ends a real turn, even one that streamed nothing first.
         if self.shared.maintenance.active(&self.chat_id) {
-            return;
+            self.promote_working();
         }
         if self.take_partial_overlay() {
             self.emit_display();

@@ -198,3 +198,47 @@ async fn respawned_process_inside_the_window_is_not_signalled() {
     assert!(signals_after(&ctrl, 11).await.is_empty());
     assert!(old_ctrl.signals.lock().unwrap().is_empty());
 }
+
+/// The targeted turn ends and the next starts while the fallback fires. Its
+/// check and its signal must not straddle that change.
+#[tokio::test(flavor = "multi_thread")]
+async fn fallback_firing_across_a_turn_change_spares_the_next_turn() {
+    let s = session();
+    let (child, ctrl) = test_child();
+    s.set_child_for_test(child.clone());
+    start_turn(&s);
+    let timer = tokio::spawn(std::future::pending::<()>());
+    let id = timer.id();
+    s.state().interrupt_timer = Some(timer);
+    let fallback = crate::session::interrupt::InterruptFallback {
+        quiescence: s.quiescence.clone(),
+        state: s.state.clone(),
+        turn: 1,
+        child,
+    };
+    let held = s.state.lock().unwrap();
+    let fire = tokio::task::spawn_blocking(move || fallback.fire(id));
+    // Waiting for the session state lock, the fallback must already hold the turn.
+    let deadline = std::time::Instant::now() + Duration::from_millis(500);
+    // Held across many checks, not the instant a check takes it.
+    let mut held_for = 0;
+    while held_for < 10_000 && std::time::Instant::now() < deadline {
+        held_for = if s.quiescence.try_lock().is_err() {
+            held_for + 1
+        } else {
+            0
+        };
+        std::thread::yield_now();
+    }
+    let holds_turn = held_for == 10_000;
+    if !holds_turn {
+        let mut q = s.quiescence.lock().unwrap();
+        let now = std::time::Instant::now();
+        q.observe(&json!({ "type": "result", "subtype": "success" }), now);
+        q.observe(&json!({ "type": "system", "subtype": "init" }), now);
+    }
+    drop(held);
+    let fired = fire.await.unwrap();
+    assert!(holds_turn || !fired, "SIGINT reached the next turn");
+    assert_eq!(ctrl.signals.lock().unwrap().len(), usize::from(fired));
+}

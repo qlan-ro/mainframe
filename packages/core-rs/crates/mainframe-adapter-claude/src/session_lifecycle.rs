@@ -3,6 +3,7 @@ impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
         *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.compaction_start.lock_recover() = Default::default();
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
@@ -14,6 +15,7 @@ impl ClaudeSession {
     }
     pub async fn kill(&self) -> Result<(), AdapterError> {
         self.maintenance.finish(false);
+        self.compaction_start.lock_recover().end();
         *self.cache_evidence.lock_recover() = Default::default();
         self.state().presentation.invalidate(&NullSink);
         let child = self.state().child.clone();

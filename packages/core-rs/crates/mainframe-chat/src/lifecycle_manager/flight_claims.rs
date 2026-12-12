@@ -57,12 +57,18 @@ impl ChatLifecycleManager {
             }
             g.maintenance.claim(chat_id).ok()?
         };
-        self.reserve_unless_turn_running(chat_id)
-            .then(|| MaintenanceClaim {
-                claim: Some(flight),
-                shared: self.shared.clone(),
-                chat_id: chat_id.to_owned(),
-            })
+        let claim = MaintenanceClaim {
+            claim: Some(flight),
+            shared: self.shared.clone(),
+            chat_id: chat_id.to_owned(),
+        };
+        if !self.reserve_unless_turn_running(chat_id) {
+            return None;
+        }
+        // A send registers before it reads the reservation, so one that
+        // registered after the check above either sees it or is seen here.
+        let g = self.guards.lock_recover();
+        (g.sending.get(chat_id).copied().unwrap_or(0) == 0).then_some(claim)
     }
 
     // Under the cell lock the sink also starts a turn under, so a reservation never lands on a running turn.
