@@ -56,6 +56,7 @@ impl SessionSink for RecordingSink {
         on_error(error: AdapterError) => error.to_string();
         on_compact(id: Option<&str>) => id;
         on_compact_start() => Value::Null;
+        on_compact_reset() => Value::Null;
         on_context_usage(usage: ContextUsage) => usage;
         on_plan_file(file_path: &str) => file_path;
         on_skill_file(entry: SkillFileEntry) => entry;

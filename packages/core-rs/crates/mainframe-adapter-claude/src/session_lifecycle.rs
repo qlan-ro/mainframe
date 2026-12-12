@@ -6,8 +6,8 @@ impl ClaudeSession {
         *self.compaction_start.lock_recover() = Default::default();
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
+        self.set_compacting(false, sink);
         let mut state = self.state();
-        state.compacting = false;
         state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
         state.child = None;
