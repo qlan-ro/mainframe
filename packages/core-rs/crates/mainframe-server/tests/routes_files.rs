@@ -26,7 +26,11 @@ async fn project_server() -> (TestServer, String, TempDir) {
 }
 
 async fn get(server: &TestServer, path: &str) -> (StatusCode, Value) {
-    let resp = reqwest::get(server.http_url(path)).await.unwrap();
+    get_url(&server.http_url(path)).await
+}
+
+async fn get_url(url: &str) -> (StatusCode, Value) {
+    let resp = reqwest::get(url).await.unwrap();
     let status = resp.status();
     let body = resp.json::<Value>().await.unwrap();
     (status, body)
@@ -112,26 +116,33 @@ async fn file_content_returns_404_when_project_not_found() {
     );
 }
 
-fn file_routes(id: &str, dir: &TempDir, name: &str) -> [String; 2] {
-    let path = dir.path().join(name);
+fn file_routes(server: &TestServer, id: &str, dir: &TempDir, name: &str) -> [String; 2] {
+    let route = |endpoint: &str, path: &str| {
+        let mut url = reqwest::Url::parse(&server.http_url(endpoint)).unwrap();
+        url.query_pairs_mut().append_pair("path", path);
+        url.to_string()
+    };
     [
-        format!("/api/projects/{id}/files?path={name}"),
-        format!("/api/files/external?path={}", path.display()),
+        route(&format!("/api/projects/{id}/files"), name),
+        route(
+            "/api/files/external",
+            &dir.path().join(name).to_string_lossy(),
+        ),
     ]
 }
 
 #[tokio::test]
 async fn html_reads_return_the_whole_document_through_ten_mib() {
     let (server, id, dir) = project_server().await;
-    for name in ["report.HtM", "report.hTmL"] {
+    for name in ["report.HtM", "report+&#.hTmL"] {
         for size in [2_097_152, 2_097_153, 10_485_760, 10_485_761] {
             let start = "<!doctype html><title>Report</title><h1>Report</h1><!--";
             let end = "--><p>End of report</p>";
             let padding = "x".repeat(size - start.len() - end.len());
             let document = format!("{start}{padding}{end}");
             std::fs::write(dir.path().join(name), &document).unwrap();
-            for route in file_routes(&id, &dir, name) {
-                let (status, body) = get(&server, &route).await;
+            for route in file_routes(&server, &id, &dir, name) {
+                let (status, body) = get_url(&route).await;
                 if size > 10_485_760 {
                     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route} {size}");
                     assert_eq!(body["error"], "File too large (max 10MB)");
@@ -150,28 +161,31 @@ async fn non_html_text_and_base64_keep_their_limits() {
     let (server, id, dir) = project_server().await;
     let name = "report.html.txt";
     let file = std::fs::File::create(dir.path().join(name)).unwrap();
-    let routes = file_routes(&id, &dir, name);
+    let routes = file_routes(&server, &id, &dir, name);
     file.set_len(2_097_152).unwrap();
     for route in &routes {
-        let (status, _) = get(&server, route).await;
+        let (status, _) = get_url(route).await;
         assert_eq!(status, StatusCode::OK, "{route}");
     }
     file.set_len(2_097_153).unwrap();
     std::os::unix::fs::symlink(name, dir.path().join("alias.html")).unwrap();
-    for route in routes.iter().chain(&file_routes(&id, &dir, "alias.html")) {
-        let (status, body) = get(&server, route).await;
+    for route in routes
+        .iter()
+        .chain(&file_routes(&server, &id, &dir, "alias.html"))
+    {
+        let (status, body) = get_url(route).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route}");
         assert_eq!(body["error"], "File too large (max 2MB)");
     }
     file.set_len(10_485_760).unwrap();
     for route in &routes {
-        let (status, body) = get(&server, &format!("{route}&encoding=base64")).await;
+        let (status, body) = get_url(&format!("{route}&encoding=base64")).await;
         assert_eq!(status, StatusCode::OK, "{route}");
         assert_eq!(body["data"]["encoding"], "base64");
     }
     file.set_len(10_485_761).unwrap();
     for route in &routes {
-        let (status, body) = get(&server, &format!("{route}&encoding=base64")).await;
+        let (status, body) = get_url(&format!("{route}&encoding=base64")).await;
         assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{route}");
         assert_eq!(body["error"], "File too large (max 10MB)");
     }
@@ -186,16 +200,16 @@ async fn html_reads_reject_denied_targets_and_directories() {
     let target = blocked.join("report.html");
     std::fs::write(&target, "private").unwrap();
     std::os::unix::fs::symlink(&target, dir.path().join("link.html")).unwrap();
-    for route in file_routes(&id, &dir, "link.html") {
-        let (status, _) = get(&server, &route).await;
+    for route in file_routes(&server, &id, &dir, "link.html") {
+        let (status, _) = get_url(&route).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{route}");
     }
 
     std::fs::create_dir(dir.path().join("folder.htm")).unwrap();
-    let [project, external] = file_routes(&id, &dir, "folder.htm");
-    let (status, _) = get(&server, &project).await;
+    let [project, external] = file_routes(&server, &id, &dir, "folder.htm");
+    let (status, _) = get_url(&project).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, body) = get(&server, &external).await;
+    let (status, body) = get_url(&external).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"], "Path is not a file");
 }
