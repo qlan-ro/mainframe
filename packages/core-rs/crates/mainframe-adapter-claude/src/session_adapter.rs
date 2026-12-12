@@ -2,7 +2,7 @@ use super::*;
 use tracing::Instrument as _;
 impl AdapterSession for ClaudeSession {
     fn supports_native_compaction(&self) -> bool {
-        true
+        self.compaction_start.lock_recover().reports_lifecycle()
     }
     fn cache_classification(&self) -> mainframe_adapter_api::idle_compaction::CacheClassification {
         self.cache_evidence.lock_recover().classification

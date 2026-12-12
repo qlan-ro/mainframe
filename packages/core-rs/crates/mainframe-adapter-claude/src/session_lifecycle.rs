@@ -3,6 +3,7 @@ impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
         *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.compaction_start.lock_recover() = Default::default();
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
@@ -14,6 +15,7 @@ impl ClaudeSession {
     }
     pub async fn kill(&self) -> Result<(), AdapterError> {
         self.maintenance.finish(false);
+        self.compaction_start.lock_recover().end();
         *self.cache_evidence.lock_recover() = Default::default();
         self.state().presentation.invalidate(&NullSink);
         let child = self.state().child.clone();
@@ -67,39 +69,6 @@ impl ClaudeSession {
         }
         self.state().active_tasks.retain(|_, task| task.completed);
         Ok(())
-    }
-    fn install_interrupt_timer(&self, child_for_timer: ChildHandle) {
-        let state = self.state.clone();
-        let session_id = self.id.clone();
-        let mut current = self.state();
-        let handle = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(10_000)).await;
-            let mut st = state.lock_recover();
-            let timer_id = st.interrupt_timer.as_ref().map(|timer| timer.id());
-            if timer_id != Some(tokio::task::id()) {
-                return;
-            }
-            st.interrupt_timer = None;
-            let same = st
-                .child
-                .as_ref()
-                .is_some_and(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited));
-            if same && !child_for_timer.exited() {
-                tracing::warn!(
-                    session_id = %session_id,
-                    "protocol interrupt timed out, sending SIGINT fallback"
-                );
-                child_for_timer.signal(Signal::Int);
-            }
-        });
-        if let Some(previous) = current.interrupt_timer.replace(handle) {
-            previous.abort();
-        }
-    }
-    pub(crate) fn clear_interrupt_timer(&self) {
-        if let Some(h) = self.state().interrupt_timer.take() {
-            h.abort();
-        }
     }
     pub(crate) fn request_context_usage(&self) {
         if self.state().child.is_none() {

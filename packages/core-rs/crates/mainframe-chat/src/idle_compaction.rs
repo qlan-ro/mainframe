@@ -19,6 +19,11 @@ impl MaintenanceState {
     pub fn active(&self, chat_id: &str) -> bool {
         self.reserved.lock_recover().contains(chat_id)
     }
+    /// A provider turn outranks the reservation: its events are kept from here
+    /// on, and a compaction not yet dispatched is not sent into it.
+    pub fn yield_to_turn(&self, chat_id: &str) -> bool {
+        self.reserved.lock_recover().remove(chat_id)
+    }
     pub fn matches(&self, chat_id: &str, metadata: &CompactionMetadata) -> bool {
         self.requests.lock_recover().get(chat_id).is_some_and(|r| {
             r.id == metadata.request_id && r.session_generation == metadata.session_generation
@@ -54,12 +59,12 @@ pub(crate) struct IdleCompactor {
 
 impl IdleCompactor {
     pub async fn evaluate(&self, chat_id: &str) {
-        let Some(_claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
-            return;
-        };
         if !self.enabled().await {
             return;
         }
+        let Some(_claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
+            return;
+        };
         let Some((session, run)) = self.eligible(chat_id, (self.now)()) else {
             return;
         };
@@ -110,7 +115,8 @@ impl IdleCompactor {
             return false;
         };
         let active = cell.lock_recover();
-        session.id() == request.session_generation
+        self.shared.maintenance.active(chat_id)
+            && session.id() == request.session_generation
             && active
                 .session
                 .as_ref()

@@ -7,6 +7,10 @@ impl SessionSinkImpl {
         metadata: Option<MessageMetadata>,
         presentation: Option<mainframe_types::transcript_presentation::TranscriptPresentation>,
     ) {
+        let out_of_turn = metadata.as_ref().is_some_and(|meta| meta.out_of_turn);
+        if !out_of_turn {
+            self.promote_working();
+        }
         if self.shared.maintenance.active(&self.chat_id) {
             return;
         }
@@ -16,7 +20,6 @@ impl SessionSinkImpl {
             "assistant message received"
         );
 
-        let out_of_turn = metadata.as_ref().is_some_and(|meta| meta.out_of_turn);
         if !out_of_turn
             && !content.iter().any(crate::handoff::items::is_subagent_block)
             && presentation
@@ -27,9 +30,6 @@ impl SessionSinkImpl {
             self.take_partial_overlay();
         }
 
-        if !out_of_turn {
-            self.promote_working();
-        }
         self.track_tools(&content);
         self.enter_plan_mode(&content);
         let cleaned = self.clean_content(content);
@@ -46,32 +46,41 @@ impl SessionSinkImpl {
             self.transient_with_id(ChatMessageType::Assistant, cleaned, Some(meta), vendor_id);
         self.append_timed_and_display(message);
     }
-    /// An assistant message while the chat is not `Working` means the CLI began
-    /// a turn without a user send (e.g. after a background-task notification):
-    /// the daemon observes the turn running here, so this is its start.
-    fn promote_working(&self) {
-        if let Some(cell) = self.shared.active(&self.chat_id) {
-            let updated = {
-                let mut guard = cell.lock_recover();
-                if guard.chat.process_state != Some(Some(ProcessState::Working)) {
-                    guard.chat.process_state = Some(Some(ProcessState::Working));
-                    Some(guard.chat.clone())
-                } else {
-                    None
-                }
-            };
-            if let Some(chat) = updated {
-                self.shared
-                    .prepare_live_update(
-                        &chat.id,
-                        &ChatPatch {
-                            process_state: Some(Some(ProcessState::Working)),
-                            ..Default::default()
-                        },
-                    )
-                    .emit(chat, None);
-                self.notify_surface(self.shared.turn_started_event(&self.chat_id));
+    /// An assistant message or a streamed reply while the chat is not `Working`
+    /// means the CLI began a turn without a user send (e.g. after a
+    /// background-task notification): the daemon observes the turn here. The
+    /// turn takes the chat back from an idle-compaction reservation, under the
+    /// cell lock the reservation is taken under.
+    pub(super) fn promote_working(&self) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        let updated = {
+            let mut guard = cell.lock_recover();
+            if self.shared.maintenance.yield_to_turn(&self.chat_id) {
+                tracing::info!(
+                    chat_id = self.chat_id,
+                    "provider turn took the chat back from idle compaction"
+                );
             }
+            if guard.chat.process_state != Some(Some(ProcessState::Working)) {
+                guard.chat.process_state = Some(Some(ProcessState::Working));
+                Some(guard.chat.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(chat) = updated {
+            self.shared
+                .prepare_live_update(
+                    &chat.id,
+                    &ChatPatch {
+                        process_state: Some(Some(ProcessState::Working)),
+                        ..Default::default()
+                    },
+                )
+                .emit(chat, None);
+            self.notify_surface(self.shared.turn_started_event(&self.chat_id));
         }
     }
     fn track_tools(&self, content: &[MessageContent]) {

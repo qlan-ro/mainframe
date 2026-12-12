@@ -259,3 +259,21 @@ fn a_reported_turn_keeps_the_queued_line_unwritten() {
     // Lines without a guard pass.
     assert!(write_line(&guards, &recorder));
 }
+
+#[test]
+fn only_a_queued_line_that_went_out_awaits_a_turn_for_interrupts() {
+    let (guards, recorder) = guarded();
+    let tracker = &recorder.tracker;
+    tracker
+        .lock_recover()
+        .observe(&state("running"), Instant::now());
+    assert!(!write_line(&guards, &recorder));
+    tracker
+        .lock_recover()
+        .observe(&state("idle"), Instant::now());
+    assert_eq!(tracker.lock_recover().interrupt_target(), None);
+
+    let (guards, recorder) = guarded();
+    assert!(write_line(&guards, &recorder));
+    assert_eq!(recorder.tracker.lock_recover().interrupt_target(), Some(1));
+}

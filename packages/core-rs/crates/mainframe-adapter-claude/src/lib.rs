@@ -22,6 +22,7 @@ pub mod artifact_client;
 mod artifact_publish;
 pub mod assistant_event;
 mod cliproxy;
+mod compaction_start;
 mod constants;
 mod context_breakdown;
 mod context_files;

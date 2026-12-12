@@ -1,5 +1,4 @@
-//! `github_pairs` — one row per todo↔issue pairing, keyed on `todo_id` (never
-//! `number`, which the board reuses after a delete). Carries the
+//! `github_pairs` — one row per todo↔issue pairing, keyed on `todo_id`. Carries the
 //! 3-way-diff baseline (`base_*`) and the `pair_state` shown in the UI.
 
 use std::collections::HashMap;

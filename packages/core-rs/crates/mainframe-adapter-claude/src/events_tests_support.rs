@@ -46,6 +46,7 @@ impl SessionSink for RecordingSink {
         on_message(content: Vec<MessageContent>, metadata: Option<MessageMetadata>) =>
             json!({"id": metadata.and_then(|m| m.vendor_id), "content": content});
         on_tool_result(content: Vec<MessageContent>, id: Option<String>) => json!({"id": id, "content": content});
+        on_message_partial(id: &str, content: Vec<MessageContent>) => json!({"id": id, "content": content});
         on_permission(request: ControlRequest) => json!({
             "grantable": request.suggestions.iter().map(ControlUpdate::grantable).collect::<Vec<_>>(),
             "request": request,

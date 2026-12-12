@@ -1,12 +1,18 @@
 use super::*;
+use crate::compaction_start::CommandState;
 use mainframe_adapter_api::idle_compaction::*;
 
 impl ClaudeSession {
     pub(crate) fn is_retired_maintenance_event(&self, event: &Value) -> bool {
-        event
-            .get("uuid")
-            .and_then(Value::as_str)
-            .is_some_and(|id| self.maintenance_ids.lock_recover().contains(id))
+        let ids = self.maintenance_ids.lock_recover();
+        ["uuid", "command_uuid"]
+            .iter()
+            .filter_map(|key| event.get(*key).and_then(Value::as_str))
+            .any(|id| ids.contains(id))
+    }
+    /// Whether a running compaction owns stdout, so its events are not a turn's.
+    pub(crate) fn compaction_suppressing(&self) -> bool {
+        self.maintenance.suppressing() && self.compaction_start.lock_recover().owns_stream()
     }
     pub(super) async fn compact_idle(
         &self,
@@ -15,12 +21,21 @@ impl ClaudeSession {
         if !self.is_spawned() || request.session_generation != self.id {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
+        if !self.compaction_start.lock_recover().reports_lifecycle() {
+            return Err(AdapterError::Unavailable(
+                "the CLI has not reported command lifecycles",
+            ));
+        }
         let receiver = self.maintenance.begin(request.clone())?;
+        self.compaction_start
+            .lock_recover()
+            .begin(&request.command_uuid);
         self.maintenance_ids
             .lock_recover()
             .insert(request.command_uuid.clone());
         if let Err(error) = self.write_command("compact", "", Some(&request.command_uuid), true) {
             self.maintenance.finish(false);
+            self.compaction_start.lock_recover().end();
             return Err(error);
         }
         self.maintenance
@@ -28,12 +43,19 @@ impl ClaudeSession {
             .await
     }
     pub(crate) fn handle_maintenance_event(&self, event: &Value, sink: &dyn SessionSink) -> bool {
-        if !self.maintenance.suppressing() {
+        let request = self.maintenance.request();
+        let mut start = self.compaction_start.lock_recover();
+        let dropped = start.observe(event) == CommandState::Dropped;
+        let owned = start.owns_stream();
+        drop(start);
+        if dropped {
+            self.maintenance.finish(false);
+        }
+        if !self.maintenance.suppressing() || !owned {
             return self.is_retired_maintenance_event(event);
         }
         let ty = event.get("type").and_then(Value::as_str);
         let subtype = event.get("subtype").and_then(Value::as_str);
-        let request = self.maintenance.request();
         if ty == Some("system")
             && subtype == Some("compact_boundary")
             && let Some(request) = &request
@@ -57,6 +79,7 @@ impl ClaudeSession {
             let success = event.get("is_error").and_then(Value::as_bool) != Some(true)
                 && subtype == Some("success");
             self.maintenance.finish(success);
+            self.compaction_start.lock_recover().end();
             if let Some(request) = request {
                 sink.on_maintenance_result(request, maintenance_result(subtype, success));
             }
@@ -97,12 +120,16 @@ mod tests {
         bytes.push(b'\n');
         crate::events::handle_stdout(session, &bytes, sink);
     }
+    fn lifecycle(command: &str, state: &str) -> Value {
+        json!({"type":"command_lifecycle","command_uuid":command,"state":state})
+    }
     #[tokio::test]
     async fn native_command_has_uuid_and_suppresses_activity_until_terminal_result() {
         let session = session();
         let mut stdin = spawned_with_stdin(&session);
-        let before = session.last_activity_at();
         let sink = RecordingSink::default();
+        emit(&session, lifecycle("prompt", "completed"), &sink);
+        let before = session.last_activity_at();
         let req = request(&session);
         let future = session.compact_idle(req.clone());
         tokio::pin!(future);
@@ -111,6 +138,7 @@ mod tests {
             assert_eq!(payload["uuid"], req.command_uuid);
             assert_eq!(payload["message"]["content"][0]["text"], "/compact");
         }}
+        emit(&session, lifecycle(&req.command_uuid, "started"), &sink);
         assert!(
             tokio::time::timeout(std::time::Duration::from_millis(5_100), &mut future)
                 .await
@@ -146,12 +174,18 @@ mod tests {
     #[tokio::test]
     async fn qa408_ordinary_turn_without_boundary_is_not_compaction() {
         let session = session();
+        let mut stdin = spawned_with_stdin(&session);
         let sink = RecordingSink::default();
-        let receiver = session.maintenance.begin(request(&session)).unwrap();
+        emit(&session, lifecycle("prompt", "completed"), &sink);
+        let req = request(&session);
+        let future = session.compact_idle(req.clone());
+        tokio::pin!(future);
+        tokio::select! { result=&mut future => panic!("premature result {result:?}"), _=stdin.recv() => {} }
+        emit(&session, lifecycle(&req.command_uuid, "started"), &sink);
         for line in include_str!("__fixtures__/qa408-non-compaction.jsonl").lines() {
             emit(&session, serde_json::from_str(line).unwrap(), &sink);
         }
-        assert!(session.maintenance.wait(receiver, 10).await.is_err());
+        assert!(future.await.is_err());
         assert!(sink.compactions.lock().unwrap().is_empty());
         assert!(session.maintenance.ready());
     }
@@ -191,6 +225,17 @@ mod failure_tests {
         stale.session_generation = "old".into();
         assert!(session.compact_idle(stale).await.is_err());
         assert!(stdin.try_recv().is_err());
+        assert!(session.compact_idle(request(&session)).await.is_err());
+        assert!(
+            stdin.try_recv().is_err(),
+            "dispatched before lifecycles were seen"
+        );
+        let lifecycle = json!({"type":"command_lifecycle","command_uuid":"p","state":"completed"});
+        crate::events::handle_stdout(
+            &session,
+            format!("{lifecycle}\n").as_bytes(),
+            &RecordingSink::default(),
+        );
         session.set_stdin_for_test(None);
         assert!(session.compact_idle(request(&session)).await.is_err());
         assert!(session.ready_for_input());
@@ -217,3 +262,7 @@ mod failure_tests {
         assert!(sink.compactions.lock().unwrap().is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "compaction_start_tests.rs"]
+mod start_tests;

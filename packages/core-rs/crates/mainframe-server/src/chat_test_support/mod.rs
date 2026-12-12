@@ -173,6 +173,12 @@ impl AdapterSession for StubSession {
     fn supports_steer(&self) -> bool {
         self.live.is_some()
     }
+    fn ready_for_input(&self) -> bool {
+        !self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.not_ready.load(Ordering::SeqCst))
+    }
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         let busy = self
             .live
