@@ -1,7 +1,7 @@
 import type { Root } from 'mdast';
 import type { Plugin } from 'unified';
 import { visitParents, SKIP } from 'unist-util-visit-parents';
-import { parseFileHref } from '@/lib/files/file-href';
+import { parseFileHref, startsWithRouteSegment } from '@/lib/files/file-href';
 
 export const REPLY_PATHS = 'data-reply-paths';
 
@@ -18,26 +18,27 @@ export const remarkReplyPaths: Plugin<[], Root> = () => (tree) => {
   });
 };
 
-const TOKEN = /(?<=^|[\s"'“‘<])[^\s"'“”‘’<>]+/gu;
-const RELATIVE = /^(?:[\p{L}\p{N}_.@+%-]+|\([\w-]+\)|\[[\w-]+\])\//u;
+const TOKEN = /(?<=^|[\s"'“‘<])(?:[^\s"'“”‘’<>]|(?<=[\p{L}\p{N}])['’](?=[\p{L}\p{N}]))+/gu;
+const RELATIVE = /^[\p{L}\p{N}_.@+%’'-]+\//u;
 const LOCAL_URL = /^file:\/\/(?:localhost)?\//;
 const EXTENSION = /[^/.]\.[\w-]+$/u;
 
 function candidate(label: string, inline: boolean) {
   if (!label.includes('/')) return null;
   if (/^file:/i.test(label) && !LOCAL_URL.test(label)) return null;
-  const target = parseFileHref(label);
+  const target = parseFileHref(label, 'bare');
   if (!target || target.path.endsWith('/')) return null;
   const path = target.path;
   if (LOCAL_URL.test(path) || path.startsWith('~/')) return target;
   if (path.startsWith('//')) return null;
   if (path.startsWith('/')) return path.includes('/', 1) || EXTENSION.test(path) ? target : null;
-  return inline && RELATIVE.test(label) && EXTENSION.test(path) ? target : null;
+  return inline && (RELATIVE.test(label) || startsWithRouteSegment(label)) && EXTENSION.test(path) ? target : null;
 }
 
 function pathLabel(token: string) {
   let offset = 0;
-  while (offset < token.length && '([{'.includes(token[offset]!) && !RELATIVE.test(token.slice(offset))) offset++;
+  while (offset < token.length && '([{'.includes(token[offset]!) && !startsWithRouteSegment(token.slice(offset)))
+    offset++;
   const closing: string[] = [];
   let end = token.length;
   for (let i = offset; i < token.length; i++) {

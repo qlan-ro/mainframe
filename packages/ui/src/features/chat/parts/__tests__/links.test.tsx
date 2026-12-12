@@ -56,6 +56,7 @@ it.each([
   ['https://example.com/a', { type: 'open-url-tab', url: 'https://example.com/a' }],
   ['/repo/src/a.ts', file('/repo/src/a.ts')],
   ['src/a.ts', file('src/a.ts')],
+  ['src/a.ts#L42C3', file('src/a.ts#L42C3')],
   ['file:///repo/src/a.ts', file('file:///repo/src/a.ts')],
   ['/repo/src/a.ts:42:7', file('/repo/src/a.ts', 41, 6)],
 ])('%s opens in the app on a click, and a drag across it selects its words instead', (href, intent) => {
@@ -163,15 +164,22 @@ it('previews the checkout and worktree copies of the same file separately', asyn
       <SmartLink href="src/a.ts">copy</SmartLink>
     </>,
   );
-  for (const [name, content] of [
-    ['original', 'checkout'],
-    ['copy', 'worktree'],
+  for (const [name, content, key] of [
+    ['original', 'checkout', '/repo/src/a.ts'],
+    ['copy', 'worktree', 'src/a.ts'],
   ] as const) {
     const link = screen.getByRole('link', { name });
+    expect(link).toHaveAttribute('data-testid', `chat-fileref-${key}`);
     fireEvent.focus(link);
-    expect(await within(screen.getByRole('tooltip')).findByText(content)).toBeVisible();
+    const tooltip = within(screen.getByRole('tooltip'));
+    expect(tooltip.getByText(key)).toBeVisible();
+    expect(await tooltip.findByText(content)).toBeVisible();
     fireEvent.keyDown(link, { key: 'Escape' });
   }
+  fireEvent.contextMenu(screen.getByRole('link', { name: 'original' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Copy relative path' }));
+  await act(async () => {});
+  expect(writeText).toHaveBeenCalledWith('/repo/src/a.ts');
 });
 
 it.each([

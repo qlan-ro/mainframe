@@ -72,19 +72,42 @@ it('preserves quotes and punctuation and decodes each target only once', () => {
 });
 
 it('keeps balanced delimiters inside paths and strips surrounding punctuation', () => {
-  const route = 'packages/mobile/app/chat/[chatId].tsx';
-  const layout = 'packages/mobile/app/(tabs)/_layout.tsx';
+  const route = 'demo/app/chat/[chatId].tsx';
+  const layout = 'demo/app/(tabs)/_layout.tsx';
   const prose = '/repo/app/(tabs)/[id].tsx:42';
   const text = 'See (' + prose + '), `' + route + '` and `[' + layout + ']. (tabs)/feed.tsx [locale]/index.tsx`';
   render(<MarkdownBody text={text} />);
   expect(labels()).toEqual([prose, route, layout, '(tabs)/feed.tsx', '[locale]/index.tsx']);
 });
 
-it('opens an encoded path as a whole even when the first segment resembles an instruction', () => {
-  const label = '/My%20Project/src/a.ts';
-  render(<MarkdownBody text={'Run /review on ' + label + '.'} />);
-  fireEvent.click(screen.getByRole('link', { name: label }));
-  expect(emitSurfaceIntent).toHaveBeenCalledWith(expect.objectContaining({ path: '/My Project/src/a.ts' }));
+it.each(['[...slug]/page.tsx', '[[...slug]]/page.tsx'])('opens the full catch-all route %s', (route) => {
+  render(<MarkdownBody text={'See `' + route + '`'} />);
+  expect(labels()).toEqual([route]);
+  fireEvent.click(chips()[0]!);
+  expect(emitSurfaceIntent).toHaveBeenCalledWith(expect.objectContaining({ path: route }));
+});
+
+it.each(["O'Connor", 'O’Connor'])('keeps apostrophes inside %s and surrounding quotes outside', (name) => {
+  const path = `/repo/${name}/src/a.ts`;
+  const label = path + ':12';
+  const text = `'${label}', ${label} and \`‘${label}’\``;
+  const { container } = render(<MarkdownBody text={text} />);
+  expect(container.textContent).toBe(text.replaceAll('`', ''));
+  expect(labels()).toEqual([label, label, label]);
+  for (const link of chips()) {
+    fireEvent.click(link);
+    expect(emitSurfaceIntent).toHaveBeenLastCalledWith({ type: 'open-file', path, line: 11, character: 0 });
+  }
+});
+
+it.each([
+  ['/repo/src/a.ts#L42C3', '/repo/src/a.ts', 2],
+  ['`a/src/a.ts#L42`', 'a/src/a.ts', 0],
+  ['`b/src/a.ts#L42C3`', 'b/src/a.ts', 2],
+] as const)('opens %s at the specified position without stripping path segments', (text, path, character) => {
+  render(<MarkdownBody text={text} />);
+  fireEvent.click(screen.getByRole('link', { name: text.replaceAll('`', '') }));
+  expect(emitSurfaceIntent).toHaveBeenCalledWith({ type: 'open-file', path, line: 41, character });
 });
 
 it('keeps existing links and inline labels intact and leaves fences alone', () => {

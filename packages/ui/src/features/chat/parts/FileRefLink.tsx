@@ -15,7 +15,7 @@ import {
 import { useMenuCopyFeedback, type UseMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
-import { toFileRef } from '@/lib/files/file-ref';
+import { fileOpenPaths } from '@/lib/files/file-ref';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
@@ -81,9 +81,7 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
   const copyFeedback = useMenuCopyFeedback();
   const { onMouseDown, endedDrag } = useLinkDragSelect();
 
-  const ref = toFileRef(fileTarget.path, bases);
-  const absolute = ref.absolute ?? ref.relative;
-  const relative = ref.relative;
+  const { key: relative, absolute = relative } = fileOpenPaths(fileTarget.path, bases);
   const hasPosition = typeof fileTarget.line === 'number' && typeof fileTarget.character === 'number';
   const position = hasPosition
     ? { line: fileTarget.line as number, character: fileTarget.character as number }
