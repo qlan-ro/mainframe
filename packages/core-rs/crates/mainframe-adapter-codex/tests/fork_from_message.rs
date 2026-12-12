@@ -164,3 +164,6 @@ async fn a_cut_at_the_first_prompt_or_an_unknown_id_is_point_not_found() {
         );
     }
 }
+
+#[path = "fork_pin_paging.rs"]
+mod paging;

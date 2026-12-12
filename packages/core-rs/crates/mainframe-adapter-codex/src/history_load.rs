@@ -58,11 +58,10 @@ pub(crate) async fn load_history_inner(
     turn_cap: Option<&str>,
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
-    let turns =
-        crate::history_complete::read_complete(temp, resume_thread_id, Some(executable)).await?;
+    let turns = crate::history_complete::read_complete(temp, resume_thread_id, executable).await?;
     let turns = truncate_at_turn_cap(turns, turn_cap, resume_thread_id);
 
-    build_history(temp, resume_thread_id, &turns, None, deps).await
+    build_history(temp, resume_thread_id, executable, &turns, None, deps).await
 }
 
 /// Nest the child threads the `turns` name and convert them to messages.
@@ -70,6 +69,7 @@ pub(crate) async fn load_history_inner(
 pub(crate) async fn build_history(
     temp: &Arc<JsonRpcClient>,
     thread_id: &str,
+    executable: &str,
     turns: &[ThreadReadTurn],
     // Children already read by an earlier call over the same thread; a window
     // that converts again after each page passes one so no child is re-read.
@@ -93,17 +93,17 @@ pub(crate) async fn build_history(
     };
 
     let rollout = deps.map(|d| &d.rollout);
-    let structured_prompts = crate::history_collab_resolve::spawn_prompts(&all_items);
-    let needs_briefs = all_items.iter().any(|item| {
-        matches!(
-            item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
-                && !structured_prompts.contains_key(&activity.agent_thread_id)
-        )
-    });
+    let needs_briefs = needs_spawn_briefs(&all_items);
     let (children, dependencies) = match known_children {
         None => {
-            let (mut children, dependencies) =
-                load_children(temp, &child_thread_ids, &agent_meta_by_thread, rollout).await?;
+            let (mut children, dependencies) = load_children(
+                temp,
+                executable,
+                &child_thread_ids,
+                &agent_meta_by_thread,
+                rollout,
+            )
+            .await?;
             load_spawn_briefs(&mut children, needs_briefs, thread_id, deps).await;
             (children, dependencies)
         }
@@ -114,7 +114,7 @@ pub(crate) async fn build_history(
                 .cloned()
                 .collect();
             let (loaded, dependencies) =
-                load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
+                load_children(temp, executable, &missing, &agent_meta_by_thread, rollout).await?;
             known.extend(loaded);
             load_spawn_briefs(known, needs_briefs, thread_id, deps).await;
             (known.clone(), dependencies)
@@ -124,6 +124,16 @@ pub(crate) async fn build_history(
         dependencies,
         state: json!(agent_meta_by_thread),
         messages: convert_turns(turns, thread_id, &children, &agent_meta_by_thread),
+    })
+}
+
+fn needs_spawn_briefs(items: &[ThreadItem]) -> bool {
+    let structured_prompts = crate::history_collab_resolve::spawn_prompts(items);
+    items.iter().any(|item| {
+        matches!(
+            item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
+                && !structured_prompts.contains_key(&activity.agent_thread_id)
+        )
     })
 }
 

@@ -43,7 +43,7 @@ pub(crate) fn known_to_lack(executable: &str) -> bool {
         .is_some_and(|set| set.as_ref().is_some_and(|set| set.contains(executable)))
 }
 
-fn remember_lacking(executable: &str) {
+pub(crate) fn remember_lacking(executable: &str) {
     if let Ok(mut set) = LACKING.lock() {
         set.get_or_insert_default().insert(executable.to_owned());
     }
@@ -131,7 +131,8 @@ pub(crate) async fn load_window(
             converted = None;
             continue;
         }
-        let loaded = build_history(temp, thread_id, &turns, Some(&mut children), deps).await?;
+        let known = Some(&mut children);
+        let loaded = build_history(temp, thread_id, executable, &turns, known, deps).await?;
         let done = !older || (req.enough)(&loaded.messages);
         converted = Some(loaded.messages);
         if done {

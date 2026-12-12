@@ -113,41 +113,41 @@ async fn older_pages_are_fetched_by_cursor_through_one_client() {
     );
 }
 
-#[tokio::test]
-async fn a_cli_without_the_method_falls_back_and_is_not_asked_again() {
-    let dir = tempdir().unwrap();
-    let capture = dir.path().join("capture.jsonl");
-    let fake = write_fake_app_server(
-        dir.path(),
-        &capture,
-        r#"    thread/turns/list)
+const LEGACY_SERVER: &str = r#"    thread/turns/list)
       printf '{"id":%s,"error":{"code":-32600,"message":"Invalid request: unknown variant `thread/turns/list`"}}\n' "$id"
       ;;
     thread/read)
       printf '{"id":%s,"result":{"thread":{"id":"thread-1","turns":[{"id":"turn-1","status":"completed","items":[{"type":"agentMessage","id":"m1","text":"WHOLE"}]}]}}}\n' "$id"
-      ;;"#,
-    );
-    let session = session(Some("thread-1"), None, &fake);
-    assert!(
-        session.will_page_history().await,
-        "nothing is known about the CLI yet"
-    );
+      ;;"#;
 
-    assert!(window(&session, |_| true).await.is_none());
-    assert!(
-        !session.will_page_history().await,
-        "the warm-up keeps the full restore once the CLI is known to lack the method"
-    );
-    assert!(window(&session, |_| true).await.is_none());
-    let history = session.load_history().await.unwrap();
-
-    assert_eq!(message_texts(&history), ["WHOLE"]);
-    let requests = captured_requests(&capture);
-    assert_eq!(
-        requests_with_method(&requests, "thread/turns/list").len(),
-        1,
-        "an executable that lacks the method is not probed on every open"
-    );
+#[tokio::test]
+async fn a_cli_without_the_method_falls_back_and_is_not_asked_again() {
+    for first_read in ["window", "complete"] {
+        let dir = tempdir().unwrap();
+        let capture = dir.path().join("capture.jsonl");
+        let fake = write_fake_app_server(dir.path(), &capture, LEGACY_SERVER);
+        let session = self::session(Some("thread-1"), None, &fake);
+        assert!(session.will_page_history().await, "{first_read}");
+        if first_read == "window" {
+            assert!(window(&session, |_| true).await.is_none());
+        } else {
+            assert_eq!(
+                message_texts(&session.load_history().await.unwrap()),
+                ["WHOLE"]
+            );
+        }
+        assert!(!session.will_page_history().await, "{first_read}");
+        assert!(window(&session, |_| true).await.is_none());
+        assert_eq!(
+            message_texts(&session.load_history().await.unwrap()),
+            ["WHOLE"]
+        );
+        assert_eq!(
+            requests_with_method(&captured_requests(&capture), "thread/turns/list").len(),
+            1,
+            "{first_read}: an executable without paging is only probed once"
+        );
+    }
 }
 
 #[tokio::test]
@@ -276,3 +276,6 @@ async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one()
 
 #[path = "history_paging/complete.rs"]
 mod complete;
+
+#[path = "history_paging/legacy_children.rs"]
+mod legacy_children;

@@ -12,6 +12,7 @@ async fn complete_history_reads_every_page_without_hydrating() {
     assert!(requests_with_method(&requests, "thread/read").is_empty());
     let pages = requests_with_method(&requests, "thread/turns/list");
     assert_eq!(pages.len(), 2);
+    assert!(pages.iter().all(|p| p["params"]["limit"] == 100));
     assert!(pages.iter().all(|p| p["params"]["itemsView"] == "full"));
 }
 

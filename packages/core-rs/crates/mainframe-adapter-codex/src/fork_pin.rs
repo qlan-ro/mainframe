@@ -110,9 +110,21 @@ pub(crate) async fn pin_fork_point(
     .await
     .map_err(|e| ForkPinError::Failed(e.to_string()))?;
 
-    let result =
-        crate::history_complete::read_complete(&temp, &request.source_session_id, Some(executable))
-            .await;
+    let mut found_cut = false;
+    let result = crate::history_complete::read_until(
+        &temp,
+        &request.source_session_id,
+        executable,
+        |turn| match &request.cut {
+            None => turn.status != "inProgress",
+            Some(_) if found_cut => true,
+            Some(cut) => {
+                found_cut = turn_has_user_message(turn, &cut.vendor_message_id);
+                false
+            }
+        },
+    )
+    .await;
     temp.close();
 
     let turns = result.map_err(|e| map_pin_error(&e.0))?;

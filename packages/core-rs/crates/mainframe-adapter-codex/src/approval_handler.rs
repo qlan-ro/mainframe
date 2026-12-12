@@ -177,3 +177,32 @@ impl ApprovalHandler {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mainframe_adapter_api::test_support::NullSink;
+
+    #[test]
+    fn rejecting_all_cancels_pending_terminal_input() {
+        let handler = ApprovalHandler::new(Arc::new(NullSink));
+        let replies = Arc::new(Mutex::new(Vec::new()));
+        let captured = replies.clone();
+        handler.handle_request(
+            "item/commandExecution/requestApproval",
+            &json!({"kind":"writeStdin", "threadId":"thread-1", "turnId":"turn-1",
+                "itemId":"command-1", "approvalId":"stdin-1", "command":"yes",
+                "availableDecisions":["accept", "cancel"]}),
+            RequestId::Number(7),
+            Box::new(move |id, reply| {
+                captured.lock_recover().push((id, reply));
+                Ok(())
+            }),
+        );
+        handler.reject_all();
+        assert_eq!(
+            *replies.lock_recover(),
+            vec![(RequestId::Number(7), json!({"decision":"cancel"}))]
+        );
+    }
+}

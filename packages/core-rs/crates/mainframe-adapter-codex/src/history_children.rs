@@ -30,6 +30,7 @@ struct ChildHistory {
 
 pub(super) async fn load_children(
     temp: &Arc<JsonRpcClient>,
+    executable: &str,
     ids: &[String],
     metadata: &HashMap<String, AgentMetadata>,
     rollout: Option<&RolloutReaderDeps>,
@@ -37,7 +38,7 @@ pub(super) async fn load_children(
     let mut children = Children::default();
     let mut dependencies = Some(Vec::new());
     for id in ids {
-        let Some(child) = read_child(temp, id, metadata.get(id), rollout).await? else {
+        let Some(child) = read_child(temp, executable, id, metadata.get(id), rollout).await? else {
             dependencies = None;
             continue;
         };
@@ -59,6 +60,7 @@ pub(super) async fn load_children(
 
 async fn read_child(
     temp: &Arc<JsonRpcClient>,
+    executable: &str,
     id: &str,
     metadata: Option<&AgentMetadata>,
     deps: Option<&RolloutReaderDeps>,
@@ -84,7 +86,7 @@ async fn read_child(
         Some(path) if names_thread(path, id) => HistoryDependency::capture(path.into()).await,
         _ => None,
     };
-    let turns = match crate::history_complete::read_complete(temp, id, None).await {
+    let turns = match crate::history_complete::read_complete(temp, id, executable).await {
         Ok(value) => value,
         Err(error) => {
             tracing::warn!(error = %error.0, child_id = id, "failed to read child thread, nesting will be skipped");
