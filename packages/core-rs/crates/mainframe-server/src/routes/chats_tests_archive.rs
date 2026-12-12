@@ -67,3 +67,55 @@ async fn archive_removes_a_worktree_only_when_asked_and_nothing_would_be_lost() 
         (json!("removed"), false)
     );
 }
+
+/// A session that will not stop refuses the archive, a delete from the branch menu still finds it, and a retry archives.
+#[tokio::test]
+async fn archive_refuses_a_session_that_will_not_stop_and_the_worktree_stays_protected() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "archive_refuses_a_session_that_will_not_stop_and_the_worktree_stays_protected",
+    ) {
+        return;
+    }
+    let (ctx, project_id, _repo) = crate::worktree_base_tests::project().await;
+    let adapter = StubAdapter::live("claude");
+    ctx.core.adapter_registry.register(adapter.clone());
+    let client = RouteClient::start(ctx.clone()).await;
+    let chat = chat_in_new_worktree(&ctx, &project_id, "stuck").await;
+    ctx.chat.chat_manager.start_chat(&chat.id).await;
+    let live = adapter.live.as_ref().unwrap();
+    live.refuse_kill
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let archive = format!("POST /api/chats/{}/archive?deleteWorktree=true", chat.id);
+    let worktree = chat.worktree_path.clone().unwrap();
+
+    let (status, refused) = client.send(&archive, "").await;
+    assert_eq!(status, 409, "{refused}");
+    assert!(
+        refused["error"]
+            .as_str()
+            .unwrap()
+            .contains("did not stop, so nothing was archived"),
+        "{refused}"
+    );
+    let stored = crate::worktree_base_tests::stored_chat(&ctx, &chat.id).await;
+    assert_eq!(stored.status, ChatStatus::Active);
+    assert!(ctx.chat.chat_manager.is_chat_running(&chat.id));
+
+    let delete = format!("POST /api/projects/{project_id}/git/delete-worktree");
+    let (status, asked) = client
+        .send(&delete, json!({ "worktreePath": worktree }))
+        .await;
+    assert_eq!(status, 409, "{asked}");
+    let acknowledged = json!({ "worktreePath": worktree, "acknowledged": asked["confirmToken"] });
+    let (status, kept) = client.send(&delete, acknowledged).await;
+    assert_eq!(status, 409, "{kept}");
+    assert!(std::path::Path::new(&worktree).exists());
+
+    live.refuse_kill
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        archived_worktree(&client, &chat, "?deleteWorktree=true").await,
+        (json!("removed"), false)
+    );
+}

@@ -109,7 +109,8 @@ mod worktree_users;
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError, TrustWorkspaceError,
+    ArchiveError, CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError,
+    TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;

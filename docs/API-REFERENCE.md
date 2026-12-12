@@ -311,7 +311,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`) |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
 | `GET /api/chats/{id}/pending-permission` | The chat's currently outstanding permission request, if any | — | `ControlRequest \| null` |

@@ -42,6 +42,7 @@ import {
   requestWorktreeArchiveChoice,
   stageArchiveChoice,
   stageDiscard,
+  takeArchiveChoice,
   takeDiscard,
 } from '../runtime/archive-confirm-bridge';
 
@@ -86,7 +87,16 @@ export function useArchiveSession(remoteId: string, hasWorktree: boolean, tempor
         choice = answer;
       }
       stageArchiveChoice(remoteId, choice);
-      await aui.threadListItem.archive();
+      try {
+        await aui.threadListItem.archive();
+      } catch (err: unknown) {
+        console.warn('[useArchiveSession] archive failed', { remoteId, err });
+        mfToast.error('Could not archive the chat', {
+          description: err instanceof Error ? err.message : 'Try again.',
+        });
+      } finally {
+        takeArchiveChoice(remoteId);
+      }
     })();
   }, [remoteId, hasWorktree, temporary, aui]);
 }

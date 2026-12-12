@@ -35,8 +35,8 @@ function performArchive(chat: Chat, deleteWorktree: boolean): void {
       const notice = worktreeRemovalNotice(worktree);
       if (notice) Alert.alert(notice.title, notice.body);
     })
-    .catch(() => {
+    .catch((error: unknown) => {
       updateChat({ id: chat.id, status: chat.status });
-      Alert.alert('Could not archive session');
+      Alert.alert('Could not archive session', error instanceof Error ? error.message : undefined);
     });
 }

@@ -138,6 +138,26 @@ impl HttpStatus for DiscardError {
     }
 }
 
+/// Error surfaced by `try_archive_chat`. Nothing was archived, and the
+/// session keeps its handle so a retry or a worktree delete still sees it.
+#[derive(Debug, thiserror::Error)]
+pub enum ArchiveError {
+    #[error(
+        "The session of chat {chat_id} did not stop, so nothing was archived. Try again. ({source})"
+    )]
+    SessionWouldNotStop {
+        chat_id: String,
+        #[source]
+        source: mainframe_adapter_api::AdapterError,
+    },
+}
+
+impl HttpStatus for ArchiveError {
+    fn status_kind(&self) -> StatusKind {
+        StatusKind::Conflict
+    }
+}
+
 /// Error surfaced by `remove_project`.
 #[derive(Debug, thiserror::Error)]
 pub enum RemoveProjectError {

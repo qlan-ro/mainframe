@@ -13,7 +13,7 @@ pub enum WorktreeRemoval {
     Removed,
     /// The worktree is gone; its branch holds commits no other ref has.
     BranchKept,
-    /// Another open chat is bound to the worktree, or a session in it would not stop.
+    /// Another open chat is bound to the worktree.
     InUse,
     UncommittedChanges,
     /// HEAD holds commits no branch, tag or remote has.

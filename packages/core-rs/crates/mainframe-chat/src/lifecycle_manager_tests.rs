@@ -67,7 +67,7 @@ async fn archiving_kills_the_chats_work_and_the_last_chat_of_a_scope_releases_it
         let cells = &mgr.shared.active_chats;
         cells.insert("c1".to_string(), Arc::new(Mutex::new(cell)));
 
-        mgr.archive_chat("c1", delete).await;
+        mgr.archive_chat("c1", delete).await.unwrap();
 
         assert_eq!(session.kills(), 1, "{case}");
         let killed = if delete {

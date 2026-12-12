@@ -170,8 +170,10 @@ async fn a_forced_delete_never_deletes_the_branch_a_symbolic_ref_points_at() {
     )
     .await;
 
-    let _ = remove_worktree(repo, path, at("feat/s", &reviewed), false).await;
+    let removal = remove_worktree(repo, path, at("feat/s", &reviewed), false).await;
 
+    assert_eq!(removal.unwrap(), WorktreeRemoval::Removed);
+    assert!(!wt.exists(), "the worktree was not removed");
     assert!(
         branch_exists(repo, "main").await,
         "main was deleted through feat/s"

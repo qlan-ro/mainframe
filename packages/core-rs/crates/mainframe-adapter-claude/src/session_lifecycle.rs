@@ -22,16 +22,17 @@ impl ClaudeSession {
         let Some(child) = child else { return Ok(()) };
 
         child.signal(Signal::Term);
-        tokio::select! {
-            _ = child.wait_closed() => {}
-            _ = tokio::time::sleep(Duration::from_millis(3000)) => {
-                if !child.exited() {
-                    child.signal(Signal::Kill);
-                }
-                let closed = tokio::time::timeout(Duration::from_secs(2), child.wait_closed());
-                if closed.await.is_err() {
-                    tracing::warn!(session_id = %self.id, "child did not close after termination");
-                }
+        let closed = tokio::time::timeout(Duration::from_millis(3000), child.wait_closed()).await;
+        if closed.is_err() {
+            if !child.exited() {
+                child.signal(Signal::Kill);
+            }
+            let closed = tokio::time::timeout(Duration::from_secs(2), child.wait_closed());
+            if closed.await.is_err() {
+                tracing::warn!(session_id = %self.id, "child did not close after termination");
+                return Err(AdapterError::Timeout(
+                    "Claude CLI process did not exit after SIGKILL",
+                ));
             }
         }
         self.state().child = None;

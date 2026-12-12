@@ -1,15 +1,17 @@
 use super::*;
+use crate::chat_manager::ArchiveError;
 use mainframe_services::workspace::WorktreeRemoval;
 
 impl ChatLifecycleManager {
     /// Stops the chat's work and marks it archived. The in-memory per-chat
     /// state is dropped afterwards by the facade's `ChatTeardown`. Returns what
-    /// became of the worktree when `delete_worktree` asked for its removal.
+    /// became of the worktree when `delete_worktree` asked for its removal. A
+    /// session that will not stop keeps its handle and the chat stays open.
     pub async fn archive_chat(
         &self,
         chat_id: &str,
         delete_worktree: bool,
-    ) -> Option<WorktreeRemoval> {
+    ) -> Result<Option<WorktreeRemoval>, ArchiveError> {
         let cell = self.get_active(chat_id);
         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
         let chat = self.chat_or_db(chat_id);
@@ -29,12 +31,13 @@ impl ChatLifecycleManager {
             .kill_tasks_for_chat(chat_id, sweep_path, session.clone())
             .await;
 
-        let mut stopped = true;
         if let Some(session) = &session
-            && let Err(err) = session.kill().await
+            && let Err(source) = session.kill().await
         {
-            warn!(error = ?err, chat_id, "session.kill failed on archive");
-            stopped = false;
+            return Err(ArchiveError::SessionWouldNotStop {
+                chat_id: chat_id.to_owned(),
+                source,
+            });
         }
         self.shared.orchestration.revoke(chat_id);
 
@@ -53,7 +56,7 @@ impl ChatLifecycleManager {
         {
             let branch = chat.branch_name.as_deref();
             // Asked again: another chat can attach to the worktree while this one tears down.
-            removal = Some(if shared || !stopped {
+            removal = Some(if shared {
                 WorktreeRemoval::InUse
             } else {
                 self.shared
@@ -63,7 +66,7 @@ impl ChatLifecycleManager {
         }
 
         self.finish_archive(chat_id).await;
-        removal
+        Ok(removal)
     }
 
     /// Stop a running session without ending the chat, dropping its handle even when it would not stop.
