@@ -43,28 +43,42 @@ impl ChatLifecycleManager {
     }
 
     pub(crate) fn try_claim_maintenance(&self, chat_id: &str) -> Option<MaintenanceClaim> {
-        let g = self.guards.lock_recover();
-        if g.restoring.contains_key(chat_id)
-            || g.loading.contains_key(chat_id)
-            || g.starting.contains_key(chat_id)
-            || g.interrupting.contains_key(chat_id)
-            || g.history.contains_key(chat_id)
-            || g.offloading.contains_key(chat_id)
-            || g.sending.get(chat_id).copied().unwrap_or(0) > 0
-        {
-            return None;
+        let flight = {
+            let g = self.guards.lock_recover();
+            if g.restoring.contains_key(chat_id)
+                || g.loading.contains_key(chat_id)
+                || g.starting.contains_key(chat_id)
+                || g.interrupting.contains_key(chat_id)
+                || g.history.contains_key(chat_id)
+                || g.offloading.contains_key(chat_id)
+                || g.sending.get(chat_id).copied().unwrap_or(0) > 0
+            {
+                return None;
+            }
+            g.maintenance.claim(chat_id).ok()?
+        };
+        self.reserve_unless_turn_running(chat_id)
+            .then(|| MaintenanceClaim {
+                claim: Some(flight),
+                shared: self.shared.clone(),
+                chat_id: chat_id.to_owned(),
+            })
+    }
+
+    // Under the cell lock the sink also starts a turn under, so a reservation never lands on a running turn.
+    fn reserve_unless_turn_running(&self, chat_id: &str) -> bool {
+        let cell = self.shared.active(chat_id);
+        let active = cell.as_ref().map(|cell| cell.lock_recover());
+        let running = active.as_ref().is_some_and(|active| {
+            crate::chat_manager::shared::is_working(&active.chat)
+                || active.turn_started_at.is_some()
+                || active.running_since_ms.is_some()
+        });
+        if !running {
+            let mut reserved = self.shared.maintenance.reserved.lock_recover();
+            reserved.insert(chat_id.to_owned());
         }
-        let claim = g.maintenance.claim(chat_id).ok()?;
-        self.shared
-            .maintenance
-            .reserved
-            .lock_recover()
-            .insert(chat_id.to_owned());
-        Some(MaintenanceClaim {
-            claim: Some(claim),
-            shared: self.shared.clone(),
-            chat_id: chat_id.to_owned(),
-        })
+        !running
     }
 
     /// Step 1 of the offload sequence (plan "Design"): claim the offload slot

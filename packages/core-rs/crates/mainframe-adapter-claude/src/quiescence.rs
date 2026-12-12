@@ -66,6 +66,10 @@ pub(crate) struct Quiescence {
     /// A turn is starting or running.
     busy: bool,
     turn_running: bool,
+    /// Turns started on this process: what an interrupt's fallback targets.
+    turns: u64,
+    /// A prompt went to stdin and no turn has started or ended since.
+    prompt_pending: bool,
     /// Live background agents.
     agents: HashSet<String>,
     /// Shell tasks by id, from the type their start or a task list carried.
@@ -89,6 +93,24 @@ impl Quiescence {
         } else {
             InputQuiescence::Quiet
         }
+    }
+
+    pub(crate) fn prompt_written(&mut self) {
+        self.prompt_pending = true;
+    }
+
+    /// The turn an interrupt sent now would stop: the running one, else the
+    /// one a written prompt is starting.
+    pub(crate) fn interrupt_target(&self) -> Option<u64> {
+        if self.turn_running {
+            Some(self.turns)
+        } else {
+            self.prompt_pending.then_some(self.turns + 1)
+        }
+    }
+
+    pub(crate) fn is_running(&self, turn: u64) -> bool {
+        self.turn_running && self.turns == turn
     }
 
     pub(crate) fn status(&self, now: Instant) -> InputQuiescence {
@@ -171,6 +193,7 @@ impl Quiescence {
             (Some("result"), _) if !is_subagent(event) => {
                 tracing::info!(subtype, "provider turn ended");
                 self.turn_running = false;
+                self.prompt_pending = false;
                 if !self.state_events {
                     self.busy = false;
                 }
@@ -220,6 +243,10 @@ impl Quiescence {
     fn turn_started(&mut self, signal: &str) {
         if !self.busy {
             tracing::info!(signal, "provider turn started");
+        }
+        if !self.turn_running {
+            self.turns += 1;
+            self.prompt_pending = false;
         }
         self.busy = true;
         self.turn_running = true;

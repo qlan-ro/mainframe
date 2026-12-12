@@ -12,7 +12,7 @@ pub(super) struct QueuePauseOutcome {
 #[derive(Default)]
 pub(crate) struct PauseOverrides {
     /// Chats whose pause the user sent a turn past; persisted with the pause.
-    admits_results: DashSet<String>,
+    pub(super) admits_results: DashSet<String>,
     /// Task results the user retried past the pause, as `(chat, uuid)`.
     released: DashSet<(String, String)>,
     /// Counts each chat's pauses, so a retry begun before one cannot pass it.
@@ -69,7 +69,7 @@ impl ChatShared {
     }
 
     /// Ends any override along with the pause it applied to.
-    fn drop_pause_overrides(&self, chat_id: &str) {
+    pub(super) fn drop_pause_overrides(&self, chat_id: &str) {
         self.pause_overrides.admits_results.remove(chat_id);
         self.pause_overrides
             .released
@@ -140,26 +140,6 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// A turn the user sends past a pause lets task results through it,
-    /// until a newer pause (a Stop during that turn) holds them again.
-    pub(super) async fn admit_results_past_pause(&self, chat_id: &str) {
-        let _queue_control = self
-            .handoff_locks
-            .acquire(&format!("queue-control:{chat_id}"))
-            .await;
-        let overrides = &self.shared.pause_overrides;
-        if !self.shared.queue_pauses.contains_key(chat_id)
-            || overrides.admits_results.contains(chat_id)
-        {
-            return;
-        }
-        if let Err(error) = self.shared.deps.idle_queue_admit_results(chat_id) {
-            tracing::warn!(chat_id, %error, "queue pause admit not saved");
-        }
-        overrides.admits_results.insert(chat_id.to_owned());
-        info!(chat_id, "queue pause admits task results");
-    }
-
     /// Resume ends a pause. The head still waits for the provider to be
     /// quiet; only Send now (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {

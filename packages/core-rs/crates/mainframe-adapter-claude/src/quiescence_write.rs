@@ -51,13 +51,19 @@ struct QueuedLine {
 impl WriteGate for QueuedLine {
     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
         {
-            let tracker = self.tracker.lock_recover();
+            let mut tracker = self.tracker.lock_recover();
             let quiescence = if self.guard.waits_only_for_turn() {
                 tracker.turn_quiescence()
             } else {
                 tracker.status(Instant::now())
             };
-            self.guard.admit(quiescence, write);
+            self.guard.admit(quiescence, &mut || {
+                let first = write();
+                if first == FirstWrite::Accepted {
+                    tracker.prompt_written();
+                }
+                first
+            });
         }
         self.guard.released();
     }

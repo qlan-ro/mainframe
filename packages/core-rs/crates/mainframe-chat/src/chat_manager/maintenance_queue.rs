@@ -58,6 +58,7 @@ impl ChatManager {
         if !running && !self.input_reserved(chat_id)? {
             return Ok(None);
         }
+        self.end_pause_before_queueing_prompt(chat_id).await;
         let message_id = self
             .enqueue_maintenance_input(chat_id, content, attachment_ids, command.cloned())
             .await?;

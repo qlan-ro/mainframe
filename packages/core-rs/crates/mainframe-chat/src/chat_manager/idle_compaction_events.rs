@@ -85,6 +85,8 @@ async fn idle_compaction_only_emits_display_and_keeps_real_activity() {
     );
 }
 
+/// The adapter swallows its compaction's own turn; an assistant message that
+/// reaches the sink starts a real one (`turn_yield` tests).
 fn assert_silent_callbacks(
     deps: &crate::test_support::FakeDeps,
     session: &IdleTestSession,
@@ -96,8 +98,6 @@ fn assert_silent_callbacks(
     sink.on_cli_message("internal");
     sink.on_api_retry(1, None);
     sink.on_attention_request("internal");
-    sink.on_message_partial("internal", Vec::new());
-    sink.on_message(Vec::new(), None);
     sink.on_context_usage(ContextUsage {
         total_tokens: 99_000,
         max_tokens: 200_000,

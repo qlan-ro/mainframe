@@ -158,6 +158,7 @@ impl SessionSinkImpl {
         api_message_id: &str,
         content: Vec<MessageContent>,
     ) {
+        self.promote_working();
         if self.shared.maintenance.active(&self.chat_id) {
             return;
         }

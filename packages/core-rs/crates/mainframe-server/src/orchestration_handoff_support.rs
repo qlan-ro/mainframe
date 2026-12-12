@@ -150,15 +150,6 @@ impl Handoff {
         }
     }
 
-    pub(super) async fn stop_event_pump(&mut self) {
-        self.pump.abort();
-        assert!((&mut self.pump).await.unwrap_err().is_cancelled());
-    }
-
-    pub(super) fn start_event_pump(&mut self) {
-        self.pump = self.ctx.chat.orchestration.spawn_event_loop();
-    }
-
     pub(super) fn live(&self) -> &LiveStub {
         self.adapter.live.as_deref().unwrap()
     }

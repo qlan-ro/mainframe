@@ -11,6 +11,17 @@ impl ClaudeSession {
         self.bump_last_activity();
         Ok(())
     }
+    /// A line that starts a turn. A queued line is marked by its gate when written.
+    fn write_prompt(&self, line: String, uuid: Option<&str>) -> Result<(), AdapterError> {
+        let guards = self.queued_write_guards.lock_recover();
+        let gated = uuid.is_some_and(|id| guards.contains_key(id));
+        drop(guards);
+        self.write_stdin(line)?;
+        if !gated {
+            self.quiescence.lock_recover().prompt_written();
+        }
+        Ok(())
+    }
     fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
@@ -60,7 +71,7 @@ impl ClaudeSession {
             tx.try_write(bytes)
                 .map_err(|_| AdapterError::Message("native compaction stdin unavailable".into()))
         } else {
-            self.write_stdin(payload.to_string())
+            self.write_prompt(payload.to_string(), uuid)
         }
     }
     pub async fn send_message(
@@ -75,7 +86,7 @@ impl ClaudeSession {
         let chat_id = self.state().chat_id.clone();
         let payload =
             crate::user_payload::build_user_payload(&chat_id, &message, &images, uuid.as_deref());
-        self.write_stdin(payload.to_string())
+        self.write_prompt(payload.to_string(), uuid.as_deref())
     }
     /// A user message the CLI folds into the running turn at its next tool
     /// boundary (`priority: "next"`). Never `"now"`: that aborts in-flight

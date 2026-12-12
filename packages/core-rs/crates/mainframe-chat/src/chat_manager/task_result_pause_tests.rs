@@ -89,7 +89,13 @@ async fn a_turn_sent_past_a_stop_lets_task_results_through_until_the_next_stop()
             (false, false) => vec!["result"],
         };
         assert_eq!(held, expected_queue, "{case}");
-        assert!(manager.shared.queue_input_paused("c", None), "{case}");
+        // A pause that held no prompt ended at "next"; only a held prompt or a fresh Stop keeps one.
+        let paused = held_prompt || matches!(then, Then::StopAgain);
+        assert_eq!(
+            manager.shared.queue_input_paused("c", None),
+            paused,
+            "{case}"
+        );
     }
 }
 

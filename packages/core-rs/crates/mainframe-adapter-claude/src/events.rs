@@ -45,7 +45,7 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
                     "stream-json line"
                 );
             }
-            if !session.maintenance.suppressing() && !session.is_retired_maintenance_event(&event) {
+            if !session.compaction_suppressing() && !session.is_retired_maintenance_event(&event) {
                 session.bump_last_activity();
             }
             handle_event(session, &event, sink);

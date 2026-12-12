@@ -3,10 +3,15 @@ use mainframe_adapter_api::idle_compaction::*;
 
 impl ClaudeSession {
     pub(crate) fn is_retired_maintenance_event(&self, event: &Value) -> bool {
-        event
-            .get("uuid")
-            .and_then(Value::as_str)
-            .is_some_and(|id| self.maintenance_ids.lock_recover().contains(id))
+        let ids = self.maintenance_ids.lock_recover();
+        ["uuid", "command_uuid"]
+            .iter()
+            .filter_map(|key| event.get(*key).and_then(Value::as_str))
+            .any(|id| ids.contains(id))
+    }
+    /// Whether a running compaction owns stdout, so its events are not a turn's.
+    pub(crate) fn compaction_suppressing(&self) -> bool {
+        self.maintenance.suppressing() && self.compaction_start.lock_recover().owns_stream()
     }
     pub(super) async fn compact_idle(
         &self,
@@ -16,6 +21,7 @@ impl ClaudeSession {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let receiver = self.maintenance.begin(request.clone())?;
+        self.compaction_start.lock_recover().begin();
         self.maintenance_ids
             .lock_recover()
             .insert(request.command_uuid.clone());
@@ -28,12 +34,14 @@ impl ClaudeSession {
             .await
     }
     pub(crate) fn handle_maintenance_event(&self, event: &Value, sink: &dyn SessionSink) -> bool {
-        if !self.maintenance.suppressing() {
+        let request = self.maintenance.request();
+        let command = request.as_ref().map(|r| r.command_uuid.as_str());
+        let owned = self.compaction_start.lock_recover().observe(event, command);
+        if !self.maintenance.suppressing() || !owned {
             return self.is_retired_maintenance_event(event);
         }
         let ty = event.get("type").and_then(Value::as_str);
         let subtype = event.get("subtype").and_then(Value::as_str);
-        let request = self.maintenance.request();
         if ty == Some("system")
             && subtype == Some("compact_boundary")
             && let Some(request) = &request
@@ -217,3 +225,7 @@ mod failure_tests {
         assert!(sink.compactions.lock().unwrap().is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "compaction_start_tests.rs"]
+mod start_tests;
