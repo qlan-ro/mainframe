@@ -39,6 +39,7 @@ Give the reader one record per finished turn, with the answer visible and the wo
 
 ## Child work
 
+- Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
 - Keep Stop available during Codex inactivity. Show the ten-minute inactivity notice. Answer requests in the shared footer.

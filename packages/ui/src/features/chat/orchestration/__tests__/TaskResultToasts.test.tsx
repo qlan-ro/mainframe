@@ -1,11 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { AgentOutboxEntry } from '@qlan-ro/mainframe-types';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import type { AgentOutboxEntry, TaskStatus } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { Toaster } from '@/components/ui/sonner';
 import { mfToast } from '@/lib/toast';
+import { useSettingsStore } from '@/store/settings';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { useRequestToastPreferences as preferences } from '@/features/request-toasts/request-toast-preferences';
 import { TaskResultToasts } from '../TaskResultToasts';
 
 const f = vi.hoisted(() => ({ requestEmpty: vi.fn(), items: [] as SessionItem[] }));
@@ -20,7 +23,7 @@ vi.mock('@/lib/api/http', async (original) => ({
   requestEmpty: f.requestEmpty,
 }));
 
-const child = (id: string, title: string, status: string, hidden = false) => ({
+const child = (id: string, title: string, status: TaskStatus, hidden = false) => ({
   id,
   remoteId: id,
   title,
@@ -30,7 +33,7 @@ const child = (id: string, title: string, status: string, hidden = false) => ({
     hiddenAutomationChat: hidden,
   },
 });
-function list(status: 'running' | 'completed', agentOutbox: AgentOutboxEntry[] = []) {
+function list(status: TaskStatus, agentOutbox: AgentOutboxEntry[] = []) {
   f.items = [
     { id: 'parent', remoteId: 'parent', custom: { agentOutbox } },
     child('child', 'Review filters', status),
@@ -48,7 +51,16 @@ const stalled: AgentOutboxEntry = {
 
 // What a daemon's toasts said is kept per port, for as long as the app runs.
 let port = 43100;
-beforeEach(() => void port++);
+beforeEach(() => {
+  port++;
+  preferences.setState(preferences.getInitialState());
+  useSettingsStore.getState().loadGeneral({});
+});
+afterEach(() => {
+  cleanup();
+  toast.dismiss();
+  preferences.persist.clearStorage();
+});
 const app = (at: number | null = port) => (
   <>
     <Toaster />
@@ -56,7 +68,8 @@ const app = (at: number | null = port) => (
   </>
 );
 
-it('says once that a task is done, also across remounts, and nothing of an earlier or a hidden one', async () => {
+it('shows only new visible results once across remounts with Task Complete off', async () => {
+  useSettingsStore.getState().patchGeneral({ notifications: { chat: { taskComplete: false } } });
   list('running');
   const view = render(app());
   list('completed');
@@ -69,16 +82,49 @@ it('says once that a task is done, also across remounts, and nothing of an earli
   expect(screen.queryByText(/Run an automation|Audit the store/)).toBeNull();
 });
 
+it.each([
+  ['completed', 'Done'],
+  ['failed', 'Failed'],
+  ['cancelled', 'Stopped'],
+  ['interrupted', 'Stopped'],
+] as const)('skips muted %s results across refresh and remount, then shows a new result', async (status, label) => {
+  list('running');
+  const view = render(app());
+  act(() => preferences.setState({ delegatedChatResults: false }));
+  list(status);
+  view.rerender(app());
+  act(() => preferences.setState({ delegatedChatResults: true }));
+  view.rerender(app(null));
+  list(status);
+  view.rerender(app());
+  f.items = [...f.items, child('fresh', 'New review', status)] as SessionItem[];
+  view.rerender(app());
+  expect(await screen.findByText('New review')).toBeVisible();
+  expect(screen.getAllByText(label)).toHaveLength(1);
+  expect(screen.queryByText('Review filters')).toBeNull();
+  act(() => preferences.setState({ delegatedChatResults: false }));
+  expect(screen.getByText('New review')).toBeVisible();
+});
+
 it('offers to retry a stalled result, and once dismissed stays quiet until it stalls again', async () => {
   const request = vi.spyOn(mfToast, 'request');
-  list('completed', [stalled]);
+  preferences.setState({ delegatedChatResults: false, worktreeOffers: false });
+  list('running');
   const view = render(app());
+  list('completed');
+  view.rerender(app());
+  list('completed', [stalled]);
+  view.rerender(app());
   const first = await screen.findByText('Done · Delivery stalled');
   expect(first).toBeVisible();
   f.requestEmpty.mockRejectedValueOnce(new ApiRequestError('Still queued', [], 409));
   await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
   expect(await screen.findByText('Task result is still queued')).toBeVisible();
   expect(f.requestEmpty).toHaveBeenCalledWith('POST', '/api/chats/parent/agent-outbox/held');
+
+  f.requestEmpty.mockRejectedValueOnce(new Error('Offline'));
+  await userEvent.click(screen.getByRole('button', { name: 'Retry delivery' }));
+  expect(await screen.findByText('Could not retry task result delivery')).toBeVisible();
 
   const stallAgain = () => {
     list('completed');
@@ -99,6 +145,11 @@ it('offers to retry a stalled result, and once dismissed stays quiet until it st
   expect(await screen.findByText('Done · Delivery stalled')).toBeVisible();
   // Sonner does not bring a dismissed id back, so each time it stalls has its own.
   expect(new Set(request.mock.calls.map(([toast]) => toast.id)).size).toBe(3);
+  list('completed');
+  view.rerender(app());
+  await waitFor(() => expect(screen.queryByText('Done · Delivery stalled')).toBeNull());
+  act(() => preferences.setState({ delegatedChatResults: true }));
+  expect(screen.queryByText('Review filters')).toBeNull();
   request.mockRestore();
 });
 

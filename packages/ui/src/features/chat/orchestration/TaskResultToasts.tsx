@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { ApiRequestError, apiBase, requestEmpty } from '@/lib/api/http';
+import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
 import { mfToast } from '@/lib/toast';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useSessionItems } from './use-session-items';
@@ -105,6 +106,7 @@ function stalledToasts(port: number, visible: Map<string | undefined, SessionIte
 
 export function TaskResultToasts({ port }: { port: number }) {
   const items = useSessionItems();
+  const showResults = useRequestToastPreferences((s) => s.delegatedChatResults);
   const loading = useAuiState((s) => s.threads.isLoading);
 
   useEffect(
@@ -134,7 +136,7 @@ export function TaskResultToasts({ port }: { port: number }) {
       if (!chatId || !task || !isTerminalTaskStatus(task.status) || seen.finished.has(task.taskId)) continue;
       if (!child.custom.parentChatId || !visible.has(child.custom.parentChatId)) continue;
       seen.finished.add(task.taskId);
-      if (!previous) continue;
+      if (!previous || !showResults) continue;
       mfToast({
         id: `task-result-${port}-${task.taskId}`,
         type: task.status === 'completed' ? 'success' : 'warning',
@@ -143,7 +145,7 @@ export function TaskResultToasts({ port }: { port: number }) {
         chatId,
       });
     }
-  }, [items, loading, port]);
+  }, [items, loading, port, showResults]);
 
   return null;
 }

@@ -11,6 +11,7 @@ Reserve 80 px for native traffic lights in the sidebar header. Chat and Workspac
 
 - Keep usage at the bottom of the open sidebar. Show each provider's five-hour window until weekly usage reaches 80%. When both reach 80%, show the higher value. Disclose all windows.
 - Keep request toasts clear of the title bar. Answer simple questions inline using the question ID, falling back to text only when the ID is absent.
+- Muting Worktree offers removes only the offers from request groups. Keep restart progress, confirmation and errors visible. Show unresolved offers again when the user turns them back on.
 
 ## Boot and theme
 
