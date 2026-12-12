@@ -354,24 +354,6 @@ async fn resolve_absolute(base: &str, requested: &str) -> (String, bool) {
 
 // ── GET /api/files/external ──────────────────────────────────────────────────
 
-const BLOCKED_PREFIXES: &[&str] = &["/etc/shadow", "/etc/master.passwd", "/etc/sudoers"];
-
-/// Minimal sensitive-path blocklist (the user opens these explicitly, so most
-/// paths are allowed): shadow/sudoers prefixes plus the private-secret patterns
-/// (SSH private keys, `.aws/credentials`, `.netrc`, `.gnupg/` keyrings).
-fn is_blocked_external(resolved: &str) -> bool {
-    if BLOCKED_PREFIXES
-        .iter()
-        .any(|p| resolved == *p || resolved.starts_with(&format!("{p}/")))
-    {
-        return true;
-    }
-    resolved.contains("/.ssh/id_")
-        || resolved.ends_with("/.aws/credentials")
-        || resolved.ends_with("/.netrc")
-        || resolved.contains("/.gnupg/")
-}
-
 async fn external_file_content(Query(q): Query<HashMap<String, String>>) -> Response {
     let requested = match qget(&q, "path") {
         Some(p) if !p.is_empty() => p.to_string(),
@@ -564,6 +546,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 
 mod external;
 use external::read_file;
+pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod search;
 use search::{FileHit, file_hit};

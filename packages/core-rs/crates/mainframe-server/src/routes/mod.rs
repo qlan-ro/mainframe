@@ -67,6 +67,7 @@ pub mod tags;
 pub mod tool_images;
 pub mod tunnel;
 pub mod tunnel_ports;
+pub mod workspace_html;
 pub mod worktree;
 pub mod worktree_offer;
 
