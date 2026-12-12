@@ -2,12 +2,10 @@ import { useEffect } from 'react';
 import { ArrowDownIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
 import { useChatExtras } from '../runtime/chat-extras';
 import { AT_BOTTOM_PX } from './bottom-pin';
+import { listenForPageGesture } from './transcript-gestures';
 import { useTranscriptScroll } from './transcript-scroll-context';
-
-const SCROLL_GESTURES = ['wheel', 'touchmove', 'keydown', SCROLLBAR_DRAG_EVENT];
 
 /**
  * The bottom of a window around a jump target (a Find hit, an Activity row, a link to an item).
@@ -65,25 +63,10 @@ function useLaterPageGesture(
   useEffect(() => {
     const viewport = scroll?.viewportElement.current;
     if (!viewport || !detached || loading || !load) return;
-    let armed = false;
-    const check = () => {
+    const nearBottom = () => {
       const left = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-      if (!armed || left > (hasAfter ? viewport.clientHeight : AT_BOTTOM_PX)) return;
-      armed = false;
-      void load().catch(() => undefined);
+      return left <= (hasAfter ? viewport.clientHeight : AT_BOTTOM_PX);
     };
-    const gesture = (event: Event) => {
-      if ((event.target as Element).closest('input, textarea, [contenteditable="true"]')) return;
-      if (event instanceof KeyboardEvent && !['ArrowDown', 'PageDown', 'End'].includes(event.key)) return;
-      if (event instanceof WheelEvent && event.deltaY <= 0) return;
-      armed = true;
-      check();
-    };
-    for (const name of SCROLL_GESTURES) viewport.addEventListener(name, gesture, { passive: true });
-    viewport.addEventListener('scroll', check, { passive: true });
-    return () => {
-      for (const name of SCROLL_GESTURES) viewport.removeEventListener(name, gesture);
-      viewport.removeEventListener('scroll', check);
-    };
+    return listenForPageGesture(viewport, 'down', nearBottom, load);
   }, [load, hasAfter, loading, detached, scroll]);
 }

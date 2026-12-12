@@ -108,20 +108,14 @@ export function sampleLayout(current: OwnerState, el: HTMLElement, removed = fal
   if (removed && !current.pressing) current.lowest = Math.min(current.lowest, el.scrollTop);
 }
 
-/**
- * A move up that a layout the owner has not acted on yet explains: it stops at or below the lowest bottom position
- * sampled since, or the bottom of the lowest content (a clamp lands on one of those; a move that stops short of
- * them is kept too), or the browser anchored it by no more than the content shrank plus the viewport changed. Content that only grew explains no move
- * up, so any other move is someone scrolling (the reader's threaded scroll before its wheel event, a selection drag,
- * Find), even while a stream changes the layout every frame.
- */
+// A shorter viewport moves the bottom down, so it cannot clamp the reader upward.
 export function layoutExplains(current: OwnerState, el: HTMLElement, top: number): boolean {
   const lowest = Math.min(current.lowest, Math.min(current.minHeight, el.scrollHeight) - el.clientHeight);
   if (top >= lowest - AT_BOTTOM_PX) return true;
   const shrink = Math.max(0, current.seenHeight - Math.min(current.minHeight, el.scrollHeight));
-  const client = el.clientHeight - current.seenClient;
-  if (shrink === 0 && client === 0) return false;
-  return current.lastTop - top <= shrink + Math.abs(client) + 1;
+  const viewportGrowth = Math.max(0, el.clientHeight - current.seenClient);
+  if (shrink === 0 && viewportGrowth === 0) return false;
+  return current.lastTop - top <= shrink + viewportGrowth + 1;
 }
 
 /**

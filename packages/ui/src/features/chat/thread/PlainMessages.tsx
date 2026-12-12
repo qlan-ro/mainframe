@@ -73,7 +73,8 @@ function messageItems(rows: Row[], keys: ReadonlyMap<string, string>, shadcn: bo
     const messageKey = user ? key : id;
     const message = <MessageRow key={standIn ? STAND_IN_KEY : messageKey} index={index} components={components} />;
     return shadcn ? (
-      <MessageScroller.Item key={key} messageId={id} scrollAnchor={user}>
+      // A prompt anchor inserts a spacer and pulls even a detached reader to the prompt.
+      <MessageScroller.Item key={key} messageId={id}>
         {message}
       </MessageScroller.Item>
     ) : (
