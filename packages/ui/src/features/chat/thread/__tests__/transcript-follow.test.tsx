@@ -77,9 +77,10 @@ function settle(height: number, client = 620) {
   runFrame();
 }
 
-it.each(scrollers)('follows the same visible reply after a wheel scroll inside command output (%s)', (scroller) => {
+function openOutput(scroller: ChatProps['scroller']) {
   const { view, viewport } = open(scroller);
-  fireEvent.click(screen.getByTestId('chat-row-cmd-toggle'));
+  const toggle = screen.getByTestId('chat-row-cmd-toggle');
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
   const output = screen.getByTestId('chat-bash-output');
   output.style.overflowY = 'auto';
   Object.defineProperties(output, {
@@ -89,6 +90,11 @@ it.each(scrollers)('follows the same visible reply after a wheel scroll inside c
   });
   act(() => emitUserSent(['thread']));
   settle(4896);
+  return { view, viewport, output, toggle };
+}
+
+it.each(scrollers)('follows the same visible reply after scrolling command output (%s)', (scroller) => {
+  const { view, viewport, output, toggle } = openOutput(scroller);
   const answer = viewport.querySelector('[data-message-id="answer"]');
   expect(answer).toBeInTheDocument();
   expect(layout.top).toBe(4276);
@@ -100,14 +106,61 @@ it.each(scrollers)('follows the same visible reply after a wheel scroll inside c
     expect(bottom() - layout.top, 'streaming').toBeLessThanOrEqual(2);
     expect(answer).toBeInTheDocument();
   }
+  fireEvent.click(toggle);
+  settle(4800);
   view.rerender(<Chat scroller={scroller} done />);
-  settle(5128);
+  expect(screen.getByTestId(/^chat-work-toggle-/)).toHaveAttribute('aria-expanded', 'false');
+  settle(4760);
   expect(bottom() - layout.top, 'completion').toBeLessThanOrEqual(2);
-  settle(5128, 500);
-  expect(bottom() - layout.top, 'footer').toBeLessThanOrEqual(2);
-  settle(4800, 500);
-  settle(4860, 500);
+  settle(4860);
   expect(bottom() - layout.top, 'growth after fold').toBeLessThanOrEqual(2);
+  settle(4860, 500);
+  expect(bottom() - layout.top, 'footer').toBeLessThanOrEqual(2);
+});
+
+it.each(scrollers)('keeps PageUp and End local to focused command output (%s)', (scroller) => {
+  const { viewport, output } = openOutput(scroller);
+  act(() => output.focus());
+  expect(output).toHaveFocus();
+  fireEvent.keyDown(output, { key: 'PageUp' });
+  output.scrollTop = 418;
+  fireEvent.scroll(output);
+  settle(5006);
+  expect(layout.top).toBe(bottom());
+
+  fireEvent.wheel(viewport, { deltaY: -120 });
+  viewport.scrollTop = 4200;
+  fireEvent.scroll(viewport);
+  fireEvent.keyDown(output, { key: 'End' });
+  settle(5072);
+  expect(layout.top).toBe(4200);
+});
+
+it.each(scrollers)('keeps following a late wheel at the output edge until the transcript moves (%s)', (scroller) => {
+  const { viewport, output } = openOutput(scroller);
+  fireEvent.scroll(viewport);
+  output.scrollTop = 0;
+  fireEvent.scroll(output);
+  fireEvent.wheel(output, { deltaY: -700 });
+  layout.client += 40;
+  clamp();
+  fireEvent.scroll(viewport);
+  settle(5006);
+  expect(layout.top).toBe(bottom());
+
+  fireEvent.scroll(viewport);
+  fireEvent.wheel(output, { deltaY: -100 });
+  viewport.scrollTop -= 100;
+  fireEvent.scroll(viewport);
+  settle(5072);
+  expect(layout.top).toBe(4286);
+
+  output.scrollTop = 674;
+  viewport.scrollTop = bottom();
+  fireEvent.scroll(viewport);
+  fireEvent.wheel(output, { deltaY: 200 });
+  settle(5128);
+  expect(layout.top).toBe(bottom());
 });
 
 it.each(scrollers)('holds a selection until the reader sends (%s)', (scroller) => {

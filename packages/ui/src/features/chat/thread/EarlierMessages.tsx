@@ -3,16 +3,13 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
 import { useChatExtras } from '../runtime/chat-extras';
-import { scrollsInside } from './scroll-owner-input';
+import { listenForPageGesture } from './transcript-gestures';
 import { useTranscriptScroll } from './transcript-scroll-context';
 
 import { usePrependAnchor } from './use-prepend-anchor';
 import { LOADING_MIN_VISIBLE_MS, useDelayedVisible } from '@/lib/use-delayed-visible';
 export { HISTORY_PREPEND_EVENT } from './use-prepend-anchor';
-
-const SCROLL_GESTURES = ['wheel', 'touchmove', 'keydown', SCROLLBAR_DRAG_EVENT];
 
 export function EarlierMessages() {
   const extras = useChatExtras();
@@ -142,26 +139,7 @@ function useOlderPageGesture(
   useEffect(() => {
     const viewport = scroll?.viewportElement.current;
     if (!viewport || !hasMore || loading || !load) return;
-    let armed = false;
-    const check = () => {
-      // A page that just landed leaves the old position until the owner corrects it: the reader is not at the top.
-      if (!armed || scroll?.landing?.() || viewport.scrollTop > viewport.clientHeight) return;
-      armed = false;
-      void load().catch(() => undefined);
-    };
-    const gesture = (event: Event) => {
-      if ((event.target as Element).closest('input, textarea, [contenteditable="true"]')) return;
-      if (event instanceof KeyboardEvent && !['ArrowUp', 'PageUp', 'Home'].includes(event.key)) return;
-      if (event instanceof WheelEvent && (event.deltaY >= 0 || scrollsInside(viewport, event.target, event.deltaY)))
-        return;
-      armed = true;
-      check();
-    };
-    for (const name of SCROLL_GESTURES) viewport.addEventListener(name, gesture, { passive: true });
-    viewport.addEventListener('scroll', check, { passive: true });
-    return () => {
-      for (const name of SCROLL_GESTURES) viewport.removeEventListener(name, gesture);
-      viewport.removeEventListener('scroll', check);
-    };
+    const nearTop = () => !scroll.landing?.() && viewport.scrollTop <= viewport.clientHeight;
+    return listenForPageGesture(viewport, 'up', nearTop, load);
   }, [load, hasMore, loading, scroll]);
 }

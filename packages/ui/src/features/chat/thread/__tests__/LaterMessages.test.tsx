@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LaterMessages } from '../LaterMessages';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
@@ -32,7 +32,14 @@ const show = (detached: typeof f.detached) => {
     </TranscriptScrollProvider>,
   );
 };
-beforeEach(() => f.loadLater.mockClear());
+beforeEach(() => {
+  f.loadLater.mockClear();
+  document.body.append(viewport);
+});
+afterEach(() => {
+  viewport.replaceChildren();
+  viewport.remove();
+});
 
 it('is absent at the live tail', () => {
   show(undefined);
@@ -70,4 +77,24 @@ it.each<[string, string, boolean, number, () => void, number]>([
   show({ hasAfter, loadingAfter: false });
   input();
   expect(f.loadLater).toHaveBeenCalledTimes(loads);
+});
+
+it.each([true, false])('keeps the detached window while scrolling inside output (hasAfter=%s)', (hasAfter) => {
+  left = 120;
+  show({ hasAfter, loadingAfter: false });
+  left = 0;
+  fireEvent.scroll(viewport);
+  const output = viewport.appendChild(document.createElement('pre'));
+  output.style.overflowY = 'auto';
+  Object.defineProperties(output, { scrollHeight: { value: 800 }, clientHeight: { value: 200 } });
+  fireEvent.keyDown(output, { key: 'End' });
+  fireEvent.touchStart(output, { touches: [{ clientY: 80 }] });
+  fireEvent.touchMove(output, { touches: [{ clientY: 20 }] });
+  output.scrollTop = 600;
+  fireEvent.scroll(output);
+  fireEvent.wheel(output, { deltaY: 100 });
+  fireEvent.scroll(viewport);
+  expect(f.loadLater).not.toHaveBeenCalled();
+  down();
+  expect(f.loadLater).toHaveBeenCalledTimes(1);
 });
