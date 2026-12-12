@@ -10,7 +10,7 @@ use crate::history_converters::{
 };
 use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
-    collect_subagent_assistant_blocks, collect_subagent_tool_results, inject_agent_children,
+    collect_subagent_blocks, inject_agent_children, remove_inherited_dispatch,
 };
 use crate::skill_path::{SkillLookup, resolve_skill_path};
 use crate::transcript::{SessionJsonlPath, get_session_jsonl_path, locate_claude_transcript};
@@ -118,7 +118,7 @@ pub async fn load_workflow_agent(
     path: std::path::PathBuf,
 ) -> Result<std::sync::Arc<Vec<ChatMessage>>, mainframe_adapter_api::AdapterError> {
     let path = path.to_string_lossy().into_owned();
-    run_history_worker(move || history_child::load_file(path)).await?
+    run_history_worker(move || history_child::read(path)).await?
 }
 #[path = "history_agent_facts.rs"]
 pub(crate) mod history_agent_facts;
@@ -167,6 +167,9 @@ use history_prompt_groups::PromptGroups;
 mod load;
 use load::HistoryLoad;
 
+#[cfg(test)]
+#[path = "history_fork_tests.rs"]
+mod fork_tests;
 #[cfg(test)]
 #[path = "history_queue_tests.rs"]
 mod history_queue_tests;

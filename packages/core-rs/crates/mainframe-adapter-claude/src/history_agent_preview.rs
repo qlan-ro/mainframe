@@ -211,13 +211,14 @@ fn convert(bytes: &[u8], cut: bool, call: &str, skills: &SkillLookup) -> Vec<Rec
     }
     lines
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .filter_map(|record| self::record(&record, call, skills))
+        .filter_map(|record| self::record(record, call, call, skills))
         .collect()
 }
 
 /// One child record tagged with `call`, with its identity and role.
-fn record(record: &Value, call: &str, skills: &SkillLookup) -> Option<Record> {
-    let blocks = record_blocks(record, call, skills);
+fn record(mut record: Value, launch: &str, call: &str, skills: &SkillLookup) -> Option<Record> {
+    crate::history_subagents::remove_inherited_dispatch(&mut record, Some(launch));
+    let blocks = record_blocks(&record, call, skills);
     let uuid = record["uuid"].as_str().filter(|uuid| !uuid.is_empty());
     let source = uuid.map(|uuid| (uuid.to_string(), record["type"] == "user"));
     (!blocks.is_empty()).then_some(Record { source, blocks })
@@ -263,7 +264,7 @@ fn round_steps(
             let started = resumes.iter().take_while(|(sent, _)| sent.as_str() <= at);
             round = round.max(started.count());
         }
-        if let Some(record) = self::record(&record, calls[round], skills) {
+        if let Some(record) = self::record(record, launch, calls[round], skills) {
             rounds[round].push(record);
         }
     }

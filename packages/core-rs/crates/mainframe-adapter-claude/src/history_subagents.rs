@@ -8,7 +8,7 @@ use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, Messag
 use mainframe_types::content::LeafContent;
 use serde_json::Value;
 
-use crate::history_tool_result::{build_tool_result_blocks, js_truthy};
+use crate::history_tool_result::build_tool_result_blocks;
 
 fn object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
     match v.and_then(Value::as_object) {
@@ -43,6 +43,7 @@ pub(crate) fn append_assistant_blocks(
     };
     for block in content {
         match block.get("type").and_then(Value::as_str) {
+            Some("tool_use") if block["id"] == parent_id => continue,
             Some("tool_use") => push(MessageContent::Node(MessageContentNode::ToolUse {
                 timing: None,
                 command_execution: None,
@@ -110,27 +111,27 @@ pub(crate) fn collect_agent_progress_tools(
     append_assistant_blocks(&parent_id, content, agent_tools);
 }
 
-/// Extract tool_result blocks from subagent JSONL user entries.
-pub(crate) fn collect_subagent_tool_results(
-    entry: &Value,
-    results: &mut HashMap<String, MessageContent>,
-) {
-    if entry.get("type").and_then(Value::as_str) != Some("user") {
+fn explicit_parent(entry: &Value) -> Option<&str> {
+    entry["parentToolUseID"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+}
+
+// A fork repeats the launching call and receipt alongside the child's own blocks.
+pub(crate) fn remove_inherited_dispatch(entry: &mut Value, launch: Option<&str>) {
+    let explicit = explicit_parent(entry).map(str::to_owned);
+    let Some(parent) = explicit.as_deref().or(launch).filter(|id| !id.is_empty()) else {
         return;
-    }
-    let message = match entry.get("message") {
-        Some(m) if js_truthy(Some(m)) => m,
-        _ => return,
     };
-    if !matches!(message.get("content"), Some(Value::Array(_))) {
-        return;
-    }
-    let tool_use_result = tool_use_result(entry);
-    let blocks = build_tool_result_blocks(entry, message, tool_use_result);
-    for block in blocks {
-        if let MessageContent::Node(MessageContentNode::ToolResult { tool_use_id, .. }) = &block {
-            results.insert(tool_use_id.clone(), block);
-        }
+    if let Some(blocks) = entry
+        .pointer_mut("/message/content")
+        .and_then(Value::as_array_mut)
+    {
+        blocks.retain(|block| match block["type"].as_str() {
+            Some("tool_use") => block["id"] != parent,
+            Some("tool_result") => block["tool_use_id"] != parent,
+            _ => true,
+        });
     }
 }
 
@@ -163,42 +164,35 @@ pub(crate) fn capture_agent_id_mapping(entry: &Value, map: &mut HashMap<String, 
     }
 }
 
-/// Collect assistant text/thinking/tool_use blocks from subagent JSONL assistant entries.
-pub(crate) fn collect_subagent_assistant_blocks(
+pub(crate) fn collect_subagent_blocks(
     entry: &Value,
     agent_tools: &mut HashMap<String, Vec<MessageContent>>,
-    agent_id_map: Option<&HashMap<String, String>>,
+    results: &mut HashMap<String, MessageContent>,
+    agents: &HashMap<String, String>,
 ) {
-    let mut parent_id = entry
-        .get("parentToolUseID")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    if parent_id.is_none()
-        && let Some(map) = agent_id_map
-        && let Some(agent_id) = entry
-            .get("agentId")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-    {
-        parent_id = map.get(agent_id).cloned();
+    let parent = explicit_parent(entry).or_else(|| {
+        let agent = entry["agentId"].as_str().filter(|id| !id.is_empty())?;
+        agents.get(agent).map(String::as_str)
+    });
+    let message = &entry["message"];
+    match entry["type"].as_str() {
+        Some("assistant") => {
+            if let (Some(id), Some(content)) = (parent, message["content"].as_array()) {
+                append_assistant_blocks(id, content, agent_tools);
+            }
+        }
+        Some("user") => {
+            for block in build_tool_result_blocks(entry, message, tool_use_result(entry)) {
+                if let MessageContent::Node(MessageContentNode::ToolResult { tool_use_id, .. }) =
+                    &block
+                    && Some(tool_use_id.as_str()) != parent
+                {
+                    results.insert(tool_use_id.clone(), block);
+                }
+            }
+        }
+        _ => {}
     }
-    let parent_id = match parent_id {
-        Some(p) => p,
-        None => return,
-    };
-    if entry.get("type").and_then(Value::as_str) != Some("assistant") {
-        return;
-    }
-    let content = match entry
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(Value::as_array)
-    {
-        Some(c) => c,
-        None => return,
-    };
-    append_assistant_blocks(&parent_id, content, agent_tools);
 }
 
 /// Inject subagent tool_result blocks after their matching tool_use in assistant messages.

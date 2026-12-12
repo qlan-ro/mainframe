@@ -25,7 +25,7 @@ struct CallMemo {
 
 pub(crate) fn load(discovered: DiscoveredFiles, id: &str) -> Result<Messages, AdapterError> {
     let path = resolve(&discovered, id)?;
-    read(path)
+    read_child(path, Some(&discovered))
 }
 
 /// `id` is the native agent id the parent's facts carry, which names the file
@@ -90,8 +90,8 @@ fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
 
 /// A workflow agent's own transcript, named by its run and agent ids rather than
 /// found among the parent's sub-agent files; read and cached the same way.
-pub(crate) fn load_file(path: String) -> Result<Messages, AdapterError> {
-    read(path)
+pub(crate) fn read(path: String) -> Result<Messages, AdapterError> {
+    read_child(path, None)
 }
 
 fn unavailable() -> AdapterError {
@@ -105,7 +105,7 @@ fn agent_id(file: &str) -> Option<&str> {
         .strip_prefix("agent-")
 }
 
-fn read(path: String) -> Result<Messages, AdapterError> {
+fn read_child(path: String, parent: Option<&DiscoveredFiles>) -> Result<Messages, AdapterError> {
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
     let _parse = PARSE_LOCKS[hash.finish() as usize % PARSE_LOCKS.len()].lock_recover();
@@ -114,9 +114,11 @@ fn read(path: String) -> Result<Messages, AdapterError> {
         Ok(messages) => return Ok(messages),
         Err(stale) => stale,
     };
-    let entry = Arc::new(parse(path, stamp, base)?);
+    let entry = Arc::new(parse(path, stamp, base, parent)?);
     let messages = Arc::clone(&entry.messages);
-    if Stamp::read(Path::new(&entry.path)).is_ok_and(|after| after == entry.stamp) {
+    if !entry.parse.unresolved_fork
+        && Stamp::read(Path::new(&entry.path)).is_ok_and(|after| after == entry.stamp)
+    {
         cache::keep(entry);
     }
     Ok(messages)
@@ -133,6 +135,7 @@ fn parse(
     path: String,
     stamp: Stamp,
     base: Option<Arc<ChildEntry>>,
+    parent: Option<&DiscoveredFiles>,
 ) -> Result<ChildEntry, AdapterError> {
     let base = base.filter(|base| {
         base.stamp.grew_into(&stamp)
@@ -144,14 +147,20 @@ fn parse(
         Some(Err(shared)) => (shared.parse.clone(), shared.messages.as_ref().clone()),
         None => (ParseState::default(), Vec::new()),
     };
-    let lines = reader::visit_lines_from(&path, state.end, |line| state.observe(line, &mut rows))?;
+    let launch = || {
+        let agent = agent_id(&path)?;
+        parent_agents(parent?).agents.get(agent).cloned()
+    };
+    let lines = reader::visit_lines_from(&path, state.end, |line| {
+        state.observe(line, &mut rows, launch)
+    })?;
     state.end = lines.end;
     reader::carry_fingerprint(&mut state.last, lines.last);
     // A last record with no newline yet counts once it is a whole record.
     if let Ok(tail) = std::str::from_utf8(&lines.tail)
         && serde_json::from_str::<Value>(tail).is_ok_and(|value| value.is_object())
     {
-        state.observe(tail, &mut rows);
+        state.observe(tail, &mut rows, launch);
         state.end += lines.tail.len() as u64;
         reader::keep_fingerprint(&mut state.last, &lines.tail);
     }
@@ -175,6 +184,8 @@ pub(super) struct ParseState {
     /// At least the last 64 KiB before `end` (or all of it), to tell an append
     /// from a rewrite.
     last: Vec<u8>,
+    fork_launch: Option<String>,
+    unresolved_fork: bool,
     seen: HashSet<String>,
     seen_api: HashSet<String>,
     facts: history_agent_facts::AgentFacts,
@@ -182,10 +193,22 @@ pub(super) struct ParseState {
 }
 
 impl ParseState {
-    fn observe(&mut self, line: &str, rows: &mut Vec<ChatMessage>) {
-        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+    fn observe(
+        &mut self,
+        line: &str,
+        rows: &mut Vec<ChatMessage>,
+        launch: impl FnOnce() -> Option<String>,
+    ) {
+        let Ok(mut entry) = serde_json::from_str::<Value>(line) else {
             return;
         };
+        // Ordinary children can open by native id without scanning their parent.
+        if entry["type"] == "fork-context-ref" {
+            self.fork_launch = launch();
+            self.unresolved_fork = self.fork_launch.is_none();
+            return;
+        }
+        remove_inherited_dispatch(&mut entry, self.fork_launch.as_deref());
         self.facts.observe(&entry);
         capture_agent_id_mapping(&entry, &mut self.agents);
         if !is_strict_true(entry.get("isMeta"))
