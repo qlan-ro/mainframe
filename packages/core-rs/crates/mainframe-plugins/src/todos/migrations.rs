@@ -60,7 +60,9 @@ const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// Seeds each project's mark from every number it still shows, references included.
+/// Seeds each project's mark from every number it still shows. Dependencies
+/// count only when the daemon reads the column (a JSON array of integers) and
+/// the value fits a JavaScript number, so junk cannot exhaust a project.
 const SEED_HIGH_WATER: &str = "
 CREATE TABLE todo_numbers (project_id TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
 INSERT INTO todo_numbers (project_id, last_number)
@@ -68,21 +70,27 @@ SELECT project_id, MAX(number) FROM (
   SELECT project_id, number FROM todos
   UNION ALL
   SELECT todos.project_id, dependency.value FROM todos, json_each(todos.dependencies) AS dependency
-    WHERE json_valid(todos.dependencies) AND dependency.type = 'integer'
+    WHERE json_valid(todos.dependencies) AND json_type(todos.dependencies) = 'array'
+      AND NOT EXISTS (SELECT 1 FROM json_each(todos.dependencies) WHERE type <> 'integer')
+      AND dependency.value BETWEEN 1 AND 9007199254740991
   UNION ALL
   SELECT runs.project_id, report.todo_number FROM github_report_rows AS report
     JOIN github_runs AS runs ON runs.id = report.run_id
+    WHERE report.todo_number BETWEEN 1 AND 9007199254740991
 ) GROUP BY project_id;";
 
 /// Holds every writer to the mark, `sqlite3` included: refuse at or below it, raise it after.
 const GUARD_HIGH_WATER: &str = "
 CREATE TRIGGER todos_number_insert_guard BEFORE INSERT ON todos
-WHEN NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
-BEGIN SELECT RAISE(ABORT, 'todo number already issued in this project'); END;
+WHEN typeof(NEW.number) <> 'integer'
+  OR NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+BEGIN SELECT CASE WHEN typeof(NEW.number) <> 'integer'
+  THEN RAISE(ABORT, 'todo number must be an integer; the project may be out of numbers')
+  ELSE RAISE(ABORT, 'todo number already issued in this project') END; END;
 
 CREATE TRIGGER todos_number_update_guard BEFORE UPDATE OF number, project_id ON todos
 WHEN (NEW.number IS NOT OLD.number OR NEW.project_id IS NOT OLD.project_id)
-  AND NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+  AND (typeof(NEW.number) <> 'integer' OR NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0))
 BEGIN SELECT RAISE(ABORT, 'todo number already issued in this project'); END;
 
 CREATE TRIGGER todos_number_insert_mark AFTER INSERT ON todos

@@ -12,9 +12,7 @@ use crate::test_support::Harness;
 /// writers outside the daemon.
 const DOCUMENTED_INSERT: &str =
     "INSERT INTO todos (id, number, project_id, title, created_at, updated_at)
-     VALUES ('raw', (SELECT MAX(
-         COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?1), 0),
-         COALESCE((SELECT MAX(number) FROM todos WHERE project_id = ?1), 0)) + 1),
+     VALUES ('raw', COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?1), 0) + 1,
        ?1, 'Raw', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
      RETURNING json_quote(number)";
 
@@ -133,6 +131,28 @@ async fn the_upgrade_seeds_the_mark_from_numbers_still_in_use() {
         ("dependency on a deleted todo", todo("a", 1, "P", "[9]"), 10),
         ("malformed dependencies", todo("a", 2, "P", "not json"), 3),
         (
+            "object instead of array",
+            todo("a", 2, "P", r#"{"bad":9}"#),
+            3,
+        ),
+        ("scalar instead of array", todo("a", 2, "P", "9"), 3),
+        (
+            "array with a non-integer",
+            todo("a", 2, "P", r#"[9,"x"]"#),
+            3,
+        ),
+        ("array with a float", todo("a", 2, "P", "[9.5]"), 3),
+        (
+            "dependency at i64::MAX",
+            todo("a", 2, "P", "[9223372036854775807]"),
+            3,
+        ),
+        (
+            "dependency past i64",
+            todo("a", 2, "P", "[9223372036854775808]"),
+            3,
+        ),
+        (
             "sync report row",
             format!("{}{}", todo("a", 1, "P", "[]"), report(7)),
             8,
@@ -166,4 +186,39 @@ async fn downgrade_to_v2(h: &Harness) {
     }
     raw(h, "DROP TABLE IF EXISTS todo_numbers").await.unwrap();
     raw(h, "PRAGMA user_version = 2").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_rolled_back_insert_releases_its_number() {
+    let h = Harness::new().await;
+    h.create_todo(json!({ "title": "first" })).await;
+    let (sql, project) = (DOCUMENTED_INSERT.to_string(), h.project.clone());
+    let rolled_back = move |db: &mut rusqlite::Connection| {
+        let transaction = db.transaction()?;
+        let number: String = transaction.query_row(&sql, [&project], |row| row.get(0))?;
+        Ok::<_, crate::PluginError>(number)
+    };
+    let number = h.ctx.db().unwrap().call_mut(rolled_back).await.unwrap();
+    assert_eq!(number, "2");
+
+    let next = h.create_todo(json!({ "title": "after rollback" })).await;
+    assert_eq!(next["number"], json!(2));
+}
+
+#[tokio::test]
+async fn an_exhausted_project_refuses_instead_of_issuing_a_real() {
+    let h = Harness::new().await;
+    h.create_todo(json!({ "title": "first" })).await;
+    let exhaust = "UPDATE todo_numbers SET last_number = 9223372036854775807 WHERE project_id = ?1";
+    raw(&h, exhaust).await.unwrap();
+
+    let error = raw(&h, DOCUMENTED_INSERT).await.unwrap_err();
+    assert!(error.contains("todo number must be an integer"), "{error}");
+    let stored = h
+        .sql(
+            "SELECT json_quote(COUNT(*)) FROM todos WHERE typeof(number) <> 'integer'",
+            &[],
+        )
+        .await;
+    assert_eq!(stored, [json!(0)]);
 }

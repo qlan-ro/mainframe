@@ -31,9 +31,7 @@ Allocate the number inside the insert, in one statement, so no other writer can 
 ```sql
 INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, created_at, updated_at)
 VALUES ('<id>',
-  (SELECT MAX(
-     COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = '<project>'), 0),
-     COALESCE((SELECT MAX(number) FROM todos WHERE project_id = '<project>'), 0)) + 1),
+  COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = '<project>'), 0) + 1,
   '<project>', '<title>', '<body>', 'open', 'feature', 'medium', '[]', '<now>', '<now>')
 RETURNING number;
 ```
@@ -42,7 +40,9 @@ Report the number `RETURNING` gives, not one computed beforehand. Do not compute
 
 Limits:
 
-- A number deleted before the database reached schema version 3 is only protected if something still refers to it. The upgrade seeds the mark from the remaining todos, their `dependencies` and the GitHub sync report rows. A number nothing refers to any more can be issued once more.
+- A number deleted before the database reached schema version 3 is only protected if something still refers to it. The upgrade seeds the mark from the remaining todos, their `dependencies` and the GitHub sync report rows. A number nothing refers to any more can be issued once more. Dependencies count only when the column is a JSON array of integers, as the daemon reads it, and references above 2^53 − 1 are ignored, so a malformed value cannot exhaust a project.
+- Check `PRAGMA user_version` before inserting. Below 3 there is no `todo_numbers` table; use `COALESCE(MAX(number), 0) + 1` from `todos` inside the insert instead.
+- When the mark reaches 9223372036854775807 the next insert fails with `todo number must be an integer` rather than storing a non-integer number.
 - A failed or rolled-back insert does not consume a number. No row was committed, so nothing can refer to it.
 - `todos` has no unique index on `(project_id, number)`, because older databases can already hold a duplicate. The triggers stop new duplicates.
 - The triggers live in the database. A writer that drops them, edits `todo_numbers` by hand or lowers `last_number` can still reuse a number.
