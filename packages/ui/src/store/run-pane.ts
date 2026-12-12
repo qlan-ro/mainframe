@@ -48,6 +48,7 @@ export interface RunTab {
   messageId?: string;
   /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
   mode?: TabMode;
+  openRequest?: number;
   /** Pre-resolved diff sides for a `diff` tab; absent means HEAD-vs-working. */
   original?: string;
   modified?: string;

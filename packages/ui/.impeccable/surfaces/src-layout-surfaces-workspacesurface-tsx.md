@@ -13,6 +13,14 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Recolour scrollback on theme changes.
 
+## Transcript file links
+
+When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
+
+- Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
+- Keep absolute paths outside the active worktree intact. Open external files read-only when the daemon allows access.
+- If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
+
 ## Agent tabs
 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.

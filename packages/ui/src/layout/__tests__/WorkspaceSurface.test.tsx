@@ -1,7 +1,11 @@
 /** Which tab bodies the workspace mounts, with what, and what its second pane adds. */
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { subscribeToFileIntents } from '@/store/intent-subscriber';
+import { useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { useSandboxStore } from '@/store/sandbox';
@@ -12,17 +16,28 @@ const { identity, stub } = vi.hoisted(() => ({
   identity: { projectId: 'proj-A', chatId: 'chat-1', worktreePath: undefined as string | undefined },
   stub: (name: string) => (props: object) => <div data-testid={`${name}-body`} data-props={JSON.stringify(props)} />,
 }));
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAuiState: (select: (state: { threads: { threadItems: never[] } }) => unknown) =>
+    select({ threads: { threadItems: [] } }),
+}));
+vi.mock('@/features/workspace-chat/ConversationTabBody', () => ({ ConversationTabBody: stub('conversation') }));
+vi.mock('@/features/files/FileTree', () => ({ FileTree: stub('tree') }));
 vi.mock('@/features/preview/PreviewInstance', () => ({ PreviewInstance: stub('preview') }));
 vi.mock('@/features/url-tab/UrlTabInstance', () => ({ UrlTabInstance: stub('url') }));
 vi.mock('@/features/terminal/TerminalInstance', () => ({ TerminalInstance: stub('terminal') }));
 vi.mock('@/features/run/ConsolePane', () => ({ ConsolePane: stub('console') }));
 vi.mock('@/features/editor/EditorTab', () => ({ EditorTab: stub('editor') }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 4321,
+  useKnownDaemonPort: () => 4321,
+}));
 vi.mock('@/features/run/use-launch-actions', () => ({
   useLaunchActions: () => ({ configs: [], scopeStatuses: {}, handleLaunch: vi.fn(), handleStop: vi.fn() }),
 }));
 
+import { TitleBarWorkspace } from '../TitleBarWorkspace';
 import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 
 const render = () => rtlRender(<WorkspaceSurface />, { wrapper: TooltipProvider });
@@ -97,3 +112,39 @@ it('gives a second pane its own tabs, + and un-split, which closes that pane alo
   expect(useLayoutStore.getState().run!.panes.map((pane) => pane.id)).toEqual(['pane-1']);
   expect(useLayoutStore.getState().layout.top).toEqual(['chat', 'workspace']);
 });
+
+it.each([
+  { gesture: 'click', filesOpen: true, href: '/work/docs/a.md', path: '/work/docs/a.md' },
+  { gesture: 'menu', filesOpen: false, href: 'file:///work/feat-x/docs/a.md', path: 'docs/a.md' },
+])(
+  'opens a transcript link by $gesture in the visible fork pane with Files open = $filesOpen',
+  async ({ gesture, filesOpen, href, path }) => {
+    useActiveBasesStore.getState().setActiveBases({ worktreePath: PATH, projectPath: '/work' }, SCOPE);
+    useWorkspaceFilesPanel.getState().setOpen(filesOpen);
+    openPanes(
+      [{ id: 'hidden', kind: 'terminal', title: 'shell', scopeKey: 'other' }],
+      [{ id: 'fork', kind: 'chat', title: 'Fork', role: 'fork', chatId: 'fork-id' }],
+    );
+    onTestFinished(subscribeToFileIntents());
+    rtlRender(
+      <TooltipProvider>
+        <SmartLink href={href}>Document</SmartLink>
+        <TitleBarWorkspace />
+        <WorkspaceSurface />
+      </TooltipProvider>,
+    );
+    const pane = within(screen.getByTestId('workspace-pane-pane-2'));
+    expect(pane.getByTestId('conversation-body')).toBeVisible();
+    const link = screen.getByRole('link', { name: 'Document' });
+    if (gesture === 'menu') {
+      fireEvent.contextMenu(link);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Open file' }));
+    } else {
+      fireEvent.click(link);
+    }
+    expect(await pane.findByTestId('editor-body')).toBeVisible();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('a.md');
+    expect(bodies('editor')).toEqual([expect.objectContaining({ path })]);
+    expect(Boolean(screen.queryByTestId('workspace-files-panel'))).toBe(filesOpen);
+  },
+);

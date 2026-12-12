@@ -53,6 +53,7 @@ export function activeFileTab(run: RunState | null): RunTab | null {
 export interface OpenFileTarget {
   kind: FileTabKind;
   path: string;
+  alternatePath?: string;
   title: string;
   /** Pre-resolved diff sides (a chat Edit card); absent means HEAD-vs-working. */
   original?: string;
@@ -81,10 +82,14 @@ function buildFileTab(target: OpenFileTarget, mode: TabMode): RunTab {
 }
 
 /** Identity of an open file tab: kind + path within one launch scope. */
-export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'scopeKey'>;
+export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'alternatePath' | 'scopeKey'>;
 
 function sameFile(target: FileTabIdentity): (t: RunTab) => boolean {
-  return (t) => t.kind === target.kind && t.path === target.path && (t.scopeKey ?? null) === (target.scopeKey ?? null);
+  return (t) =>
+    t.kind === target.kind &&
+    t.path != null &&
+    (t.path === target.path || t.path === target.alternatePath) &&
+    (t.scopeKey ?? null) === (target.scopeKey ?? null);
 }
 
 /**
@@ -108,10 +113,16 @@ export function findOpenFileTab(run: RunState | null, target: FileTabIdentity): 
  */
 function focusExisting(run: RunState, paneId: string, existing: RunTab, target: OpenFileTarget, mode: TabMode) {
   const nextMode: TabMode = mode === 'permanent' ? 'permanent' : (existing.mode ?? 'permanent');
-  const patched: RunTab =
-    target.kind === 'diff'
-      ? { ...existing, mode: nextMode, title: target.title, original: target.original, modified: target.modified }
-      : { ...existing, mode: nextMode };
+  const patched: RunTab = { ...existing, mode: nextMode };
+  if (target.kind === 'diff') {
+    patched.title = target.title;
+    patched.original = target.original;
+    patched.modified = target.modified;
+  } else if (existing.path !== target.path) {
+    patched.path = target.path;
+  } else {
+    patched.openRequest = (existing.openRequest ?? 0) + 1;
+  }
   const panes = run.panes.map((p) =>
     p.id === paneId ? { ...p, tabs: p.tabs.map((t) => (t.id === existing.id ? patched : t)) } : p,
   );
