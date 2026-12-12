@@ -1,6 +1,7 @@
 use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
+use mainframe_db::chats::{ResultTotals, TurnResult};
 use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput};
 use mainframe_types::{
     adapter::DetectedPr,
@@ -11,24 +12,16 @@ use mainframe_types::{
 
 impl ChatStore for DaemonChatDeps {
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction::markers(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::markers;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| markers(d.connection(), id))
     }
 
     fn idle_commands(
         &self,
         chat_id: &str,
     ) -> Result<Vec<mainframe_types::compaction::NativeCompactionRequest>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction::commands(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        use mainframe_db::idle_compaction::commands;
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| commands(d.connection(), id))
     }
 
     fn idle_queue_pause(&self, chat_id: &str) -> Result<Option<QueuePause>, SeamError> {
@@ -199,6 +192,14 @@ impl ChatStore for DaemonChatDeps {
     }
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
         self.db.chats_update(chat_id, patch)
+    }
+    fn record_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> Result<ResultTotals, SeamError> {
+        self.db.record_claude_result(chat_id, session_id, turn)
     }
     fn chats_list(&self, project_id: &str) -> Result<Vec<Chat>, SeamError> {
         self.db.chats_list(project_id)

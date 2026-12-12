@@ -44,6 +44,9 @@ impl SessionSinkImpl {
         }
         let message =
             self.transient_with_id(ChatMessageType::Assistant, cleaned, Some(meta), vendor_id);
+        if !out_of_turn {
+            self.remember_completion_text(&message);
+        }
         self.append_timed_and_display(message);
     }
     /// An assistant message or a streamed reply while the chat is not `Working`

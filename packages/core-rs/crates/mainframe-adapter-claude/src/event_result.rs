@@ -28,12 +28,7 @@ pub(super) fn handle_result_event(
     );
 
     sink.on_result(SessionResult {
-        total_cost_usd: Some(
-            event
-                .get("total_cost_usd")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.0),
-        ),
+        total_cost_usd: session_cost(event),
         usage: usage.as_ref().map(|u| MessageUsage {
             input_tokens: Some(tokens_input),
             output_tokens: Some(tokens_output),
@@ -53,6 +48,13 @@ pub(super) fn handle_result_event(
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();
+}
+
+fn session_cost(event: &Value) -> Option<f64> {
+    event
+        .get("total_cost_usd")
+        .and_then(Value::as_f64)
+        .filter(|cost| cost.is_finite() && *cost >= 0.0)
 }
 
 fn acknowledge_result_inputs(event: &Value, sink: &dyn SessionSink) {
