@@ -153,8 +153,9 @@ function reduceTransient(
     case 'compact.started':
       return state.compacting ? state : { ...state, compacting: true };
     case 'compact.reset':
-    case 'compact.done':
       return state.compacting ? { ...state, compacting: false } : state;
+    case 'compact.done':
+      return { ...state, compacting: false, compactionCount: state.compactionCount + 1 };
     case 'retry.status':
       return sameRetry(state.retry, event) ? state : { ...state, retry: retryOf(event) };
     case 'retry.cleared':

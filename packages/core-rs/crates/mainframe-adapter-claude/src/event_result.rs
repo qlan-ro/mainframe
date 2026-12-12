@@ -12,9 +12,9 @@ pub(super) fn handle_result_event(
         .finish(event, sink);
     acknowledge_result_inputs(event, sink);
     surface_command_error(event, sink);
+    session.set_compacting(false, sink);
     let last_usage = {
         let mut st = session.state.lock_recover();
-        st.compacting = false;
         st.partial.clear();
         st.last_assistant_usage.take()
     };

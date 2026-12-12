@@ -130,6 +130,7 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
   readonly contextUsage: { percentage: number; totalTokens: number; maxTokens: number } | null;
   /** A status reset, a transcript boundary or the end of the turn clears this indicator. */
   readonly compacting: boolean;
+  readonly compactionCount: number;
   /** A provider call is being retried (`_mainframe.dev/retry_status`) — transient, scoped to the running turn. `maxAttempts` is absent when the provider gave none. */
   readonly retry: { readonly attempt: number; readonly maxAttempts?: number } | null;
 }
@@ -196,6 +197,7 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     queuedAttachmentPreviews: {},
     contextUsage: null,
     compacting: false,
+    compactionCount: 0,
     retry: null,
     ...createEnvironmentSlice(),
   };

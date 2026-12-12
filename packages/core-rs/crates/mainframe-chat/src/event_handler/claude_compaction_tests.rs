@@ -143,20 +143,31 @@ fn a_second_compaction_ignores_permission_changes_and_child_status() {
 
 #[test]
 fn terminal_results_retire_progress_even_if_the_reset_was_missing() {
-    for reason in [TurnStopReason::Error, TurnStopReason::Cancelled] {
+    for reason in [
+        TurnStopReason::Completed,
+        TurnStopReason::Error,
+        TurnStopReason::Cancelled,
+    ] {
         let (h, surface) = harness_with_surface(ProcessState::Working);
         let send = stream(h.sink(CHAT));
         send(start());
         if reason == TurnStopReason::Cancelled {
             h.permissions().lock_recover().mark_interrupted(CHAT);
         }
-        send(json!({"type":"result","subtype":"error_during_execution","is_error":true}));
+        let failed = reason != TurnStopReason::Completed;
+        let subtype = if failed {
+            "error_during_execution"
+        } else {
+            "success"
+        };
+        send(json!({"type":"result","subtype":subtype,"is_error":failed}));
+        assert_eq!(phases(&surface), [Started, Reset], "{reason:?}");
         assert!(surface.events().iter().any(|e| matches!(
             e,
             ChatSurfaceEvent::TurnFinished { stop_reason, .. } if *stop_reason == reason
         )));
         send(reset());
         send(start());
-        assert_eq!(phases(&surface), [Started, Started], "{reason:?}");
+        assert_eq!(phases(&surface), [Started, Reset, Started], "{reason:?}");
     }
 }

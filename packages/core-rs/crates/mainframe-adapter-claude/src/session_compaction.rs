@@ -9,6 +9,10 @@ impl ClaudeSession {
             Some(Value::Null) if event.get("permissionMode").is_none() => false,
             _ => return,
         };
+        self.set_compacting(active, sink);
+    }
+
+    pub(crate) fn set_compacting(&self, active: bool, sink: &dyn SessionSink) {
         if std::mem::replace(&mut self.state().compacting, active) == active {
             return;
         }

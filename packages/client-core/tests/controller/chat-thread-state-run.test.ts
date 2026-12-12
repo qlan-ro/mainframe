@@ -104,7 +104,7 @@ describe('transient states of the run', () => {
 
   it('returns the same state for a signal that changes nothing', () => {
     expect(reduce([retry(2, 5), { type: 'compact.started' }], busy)).toBe(busy);
-    expect(reduce([{ type: 'retry.cleared' }, { type: 'compact.done' }])).toBe(ready);
+    expect(reduce([{ type: 'retry.cleared' }, { type: 'compact.reset' }])).toBe(ready);
   });
 
   const text = { type: 'text', text: 'hi' };
