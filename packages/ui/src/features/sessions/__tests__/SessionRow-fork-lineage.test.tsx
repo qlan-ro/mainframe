@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /** A fork's row: its indent under a listed parent, and the way to the parent from its hover card, over a real thread list. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -9,7 +10,8 @@ const getChat = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/chats', () => ({ getChat }));
 
 import { ApiRequestError } from '@/lib/api/http';
-import { SessionLineageProvider } from '../SessionLineageContext';
+import { useForkLineageRow } from '../sidebar/use-fork-lineage-row';
+import { SessionLineageProvider, useSessionLineageValue } from '../SessionLineageContext';
 import { SessionRow } from '../SessionRow';
 import { __resetParentChatCacheForTests } from '../use-parent-chat';
 import { list, PORT, row, rowItem, SessionRowProviders } from './session-rows-fixture';
@@ -45,6 +47,29 @@ it('indents a fork one step per level under a parent in its group', async () => 
     return count;
   };
   expect(ids.map(steps)).toEqual([0, 1, 2]);
+  expect(getChat).not.toHaveBeenCalled();
+});
+
+it.each([
+  { kind: 'different-group', listed: true, depth: 0 },
+  { kind: 'filtered-out', listed: false, depth: 0 },
+  { kind: 'linked', listed: true, depth: 1 },
+] as const)('resolves a local parent in the $kind hover state', async ({ kind, listed, depth }) => {
+  const local = { ...parent, id: '__LOCALID_x' };
+  function Wrapper({ children }: { children: ReactNode }) {
+    const groups = depth > 0 ? [{ items: [local, fork] }] : [{ items: [fork] }];
+    if (depth === 0 && listed) groups.push({ items: [local] });
+    const lineage = useSessionLineageValue([local, fork], groups);
+    return (
+      <SessionRowProviders>
+        <SessionLineageProvider value={lineage}>{children}</SessionLineageProvider>
+      </SessionRowProviders>
+    );
+  }
+
+  getChat.mockResolvedValue({ status: 'active' });
+  const { result } = renderHook(() => useForkLineageRow(fork, depth), { wrapper: Wrapper });
+  await waitFor(() => expect(result.current?.parentState).toEqual({ kind, title: 'alpha' }));
   expect(getChat).not.toHaveBeenCalled();
 });
 

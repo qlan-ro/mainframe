@@ -12,13 +12,14 @@
 //! children's steps at the same position never share one.
 
 use serde_json::Value;
+use std::collections::HashSet;
 
+use crate::item_types::ImageGenerationItem;
 use crate::presentation_fields::ProviderTiming;
 use crate::rollout_fork::forked_child_start_line;
-use crate::rollout_reader::parse_response_items;
+use crate::rollout_reader::parse_response_items_with;
 use crate::types::{ThreadItem, ThreadReadTurn};
 
-/// The child's items in order, and its turns.
 pub(super) fn child_turns(raw: &str, child: &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>) {
     let lines: Vec<&str> = raw.lines().collect();
     let start = forked_child_start_line(&lines).unwrap_or(0);
@@ -40,6 +41,7 @@ struct Turns<'a> {
     turns: Vec<ThreadReadTurn>,
     counter: usize,
     kept: Vec<&'a str>,
+    image_ids: HashSet<String>,
     has_users: bool,
     turn: Option<String>,
     started_at: Option<u64>,
@@ -54,6 +56,12 @@ impl<'a> Turns<'a> {
         };
         let payload = &record["payload"];
         match (record["type"].as_str(), payload["type"].as_str()) {
+            (Some("event_msg"), Some("image_generation_end")) => self.kept.push(line),
+            (Some("event_msg"), Some("item_completed"))
+                if payload["item"]["type"] == "ImageGeneration" =>
+            {
+                self.kept.push(line);
+            }
             (Some("response_item"), _) => self.kept.push(line),
             (Some("event_msg"), Some("task_started" | "turn_started")) => {
                 self.flush("inProgress", None);
@@ -86,7 +94,12 @@ impl<'a> Turns<'a> {
 
     /// Rebuild the open turn's items, give them their live ids, and close it.
     fn flush(&mut self, status: &str, end: Option<&Value>) {
-        let mut items = parse_response_items(&self.kept, &mut self.counter, self.has_users);
+        let mut items = parse_response_items_with(
+            &self.kept,
+            &mut self.counter,
+            self.has_users,
+            |kind, payload| image_slot(kind, payload, &mut self.image_ids),
+        );
         let mut completed = std::mem::take(&mut self.completed);
         if !self.has_users {
             // Codex stores injected context as role:user response items.
@@ -124,6 +137,29 @@ impl<'a> Turns<'a> {
         self.kept.clear();
         self.has_users = false;
     }
+}
+
+// Keep the call's position while the rollout reader pairs commands across image events.
+fn image_slot(kind: &str, payload: &Value, seen: &mut HashSet<String>) -> Option<ThreadItem> {
+    let id = match (kind, payload["type"].as_str()?) {
+        ("response_item", "image_generation_call") => &payload["id"],
+        ("event_msg", "image_generation_end") => &payload["call_id"],
+        ("event_msg", "item_completed") if payload["item"]["type"] == "ImageGeneration" => {
+            &payload["item"]["id"]
+        }
+        _ => return None,
+    }
+    .as_str()?;
+    if id.is_empty() || !seen.insert(id.to_owned()) {
+        return None;
+    }
+    Some(ThreadItem::ImageGeneration(ImageGenerationItem {
+        id: id.to_owned(),
+        status: String::new(),
+        saved_path: None,
+        result: None,
+        revised_prompt: None,
+    }))
 }
 
 /// The `item_completed` kind an item is recorded under.

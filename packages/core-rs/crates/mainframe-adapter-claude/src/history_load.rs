@@ -11,6 +11,7 @@ use mainframe_types::transcript_presentation::{
 
 #[derive(Default)]
 pub(super) struct HistoryLoad {
+    skills: SkillLookup,
     pub(super) messages: Vec<ChatMessage>,
     pub(super) agent_tools: HashMap<String, Vec<MessageContent>>,
     pub(super) subagent_tool_results: HashMap<String, MessageContent>,
@@ -23,6 +24,13 @@ pub(super) struct HistoryLoad {
     rejection_stop: crate::tool_denial::RejectionStop,
 }
 impl HistoryLoad {
+    pub(super) fn new(skills: SkillLookup) -> Self {
+        Self {
+            skills,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
         if !is_subagent_file {
             self.observe_turn_boundary(entry, session_id);
@@ -123,6 +131,25 @@ impl HistoryLoad {
         }
     }
 
+    pub(super) fn finish_with_previews(
+        mut self,
+        facts: &history_agent_facts::AgentFacts,
+        children: &HashSet<String>,
+    ) -> Vec<ChatMessage> {
+        let agents = std::mem::take(&mut self.agent_id_to_parent_tool_use_id);
+        let skills = self.skills.clone();
+        let mut rows = self.finish();
+        facts.apply(&mut rows, &agents, children);
+        history_agent_facts::preview::inject(
+            &mut rows,
+            &agents,
+            children,
+            &facts.resume_rounds(),
+            &skills,
+        );
+        rows
+    }
+
     pub(super) fn finish(mut self) -> Vec<ChatMessage> {
         std::mem::take(&mut self.prompt_groups).apply(&mut self.messages);
         if !self.agent_tools.is_empty() {
@@ -144,7 +171,8 @@ impl HistoryLoad {
             && entry.get("type").and_then(Value::as_str) == Some("user")
             && !is_subagent_file
             && !is_strict_true(entry.get("isSidechain"))
-            && let Some(synthesized) = synthesize_skill_loaded_from_user_entry(entry, session_id)
+            && let Some(synthesized) =
+                synthesize_skill_loaded_from_user_entry(entry, session_id, &self.skills)
         {
             if !self.seen_uuids.contains(&synthesized.id) {
                 self.seen_uuids.insert(synthesized.id.clone());

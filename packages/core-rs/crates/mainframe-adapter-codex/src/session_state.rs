@@ -45,6 +45,7 @@ pub struct CodexSessionState {
     pub maintenance_turn_ids: std::collections::HashSet<String>,
     pub compact_item_ids: std::collections::HashSet<String>,
     pub thread_id: Option<String>,
+    pub codex_home: Option<std::path::PathBuf>,
     pub command_state: crate::command_state::CommandState,
     pub current_turn_id: Option<String>,
     pub reconciled_inactive_turn: Option<String>,

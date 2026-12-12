@@ -118,11 +118,12 @@ impl ClaudeSession {
     ) -> Option<tokio::task::JoinHandle<()>> {
         let weak = self.weak_self.get().cloned();
         reader.map(|reader| {
+            let mut in_notices = false;
             mainframe_runtime::process::spawn_line_pump(reader, move |line| {
                 if let Some(session) = weak.as_ref().and_then(Weak::upgrade) {
                     session
                         .span
-                        .in_scope(|| handle_stderr(&session, line.as_bytes(), &*sink));
+                        .in_scope(|| handle_stderr(&session, &line, &*sink, &mut in_notices));
                 }
             })
         })
