@@ -122,38 +122,26 @@ async fn expanded_fork_keeps_mixed_siblings_across_appends() {
             blocks(&rows),
             ["call nested", "nested done", "prompt", "reply"]
         );
+        let display = mainframe_display::display_pipeline::prepare_messages_for_client(&rows, None);
+        let visible = json!(display);
+        assert_eq!(visible[0]["content"][0]["id"], "nested");
+        assert_eq!(visible[0]["content"][0]["result"]["content"], "done");
+        assert_eq!(visible[1]["type"], "user");
+        assert_eq!(visible[1]["content"][0]["text"], "prompt");
+        assert_eq!(visible[2]["content"][0]["text"], "reply");
     }
 }
 
-#[test]
-fn inline_fork_respects_explicit_and_mapped_parents() {
-    for explicit in [false, true] {
-        let mut history = HistoryLoad::default();
-        for entry in parent() {
-            history.entry(&entry, "session", false);
-        }
-        let mut records = fork();
-        records[1]["message"]["content"] = json!([call("nested"), call("toolu_8")]);
-        records[2]["message"]["content"] =
-            json!([result("nested", "done"), result("toolu_8", "copy")]);
-        for mut entry in records {
-            if explicit {
-                entry["agentId"] = json!("unknown");
-                entry["parentToolUseID"] = json!("toolu_8");
-            }
-            history.entry(&entry, "session", true);
-        }
-        assert_eq!(
-            blocks(&history.finish()),
-            [
-                "call toolu_8",
-                "call nested",
-                "nested done",
-                "reply",
-                "toolu_8 original"
-            ]
-        );
-    }
+#[tokio::test]
+async fn explicit_parent_filters_child_blocks_without_a_fork_marker() {
+    let [_, mut dispatch, mut result, reply] = fork();
+    dispatch["parentToolUseID"] = json!("toolu_8");
+    result["parentToolUseID"] = json!("toolu_8");
+    let dir = fixture(&[dispatch, result, reply]);
+    let files = discover_session_jsonl_files_in_dir("session", dir.path().to_str().unwrap()).await;
+    let rows = load_child(files, "F").unwrap();
+    assert_eq!(blocks(&rows), ["prompt", "reply"]);
+    assert_eq!(reader::take_opened_paths().len(), 1);
 }
 
 #[tokio::test]

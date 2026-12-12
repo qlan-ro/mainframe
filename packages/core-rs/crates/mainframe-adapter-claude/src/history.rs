@@ -10,7 +10,7 @@ use crate::history_converters::{
 };
 use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
-    collect_subagent_blocks, inject_agent_children, remove_inherited_dispatch,
+    collect_subagent_assistant_blocks, collect_subagent_tool_results, inject_agent_children,
 };
 use crate::skill_path::{SkillLookup, resolve_skill_path};
 use crate::transcript::{SessionJsonlPath, get_session_jsonl_path, locate_claude_transcript};
@@ -106,6 +106,27 @@ pub(crate) async fn load_history_in_dir_with_index(
     load_discovered_history(session_id, &discovered, None, project_dir, true)
         .await
         .map(|(messages, _)| messages)
+}
+
+// A fork repeats the launching call and receipt alongside the child's own blocks.
+fn remove_inherited_dispatch(entry: &mut Value, launch: Option<&str>) {
+    let explicit = entry["parentToolUseID"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let Some(parent) = explicit.as_deref().or(launch).filter(|id| !id.is_empty()) else {
+        return;
+    };
+    if let Some(blocks) = entry
+        .pointer_mut("/message/content")
+        .and_then(Value::as_array_mut)
+    {
+        blocks.retain(|block| match block["type"].as_str() {
+            Some("tool_use") => block["id"] != parent,
+            Some("tool_result") => block["tool_use_id"] != parent,
+            _ => true,
+        });
+    }
 }
 
 #[path = "history_child.rs"]

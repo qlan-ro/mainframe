@@ -189,11 +189,11 @@ impl HistoryLoad {
         }
 
         if is_subagent_file {
-            collect_subagent_blocks(
+            collect_subagent_tool_results(entry, &mut self.subagent_tool_results);
+            collect_subagent_assistant_blocks(
                 entry,
                 &mut self.agent_tools,
-                &mut self.subagent_tool_results,
-                &self.agent_id_to_parent_tool_use_id,
+                Some(&self.agent_id_to_parent_tool_use_id),
             );
             return true;
         }

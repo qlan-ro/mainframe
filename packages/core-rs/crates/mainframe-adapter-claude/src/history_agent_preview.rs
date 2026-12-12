@@ -217,7 +217,7 @@ fn convert(bytes: &[u8], cut: bool, call: &str, skills: &SkillLookup) -> Vec<Rec
 
 /// One child record tagged with `call`, with its identity and role.
 fn record(mut record: Value, launch: &str, call: &str, skills: &SkillLookup) -> Option<Record> {
-    crate::history_subagents::remove_inherited_dispatch(&mut record, Some(launch));
+    crate::history::remove_inherited_dispatch(&mut record, Some(launch));
     let blocks = record_blocks(&record, call, skills);
     let uuid = record["uuid"].as_str().filter(|uuid| !uuid.is_empty());
     let source = uuid.map(|uuid| (uuid.to_string(), record["type"] == "user"));

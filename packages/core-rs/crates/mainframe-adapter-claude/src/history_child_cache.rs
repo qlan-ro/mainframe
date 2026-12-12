@@ -25,7 +25,7 @@ static SWEEPER: Once = Once::new();
 
 /// One version of a file: its length, its mtime, and which file it is (device
 /// and inode), so a file replaced by another reads as changed.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Stamp(
     pub(super) u64,
     pub(super) SystemTime,
@@ -65,11 +65,11 @@ pub(super) struct ChildEntry {
 
 /// The cached messages when the file is unchanged; otherwise the entry the
 /// file has changed since, taken out of the cache for the caller to carry on.
-pub(super) fn lookup(path: &str, stamp: &Stamp) -> Result<Messages, Option<Arc<ChildEntry>>> {
-    CACHE
-        .lock_recover()
-        .lookup(path, stamp, Instant::now())
-        .map(|entry| Arc::clone(&entry.messages))
+pub(super) fn lookup(
+    path: &str,
+    stamp: &Stamp,
+) -> Result<Arc<ChildEntry>, Option<Arc<ChildEntry>>> {
+    CACHE.lock_recover().lookup(path, stamp, Instant::now())
 }
 
 pub(super) fn keep(entry: Arc<ChildEntry>) {
