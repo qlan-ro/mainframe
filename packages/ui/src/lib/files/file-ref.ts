@@ -99,6 +99,23 @@ export function toFileRef(rawPath: string, bases: FileBases): FileRef {
   return { relative: normalized, absolute: normalized, isExternal: true };
 }
 
+function cleanOpenPath(path: string): string {
+  const normalized = normalizeSeparators(path);
+  const segments = normalized.split('/').filter((segment) => segment && segment !== '.');
+  return (normalized.startsWith('/') ? '/' : '') + segments.join('/');
+}
+
+export function fileOpenPaths(rawPath: string, bases: FileBases) {
+  const path = cleanOpenPath(fileUriToPath(rawPath));
+  const base = bases.worktreePath ?? bases.projectPath;
+  const { relative, absolute } = toFileRef(path, { worktreePath: base && cleanOpenPath(base) });
+  // A symlink before .. can leave the worktree. Only an absolute read may use the external fallback.
+  if (path.split('/').includes('..') && absolute && relative !== absolute) {
+    return { key: relative, path, alternatePath: path === absolute ? relative : absolute };
+  }
+  return { key: relative, path: relative };
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Replace backslashes with forward slashes (Windows paths or mixed paths). */
