@@ -133,6 +133,8 @@ impl EventHandler {
             chat_id: chat_id.to_string(),
             built_for_session_id,
             force_stopping: AtomicBool::new(false),
+            pending_claude_init: Mutex::new(None),
+            completion_text: Mutex::new(None),
             messages: self.messages.clone(),
             permissions: self.permissions.clone(),
             partial_overlays: self.partial_overlays.clone(),
@@ -176,6 +178,8 @@ impl EventHandler {
 
 struct SessionSinkImpl {
     force_stopping: AtomicBool,
+    pending_claude_init: Mutex<Option<mainframe_db::chats::PendingClaudeInit>>,
+    completion_text: Mutex<Option<String>>,
     chat_id: String,
     built_for_session_id: Option<String>,
     messages: Arc<Mutex<MessageCache>>,

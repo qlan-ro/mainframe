@@ -1,13 +1,7 @@
-//! The minimal `Adapter`/`AdapterSession` double for `temporary_chat_lifecycle.rs`.
-//!
-//! Its session id models the one behavior these tests read: a supplied resume
-//! id (`SessionOptions.chat_id: Some(id)`) is kept verbatim, a fresh spawn
-//! (`None`) mints a new one — the same shape a real CLI's resume vs. fresh
-//! start takes, so "the provider id changed" and "the session was resumed"
-//! are directly observable without spawning one.
+//! A fresh process can resume a previous vendor session.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 
 /// Process-wide (not per-adapter) so a fresh `TestAdapter` built to model a
 /// restart still mints an id distinct from the one before it.
@@ -32,6 +26,8 @@ pub const ADAPTER_ID: &str = "temp-chat-test-cli";
 /// `project_paths` so a test can read what a whole scenario spawned (e.g.
 /// before/after a restart).
 pub struct TestAdapter {
+    adapter_id: &'static str,
+    sink: Option<mpsc::Sender<Arc<dyn SessionSink>>>,
     no_persistence: bool,
     pub spawn_ids: Arc<Mutex<Vec<String>>>,
     pub project_paths: Arc<Mutex<Vec<String>>>,
@@ -43,7 +39,24 @@ pub struct TestAdapter {
 
 impl TestAdapter {
     pub fn new(no_persistence: bool) -> Arc<Self> {
+        Self::build(ADAPTER_ID, no_persistence, None)
+    }
+
+    pub fn capturing(
+        adapter_id: &'static str,
+    ) -> (Arc<Self>, mpsc::Receiver<Arc<dyn SessionSink>>) {
+        let (sender, receiver) = mpsc::channel();
+        (Self::build(adapter_id, false, Some(sender)), receiver)
+    }
+
+    fn build(
+        adapter_id: &'static str,
+        no_persistence: bool,
+        sink: Option<mpsc::Sender<Arc<dyn SessionSink>>>,
+    ) -> Arc<Self> {
         Arc::new(Self {
+            adapter_id,
+            sink,
             no_persistence,
             spawn_ids: Arc::new(Mutex::new(Vec::new())),
             project_paths: Arc::new(Mutex::new(Vec::new())),
@@ -54,7 +67,7 @@ impl TestAdapter {
 
 impl Adapter for TestAdapter {
     fn id(&self) -> &str {
-        ADAPTER_ID
+        self.adapter_id
     }
     fn name(&self) -> &str {
         "Temp Chat Test CLI"
@@ -77,17 +90,18 @@ impl Adapter for TestAdapter {
         Vec::new()
     }
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
-        let id = options.chat_id.clone().unwrap_or_else(|| {
-            let n = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
-            format!("sess-{n}")
-        });
+        let n = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
+        let id = options.chat_id.unwrap_or_else(|| format!("sess-{n}"));
         self.spawn_ids.lock().unwrap().push(id.clone());
         self.project_paths
             .lock()
             .unwrap()
             .push(options.project_path.clone());
         Arc::new(TestSession {
-            id,
+            adapter_id: self.adapter_id,
+            sink: self.sink.clone(),
+            process_id: format!("process-{n}"),
+            vendor_id: id,
             project_path: options.project_path,
             spawned: std::sync::atomic::AtomicBool::new(false),
             spawn_no_persistence: self.spawn_no_persistence.clone(),
@@ -97,7 +111,10 @@ impl Adapter for TestAdapter {
 }
 
 struct TestSession {
-    id: String,
+    adapter_id: &'static str,
+    sink: Option<mpsc::Sender<Arc<dyn SessionSink>>>,
+    vendor_id: String,
+    process_id: String,
     project_path: String,
     /// Tracks the real spawn/kill lifecycle. A fresh instance always starts
     /// unspawned (every restart scenario here re-derives its manager rather
@@ -115,10 +132,10 @@ fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
 
 impl AdapterSession for TestSession {
     fn id(&self) -> &str {
-        &self.id
+        &self.process_id
     }
     fn adapter_id(&self) -> &str {
-        ADAPTER_ID
+        self.adapter_id
     }
     fn project_path(&self) -> &str {
         &self.project_path
@@ -138,12 +155,15 @@ impl AdapterSession for TestSession {
         Box::pin(async move {
             self.spawned.store(true, Ordering::SeqCst);
             if let Some(sink) = sink {
-                sink.on_init(&self.id);
+                sink.on_init(&self.vendor_id);
+                if let Some(sender) = &self.sink {
+                    sender.send(sink).unwrap();
+                }
             }
             Ok(AdapterProcess {
-                id: self.id.clone(),
-                adapter_id: ADAPTER_ID.to_string(),
-                chat_id: self.id.clone(),
+                id: self.process_id.clone(),
+                adapter_id: self.adapter_id.to_string(),
+                chat_id: self.vendor_id.clone(),
                 pid: 0,
                 status: AdapterProcessStatus::Running,
                 project_path: self.project_path.clone(),

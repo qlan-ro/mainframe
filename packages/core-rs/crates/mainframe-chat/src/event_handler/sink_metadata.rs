@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_db::chats::PendingClaudeInit;
 
 impl SessionSinkImpl {
     pub(super) fn handle_compact(&self, vendor_id: Option<&str>) {
@@ -134,32 +135,50 @@ impl SessionSinkImpl {
             pr: first,
         });
     }
+
+    fn unbound_claude_init(&self, session_id: &str) -> Option<PendingClaudeInit> {
+        self.built_for_session_id.as_ref()?;
+        let layout = self.shared.deps.segment_store()?.layout(&self.chat_id)?;
+        let segment = layout.active()?;
+        let native = layout.native(&segment.native_session_ref)?;
+        if native.adapter_id != "claude"
+            || native.native_session_id.is_some()
+            || native.borrowed_from_chat_id.is_some()
+            || native.chat_id != self.chat_id
+        {
+            return None;
+        }
+        Some(PendingClaudeInit {
+            session_id: session_id.to_owned(),
+            segment_id: segment.id.clone(),
+            native_ref: native.id.clone(),
+        })
+    }
+
     pub(super) fn handle_init(&self, session_id: &str) {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
-        let (project_id, adapter_id, worktree_path, scratch_path, session_process_id) = {
+        let (project_id, adapter_id, worktree_path, scratch_path, session_process_id, fresh) = {
             let mut guard = cell.lock_recover();
-            guard.chat.vendor_session_id = Some(session_id.to_string());
+            if !self.matches_session(&guard) {
+                return;
+            }
+            let fresh = guard
+                .chat
+                .vendor_session_id
+                .replace(session_id.to_owned())
+                .is_none();
             (
                 guard.chat.project_id.clone(),
                 guard.chat.adapter_id.clone(),
                 guard.chat.worktree_path.clone(),
                 guard.chat.scratch_path.clone(),
                 guard.session.as_ref().map(|s| s.id().to_string()),
+                fresh,
             )
         };
-        self.shared.best_effort(
-            &self.chat_id,
-            self.shared.deps.chats_update(
-                &self.chat_id,
-                &ChatPatch {
-                    vendor_session_id: Some(session_id.to_string()),
-                    ..Default::default()
-                },
-            ),
-            (),
-        );
+        self.persist_init(session_id, fresh && adapter_id == "claude");
         self.sync_active_divider();
         let project_path = self.shared.deps.projects_get_path(&project_id);
         let cwd = crate::chat_cwd::chat_cwd(
@@ -173,6 +192,25 @@ impl SessionSinkImpl {
             vendor_session_id: session_id.to_string(),
         });
     }
+
+    fn persist_init(&self, session_id: &str, fresh_claude: bool) {
+        let candidate = if fresh_claude {
+            self.unbound_claude_init(session_id)
+        } else {
+            self.pending_claude_init
+                .lock_recover()
+                .clone()
+                .filter(|init| init.session_id == session_id)
+        };
+        let patch = ChatPatch {
+            vendor_session_id: Some(session_id.to_string()),
+            ..Default::default()
+        };
+        let write = self.shared.deps.chats_update(&self.chat_id, &patch);
+        *self.pending_claude_init.lock_recover() = candidate.filter(|_| write.is_err());
+        self.shared.best_effort(&self.chat_id, write, ());
+    }
+
     fn persist_initial_transcript(
         &self,
         cell: &std::sync::Arc<std::sync::Mutex<crate::types::ActiveChat>>,

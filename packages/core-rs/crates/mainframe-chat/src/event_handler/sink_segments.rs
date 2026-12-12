@@ -1,30 +1,15 @@
-//! Per-segment bookkeeping at a turn's result: the active segment's counters,
-//! and delivery of its pending handoff (the provider recorded the message
-//! that carried the block, interrupted or not).
-
-use mainframe_types::segment::{HandoffStatus, SegmentLayout, SegmentResultDelta};
+//! The provider received the handoff even if the turn was interrupted.
+use mainframe_types::segment::{HandoffStatus, SegmentLayout};
 use mainframe_types::sync::LockExt as _;
 
-use super::{ChatMessageType, SessionResult, SessionSinkImpl};
+use super::{ChatMessageType, SessionSinkImpl};
 use crate::segments::divider::{divider_for, divider_id, is_divider, refresh_divider};
 
 impl SessionSinkImpl {
-    pub(super) fn record_segment_result(&self, data: &SessionResult) {
+    pub(super) fn deliver_handoff(&self) {
         let Some(store) = self.shared.deps.segment_store() else {
             return;
         };
-        let (first_message_id, last_message_id) = self.turn_message_ids();
-        let usage = data.usage.as_ref();
-        store.add_result(
-            &self.chat_id,
-            &SegmentResultDelta {
-                cost: data.total_cost_usd.unwrap_or(0.0),
-                tokens_input: usage.and_then(|u| u.input_tokens).unwrap_or(0),
-                tokens_output: usage.and_then(|u| u.output_tokens).unwrap_or(0),
-                first_message_id,
-                last_message_id,
-            },
-        );
         let Some(layout) = store.layout(&self.chat_id) else {
             return;
         };
@@ -82,7 +67,7 @@ impl SessionSinkImpl {
     }
 
     /// The turn's user message (the latest one) and its last message.
-    fn turn_message_ids(&self) -> (Option<String>, Option<String>) {
+    pub(super) fn turn_message_ids(&self) -> (Option<String>, Option<String>) {
         let messages = self.messages.lock_recover();
         let Some(list) = messages.get(&self.chat_id) else {
             return (None, None);

@@ -51,6 +51,7 @@ fn a_failed_write_still_finishes_the_turn() {
         let (h, cell, surface) = failing_harness();
         *h.deps.push.task_complete.lock().unwrap() = true;
         if case == "result" {
+            cell.lock().unwrap().chat.adapter_id = "codex".into();
             let mut result = result("success", Some(false));
             result.total_cost_usd = Some(cost);
             h.sink("c1").on_result(result);
@@ -116,4 +117,101 @@ fn failed_message_state_writes_emit_working_and_plan_mode() {
     assert!(
         matches!(&events[2], DaemonEvent::ChatUpdated { chat, .. } if chat.plan_mode == Some(true))
     );
+}
+
+fn paid_turn(total: f64) -> SessionResult {
+    let mut turn = result("success", Some(false));
+    turn.total_cost_usd = Some(total);
+    turn.context_tokens = Some(90);
+    turn.usage = Some(mainframe_types::adapter::MessageUsage {
+        input_tokens: Some(12),
+        output_tokens: Some(6),
+        cache_creation_input_tokens: None,
+        cache_read_input_tokens: None,
+    });
+    turn
+}
+
+#[test]
+fn failed_claude_write_finishes_without_publishing_uncommitted_usage() {
+    let (h, cell, surface) = failing_harness();
+    {
+        let mut active = cell.lock().unwrap();
+        active.chat.vendor_session_id = Some("native".into());
+        active.chat.total_cost = 2.0;
+        active.chat.total_tokens_input = 40;
+        active.chat.last_context_tokens_input = 20;
+    }
+    *h.deps.push.task_complete.lock().unwrap() = true;
+    h.sink("c1").on_result(paid_turn(7.0));
+
+    let events = h.deps.events();
+    assert_storage_events(&events, &["error", "chat.updated", "chat.notification"]);
+    let DaemonEvent::ChatUpdated { chat, reason } = &events[1] else {
+        panic!("missing completion")
+    };
+    assert_eq!(*reason, Some(ChatUpdatedReason::Completed));
+    assert_eq!(chat.process_state, Some(Some(ProcessState::Idle)));
+    assert_eq!(
+        (
+            chat.total_cost,
+            chat.total_tokens_input,
+            chat.total_tokens_output
+        ),
+        (2.0, 40, 0)
+    );
+    assert_eq!(chat.last_context_tokens_input, 20);
+    assert!(
+        matches!(&events[2], DaemonEvent::ChatNotification { body, .. }
+        if body == "Session finished")
+    );
+    assert!(cell.lock().unwrap().turn_started_at.is_none());
+    assert!(surface.0.lock().unwrap().iter().any(|event| matches!(
+        event,
+        ChatSurfaceEvent::TurnFinished {
+            stop_reason: TurnStopReason::Completed,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn superseded_sinks_cannot_rebind_charge_or_finish_the_current_turn() {
+    let cell = cell(ProcessState::Working, Some(100));
+    let h = Harness::new(cell.clone());
+    let sink = h.handler.build_sink("c1", Some("previous".into()));
+    cell.lock().unwrap().chat.vendor_session_id = Some("current".into());
+    for session in [None, Some(crate::test_support::FakeSession::spawned())] {
+        cell.lock().unwrap().session =
+            session.map(|s| Arc::new(s) as Arc<dyn mainframe_adapter_api::AdapterSession>);
+        sink.on_init("previous-native");
+        sink.on_result(paid_turn(5.0));
+        assert!(h.deps.events().is_empty());
+        assert!(h.deps.store.updates.lock().unwrap().is_empty());
+        let active = cell.lock().unwrap();
+        assert_eq!(active.chat.process_state, Some(Some(ProcessState::Working)));
+        assert_eq!(active.turn_started_at, Some(100));
+        assert_eq!(active.chat.vendor_session_id.as_deref(), Some("current"));
+    }
+}
+
+#[test]
+fn unidentified_claude_keeps_usage_and_other_providers_add_equal_charges() {
+    for (provider, id, expected) in [
+        ("claude", None, 0.0),
+        ("claude", Some(""), 0.0),
+        ("codex", Some("native"), 5.0),
+    ] {
+        let cell = cell(ProcessState::Working, None);
+        let h = Harness::new(cell.clone());
+        cell.lock().unwrap().chat.adapter_id = provider.into();
+        cell.lock().unwrap().chat.vendor_session_id = id.map(str::to_owned);
+        let sink = h.sink("c1");
+        sink.on_result(paid_turn(2.5));
+        sink.on_result(paid_turn(2.5));
+        let active = cell.lock().unwrap();
+        assert_eq!(active.chat.total_cost, expected, "{provider}");
+        assert_eq!(active.chat.total_tokens_input, 24);
+        assert_eq!(active.chat.total_tokens_output, 12);
+    }
 }

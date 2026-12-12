@@ -1,5 +1,6 @@
 use super::*;
 use crate::config_transcripts::OwnedNativeSession;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 
 pub trait ChatStore: Send + Sync {
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
@@ -141,6 +142,12 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError>;
 
+    fn record_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> Result<ResultTotals, SeamError>;
     fn chats_list(&self, project_id: &str) -> Result<Vec<Chat>, SeamError>;
 
     fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError>;

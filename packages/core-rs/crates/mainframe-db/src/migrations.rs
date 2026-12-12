@@ -23,10 +23,7 @@ macro_rules! column {
     };
 }
 
-// The chain reproduces the historical ad-hoc schema evolution exactly, in
-// order. The column guards stay inside each migration body so a legacy DB (all
-// columns present, `user_version` 0) upgrades to `LATEST_VERSION` without
-// re-breaking.
+// Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
@@ -281,6 +278,10 @@ const MIGRATIONS: &[Migration] = &[
         "vendor_store",
         "ALTER TABLE chats ADD COLUMN vendor_store TEXT NOT NULL DEFAULT 'owner'"
     ),
+    Migration {
+        version: 47,
+        up: special::v47,
+    },
 ];
 
 pub fn migrations() -> &'static [Migration] {

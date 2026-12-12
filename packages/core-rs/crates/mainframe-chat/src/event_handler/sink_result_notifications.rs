@@ -57,21 +57,20 @@ impl SessionSinkImpl {
         self.messages.lock_recover().append(&self.chat_id, message);
     }
 
-    pub(super) fn notify_result_complete(&self, cost: f64) {
-        let last_text = {
-            let msgs = self.messages.lock_recover();
-            mainframe_types::chat_text::truncate_with_ellipsis(
-                &mainframe_types::chat_text::last_assistant_text(
-                    msgs.get(&self.chat_id).map(Vec::as_slice).unwrap_or(&[]),
-                ),
-                PUSH_BODY_MAX_LENGTH,
+    pub(super) fn remember_completion_text(&self, message: &ChatMessage) {
+        let text = mainframe_types::chat_text::last_assistant_text(std::slice::from_ref(message));
+        if !text.is_empty() {
+            *self.completion_text.lock_recover() = Some(truncate_push_body(&text));
+        }
+    }
+
+    pub(super) fn notify_result_complete(&self, text: Option<String>, cost: Option<f64>) {
+        let body = text.unwrap_or_else(|| {
+            cost.map_or_else(
+                || "Session finished".to_owned(),
+                |cost| format!("Session finished (cost: ${cost:.4})"),
             )
-        };
-        let body = if last_text.is_empty() {
-            format!("Session finished (cost: ${cost:.4})")
-        } else {
-            last_text
-        };
+        });
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
         self.shared.when_notification_enabled(
