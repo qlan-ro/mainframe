@@ -45,7 +45,8 @@ function useDocument(tab: RunTab, path: string) {
     const current = () => !controller.signal.aborted && isCurrent({ id, path, daemonId, scopeKey });
     void getWorkspaceHtmlPreview(target, controller.signal)
       .then((document) => {
-        if (current()) setResult({ attempt, state: { status: 'rendering', document, signal: controller.signal } });
+        if (!current() || !useLayoutStore.getState().resolveHtmlTab(id, path, document)) return;
+        setResult({ attempt, state: { status: 'rendering', document, signal: controller.signal } });
       })
       .catch((error: unknown) => {
         if (!current()) return;

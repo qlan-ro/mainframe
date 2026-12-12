@@ -11,6 +11,7 @@
  * (`ConversationTabBody`). The surface is a drop target for a tab drag
  * (`data-drop-surface="workspace"`).
  */
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
 import { PreviewInstance } from '@/features/preview/PreviewInstance';
 import { WorkspaceHtmlTab } from '@/features/url-tab/WorkspaceHtmlTab';
@@ -36,22 +37,15 @@ interface WorkspacePaneViewProps {
   projectId?: string;
 }
 
-function WorkspaceTabBody({
-  tab,
-  active,
-  visible,
-  scopeKey,
-  projectId,
-}: {
+interface TabBodyProps {
   tab: RunTab;
   active: boolean;
   visible: boolean;
   scopeKey: string | null;
   projectId?: string;
-}) {
-  // A launch tab carries its OWN scope (captured at launch); fall back to the
-  // active-chat-derived scope only for tabs created before this was captured.
-  // workspace tabs are global, so the active chat may not resolve to this tab's scope.
+}
+
+function WorkspaceTabBody({ tab, active, visible, scopeKey, projectId }: TabBodyProps) {
   const tabScope = tab.scopeKey ?? scopeKey;
   if (tab.kind === 'terminal') {
     return <TerminalInstance terminalId={tab.id} visible={active && visible} />;
@@ -94,12 +88,16 @@ function WorkspaceTabBody({
     );
   }
   if (isConversationTab(tab)) return <ConversationTabBody tab={tab} active={active} />;
-  // File tabs (code/diff/skill/viewer) mount lazily and only while active: the
-  // editor and viewers are heavy, and a hidden CodeMirror can't be measured.
-  if (!active) return null;
+  return <WorkspaceFileBody tab={tab} active={active} />;
+}
+
+function WorkspaceFileBody({ tab, active }: Pick<TabBodyProps, 'tab' | 'active'>) {
+  // Keep the HTML tab's review model mounted while its CodeMirror view is inactive.
+  const htmlSource = tab.kind === 'code' && tab.path && isHtmlFile(tab.path);
+  if (!active && !(htmlSource && tab.htmlIdentity)) return null;
   return (
-    <div className="absolute inset-0">
-      <EditorTabBody tab={tab} />
+    <div className="absolute inset-0" hidden={!active}>
+      <EditorTabBody tab={tab} active={htmlSource ? active : undefined} />
     </div>
   );
 }

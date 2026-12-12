@@ -6,6 +6,7 @@ import {
   moveTabToPaneEdge,
   openFileTab,
   promoteFileTab,
+  resolveHtmlTab,
   type OpenFileTarget,
 } from '../run-pane-file-tabs';
 
@@ -72,6 +73,25 @@ describe('openFileTab — preview slot', () => {
     expect(again.tabId).toBe(first.tabId);
     expect(activeFileTab({ ...again.run, panes: [again.run.panes[1]!] })?.path).toBe('/r/site/../report.html');
     expect(paneTabs(again.run, 0).map((t) => t.id)).toEqual(['term', second.tabId]);
+  });
+
+  it('merges a late HTML alias across panes without stealing focus or removing another scope', () => {
+    const location = { access: 'worktree' as const, absolutePath: '/repo/report.html' };
+    const target = code('report.html', { kind: 'html', scopeKey: 'worktree', daemonId: 'local' });
+    const base = split();
+    const [left, right] = base.panes;
+    const original = openFileTab(base, target, 'permanent', right!.id);
+    const resolved = resolveHtmlTab(original.run, activeFileTab(original.run)!, location);
+    const other = openFileTab(resolved.run, { ...target, scopeKey: 'other' }, 'permanent', left!.id);
+    const separate = resolveHtmlTab(other.run, activeFileTab(other.run)!, location);
+    const pending = openFileTab(separate.run, { ...target, path: 'docs/../report.html' }, 'permanent', left!.id);
+    const alias = activeFileTab(pending.run)!;
+    const latest = openFileTab(pending.run, code('other.ts'), 'permanent', left!.id);
+    const merged = resolveHtmlTab(latest.run, alias, location);
+    expect(merged.tabId).toBe(original.tabId);
+    expect(merged.run.panes[0]?.active).toBe(latest.tabId);
+    expect(paneTabs(merged.run, 0).map((t) => t.id)).toEqual(['term', other.tabId, latest.tabId]);
+    expect(paneTabs(merged.run, 1).map((t) => t.id)).toEqual(['term2', original.tabId]);
   });
 
   it('keeps one preview per scope', () => {

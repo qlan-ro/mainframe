@@ -13,12 +13,12 @@
  * then renders `submitBar` above the view and `portals` alongside it. This lets
  * both CmEditorWithComments and CmDiffEditorWithComments share one implementation.
  */
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import { addCommentEffect, buildCommentGutter, commentField } from './comment-gutter';
-import { useFileNotes, type UseFileNotesResult } from './use-file-notes';
+import { SourceTabNotes, useFileNotes, type UseFileNotesResult } from './use-file-notes';
 import { InlineCommentWidget } from './InlineCommentWidget';
 import { resolveCommentRange } from './resolve-comment-range';
 import { useReviewActions } from './use-review-actions';
@@ -66,18 +66,14 @@ export function useCommentGutter({
   filePath,
   model: injectedModel,
 }: UseCommentGutterOptions): UseCommentGutterResult {
-  const viewRef = useRef<EditorView | null>(null);
-  // Mirrors viewRef in React state: an effect needs a render-triggering value
-  // to run once the view actually mounts, which a ref update alone can't do.
-  const [view, setView] = useState<EditorView | null>(null);
-  // Always call our own model (never conditionally) so this hook's shape stays
-  // stable across renders; injectedModel ?? ownModel picks which one is live.
+  const { viewRef, view, handleViewReady } = useGutterView(onViewReady);
+  const tabModel = useContext(SourceTabNotes);
   const ownModel = useFileNotes();
-  const model = injectedModel ?? ownModel;
-  const { notes: comments, addNote: addComment, editNote: editComment, drafts: draftTexts, setDraft } = model;
+  const model = injectedModel ?? tabModel ?? ownModel;
+  const { notes: comments, addNote: addComment, drafts: draftTexts } = model;
 
   const { portalEntries, openPortalForWidget, closePortal } = useCommentPortals();
-  const { writeBackExtension } = useCommentViewSync({ view, model: injectedModel });
+  const { writeBackExtension } = useCommentViewSync({ view, model: injectedModel ?? tabModel });
 
   const { handleSubmitReview, handleSendOne, removeComment } = useReviewActions({
     filePath,
@@ -86,135 +82,99 @@ export function useCommentGutter({
     closePortal,
   });
 
-  // ── Gutter callbacks ───────────────────────────────────────────────────────
-
-  const onAddComment = useCallback(
-    (line: number) => {
-      const view = viewRef.current;
-      if (!view) return;
-
-      // When there is an active selection the comment captures the full range;
-      // otherwise only the clicked line is used.
-      const { startLine, endLine, lineContent } = resolveCommentRange(view.state, line);
-
-      const id = addComment({ startLine, endLine, lineContent });
-
-      // Anchor the block widget BELOW endLine so it appears after the last
-      // selected line (not after the first).
-      view.dispatch({ effects: [addCommentEffect.of({ id, line: endLine, startLine, text: '' })] });
-
-      // Open the portal using the widget that was just created.
-      const widget = view.state.field(commentField).widgets.get(id);
-      if (widget) {
-        openPortalForWidget(id, widget);
-      }
-    },
-    [addComment, openPortalForWidget],
-  );
-
-  const onOpenComment = useCallback(
-    (id: string) => {
-      const view = viewRef.current;
-      if (!view) return;
-      const widget = view.state.field(commentField).widgets.get(id);
-      if (widget) {
-        openPortalForWidget(id, widget);
-      }
-    },
-    [openPortalForWidget],
-  );
-
-  // ── Gutter extension (stable reference) ────────────────────────────────────
-
-  const onAddRef = useRef(onAddComment);
-  onAddRef.current = onAddComment;
-  const onOpenRef = useRef(onOpenComment);
-  onOpenRef.current = onOpenComment;
-
-  // Merge caller-provided extensions (e.g. LSP) with the comment gutter so both
-  // coexist in one view. extraExtensions comes first so the gutter appears after
-  // other gutters in left-to-right order.
+  const { onAddComment, onOpenComment } = useGutterActions(viewRef, addComment, openPortalForWidget);
   const commentExtensions = useMemo<Extension[]>(() => {
-    const gutterExt = enableComments
-      ? [
-          buildCommentGutter({
-            onAddComment: (line) => onAddRef.current(line),
-            onOpenComment: (id) => onOpenRef.current(id),
-          }),
-        ]
-      : [];
-    return [...(extraExtensions ?? []), ...gutterExt, writeBackExtension];
-  }, [enableComments, extraExtensions, writeBackExtension]);
+    const gutter = enableComments ? [buildCommentGutter({ onAddComment, onOpenComment })] : [];
+    return [...(extraExtensions ?? []), ...gutter, writeBackExtension];
+  }, [enableComments, extraExtensions, onAddComment, onOpenComment, writeBackExtension]);
 
-  // ── Widget save / delete handlers ──────────────────────────────────────────
-
-  const handleSave = useCallback(
-    (commentId: string, text: string) => {
-      editComment(commentId, text);
-      closePortal(commentId);
-    },
-    [editComment, closePortal],
-  );
-
-  const handleTextChange = useCallback(
-    (commentId: string, text: string) => {
-      setDraft(commentId, text);
-    },
-    [setDraft],
-  );
-
-  // Count of comments that have any text (draft or saved).
   const filledCount = comments.filter((c) => {
     const draft = draftTexts[c.id];
     const text = draft !== undefined ? draft : c.text;
     return text.trim().length > 0;
   }).length;
 
-  // A lifted host owns its own NotesSubmitBar for the whole file tab; this
-  // hook's bar is only for the code/diff editor's own (uninjected) model.
   const showSubmitBar = !injectedModel && enableComments && comments.length > 0;
-
-  // ── View ready callback ────────────────────────────────────────────────────
-
-  // Stable ref so the onViewReady passthrough is always up-to-date without
-  // re-creating handleViewReady (which would re-mount the editor).
-  const onViewReadyRef = useRef(onViewReady);
-  onViewReadyRef.current = onViewReady;
-
-  const handleViewReady = useCallback((readyView: EditorView) => {
-    viewRef.current = readyView;
-    setView(readyView);
-    // Forward to the parent so an EditorContextMenu's viewRef resolves.
-    onViewReadyRef.current?.(readyView);
-  }, []);
 
   const submitBar = showSubmitBar ? (
     <SubmitReviewBar count={comments.length} filledCount={filledCount} onSubmit={handleSubmitReview} />
   ) : null;
 
-  const portals = (
-    <>
-      {portalEntries.map((portal) => {
-        const comment = comments.find((c) => c.id === portal.commentId);
-        const text = draftTexts[portal.commentId] ?? comment?.text ?? '';
-        return createPortal(
-          <InlineCommentWidget
-            key={portal.commentId}
-            text={text}
-            lineNumber={comment?.startLine}
-            endLine={comment?.endLine}
-            lineContent={comment?.lineContent}
-            onTextChange={(t) => handleTextChange(portal.commentId, t)}
-            onSave={() => handleSave(portal.commentId, text)}
-            onClose={() => closePortal(portal.commentId)}
-            onDelete={() => removeComment(portal.commentId)}
-            onSend={() => handleSendOne(portal.commentId)}
-          />,
-          portal.hostElement,
-        );
-      })}
-    </>
+  const portals = commentPortals(model, portalEntries, closePortal, removeComment, handleSendOne);
+  return { commentExtensions, handleViewReady, submitBar, portals };
+}
+
+function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {
+  const viewRef = useRef<EditorView | null>(null);
+  const [view, setView] = useState<EditorView | null>(null);
+  const onViewReadyRef = useRef(onViewReady);
+  useLayoutEffect(() => {
+    onViewReadyRef.current = onViewReady;
+  }, [onViewReady]);
+
+  const handleViewReady = useCallback((readyView: EditorView) => {
+    viewRef.current = readyView;
+    setView(readyView);
+    onViewReadyRef.current?.(readyView);
+  }, []);
+  return { view, viewRef, handleViewReady };
+}
+
+function commentPortals(
+  model: UseFileNotesResult,
+  entries: ReturnType<typeof useCommentPortals>['portalEntries'],
+  close: (id: string) => void,
+  remove: (id: string) => void,
+  send: (id: string) => Promise<void>,
+) {
+  return entries.map(({ commentId: id, hostElement }) => {
+    const comment = model.notes.find((c) => c.id === id);
+    const text = model.drafts[id] ?? comment?.text ?? '';
+    return createPortal(
+      <InlineCommentWidget
+        text={text}
+        lineNumber={comment?.startLine}
+        endLine={comment?.endLine}
+        lineContent={comment?.lineContent}
+        onTextChange={(t) => model.setDraft(id, t)}
+        onSave={() => {
+          model.editNote(id, text);
+          close(id);
+        }}
+        onClose={() => close(id)}
+        onDelete={() => remove(id)}
+        onSend={() => send(id)}
+      />,
+      hostElement,
+      id,
+    );
+  });
+}
+
+function useGutterActions(
+  viewRef: React.RefObject<EditorView | null>,
+  addComment: UseFileNotesResult['addNote'],
+  openPortalForWidget: ReturnType<typeof useCommentPortals>['openPortalForWidget'],
+) {
+  const onOpenComment = useCallback(
+    (id: string) => {
+      const widget = viewRef.current?.state.field(commentField).widgets.get(id);
+      if (widget) openPortalForWidget(id, widget);
+    },
+    [openPortalForWidget, viewRef],
   );
 
-  return { commentExtensions, handleViewReady, submitBar, portals };
+  const onAddComment = useCallback(
+    (line: number) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const { startLine, endLine, lineContent } = resolveCommentRange(view.state, line);
+      const id = addComment({ startLine, endLine, lineContent });
+      view.dispatch({ effects: [addCommentEffect.of({ id, line: endLine, startLine, text: '' })] });
+      onOpenComment(id);
+    },
+    [addComment, onOpenComment, viewRef],
+  );
+
+  return { onAddComment, onOpenComment };
 }

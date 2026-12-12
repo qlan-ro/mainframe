@@ -19,9 +19,10 @@ vi.mock('@/lib/editor/file-types', () => ({
   inferLanguage: (path: string) => (path.endsWith('.md') ? 'markdown' : path.endsWith('.html') ? 'html' : 'javascript'),
 }));
 
-vi.mock('@/store/layout', () => ({
-  useLayoutStore: (sel: (s: { promoteFileTab: () => void }) => unknown) => sel({ promoteFileTab: vi.fn() }),
-}));
+vi.mock('@/store/layout', () => {
+  const layout = { promoteFileTab: vi.fn(), resolveHtmlTab: () => true };
+  return { useLayoutStore: (select: (s: typeof layout) => unknown) => select(layout) };
+});
 vi.mock('@/features/viewers/viewer-router', () => ({
   ViewerRouter: ({ renderCode }: { renderCode: () => React.ReactNode }) => <>{renderCode()}</>,
 }));

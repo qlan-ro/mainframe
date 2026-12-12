@@ -12,6 +12,7 @@
  *  - 'permanent' tabs accumulate; a preview never replaces one
  *  - double-clicking a tab, or the first edit, promotes preview → permanent
  */
+import type { WorkspaceHtmlSource } from '@qlan-ro/mainframe-types';
 import {
   activateRunTab,
   closeRunTab,
@@ -123,6 +124,7 @@ function focusExisting(run: RunState, paneId: string, existing: RunTab, target: 
     patched.modified = target.modified;
   } else if (existing.path !== target.path) {
     patched.path = target.path;
+    patched.title = target.title;
   } else {
     patched.openRequest = (existing.openRequest ?? 0) + 1;
   }
@@ -201,4 +203,34 @@ export function moveTabToPaneEdge(run: RunState, tabId: string, edge: RunDropEdg
   const detached = closeRunTab(run, from.id, tabId);
   if (!detached) return run;
   return moveTabToRun(detached, tab, edge);
+}
+
+export type HtmlLocation = Pick<WorkspaceHtmlSource, 'access' | 'absolutePath'>;
+
+export function resolveHtmlTab(run: RunState, tab: RunTab, { access, absolutePath }: HtmlLocation): OpenFileTabResult {
+  const htmlIdentity = JSON.stringify([access, absolutePath]);
+  if (tab.htmlIdentity === htmlIdentity) return { run, tabId: tab.id };
+  const duplicate = (t: RunTab) =>
+    t.kind === tab.kind &&
+    t.daemonId === tab.daemonId &&
+    t.scopeKey === tab.scopeKey &&
+    t.htmlIdentity === htmlIdentity;
+  const owner = run.panes.find((pane) => pane.tabs.some(duplicate));
+  if (owner) {
+    const existing = owner.tabs.find(duplicate)!;
+    const pending = run.panes.find((pane) => pane.tabs.includes(tab))!;
+    const next = closeRunTab(run, pending.id, tab.id)!;
+    if (pending.active !== tab.id) return { run: next, tabId: existing.id };
+    // Source reveals are keyed by the requested spelling. Keep the original tab and its review.
+    const target: OpenFileTarget =
+      tab.kind === 'code'
+        ? { kind: 'code', path: tab.path!, title: tab.title }
+        : { kind: 'html', path: existing.path!, title: existing.title };
+    return focusExisting(next, owner.id, existing, target, 'permanent');
+  }
+  const panes = run.panes.map((pane) => ({
+    ...pane,
+    tabs: pane.tabs.map((t) => (t === tab ? { ...tab, htmlIdentity } : t)),
+  }));
+  return { run: { ...run, panes }, tabId: tab.id };
 }

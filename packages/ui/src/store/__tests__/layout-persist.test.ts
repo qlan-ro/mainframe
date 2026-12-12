@@ -48,7 +48,13 @@ describe('layout-persist', () => {
       scopeKey: 'p:/repo',
       daemonId: 'local',
     };
-    const loaded = { ...report, openRequest: 3, srcDoc: '<p>Private</p>', ticket: 'temporary' };
+    const loaded = {
+      ...report,
+      htmlIdentity: 'sensitive',
+      openRequest: 3,
+      srcDoc: '<p>Private</p>',
+      ticket: 'temporary',
+    };
     const other = { ...loaded, id: 'other', daemonId: 'remote' };
     const sessions = serializeSessions(new Map([['chat', { layout, run: run([loaded, other]) }]]));
     expect(sessions['chat']?.run?.panes[0]?.tabs).toEqual([report]);

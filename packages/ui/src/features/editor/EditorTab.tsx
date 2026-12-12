@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { saveProjectFile } from '@/lib/api/files';
@@ -13,6 +13,7 @@ import { lspClientManager, getLspLanguage } from '@/lib/lsp';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
 import { DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
+import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
 import { useEditorSource } from './use-editor-source';
 import { SaveStatusChip } from './SaveStatusChip';
@@ -20,6 +21,8 @@ import { useFileWatchReload } from './use-file-watch-reload';
 import { useLspDocument } from './use-lsp-document';
 
 interface EditorTabProps {
+  active?: boolean;
+  htmlIdentity?: string;
   tabId: string;
   path: string;
   openRequest?: number;
@@ -27,11 +30,24 @@ interface EditorTabProps {
   readOnly?: boolean;
 }
 
+function HtmlSourceNotes({ identity, children }: { identity?: string; children: ReactNode }) {
+  const notes = useFileNotes();
+  const [target, setTarget] = useState(identity);
+  if (target !== identity) {
+    setTarget(identity);
+    if (target) notes.clearAll();
+  }
+  return <SourceTabNotes value={notes}>{children}</SourceTabNotes>;
+}
+
 export function EditorTab(props: EditorTabProps) {
   const identity = useActiveIdentity();
   const bufferKey = editorBufferKey(props.path, identity);
-  const key = JSON.stringify([bufferKey, identity.chatId, isHtmlFile(props.path) ? props.path : null]);
-  return <EditorFile key={key} {...props} bufferKey={bufferKey} identity={identity} />;
+  const html = isHtmlFile(props.path);
+  const key = JSON.stringify([bufferKey, identity.chatId, html ? props.path : null]);
+  const editor =
+    props.active === false ? null : <EditorFile key={key} {...props} bufferKey={bufferKey} identity={identity} />;
+  return html ? <HtmlSourceNotes identity={props.htmlIdentity}>{editor}</HtmlSourceNotes> : editor;
 }
 
 type EditorFileProps = EditorTabProps & { bufferKey: string; identity: ReturnType<typeof useActiveIdentity> };
@@ -71,16 +87,21 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
 }
 
 function useFileEditor(props: EditorFileProps) {
-  const { path, openRequest, identity, bufferKey } = props;
+  const { path, openRequest, identity, tabId } = props;
   const { projectId, chatId, projectPath } = identity;
   const port = useDaemonPort();
-  const { state, reload } = useEditorSource({ path, projectId, chatId, port }, bufferKey, openRequest);
+  const base = identity.worktreePath ?? projectPath;
+  const { state, reload, bufferKey, writePath } = useEditorSource(
+    { path, projectId, chatId, port, tabId, base },
+    props.bufferKey,
+    openRequest,
+  );
   const external = state.status === 'ready' && state.external;
   const scoped = state.status === 'ready' && !external ? projectId : undefined;
   const buffer = useEditorStore((s) => (external ? undefined : s.getBuffer(bufferKey)));
   const viewRef = useRef<EditorView | null>(null);
   const watch = useFileWatchReload({
-    path,
+    path: writePath,
     bufferKey,
     enabled: !!scoped,
     port,
@@ -90,7 +111,7 @@ function useFileEditor(props: EditorFileProps) {
     onSilentReload: reload,
   });
   const { lspReady, extraExtensions } = useLspDocument({
-    path,
+    path: writePath,
     projectId: scoped,
     projectPath,
     chatId,
@@ -98,7 +119,7 @@ function useFileEditor(props: EditorFileProps) {
   });
   const language = scoped ? getLspLanguage(path) : null;
   const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
-  const { saveError, ...edits } = useFileEdits(props, !!props.readOnly || external);
+  const { saveError, ...edits } = useFileEdits({ ...props, path: writePath, bufferKey }, !!props.readOnly || external);
   return { state, buffer, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
 }
 
