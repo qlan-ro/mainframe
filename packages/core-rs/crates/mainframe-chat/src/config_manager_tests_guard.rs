@@ -120,3 +120,79 @@ async fn proxy_window_change_preserves_a_running_turn_and_registered_send() {
         &(session as Arc<dyn AdapterSession>)
     ));
 }
+
+fn paused_queue(cell: Arc<Mutex<ActiveChat>>) -> Harness {
+    let manager = Harness::new(Setup::new(cell));
+    let queued = mainframe_types::chat::QueuedMessageRef {
+        message_id: "m1".into(),
+        chat_id: "c1".into(),
+        uuid: "u1".into(),
+        content: "later".into(),
+        timestamp: String::new(),
+        attachment_ids: None,
+        steered: None,
+        attempt: None,
+        delivery: None,
+        pause_reason: None,
+        held_by_work: None,
+    };
+    manager.shared.queued_refs.lock().unwrap().push(queued);
+    manager.shared.pause_maintenance_queue("c1", "Stopped");
+    manager
+}
+
+#[tokio::test]
+async fn paused_queue_allows_an_idle_model_save_without_starting_a_session() {
+    let cell = Arc::new(Mutex::new(ActiveChat::new(test_chat("c1"), None)));
+    let manager = paused_queue(cell.clone());
+    let queued = manager.shared.queued_for_chat("c1");
+    let model = "cliproxy/gpt-5.6-sol";
+    let switch = || manager.update_chat_config("c1", None, Some(model.into()), None, None);
+
+    let changes = ConfigUpdate {
+        model: Some(model.into()),
+        ..Default::default()
+    };
+    let checked = manager.update_checked("c1", changes, &|_| Ok(())).await;
+    assert!(matches!(checked, Err(ConfigError::ChatBusy)));
+    let send = manager.lifecycle.begin_send("c1").await;
+    assert!(switch().await.is_err());
+    assert!(manager.updates().is_empty());
+    drop(send);
+
+    switch().await.unwrap();
+    assert_eq!(manager.updates()[0].model.as_deref(), Some(model));
+    assert_eq!(cell.lock().unwrap().chat.model.as_deref(), Some(model));
+    assert_eq!(manager.shared.queued_for_chat("c1"), queued);
+    assert_eq!(manager.starts(), 0);
+}
+
+#[tokio::test]
+async fn paused_queue_blocks_a_restart_even_if_the_session_finishes_starting_during_the_edit() {
+    let cell = Arc::new(Mutex::new(ActiveChat::new(test_chat("c1"), None)));
+    let manager = paused_queue(cell.clone());
+    let start = manager.lifecycle.claim_start("c1").await;
+    let mut switch = std::pin::pin!(manager.update_chat_config(
+        "c1",
+        None,
+        Some("cliproxy/gpt-5.6-sol".into()),
+        None,
+        None,
+    ));
+    std::future::poll_fn(|cx| {
+        assert!(switch.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    let session = Arc::new(FakeSession::spawned());
+    cell.lock().unwrap().session = Some(session.clone());
+    drop(start);
+
+    assert_eq!(
+        switch.await.unwrap_err().to_string(),
+        "Send or cancel queued messages before switching models"
+    );
+    assert_eq!(session.kills(), 0);
+    assert_eq!(manager.starts(), 0);
+    assert!(manager.updates().is_empty());
+}

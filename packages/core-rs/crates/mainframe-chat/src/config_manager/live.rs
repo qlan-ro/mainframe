@@ -1,5 +1,4 @@
 use super::*;
-use crate::segments::switch_rules::SwitchError;
 
 impl ChatConfigManager {
     pub(crate) fn new(
@@ -114,10 +113,7 @@ impl ChatConfigManager {
     ) -> Result<(), ConfigError> {
         self.lifecycle.await_starting(chat_id).await;
         let claim = if restart && changes.model.is_some() {
-            let (claim, _) = self
-                .try_claim_idle_config(chat_id, cell)
-                .ok_or_else(|| ConfigError::Refused(SwitchError::TurnInFlight.to_string()))?;
-            Some(claim)
+            Some(self.claim_model_change(chat_id, cell)?)
         } else {
             None
         };

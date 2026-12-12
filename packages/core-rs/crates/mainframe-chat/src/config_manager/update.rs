@@ -1,4 +1,5 @@
 use super::*;
+use crate::segments::switch_rules::SwitchError;
 use mainframe_runtime::sync::FlightClaim;
 use mainframe_types::chat::Chat;
 
@@ -45,28 +46,55 @@ impl ChatConfigManager {
     {
         let _change = self.changes.acquire(chat_id).await;
         let cell = self.require_active_chat(chat_id)?;
-        let (_claim, current) = self
+        let _claim = self
             .try_claim_idle_config(chat_id, &cell)
             .ok_or(ConfigError::ChatBusy)?;
+        if self.has_queued_messages(chat_id) {
+            return Err(ConfigError::ChatBusy);
+        }
+        let current = cell.lock_recover().chat.clone();
         guard(&current)?;
         // Respawning waits for this claim; the next send starts the updated session.
         self.apply_changes(chat_id, &cell, changes, false).await
     }
 
-    pub(super) fn try_claim_idle_config(
+    pub(super) fn claim_model_change(
         &self,
         chat_id: &str,
         cell: &Mutex<ActiveChat>,
-    ) -> Option<(FlightClaim, Chat)> {
+    ) -> Result<FlightClaim, ConfigError> {
+        let claim = self
+            .try_claim_idle_config(chat_id, cell)
+            .ok_or_else(|| ConfigError::Refused(SwitchError::TurnInFlight.to_string()))?;
+        // A start may have finished since config_changes read the session.
+        let session = cell.lock_recover().session.clone();
+        if session.is_some_and(|s| s.is_spawned()) && self.has_queued_messages(chat_id) {
+            return Err(ConfigError::Refused(
+                "Send or cancel queued messages before switching models".into(),
+            ));
+        }
+        Ok(claim)
+    }
+
+    fn has_queued_messages(&self, chat_id: &str) -> bool {
+        self.shared
+            .queued_refs
+            .lock_recover()
+            .iter()
+            .any(|message| message.chat_id == chat_id)
+    }
+
+    fn try_claim_idle_config(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+    ) -> Option<FlightClaim> {
         let claim = self.lifecycle.try_claim_offload(chat_id)?;
-        let current = cell.lock_recover().chat.clone();
-        if crate::chat_manager::shared::is_working(&current)
-            || self.shared.permissions.lock_recover().has_pending(chat_id)
-            || !self.shared.queued_for_chat(chat_id).is_empty()
-        {
+        let working = crate::chat_manager::shared::is_working(&cell.lock_recover().chat);
+        if working || self.shared.permissions.lock_recover().has_pending(chat_id) {
             return None;
         }
-        Some((claim, current))
+        Some(claim)
     }
 
     async fn apply_changes(
