@@ -81,55 +81,86 @@ async fn inline_images_do_not_prevent_history_snapshots() {
 }
 
 #[tokio::test]
-async fn mixed_child_rollout_keeps_text_and_saved_image_under_the_card() {
+async fn mixed_child_rollout_keeps_text_commands_and_images_in_rollout_order() {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path().join("generated_images/child");
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("art.png");
     fs::write(&path, STANDARD.decode(PNG).unwrap()).unwrap();
-    let rollout = home.path().join("rollout-child.jsonl");
-    let text = json!({"type":"response_item","payload":{"type":"message","role":"assistant",
-        "content":[{"type":"output_text","text":"Clouds"}]}});
-    let image = json!({"type":"event_msg","payload":{"type":"image_generation_end",
-        "call_id":"art","saved_path":path,"status":"completed"}});
-    fs::write(&rollout, format!("{text}\n{image}\n")).unwrap();
+    let child = json!({"thread":{"id":"child","turns":[{"id":"turn-2","status":"completed","items":[
+        {"type":"imageGeneration","id":"pending","status":"inProgress","revisedPrompt":"Draft"},
+        {"type":"imageGeneration","id":"other","status":"completed","revisedPrompt":"Unrelated"},
+        {"type":"imageGeneration","id":"sky","status":"completed","revisedPrompt":"Blue sky"},
+        {"type":"agentMessage","id":"caption","text":"Clouds"},
+        {"type":"imageGeneration","id":"art","status":"completed","savedPath":path}
+    ]}]}});
+    let blocks = child_blocks(home.path(), "result", child).await;
+    assert_eq!(blocks.len(), 5);
+    assert_eq!(blocks[0]["text"], "Clouds");
+    assert_eq!(blocks[1]["data"], PNG);
+    assert_eq!(blocks[2]["input"]["command"], "echo sun");
+    assert_eq!(blocks[3]["content"], "sun");
+    assert_eq!(blocks[4]["text"], "Blue sky");
+}
+
+#[tokio::test]
+async fn failed_child_read_keeps_rollout_text_command_and_output() {
+    let home = tempfile::tempdir().unwrap();
+    let error = json!({"code":-32000,"message":"child unavailable"});
+    let blocks = child_blocks(home.path(), "error", error).await;
+    assert_eq!(blocks.len(), 3);
+    assert_eq!(blocks[0]["text"], "Clouds");
+    assert_eq!(blocks[1]["input"]["command"], "echo sun");
+    assert_eq!(blocks[2]["content"], "sun");
+}
+
+async fn child_blocks(home: &Path, key: &str, response: Value) -> Vec<Value> {
+    let rollout = home.join("rollout-child.jsonl");
+    let records = [
+        json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-2"}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"assistant",
+            "content":[{"type":"output_text","text":"Clouds"}]}}),
+        json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command",
+            "call_id":"shell","arguments":r#"{"cmd":"echo sun"}"#}}),
+        json!({"type":"event_msg","payload":{"type":"image_generation_end",
+            "call_id":"art","status":"completed"}}),
+        json!({"type":"response_item","payload":{"type":"image_generation_call","id":"art","status":"completed"}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"shell","output":"sun"}}),
+        json!({"type":"event_msg","payload":{"type":"item_completed","item":{
+            "type":"ImageGeneration","id":"sky","status":"completed"}}}),
+        json!({"type":"response_item","payload":{"type":"image_generation_call","id":"pending","status":"in_progress"}}),
+        json!({"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-2"}}),
+    ];
+    fs::write(&rollout, records.map(|r| r.to_string()).join("\n")).unwrap();
     let (_db, registry) = crate::common::temp_registry(&[("child", None, None, rollout.to_str())]);
-    let session = child_session(home.path(), &path);
+    let session = child_session(home, key, response);
     session.set_scan_deps(CodexScanDeps {
         registry,
-        question_records: Some(home.path().into()),
+        question_records: Some(home.into()),
         rollout: RolloutReaderDeps {
-            sessions_root: Some(home.path().into()),
+            sessions_root: Some(home.into()),
         },
     });
     let messages = session.load_history().await.unwrap();
-    let blocks: Vec<_> = messages
+    assert!(session.history_dependencies().is_none());
+    messages
         .iter()
         .flat_map(|m| &m.content)
         .map(|block| json!(block))
         .filter(|b| b["parentToolUseId"] == "card")
-        .collect();
-    assert_eq!(blocks.len(), 2);
-    assert_eq!(blocks[0]["text"], "Clouds");
-    assert_eq!(blocks[1]["data"], PNG);
-    assert!(session.history_dependencies().is_none());
+        .collect()
 }
 
-fn child_session(home: &Path, path: &Path) -> CodexSession {
-    let parent = json!({"id":"thread-1","turns":[{"id":"turn-1","status":"completed","items":[
+fn child_session(home: &Path, key: &str, child: Value) -> CodexSession {
+    let parent = json!({"thread":{"id":"thread-1","turns":[{"id":"turn-1","status":"completed","items":[
         {"type":"subAgentActivity","id":"card","kind":"started","agentThreadId":"child","agentPath":"/root/x"}
-    ]}]});
-    let child = json!({"id":"child","turns":[{"id":"turn-2","status":"completed","items":[
-        {"type":"agentMessage","id":"caption","text":"Clouds"},
-        {"type":"imageGeneration","id":"art","status":"completed","savedPath":path}
-    ]}]});
+    ]}]}});
     let cases = format!(
         r#"    thread/read)
       case "$line" in
-        *'"threadId":"child"'*) thread='{child}' ;;
-        *) thread='{parent}' ;;
+        *'"threadId":"child"'*) printf '{{"id":%s,"{key}":{child}}}\n' "$id" ;;
+        *) printf '{{"id":%s,"result":{parent}}}\n' "$id" ;;
       esac
-      printf '{{"id":%s,"result":{{"thread":%s}}}}\n' "$id" "$thread"
       ;;"#
     );
     server_session(home, &cases)
