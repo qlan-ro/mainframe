@@ -109,17 +109,19 @@ pub(super) fn write(text: &str) -> Written {
 }
 
 pub(super) async fn full_read(path: &str) -> Vec<ChatMessage> {
-    let files = DiscoveredFiles {
-        primary_path: path.to_owned(),
-        all_files: vec![path.to_owned()],
-        subagent_files: HashSet::new(),
-        complete: true,
-    };
+    let files = discovered(path, &[]);
     let open = crate::history::reader::open_reader;
-    let (rows, _) =
-        history_worker::load_with_reader(SESSION, &files, "/base", true, ParseMode::serial(), open)
-            .await
-            .unwrap();
+    let (rows, _) = history_worker::load_with_reader(
+        SESSION,
+        &files,
+        None,
+        "/base",
+        true,
+        ParseMode::serial(),
+        open,
+    )
+    .await
+    .unwrap();
     rows
 }
 
@@ -183,6 +185,7 @@ pub(super) async fn parity(text: &str, turns: usize, first_read: u64) -> Option<
         turns,
         small(first_read),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap()?;
     let full = full_read(&file.path).await;
@@ -226,6 +229,7 @@ pub(super) async fn window(
     load_window_within(
         SESSION,
         files,
+        "/project",
         WindowRequest {
             turns,
             enough: &enough,

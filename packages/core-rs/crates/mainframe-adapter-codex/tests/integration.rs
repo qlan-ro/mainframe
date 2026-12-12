@@ -59,6 +59,8 @@ mod history_html_render;
 mod history_paging;
 #[path = "history_user_images.rs"]
 mod history_user_images;
+#[path = "image_generation.rs"]
+mod image_generation;
 #[path = "item_types.rs"]
 mod item_types;
 #[path = "late_plan_delta.rs"]

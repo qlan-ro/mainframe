@@ -66,6 +66,7 @@ async fn a_task_update_whose_creation_is_before_the_cut_reads_the_whole_file() {
         1,
         small(300),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none());
@@ -115,6 +116,7 @@ async fn a_notification_whose_launch_is_before_the_cut_reads_the_whole_file() {
         1,
         small(300),
         &mut Held::default(),
+        &SkillLookup::default(),
     )
     .unwrap();
     assert!(found.is_none(), "the end would lose its launch");

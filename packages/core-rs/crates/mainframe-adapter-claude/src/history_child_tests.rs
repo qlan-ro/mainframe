@@ -76,7 +76,7 @@ impl Session {
 async fn facts_name_each_nested_child_and_opening_one_reads_only_its_file() {
     let session = Session::new();
     let files = session.discover().await;
-    let (parent, _) = load_discovered_history("session", &files, &session.path(""), true)
+    let (parent, _) = load_discovered_history("session", &files, None, &session.path(""), true)
         .await
         .unwrap();
     let facts = |rows: &[ChatMessage]| rows[0].metadata.as_ref().unwrap()["subagentFacts"].clone();
@@ -136,4 +136,42 @@ async fn a_workflow_agent_transcript_loads_by_its_path_and_a_missing_one_is_an_e
     );
     let missing = run.path().join("agent-gone.jsonl");
     assert!(crate::history::load_workflow_agent(missing).await.is_err());
+}
+
+#[tokio::test]
+async fn reopened_child_skill_reads_use_the_parent_project() {
+    let session = Session::new();
+    let root = crate::skill_path::versioned_plugin("/owner");
+    let command = "<command-name>tools:pdf</command-name>";
+    let raw = format!(
+        "{command}\nBase directory for this skill: {}\nInjected",
+        root.display()
+    );
+    let record =
+        |content: Value| json!({"type":"user","cwd":"/owner","message":{"content":content}});
+    let injection = record(json!([{"type":"text","text":raw}]));
+    let typed = record(json!(command));
+    std::fs::write(
+        session.path("session/subagents/agent-outer.jsonl"),
+        format!("{injection}\n{typed}\n"),
+    )
+    .unwrap();
+    for (project, expected) in [
+        ("/owner", vec!["Injected", "Read PDFs"]),
+        ("/other", vec![]),
+    ] {
+        let path = session.path("session.jsonl");
+        let rows = load_history("session", project, Some(&path)).await.unwrap();
+        let content = json!(rows[0].content);
+        let blocks = content.as_array().unwrap();
+        assert_eq!(blocks.len(), 1 + expected.len(), "{project}: {blocks:?}");
+        for (block, body) in blocks[1..].iter().zip(expected) {
+            assert_eq!(block["type"], "skill_loaded");
+            assert_eq!(
+                block["path"],
+                json!(root.canonicalize().unwrap().join("SKILL.md"))
+            );
+            assert_eq!(block["content"], body);
+        }
+    }
 }

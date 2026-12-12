@@ -7,7 +7,7 @@ fn tagline_probe() -> Vec<AdapterModel> {
             "For your toughest challenges",
             "claude-fable-5-1",
         ),
-        ("fable", "For your toughest challenges", "claude-fable-5-1"),
+        ("fable", "For your toughest challenges", "claude-fable-5-2"),
         ("sonnet", "For everyday tasks", "claude-sonnet-5-5"),
         ("haiku", "For quick answers", "claude-haiku-5-5"),
     ]

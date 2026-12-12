@@ -125,7 +125,7 @@ impl ClaudeSession {
         let Some((id, _, discovered)) = self.discover_history().await else {
             return Ok(None);
         };
-        crate::history::load_history_window(&id, &discovered, req).await
+        crate::history::load_history_window(&id, &discovered, &self.project_path, req).await
     }
     /// Whether [`load_history_window`](Self::load_history_window) would read
     /// from the end at all: one complete main transcript long enough for it.
@@ -141,7 +141,12 @@ impl ClaudeSession {
         let (messages, files) = match self.discover_history().await {
             Some((id, base, found)) => {
                 crate::history::history_worker::load_discovered_history_as(
-                    true, &id, &found, &base, true,
+                    true,
+                    &id,
+                    &found,
+                    Some(&self.project_path),
+                    &base,
+                    true,
                 )
                 .await?
             }
@@ -163,7 +168,14 @@ impl ClaudeSession {
         let Some((id, base, discovered)) = self.discover_history().await else {
             return Ok(Default::default());
         };
-        crate::history::load_discovered_history(&id, &discovered, &base, messages).await
+        crate::history::load_discovered_history(
+            &id,
+            &discovered,
+            Some(&self.project_path),
+            &base,
+            messages,
+        )
+        .await
     }
     pub(super) async fn discover_history(
         &self,

@@ -54,6 +54,20 @@ pub struct ThreadReadThread {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turns: Option<Vec<ThreadReadTurn>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forked_from_id: Option<String>,
+}
+
+impl ThreadReadThread {
+    pub(crate) fn fork_parent(&self, requested: &str) -> Option<&str> {
+        self.forked_from_id.as_deref().filter(|id| {
+            self.id == requested
+                && !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
