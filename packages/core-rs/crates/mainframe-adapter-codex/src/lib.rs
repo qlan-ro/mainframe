@@ -37,6 +37,7 @@ mod external_session_parse;
 pub mod external_sessions;
 mod fork;
 mod fork_pin;
+mod generated_image;
 pub mod history;
 mod history_collab;
 mod history_collab_resolve;
