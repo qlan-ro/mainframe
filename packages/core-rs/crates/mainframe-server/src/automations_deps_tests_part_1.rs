@@ -26,6 +26,9 @@ use super::chat_port::AgentChatPort;
 struct FakeChatPort {
     calls: StdMutex<Vec<String>>,
     fail_send: bool,
+    busy: bool,
+    /// Runs as the busy check reads the chat: lets a test end the turn in that gap.
+    on_busy_check: Option<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl FakeChatPort {
@@ -90,6 +93,13 @@ impl AgentChatPort for FakeChatPort {
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         self.record(format!("interrupt:{chat_id}"));
         Box::pin(async {})
+    }
+
+    fn is_busy(&self, _chat_id: &str) -> bool {
+        if let Some(hook) = &self.on_busy_check {
+            hook();
+        }
+        self.busy
     }
 }
 
@@ -189,7 +199,7 @@ async fn start_without_any_project_fails_with_a_clear_error() {
 
 #[tokio::test]
 async fn watch_resolves_on_the_matching_terminal_chat_updated() {
-    let fake = Arc::new(FakeChatPort::default());
+    let fake = busy_chat();
     let (tx, _rx) = broadcast::channel(16);
     let port = agent_port(fake, tx.clone());
 
@@ -222,7 +232,7 @@ async fn watch_maps_error_and_interrupt_reasons() {
         (ChatUpdatedReason::Error, AgentOutcome::Errored),
         (ChatUpdatedReason::Interrupted, AgentOutcome::Interrupted),
     ] {
-        let fake = Arc::new(FakeChatPort::default());
+        let fake = busy_chat();
         let (tx, _rx) = broadcast::channel(16);
         let port = agent_port(fake, tx.clone());
         let watching = tokio::spawn(async move { port.watch("chat_1").await });

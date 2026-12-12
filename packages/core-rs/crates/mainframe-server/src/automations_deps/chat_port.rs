@@ -41,6 +41,8 @@ pub trait AgentChatPort: Send + Sync {
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String>;
     /// Best-effort session stop (run-cancel sweep).
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    /// A turn is running or a prompt is queued, so a terminal frame is still to come.
+    fn is_busy(&self, chat_id: &str) -> bool;
 }
 
 pub struct ChatManagerPort {
@@ -114,5 +116,12 @@ impl AgentChatPort for ChatManagerPort {
 
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move { self.chats.interrupt_chat(chat_id).await })
+    }
+
+    fn is_busy(&self, chat_id: &str) -> bool {
+        // The cell turns idle before the terminal frame is sent; the turn stamp clears after it.
+        self.chats.is_chat_working(chat_id)
+            || self.chats.turn_started_at_ms(chat_id).is_some()
+            || self.chats.queued_message_count(chat_id) > 0
     }
 }

@@ -58,6 +58,18 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 - Runs are checkpointed after every step, so they survive daemon restarts.
   A run's frozen `definition` snapshot lives inside its checkpoint, so
   editing an automation never shifts step references of an in-flight run.
+  One exception: an agent session ends with the daemon. On the next start a
+  run that was waiting on an `ask_agent` step re-attaches its watch, and if
+  the chat has no turn running and nothing queued, the step fails with
+  "agent chat stopped while the daemon was not watching it". The daemon does
+  not resume the agent or resend the prompt. A `retry` block around the step
+  still starts a new attempt, as it does for any failure. The same check runs
+  when the watch falls behind on the event bus and its terminal frame was
+  dropped.
+- A schedule with `onMissed: run_once` makes up only a slot that came due
+  after the automation's last save (create, edit, enable or disable). A slot
+  that passed before the save is skipped even if it is still within the
+  catch-up range. A slot within 5 minutes of the sweep fires as usual.
 
 ## REST API
 

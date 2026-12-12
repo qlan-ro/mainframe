@@ -1,0 +1,103 @@
+//! The `run_once` baseline: a stale slot is made up only when it came due
+//! after the automation's last save (create, edit or enable).
+
+use chrono::{DateTime, Duration, Utc};
+
+use crate::domain::OnMissed;
+
+use super::sweep_tests::{SweepHarness, at, create, daily_definition, harness, input, saved_at};
+
+#[tokio::test]
+async fn run_once_does_not_fire_a_slot_that_passed_before_the_automation_existed() {
+    let h = harness().await;
+    // Created at 15:00; today's 09:00 slot predates it.
+    let id = create(&h, "a", daily_definition("t1", "09:00", OnMissed::RunOnce)).await;
+    saved_at(&h, &id, at("2026-07-12T15:00:00+02:00")).await;
+
+    h.sweeper.sweep(at("2026-07-12T15:00:30+02:00")).await;
+
+    assert!(
+        h.runs.list_runs(&id, 10).await.unwrap().is_empty(),
+        "a slot from before the automation existed is not a missed run"
+    );
+}
+
+#[tokio::test]
+async fn run_once_makes_up_a_slot_missed_while_the_daemon_was_off() {
+    let h = harness().await;
+    let id = create(&h, "a", daily_definition("t1", "09:00", OnMissed::RunOnce)).await;
+    // Swept the day before, then off over today's 09:00.
+    h.sweeper.sweep(at("2026-07-11T09:00:30+02:00")).await;
+    h.sweeper.sweep(at("2026-07-12T08:59:30+02:00")).await;
+
+    h.sweeper.sweep(at("2026-07-12T15:00:30+02:00")).await;
+
+    let runs = h.runs.list_runs(&id, 10).await.unwrap();
+    assert_eq!(runs.len(), 2);
+    assert!(
+        runs.iter()
+            .any(|r| r.checkpoint.trigger.scheduled_for.as_deref() == Some("2026-07-12T09:00:00"))
+    );
+}
+
+fn two_hours_ago_utc() -> String {
+    (Utc::now() - Duration::hours(2))
+        .format("%H:%M")
+        .to_string()
+}
+
+/// Sweeps 30 s after a real save stamp, then a day later: only the second
+/// sweep finds a missed slot that came due after the save.
+async fn assert_made_up_only_after_save(h: &SweepHarness, id: &str, saved_ms: i64) {
+    let saved = DateTime::from_timestamp_millis(saved_ms)
+        .unwrap()
+        .fixed_offset();
+    h.sweeper.sweep(saved + Duration::seconds(30)).await;
+    assert!(
+        h.runs.list_runs(id, 10).await.unwrap().is_empty(),
+        "the slot came due before the save"
+    );
+    h.sweeper.sweep(saved + Duration::days(1)).await;
+    assert_eq!(h.runs.list_runs(id, 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn run_once_ignores_a_slot_that_passed_while_disabled() {
+    let h = harness().await;
+    let definition = daily_definition("t1", &two_hours_ago_utc(), OnMissed::RunOnce);
+    let id = h
+        .automations
+        .create(input("a", definition))
+        .await
+        .unwrap()
+        .id;
+    saved_at(&h, &id, (Utc::now() - Duration::days(10)).fixed_offset()).await;
+    h.automations.set_enabled(&id, false).await.unwrap();
+
+    let saved = h
+        .automations
+        .set_enabled(&id, true)
+        .await
+        .unwrap()
+        .updated_at;
+
+    assert_made_up_only_after_save(&h, &id, saved).await;
+}
+
+#[tokio::test]
+async fn run_once_ignores_a_slot_that_passed_before_the_schedule_was_edited() {
+    let h = harness().await;
+    let definition = daily_definition("t1", "00:00", OnMissed::RunOnce);
+    let id = h
+        .automations
+        .create(input("a", definition))
+        .await
+        .unwrap()
+        .id;
+    saved_at(&h, &id, (Utc::now() - Duration::days(10)).fixed_offset()).await;
+
+    let edited = daily_definition("t1", &two_hours_ago_utc(), OnMissed::RunOnce);
+    let saved = h.automations.update(&id, input("a", edited)).await;
+
+    assert_made_up_only_after_save(&h, &id, saved.unwrap().updated_at).await;
+}

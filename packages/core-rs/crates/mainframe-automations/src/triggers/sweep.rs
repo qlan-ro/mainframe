@@ -75,7 +75,8 @@ impl ScheduleSweeper {
 
         let late_ms = now.signed_duration_since(latest).num_milliseconds();
         let stale = late_ms > FRESH_WINDOW_MS;
-        if stale && trigger.on_missed == OnMissed::Skip {
+        let before_last_save = latest.timestamp_millis() < automation.updated_at;
+        if stale && (trigger.on_missed == OnMissed::Skip || before_last_save) {
             return;
         }
         // Fresh, or a stale slot under run_once: fire the latest slot only —
