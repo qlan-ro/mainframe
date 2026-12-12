@@ -38,7 +38,7 @@ function indexSessionsById(items: readonly SessionItem[]): Map<string, SessionIt
   const byId = new Map<string, SessionItem>();
   for (const item of items) {
     byId.set(item.id, item);
-    // A reload can also supply a fresher entry keyed by the daemon id.
+    // An exact id takes precedence over a remoteId alias in either order.
     if (item.remoteId != null && !byId.has(item.remoteId)) byId.set(item.remoteId, item);
   }
   return byId;
