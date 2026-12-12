@@ -15,6 +15,7 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { useHost } from '@/lib/host';
 import { getFileForView, saveProjectFile } from '@/lib/api/files';
+import { toFileRef } from '@/lib/files/file-ref';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -54,6 +55,7 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
   const port = useDaemonPort();
   const identity = useActiveIdentity();
   const { projectId, chatId, projectPath } = identity;
+  const root = identity.worktreePath ?? projectPath;
   const bufferKey = editorBufferKey(path, identity);
   const retry = useFileLoadRetry(openRequest, loadState.status === 'error');
   const viewRef = useRef<EditorView | null>(null);
@@ -124,11 +126,10 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
           return;
         }
         dismissFileLoadError(bufferKey);
-        setIsExternal(external);
-        // External files never enter the buffer cache: buffers persist
-        // globally, and the cache-hit path above renders them editable — a
-        // cached external file would reopen WITHOUT its read-only guard.
-        if (!external) setBuffer(bufferKey, content, false);
+        // The project read route also serves global instructions outside the writable root.
+        const outside = external || (!!projectId && toFileRef(path, { worktreePath: root }).isExternal);
+        setIsExternal(outside);
+        if (!outside) setBuffer(bufferKey, content, false);
         setLoadState({ status: 'ready', value: content });
       })
       .catch((err: unknown) => {
@@ -141,7 +142,7 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
     return () => {
       cancelled = true;
     };
-  }, [bufferKey, path, setBuffer, port, projectId, chatId, host, retry]);
+  }, [bufferKey, path, root, setBuffer, port, projectId, chatId, host, retry]);
 
   // On unmount: clear the buffer unless it is dirty (preserves unsaved edits
   // across an accidental tab reopen; clean tabs re-read from disk).

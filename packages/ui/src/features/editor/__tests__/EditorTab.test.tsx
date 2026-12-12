@@ -155,17 +155,19 @@ describe('EditorTab — read-only', () => {
     expect(saveProjectFile).not.toHaveBeenCalled();
   });
 
-  it('forces an external file read-only, never saves it and never caches it', async () => {
-    vi.mocked(getFileForView).mockResolvedValue({ content: 'external content', external: true });
-    render(<EditorTab tabId="t" path="/tmp/outside/notes.txt" />);
+  it.each([
+    { path: '/tmp/outside/notes.txt', external: true },
+    { path: '/studio/.claude/plans/release.txt', external: false },
+  ])('keeps $path outside the project read-only, unsaved and uncached', async ({ path, external }) => {
+    vi.mocked(getFileForView).mockResolvedValue({ content: 'external content', external });
+    render(<EditorTab tabId="t" path={path} />);
     await screen.findByTestId('cm-editor-mock');
     expect(lastCm().readOnly).toBe(true);
     expect(screen.getByTestId('editor-tab-readonly').textContent).toContain('outside the project');
     await act(async () => lastCm().onSave?.('attempted save'));
     expect(saveProjectFile).not.toHaveBeenCalled();
-    // A cached buffer reopens through the cache-hit path, which renders it editable.
     expect(useEditorStore.getState().buffers.size).toBe(0);
-    expect(fileChangeListeners.has('/tmp/outside/notes.txt')).toBe(false);
+    expect(fileChangeListeners.has(path)).toBe(false);
   });
 
   it('keeps an external markdown file read-only in MarkdownEditorTab', async () => {

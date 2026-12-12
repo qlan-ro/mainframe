@@ -119,7 +119,7 @@ export function FilePickerDialog() {
         className="gap-0 overflow-hidden p-0 sm:max-w-xl"
         aria-describedby={undefined}
       >
-        <DialogTitle className="sr-only">Open file</DialogTitle>
+        <DialogTitle className="sr-only">Search project files</DialogTitle>
         {projectId != null ? (
           <PickerBody port={port} projectId={projectId} chatId={chatId} onClose={handleClose} />
         ) : (

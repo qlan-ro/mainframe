@@ -38,7 +38,7 @@ Files inside the active worktree, or the project root when no worktree is active
    | Main checkout | `/repo/.worktrees/topic/src/a.ts` | `TREE`, normal project permissions | `/repo/src/a.ts` shows `MAIN` |
 
 4. Open an in-root file through the picker first, edit it, then use project search and the picker again. Both focus the same tab with the unsaved text. A new preview opens in the first visible pane and leaves pinned tabs and the Files panel unchanged.
-5. With Workspace hidden, empty and split, dismiss via Cancel or Escape after selecting a file. Verify unchanged visibility, panes, tabs, active selection and buffers, with no file read. Switch daemon, project or worktree during browsing and deliver the old response. No old entry or tab appears in the new workspace.
+5. Open the picker from the palette with Workspace hidden, from the empty card and from the + menu in a split workspace. In each case select a file and dismiss with Cancel, then repeat with Escape. Verify unchanged visibility, panes, tabs, active selection and buffers, with no file read. Switch daemon, project or worktree while a folder loads. The picker closes. Reopen it on the new daemon, expand the same folder and let its listing arrive before the old child listing. Only the new entries appear. The old response cannot open a tab or replace the new entries with an error.
 6. Deny a folder lookup, deny a file read and remove a selected file before confirmation. Verify the corresponding errors and no substitute content. Restore access and reselect the file. The same tab shows its contents and the error clears.
 
 ## Decisions

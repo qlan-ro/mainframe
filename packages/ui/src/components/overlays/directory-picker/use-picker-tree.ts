@@ -4,8 +4,7 @@
  * Owns the flat tree, the current browse root, the selection, and the loading /
  * error flags, and exposes `navigate` (re-seed the tree at any absolute path —
  * this is what unlocks paste + roots outside `~`), `toggle` (lazy child expand),
- * and `select`. A monotonic `seqRef` guards stale root browses; stale child
- * browses self-guard (their target path is absent from the re-seeded tree).
+ * and `select`. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browseFilesystem } from '@/lib/api/files';
@@ -100,8 +99,10 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       const current = treeRef.current.nodes.get(path);
       if (!current || current.expanded || current.childrenPaths !== null) return;
 
+      const seq = seqRef.current;
       browseFilesystem(port, path, { includeFiles })
         .then((entries) => {
+          if (seq !== seqRef.current) return;
           setTree((prev) => {
             const target = prev.nodes.get(path);
             if (!target) return prev;
@@ -121,6 +122,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
           });
         })
         .catch((err) => {
+          if (seq !== seqRef.current) return;
           console.warn('[directory-picker] child browse failed', err);
           setTree((prev) => {
             const target = prev.nodes.get(path);
