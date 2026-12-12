@@ -224,30 +224,5 @@ async fn fallback_signals_while_holding_the_turn() {
     assert_eq!(*held.lock().unwrap(), vec![true]);
 }
 
-/// Stop before `init`, then the CLI drops the queued prompt: the next turn,
-/// started by another prompt inside the window, is not the target.
-#[tokio::test(start_paused = true)]
-async fn cancelled_prompt_spares_the_next_turn() {
-    let s = session();
-    let (ctrl, mut rx) = with_stdin(&s);
-    s.send_message("task".into(), Vec::new(), Some("first".into()))
-        .await
-        .unwrap();
-    read_json(&mut rx);
-    interrupt(&s).await;
-    while read_json(&mut rx)["request"]["subtype"] != "interrupt" {}
-    let cancel = s.cancel_queued_message("first".into());
-    let (cancelled, ()) = tokio::join!(cancel, async {
-        let request = read_json(&mut rx);
-        assert!(s.control.resolve(
-            request["request_id"].as_str().unwrap(),
-            Some(json!({"subtype": "success", "response": {"cancelled": true}})),
-        ));
-    });
-    assert!(cancelled.unwrap());
-    s.send_message("next".into(), Vec::new(), Some("second".into()))
-        .await
-        .unwrap();
-    start_turn(&s);
-    assert!(signals_after(&ctrl, 11).await.is_empty());
-}
+#[path = "session_tests_lifecycle_tests_interrupt_cancel.rs"]
+mod cancel;

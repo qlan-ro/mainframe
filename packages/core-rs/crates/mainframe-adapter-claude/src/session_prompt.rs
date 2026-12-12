@@ -198,7 +198,7 @@ impl ClaudeSession {
             .and_then(Value::as_bool)
             .unwrap_or(false);
         if cancelled {
-            self.quiescence.lock_recover().prompt_cancelled(&uuid);
+            self.quiescence.lock_recover().prompt_cancelled(Some(&uuid));
         }
         Ok(cancelled)
     }

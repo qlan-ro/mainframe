@@ -1,4 +1,6 @@
 //! Which turn an interrupt's SIGINT fallback may stop.
+use serde_json::Value;
+
 use super::Quiescence;
 
 impl Quiescence {
@@ -6,13 +8,31 @@ impl Quiescence {
         self.pending_prompts.push(uuid.map(str::to_owned));
     }
 
-    /// The CLI confirmed it dropped this queued prompt, so it starts no turn.
-    pub(crate) fn prompt_cancelled(&mut self, uuid: &str) {
-        let other = |p: &Option<String>| p.as_deref() != Some(uuid);
-        self.pending_prompts.retain(other);
+    /// The CLI reported this command cancelled, so it starts no turn. A
+    /// command we cannot match may be a prompt written without a uuid, so
+    /// those are dropped too: the fallback then spares a turn it cannot name.
+    pub(crate) fn prompt_cancelled(&mut self, uuid: Option<&str>) {
+        let ours = uuid.is_some_and(|id| {
+            let mut all = self.pending_prompts.iter();
+            let mut targets = self.fallback_prompts.iter().flatten();
+            all.any(|p| p.as_deref() == Some(id)) || targets.any(|p| p.as_deref() == Some(id))
+        });
+        let kept = |p: &Option<String>| match p {
+            Some(p) => Some(p.as_str()) != uuid,
+            None => ours,
+        };
+        self.pending_prompts.retain(kept);
         if let Some(targets) = &mut self.fallback_prompts {
-            targets.retain(other);
+            targets.retain(kept);
         }
+    }
+
+    /// Applies a `command_lifecycle` event; never a reason to wake the queue.
+    pub(super) fn command_lifecycle(&mut self, event: &Value) -> bool {
+        if event.get("state").and_then(Value::as_str) == Some("cancelled") {
+            self.prompt_cancelled(event.get("command_uuid").and_then(Value::as_str));
+        }
+        false
     }
 
     /// Arms the fallback for an interrupt sent now: the running turn, else

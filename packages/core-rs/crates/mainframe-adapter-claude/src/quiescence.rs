@@ -157,24 +157,9 @@ impl Quiescence {
                 }
                 false
             }
-            (Some("system"), Some("task_notification")) => {
-                let id = task_id(event);
-                let status = event.get("status").and_then(Value::as_str);
-                let shell = self.shells.remove(id);
-                let agent = self.agents.remove(id) || (!shell && holds_queue(event));
-                tracing::info!(
-                    task_id = id,
-                    status,
-                    agent,
-                    "provider background task settled"
-                );
-                if agent {
-                    self.notified_at = Some(now);
-                }
-                self.work_notified_at = Some(now);
-                true
-            }
+            (Some("system"), Some("task_notification")) => self.task_settled(event, now),
             (Some("system"), Some("background_tasks_changed")) => self.replace_tasks(event),
+            (Some("command_lifecycle"), _) => self.command_lifecycle(event),
             (Some("result"), _) if !is_subagent(event) => {
                 tracing::info!(subtype, "provider turn ended");
                 self.turn_running = false;
@@ -187,6 +172,24 @@ impl Quiescence {
             }
             _ => false,
         }
+    }
+
+    fn task_settled(&mut self, event: &Value, now: Instant) -> bool {
+        let id = task_id(event);
+        let status = event.get("status").and_then(Value::as_str);
+        let shell = self.shells.remove(id);
+        let agent = self.agents.remove(id) || (!shell && holds_queue(event));
+        tracing::info!(
+            task_id = id,
+            status,
+            agent,
+            "provider background task settled"
+        );
+        if agent {
+            self.notified_at = Some(now);
+        }
+        self.work_notified_at = Some(now);
+        true
     }
 
     fn state_changed(&mut self, state: Option<&str>, now: Instant) -> bool {
