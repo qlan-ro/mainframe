@@ -1,4 +1,7 @@
 use super::*;
+use mainframe_runtime::sync::FlightClaim;
+use mainframe_types::chat::Chat;
+
 type ConfigChanges = (
     Option<ConfigUpdate>,
     Option<Arc<dyn AdapterSession>>,
@@ -38,24 +41,32 @@ impl ChatConfigManager {
         guard: &F,
     ) -> Result<(), ConfigError>
     where
-        F: Fn(&mainframe_types::chat::Chat) -> Result<(), ConfigError> + Send + Sync,
+        F: Fn(&Chat) -> Result<(), ConfigError> + Send + Sync,
     {
         let _change = self.changes.acquire(chat_id).await;
         let cell = self.require_active_chat(chat_id)?;
-        let _claim = self
-            .lifecycle
-            .try_claim_offload(chat_id)
+        let (_claim, current) = self
+            .try_claim_idle_config(chat_id, &cell)
             .ok_or(ConfigError::ChatBusy)?;
+        guard(&current)?;
+        // Respawning waits for this claim; the next send starts the updated session.
+        self.apply_changes(chat_id, &cell, changes, false).await
+    }
+
+    pub(super) fn try_claim_idle_config(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+    ) -> Option<(FlightClaim, Chat)> {
+        let claim = self.lifecycle.try_claim_offload(chat_id)?;
         let current = cell.lock_recover().chat.clone();
         if crate::chat_manager::shared::is_working(&current)
             || self.shared.permissions.lock_recover().has_pending(chat_id)
             || !self.shared.queued_for_chat(chat_id).is_empty()
         {
-            return Err(ConfigError::ChatBusy);
+            return None;
         }
-        guard(&current)?;
-        // Respawning waits for this claim; the next send starts the updated session.
-        self.apply_changes(chat_id, &cell, changes, false).await
+        Some((claim, current))
     }
 
     async fn apply_changes(
@@ -65,13 +76,13 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        let (changes, session, cur_adapter, endpoint_changed) =
+        let (changes, session, cur_adapter, model_requires_restart) =
             self.config_changes(chat_id, cell, changes)?;
         let Some(changes) = changes else {
             return Ok(());
         };
         let session_spawned = session.as_ref().is_some_and(|s| s.is_spawned());
-        if session_spawned && changes.adapter_id.is_none() && !endpoint_changed {
+        if session_spawned && changes.adapter_id.is_none() && !model_requires_restart {
             // `session_spawned` implies `Some`; the `if let` avoids an Option unwrap.
             if let Some(session) = session {
                 return self
@@ -133,10 +144,8 @@ impl ChatConfigManager {
             return Ok((None, session, current.adapter_id, false));
         }
 
-        // The endpoint a model runs against is fixed in the child's environment at
-        // spawn, so crossing endpoints needs a respawn even though the adapter is
-        // unchanged — `set_model` alone would leave the CLI pointed at the old one.
-        let endpoint_changed = model_changed
+        // The CLI reads its endpoint and proxy context window only at spawn.
+        let model_requires_restart = model_changed
             && (model.as_deref().and_then(model_endpoint)
                 != current.model.as_deref().and_then(model_endpoint)
                 || session.as_ref().is_some_and(|session| {
@@ -154,13 +163,13 @@ impl ChatConfigManager {
             }),
             session,
             current.adapter_id,
-            endpoint_changed,
+            model_requires_restart,
         ))
     }
     fn validate_adapter_change(
         &self,
         chat_id: &str,
-        current: &mainframe_types::chat::Chat,
+        current: &Chat,
         adapter_id: Option<&str>,
     ) -> Result<(), ConfigError> {
         if let Some(new_adapter) = adapter_id

@@ -85,3 +85,38 @@ async fn checked_config_defers_respawn_and_releases_sends() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn proxy_window_change_preserves_a_running_turn_and_registered_send() {
+    let session = Arc::new(FakeSession {
+        model_requires_restart: true,
+        ..FakeSession::spawned()
+    });
+    let mut chat = test_chat("c1");
+    chat.model = Some("cliproxy/gpt-5.6-sol".into());
+    chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
+    let cell = cell_with_chat(chat, session.clone());
+    let manager = Harness::new(Setup::new(cell.clone()));
+    let switch =
+        || manager.update_chat_config("c1", None, Some("cliproxy/gpt-6.2-sol".into()), None, None);
+
+    let result = switch().await;
+    assert_eq!(session.kills(), 0);
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "Wait for the current turn to finish or interrupt it"
+    );
+
+    cell.lock().unwrap().chat.process_state = None;
+    let _send = manager.lifecycle.begin_send("c1").await;
+    assert!(switch().await.is_err());
+    assert_eq!(session.kills(), 0);
+    assert_eq!(manager.starts(), 0);
+    assert!(manager.updates().is_empty());
+    let active = cell.lock().unwrap();
+    assert_eq!(active.chat.model.as_deref(), Some("cliproxy/gpt-5.6-sol"));
+    assert!(Arc::ptr_eq(
+        active.session.as_ref().unwrap(),
+        &(session as Arc<dyn AdapterSession>)
+    ));
+}
