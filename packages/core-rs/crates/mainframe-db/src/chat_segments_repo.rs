@@ -67,6 +67,9 @@ impl SegmentsRepository {
     /// Worktree moves relocate every owned transcript, not only the active one.
     pub fn set_session_file_path(&self, native_ref: &str, path: &str) -> Result<(), DbError> {
         let tx = self.db.unchecked_transaction()?;
+        let Some(native) = natives::get(&tx, native_ref)? else {
+            return Ok(());
+        };
         natives::apply_patch(
             &tx,
             native_ref,
@@ -75,9 +78,7 @@ impl SegmentsRepository {
                 ..Default::default()
             },
         )?;
-        if let Some(native) = natives::get(&tx, native_ref)? {
-            natives::write_mirror(&tx, &native.chat_id)?;
-        }
+        natives::write_mirror(&tx, &native.chat_id)?;
         tx.commit()?;
         Ok(())
     }

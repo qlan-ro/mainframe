@@ -2,7 +2,7 @@
 
 use crate::chat_segments_switch::switch_to_codex;
 use crate::support::{chat_on, open, set_session};
-use mainframe_db::chats::TurnResult;
+use mainframe_db::chats::{PendingClaudeInit, TurnResult};
 use mainframe_db::{DatabaseManager, SegmentResultDelta};
 use mainframe_types::chat::ProcessState;
 use mainframe_types::segment::{
@@ -11,6 +11,7 @@ use mainframe_types::segment::{
 
 fn turn(cost: Option<f64>) -> TurnResult {
     TurnResult {
+        pending_init: None,
         reported_cost: cost,
         tokens_input: 10,
         tokens_output: 4,
@@ -203,4 +204,55 @@ fn a_failed_segment_update_rolls_back_the_whole_turn_before_retry() {
     assert_eq!((segment.turn_count, segment.total_cost), (2, 5.0));
     assert_eq!(segment.last_message_id.as_deref(), Some("last"));
     assert_eq!(layout.natives[0].last_context_tokens_input, Some(90));
+}
+
+fn assert_rejected(db: &DatabaseManager, id: &str, next: &TurnResult, case: &str) {
+    let chat = db.chats.get(id).unwrap();
+    let layout = db.segments.layout(id).unwrap();
+    assert!(
+        db.chats.record_claude_result(id, "a", next).is_err(),
+        "{case}"
+    );
+    assert_eq!(db.chats.get(id).unwrap(), chat, "{case}");
+    assert_eq!(db.segments.layout(id).unwrap(), layout, "{case}");
+}
+
+#[test]
+fn init_recovery_requires_the_original_unbound_owned_segment() {
+    let (_dir, db, pid) = open();
+    let id = chat_on(&db, &pid, "claude").id;
+    let layout = db.segments.layout(&id).unwrap();
+    let active = layout.active().unwrap();
+    let mut next = turn(Some(2.0));
+    assert_rejected(&db, &id, &next, "no init");
+    let init = PendingClaudeInit {
+        session_id: "a".into(),
+        segment_id: active.id.clone(),
+        native_ref: active.native_session_ref.clone(),
+    };
+    next.pending_init = Some(PendingClaudeInit {
+        session_id: "b".into(),
+        ..init.clone()
+    });
+    assert_rejected(&db, &id, &next, "wrong session");
+    next.pending_init = Some(PendingClaudeInit {
+        segment_id: "closed".into(),
+        ..init.clone()
+    });
+    assert_rejected(&db, &id, &next, "different segment");
+    next.pending_init = Some(init);
+    let setup = |sql: &str| db.connection().execute_batch(sql).unwrap();
+    setup(
+        "CREATE TEMP TRIGGER ignore_cost BEFORE INSERT ON claude_session_costs
+           BEGIN SELECT RAISE(IGNORE); END;",
+    );
+    assert_rejected(&db, &id, &next, "ignored insert");
+    setup("DROP TRIGGER ignore_cost");
+    setup("UPDATE chat_native_sessions SET borrowed_from_chat_id = 'parent'");
+    assert_rejected(&db, &id, &next, "borrowed");
+    setup("UPDATE chat_native_sessions SET borrowed_from_chat_id = NULL");
+    set_session(&db, &id, "b");
+    assert_rejected(&db, &id, &next, "rebound");
+    db.segments.replace_active_native(&id).unwrap();
+    assert_rejected(&db, &id, &next, "replaced");
 }

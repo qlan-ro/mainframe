@@ -4,11 +4,12 @@ use std::borrow::Cow;
 
 enum ResultSource {
     Claude(String),
-    PerTurn(Option<f64>),
+    UnidentifiedClaude,
+    Additive,
 }
 
 impl SessionSinkImpl {
-    fn result_source(&self, active: &ActiveChat, cost: Option<f64>) -> Option<ResultSource> {
+    fn result_source(&self, active: &ActiveChat) -> Option<ResultSource> {
         if !self.matches_session(active) {
             return None;
         }
@@ -18,8 +19,8 @@ impl SessionSinkImpl {
                 ("claude", Some(id)) if !id.trim().is_empty() => {
                     ResultSource::Claude(id.to_owned())
                 }
-                ("claude", _) => ResultSource::PerTurn(None),
-                _ => ResultSource::PerTurn(Some(cost.unwrap_or_default())),
+                ("claude", _) => ResultSource::UnidentifiedClaude,
+                _ => ResultSource::Additive,
             },
         )
     }
@@ -28,7 +29,7 @@ impl SessionSinkImpl {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
-        let Some(source) = self.result_source(&cell.lock_recover(), data.total_cost_usd) else {
+        let Some(source) = self.result_source(&cell.lock_recover()) else {
             return;
         };
         // Adapters swallow maintenance results, so this ends a real turn.
@@ -48,6 +49,7 @@ impl SessionSinkImpl {
         } else {
             self.reconcile_result_queue().len()
         };
+        let text = self.completion_text.lock_recover().take();
         let reason = self.result_reason(&data);
         if reason == ChatUpdatedReason::Error {
             self.record_result_error(&data);
@@ -62,7 +64,7 @@ impl SessionSinkImpl {
         self.emit_turn_duration(&cell);
         match reason {
             ChatUpdatedReason::Error => self.notify_result_error(),
-            ChatUpdatedReason::Completed => self.notify_result_complete(cost),
+            ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
             ChatUpdatedReason::Interrupted => {}
         }
         if held_queue {
@@ -124,11 +126,13 @@ impl SessionSinkImpl {
         let (first_message_id, last_message_id) = self.turn_message_ids();
         let usage = data.usage.as_ref();
         TurnResult {
+            pending_init: self.pending_claude_init.lock_recover().clone(),
             reported_cost: data.total_cost_usd,
             tokens_input: usage.and_then(|u| u.input_tokens).unwrap_or_default(),
             tokens_output: usage.and_then(|u| u.output_tokens).unwrap_or_default(),
             first_message_id,
             last_message_id,
+            // A zero means unknown and must preserve the last measured context size.
             context_tokens: data.context_tokens.filter(|&n| n > 0),
             process_state: if remaining > 0 {
                 ProcessState::Working
@@ -148,12 +152,17 @@ impl SessionSinkImpl {
         let (update, totals, cost) = match source {
             ResultSource::Claude(id) => {
                 let (update, totals) = self.shared.prepare_claude_result(&self.chat_id, &id, &turn);
+                if totals.is_some() && turn.pending_init.is_some() {
+                    *self.pending_claude_init.lock_recover() = None;
+                }
                 let cost = totals
                     .as_ref()
                     .and_then(|t| turn.reported_cost.map(|_| t.charge));
                 (update, totals, cost)
             }
-            ResultSource::PerTurn(cost) => {
+            ResultSource::UnidentifiedClaude | ResultSource::Additive => {
+                let cost = matches!(source, ResultSource::Additive)
+                    .then_some(turn.reported_cost.unwrap_or_default());
                 let charge = cost.unwrap_or_default();
                 let totals = turn.totals(&cell.lock_recover().chat, charge);
                 let update = self

@@ -195,6 +195,39 @@ pub(crate) fn apply_patch(
     Ok(())
 }
 
+pub(crate) fn recover_claude_init(
+    db: &Connection,
+    chat_id: &str,
+    init: &crate::chats::PendingClaudeInit,
+) -> Result<(), DbError> {
+    let changed = db.execute(
+        "UPDATE chat_native_sessions SET native_session_id = ?1, updated_at = ?2
+         WHERE id = ?3 AND chat_id = ?4 AND adapter_id = 'claude'
+           AND native_session_id IS NULL AND borrowed_from_chat_id IS NULL
+           AND EXISTS (
+             SELECT 1 FROM chat_segments s JOIN chats c ON c.id = s.chat_id
+             WHERE s.id = ?5 AND s.chat_id = ?4 AND s.native_session_ref = ?3
+               AND s.closed_at IS NULL AND c.adapter_id = 'claude' AND c.claude_session_id IS NULL
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM chat_segments WHERE native_session_ref = ?3 AND closed_at IS NOT NULL
+           )",
+        rusqlite::params![
+            init.session_id,
+            now_iso8601(),
+            init.native_ref,
+            chat_id,
+            init.segment_id
+        ],
+    )?;
+    if changed != 1 {
+        return Err(DbError::Invariant(
+            "Claude init no longer matches active session".into(),
+        ));
+    }
+    write_mirror(db, chat_id)
+}
+
 /// Sets (or clears, with `None`) the provider-native id and its file path.
 pub(crate) fn set_native_id(
     db: &Connection,

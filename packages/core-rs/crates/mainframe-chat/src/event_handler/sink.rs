@@ -1,6 +1,7 @@
 use super::*;
 
 impl SessionSinkImpl {
+    // Detached sinks can still clean up on exit, but cannot update or finish a turn.
     pub(super) fn matches_session(&self, active: &ActiveChat) -> bool {
         self.built_for_session_id.as_deref().is_none_or(|built| {
             active

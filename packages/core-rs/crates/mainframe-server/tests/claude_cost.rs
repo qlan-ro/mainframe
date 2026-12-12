@@ -137,3 +137,64 @@ async fn errors_and_interruptions_count_spend_and_the_next_reading_recovers_a_fa
     assert_eq!(totals(&h, &id, 2), (4.0, 4.0));
     assert_eq!(manager.get_chat(&id).unwrap().total_cost, 4.0);
 }
+
+#[tokio::test]
+async fn a_failed_init_write_recovers_the_session_and_accounts_for_future_turns() {
+    let h = crate::temporary_chat_lifecycle_support::harness();
+    let id = create_chat(&h);
+    h.db.call_blocking(|d| {
+        d.connection().execute_batch(
+            "CREATE TEMP TRIGGER fail_init BEFORE UPDATE OF native_session_id ON chat_native_sessions
+             BEGIN SELECT RAISE(ABORT, 'init failed'); END;",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let (adapter, sinks) = TestAdapter::capturing("claude");
+    let manager = rebuild_manager(&h, adapter.clone());
+    manager.start_chat(&id).await;
+    let sink = sinks.try_recv().unwrap();
+    let session = adapter.spawn_ids.lock().unwrap()[0].clone();
+    assert_eq!(
+        manager.get_chat(&id).unwrap().vendor_session_id,
+        Some(session.clone())
+    );
+    assert_eq!(get_chat(&h, &id).vendor_session_id, None);
+    h.db.call_blocking(|d| {
+        d.connection().execute_batch("DROP TRIGGER fail_init")?;
+        Ok(())
+    })
+    .unwrap();
+    sink.on_result(result("success", 2.0));
+    assert_eq!(totals(&h, &id, 1), (2.0, 2.0));
+    assert_eq!(get_chat(&h, &id).vendor_session_id, Some(session));
+    sink.on_result(result("success", 3.0));
+    assert_eq!(totals(&h, &id, 2), (3.0, 3.0));
+}
+
+#[tokio::test]
+async fn a_textless_turn_reports_its_charge_instead_of_the_previous_answer() {
+    let h = crate::temporary_chat_lifecycle_support::harness();
+    let id = create_chat(&h);
+    let (adapter, sinks) = TestAdapter::capturing("claude");
+    let manager = rebuild_manager(&h, adapter);
+    let mut config = NotificationConfig::default();
+    config.chat.task_complete = true;
+    manager.set_notification_config(config);
+    manager.start_chat(&id).await;
+    let sink = sinks.try_recv().unwrap();
+    let mut events = h.broadcast.subscribe();
+    sink.on_message(
+        vec![serde_json::from_value(json!({"type": "text", "text": "first answer"})).unwrap()],
+        None,
+    );
+    sink.on_result(result("success", 2.0));
+    sink.on_result(result("success", 3.0));
+    let bodies: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .filter_map(|event| match event {
+            DaemonEvent::ChatNotification { body, .. } => Some(body),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bodies, ["first answer", "Session finished (cost: $1.0000)"]);
+}

@@ -176,7 +176,7 @@ fn failed_claude_write_finishes_without_publishing_uncommitted_usage() {
 }
 
 #[test]
-fn superseded_results_cannot_charge_or_finish_the_current_turn() {
+fn superseded_sinks_cannot_rebind_charge_or_finish_the_current_turn() {
     let cell = cell(ProcessState::Working, Some(100));
     let h = Harness::new(cell.clone());
     let sink = h.handler.build_sink("c1", Some("previous".into()));
@@ -184,12 +184,14 @@ fn superseded_results_cannot_charge_or_finish_the_current_turn() {
     for session in [None, Some(crate::test_support::FakeSession::spawned())] {
         cell.lock().unwrap().session =
             session.map(|s| Arc::new(s) as Arc<dyn mainframe_adapter_api::AdapterSession>);
+        sink.on_init("previous-native");
         sink.on_result(paid_turn(5.0));
         assert!(h.deps.events().is_empty());
         assert!(h.deps.store.updates.lock().unwrap().is_empty());
         let active = cell.lock().unwrap();
         assert_eq!(active.chat.process_state, Some(Some(ProcessState::Working)));
         assert_eq!(active.turn_started_at, Some(100));
+        assert_eq!(active.chat.vendor_session_id.as_deref(), Some("current"));
     }
 }
 

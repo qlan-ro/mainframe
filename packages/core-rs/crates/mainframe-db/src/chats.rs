@@ -10,7 +10,7 @@ mod vendor_store;
 pub use branch_base::ClearedWorktreeBase;
 pub use fork_input::ForkCreateInput;
 pub use query::ChatListFilters;
-pub use result::{ResultTotals, TurnResult};
+pub use result::{PendingClaudeInit, ResultTotals, TurnResult};
 pub use vendor_store::VendorStore;
 
 use std::rc::Rc;

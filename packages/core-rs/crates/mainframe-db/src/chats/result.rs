@@ -7,7 +7,15 @@ use super::{ChatsRepository, update_columns};
 use crate::{DbError, chat_segments_repo};
 
 #[derive(Clone)]
+pub struct PendingClaudeInit {
+    pub session_id: String,
+    pub segment_id: String,
+    pub native_ref: String,
+}
+
+#[derive(Clone)]
 pub struct TurnResult {
+    pub pending_init: Option<PendingClaudeInit>,
     pub reported_cost: Option<f64>,
     pub tokens_input: i64,
     pub tokens_output: i64,
@@ -82,7 +90,22 @@ impl ChatsRepository {
         session_id: &str,
         turn: &TurnResult,
     ) -> Result<ResultTotals, DbError> {
+        if session_id.trim().is_empty() {
+            return Err(DbError::Invariant("empty Claude session id".into()));
+        }
+        if turn
+            .reported_cost
+            .is_some_and(|cost| !cost.is_finite() || cost < 0.0)
+        {
+            return Err(DbError::Invariant("invalid Claude session cost".into()));
+        }
         let tx = self.db.unchecked_transaction()?;
+        if let Some(init) = &turn.pending_init {
+            if init.session_id != session_id {
+                return Err(DbError::Invariant("stale Claude init".into()));
+            }
+            crate::chat_native_sessions::recover_claude_init(&tx, chat_id, init)?;
+        }
         let totals = active_totals(&tx, chat_id, session_id, turn)?;
         if let Some(total) = turn.reported_cost {
             save_cost(&tx, chat_id, session_id, total)?;
@@ -111,7 +134,7 @@ fn active_totals(
          JOIN chat_native_sessions n ON n.id = s.native_session_ref AND n.chat_id = c.id
          LEFT JOIN claude_session_costs cost ON cost.chat_id = c.id AND cost.session_id = ?2
          WHERE c.id = ?1 AND n.adapter_id = 'claude' AND n.borrowed_from_chat_id IS NULL
-           AND n.native_session_id = ?2 AND trim(?2) <> ''",
+           AND c.adapter_id = 'claude' AND c.claude_session_id = ?2 AND n.native_session_id = ?2",
         [chat_id, session_id],
         |row| {
             let charge = turn.claude_charge(row.get(3)?);
@@ -123,9 +146,6 @@ fn active_totals(
 }
 
 fn save_cost(db: &Connection, chat_id: &str, session_id: &str, total: f64) -> Result<(), DbError> {
-    if !total.is_finite() || total < 0.0 {
-        return Err(DbError::Invariant("invalid Claude session cost".into()));
-    }
     let changed = db.execute(
         "INSERT INTO claude_session_costs (chat_id, session_id, total_usd) VALUES (?, ?, ?)
          ON CONFLICT(chat_id, session_id) DO UPDATE SET total_usd = excluded.total_usd",

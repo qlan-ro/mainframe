@@ -23,7 +23,7 @@ macro_rules! column {
     };
 }
 
-// Legacy databases at version zero replay the entire chain.
+// Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
