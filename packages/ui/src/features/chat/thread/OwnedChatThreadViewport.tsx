@@ -25,43 +25,28 @@ import type { SessionCustom } from '@/features/sessions/view-model/chat-to-threa
 /** In a window around a jump target the bottom is not the live tail: the button always takes the reader there. */
 const NEVER_PINNED = () => false;
 
-/**
- * The transcript with plain rows and one scroll owner (`use-scroll-owner.ts`), behind
- * Settings › Chat. Differences from the virtualized viewport:
- *
- * - The scroller is a plain element, not `ThreadPrimitive.Viewport`: assistant-ui's prepend
- *   correction (`messagesPrepended`) cannot fight the owner, and none of its scroll controllers exist.
- * - Browser scroll anchoring is on (no `overflow-anchor: none`).
- * - The composer is below the scroller, not sticky inside it, so the reader's scroll area is only the
- *   transcript and "the bottom" needs no footer arithmetic.
- * - The scrollbar thumb is off: it jumped and resized as older pages landed.
- * - The edge fades are gradient strips, not a mask: a mask on a scroller with every row mounted costs
- *   a streaming reply most of its frames (`TranscriptEdgeFades.tsx`).
- */
-export function OwnedChatThreadViewport({
-  emptyState,
-  variant,
-}: {
-  emptyState?: ReactNode;
-  variant: ChatThreadVariant;
-}) {
+type TranscriptFrameProps = { emptyState?: ReactNode; variant: ChatThreadVariant };
+
+export function OwnedChatThreadViewport({ shadcn, ...props }: TranscriptFrameProps & { shadcn: boolean }) {
   const threadId = useSideAwareThreadId();
-  const extras = useChatExtras();
-  const chatId = extras?.state.chatId;
+  const chatId = useChatExtras()?.state.chatId;
   const away = useAwayFromTail();
-  // Find searches the focused main chat only; the plain list reveals every row for it (use-tail-first-rows.ts).
   const focused = useAuiState((s) => s.threads?.mainThreadId === s.threadListItem?.id);
-  const owner = useScrollOwner(threadId, chatId, { findOwner: focused && variant === 'main', away });
-  return <TranscriptFrame owner={owner} emptyState={emptyState} variant={variant} />;
+  const owner = useScrollOwner(threadId, chatId, { findOwner: focused && props.variant === 'main', away, shadcn });
+  const frame = <TranscriptFrame owner={owner} {...props} />;
+  if (!shadcn) return frame;
+  return (
+    <MessageScroller.Provider key={threadId} autoScroll={false} defaultScrollPosition={away ? 'start' : 'end'}>
+      {frame}
+    </MessageScroller.Provider>
+  );
 }
 
-export type TranscriptFrameProps = { emptyState?: ReactNode; variant: ChatThreadVariant };
-type FrameOwner = Omit<ReturnType<typeof useScrollOwner>, 'setFooter'> & {
-  setFooter: (node: HTMLDivElement | null) => void;
-};
+type FrameOwner = ReturnType<typeof useScrollOwner>;
 
-export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & { owner: FrameOwner }) {
-  const shadcn = owner.controller.shadcn === true;
+function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & { owner: FrameOwner }) {
+  const { controller, setViewport, setContent, setFooter, isPinned, subscribePinned, pinToBottom } = owner;
+  const shadcn = controller.shadcn === true;
   const Root = shadcn ? MessageScroller.Root : 'div';
   const Viewport = shadcn ? MessageScroller.Viewport : 'div';
   const threadId = useSideAwareThreadId();
@@ -76,7 +61,6 @@ export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameP
   const messageCount = useThreadMessagesSelector((messages) => messages.length);
   const rootRef = useRef<HTMLDivElement>(null);
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
-  const { setFooter } = owner;
   const footerRef = useCallback(
     (node: HTMLDivElement | null) => {
       setFooterEl(node);
@@ -85,7 +69,7 @@ export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameP
     [setFooter],
   );
   return (
-    <TranscriptScrollProvider value={owner.controller}>
+    <TranscriptScrollProvider value={controller}>
       {/* WebKit loses scroll offsets when size containment is on the scroller itself. */}
       <div
         ref={rootRef}
@@ -94,7 +78,8 @@ export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameP
       >
         <Root className="relative flex min-h-0 flex-1 flex-col">
           <Viewport
-            ref={owner.setViewport}
+            ref={setViewport}
+            {...(shadcn && { preserveScrollOnPrepend: false })}
             data-transcript-scroller={shadcn ? 'shadcn' : 'plain'}
             data-testid="chat-thread-viewport"
             data-mf-chat-thread
@@ -105,7 +90,7 @@ export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameP
           >
             <ChatThreadLoadingSpinner />
             <div
-              ref={owner.setContent}
+              ref={setContent}
               className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-4 ${shadcn ? '' : 'pb-4'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />
@@ -125,9 +110,9 @@ export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameP
         <TranscriptScrollToBottom
           host={overlayHost}
           footerHeight={footerHeight}
-          isPinned={away ? NEVER_PINNED : owner.isPinned}
-          subscribePinned={owner.subscribePinned}
-          onPin={away && extras?.returnToTail ? extras.returnToTail : owner.pinToBottom}
+          isPinned={away ? NEVER_PINNED : isPinned}
+          subscribePinned={subscribePinned}
+          onPin={away && extras?.returnToTail ? extras.returnToTail : pinToBottom}
         />
       </div>
     </TranscriptScrollProvider>

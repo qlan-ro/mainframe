@@ -5,6 +5,7 @@
 //! and marked when the provider's replay names it.
 
 use mainframe_adapter_api::AdapterError;
+
 use mainframe_types::chat::ChatMessageType;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
@@ -91,18 +92,22 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// Whether the provider's own transcript of `chat_id` holds the input
-    /// `input_id`, or a user message carrying one of `markers`: the receipt
-    /// for a steer whose answer was lost (with the subprocess, or with the
-    /// previous daemon). Read from the provider's files alone, never from
-    /// Mainframe's own copy, which stores a message before the provider
-    /// reads it. Every native session of a composed chat must load: one
-    /// that fails is an error, never an absent input.
+    /// Use native history because the local cache includes unsent inputs.
     pub async fn provider_received_input(
         &self,
         chat_id: &str,
         input_id: &str,
-        markers: &[String],
+        body: &str,
+    ) -> Result<bool, AdapterError> {
+        self.provider_received_matching(chat_id, input_id, |text| !body.is_empty() && text == body)
+            .await
+    }
+
+    pub async fn provider_received_matching(
+        &self,
+        chat_id: &str,
+        input_id: &str,
+        mut matches: impl FnMut(&str) -> bool + Send,
     ) -> Result<bool, AdapterError> {
         let deps = self.shared.deps.as_ref();
         let layout = deps
@@ -122,28 +127,31 @@ impl ChatManager {
         };
         Ok(history
             .iter()
-            .any(|message| holds_input(message, input_id, markers)))
+            .any(|message| holds_input(message, input_id, &mut matches)))
     }
 }
 
-fn holds_input(message: &ChatMessage, input_id: &str, markers: &[String]) -> bool {
+fn holds_input(message: &ChatMessage, input_id: &str, matches: impl FnOnce(&str) -> bool) -> bool {
     if message.r#type != ChatMessageType::User {
         return false;
     }
-    let named = message.id == input_id
-        || message
-            .metadata
-            .as_ref()
-            .and_then(|metadata| metadata.get("providerInputUuid"))
-            .and_then(|uuid| uuid.as_str())
-            == Some(input_id);
-    named
-        || message.content.iter().any(|block| match block {
-            MessageContent::Leaf(LeafContent::Text { text, .. }) => {
-                markers.iter().any(|marker| text.contains(marker.as_str()))
-            }
-            _ => false,
-        })
+    if let Some(uuid) = message
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.get("providerInputUuid"))
+        .and_then(|uuid| uuid.as_str())
+        .filter(|id| !id.is_empty())
+    {
+        return uuid == input_id;
+    }
+    if message.id == input_id {
+        return true;
+    }
+    let blocks = message.content.iter().filter_map(|block| match block {
+        MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
+        _ => None,
+    });
+    matches(&blocks.collect::<String>())
 }
 
 #[cfg(test)]

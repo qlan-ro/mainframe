@@ -1,10 +1,11 @@
 use crate::DbError;
-use mainframe_types::chat::ChatMessage;
+use mainframe_types::chat::{ChatMessage, MessageContent};
+use mainframe_types::content::LeafContent;
 use mainframe_types::orchestration::QueuedTaskResult;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedInput {
     #[serde(default)]
     pub delivery: DeliveryState,
@@ -49,6 +50,30 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
+    pub fn edit_content(&mut self, content: &str) {
+        if !self.content.is_empty()
+            && let Some(MessageContent::Leaf(LeafContent::Text { text, .. })) =
+                self.message.content.last()
+            && text == &self.content
+        {
+            self.message.content.pop();
+        }
+        if !content.is_empty() {
+            self.message
+                .content
+                .push(MessageContent::Leaf(LeafContent::Text {
+                    text: content.to_owned(),
+                    parent_tool_use_id: None,
+                }));
+        }
+        self.prepared_text = match (self.text_prefix.is_empty(), content.is_empty()) {
+            (true, _) => content.to_owned(),
+            (false, true) => self.text_prefix.clone(),
+            (false, false) => format!("{}\n\n{content}", self.text_prefix),
+        };
+        self.content = content.to_owned();
+    }
+
     pub fn task_result_title(&self) -> Option<&str> {
         self.message
             .metadata
@@ -113,14 +138,14 @@ impl QueuedInput {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedImage {
     pub media_type: String,
     pub data: String,
     pub path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QueuedCommand {
     pub name: String,
     pub source: String,
@@ -252,7 +277,10 @@ fn take(db: &Connection, chat_id: &str, uuid: &str, delivery: &str) -> Result<bo
 
 #[path = "idle_compaction_queue_results.rs"]
 mod results;
-pub use results::{put_task_result, withdraw_result};
+pub use results::put_task_result;
+#[path = "idle_compaction_queue_reconcile.rs"]
+mod reconcile;
+pub use reconcile::{ResultAction, ResultChange, reconcile_result};
 
 #[cfg(test)]
 #[path = "idle_compaction_queue_tests.rs"]

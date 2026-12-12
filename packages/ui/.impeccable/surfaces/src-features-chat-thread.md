@@ -31,6 +31,7 @@ Give the reader one record per finished turn, with the answer visible and the wo
 ## Reading position and history
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
+- In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
 - Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Use two 16 px fade strips on the plain list instead of a mask over streaming content.
 - Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
 - Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain when the daemon lacks search.

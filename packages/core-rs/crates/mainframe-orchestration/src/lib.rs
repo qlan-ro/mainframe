@@ -35,6 +35,7 @@ mod service;
 pub mod state;
 mod steer_backoff;
 mod steer_delivery;
+mod steer_text;
 mod system_prompt;
 mod task_limits;
 mod tasks;

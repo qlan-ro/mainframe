@@ -181,6 +181,13 @@ it('opens a window around a jump target at its top and never follows in it; back
   expect(layout.top).toBe(2300);
 });
 
+it('opens directly into a history window without scrolling it to the live tail', () => {
+  mountOwner({ away: true });
+  grow();
+  expect(layout.top).toBe(0);
+  expect(following()).toBe(false);
+});
+
 it('opens a view read from its start where it is, and follows once the reader scrolls down to the bottom', () => {
   mountOwner({ openAt: 'top' });
   expect(following()).toBe(false);

@@ -1,6 +1,6 @@
 /**
- * The one owner of the transcript's scroll position, for the plain list
- * (Settings › Chat › plain transcript list). Browser scroll anchoring
+ * The one owner of the transcript's scroll position, for both transcript lists.
+ * Browser scroll anchoring
  * (`overflow-anchor: auto`) keeps the reader's place when rows above them change
  * height or a page lands; this hook only:
  *
@@ -22,7 +22,7 @@
  *   the move keeps follow: a move that stops at or below the lowest bottom position since the owner last acted
  *   (sampled in a microtask whenever the rows or the footer change: a composer that clears and then takes a queued
  *   row moves the viewport both ways before the frame; layouts within one task are not sampled), or a move no
- *   larger than the content shrank plus the viewport changed (`layoutExplains`). When rows left the content, the
+ *   larger than the combined content shrinkage and viewport growth (`layoutExplains`). When rows left the content, the
  *   position found right after counts as such a bottom: a layout with the rows gone and their replacements not in
  *   yet clamps it by their height, and by the time anything samples the content is as high as before or higher
  *   (steps folding into one row, a turn ending). A move up nothing explains while
@@ -64,9 +64,10 @@ export function useScrollOwner(
   chatId: string | undefined,
   {
     findOwner = false,
+    shadcn = false,
     away = false,
     openAt = 'tail',
-  }: { findOwner?: boolean; away?: boolean; openAt?: 'tail' | 'top' } = {},
+  }: { findOwner?: boolean; shadcn?: boolean; away?: boolean; openAt?: 'tail' | 'top' } = {},
 ) {
   const atTail = openAt === 'tail';
   const [viewport, setViewportState] = useState<HTMLDivElement | null>(null);
@@ -84,7 +85,7 @@ export function useScrollOwner(
     contentElement.current = element;
     setContentState(element);
   }, []);
-  const state = useRef(createOwnerState(atTail, away));
+  const state = useRef(createOwnerState(atTail && !away, away));
   const publish = useCallback(() => {
     const current = state.current;
     const el = viewportElement.current;
@@ -157,7 +158,7 @@ export function useScrollOwner(
     state.current.near = null;
     state.current.restore = null;
     cancelAnimationFrame(state.current.staleFrame);
-    if (atTail) pin('open');
+    if (atTail && !state.current.away) pin('open');
   }, [threadId, pin, atTail]);
   const wasAway = useRef(away);
   useLayoutEffect(() => {
@@ -214,6 +215,7 @@ export function useScrollOwner(
   const controller: TranscriptScrollController = useMemo(
     () => ({
       owned: true,
+      shadcn,
       viewport,
       viewportElement,
       isFollowing,
@@ -227,7 +229,7 @@ export function useScrollOwner(
       tailPending,
       pinned,
     }),
-    [viewport, isFollowing, beforePrepend, landing, followNow, chatId, findOwner, tailPending, pinned],
+    [viewport, isFollowing, beforePrepend, landing, followNow, chatId, findOwner, shadcn, tailPending, pinned],
   );
   return { controller, setViewport, setContent, setFooter, isPinned, subscribePinned, pinToBottom };
 }

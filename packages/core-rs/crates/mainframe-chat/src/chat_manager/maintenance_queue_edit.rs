@@ -21,7 +21,7 @@ impl ChatManager {
         input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
         content: &str,
     ) -> Result<(), SendError> {
-        edit_input(input, content);
+        input.edit_content(content);
         self.shared.deps.idle_queue_put(chat_id, input)?;
         self.show_rewritten_input(chat_id, input);
         Ok(())
@@ -184,33 +184,4 @@ impl ChatManager {
             .remove_by_id(chat_id, &input.message.id);
         self.remove_queued_ref(chat_id, &input.uuid);
     }
-}
-
-pub(super) fn edit_input(
-    input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
-    content: &str,
-) {
-    if !input.content.is_empty()
-        && input.message.content.last().is_some_and(|c| {
-            matches!(c,
-        MessageContent::Leaf(LeafContent::Text { text, .. }) if text == &input.content)
-        })
-    {
-        input.message.content.pop();
-    }
-    if !content.is_empty() {
-        input
-            .message
-            .content
-            .push(MessageContent::Leaf(LeafContent::Text {
-                text: content.to_owned(),
-                parent_tool_use_id: None,
-            }));
-    }
-    input.prepared_text = match (input.text_prefix.is_empty(), content.is_empty()) {
-        (true, _) => content.to_owned(),
-        (false, true) => input.text_prefix.clone(),
-        (false, false) => format!("{}\n\n{content}", input.text_prefix),
-    };
-    input.content = content.to_owned();
 }

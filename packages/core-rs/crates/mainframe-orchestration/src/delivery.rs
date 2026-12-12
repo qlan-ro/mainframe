@@ -11,6 +11,23 @@ use crate::service::OrchestrationService;
 use crate::tasks::now;
 use crate::turn_flags::Hold;
 
+pub(crate) fn result_body(task: &DelegatedTask) -> String {
+    let text = mainframe_types::orchestration::QueuedTaskResult::answer(
+        task.error.as_deref(),
+        task.summary.as_deref(),
+    );
+    let effort = task
+        .effort
+        .map(|level| format!(" effort=\"{}\"", level.as_str()))
+        .unwrap_or_default();
+    format!(
+        "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
+        task.id,
+        task.child_chat_id,
+        task.status.as_str()
+    )
+}
+
 impl OrchestrationService {
     pub(crate) async fn save(&self, task: &DelegatedTask) -> Result<(), ToolError> {
         self.tasks.update(task.clone()).await?;
@@ -32,23 +49,6 @@ impl OrchestrationService {
     /// Queues `task`'s result, still settling the steer `steer` names when
     /// the previous daemon sent one.
     fn queue_delivery_as(&self, task: &DelegatedTask, steer: Option<SteerAttempt>) {
-        let text = task
-            .error
-            .as_deref()
-            .into_iter()
-            .chain(task.summary.as_deref())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        let effort = task
-            .effort
-            .map(|level| format!(" effort=\"{}\"", level.as_str()))
-            .unwrap_or_default();
-        let body = format!(
-            "<mainframe-task-result task=\"{}\" chat=\"{}\" status=\"{}\"{effort}>\n{text}\n</mainframe-task-result>",
-            task.id,
-            task.child_chat_id,
-            task.status.as_str()
-        );
         let kind = OutboxKind::TaskResult {
             task_id: task.id.clone(),
         };
@@ -56,7 +56,7 @@ impl OrchestrationService {
             &task.parent_chat_id,
             &task.child_chat_id,
             kind,
-            body,
+            result_body(task),
             task.title.as_deref().unwrap_or("Delegated task"),
             steer,
         );

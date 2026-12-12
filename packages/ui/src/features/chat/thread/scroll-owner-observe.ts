@@ -14,6 +14,7 @@ import {
   type OwnerState,
 } from './scroll-owner-state';
 import { registerTraceOwner, type PinReason, type ReleaseReason } from './scroll-owner-trace';
+import { registerLayoutCheck } from './transcript-gestures';
 
 interface Actions {
   publish: () => void;
@@ -117,18 +118,10 @@ const FOOTER_CHANGES: MutationObserverInit = {
   attributeFilter: ['style', 'class', 'hidden'],
 };
 
-export function observeScrollOwner(
-  viewport: HTMLElement,
-  content: HTMLElement,
-  current: OwnerState,
-  actions: Actions,
-  footer: HTMLElement | null = null,
-) {
-  seen(current, viewport);
-  const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
-    ? registerTraceOwner(viewport, content, current, footer)
-    : undefined;
-  const onScroll = scrollHandler(viewport, current, actions);
+function observeLayout(viewport: HTMLElement, content: HTMLElement, current: OwnerState, footer: HTMLElement | null) {
+  const unregisterLayout = registerLayoutCheck(viewport, (top) =>
+    current.following ? layoutExplains(current, viewport, top) : isAtBottom(viewport),
+  );
   const stale = staleHandler(current);
   const left = (records: MutationRecord[]) => records.some((record) => record.removedNodes.length > 0);
   const sample = (where: 'sample' | 'footer', removed: boolean) => {
@@ -145,6 +138,26 @@ export function observeScrollOwner(
   // footer is shorter, the viewport taller, and the position is clamped by what left.
   const footerMutations = new MutationObserver((records) => sample('footer', left(records)));
   if (footer) footerMutations.observe(footer, FOOTER_CHANGES);
+  return () => {
+    unregisterLayout();
+    mutations.disconnect();
+    footerMutations.disconnect();
+  };
+}
+
+export function observeScrollOwner(
+  viewport: HTMLElement,
+  content: HTMLElement,
+  current: OwnerState,
+  actions: Actions,
+  footer: HTMLElement | null = null,
+) {
+  seen(current, viewport);
+  const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
+    ? registerTraceOwner(viewport, content, current, footer)
+    : undefined;
+  const stopLayout = observeLayout(viewport, content, current, footer);
+  const onScroll = scrollHandler(viewport, current, actions);
   const observer = new ResizeObserver(resizeHandler(viewport, content, current, actions));
   observer.observe(content);
   observer.observe(viewport);
@@ -166,9 +179,8 @@ export function observeScrollOwner(
     cancelRecovery(current);
     current.pressing = false;
     unregisterTrace?.();
+    stopLayout();
     observer.disconnect();
-    mutations.disconnect();
-    footerMutations.disconnect();
     viewport.removeEventListener('scroll', onScroll);
     stopInput();
   };

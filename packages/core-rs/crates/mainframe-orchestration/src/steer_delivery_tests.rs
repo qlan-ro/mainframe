@@ -198,3 +198,6 @@ async fn restart_delivers_once_a_steer_the_provider_never_received() {
     parent_idles(&f).await;
     assert_eq!(parent_sends(&f).len(), 1);
 }
+
+#[path = "steer_text_tests.rs"]
+mod text;

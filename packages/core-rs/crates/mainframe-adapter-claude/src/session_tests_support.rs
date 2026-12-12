@@ -48,6 +48,20 @@ pub(super) fn spawn_opts(permission_mode: Option<ExecutionMode>) -> SessionSpawn
     }
 }
 
+fn build_args(
+    options: &SessionSpawnOptions,
+    resume: &crate::fork::ResumeTarget,
+    partial: bool,
+) -> (Vec<String>, String) {
+    super::spawn::build_args(
+        options,
+        super::spawn::persistent_target(options, resume),
+        partial,
+        super::spawn::append_system_prompt_text(options),
+        false,
+    )
+}
+
 pub(super) fn mode_arg(args: &[String]) -> &str {
     let i = args.iter().position(|a| a == "--permission-mode").unwrap();
     &args[i + 1]
@@ -116,3 +130,7 @@ mod lifecycle;
 
 #[path = "session_tests_stderr.rs"]
 mod stderr;
+
+#[cfg(unix)]
+#[path = "session_tests_prompt_snapshot.rs"]
+mod prompt_snapshot;

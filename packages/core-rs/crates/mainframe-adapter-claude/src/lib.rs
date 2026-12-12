@@ -49,6 +49,7 @@ mod partial_stream;
 mod permission_updates;
 pub mod plan_mode_handler;
 pub mod probe_models;
+mod prompt_snapshot;
 mod question_answers;
 mod quiescence;
 mod quota_parse;
