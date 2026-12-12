@@ -75,12 +75,13 @@ impl ScheduleSweeper {
 
         let late_ms = now.signed_duration_since(latest).num_milliseconds();
         let stale = late_ms > FRESH_WINDOW_MS;
-        let before_last_save = latest.timestamp_millis() < automation.updated_at;
-        if stale && (trigger.on_missed == OnMissed::Skip || before_last_save) {
+        if latest.timestamp_millis() < automation.updated_at
+            || (stale && trigger.on_missed == OnMissed::Skip)
+        {
             return;
         }
-        // Fresh, or a stale slot under run_once: fire the latest slot only —
-        // one make-up regardless of how many were missed.
+        // A slot after the last save, fresh or made up under run_once: fire
+        // the latest slot only, one make-up however many were missed.
 
         let scheduled_for = scheduled_for_string(&latest);
         let dedup_key = format!("{}|{}", trigger.id, scheduled_for);

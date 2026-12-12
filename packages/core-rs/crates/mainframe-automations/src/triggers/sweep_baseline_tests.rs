@@ -101,3 +101,87 @@ async fn run_once_ignores_a_slot_that_passed_before_the_schedule_was_edited() {
 
     assert_made_up_only_after_save(&h, &id, saved.unwrap().updated_at).await;
 }
+
+fn utc_minute(ms: i64) -> String {
+    DateTime::from_timestamp_millis(ms)
+        .unwrap()
+        .format("%H:%M")
+        .to_string()
+}
+
+/// Sweeps 30 s after the save, which keeps a slot one minute before it fresh.
+async fn assert_fresh_pre_save_slot_skipped(h: &SweepHarness, id: &str, saved_ms: i64) {
+    let saved = DateTime::from_timestamp_millis(saved_ms)
+        .unwrap()
+        .fixed_offset();
+    h.sweeper.sweep(saved + Duration::seconds(30)).await;
+    assert!(
+        h.runs.list_runs(id, 10).await.unwrap().is_empty(),
+        "a slot from before the save fired inside the fresh window"
+    );
+}
+
+#[tokio::test]
+async fn a_fresh_slot_follows_the_last_save() {
+    let h = harness().await;
+    for (on_missed, saved, fires) in [
+        (OnMissed::Skip, "2026-07-12T21:01:00+02:00", false),
+        (OnMissed::RunOnce, "2026-07-12T21:01:00+02:00", false),
+        (OnMissed::Skip, "2026-07-12T20:59:00+02:00", true),
+        (OnMissed::RunOnce, "2026-07-12T20:59:00+02:00", true),
+    ] {
+        let id = create(&h, "a", daily_definition("t1", "21:00", on_missed)).await;
+        saved_at(&h, &id, at(saved)).await;
+
+        h.sweeper.sweep(at("2026-07-12T21:01:30+02:00")).await;
+
+        let runs = h.runs.list_runs(&id, 10).await.unwrap().len();
+        assert_eq!(runs, usize::from(fires), "{on_missed:?} saved at {saved}");
+    }
+}
+
+#[tokio::test]
+async fn a_fresh_slot_before_a_re_enable_does_not_fire() {
+    let h = harness().await;
+    let now = Utc::now().timestamp_millis();
+    let definition = daily_definition("t1", &utc_minute(now - 60_000), OnMissed::RunOnce);
+    let id = h
+        .automations
+        .create(input("a", definition))
+        .await
+        .unwrap()
+        .id;
+    h.automations.set_enabled(&id, false).await.unwrap();
+
+    let saved = h
+        .automations
+        .set_enabled(&id, true)
+        .await
+        .unwrap()
+        .updated_at;
+
+    assert_fresh_pre_save_slot_skipped(&h, &id, saved).await;
+}
+
+#[tokio::test]
+async fn a_fresh_slot_before_an_edit_does_not_fire() {
+    let h = harness().await;
+    let definition = daily_definition("t1", "00:00", OnMissed::RunOnce);
+    let id = h
+        .automations
+        .create(input("a", definition))
+        .await
+        .unwrap()
+        .id;
+    let now = Utc::now().timestamp_millis();
+
+    let edited = daily_definition("t1", &utc_minute(now - 60_000), OnMissed::RunOnce);
+    let saved = h
+        .automations
+        .update(&id, input("a", edited))
+        .await
+        .unwrap()
+        .updated_at;
+
+    assert_fresh_pre_save_slot_skipped(&h, &id, saved).await;
+}

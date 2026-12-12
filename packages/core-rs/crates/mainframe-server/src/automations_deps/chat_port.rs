@@ -119,7 +119,7 @@ impl AgentChatPort for ChatManagerPort {
     }
 
     fn is_busy(&self, chat_id: &str) -> bool {
-        // The cell turns idle before the terminal frame is sent; the turn stamp clears after it.
+        // On a result the cell turns idle before the terminal frame and the stamp clears after; exit and interrupt never clear the stamp.
         self.chats.is_chat_working(chat_id)
             || self.chats.turn_started_at_ms(chat_id).is_some()
             || self.chats.queued_message_count(chat_id) > 0

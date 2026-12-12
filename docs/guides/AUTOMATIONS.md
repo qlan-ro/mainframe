@@ -66,10 +66,12 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
   still starts a new attempt, as it does for any failure. The same check runs
   when the watch falls behind on the event bus and its terminal frame was
   dropped.
-- A schedule with `onMissed: run_once` makes up only a slot that came due
-  after the automation's last save (create, edit, enable or disable). A slot
-  that passed before the save is skipped even if it is still within the
-  catch-up range. A slot within 5 minutes of the sweep fires as usual.
+- A schedule fires only for a slot that came due at or after the
+  automation's last save (create, edit, enable or disable). A slot that
+  passed before the save never fires, even within the 5-minute fresh window
+  or the `run_once` catch-up range. After the save, a slot within 5 minutes
+  of the sweep fires, and `onMissed: run_once` makes up the latest slot
+  missed while the daemon was off.
 
 ## REST API
 
