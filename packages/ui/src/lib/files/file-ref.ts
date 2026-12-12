@@ -111,9 +111,9 @@ export function fileOpenPaths(rawPath: string, bases: FileBases) {
   const { relative, absolute } = toFileRef(path, { worktreePath: base && cleanOpenPath(base) });
   // A symlink before .. can leave the worktree. Only an absolute read may use the external fallback.
   if (path.split('/').includes('..') && absolute && relative !== absolute) {
-    return { key: relative, path, alternatePath: path === absolute ? relative : absolute };
+    return { key: relative, absolute, path, alternatePath: path === absolute ? relative : absolute };
   }
-  return { key: relative, path: relative };
+  return { key: relative, absolute, path: relative };
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

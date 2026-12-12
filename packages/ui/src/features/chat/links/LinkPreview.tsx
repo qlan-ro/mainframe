@@ -59,12 +59,17 @@ export function LinkPreview({ label, preview: content, children }: LinkPreviewPr
   const [description, setDescription] = useState('');
   const { open, focused, changeOpen, pointerHandlers, focus, blur } = usePreviewInteraction(() => setDescription(''));
   const immediate = typeof content === 'string';
+  const accessibleDescription = (
+    <span id={id} className="sr-only" aria-live={focused && !immediate ? 'polite' : undefined} aria-atomic="true">
+      {immediate ? content : description}
+    </span>
+  );
   return (
     <HoverCard open={open} onOpenChange={changeOpen}>
       <HoverCardTrigger
         asChild
         {...pointerHandlers}
-        aria-describedby={id}
+        aria-describedby={immediate || open ? id : undefined}
         onFocus={(event) => {
           event.preventDefault();
           focus();
@@ -82,14 +87,13 @@ export function LinkPreview({ label, preview: content, children }: LinkPreviewPr
       >
         {children}
       </HoverCardTrigger>
-      <span id={id} className="sr-only" aria-live={focused && !immediate ? 'polite' : undefined} aria-atomic="true">
-        {immediate ? content : open ? description : ''}
-      </span>
+      {immediate && accessibleDescription}
       <HoverCardContent
         {...pointerHandlers}
         align="start"
         className="w-max max-w-[min(24rem,calc(100vw-2rem))] p-3 text-xs"
       >
+        {!immediate && accessibleDescription}
         {open && (
           <div role="tooltip" aria-label={label} className="space-y-1 break-words">
             <div className="font-medium">{label}</div>

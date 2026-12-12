@@ -4,11 +4,12 @@
  * header draws it, and the body draws nothing.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TextMessagePartProvider } from '@assistant-ui/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { onSurfaceIntent } from '@/store/surface-intents';
 
 const catalog = vi.hoisted(() => ({ loading: false }));
 vi.mock('@/features/skills/use-chat-skills', async (original) => ({
@@ -54,6 +55,7 @@ it.each<[markdown: string, chips: string[][], text?: string]>([
   ['Start with /domain-modeling.', [DOMAIN]],
   ['see **bold** and /domain-modeling', [DOMAIN], 'see bold and /domain-modeling'],
   ['Try `/todo-pipeline run` next', [RUN], 'Try /todo-pipeline run next'],
+  ['`/todo-pipeline src/a.ts`', [['/todo-pipeline', '/todo-pipeline src/a.ts']], '/todo-pipeline src/a.ts'],
   ['```\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
   ['```sh\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
   ['Run /unknown-name first', []],
@@ -68,6 +70,18 @@ it.each<[markdown: string, chips: string[][], text?: string]>([
   expect(container.textContent).toBe(text);
   expect(container.querySelector('pre, [data-smart-action-instruction]')).toBeNull();
   expect(screen.queryByTestId('chat-code-copy')).toBeNull();
+});
+
+it('keeps a known instruction next to a complete encoded file path', ({ onTestFinished }) => {
+  const intent = vi.fn();
+  onTestFinished(onSurfaceIntent(intent));
+  const label = '/todo-pipeline%20Project/src/a.ts';
+  render(reply('Run /todo-pipeline on ' + label + '.'));
+  expect(chips()).toEqual([TODO]);
+  fireEvent.click(screen.getByRole('link', { name: label }));
+  expect(intent).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'open-file', path: '/todo-pipeline Project/src/a.ts' }),
+  );
 });
 
 it.each(['/unknown-name run', '/todo-pipeline run\necho done'])('keeps the fence %j a code block', (code) => {

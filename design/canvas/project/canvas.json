@@ -632,10 +632,10 @@
       "y": 7950
     },
     "Settings-RequestToasts.dc.html": {
-      "h": 320,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — in-app requests",
-      "w": 640,
+      "title": "Settings — notifications",
+      "w": 1440,
       "x": 9200,
       "y": 0
     },

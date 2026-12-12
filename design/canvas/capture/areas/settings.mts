@@ -128,6 +128,7 @@ for (const [file, title, pane] of [
   ['Settings-Surface', 'Settings', 'general'],
   ['Settings-Controls', 'Settings controls', 'general'],
   ['Settings-Panes', 'Settings panes', 'providers'],
+  ['Settings-RequestToasts', 'Settings — notifications', 'notifications'],
 ]) {
   addStaticState(area, file, title, async ({ page }) => {
     await page.getByTestId('shell-rail-settings').click();
