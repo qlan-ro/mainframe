@@ -14,6 +14,7 @@ pub(super) fn handle_result_event(
     surface_command_error(event, sink);
     let last_usage = {
         let mut st = session.state.lock_recover();
+        st.compacting = false;
         st.partial.clear();
         st.last_assistant_usage.take()
     };

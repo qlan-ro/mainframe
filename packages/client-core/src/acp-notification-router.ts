@@ -1,5 +1,6 @@
 import type { AcpReplayRuntime } from './acp-runtime';
 import type {
+  CompactionParams,
   JsonRpcNotification,
   JsonRpcRequest,
   JsonRpcRequestId,
@@ -34,7 +35,7 @@ const TURN_ROWS_METHOD = `${MAINFRAME_META_NAMESPACE}/turn_rows`;
 export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) => void;
 export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
 export type GateResolvedListener = (sessionId: string, requestId: string) => void;
-export type CompactionListener = (sessionId: string, phase: 'started' | 'done') => void;
+export type CompactionListener = (sessionId: string, phase: CompactionParams['phase']) => void;
 /** The provider may omit the maximum attempt count. */
 export type RetryStatusListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
 export type TranscriptClearedListener = (sessionId: string) => void;

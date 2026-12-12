@@ -42,6 +42,10 @@ vi.mock('../../runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) => turn.use(({ extras }) => select(extras)),
 }));
 
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TurnStatusRow } from '../TurnStatusRow';
 
 beforeEach(() => {
@@ -88,6 +92,16 @@ it.each<[string, Partial<Turn>, string]>([
   expect(dot !== null).toBe(isRetry || label === 'Waiting on you');
   expect(reconnecting()?.contains(phase()) ?? false).toBe(isRetry);
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('clears Compacting when a tool runs after a status reset without a boundary', () => {
+  const running = reduceChatThreadState(createChatThreadState('chat-1'), { type: 'run.started' });
+  const state = reduceChatThreadState(running, { type: 'compact.started' });
+  turn.set({ state });
+  render(<TurnStatusRow />);
+  expect(phase()).toHaveTextContent('Compacting');
+  change({ state: reduceChatThreadState(state, { type: 'compact.reset' }), content: [step] });
+  expect(phase()).toBeEmptyDOMElement();
 });
 
 it('follows a retry: its numbers at once, again after a higher phase, and gone a second after it clears', () => {

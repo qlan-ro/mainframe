@@ -81,6 +81,7 @@ describe('transient states of the run', () => {
   it.each<[ChatStateEvent, kept: { retry: boolean; compacting: boolean }]>([
     [START, { retry: true, compacting: true }],
     [{ type: 'retry.cleared' }, { retry: false, compacting: true }],
+    [{ type: 'compact.reset' }, { retry: true, compacting: false }],
     [{ type: 'compact.done' }, { retry: true, compacting: false }],
     [{ type: 'run.cancelling' }, { retry: false, compacting: true }],
     [{ type: 'transcript.cleared' }, { retry: false, compacting: true }],

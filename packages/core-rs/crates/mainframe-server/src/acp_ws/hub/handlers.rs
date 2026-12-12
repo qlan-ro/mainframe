@@ -186,6 +186,7 @@ impl FacadeHub {
     pub(super) fn handle_compaction(&self, chat_id: &str, phase: CompactionPhase) {
         let wire_phase = match phase {
             CompactionPhase::Started => CompactionWirePhase::Started,
+            CompactionPhase::Reset => CompactionWirePhase::Reset,
             CompactionPhase::Done => {
                 // A finished compaction rewrites history: the
                 // items an old cursor named may no longer exist under the

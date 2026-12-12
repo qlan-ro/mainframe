@@ -86,6 +86,7 @@ pub struct ClaudeSessionState {
     pub last_assistant_usage: Option<MessageUsage>,
     pub(crate) rejection_stop: crate::tool_denial::RejectionStop,
     pub child: Option<ChildHandle>,
+    pub(crate) compacting: bool,
     pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,

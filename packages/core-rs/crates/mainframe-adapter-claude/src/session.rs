@@ -112,6 +112,7 @@ impl ClaudeSession {
                 last_assistant_usage: None,
                 rejection_stop: Default::default(),
                 child: None,
+                compacting: false,
                 active_stop_hooks: Default::default(),
                 active_tasks: HashMap::new(),
                 interrupt_timer: None,

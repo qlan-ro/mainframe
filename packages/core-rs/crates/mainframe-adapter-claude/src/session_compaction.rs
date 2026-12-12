@@ -3,6 +3,22 @@ use crate::compaction_start::CommandState;
 use mainframe_adapter_api::idle_compaction::*;
 
 impl ClaudeSession {
+    pub(crate) fn handle_compact_status(&self, event: &Value, sink: &dyn SessionSink) {
+        let active = match event.get("status") {
+            Some(Value::String(status)) if status == "compacting" => true,
+            Some(Value::Null) if event.get("permissionMode").is_none() => false,
+            _ => return,
+        };
+        if std::mem::replace(&mut self.state().compacting, active) == active {
+            return;
+        }
+        if active {
+            sink.on_compact_start();
+        } else {
+            sink.on_compact_reset();
+        }
+    }
+
     pub(crate) fn is_retired_maintenance_event(&self, event: &Value) -> bool {
         let ids = self.maintenance_ids.lock_recover();
         ["uuid", "command_uuid"]
