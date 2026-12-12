@@ -20,6 +20,8 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from '@/components/ui/code-block';
+import { REPLY_PATHS } from './reply-paths';
+import { ReplyPaths } from './ReplyPaths';
 import { isTouchTranscript } from '../transcript-density';
 import { WrapToggle } from '../tools/bodies/code-frame';
 import { InstructionChip } from '../smart-actions/InstructionChip';
@@ -96,10 +98,15 @@ export function MarkdownPre({ children }: ComponentProps<'pre'>) {
   return <MarkdownCodeBlock code={fence.code} language={fence.language} />;
 }
 
-export function MarkdownInlineCode({ className, children, ...props }: ComponentProps<'code'>) {
+export function MarkdownInlineCode({
+  className,
+  children,
+  [REPLY_PATHS]: scan,
+  ...props
+}: ComponentProps<'code'> & { [REPLY_PATHS]?: boolean }) {
   const chip = useInstructionChipForLine(children);
   if (chip) return <InstructionChip target={chip} />;
-  return (
+  const code = (content: ReactNode) => (
     <code
       className={cn(
         'aui-md-inline-code mf-tr-code rounded-[5px] bg-mf-tr-code px-[5px] py-px font-mono text-foreground',
@@ -107,7 +114,8 @@ export function MarkdownInlineCode({ className, children, ...props }: ComponentP
       )}
       {...props}
     >
-      {children}
+      {content}
     </code>
   );
+  return scan && typeof children === 'string' ? <ReplyPaths text={children} inlineCode={code} /> : code(children);
 }
