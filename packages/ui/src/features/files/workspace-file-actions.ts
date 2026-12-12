@@ -1,29 +1,35 @@
 import { FileSearch, FolderOpen } from 'lucide-react';
 import { resolvePath, type ResolvePathResult } from '@/lib/api/files';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore, type ActiveFileTree } from '@/store/active-bases-store';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useDirectoryPicker } from './use-directory-picker';
 
-// Missing files have contained=false. Only the read response decides whether the editor can save.
-function tabPath({ basePath, absolute, relative }: ResolvePathResult) {
-  if (relative.split('/').some((part) => !part || part === '.' || part === '..')) return absolute;
+function tabPath(selected: string, { basePath, absolute }: ResolvePathResult) {
+  // HTML authorization checks both the selected name and the destination.
+  const html = isHtmlFile(selected);
+  if (!html && isHtmlFile(absolute)) throw new Error('Choose a file with an .html or .htm extension.');
+  const path = html ? selected : absolute;
   const prefix = basePath.endsWith('/') ? basePath : basePath + '/';
-  return absolute === prefix + relative ? relative : absolute;
+  if (!path.startsWith(prefix)) return path;
+  const relative = path.slice(prefix.length);
+  return relative.split('/').some((part) => !part || part === '.' || part === '..') ? path : relative;
 }
 
 async function resolveSelection(tree: ActiveFileTree, path: string, key: string, cancelled: () => boolean) {
-  let result;
+  let target;
   try {
-    result = await resolvePath(tree.port, tree.projectId, path, tree.chatId);
+    const result = await resolvePath(tree.port, tree.projectId, path, tree.chatId);
+    target = tabPath(path, result);
   } catch (error) {
     if (!cancelled()) reportFileLoadError(key, path, error instanceof Error ? error.message : String(error));
     return;
   }
   if (cancelled()) return;
   dismissFileLoadError(key);
-  emitSurfaceIntent({ type: 'open-file', resolved: true, path: tabPath(result) });
+  emitSurfaceIntent({ type: 'open-file', resolved: true, path: target });
 }
 
 async function browseWorkspaceFile() {

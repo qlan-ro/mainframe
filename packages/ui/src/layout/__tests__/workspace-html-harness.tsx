@@ -17,11 +17,12 @@ import { WorkspaceSurface } from '../surfaces/WorkspaceSurface';
 
 export const identity = { projectId: 'p', chatId: 'c', projectPath: '/repo', worktreePath: '/repo/wt' };
 export const file = 'report.HtMl';
-export const literal = 'quota\\daily.htm';
+export const literal = 'quota\\daily #%2F?+.htm';
 export const main = '/repo/' + file;
 export const local = getActiveDaemon();
 const host = new FakeHostBridge({ app: { getHomedir: '/repo' } });
 export const getHomedir = vi.spyOn(host.app, 'getHomedir');
+export const denied = new Set<string>();
 export const links = new Map<string, string>();
 export const openPath = vi.spyOn(host.fs, 'openPath');
 export const markup = '<html>\n<body>\n<div>\n  Worktree';
@@ -56,8 +57,12 @@ vi.mock('@/lib/api/files', async (original) => ({
   saveProjectFile: (...args: Parameters<typeof save>) => save(...args),
 }));
 
-function respond(_url: string, init: RequestInit): Response | Promise<Response> {
+function respond(url: string, init: RequestInit): Response | Promise<Response> {
+  if (url.includes('/api/projects/p/files?'))
+    return Response.json({ success: false, error: 'Path outside project' }, { status: 403 });
+  if (url.includes('/api/files/external?')) return Response.json({ success: true, data: { content: other } });
   const request = JSON.parse(String(init.body));
+  if (denied.has(request.path)) return Response.json({ success: false, error: 'Access denied' }, { status: 403 });
   const path = links.get(request.path) ?? request.path;
   const external = path === main;
   if (request.ticket) {
@@ -115,6 +120,7 @@ let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
   links.clear();
+  denied.clear();
   saved = markup;
   vi.stubGlobal('fetch', fetchFile);
   useEditorStore.setState({ buffers: new Map(), viewStates: new Map(), revealTargets: new Map() });

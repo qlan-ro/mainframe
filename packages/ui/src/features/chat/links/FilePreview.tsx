@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { getFileForView } from '@/lib/api/files';
-import { fileOpenPaths } from '@/lib/files/file-ref';
+import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
+import { fileOpenPaths, isHtmlFile } from '@/lib/files/file-ref';
 import { languageOfPath } from '@/lib/highlighter';
 import { useHighlightedCode } from '@/lib/use-highlighted-code';
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
@@ -21,9 +22,10 @@ function readExcerpt(tree: ActiveFileTree, path: string, turn: string | undefine
   const key = JSON.stringify([tree.daemonId, tree.port, tree.projectId, tree.chatId, turn, path]);
   const cached = turn && cache.get(key);
   if (cached) return cached;
-  const request = getFileForView(tree.port, tree.projectId, path, tree.chatId).then(({ content }) =>
-    previewExcerpt(content),
-  );
+  const file = isHtmlFile(path)
+    ? getWorkspaceHtmlSource({ projectId: tree.projectId, chatId: tree.chatId, path })
+    : getFileForView(tree.port, tree.projectId, path, tree.chatId);
+  const request = file.then(({ content }) => previewExcerpt(content));
   if (turn) {
     cache.set(key, request);
     if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
