@@ -75,7 +75,7 @@ function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionL
   const unsubscribe: Array<() => void> = [
     client.onCompaction((sessionId, phase) => {
       if (sessionId !== chatId()) return;
-      host.dispatch({ type: phase === 'started' ? 'compact.started' : 'compact.done' });
+      host.dispatch({ type: `compact.${phase}` });
     }),
     client.onTranscriptCleared((sessionId) => {
       if (sessionId !== chatId()) return;

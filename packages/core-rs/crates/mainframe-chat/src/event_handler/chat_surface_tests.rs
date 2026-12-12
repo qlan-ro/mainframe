@@ -268,3 +268,6 @@ mod stop_hook;
 
 #[path = "result_gate_tests.rs"]
 mod result_gate_tests;
+
+#[path = "claude_compaction_tests.rs"]
+mod claude_compaction;

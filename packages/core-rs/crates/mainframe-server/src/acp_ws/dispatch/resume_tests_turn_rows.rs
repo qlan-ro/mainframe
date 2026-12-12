@@ -159,6 +159,7 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
             "_mainframe.dev/turn_rows",
             "session/update",
             "session/request_permission",
+            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
             "_mainframe.dev/replay_complete",
         ]
@@ -240,6 +241,7 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
             "session/update",
             "_mainframe.dev/turn_update",
             "_mainframe.dev/turn_update",
+            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
             "_mainframe.dev/replay_complete",
         ],

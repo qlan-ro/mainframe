@@ -169,7 +169,10 @@ impl SessionSink for SessionSinkImpl {
         self.handle_compact(vendor_id);
     }
     fn on_compact_start(&self) {
-        self.handle_compact_start();
+        self.handle_compact_progress(CompactionPhase::Started);
+    }
+    fn on_compact_reset(&self) {
+        self.handle_compact_progress(CompactionPhase::Reset);
     }
     fn on_context_usage(&self, usage: ContextUsage) {
         self.handle_context_usage(usage);

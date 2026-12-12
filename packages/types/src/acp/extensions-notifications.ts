@@ -56,7 +56,7 @@ export type TranscriptClearedParams = z.infer<typeof TranscriptClearedParamsSche
 export const CompactionParamsSchema = z
   .object({
     sessionId: z.string(),
-    phase: z.enum(['started', 'done']),
+    phase: z.enum(['started', 'reset', 'done']),
   })
   .loose();
 export type CompactionParams = z.infer<typeof CompactionParamsSchema>;

@@ -10,7 +10,8 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
     }
     match subtype {
         Some("init") => handle_init(session, event, sink),
-        Some("compact_boundary") => {
+        Some("compact_boundary") if event["parent_tool_use_id"].is_null() => {
+            session.state.lock_recover().compacting = false;
             sink.on_compact(event.get("uuid").and_then(Value::as_str));
         }
         Some("hook_started" | "hook_response") if event["hook_event"] == "Stop" => {
@@ -28,8 +29,8 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
         Some("task_started") => handle_task_started(session, event, sink),
         Some("task_updated") => handle_task_updated(session, event, sink),
         Some("task_notification") => handle_task_notification(session, event),
-        Some("status") if event.get("status").and_then(Value::as_str) == Some("compacting") => {
-            sink.on_compact_start();
+        Some("status") if event["parent_tool_use_id"].is_null() => {
+            session.handle_compact_status(event, sink);
         }
         Some("task_progress") => {
             let st = session.state.lock_recover();

@@ -10,7 +10,7 @@
  * floor. So while the call is held here, it is re-fetched on exactly the
  * events that can change it without the stream saying so:
  *   - the turn ends (a foreground agent has finished by then),
- *   - compaction ends, or a resync/clear/reset reloads the transcript,
+ *   - a compaction boundary arrives, or a resync/clear/reset reloads the transcript,
  *   - the daemon's task for this call changes (a background agent's progress
  *     and completion arrive on that side-band, not on the paged stream),
  *   - the tab is brought to the front.
@@ -51,18 +51,19 @@ function useRefetchVersion(
   const [version, bump] = useReducer((n: number) => n + 1, 0);
   const running = sessionRuns(state);
   const generation = controller.historyGeneration;
-  const seen = useRef({ running, compacting: state.compacting, generation, taskKey, active });
+  const { compactionCount } = state;
+  const seen = useRef({ running, compactionCount, generation, taskKey, active });
   useEffect(() => {
     const before = seen.current;
-    seen.current = { running, compacting: state.compacting, generation, taskKey, active };
+    seen.current = { running, compactionCount, generation, taskKey, active };
     const turnEnded = before.running && !running;
-    const compacted = before.compacting && !state.compacting;
+    const compacted = before.compactionCount !== compactionCount;
     const reloaded = before.generation !== generation;
     // The list arriving is not a change of the call; a task appearing or moving once it has is.
     const taskMoved = before.taskKey !== null && before.taskKey !== taskKey;
     const shown = !before.active && active;
     if (turnEnded || compacted || reloaded || taskMoved || shown) bump();
-  }, [running, state.compacting, generation, taskKey, active]);
+  }, [running, compactionCount, generation, taskKey, active]);
   return version;
 }
 
