@@ -8,9 +8,8 @@ impl ClaudeSession {
         let active_sink = sink.unwrap_or_else(|| Arc::new(NullSink));
         self.record_chosen_model(options.model.as_deref());
         let (options, proxy_env) = self.endpoint_options(options).await?;
-        let (options, executable, resume_target, include_partial) =
-            self.probe_spawn_options(options).await?;
-        let (args, base_mode) = build_args(&options, &resume_target, include_partial);
+        let (options, executable, resume, partial) = self.probe_spawn_options(options).await?;
+        let (args, base_mode) = build_args(&options, &resume, partial, &self.prompt_snapshot);
         self.reset_permission_report(&base_mode, options.plan_mode == Some(true));
         self.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
         *self.base_permission_mode.lock_recover() = base_mode;
@@ -172,6 +171,7 @@ pub(super) fn build_args(
     options: &SessionSpawnOptions,
     resume: &crate::fork::ResumeTarget,
     include_partial_messages: bool,
+    snapshot: &crate::prompt_snapshot::PromptSnapshot,
 ) -> (Vec<String>, String) {
     let mut args: Vec<String> = [
         "--output-format",
@@ -190,12 +190,7 @@ pub(super) fn build_args(
         args.push("--include-partial-messages".to_string());
     }
 
-    if let Some(text) = append_system_prompt_text(options) {
-        args.push("--append-system-prompt".to_string());
-        args.push(text);
-    }
-
-    append_resume_args(&mut args, options, resume);
+    append_resume_args(&mut args, options, resume, snapshot);
     if let Some(m) = options.model.as_ref().filter(|m| m.as_str() != "default") {
         args.push("--model".to_string());
         args.push(m.clone());
@@ -219,14 +214,7 @@ pub(super) fn build_args(
     (args, base_mode)
 }
 
-/// The combined `--append-system-prompt` value, or `None` to omit the flag.
-///
-/// The CLI's `--append-system-prompt` option has no `variadic`/accumulating
-/// `argParser` (verified against the installed `@anthropic-ai/claude-code`
-/// `cli.js`: `.addOption(new zH("--append-system-prompt <prompt>", …)
-/// .argParser(String))`), so passing the flag twice has the second value win,
-/// not both — any orchestration text must be joined into the same single
-/// value as the user-configured append, never a second flag occurrence.
+// Claude keeps only the last --append-system-prompt value.
 fn append_system_prompt_text(options: &SessionSpawnOptions) -> Option<String> {
     let mut parts: Vec<&str> = Vec::new();
     if options.system_prompt.as_deref() == Some("enabled") {
@@ -242,16 +230,19 @@ fn append_resume_args(
     args: &mut Vec<String>,
     options: &SessionSpawnOptions,
     resume: &crate::fork::ResumeTarget,
+    snapshot: &crate::prompt_snapshot::PromptSnapshot,
 ) {
-    let no_persistence = options.no_persistence == Some(true);
-    if no_persistence {
-        args.push("--no-session-persistence".to_string());
+    let addition = append_system_prompt_text(options);
+    let persistent = options.no_persistence != Some(true);
+    let bypass = snapshot.prepare(persistent.then_some(resume), addition.as_deref());
+    if let Some(text) = addition {
+        args.push("--append-system-prompt".into());
+        args.push(text);
     }
-    let resume = if no_persistence {
-        &crate::fork::ResumeTarget::Fresh
-    } else {
-        resume
-    };
+    if !persistent {
+        args.push("--no-session-persistence".into());
+        return;
+    }
     match resume {
         crate::fork::ResumeTarget::Own(id) => {
             args.push("--resume".to_string());
@@ -263,5 +254,8 @@ fn append_resume_args(
             args.push("--fork-session".to_string());
         }
         crate::fork::ResumeTarget::Fresh => {}
+    }
+    if bypass {
+        args.extend(["--system-prompt-snapshot".into(), "off".into()]);
     }
 }

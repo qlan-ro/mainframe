@@ -156,7 +156,7 @@ impl Adapter for ClaudeAdapter {
                 self.workflow_store.clone(),
                 self.resolved_path.clone(),
             )
-            .with_history_index(self.history_index.clone()),
+            .with_caches(self.history_index.clone(), self.original_prompts.clone()),
         );
         session.init_weak();
         let id = session.id.clone();
