@@ -49,10 +49,15 @@ async fn only_a_compressed_rollout_of_the_child_itself_keeps_its_history_cacheab
     std::fs::write(&other, [1, 2, 3]).unwrap();
     let server = empty_thread_server();
     for (path, stamped) in [(&missing, false), (&other, false), (&rollout, true)] {
-        let (children, dependencies) =
-            load_children(&server, &["child-1".into()], &metadata(path), None)
-                .await
-                .unwrap();
+        let (children, dependencies) = load_children(
+            &server,
+            &["child-1".into()],
+            &metadata(path),
+            None,
+            &mut HistoryImages::new(None),
+        )
+        .await
+        .unwrap();
         assert_eq!(children.items["child-1"].len(), 0, "{path:?}");
         assert_eq!(dependencies.is_some(), stamped, "{path:?}");
         let [stamp] = &dependencies.unwrap_or_default()[..] else {
