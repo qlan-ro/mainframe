@@ -94,7 +94,7 @@ impl RateLimits {
     }
 }
 
-fn add_model(windows: &mut Vec<QuotaWindow>, label: String, limit: Limit, now: i64) {
+fn add_model(windows: &mut Vec<QuotaWindow>, mut label: String, limit: Limit, now: i64) {
     if label.trim().is_empty()
         || windows.iter().any(|w| {
             w.label
@@ -103,6 +103,9 @@ fn add_model(windows: &mut Vec<QuotaWindow>, label: String, limit: Limit, now: i
         })
     {
         return;
+    }
+    if label.eq_ignore_ascii_case("opus") || label.eq_ignore_ascii_case("sonnet") {
+        label.make_ascii_lowercase();
     }
     windows.push(limit.window(QuotaWindowKind::WeeklyModel, now, Some(label)));
 }

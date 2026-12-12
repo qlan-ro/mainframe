@@ -13,19 +13,14 @@ use crate::trust_store::read_claude_account_identity;
 
 const USAGE_TIMEOUT_MS: u64 = 30_000;
 
-type RunUsage =
-    dyn FnOnce(i64) -> Pin<Box<dyn Future<Output = QuotaPullResult> + Send>> + Send + Sync;
 type QuotaPullResult = Result<ProviderQuota, AdapterError>;
 type ReadIdentity = dyn Fn() -> Pin<Box<dyn Future<Output = String> + Send>> + Send + Sync;
 
 pub struct PullClaudeQuotaDeps<'a> {
-    pub run_usage: Box<RunUsage>,
+    pub binary: &'a str,
+    pub path: &'a str,
     pub read_identity: Option<&'a ReadIdentity>,
     pub now: i64,
-}
-
-pub fn usage_reader(binary: String, path: String) -> Box<RunUsage> {
-    Box::new(move |now| Box::pin(async move { read_usage(&binary, &path, now).await }))
 }
 
 pub async fn pull_claude_quota(deps: PullClaudeQuotaDeps<'_>) -> QuotaPullResult {
@@ -36,7 +31,8 @@ pub async fn pull_claude_quota(deps: PullClaudeQuotaDeps<'_>) -> QuotaPullResult
         };
         Ok::<_, AdapterError>(identity)
     };
-    let (mut quota, account_identity) = tokio::try_join!((deps.run_usage)(deps.now), identity)?;
+    let usage = read_usage(deps.binary, deps.path, deps.now);
+    let (mut quota, account_identity) = tokio::try_join!(usage, identity)?;
     quota.account_identity = Some(account_identity);
     Ok(quota)
 }

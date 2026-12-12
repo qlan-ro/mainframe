@@ -70,7 +70,8 @@ async fn fake_pull(response: Value, usage: &str) -> (ProviderQuota, String) {
     mainframe_runtime::test_support::write_python_script(&exe, FAKE_CLAUDE).unwrap();
     std::fs::write(dir.path().join("usage"), usage).unwrap();
     let quota = pull_claude_quota(PullClaudeQuotaDeps {
-        run_usage: usage_reader(exe.to_string_lossy().into_owned(), "/usr/bin:/bin".into()),
+        binary: &exe.to_string_lossy(),
+        path: "/usr/bin:/bin",
         read_identity: Some(&read_identity_fixed("fixture")),
         now: NOW,
     })
@@ -146,21 +147,33 @@ async fn maps_a_populated_session_and_legacy_model_limits() {
 }
 
 #[tokio::test]
-async fn scoped_models_take_precedence_over_a_matching_legacy_limit() {
+async fn scoped_models_take_precedence_and_match_live_warning_labels() {
     let (quota, _) = fake_pull(
         json!({
             "type":"control_response","response":{"subtype":"success","response":{"rate_limits":{
-                "model_scoped":[{"display_name":"Opus","utilization":24}],
-                "seven_day_opus":{"utilization":12}
+                "model_scoped":[
+                    {"display_name":"Opus","utilization":24},
+                    {"display_name":"Sonnet","utilization":43}
+                ],
+                "seven_day_opus":{"utilization":12},
+                "seven_day_sonnet":{"utilization":18}
             }}}
         }),
         USAGE,
     )
     .await;
-    assert_eq!(quota.model_windows.len(), 1);
-    let model = &quota.model_windows[0];
-    assert_eq!(model.label.as_deref(), Some("Opus"));
-    assert_eq!(model.used_percent, 24.0);
+    assert_eq!(quota.model_windows.len(), 2);
+    for (model, (limit_type, percent)) in quota
+        .model_windows
+        .iter()
+        .zip([("seven_day_opus", 24.0), ("seven_day_sonnet", 43.0)])
+    {
+        let info = json!({"rateLimitType":limit_type,"utilization":0.8});
+        let warning =
+            crate::quota_rate_limit::normalize_rate_limit_event(Some(&info), NOW).unwrap();
+        assert_eq!(model.label, warning.model_windows[0].label);
+        assert_eq!(model.used_percent, percent);
+    }
 }
 
 #[tokio::test]
