@@ -38,7 +38,10 @@ impl Session {
             ),
             (
                 "session/subagents/agent-outer.jsonl",
-                step("outer-step", launch("nested-call")) + &receipt("nested-call", "inner"),
+                step("outer-step", launch("nested-call"))
+                    + &receipt("nested-call", "inner")
+                    + &step("sibling", launch("sibling-call"))
+                    + &receipt("sibling-call", "sibling"),
             ),
             (
                 "session/subagents/agent-inner.jsonl",
@@ -92,6 +95,81 @@ async fn facts_name_each_nested_child_and_opening_one_reads_only_its_file() {
     let opened = ["outer", "inner"]
         .map(|agent| session.path(&format!("session/subagents/agent-{agent}.jsonl")));
     assert_eq!(reader::take_opened_paths(), opened);
+}
+
+#[tokio::test]
+async fn nested_fork_omits_its_launch_and_appended_receipt_by_native_id() {
+    let session = Session::new();
+    let path = session.path("session/subagents/agent-inner.jsonl");
+    let mut child = std::fs::File::create(path).unwrap();
+    let marker = json!({"type":"fork-context-ref","agentId":"inner"});
+    let dispatch = json!({"type":"assistant","isSidechain":true,"agentId":"inner",
+        "message":{"id":"msg_8","content":[launch("local"),launch("nested-call")]}});
+    writeln!(child, "{marker}\n{dispatch}").unwrap();
+    let first = load(session.discover().await, "inner").unwrap();
+    assert_eq!(json!(first[0].content), json!([launch("local")]));
+
+    let prompt = json!({"type":"text","text":"prompt"});
+    let result = json!({"type":"user","isSidechain":true,"agentId":"inner","message":{
+        "content":[{"type":"tool_result","tool_use_id":"nested-call","content":"copy"},prompt]}});
+    let answer = json!({"type":"text","text":"Nested answer"});
+    let reply = json!({"type":"assistant","isSidechain":true,"agentId":"inner",
+        "message":{"id":"msg_9","content":[answer]}});
+    writeln!(child, "{result}\n{reply}").unwrap();
+    let rows = load(session.discover().await, "inner").unwrap();
+    let blocks: Vec<_> = rows.iter().flat_map(|row| &row.content).collect();
+    assert_eq!(json!(blocks), json!([launch("local"), prompt, answer]));
+}
+
+#[tokio::test]
+async fn unresolved_fork_reuses_unchanged_sources_until_a_nested_receipt_arrives() {
+    let session = Session::new();
+    let outer = session.path("session/subagents/agent-outer.jsonl");
+    let child = session.path("session/subagents/agent-inner.jsonl");
+    let marker = json!({"type":"fork-context-ref","agentId":"inner"});
+    let copy = step("copy", launch("nested-call"));
+    let reply = step("reply", json!({"type":"text","text":"answer"}));
+    std::fs::write(&child, format!("{marker}\n{copy}{reply}")).unwrap();
+    std::fs::write(&outer, receipt("other", "child-0")).unwrap();
+    let path = |n| session.path(&format!("session/subagents/agent-child-{n}.jsonl"));
+    for n in 0..8 {
+        std::fs::write(
+            path(n),
+            receipt(&format!("next-{n}"), &format!("child-{}", n + 1)),
+        )
+        .unwrap();
+    }
+    let first = load(session.discover().await, "inner").unwrap();
+    reader::take_opened_paths();
+    let again = load(session.discover().await, "inner").unwrap();
+    assert_eq!(reader::take_opened_paths(), Vec::<String>::new());
+    assert_eq!(first, again);
+
+    let missing = path(8);
+    std::fs::write(&missing, step("launch", launch("nested-call"))).unwrap();
+    load(session.discover().await, "inner").unwrap();
+    let opened = reader::take_opened_paths();
+    assert!(opened.contains(&missing));
+    assert!(!opened.contains(&session.path("session.jsonl")));
+    let mut parent = std::fs::OpenOptions::new()
+        .append(true)
+        .open(missing)
+        .unwrap();
+    parent
+        .write_all(receipt("nested-call", "inner").as_bytes())
+        .unwrap();
+    let mut child = std::fs::OpenOptions::new()
+        .append(true)
+        .open(child)
+        .unwrap();
+    child
+        .write_all(step("later", launch("distinct")).as_bytes())
+        .unwrap();
+    let rows = load(session.discover().await, "inner").unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+        ["reply", "later"]
+    );
 }
 
 #[tokio::test]
