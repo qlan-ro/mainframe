@@ -27,6 +27,19 @@ describe('nestForks', () => {
     expect(depths(rows)).toEqual({ other: 0, parent: 0, fork: 1 });
   });
 
+  const parent = item('P');
+  const stale = { ...item('__LOCALID_x'), remoteId: 'P' };
+  const fork = item('fork', { parentChatId: 'P' });
+
+  it.each([
+    { order: 'exact id first', items: [parent, stale, fork], expected: ['P', 'fork', '__LOCALID_x'] },
+    { order: 'stale local id first', items: [stale, parent, fork], expected: ['__LOCALID_x', 'P', 'fork'] },
+  ])('nests the fork under the exact parent id when a remoteId also matches ($order)', ({ items, expected }) => {
+    const rows = nestForks(items);
+    expect(ids(rows)).toEqual(expected);
+    expect(depths(rows)).toEqual({ P: 0, __LOCALID_x: 0, fork: 1 });
+  });
+
   it("places a root's whole descendant block at the root's own position", () => {
     const items = [
       item('parent'),
