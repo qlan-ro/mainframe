@@ -199,3 +199,29 @@ async fn a_composed_steer_receipt_fails_when_its_provider_session_is_unreadable(
         assert!(unreadable.is_err(), "{holder}: {unreadable:?}");
     }
 }
+
+#[tokio::test]
+async fn a_switched_no_project_chat_reloads_both_transcripts_from_its_scratch_dir() {
+    let (deps, _, sessions) = composed_manager(claude_then_codex());
+    *deps.paths.project_path.lock().unwrap() = None;
+    let mut chat = deps.chats_get("c1").unwrap().unwrap();
+    chat.project_id = mainframe_types::chat::NO_PROJECT_ID.into();
+    chat.no_project = true;
+    chat.scratch_path = Some("/isolated/scratch/c1".into());
+    deps.store.insert(chat);
+
+    let window = ChatManager::new(deps.clone())
+        .adapter_first_window("c1", 7)
+        .await
+        .expect("the window reads the newest segments");
+    assert!(window.messages.iter().any(|m| m.id.starts_with('x')));
+
+    let manager = ChatManager::new(deps.clone());
+    manager.load_chat("c1").await;
+    let full = manager.get_messages("c1").await;
+    assert_eq!(full.len(), 21);
+    assert_eq!(full[10].id, "segdiv-s1");
+    assert_eq!(reads(&sessions["c-1"]), 1);
+    let created = deps.adapters.created_sessions.lock().unwrap();
+    assert!(created.iter().all(|o| o.project_path == "/isolated/scratch/c1"));
+}
