@@ -68,8 +68,11 @@ pub(crate) struct Quiescence {
     turn_running: bool,
     /// Turns started on this process: what an interrupt's fallback targets.
     turns: u64,
-    /// A prompt went to stdin and no turn has started or ended since.
-    prompt_pending: bool,
+    /// Prompts written since the last turn start or end, by uuid if any.
+    pending_prompts: Vec<Option<String>>,
+    /// The pending prompts an interrupt's fallback targets; `None` when it
+    /// targets a running turn.
+    fallback_prompts: Option<Vec<Option<String>>>,
     /// Live background agents.
     agents: HashSet<String>,
     /// Shell tasks by id, from the type their start or a task list carried.
@@ -93,24 +96,6 @@ impl Quiescence {
         } else {
             InputQuiescence::Quiet
         }
-    }
-
-    pub(crate) fn prompt_written(&mut self) {
-        self.prompt_pending = true;
-    }
-
-    /// The turn an interrupt sent now would stop: the running one, else the
-    /// one a written prompt is starting.
-    pub(crate) fn interrupt_target(&self) -> Option<u64> {
-        if self.turn_running {
-            Some(self.turns)
-        } else {
-            self.prompt_pending.then_some(self.turns + 1)
-        }
-    }
-
-    pub(crate) fn is_running(&self, turn: u64) -> bool {
-        self.turn_running && self.turns == turn
     }
 
     pub(crate) fn status(&self, now: Instant) -> InputQuiescence {
@@ -193,7 +178,7 @@ impl Quiescence {
             (Some("result"), _) if !is_subagent(event) => {
                 tracing::info!(subtype, "provider turn ended");
                 self.turn_running = false;
-                self.prompt_pending = false;
+                self.pending_prompts.clear();
                 if !self.state_events {
                     self.busy = false;
                 }
@@ -246,7 +231,7 @@ impl Quiescence {
         }
         if !self.turn_running {
             self.turns += 1;
-            self.prompt_pending = false;
+            self.pending_prompts.clear();
         }
         self.busy = true;
         self.turn_running = true;
@@ -288,6 +273,9 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
         sink.on_quiescent();
     }
 }
+
+#[path = "quiescence_prompts.rs"]
+mod prompts;
 
 #[path = "quiescence_write.rs"]
 mod write;

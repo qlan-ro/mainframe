@@ -199,12 +199,16 @@ async fn respawned_process_inside_the_window_is_not_signalled() {
     assert!(old_ctrl.signals.lock().unwrap().is_empty());
 }
 
-/// The targeted turn ends and the next starts while the fallback fires. Its
-/// check and its signal must not straddle that change.
-#[tokio::test(flavor = "multi_thread")]
-async fn fallback_firing_across_a_turn_change_spares_the_next_turn() {
+/// The targeted turn must not end and the next start between the fallback's
+/// check and its signal, so the turn's lock is held when the signal goes out.
+#[tokio::test]
+async fn fallback_signals_while_holding_the_turn() {
     let s = session();
-    let (child, ctrl) = test_child();
+    let (mut child, _ctrl) = test_child();
+    let quiescence = s.quiescence.clone();
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let seen = held.clone();
+    child.signaller = Arc::new(move |_| seen.lock().unwrap().push(quiescence.try_lock().is_err()));
     s.set_child_for_test(child.clone());
     start_turn(&s);
     let timer = tokio::spawn(std::future::pending::<()>());
@@ -216,29 +220,34 @@ async fn fallback_firing_across_a_turn_change_spares_the_next_turn() {
         turn: 1,
         child,
     };
-    let held = s.state.lock().unwrap();
-    let fire = tokio::task::spawn_blocking(move || fallback.fire(id));
-    // Waiting for the session state lock, the fallback must already hold the turn.
-    let deadline = std::time::Instant::now() + Duration::from_millis(500);
-    // Held across many checks, not the instant a check takes it.
-    let mut held_for = 0;
-    while held_for < 10_000 && std::time::Instant::now() < deadline {
-        held_for = if s.quiescence.try_lock().is_err() {
-            held_for + 1
-        } else {
-            0
-        };
-        std::thread::yield_now();
-    }
-    let holds_turn = held_for == 10_000;
-    if !holds_turn {
-        let mut q = s.quiescence.lock().unwrap();
-        let now = std::time::Instant::now();
-        q.observe(&json!({ "type": "result", "subtype": "success" }), now);
-        q.observe(&json!({ "type": "system", "subtype": "init" }), now);
-    }
-    drop(held);
-    let fired = fire.await.unwrap();
-    assert!(holds_turn || !fired, "SIGINT reached the next turn");
-    assert_eq!(ctrl.signals.lock().unwrap().len(), usize::from(fired));
+    assert!(fallback.fire(id));
+    assert_eq!(*held.lock().unwrap(), vec![true]);
+}
+
+/// Stop before `init`, then the CLI drops the queued prompt: the next turn,
+/// started by another prompt inside the window, is not the target.
+#[tokio::test(start_paused = true)]
+async fn cancelled_prompt_spares_the_next_turn() {
+    let s = session();
+    let (ctrl, mut rx) = with_stdin(&s);
+    s.send_message("task".into(), Vec::new(), Some("first".into()))
+        .await
+        .unwrap();
+    read_json(&mut rx);
+    interrupt(&s).await;
+    while read_json(&mut rx)["request"]["subtype"] != "interrupt" {}
+    let cancel = s.cancel_queued_message("first".into());
+    let (cancelled, ()) = tokio::join!(cancel, async {
+        let request = read_json(&mut rx);
+        assert!(s.control.resolve(
+            request["request_id"].as_str().unwrap(),
+            Some(json!({"subtype": "success", "response": {"cancelled": true}})),
+        ));
+    });
+    assert!(cancelled.unwrap());
+    s.send_message("next".into(), Vec::new(), Some("second".into()))
+        .await
+        .unwrap();
+    start_turn(&s);
+    assert!(signals_after(&ctrl, 11).await.is_empty());
 }

@@ -24,7 +24,7 @@ impl InterruptFallback {
             .child
             .as_ref()
             .is_some_and(|c| Arc::ptr_eq(&c.exited, &self.child.exited));
-        if !(quiescence.is_running(self.turn) && same && !self.child.exited()) {
+        if !(quiescence.fallback_applies(self.turn) && same && !self.child.exited()) {
             return false;
         }
         self.child.signal(Signal::Int);

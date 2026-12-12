@@ -18,7 +18,7 @@ impl ClaudeSession {
         drop(guards);
         self.write_stdin(line)?;
         if !gated {
-            self.quiescence.lock_recover().prompt_written();
+            self.quiescence.lock_recover().prompt_written(uuid);
         }
         Ok(())
     }
@@ -191,12 +191,16 @@ impl ClaudeSession {
                 "cancel_async_message",
             ));
         }
-        Ok(raw
+        let cancelled = raw
             .as_ref()
             .and_then(|v| v.get("response"))
             .and_then(|r| r.get("cancelled"))
             .and_then(Value::as_bool)
-            .unwrap_or(false))
+            .unwrap_or(false);
+        if cancelled {
+            self.quiescence.lock_recover().prompt_cancelled(&uuid);
+        }
+        Ok(cancelled)
     }
     pub async fn stop_background_task(
         &self,

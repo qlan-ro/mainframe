@@ -31,12 +31,16 @@ pub(crate) fn admit_line(
     }
     let guard = serde_json::from_slice::<Value>(line)
         .ok()
-        .and_then(|payload| pending.remove(payload.get("uuid")?.as_str()?));
+        .and_then(|payload| {
+            let uuid = payload.get("uuid")?.as_str()?.to_owned();
+            Some((pending.remove(&uuid)?, uuid))
+        });
     drop(pending);
     match guard {
-        Some(guard) => LineAdmission::Gated(Box::new(QueuedLine {
+        Some((guard, uuid)) => LineAdmission::Gated(Box::new(QueuedLine {
             tracker: Arc::clone(quiescence),
             guard,
+            uuid,
         })),
         None => LineAdmission::Write,
     }
@@ -46,6 +50,7 @@ pub(crate) fn admit_line(
 struct QueuedLine {
     tracker: Arc<Mutex<Quiescence>>,
     guard: QueuedWriteCheck,
+    uuid: String,
 }
 
 impl WriteGate for QueuedLine {
@@ -60,7 +65,7 @@ impl WriteGate for QueuedLine {
             self.guard.admit(quiescence, &mut || {
                 let first = write();
                 if first == FirstWrite::Accepted {
-                    tracker.prompt_written();
+                    tracker.prompt_written(Some(&self.uuid));
                 }
                 first
             });
