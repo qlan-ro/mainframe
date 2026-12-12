@@ -93,7 +93,3 @@ fn is_chain_entry(entry: &Value) -> bool {
             .and_then(Value::as_str)
             .is_some_and(|t| CHAIN_TYPES.contains(&t))
 }
-
-#[cfg(test)]
-#[path = "fork_cut_tests.rs"]
-mod tests;

@@ -1,6 +1,6 @@
 import { View, ScrollView, Pressable } from 'react-native';
 import { Text } from './ui/text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
 interface FilterPillsProps {
@@ -20,7 +20,7 @@ export function FilterPills({
   scrollable,
   testID = 'filter-pills',
 }: FilterPillsProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const pills = (options ?? filters.map((id) => ({ id, label: id }))).map(({ id, label }) => {

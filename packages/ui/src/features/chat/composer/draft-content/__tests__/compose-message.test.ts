@@ -40,12 +40,9 @@ const read = (body: string, images = 0) => {
 };
 
 describe('composeMessage', () => {
-  it('leaves a plain message alone', () => {
+  it('sends a capture as its image, with its selector and one-line note beside the text', () => {
     expect(composeMessage('hello', [])).toEqual({ body: 'hello', attachments: [], captures: [] });
-  });
-
-  it('sends a capture as its image, with its selector and note beside the text', () => {
-    const { body, attachments } = composeMessage('Fix this', [element()]);
+    const { body, attachments } = composeMessage('Fix this', [element({ note: 'Still reads\n\n100%' })]);
     expect(attachments).toEqual([
       {
         id: 'c1',
@@ -61,13 +58,9 @@ describe('composeMessage', () => {
       { label: 'element1', imageName: 'element1.png', selector: '.meter > span.pct', annotation: 'Still reads 100%' },
     ]);
     expect(text).toBe('Fix this');
-  });
-
-  it('keeps a note of several lines on its row, so none of it spills into the message', () => {
-    const { body } = composeMessage('Fix this', [element({ note: 'first\n\nsecond' })]);
-    const { meta, text } = read(body, 1);
-    expect(meta.captures).toEqual([expect.objectContaining({ annotation: 'first second' })]);
-    expect(text).toBe('Fix this');
+    const captureOnly = composeMessage('', [element()]).body;
+    expect(captureOnly).toBe(captureOnly.trimEnd());
+    expect(read(captureOnly, 1)).toMatchObject({ text: '', meta: { captures: [{ label: 'element1' }] } });
   });
 
   it('pairs each image with its own row', () => {
@@ -113,33 +106,18 @@ describe('composeMessage', () => {
     });
   });
 
-  it('puts the text first, so it is not read as the annotation’s', () => {
-    const { body } = composeMessage('Same bug in both', [code()]);
-    const { meta, text } = read(body);
+  const ANNOTATION = ['File: `src/codex.rs`', 'At lines 32-33:', 'let a = 1;', 'Keep resets_at'];
+  it.each([
+    ['text, which comes first', 'Same bug in both', [code()], 'Same bug in both\n\n', ANNOTATION],
+    ['text and a capture', 'Both', [element(), code()], 'Both\n\n', ANNOTATION],
+    ['a second file', '', [code(), code({ filePath: 'src/b.ts' })], '', [...ANNOTATION, 'File: `src/b.ts`']],
+    ['no note to show', '', [code({ note: '' })], '', ['let b = 2;']],
+  ])('is readable text, not the card, with %s', (_name, typed, items, start, parts) => {
+    const { body, captures } = composeMessage(typed, items);
+    const { meta, text } = read(body, captures.length);
     expect(meta.reviewComment).toBeUndefined();
-    expect(text.startsWith('Same bug in both\n\n')).toBe(true);
-    for (const part of ['File: `src/codex.rs`', 'At lines 32-33:', 'let a = 1;', 'Keep resets_at']) {
-      expect(text).toContain(part);
-    }
-  });
-
-  it('keeps two files apart when there is no text', () => {
-    const { body } = composeMessage('', [code(), code({ id: 'n2', filePath: 'src/b.ts', note: 'second file' })]);
-    const { meta, text } = read(body);
-    expect(meta.reviewComment).toBeUndefined();
-    expect(text).toContain('File: `src/codex.rs`');
-    expect(text).toContain('File: `src/b.ts`');
-  });
-
-  it('sends an annotation without a note', () => {
-    expect(read(composeMessage('', [code({ note: '' })]).body).text).toContain('let b = 2;');
-  });
-
-  it('carries captures, annotations and text in one message', () => {
-    const { body } = composeMessage('Both', [element(), code()]);
-    const { meta, text } = read(body, 1);
-    expect(meta.captures).toHaveLength(1);
-    expect(text.startsWith('Both')).toBe(true);
-    expect(text).toContain('Keep resets_at');
+    expect(meta.captures ?? []).toHaveLength(captures.length);
+    expect(text.startsWith(start)).toBe(true);
+    for (const part of parts) expect(text).toContain(part);
   });
 });

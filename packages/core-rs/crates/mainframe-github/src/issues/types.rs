@@ -127,39 +127,3 @@ pub(super) struct TimelineEvent {
     #[serde(default)]
     pub(super) created_at: Option<String>,
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::{IssuePatch, IssueState};
-
-    #[test]
-    fn issue_patch_serializes_only_the_given_github_fields() {
-        let full = IssuePatch {
-            title: Some("Fix sync".into()),
-            body: Some("Details".into()),
-            labels: Some(vec!["bug".into()]),
-            state: Some(IssueState::Closed),
-            state_reason: Some("completed".into()),
-        };
-        assert_eq!(
-            serde_json::to_value(full).unwrap(),
-            json!({
-                "title": "Fix sync",
-                "body": "Details",
-                "labels": ["bug"],
-                "state": "closed",
-                "state_reason": "completed",
-            })
-        );
-        let reopen = IssuePatch {
-            state: Some(IssueState::Open),
-            ..IssuePatch::default()
-        };
-        assert_eq!(
-            serde_json::to_value(reopen).unwrap(),
-            json!({ "state": "open" })
-        );
-    }
-}

@@ -1,11 +1,4 @@
-/**
- * ComposerEditMode — muted config-toolbar treatment while editing a queued message.
- *
- * Design (03-content.jsx:759-761): the config-chip row is shown at opacity 0.4
- * AND filter: saturate(0.6) with pointer-events none while editing, so colored
- * controls (amber Plan toggle, accent-active Features/Worktree dots) visibly
- * desaturate as well as dim. Parity finding 8.7 (2026-07-02-design-parity-drift-audit.md §8).
- */
+/** Editing a queued message in the composer's place, in the textarea and the chip field alike. */
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
@@ -37,43 +30,18 @@ import { ComposerEditProvider, useComposerEdit, type QueuedEdit } from '../compo
 
 const EDIT: QueuedEdit = { messageId: 'm1', content: 'hello' };
 
-describe('ComposerEditMode — muted toolbar desaturates as well as dims', () => {
-  it('toolbar wrapper dims (opacity-40), desaturates (saturate-[0.6]), and disables pointer events while editing', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    const wrapper = screen.getByTestId('chat-composer-edit-toolbar');
-    expect(wrapper.className).toContain('opacity-40');
-    expect(wrapper.className).not.toContain('opacity-50');
-    expect(wrapper.className).toMatch(/saturate-\[0\.6\]/);
-    expect(wrapper.className).toContain('pointer-events-none');
-  });
+it('keeps Stop on screen, and says when the message will go', () => {
+  const { rerender } = render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
+  expect(screen.getByTestId('chat-composer-cancel')).toBeInTheDocument();
+  expect(screen.getByTestId('chat-composer-edit')).toHaveTextContent('stays queued until the run finishes');
+
+  rerender(<ComposerEditMode edit={{ ...EDIT, save: vi.fn() }} onDone={vi.fn()} />);
+  expect(screen.getByTestId('chat-composer-edit')).toHaveTextContent('not sent until you send it');
+  expect(screen.getByTestId('chat-composer-edit')).not.toHaveTextContent('stays queued');
 });
 
-describe('ComposerEditMode — amber edit-ring glow', () => {
-  it('card uses the --mf-shadow-edit-ring token, not a plain shadow-sm', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    const card = screen.getByTestId('chat-composer-edit');
-    expect(card.className).toContain('shadow-[var(--mf-shadow-edit-ring)]');
-    expect(card.className).not.toContain('shadow-sm');
-  });
-});
-
-describe('ComposerEditMode — what it edits', () => {
-  it('keeps Stop on screen: the turn runs on while a queued message is edited', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    expect(screen.getByTestId('chat-composer-cancel')).toBeInTheDocument();
-  });
-
-  it('says a queued message stays queued', () => {
-    render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-    expect(screen.getByTestId('chat-composer-edit')).toHaveTextContent('stays queued until the run finishes');
-  });
-
-  it('does not say that of a message a Stop held back', () => {
-    render(<ComposerEditMode edit={{ ...EDIT, save: vi.fn() }} onDone={vi.fn()} />);
-    expect(screen.getByTestId('chat-composer-edit')).toHaveTextContent('not sent until you send it');
-    expect(screen.getByTestId('chat-composer-edit')).not.toHaveTextContent('stays queued');
-  });
-});
+const CAPTURES = '\0__MF_SANDBOX_CAPTURE__\n> **Preview captures**\n> - `element1` — selector `.a`';
+const REFERENCE_INSIDE = '/review\n\nReferenced session @session[Q]: /x\n\nmore';
 
 // The field itself: run against the textarea and the chip editor alike.
 describe.each(FIELD_MODES)('ComposerEditMode field (%s)', (mode) => {
@@ -92,48 +60,29 @@ describe.each(FIELD_MODES)('ComposerEditMode field (%s)', (mode) => {
     expect(chipsIn(container)).toEqual(mode === 'chips' ? ['/review', '@src/a.ts'] : []);
   });
 
-  describe('ComposerEditMode — blocks the message carries for the agent', () => {
-    const CAPTURES = '\0__MF_SANDBOX_CAPTURE__\n> **Preview captures**\n> - `element1` — selector `.a`';
-    const edit = async (content: string) => {
-      const save = vi.fn().mockResolvedValue(undefined);
-      const onDone = vi.fn();
-      render(
-        <RuntimeShell>
-          <ComposerEditMode edit={{ messageId: 'm1', content, save }} onDone={onDone} />
-        </RuntimeShell>,
-      );
-      return { save, onDone, input: await findField('chat-composer-edit-input') };
-    };
-    const commit = (input: HTMLElement) => fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+  it.each([
+    ['hides a leading block and puts it back', `${CAPTURES}\n\nFix it`, 'Fix it', `${CAPTURES}\n\nedited`],
+    ['keeps a block whole that had no text yet', CAPTURES, '', `${CAPTURES}\n\nedited`],
+    ['shows a block that sits inside the text', REFERENCE_INSIDE, REFERENCE_INSIDE, 'edited'],
+  ])('%s, and saves only a change', async (_name, content, shown, saved) => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const onDone = vi.fn();
+    render(
+      <RuntimeShell>
+        <ComposerEditMode edit={{ messageId: 'm1', content, save }} onDone={onDone} />
+      </RuntimeShell>,
+    );
+    const input = await findField('chat-composer-edit-input');
+    const commit = () => fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    expect(fieldText(input)).toBe(shown);
+    commit();
+    expect(save).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledOnce();
 
-    it('are not in the field, and go back on save', async () => {
-      const { save, onDone, input } = await edit(`${CAPTURES}\n\nFix it`);
-      expect(fieldText(input)).toBe('Fix it');
-      replaceText(input, 'Fix it now');
-      commit(input);
-      expect(save).toHaveBeenCalledExactlyOnceWith(`${CAPTURES}\n\nFix it now`);
-      await waitFor(() => expect(onDone).toHaveBeenCalled());
-    });
-
-    it('stay whole when there was no text yet', async () => {
-      const { save, input } = await edit(CAPTURES);
-      expect(fieldText(input)).toBe('');
-      replaceText(input, 'Fix it');
-      commit(input);
-      expect(save).toHaveBeenCalledExactlyOnceWith(`${CAPTURES}\n\nFix it`);
-    });
-
-    it('are edited with the text when they sit inside it', async () => {
-      const content = '/review\n\nReferenced session @session[Q]: /x\n\nmore';
-      expect(fieldText((await edit(content)).input)).toBe(content);
-    });
-
-    it('do not count as a change', async () => {
-      const { save, onDone, input } = await edit(`${CAPTURES}\n\nFix it`);
-      commit(input);
-      expect(save).not.toHaveBeenCalled();
-      expect(onDone).toHaveBeenCalled();
-    });
+    replaceText(input, 'edited');
+    commit();
+    expect(save).toHaveBeenCalledExactlyOnceWith(saved);
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2));
   });
 
   it('drops the queued edit on a thread switch without saving or altering either draft', async () => {

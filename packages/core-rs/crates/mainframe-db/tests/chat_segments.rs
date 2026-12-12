@@ -11,38 +11,10 @@ use mainframe_types::chat_patch::ChatPatch;
 use rusqlite::Connection;
 
 use mainframe_db::migrations::run_migrations;
-use mainframe_db::{DatabaseManager, RecordOutcome, SegmentResultDelta};
-use mainframe_types::chat::{Chat, NewChat};
+use mainframe_db::{RecordOutcome, SegmentResultDelta};
 use mainframe_types::segment::{HandoffRecord, HandoffStatus, HandoffStrategy, SegmentKind};
 
-fn open() -> (tempfile::TempDir, DatabaseManager, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();
-    let project_id = db.projects.create("/project/segments", None).unwrap().id;
-    (dir, db, project_id)
-}
-
-fn new_chat(db: &DatabaseManager, project_id: &str, adapter: &str) -> Chat {
-    db.chats
-        .create(&NewChat {
-            project_id: project_id.to_string(),
-            adapter_id: adapter.to_string(),
-            ..Default::default()
-        })
-        .unwrap()
-}
-
-fn set_session(db: &DatabaseManager, chat_id: &str, session: &str) {
-    db.chats
-        .update(
-            chat_id,
-            &ChatPatch {
-                vendor_session_id: Some(session.to_string()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-}
+use crate::support::{chat_on, open};
 
 /// (chat_id, adapter_id, native_session_id, last_context_total_tokens, transcript_missing)
 type NativeRow = (String, String, Option<String>, Option<i64>, i64);
@@ -109,7 +81,7 @@ fn migration_31_backfills_one_active_initial_segment_per_chat() {
 #[test]
 fn only_one_active_segment_per_chat() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     let err = db.connection().execute(
         "INSERT INTO chat_segments (id, chat_id, ordinal, native_session_ref, kind, created_at) \
          VALUES ('x', ?, 1, ?, 'context_reset', 't')",
@@ -124,7 +96,7 @@ fn only_one_active_segment_per_chat() {
 #[test]
 fn every_insert_path_seeds_the_initial_rows() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     let (side, created) = db.chats.find_or_create_side_chat(&chat).unwrap();
     assert!(created);
     for id in [&chat.id, &side.id] {
@@ -139,7 +111,7 @@ fn every_insert_path_seeds_the_initial_rows() {
 #[test]
 fn record_native_id_sets_ignores_and_resets() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     let path = Some("/t/a.jsonl");
     assert_eq!(
         db.segments.record_native_id(&chat.id, "a", path).unwrap(),
@@ -192,7 +164,7 @@ fn record_native_id_sets_ignores_and_resets() {
 #[test]
 fn record_native_id_rebinds_a_still_empty_segment_instead_of_resetting() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "codex");
+    let chat = chat_on(&db, &pid, "codex");
     // `chats.rs::update` routes `vendor_session_id` and `session_file_path`
     // through separate `ChatPatch`s (see `handle_init`), so the path
     // argument here is `None`, matching the real call site.
@@ -259,7 +231,7 @@ fn record_native_id_rebinds_a_still_empty_segment_instead_of_resetting() {
 #[test]
 fn chats_update_keeps_the_mirror_equal_to_the_active_native_row() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     db.chats
         .update(
             &chat.id,
@@ -286,33 +258,5 @@ fn chats_update_keeps_the_mirror_equal_to_the_active_native_row() {
     assert_eq!(native.last_context_max_tokens, row.last_context_max_tokens);
 }
 
-#[test]
-fn clear_session_opens_a_context_reset_and_keeps_dedupe() {
-    let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
-    set_session(&db, &chat.id, "old");
-    db.chats.clear_session(&chat.id).unwrap();
-    let row = db.chats.get(&chat.id).unwrap().unwrap();
-    assert_eq!(row.vendor_session_id, None);
-    let layout = db.segments.layout(&chat.id).unwrap();
-    assert_eq!(layout.segments.len(), 2);
-    assert_eq!(layout.active().unwrap().kind, SegmentKind::ContextReset);
-    // A session the chat used earlier still counts as imported.
-    assert_eq!(
-        db.chats.get_imported_session_ids(&pid).unwrap(),
-        vec!["old".to_string()]
-    );
-    assert_eq!(
-        db.chats
-            .find_by_external_session_id("old", &pid)
-            .unwrap()
-            .unwrap()
-            .id,
-        chat.id
-    );
-    // A second clear on a segment that never ran reuses it.
-    db.chats.clear_session(&chat.id).unwrap();
-    assert_eq!(db.segments.layout(&chat.id).unwrap().segments.len(), 2);
-}
-
-include!("cases/chat_segments_additional_cases.rs");
+#[path = "cases/chat_segments_context_reset.rs"]
+mod context_reset;

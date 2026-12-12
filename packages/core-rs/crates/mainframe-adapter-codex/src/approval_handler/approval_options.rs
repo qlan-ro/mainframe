@@ -115,41 +115,27 @@ fn unanswerable(tool_name: &str, request_id: &str, flat_labels: &[String]) -> bo
 mod tests {
     use super::*;
 
-    /// An empty list offers nothing, which is what the facade turns into a
-    /// reject-only gate.
+    /// An option object without a string label arrives as a blank label; its
+    /// button would be nameless and answer with an empty string.
     #[test]
-    fn empty_labels_still_offer_no_options() {
-        assert!(exit_plan_mode_options("req_1", &[]).is_empty());
-        assert!(ask_user_question_options("req_1", "Which file?", &[]).is_empty());
-    }
-
-    /// Labels are read with `unwrap_or("")`, so an option object carrying no
-    /// string label reaches these builders as a blank one. Offering it would
-    /// hand the client a nameless button whose answer is the empty string
-    /// Codex takes for a real choice.
-    #[test]
-    fn all_blank_labels_offer_no_options() {
-        let blanks = [String::new(), "   ".to_string()];
-        assert!(exit_plan_mode_options("req_1", &blanks).is_empty());
-        assert!(ask_user_question_options("req_1", "Which file?", &blanks).is_empty());
-    }
-
-    /// A blank among real labels is nothing to offer: no one reads
-    /// `choice-{i}` back — the answer travels as the option's kind and meta —
-    /// so keeping the blank's place would only add a nameless button whose
-    /// answer is the empty string. The real labels keep their own index.
-    #[test]
-    fn blank_labels_are_dropped_and_real_ones_keep_their_index() {
-        let labels = ["   ".to_string(), "No, keep planning".to_string()];
-
-        let offered = exit_plan_mode_options("req_1", &labels);
-        assert_eq!(offered.len(), 1, "{offered:?}");
-        assert_eq!(offered[0].option_id, "choice-1");
-        assert_eq!(offered[0].name, "No, keep planning");
-
-        let asked = ask_user_question_options("req_1", "Which file?", &labels);
-        assert_eq!(asked.len(), 1, "{asked:?}");
-        assert_eq!(asked[0].option_id, "choice-1");
-        assert_eq!(asked[0].name, "No, keep planning");
+    fn only_labelled_choices_are_offered_and_they_keep_their_index() {
+        let kept = "No, keep planning";
+        for (labels, expected) in [
+            (vec![], vec![]),
+            (vec!["", "   "], vec![]),
+            (vec!["   ", kept], vec![("choice-1", kept)]),
+        ] {
+            let labels: Vec<String> = labels.into_iter().map(str::to_owned).collect();
+            for options in [
+                exit_plan_mode_options("req_1", &labels),
+                ask_user_question_options("req_1", "Which file?", &labels),
+            ] {
+                let offered: Vec<_> = options
+                    .iter()
+                    .map(|option| (option.option_id.as_str(), option.name.as_str()))
+                    .collect();
+                assert_eq!(offered, expected, "{labels:?}");
+            }
+        }
     }
 }

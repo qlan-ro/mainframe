@@ -19,11 +19,17 @@ and reopen the chat. Repeat in light and dark appearance. Foreground the
 app after suspension and try a tool row that loads a lazy chunk.
 
 With the setting on, the root layout prewarms one WebView before a chat
-opens. The host initializes it on the first chat and sends `open-chat` on
-switches. Returning to the same chat preserves the mounted transcript.
-Changing the daemon, re-pairing the active daemon, or changing the theme
-or font scale reloads the document and initializes the current chat again. The first message of a new
-session uses the native draft flow.
+opens. The active chat route hosts that same native view so the transcript
+moves with the header and composer during push and back gestures.
+The host initializes it on the first chat and sends `open-chat` on
+switches. The WebView parks below navigation at window size when its route unmounts.
+A covered chat keeps its attachment but ignores touches while unfocused.
+When chat A opens chat B, B takes the single WebView and loads its transcript.
+A's slot stays empty until A regains focus and reloads its transcript after
+the back gesture completes.
+Changing or re-pairing the daemon reloads the document and initializes the
+current chat again. Theme and font scale update in the mounted document.
+The first message of a new session uses the native draft flow.
 
 To measure locally, build with `EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS=1` and
 retain the isolated daemon's output. The native log records command names,

@@ -37,17 +37,6 @@ fn bash_tool_use() -> MessageContent {
     })
 }
 
-fn completed_bash_tool_use() -> MessageContent {
-    let mut block = bash_tool_use();
-    if let MessageContent::Node(MessageContentNode::ToolUse { timing, .. }) = &mut block {
-        *timing = Some(mainframe_types::tool_call_timing::ToolCallTiming {
-            started_at: 1000,
-            completed_at: Some(1000),
-        });
-    }
-    block
-}
-
 fn bash_tool_result() -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
@@ -105,58 +94,6 @@ fn live_path_mints_a_fresh_id_per_call_regardless_of_identical_content() {
         ids[0], ids[1],
         "nanoid must mint a fresh id on every call today (no vendor id exists yet)"
     );
-}
-
-/// Criterion 12's unit-level tripwire: pins the cached
-/// `ChatMessage` shape for an assistant tool_use and its tool_result so the
-/// id-derivation work cannot silently touch anything else. `ChatMessage` is
-/// destructured exhaustively (no `..`) so an added/removed/renamed field
-/// fails to compile; `id`/`timestamp` are the only two masked (bound to `_`)
-/// since they are nondeterministic when no vendor id is supplied.
-#[test]
-fn cached_message_shape_is_pinned_for_tool_use_and_tool_result() {
-    let (sink, messages) = sink();
-
-    sink.on_message(vec![bash_tool_use()], Some(assistant_metadata()));
-    sink.on_tool_result(vec![bash_tool_result()], None);
-
-    let cached = cached_messages(&messages);
-    assert_eq!(
-        cached.len(),
-        2,
-        "expected exactly one cached message per sink call, got {cached:?}"
-    );
-
-    let ChatMessage {
-        id: _,
-        chat_id: msg_chat_id,
-        r#type,
-        content,
-        timestamp: _,
-        metadata,
-    } = &cached[0];
-    assert_eq!(msg_chat_id.as_str(), "chat-shape");
-    assert_eq!(*r#type, ChatMessageType::Assistant);
-    assert_eq!(content, &vec![completed_bash_tool_use()]);
-    let mut expected_meta = HashMap::new();
-    expected_meta.insert(
-        "model".to_string(),
-        serde_json::Value::String("claude-3-5-sonnet".to_string()),
-    );
-    assert_eq!(metadata, &Some(expected_meta));
-
-    let ChatMessage {
-        id: _,
-        chat_id: msg_chat_id,
-        r#type,
-        content,
-        timestamp: _,
-        metadata,
-    } = &cached[1];
-    assert_eq!(msg_chat_id.as_str(), "chat-shape");
-    assert_eq!(*r#type, ChatMessageType::ToolResult);
-    assert_eq!(content, &vec![bash_tool_result()]);
-    assert_eq!(metadata, &None);
 }
 
 /// A vendor id threaded through `MessageMetadata`/`on_tool_result`

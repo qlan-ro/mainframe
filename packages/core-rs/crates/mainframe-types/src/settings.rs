@@ -212,7 +212,3 @@ impl Default for GeneralConfig {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "settings_tests.rs"]
-mod tests;

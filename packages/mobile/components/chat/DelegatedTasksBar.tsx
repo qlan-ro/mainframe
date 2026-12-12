@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable } from 'react-native';
 import { Text } from '../ui/text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { ChevronRight, ListChecks } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useChatsStore } from '../../store/chats';
@@ -16,7 +16,7 @@ import { DelegatedTasksSheet } from './DelegatedTasksSheet';
  * a chat that never delegated, including on daemons that predate delegation.
  */
 export function DelegatedTasksBar({ chatId }: { chatId: string }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const chats = useChatsStore((s) => s.chats);
   const [open, setOpen] = useState(false);

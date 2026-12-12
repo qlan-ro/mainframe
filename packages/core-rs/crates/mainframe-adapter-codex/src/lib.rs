@@ -43,6 +43,9 @@ mod history_collab_resolve;
 mod history_convert;
 mod history_load;
 mod history_page;
+pub mod home;
+#[cfg(test)]
+mod home_protocol;
 mod image_generation_history;
 mod image_generation_render;
 mod item_outcome;
@@ -94,8 +97,6 @@ mod presentation_history;
 #[cfg(test)]
 mod presentation_history_tests;
 mod presentation_sink;
-#[cfg(test)]
-mod rollout_profile_test;
 mod thread_read_types;
 mod transcript_presentation;
 

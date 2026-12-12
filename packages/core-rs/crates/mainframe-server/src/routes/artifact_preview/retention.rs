@@ -8,8 +8,8 @@
 use std::path::{Path as FsPath, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use mainframe_background_tasks::encoding::encode_cwd_segment;
 use mainframe_background_tasks::spool_root::spool_root;
+use mainframe_types::paths::encode_claude_project_path;
 
 use super::cache::{DOWNLOAD_PREFIX, META_FILE};
 
@@ -152,7 +152,7 @@ async fn sweep_scratch(sessions: &FsPath, now: SystemTime) {
 async fn helper_sessions(cache: &FsPath, spool: &FsPath) -> Option<PathBuf> {
     let cwd = tokio::fs::canonicalize(cache).await.ok()?;
     let spool = tokio::fs::canonicalize(spool).await.ok()?;
-    Some(spool.join(encode_cwd_segment(&cwd.to_string_lossy())))
+    Some(spool.join(encode_claude_project_path(&cwd.to_string_lossy())))
 }
 
 /// Best-effort housekeeping after an open of the artifact stored at `opened`.

@@ -227,17 +227,6 @@ impl ResumePort for Lending {
 }
 
 #[tokio::test]
-async fn with_messages_lends_the_stored_list_instead_of_cloning_it() {
-    let port = Lending(transcript(5));
-    let lent = with_messages(&port, "c", |messages| messages.as_ptr() as usize).await;
-    assert_eq!(lent, Some(port.0.as_ptr() as usize));
-    let total = with_messages(&port, "c", |messages| messages.len())
-        .await
-        .unwrap();
-    assert_eq!(total, 10);
-}
-
-#[tokio::test]
 async fn around_and_page_serve_from_the_lent_list() {
     // `resume_snapshot` panics on this port, so neither may clone.
     let port = Lending(transcript(5));

@@ -93,6 +93,7 @@ async fn locate(shared: &ChatShared, chat: &Chat) -> Option<TranscriptLocation> 
     shared
         .deps
         .locate_transcript(
+            &chat.id,
             &chat.adapter_id,
             session_id,
             &cwd,

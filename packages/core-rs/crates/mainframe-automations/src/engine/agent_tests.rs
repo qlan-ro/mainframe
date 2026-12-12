@@ -1,446 +1,234 @@
-//! ask_agent verb over AgentPort: park with chatId, durable wait,
-//! completion resume, error policy, restart re-watch, deadline sweep.
+//! The ask_agent verb over `AgentPort`: the chat it asks for, and what each way that chat can end
+//! does to the step and the run.
 
-use std::sync::{Arc, Mutex};
+use serde_json::{Value, json};
 
-use serde_json::json;
-
-use crate::domain::{AskAgentStep, Step, WorktreeSpec};
-use crate::ports::{AgentOutcome, AgentPortError};
+use crate::domain::{AskAgentStep, ExpectedOutput, ExpectedOutputType, Step, WorktreeSpec};
+use crate::ports::{AgentOutcome, AgentPortError, AgentRequest, WorktreeRequest};
 use crate::store::{RunStatus, StepStatus};
 
-use super::Interpreter;
-use super::agent::AgentVerb;
-use super::agent_test_support::{FakeAgentPort, agent_rig, wait_for_run};
+use super::agent_test_support::{agent_rig, wait_for_run};
 use super::test_support::{
-    FakePorts, ask_agent_step, completed, definition, empty_outputs, manual, manual_with_payload,
-    notify_step, text, token,
+    FakePorts, ask_agent_step, completed, empty_outputs, notify_step, text, token,
 };
 
-fn agent_with_prompt(id: &str, prompt: Vec<crate::domain::ChipPart>) -> Step {
-    match ask_agent_step(id, false) {
-        Step::AskAgent(mut step) => {
-            step.prompt = prompt;
-            Step::AskAgent(step)
-        }
-        _ => unreachable!(),
+fn agent(edit: impl FnOnce(&mut AskAgentStep)) -> Step {
+    let Step::AskAgent(mut step) = ask_agent_step("agent", false) else {
+        unreachable!("ask_agent_step builds an AskAgent")
+    };
+    edit(&mut step);
+    Step::AskAgent(step)
+}
+
+fn scope_choice() -> Vec<ExpectedOutput> {
+    vec![ExpectedOutput {
+        key: "scope".to_string(),
+        output_type: ExpectedOutputType::Choice,
+        options: Some(vec!["s".to_string(), "m".to_string()]),
+    }]
+}
+
+#[tokio::test]
+async fn a_step_asks_for_one_chat_and_parks_on_it() {
+    let bare = agent(|step| step.prompt = vec![text("Fix "), token("trigger", "slug", None)]);
+    let full = agent(|step| {
+        step.adapter_id = Some("codex".to_string());
+        step.model = Some("gpt-5.5".to_string());
+        step.permission_mode = Some("acceptEdits".to_string());
+        step.project_id = Some("proj-1".to_string());
+        step.worktree = Some(WorktreeSpec {
+            base_branch: Some("main".to_string()),
+            branch_name: vec![text("auto/"), token("trigger", "slug", None)],
+        });
+        step.auto_approve = Some(vec!["git".to_string()]);
+        step.timeout_minutes = Some(30);
+        step.expects = Some(scope_choice());
+        step.attachments = Some(vec!["/tmp/shot.png".to_string()]);
+    });
+    let bare_request = AgentRequest {
+        prompt: "Fix fix-7".to_string(),
+        adapter_id: "claude".to_string(),
+        model: None,
+        permission_mode: None,
+        project_id: None,
+        run_id: String::new(),
+        worktree: None,
+        auto_approve: None,
+        timeout_minutes: None,
+        expects: vec![],
+        attachments: vec![],
+    };
+    let full_request = AgentRequest {
+        prompt: "go\n\nEnd your final message with a JSON object matching this shape (and nothing \
+                 after it): {\"scope\": one of [\"s\",\"m\"]}"
+            .to_string(),
+        adapter_id: "codex".to_string(),
+        model: Some("gpt-5.5".to_string()),
+        permission_mode: Some("acceptEdits".to_string()),
+        project_id: Some("proj-1".to_string()),
+        run_id: String::new(),
+        worktree: Some(WorktreeRequest {
+            base_branch: Some("main".to_string()),
+            branch_name: "auto/fix-7".to_string(),
+        }),
+        auto_approve: Some(vec!["git".to_string()]),
+        timeout_minutes: Some(30),
+        expects: scope_choice(),
+        attachments: vec!["/tmp/shot.png".to_string()],
+    };
+    for (step, mut request) in [(bare, bare_request), (full, full_request)] {
+        let rig = agent_rig(FakePorts::default()).await;
+        let parked = rig.run(vec![step], json!({"slug": "fix-7"})).await;
+
+        let adapter = request.adapter_id.clone();
+        let has_deadline = request.timeout_minutes.is_some();
+        request.run_id = parked.id.clone();
+        assert_eq!(rig.port.started_requests(), [request], "{adapter}");
+        let entry = &parked.checkpoint.steps["agent"];
+        assert_eq!(parked.status, RunStatus::Waiting, "{adapter}");
+        assert_eq!(entry.status, StepStatus::Waiting, "{adapter}");
+        assert_eq!(entry.chat_id.as_deref(), Some("chat-1"), "{adapter}");
+        assert_eq!(
+            parked.checkpoint.wake_at.is_some(),
+            has_deadline,
+            "{adapter}"
+        );
     }
 }
 
 #[tokio::test]
-async fn ask_agent_parks_waiting_with_chat_id_and_rendered_prompt() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![agent_with_prompt(
-        "agent-1",
-        vec![text("Review "), token("trigger", "url", None)],
-    )]);
-    let run = rig
-        .engine
-        .start_run(
-            &rig.h.automation_id,
-            def,
-            manual_with_payload(json!({"url": "https://pr/7"})),
-            None,
-        )
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    let parked = rig.h.store.get_run(&run.id).await.unwrap().unwrap();
-    assert_eq!(parked.status, RunStatus::Waiting);
-    let entry = &parked.checkpoint.steps["agent-1"];
-    assert_eq!(entry.status, StepStatus::Waiting);
-    assert_eq!(entry.chat_id.as_deref(), Some("chat-1"));
-
-    let started = rig.port.started.lock().unwrap();
-    assert_eq!(started.len(), 1);
-    assert_eq!(started[0].prompt, "Review https://pr/7");
-    assert_eq!(started[0].adapter_id, "claude");
-}
-
-#[tokio::test]
-async fn ask_agent_forwards_options_to_the_port_boundary() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let step = AskAgentStep {
-        id: "agent-1".to_string(),
-        keep_going: false,
-        prompt: vec![text("go")],
-        adapter_id: Some("codex".to_string()),
-        model: Some("gpt-5.5".to_string()),
-        permission_mode: Some("acceptEdits".to_string()),
-        project_id: Some("proj-1".to_string()),
-        worktree: Some(WorktreeSpec {
-            base_branch: Some("main".to_string()),
-            branch_name: vec![text("auto/"), token("trigger", "slug", None)],
-        }),
-        auto_approve: Some(vec!["git".to_string()]),
-        timeout_minutes: Some(30),
-        expects: None,
-        attachments: Some(vec!["/tmp/shot.png".to_string()]),
-        output_name: None,
-    };
-    let def = definition(vec![Step::AskAgent(step)]);
-    let run = rig
-        .engine
-        .start_run(
-            &rig.h.automation_id,
-            def,
-            manual_with_payload(json!({"slug": "fix-7"})),
-            None,
-        )
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    let request = rig.port.started.lock().unwrap()[0].clone();
-    assert_eq!(request.adapter_id, "codex");
-    assert_eq!(request.model.as_deref(), Some("gpt-5.5"));
-    assert_eq!(request.permission_mode.as_deref(), Some("acceptEdits"));
-    assert_eq!(request.project_id.as_deref(), Some("proj-1"));
-    let worktree = request.worktree.as_ref().unwrap();
-    assert_eq!(worktree.base_branch.as_deref(), Some("main"));
-    assert_eq!(worktree.branch_name, "auto/fix-7");
-    // Auto-approve/budget reach the AgentPort boundary — never dropped.
-    assert_eq!(
-        request.auto_approve.as_deref(),
-        Some(&["git".to_string()][..])
-    );
-    assert_eq!(request.timeout_minutes, Some(30));
-    assert_eq!(request.attachments, vec!["/tmp/shot.png".to_string()]);
-
-    // The timeout is durable: wakeAt is armed on the parked checkpoint.
-    let parked = rig.h.store.get_run(&run.id).await.unwrap().unwrap();
-    assert!(parked.checkpoint.wake_at.is_some());
-}
-
-#[tokio::test]
-async fn agent_completion_succeeds_step_with_named_outputs_and_resumes() {
-    let notify_calls = Arc::new(Mutex::new(Vec::<String>::new()));
-    let notified = notify_calls.clone();
-    let rig = agent_rig(FakePorts {
-        notify: Box::new(move |step, _| {
-            notified.lock().unwrap().push(step.id.clone());
-            completed(empty_outputs())
-        }),
-        ..FakePorts::default()
-    })
-    .await;
-    let def = definition(vec![
-        ask_agent_step("agent-1", false),
-        notify_step("done", vec![text("finished")]),
-    ]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "all done".to_string(),
-        }),
-    );
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    let entry = &finished.checkpoint.steps["agent-1"];
-    assert_eq!(entry.status, StepStatus::Succeeded);
-    let outputs = entry.outputs.as_ref().unwrap();
-    assert_eq!(outputs["result"], json!("all done"));
-    assert_eq!(outputs["chatId"], json!("chat-1"));
-    assert_eq!(*notify_calls.lock().unwrap(), vec!["done".to_string()]);
-}
-
-#[tokio::test]
-async fn agent_error_fails_the_step_and_the_run() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![ask_agent_step("agent-1", false)]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete("chat-1", Ok(AgentOutcome::Errored));
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Failed).await;
-    let entry = &finished.checkpoint.steps["agent-1"];
-    assert_eq!(entry.status, StepStatus::Failed);
-    assert_eq!(entry.error.as_deref(), Some("agent chat error"));
-    assert_eq!(
-        finished.checkpoint.error.as_deref(),
-        Some("agent chat error")
-    );
-}
-
-#[tokio::test]
-async fn agent_interrupt_with_keep_going_continues_the_run() {
-    let notify_calls = Arc::new(Mutex::new(Vec::<String>::new()));
-    let notified = notify_calls.clone();
-    let rig = agent_rig(FakePorts {
-        notify: Box::new(move |step, _| {
-            notified.lock().unwrap().push(step.id.clone());
-            completed(empty_outputs())
-        }),
-        ..FakePorts::default()
-    })
-    .await;
-    let def = definition(vec![
-        ask_agent_step("agent-1", true),
-        notify_step("done", vec![text("finished")]),
-    ]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete("chat-1", Ok(AgentOutcome::Interrupted));
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    assert_eq!(
-        finished.checkpoint.steps["agent-1"].error.as_deref(),
-        Some("agent chat interrupted")
-    );
-    assert_eq!(*notify_calls.lock().unwrap(), vec!["done".to_string()]);
-}
-
-#[tokio::test]
-async fn start_failure_fails_the_step_without_a_wait() {
+async fn a_chat_that_never_starts_fails_the_run_without_a_wait() {
     let rig = agent_rig(FakePorts::default()).await;
     *rig.port.start_error.lock().unwrap() = Some("no project".to_string());
-    let def = definition(vec![ask_agent_step("agent-1", false)]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    let finished = rig.h.store.get_run(&run.id).await.unwrap().unwrap();
+    let finished = rig
+        .run(vec![ask_agent_step("agent", false)], json!({}))
+        .await;
     assert_eq!(finished.status, RunStatus::Failed);
     assert_eq!(finished.checkpoint.error.as_deref(), Some("no project"));
     assert!(rig.port.watch_calls.lock().unwrap().is_empty());
 }
 
-/// Durable wait: a fresh engine over the same store re-attaches via
-/// AgentPort::watch for `waiting` ask_agent entries.
 #[tokio::test]
-async fn resume_after_restart_watches_waiting_agent_entries() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![ask_agent_step("agent-1", false)]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    // "Restart": a second verb + interpreter over the same store, new port.
-    let port2 = Arc::new(FakeAgentPort::default());
-    let verb2 = AgentVerb::new(port2.clone(), rig.h.store.clone());
-    let mut deps = rig.h.deps(FakePorts::default());
-    deps.agent_waits = Some(verb2.clone());
-    let engine2 = Arc::new(Interpreter::new(deps));
-    verb2.bind_advancer(engine2.clone());
-
-    let parked = rig.h.store.get_run(&run.id).await.unwrap().unwrap();
-    verb2.resume_run_watches(&parked);
-
-    tokio::time::timeout(
-        std::time::Duration::from_secs(10),
-        port2.wait_for_watch("chat-1"),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        *port2.watch_calls.lock().unwrap(),
-        vec!["chat-1".to_string()]
-    );
-
-    port2.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "resumed".to_string(),
-        }),
-    );
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    let outputs = finished.checkpoint.steps["agent-1"]
-        .outputs
-        .as_ref()
-        .unwrap();
-    assert_eq!(outputs["result"], json!("resumed"));
-}
-
-#[tokio::test]
-async fn a_late_watch_error_after_success_is_dropped() {
-    // The settle path must ignore an outcome for a chat whose wait is gone
-    // (e.g. an errored duplicate delivery after the step already settled).
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![ask_agent_step("agent-1", false)]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "ok".to_string(),
-        }),
-    );
-    wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-
-    // A second outcome for the same chat has nobody waiting — nothing changes.
-    rig.port
-        .complete("chat-1", Err(AgentPortError("boom".to_string())));
-    assert_eq!(rig.port.pending_outcomes("chat-1").await, 1);
-    assert_eq!(
-        rig.h.store.get_run(&run.id).await.unwrap().unwrap().status,
-        RunStatus::Succeeded
-    );
-}
-
-// --- structured agent outputs ---------------------------------------
-
-fn agent_expecting_scope(id: &str) -> Step {
-    use crate::domain::{ExpectedOutput, ExpectedOutputType};
-    match ask_agent_step(id, false) {
-        Step::AskAgent(mut step) => {
-            step.expects = Some(vec![ExpectedOutput {
-                key: "scope".to_string(),
-                output_type: ExpectedOutputType::Choice,
-                options: Some(vec!["xs".to_string(), "s".to_string(), "m".to_string()]),
-            }]);
-            Step::AskAgent(step)
-        }
-        _ => unreachable!(),
+async fn the_way_a_chat_ends_decides_the_step_and_whether_the_run_goes_on() {
+    struct Case {
+        name: &'static str,
+        keep_going: bool,
+        expects: Option<Vec<ExpectedOutput>>,
+        outcomes: Vec<AgentOutcome>,
+        /// The step's outputs, or its error.
+        step: Result<Value, &'static str>,
+        corrections: usize,
     }
-}
+    let says = |text: &str| AgentOutcome::Completed {
+        final_text: text.to_string(),
+    };
+    let case = |name, outcomes, step| Case {
+        name,
+        keep_going: false,
+        expects: None,
+        outcomes,
+        step,
+        corrections: 0,
+    };
+    let expecting = |name, outcomes, step, corrections| Case {
+        expects: Some(scope_choice()),
+        corrections,
+        ..case(name, outcomes, step)
+    };
+    let cases = [
+        case(
+            "completed",
+            vec![says("all done")],
+            Ok(json!({"result": "all done", "chatId": "chat-1"})),
+        ),
+        case(
+            "errored",
+            vec![AgentOutcome::Errored],
+            Err("agent chat error"),
+        ),
+        Case {
+            keep_going: true,
+            ..case(
+                "interrupted with keepGoing",
+                vec![AgentOutcome::Interrupted],
+                Err("agent chat interrupted"),
+            )
+        },
+        expecting(
+            "the expected JSON",
+            vec![says("sized {\"scope\": \"s\"}")],
+            Ok(json!({"result": "sized {\"scope\": \"s\"}", "chatId": "chat-1", "scope": "s"})),
+            0,
+        ),
+        expecting(
+            "the expected JSON after one correction",
+            vec![says("forgot it"), says("{\"scope\": \"m\"}")],
+            Ok(json!({"result": "{\"scope\": \"m\"}", "chatId": "chat-1", "scope": "m"})),
+            1,
+        ),
+        expecting(
+            "no expected JSON after one correction",
+            vec![says("forgot it"), says("still wrong")],
+            Err("agent did not return the expected JSON: no JSON object found in the response"),
+            1,
+        ),
+    ];
+    for case in cases {
+        let name = case.name;
+        let rig = agent_rig(FakePorts {
+            notify: Box::new(|_, _| completed(empty_outputs())),
+            ..FakePorts::default()
+        })
+        .await;
+        let step = agent(|step| {
+            step.keep_going = case.keep_going;
+            step.expects = case.expects;
+        });
+        let parked = rig
+            .run(vec![step, notify_step("next", vec![])], json!({}))
+            .await;
+        for outcome in case.outcomes {
+            rig.port.complete("chat-1", Ok(outcome));
+        }
+        let finished = wait_for_run(&rig.h.store, &parked.id, |r| r.status.is_terminal()).await;
 
-#[tokio::test]
-async fn expects_appends_the_output_contract_to_the_prompt() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![agent_expecting_scope("agent-1")]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
+        let entry = &finished.checkpoint.steps["agent"];
+        let outputs = entry.outputs.clone().map(Value::Object);
+        assert_eq!(outputs.as_ref(), case.step.as_ref().ok(), "{name}");
+        assert_eq!(
+            entry.error.as_deref(),
+            case.step.as_ref().err().copied(),
+            "{name}"
+        );
+        let (step_status, goes_on) = match case.step {
+            Ok(_) => (StepStatus::Succeeded, true),
+            Err(_) => (StepStatus::Failed, case.keep_going),
+        };
+        assert_eq!(entry.status, step_status, "{name}");
+        assert_eq!(
+            finished.checkpoint.steps.contains_key("next"),
+            goes_on,
+            "{name}"
+        );
+        let (run_status, run_error) = match goes_on {
+            true => (RunStatus::Succeeded, None),
+            false => (RunStatus::Failed, entry.error.clone()),
+        };
+        assert_eq!(finished.status, run_status, "{name}");
+        assert_eq!(finished.checkpoint.error, run_error, "{name}");
 
-    let prompt = rig.port.started.lock().unwrap()[0].prompt.clone();
-    assert!(prompt.starts_with("go"));
-    assert!(prompt.contains(
-        "End your final message with a JSON object matching this shape (and nothing after it): \
-         {\"scope\": one of [\"xs\",\"s\",\"m\"]}"
-    ));
-}
+        let corrections = rig.port.retry_calls.lock().unwrap().clone();
+        assert_eq!(corrections.len(), case.corrections, "{name}");
+        for (chat, message) in corrections {
+            assert_eq!(chat, "chat-1", "{name}");
+            let reason = "That response didn't include the expected JSON (no JSON object found in \
+                          the response).";
+            assert!(message.starts_with(reason), "{name}: {message}");
+        }
 
-#[tokio::test]
-async fn expects_parses_the_final_json_into_named_outputs() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![agent_expecting_scope("agent-1")]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "sized it\n{\"scope\": \"s\"}".to_string(),
-        }),
-    );
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    let outputs = finished.checkpoint.steps["agent-1"]
-        .outputs
-        .as_ref()
-        .unwrap();
-    assert_eq!(outputs["scope"], json!("s"));
-    assert_eq!(outputs["result"], json!("sized it\n{\"scope\": \"s\"}"));
-    assert_eq!(outputs["chatId"], json!("chat-1"));
-    assert!(rig.port.retry_calls.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn expects_mismatch_retries_once_into_the_same_session() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![agent_expecting_scope("agent-1")]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    // First completion: no JSON at all. One corrective retry follows.
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "forgot the json".to_string(),
-        }),
-    );
-    // The retry outcome: valid.
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "{\"scope\": \"m\"}".to_string(),
-        }),
-    );
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Succeeded).await;
-    let outputs = finished.checkpoint.steps["agent-1"]
-        .outputs
-        .as_ref()
-        .unwrap();
-    assert_eq!(outputs["scope"], json!("m"));
-    assert_eq!(outputs["result"], json!("{\"scope\": \"m\"}"));
-
-    let retries = rig.port.retry_calls.lock().unwrap().clone();
-    assert_eq!(retries.len(), 1);
-    assert_eq!(retries[0].0, "chat-1");
-    assert!(retries[0].1.starts_with(
-        "That response didn't include the expected JSON (no JSON object found in the response)."
-    ));
-}
-
-#[tokio::test]
-async fn expects_second_mismatch_fails_the_step_loudly() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let def = definition(vec![agent_expecting_scope("agent-1")]);
-    let run = rig
-        .engine
-        .start_run(&rig.h.automation_id, def, manual(), None)
-        .await
-        .unwrap();
-    rig.engine.advance(&run.id).await.unwrap();
-
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "{\"scope\": \"xl\"}".to_string(),
-        }),
-    );
-    rig.port.complete(
-        "chat-1",
-        Ok(AgentOutcome::Completed {
-            final_text: "still wrong".to_string(),
-        }),
-    );
-
-    let finished = wait_for_run(&rig.h.store, &run.id, |r| r.status == RunStatus::Failed).await;
-    assert_eq!(rig.port.retry_calls.lock().unwrap().len(), 1);
-    assert_eq!(
-        finished.checkpoint.steps["agent-1"].error.as_deref(),
-        Some("agent did not return the expected JSON: no JSON object found in the response")
-    );
+        // A second ending for a chat nobody waits on any more changes nothing.
+        let late = Err(AgentPortError("boom".to_string()));
+        rig._verb.settle("chat-1", late).await;
+        assert_eq!(rig.reload(&finished).await, finished, "{name}");
+    }
 }

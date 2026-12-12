@@ -1,82 +1,70 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useTheme, applyStoredTheme } from '../theme';
 
-// applyStoredScale delegates to the host's native page zoom (no-op in jsdom);
-// mock the host so we can assert the factor setZoom is called with.
 const { setZoomMock } = vi.hoisted(() => ({ setZoomMock: vi.fn() }));
 vi.mock('@/lib/host', () => ({ getHost: () => ({ setZoom: setZoomMock }) }));
 
-// Reset module registry and localStorage before every test so each case starts
-// from a clean slate. The theme store reads localStorage at module-init time,
-// so tests that verify the initial value must re-import after seeding storage.
+// The theme store reads localStorage at import, so each case seeds storage and then imports.
 beforeEach(() => {
   localStorage.clear();
   vi.resetModules();
   setZoomMock.mockClear();
   Reflect.deleteProperty(window, 'matchMedia');
+  document.documentElement.className = '';
 });
 
 function installMatchMedia(matches: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: vi.fn(() => ({ matches })),
-  });
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches })) });
 }
 
-// ---------------------------------------------------------------------------
-// theme store — initial mode defaults to 'system' when localStorage is empty
-// ---------------------------------------------------------------------------
+const theme = async () => (await import('../theme')).useTheme;
 
-describe('theme store — default mode is system when localStorage has no entry', () => {
-  it("mode is 'system' and resolves light when matchMedia is unavailable", async () => {
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'light' });
+describe('stored preferences', () => {
+  it.each([
+    ['dark', false, 'dark'],
+    ['system', true, 'dark'],
+  ] as const)(
+    'a stored %s with a dark OS %s resolves to %s and applies the dark class',
+    async (mode, dark, resolvedMode) => {
+      installMatchMedia(dark);
+      localStorage.setItem('mf-theme', mode);
+      document.documentElement.setAttribute('data-scheme', 'ocean');
+      expect((await theme()).getState()).toMatchObject({ mode, resolvedMode });
+      (await import('../theme')).applyStoredTheme();
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(document.documentElement.hasAttribute('data-scheme')).toBe(false);
+    },
+  );
+
+  it.each([
+    ['dark', false],
+    ['system', true],
+  ] as const)('setMode(%s) persists and resolves to dark', async (mode, dark) => {
+    installMatchMedia(dark);
+    localStorage.setItem('mf-theme', 'light');
+    const t = await theme();
+    t.getState().setMode(mode);
+    expect(t.getState()).toMatchObject({ mode, resolvedMode: 'dark' });
+    expect(localStorage.getItem('mf-theme')).toBe(mode);
   });
-});
 
-// ---------------------------------------------------------------------------
-// theme store — initial mode reads stored 'dark'
-// ---------------------------------------------------------------------------
-
-describe("theme store — initial mode is 'dark' when localStorage holds 'dark'", () => {
-  it("mode is 'dark' after seeding localStorage with 'dark'", async () => {
-    localStorage.setItem('mf-theme', 'dark');
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState()).toMatchObject({ mode: 'dark', resolvedMode: 'dark' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// theme store — system and invalid stored values follow the operating system
-// ---------------------------------------------------------------------------
-
-describe('theme store — system preference resolution', () => {
-  it("mode is 'system' when localStorage holds an unrecognised value", async () => {
+  it('reads unknown stored values as System mode and the normal scale', async () => {
     localStorage.setItem('mf-theme', 'purple');
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'light' });
+    localStorage.setItem('mf-ui-scale', 'gigantic');
+    expect((await theme()).getState()).toMatchObject({ mode: 'system', resolvedMode: 'light', uiScale: 'normal' });
   });
 
-  it('resolves System to the current dark operating-system theme', async () => {
-    installMatchMedia(true);
-    localStorage.setItem('mf-theme', 'system');
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'dark' });
-  });
-
-  it('updates the resolved mode for operating-system changes only in System mode', async () => {
-    const { useTheme } = await import('../theme');
-    useTheme.getState().syncSystemMode(true);
-    expect(useTheme.getState().resolvedMode).toBe('dark');
-
-    useTheme.getState().setMode('light');
-    useTheme.getState().syncSystemMode(true);
-    expect(useTheme.getState()).toMatchObject({ mode: 'light', resolvedMode: 'light' });
+  it('follows operating-system changes only in System mode', async () => {
+    const t = await theme();
+    t.getState().syncSystemMode(true);
+    expect(t.getState().resolvedMode).toBe('dark');
+    t.getState().setMode('light');
+    t.getState().syncSystemMode(true);
+    expect(t.getState()).toMatchObject({ mode: 'light', resolvedMode: 'light' });
   });
 });
 
-describe('theme store — temporary appearance toggle', () => {
+describe('temporary appearance toggle', () => {
   it.each([
     { mode: 'system', matchesDark: true, appearance: 'light' },
     { mode: 'light', matchesDark: false, appearance: 'dark' },
@@ -84,136 +72,43 @@ describe('theme store — temporary appearance toggle', () => {
   ] as const)('preserves the saved $mode preference', async ({ mode, matchesDark, appearance }) => {
     installMatchMedia(matchesDark);
     localStorage.setItem('mf-theme', mode);
-    const { useTheme } = await import('../theme');
-    useTheme.getState().toggle();
-    expect(useTheme.getState()).toMatchObject({ mode, resolvedMode: appearance });
+    const t = await theme();
+    t.getState().toggle();
+    expect(t.getState()).toMatchObject({ mode, resolvedMode: appearance });
     expect(localStorage.getItem('mf-theme')).toBe(mode);
   });
 
-  it('does not persist an override when the preference defaults to System', async () => {
-    const { useTheme } = await import('../theme');
-    useTheme.getState().toggle();
-    expect(useTheme.getState().resolvedMode).toBe('dark');
+  it('flips on repeated toggles and is gone after a restart when the preference defaults to System', async () => {
+    const t = await theme();
+    t.getState().toggle();
+    expect(t.getState()).toMatchObject({ mode: 'system', resolvedMode: 'dark' });
     expect(localStorage.getItem('mf-theme')).toBeNull();
-
+    t.getState().toggle();
+    expect(t.getState().resolvedMode).toBe('light');
+    t.getState().toggle();
     vi.resetModules();
-    const { useTheme: restartedTheme } = await import('../theme');
-    expect(restartedTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'light' });
-  });
-
-  it('flips the visible appearance on repeated toggles without changing the preference', async () => {
-    const { useTheme } = await import('../theme');
-    useTheme.getState().toggle();
-    expect(useTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'dark' });
-    useTheme.getState().toggle();
-    expect(useTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'light' });
+    expect((await theme()).getState()).toMatchObject({ mode: 'system', resolvedMode: 'light' });
   });
 
   it('clears the override when a preference is selected', async () => {
-    const { useTheme } = await import('../theme');
-    useTheme.getState().setMode('light');
-    useTheme.getState().toggle();
-    expect(useTheme.getState()).toMatchObject({ mode: 'light', resolvedMode: 'dark' });
-    useTheme.getState().setMode('light');
-    expect(useTheme.getState()).toMatchObject({ mode: 'light', resolvedMode: 'light' });
+    const t = await theme();
+    t.getState().setMode('light');
+    t.getState().toggle();
+    expect(t.getState()).toMatchObject({ mode: 'light', resolvedMode: 'dark' });
+    t.getState().setMode('light');
+    expect(t.getState()).toMatchObject({ mode: 'light', resolvedMode: 'light' });
   });
 });
 
-// ---------------------------------------------------------------------------
-// theme store — setMode('dark') sets mode and persists to localStorage
-// ---------------------------------------------------------------------------
-
-describe("theme store — setMode('dark') updates mode and persists", () => {
-  it("mode is 'dark' and localStorage['mf-theme'] is 'dark' after setMode('dark')", async () => {
-    // No seed → starts light.
-    const { useTheme: freshTheme } = await import('../theme');
-    freshTheme.getState().setMode('dark');
-    expect(freshTheme.getState()).toMatchObject({ mode: 'dark', resolvedMode: 'dark' });
-    expect(localStorage.getItem('mf-theme')).toBe('dark');
-  });
-
-  it("setMode('system') persists and resolves the current operating-system theme", async () => {
-    installMatchMedia(true);
-    localStorage.setItem('mf-theme', 'light');
-    const { useTheme: freshTheme } = await import('../theme');
-    freshTheme.getState().setMode('system');
-    expect(freshTheme.getState()).toMatchObject({ mode: 'system', resolvedMode: 'dark' });
-    expect(localStorage.getItem('mf-theme')).toBe('system');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// theme store — applyStoredTheme
-// ---------------------------------------------------------------------------
-
-describe('theme store — applyStoredTheme', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    useTheme.setState({ mode: 'light' });
-    document.documentElement.className = '';
-    document.documentElement.removeAttribute('data-scheme');
-  });
-
-  it('writes the dark class from localStorage', () => {
-    localStorage.setItem('mf-theme', 'dark');
-    applyStoredTheme();
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-  });
-
-  it('writes the dark class from a dark operating-system theme in System mode', async () => {
-    installMatchMedia(true);
-    localStorage.setItem('mf-theme', 'system');
-    const { applyStoredTheme: applyFreshStoredTheme } = await import('../theme');
-    applyFreshStoredTheme();
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-  });
-
-  it('removes a lingering data-scheme from an older build unconditionally', () => {
-    document.documentElement.setAttribute('data-scheme', 'ocean');
-    applyStoredTheme();
-    expect(document.documentElement.hasAttribute('data-scheme')).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// theme store — uiScale axis
-// ---------------------------------------------------------------------------
-describe('theme store — uiScale axis', () => {
-  it("uiScale defaults to 'normal' when localStorage is empty", async () => {
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState().uiScale).toBe('normal');
-  });
-
-  it("uiScale reads a stored 'compact'", async () => {
+describe('uiScale', () => {
+  it('reads a stored scale, persists a chosen one, and applies it as the host zoom', async () => {
     localStorage.setItem('mf-ui-scale', 'compact');
-    const { useTheme } = await import('../theme');
+    const { useTheme, applyStoredScale, UI_SCALE_FACTORS } = await import('../theme');
     expect(useTheme.getState().uiScale).toBe('compact');
-  });
-
-  it("invalid stored uiScale falls back to 'normal'", async () => {
-    localStorage.setItem('mf-ui-scale', 'gigantic');
-    const { useTheme } = await import('../theme');
-    expect(useTheme.getState().uiScale).toBe('normal');
-  });
-
-  it("setUiScale('large') updates state and persists", async () => {
-    const { useTheme } = await import('../theme');
     useTheme.getState().setUiScale('large');
     expect(useTheme.getState().uiScale).toBe('large');
     expect(localStorage.getItem('mf-ui-scale')).toBe('large');
-  });
-
-  it('applyStoredScale calls host.setZoom with the matching factor', async () => {
-    localStorage.setItem('mf-ui-scale', 'large');
-    const { applyStoredScale, UI_SCALE_FACTORS } = await import('../theme');
     applyStoredScale();
     expect(setZoomMock).toHaveBeenCalledWith(UI_SCALE_FACTORS.large);
-  });
-
-  it('applyStoredScale calls host.setZoom with the compact factor', async () => {
-    localStorage.setItem('mf-ui-scale', 'compact');
-    const { applyStoredScale, UI_SCALE_FACTORS } = await import('../theme');
-    applyStoredScale();
-    expect(setZoomMock).toHaveBeenCalledWith(UI_SCALE_FACTORS.compact);
   });
 });

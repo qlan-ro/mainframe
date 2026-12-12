@@ -1,154 +1,124 @@
+use super::test_support::{handlers, session};
 use super::*;
+use mainframe_adapter_api::idle_compaction::{CompactionOrigin, NativeCompactionRequest};
 use mainframe_adapter_api::test_support::RecordingSink;
+use mainframe_background_tasks::tracker::TaskSeed;
+use mainframe_types::background_task::{BackgroundTaskToolName, BackgroundWorkKind};
 
-fn session() -> CodexSession {
-    CodexSession::new(
-        SessionOptions {
-            project_path: "/tmp".into(),
-            chat_id: None,
-            mainframe_chat_id: "chat".into(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        ResolvedPath::from_value("/usr/bin:/bin"),
-        Arc::new(BackgroundTaskTracker::new()),
-    )
-}
+type Step<'a> = &'a dyn Fn();
 
-#[test]
-fn codex_idle_clock_tracks_work_without_counting_status_pings() {
-    let session = session();
-    let handlers = session.build_handlers(Arc::new(ApprovalHandler::new(Arc::new(
-        RecordingSink::default(),
-    ))));
-    for method in [
-        "thread/started",
-        "turn/started",
-        "turn/completed",
-        "item/started",
-        "item/agentMessage/delta",
-        "item/completed",
-        "thread/compacted",
-        "serverRequest/resolved",
-    ] {
-        session.last_activity_ms.store(42, Ordering::SeqCst);
-        (handlers.on_notification)(method.into(), Value::Null);
-        assert!(session.last_activity_at().unwrap() > 42, "{method}");
-    }
-    for method in [
-        "thread/status/changed",
-        "account/rateLimits/updated",
-        "thread/tokenUsage/updated",
-    ] {
-        session.last_activity_ms.store(42, Ordering::SeqCst);
-        (handlers.on_notification)(method.into(), Value::Null);
-        assert_eq!(session.last_activity_at(), Some(42), "{method}");
-    }
-}
-
-#[test]
-fn codex_pending_server_approval_blocks_idle_release_until_answered() {
-    let session = session();
-    let approval = Arc::new(ApprovalHandler::new(Arc::new(RecordingSink::default())));
-    *session.approval_handler.lock_recover() = Some(approval.clone());
-    let handlers = session.build_handlers(approval);
-    session.last_activity_ms.store(42, Ordering::SeqCst);
-    assert!(!session.blocks_idle_offload());
+fn request_approval(handlers: &JsonRpcHandlers) {
     (handlers.on_request)(
         "item/fileChange/requestApproval".into(),
         json!({"itemId":"file"}),
         crate::types::RequestId::Number(7),
     );
-    assert!(session.blocks_idle_offload());
-    assert!(session.last_activity_at().unwrap() > 42);
-    (handlers.on_notification)("serverRequest/resolved".into(), json!({"requestId":7}));
-    assert!(!session.blocks_idle_offload());
 }
 
 #[test]
-fn codex_turn_and_child_work_individually_block_idle_release() {
+fn codex_idle_clock_tracks_work_without_counting_status_pings() {
     let session = session();
-    assert!(!session.blocks_idle_offload());
-    session.state.lock_recover().current_turn_id = Some("turn".into());
-    assert!(session.blocks_idle_offload());
-    session.state.lock_recover().current_turn_id = None;
-    assert!(!session.blocks_idle_offload());
-    session
-        .state
-        .lock_recover()
-        .agent_task_ids
-        .insert("child".into(), "task".into());
-    assert!(session.blocks_idle_offload());
-    session.state.lock_recover().agent_task_ids.clear();
-    assert!(!session.blocks_idle_offload());
+    let handlers = handlers(&session);
+    for (method, is_work) in [
+        ("thread/started", true),
+        ("turn/started", true),
+        ("turn/completed", true),
+        ("item/started", true),
+        ("item/agentMessage/delta", true),
+        ("item/completed", true),
+        ("thread/compacted", true),
+        ("serverRequest/resolved", true),
+        ("thread/status/changed", false),
+        ("account/rateLimits/updated", false),
+        ("thread/tokenUsage/updated", false),
+    ] {
+        session.last_activity_ms.store(42, Ordering::SeqCst);
+        (handlers.on_notification)(method.into(), Value::Null);
+        assert_eq!(session.last_activity_at() > Some(42), is_work, "{method}");
+    }
+    session.last_activity_ms.store(42, Ordering::SeqCst);
+    request_approval(&handlers);
+    assert!(session.last_activity_at() > Some(42));
 }
 
 #[test]
-fn codex_native_compaction_blocks_idle_release() {
-    use mainframe_adapter_api::idle_compaction::{CompactionOrigin, NativeCompactionRequest};
+fn every_kind_of_live_work_blocks_idle_release_until_it_ends() {
     let session = session();
-    let maintenance = session.state.lock_recover().maintenance.clone();
-    let _completion = maintenance
-        .begin(NativeCompactionRequest {
-            id: "compact".into(),
-            session_generation: session.id.clone(),
-            origin: CompactionOrigin::Idle,
-            command_uuid: "command".into(),
-        })
-        .unwrap();
-    assert!(session.blocks_idle_offload());
-    maintenance.finish(false);
-    assert!(!session.blocks_idle_offload());
-}
-
-#[test]
-fn codex_live_background_work_blocks_idle_release() {
-    use mainframe_background_tasks::tracker::TaskSeed;
-    use mainframe_types::background_task::{BackgroundTaskToolName, BackgroundWorkKind};
-    let session = session();
-    let tracker = session
-        .state
-        .lock_recover()
-        .background_tasks
-        .clone()
-        .unwrap();
-    tracker.start(
-        "chat",
-        TaskSeed {
-            id: "task".into(),
-            kind: BackgroundWorkKind::Bash,
-            tool_name: BackgroundTaskToolName::Bash,
-            tool_use_id: "tool".into(),
-            command: "".into(),
-            description: "".into(),
-            workflow_name: None,
-        },
-        "/tmp/test-only-output".into(),
-    );
-    assert!(session.blocks_idle_offload());
-    tracker.end_all_running("chat");
-    assert!(!session.blocks_idle_offload());
-}
-
-#[test]
-fn codex_ephemeral_threads_cannot_be_released_for_resume() {
-    let session = session();
-    assert!(!session.blocks_idle_offload());
-    session.config.lock_recover().no_persistence = true;
-    assert!(session.blocks_idle_offload());
+    let sink = Arc::new(RecordingSink::default());
+    *session.sink.lock_recover() = sink.clone();
+    let handlers = handlers(&session);
+    let state = || session.state.lock_recover();
+    let maintenance = state().maintenance.clone();
+    let tracker = state().background_tasks.clone().unwrap();
+    let cases: [(&str, Step, Step); 6] = [
+        ("approval", &|| request_approval(&handlers), &|| {
+            for params in [
+                json!({"threadId":"t1","requestId":7}),
+                json!({"requestId":7}),
+            ] {
+                (handlers.on_notification)("serverRequest/resolved".into(), params);
+            }
+        }),
+        (
+            "turn",
+            &|| state().current_turn_id = Some("turn".into()),
+            &|| state().current_turn_id = None,
+        ),
+        (
+            "child",
+            &|| drop(state().agent_task_ids.insert("child".into(), "task".into())),
+            &|| state().agent_task_ids.clear(),
+        ),
+        (
+            "native compaction",
+            &|| {
+                let request = NativeCompactionRequest {
+                    id: "compact".into(),
+                    session_generation: session.id.clone(),
+                    origin: CompactionOrigin::Idle,
+                    command_uuid: "command".into(),
+                };
+                drop(maintenance.begin(request).unwrap());
+            },
+            &|| maintenance.finish(false),
+        ),
+        (
+            "background work",
+            &|| {
+                let seed = TaskSeed {
+                    id: "task".into(),
+                    kind: BackgroundWorkKind::Bash,
+                    tool_name: BackgroundTaskToolName::Bash,
+                    tool_use_id: "tool".into(),
+                    command: "".into(),
+                    description: "".into(),
+                    workflow_name: None,
+                };
+                tracker.start("chat", seed, "/tmp/test-only-output".into());
+            },
+            &|| tracker.end_all_running("chat"),
+        ),
+        (
+            "ephemeral thread, which cannot be resumed",
+            &|| session.config.lock_recover().no_persistence = true,
+            &|| session.config.lock_recover().no_persistence = false,
+        ),
+    ];
+    for (name, begin, end) in cases {
+        assert!(!session.blocks_idle_offload(), "before: {name}");
+        begin();
+        assert!(session.blocks_idle_offload(), "{name}");
+        end();
+        assert!(!session.blocks_idle_offload(), "after: {name}");
+    }
+    assert_eq!(sink.cancelled.lock_recover().len(), 1);
 }
 
 #[test]
 fn idle_close_loses_to_reader_work_after_the_initial_check() {
     let session = session();
-    let approval = Arc::new(ApprovalHandler::new(Arc::new(RecordingSink::default())));
-    *session.approval_handler.lock_recover() = Some(approval.clone());
-    let handlers = session.build_handlers(approval);
+    let handlers = handlers(&session);
     session.last_activity_ms.store(42, Ordering::SeqCst);
-
-    assert_eq!(session.last_activity_at(), Some(42));
-    assert!(!session.blocks_idle_offload());
     let intake = session.idle_intake.lock_recover().clone();
     let entered = intake.enter().unwrap();
     assert!(
@@ -165,11 +135,7 @@ fn idle_close_loses_to_reader_work_after_the_initial_check() {
 
     session.last_activity_ms.store(42, Ordering::SeqCst);
     assert!(session.try_reserve_idle_close(43));
-    (handlers.on_request)(
-        "item/fileChange/requestApproval".into(),
-        json!({"itemId":"file"}),
-        crate::types::RequestId::Number(7),
-    );
+    request_approval(&handlers);
     assert_eq!(session.last_activity_at(), Some(42));
     assert!(
         !session.blocks_idle_offload(),

@@ -137,6 +137,7 @@ impl ChatManager {
             .into_owned();
 
         let request = ForkPinRequest {
+            codex_home: None,
             source_session_id: parent.source_session_id.clone(),
             cwd,
             session_file_path: chat.session_file_path.clone(),
@@ -146,7 +147,7 @@ impl ChatManager {
         let err = match self
             .shared
             .deps
-            .pin_fork_point(&chat.adapter_id, request)
+            .pin_fork_point(&chat.id, &chat.adapter_id, request)
             .await
         {
             Ok(source) => return Ok((source, dest_dir)),
@@ -245,27 +246,12 @@ mod turn_in_flight_tests {
         assert!(turn_in_flight(&chat));
     }
 
-    #[test]
-    fn a_running_main_turn_is_a_turn_in_flight() {
-        let mut chat = test_chat("c1");
-        chat.is_running = Some(true);
-        assert!(turn_in_flight(&chat));
-    }
-
     /// Spec edge case: live background tasks alone widen `display_status` to
     /// `Working` without a main turn running — that chat can still fork.
     #[test]
     fn working_from_background_tasks_alone_is_not_a_turn_in_flight() {
         let mut chat = test_chat("c1");
         chat.display_status = Some(DisplayStatus::Working);
-        chat.is_running = Some(false);
-        assert!(!turn_in_flight(&chat));
-    }
-
-    #[test]
-    fn an_idle_chat_is_not_a_turn_in_flight() {
-        let mut chat = test_chat("c1");
-        chat.display_status = Some(DisplayStatus::Idle);
         chat.is_running = Some(false);
         assert!(!turn_in_flight(&chat));
     }

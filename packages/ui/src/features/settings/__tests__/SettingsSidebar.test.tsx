@@ -1,88 +1,35 @@
-/**
- * SettingsSidebar — "Providers" nav auto-select regression test.
- *
- * Bug: clicking the top-level "Providers" nav item only set `activeTab`, never
- * `selectedProvider`, so `ProvidersPane` rendered its blank state ("Select a
- * provider from the sidebar to configure it.") until the user picked a specific
- * provider underneath. Fix: clicking "Providers" with no provider selected yet
- * auto-selects the first installed adapter (falling back to the first adapter),
- * mirroring the fallback chain in `ProviderModelSelect.tsx`.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { SettingsSidebar } from '../SettingsSidebar';
-import { useSettingsStore } from '../../../store/settings';
-import { seedAdapters, resetAdapters } from '../../../store/adapters';
+import { beforeEach, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
+import { useSettingsStore } from '@/store/settings';
+import { resetAdapters, seedAdapters } from '@/store/adapters';
+import { SettingsSidebar } from '../SettingsSidebar';
 
-vi.mock('@/lib/daemon/ws-client', () => ({ daemonWs: { onEvent: () => () => {} } }));
-
-const geminiAdapter = {
-  id: 'gemini',
-  name: 'Gemini',
-  description: '',
-  installed: false,
-  capabilities: { planMode: false },
-  models: [],
-} as unknown as AdapterInfo;
-
-const claudeAdapter = {
-  id: 'claude',
-  name: 'Claude',
-  description: '',
-  installed: true,
-  capabilities: { planMode: true },
-  models: [],
-} as unknown as AdapterInfo;
+const gemini = { id: 'gemini', name: 'Gemini', installed: false } as AdapterInfo;
+const claude = { id: 'claude', name: 'Claude', installed: true } as AdapterInfo;
 
 beforeEach(() => {
   useSettingsStore.setState({ activeTab: 'general', selectedProvider: null });
   resetAdapters();
 });
-afterEach(() => vi.clearAllMocks());
 
-describe('SettingsSidebar — Providers nav auto-select', () => {
-  it('auto-selects the first installed adapter when clicking Providers with none selected', () => {
-    seedAdapters([geminiAdapter, claudeAdapter]);
-    render(<SettingsSidebar />);
-    fireEvent.click(screen.getByTestId('settings-nav-providers'));
-    expect(useSettingsStore.getState().selectedProvider).toBe('claude');
-  });
-
-  it('falls back to the first adapter when none are installed', () => {
-    seedAdapters([geminiAdapter]);
-    render(<SettingsSidebar />);
-    fireEvent.click(screen.getByTestId('settings-nav-providers'));
-    expect(useSettingsStore.getState().selectedProvider).toBe('gemini');
-  });
-
-  it('does not override an already-selected provider', () => {
-    useSettingsStore.setState({ selectedProvider: 'gemini' });
-    seedAdapters([geminiAdapter, claudeAdapter]);
-    render(<SettingsSidebar />);
-    fireEvent.click(screen.getByTestId('settings-nav-providers'));
-    expect(useSettingsStore.getState().selectedProvider).toBe('gemini');
-  });
-
-  it('does not touch selectedProvider when clicking a different tab', () => {
-    seedAdapters([claudeAdapter]);
-    render(<SettingsSidebar />);
-    fireEvent.click(screen.getByTestId('settings-nav-about'));
-    expect(useSettingsStore.getState().selectedProvider).toBeNull();
-  });
+it.each([
+  ['the first installed provider', null, [gemini, claude], 'claude'],
+  ['the first provider when none is installed', null, [gemini], 'gemini'],
+  ['the provider already selected', 'gemini', [gemini, claude], 'gemini'],
+])('opens Providers on %s, never on a blank pane', (_name, selectedProvider, adapters, expected) => {
+  useSettingsStore.setState({ selectedProvider });
+  seedAdapters(adapters);
+  render(<SettingsSidebar />);
+  fireEvent.click(screen.getByTestId('settings-nav-providers'));
+  expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'providers', selectedProvider: expected });
 });
 
-describe('SettingsSidebar — Chat tab', () => {
-  it('lists Chat right after General', () => {
-    render(<SettingsSidebar />);
-    const ids = screen.getAllByTestId(/^settings-nav-/).map((el) => el.getAttribute('data-testid'));
-    expect(ids.slice(0, 3)).toEqual(['settings-nav-general', 'settings-nav-chat', 'settings-nav-providers']);
-    expect(screen.getByTestId('settings-nav-chat')).toHaveTextContent('Chat');
-  });
-
-  it('opens the Chat tab when clicked', () => {
-    render(<SettingsSidebar />);
-    fireEvent.click(screen.getByTestId('settings-nav-chat'));
-    expect(useSettingsStore.getState().activeTab).toBe('chat');
-  });
+it('lists Chat right after General and opens it without selecting a provider', () => {
+  seedAdapters([claude]);
+  render(<SettingsSidebar />);
+  const names = screen.getAllByTestId(/^settings-nav-/).map((item) => item.textContent);
+  expect(names.slice(0, 3)).toEqual(['General', 'Chat', 'Providers']);
+  fireEvent.click(screen.getByTestId('settings-nav-chat'));
+  expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'chat', selectedProvider: null });
 });

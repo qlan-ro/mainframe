@@ -109,13 +109,10 @@ impl ChatOffload {
         // bookkeeping (see `TeardownMode::Offload` for what survives). Do NOT
         // emit `ChatEnded` here (Design): that would tell the chat surface a
         // possibly-on-screen chat's facade session ended.
-        let clearing_snapshot = self.active_chats.get(chat_id).and_then(|cell| {
-            let guard = cell.value().lock_recover();
-            (guard.chat.adapter_id == "claude").then(|| {
-                let mut chat = guard.chat.clone();
-                chat.process_state = Some(None);
-                chat
-            })
+        let clearing_snapshot = self.active_chats.get(chat_id).map(|cell| {
+            let mut chat = cell.value().lock_recover().chat.clone();
+            chat.process_state = Some(None);
+            chat
         });
         self.teardown.clear(chat_id, TeardownMode::Offload);
         if let Some(chat) = clearing_snapshot {

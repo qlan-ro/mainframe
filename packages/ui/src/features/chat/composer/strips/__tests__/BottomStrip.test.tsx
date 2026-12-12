@@ -1,172 +1,79 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
-import { BottomStrip, CHAT, changesOptions, renderStrip, state } from './bottom-strip-fixture';
+import { CHAT, changesOptions, renderStrip, state } from './bottom-strip-fixture';
 
-describe('BottomStrip', () => {
-  it('is absent before the session exists', () => {
-    state.mockChat = { ...CHAT, id: '__LOCALID_1' };
-    renderStrip();
-    expect(screen.queryByTestId('composer-bottom-strip')).toBeNull();
-  });
+const WORKTREE = { worktreePath: '/repo/.worktrees/q' };
+const RECORDED = { ...WORKTREE, branchName: 'feat/quota', baseBranch: 'release/stable' };
+const CHANGED = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, loading: false, error: false };
 
-  it('is absent for a session with no project', () => {
-    state.mockChat = { ...CHAT, noProject: true };
-    renderStrip();
-    expect(screen.queryByTestId('composer-bottom-strip')).toBeNull();
-  });
+const DOT = ['·', 'aria-hidden'];
+const LOCAL = ['Local', 'Runs in the local checkout, repo. Isolate in a worktree', '/Users/me/repo'];
+const MOVABLE = ['Worktree', 'Runs in a worktree, q. Worktree options', '/repo/.worktrees/q'];
+const FIXED = ['Worktree', 'Runs in a worktree, q', '/repo/.worktrees/q'];
+const TEMPORARY = [
+  'Temporary · deleted when closed',
+  'Temporary, deleted when closed. Fixed when the session was created',
+  'aria-disabled',
+];
+const branch = (label: string) => [label, `Branch ${label}. Manage branches`, label];
+const QUOTA = branch('feat/quota');
+const CHANGES = ['+1−0', 'Changes: 1 changed file'];
 
-  it('names the local checkout, and keeps the branch manager beside it', () => {
-    renderStrip();
-    expect(screen.getByTestId('composer-worktree-trigger')).toHaveTextContent('Local');
-    expect(screen.getByTestId('composer-worktree-trigger')).toHaveAccessibleName(
-      'Runs in the local checkout, repo. Isolate in a worktree',
-    );
-    expect(screen.getByTestId('composer-branch')).toHaveTextContent('feat/quota');
-  });
+/** Each part of the strip, left to right: what it shows, its accessible name, its tooltip, what it is marked as. */
+const parts = () =>
+  [...(screen.queryByTestId('composer-bottom-strip')?.children ?? [])].map((part) =>
+    [
+      part.textContent,
+      part.getAttribute('aria-label'),
+      (part.matches('[title]') ? part : part.querySelector('[title]'))?.getAttribute('title'),
+      ...['aria-hidden', 'aria-disabled'].filter((mark) => part.getAttribute(mark) === 'true'),
+    ].filter((text) => text != null),
+  );
 
-  it('puts the decorative separator between the controls, outside both accessible names', () => {
-    renderStrip();
-    const where = screen.getByTestId('composer-worktree-trigger');
-    const branch = screen.getByTestId('composer-branch');
-    const dot = screen.getByText('·');
-    expect(where.nextElementSibling).toBe(dot);
-    expect(dot.nextElementSibling).toBe(branch);
-    expect(dot).toHaveAttribute('aria-hidden', 'true');
-    expect(branch).toHaveAccessibleName('Branch feat/quota. Manage branches');
-  });
+const chat = (over: Partial<typeof CHAT> = {}) => ({ mockChat: { ...CHAT, ...over } });
+/** Before the session's own record loads: what the session list knows. */
+const listed = (over: object = {}) => ({
+  mockChat: null,
+  mockListed: { projectId: 'p1', temporary: false, noProject: false, ...WORKTREE, ...over },
+});
 
-  it('shows the stored base only while the worktree is on its recorded branch', () => {
-    state.mockChat = { ...CHAT, worktreePath: '/wt/q', branchName: 'feat/quota', baseBranch: 'release/stable' };
-    const view = renderStrip();
-    const branch = screen.getByTestId('composer-branch');
-    expect(branch).toHaveAccessibleName('Branch feat/quota from release/stable. Manage branches');
-    expect(branch).toHaveTextContent('feat/quota from release/stable');
-    expect(screen.getByTitle('feat/quota from release/stable')).toBeVisible();
+it.each<[string, Partial<typeof state>, string[][], Parameters<typeof renderStrip>[0]?]>([
+  ['the local checkout', chat({ ...RECORDED, worktreePath: undefined }), [LOCAL, DOT, QUOTA, CHANGES]],
+  ['a checkout with no branch', { mockBranch: undefined }, [LOCAL, CHANGES]],
+  ['a worktree with no recorded base', chat(WORKTREE), [MOVABLE, DOT, QUOTA, CHANGES]],
+  [
+    'a worktree on its recorded branch',
+    chat(RECORDED),
+    [MOVABLE, DOT, branch('feat/quota from release/stable'), CHANGES],
+  ],
+  [
+    'a worktree that left its recorded branch',
+    { ...chat(RECORDED), mockBranch: 'feat/other' },
+    [MOVABLE, DOT, branch('feat/other'), CHANGES],
+  ],
+  ['a session that cannot move', chat(WORKTREE), [FIXED, DOT, QUOTA, CHANGES], { fixed: true }],
+  ['a workspace tab, where the review cannot open', chat(), [LOCAL, DOT, QUOTA], { inColumn: false }],
+  ['a temporary session', chat({ temporary: true }), [TEMPORARY, DOT, QUOTA, CHANGES]],
+  [
+    'a temporary session with no changes',
+    { ...chat({ temporary: true }), mockChanges: { ...CHANGED, files: [] } },
+    [TEMPORARY, DOT, QUOTA],
+  ],
+  ['a temporary session with no project', chat({ temporary: true, noProject: true }), [TEMPORARY]],
+  ['a session with no project: nothing', chat({ noProject: true }), []],
+  ['a session that does not exist yet: nothing', chat({ id: '__LOCALID_1' }), []],
+  ['a listed session, with no move yet', listed(), [FIXED, DOT, QUOTA, CHANGES]],
+  ['a listed temporary session', listed({ temporary: true }), [TEMPORARY, DOT, QUOTA, CHANGES]],
+  ['a listed session with no project: nothing', listed({ noProject: true }), []],
+  ['a session the list has not either: nothing', { mockChat: null }, []],
+])('shows %s', (_case, over, expected, options) => {
+  Object.assign(state, { mockChanges: CHANGED }, over);
+  renderStrip(options);
+  expect(parts()).toEqual(expected);
+});
 
-    state.mockBranch = 'feat/other';
-    view.rerender(<BottomStrip />);
-    expect(branch).toHaveTextContent('feat/other');
-    expect(branch).not.toHaveTextContent('from release/stable');
-  });
-
-  it('omits From for a worktree without a recorded base', () => {
-    state.mockChat = { ...CHAT, worktreePath: '/wt/q', branchName: 'feat/quota' };
-    renderStrip();
-    expect(screen.getByTestId('composer-branch')).toHaveTextContent('feat/quota');
-    expect(screen.getByTestId('composer-branch')).not.toHaveTextContent('from');
-  });
-
-  it('names a worktree', () => {
-    state.mockChat = { ...CHAT, worktreePath: '/repo/.worktrees/q' };
-    renderStrip();
-    expect(screen.getByTestId('composer-worktree-trigger')).toHaveTextContent('Worktree');
-    expect(screen.getByTestId('composer-worktree-trigger')).toHaveAccessibleName(
-      'Runs in a worktree, q. Worktree options',
-    );
-  });
-
-  it('leaves the branch out while none resolves', () => {
-    state.mockBranch = undefined;
-    renderStrip();
-    expect(screen.queryByTestId('composer-branch')).toBeNull();
-    expect(screen.queryByText('·')).toBeNull();
-    expect(screen.getByTestId('composer-worktree-trigger')).toBeInTheDocument();
-  });
-
-  it('in a workspace tab, it keeps the branch but not the changes: the review is the chat column’s', () => {
-    state.mockChanges = {
-      files: [{ path: 'a.ts' }],
-      totalAdditions: 1,
-      totalDeletions: 0,
-      loading: false,
-      error: false,
-    };
-    renderStrip({ inColumn: false });
-    expect(screen.getByTestId('composer-branch')).toBeInTheDocument();
-    expect(screen.queryByTestId('composer-changes')).toBeNull();
-  });
-
-  it('fixed, it names where the session runs, offers no move, and keeps the branch and the changes', () => {
-    state.mockChat = { ...CHAT, worktreePath: '/repo/.worktrees/q' };
-    state.mockChanges = {
-      files: [{ path: 'a.ts' }],
-      totalAdditions: 1,
-      totalDeletions: 0,
-      loading: false,
-      error: false,
-    };
-    renderStrip({ fixed: true });
-    expect(screen.getByTestId('composer-where')).toHaveTextContent('Worktree');
-    expect(screen.getByTestId('composer-where')).toHaveAccessibleName('Runs in a worktree, q');
-    expect(screen.queryByTestId('composer-worktree-trigger')).toBeNull();
-    expect(screen.getByTestId('composer-branch')).toHaveTextContent('feat/quota');
-    expect(screen.getByTestId('composer-changes')).toBeInTheDocument();
-  });
-
-  const CHANGED = {
-    files: [{ path: 'a.ts' }],
-    totalAdditions: 1,
-    totalDeletions: 0,
-    loading: false,
-    error: false,
-  };
-
-  it('a temporary session says so, offers no worktree, and keeps its changes', () => {
-    state.mockChat = { ...CHAT, temporary: true };
-    state.mockChanges = CHANGED;
-    renderStrip();
-    expect(screen.getByTestId('composer-temporary')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.queryByTestId('composer-worktree-trigger')).toBeNull();
-    expect(screen.getByTestId('composer-changes')).toBeInTheDocument();
-  });
-
-  it('a temporary session with no changes shows none', () => {
-    state.mockChat = { ...CHAT, temporary: true };
-    renderStrip();
-    expect(screen.queryByTestId('composer-changes')).toBeNull();
-  });
-
-  it('a temporary session with no project has neither branch nor changes', () => {
-    state.mockChat = { ...CHAT, temporary: true, noProject: true };
-    state.mockChanges = CHANGED;
-    renderStrip();
-    expect(screen.getByTestId('composer-temporary')).toBeInTheDocument();
-    expect(screen.queryByTestId('composer-branch')).toBeNull();
-    expect(screen.queryByTestId('composer-changes')).toBeNull();
-  });
-
-  describe('before the session’s own record has loaded', () => {
-    const LISTED = { projectId: 'p1', temporary: false, noProject: false, worktreePath: '/repo/.worktrees/q' };
-    beforeEach(() => {
-      state.mockChat = null;
-      state.mockListed = LISTED;
-      state.mockChanges = CHANGED;
-    });
-
-    it('shows what the list knows, and offers no move yet', () => {
-      renderStrip();
-      expect(screen.getByTestId('composer-where')).toHaveAccessibleName('Runs in a worktree, q');
-      expect(screen.queryByTestId('composer-worktree-trigger')).toBeNull();
-      expect(screen.getByTestId('composer-branch')).toHaveTextContent('feat/quota');
-      expect(screen.getByTestId('composer-changes')).toBeInTheDocument();
-      expect(changesOptions).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', chatId: 'chat-1' }));
-    });
-
-    it('a temporary session reads as one at once', () => {
-      state.mockListed = { ...LISTED, temporary: true };
-      renderStrip();
-      expect(screen.getByTestId('composer-temporary')).toBeInTheDocument();
-      expect(screen.queryByTestId('composer-where')).toBeNull();
-    });
-
-    it('is absent for one with no project, and while the list has not it either', () => {
-      state.mockListed = { ...LISTED, noProject: true };
-      const { unmount } = renderStrip();
-      expect(screen.queryByTestId('composer-bottom-strip')).toBeNull();
-      unmount();
-      state.mockListed = undefined;
-      renderStrip();
-      expect(screen.queryByTestId('composer-bottom-strip')).toBeNull();
-    });
-  });
+it('reads the changes of a session it only knows from the list', () => {
+  Object.assign(state, listed());
+  renderStrip();
+  expect(changesOptions).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'p1', chatId: 'chat-1' }));
 });

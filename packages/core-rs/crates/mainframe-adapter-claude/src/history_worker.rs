@@ -259,6 +259,7 @@ mod tests {
         assert!(carried.sources.is_none());
         assert!(carried.plans.is_empty());
         let session = crate::adapter::ClaudeAdapter::default().create_session(SessionOptions {
+            codex_home: None,
             project_path: base.into(),
             chat_id: Some("session".into()),
             session_file_path: Some(path),

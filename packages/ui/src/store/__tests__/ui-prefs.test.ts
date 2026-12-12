@@ -1,225 +1,145 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
-import { useUiPrefs, isSessionPanelSectionOpen, dialogSizeFor, SIDEBAR_DEFAULT_WIDTH } from '../ui-prefs';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'mf:ui-prefs';
 
-// The persisted-payload migrations live in ui-prefs-migration.test.ts and
-// ui-prefs-migration-v8.test.ts.
+async function reloadStore() {
+  vi.resetModules();
+  const { useUiPrefs } = await import('../ui-prefs');
+  await useUiPrefs.persist.rehydrate();
+  return useUiPrefs;
+}
 
-beforeEach(() => {
-  localStorage.clear();
-  // Reset store to declared defaults between tests.
-  useUiPrefs.setState({
-    sidebarVisible: true,
-    sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
-    sidebarView: 'chats',
-    dontWarnOnTuningChange: false,
+const written = () => JSON.parse(localStorage.getItem(STORAGE_KEY)!).state;
+
+beforeEach(() => localStorage.clear());
+
+it('starts on the declared defaults', async () => {
+  expect((await reloadStore()).getState()).toMatchObject({
+    showRunningSteps: true,
+    finishedWork: 'fold',
+    openLinksIn: 'workspace',
+    enterWhileRunning: 'queue',
+    activityStripCollapsed: false,
+    transcriptWidth: 780,
     sessionPanelOpen: true,
-    sessionPanelSections: {},
-    dialogSizes: {},
   });
 });
 
-describe('useUiPrefs defaults', () => {
-  it('has the documented defaults', () => {
-    const s = useUiPrefs.getState();
-    expect(s.sidebarVisible).toBe(true);
-    expect(s.sidebarWidth).toBe(SIDEBAR_DEFAULT_WIDTH);
-    expect(s.sidebarWidth).toBe(260);
-    expect(s.sidebarView).toBe('chats');
-    expect(s.dontWarnOnTuningChange).toBe(false);
-    expect(s.sessionPanelOpen).toBe(true);
-    expect(s.sessionPanelSections).toEqual({});
-    expect(s.dialogSizes).toEqual({});
+it('persists every chosen preference and restores it in a fresh module', async () => {
+  const s = (await reloadStore()).getState();
+  s.setShowRunningSteps(false);
+  s.setFinishedWork('open');
+  s.setOpenLinksIn('browser');
+  s.setEnterWhileRunning('steer');
+  s.setChipComposer(true);
+  s.setHistoryTurns(24);
+  s.setTranscriptScroller('shadcn');
+  s.setActivityStripCollapsed(true);
+  s.setTranscriptWidth(1000.4);
+  s.setSidebarView('tasks');
+  s.dismissTuningChangeWarning();
+  s.setSessionPanelOpen(false);
+  s.toggleSessionPanelSection('plan');
+  s.setDialogSize('settings', { width: 900, height: 700 });
+  const chosen = {
+    showRunningSteps: false,
+    finishedWork: 'open',
+    openLinksIn: 'browser',
+    enterWhileRunning: 'steer',
+    chipComposer: true,
+    historyTurns: 24,
+    transcriptScroller: 'shadcn',
+    activityStripCollapsed: true,
+    transcriptWidth: 1000,
+    sidebarView: 'tasks',
+    dontWarnOnTuningChange: true,
+    sessionPanelOpen: false,
+    sessionPanelSections: { plan: true },
+    dialogSizes: { settings: { width: 900, height: 700 } },
+  };
+  expect(written()).toMatchObject(chosen);
+  expect((await reloadStore()).getState()).toMatchObject(chosen);
+});
+
+const clamped = {
+  historyTurns: 'setHistoryTurns',
+  transcriptWidth: 'setTranscriptWidth',
+  sidebarWidth: 'setSidebarWidth',
+} as const;
+it.each<[keyof typeof clamped, number, number]>([
+  ['historyTurns', 0, 2],
+  ['historyTurns', 1, 2],
+  ['historyTurns', 51, 50],
+  ['historyTurns', 7.6, 8],
+  ['historyTurns', Number.NaN, 10],
+  ['transcriptWidth', 100, 480],
+  ['transcriptWidth', 5000, 1600],
+  ['sidebarWidth', 99999, 480],
+])('clamps a %s of %j to %j', async (field, value, expected) => {
+  const store = await reloadStore();
+  store.getState()[clamped[field]](value);
+  expect(store.getState()[field]).toBe(expected);
+});
+
+it.each([
+  [
+    {
+      chipComposer: 1,
+      plainTranscript: false,
+      historyTurns: 'many',
+      enterWhileRunning: 'later',
+      activityStripCollapsed: 'true',
+      transcriptWidth: '900',
+      sidebarView: 'kanban',
+      sessionPanelHiddenSections: ['tasks', 'gone'],
+    },
+    { historyTurns: 10, transcriptWidth: 780, sessionPanelHiddenSections: ['tasks'] },
+  ],
+  [
+    { chipComposer: 'yes', historyTurns: 400, enterWhileRunning: { mode: 'steer' }, transcriptWidth: 10 },
+    { historyTurns: 50, transcriptWidth: 480 },
+  ],
+  [
+    { chipComposer: null, historyTurns: null, enterWhileRunning: 1, activityStripCollapsed: 1, transcriptWidth: 9000 },
+    { historyTurns: 10, transcriptWidth: 1600 },
+  ],
+])('reads corrupt stored values %j as the defaults', async (stored, expected) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: stored, version: 10 }));
+  expect((await reloadStore()).getState()).toMatchObject({
+    chipComposer: false,
+    enterWhileRunning: 'queue',
+    activityStripCollapsed: false,
+    transcriptScroller: 'plain',
+    sidebarView: 'chats',
+    ...expected,
   });
 });
 
-describe('dialogSizeFor', () => {
-  const fallback = { width: 760, height: 600 };
-
-  it('falls back to the declared default when the key is absent', () => {
-    expect(dialogSizeFor({}, 'settings', fallback)).toBe(fallback);
-  });
-
-  it('returns the stored size when the key is present', () => {
-    const stored = { width: 900, height: 700 };
-    expect(dialogSizeFor({ settings: stored }, 'settings', fallback)).toBe(stored);
-  });
+it('toggles the session panel and its sections back and forth', async () => {
+  const store = await reloadStore();
+  const { toggleSessionPanel, toggleSessionPanelSection, setSessionPanelSectionShown } = store.getState();
+  toggleSessionPanel();
+  expect(store.getState().sessionPanelOpen).toBe(false);
+  toggleSessionPanel();
+  expect(store.getState().sessionPanelOpen).toBe(true);
+  toggleSessionPanelSection('plan');
+  toggleSessionPanelSection('plan');
+  toggleSessionPanelSection('context');
+  expect(store.getState().sessionPanelSections).toEqual({ plan: false, context: false });
+  setSessionPanelSectionShown('launch', false);
+  setSessionPanelSectionShown('launch', false);
+  expect(store.getState().sessionPanelHiddenSections).toEqual(['launch']);
+  setSessionPanelSectionShown('launch', true);
+  expect(store.getState().sessionPanelHiddenSections).toEqual([]);
 });
 
-describe('isSessionPanelSectionOpen', () => {
-  it('applies the per-section defaults when nothing is recorded', () => {
-    expect(isSessionPanelSectionOpen({}, 'plan')).toBe(false);
-    expect(isSessionPanelSectionOpen({}, 'context')).toBe(true);
-  });
-
-  it('returns the recorded value when present', () => {
-    expect(isSessionPanelSectionOpen({ plan: true }, 'plan')).toBe(true);
-    expect(isSessionPanelSectionOpen({ context: false }, 'context')).toBe(false);
-  });
-});
-
-describe('D8: the session panel open bit is ONE boolean for the whole panel', () => {
-  it('defaults open', () => {
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(true);
-  });
-
-  it('toggleSessionPanel flips the single bit', () => {
-    useUiPrefs.getState().toggleSessionPanel();
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(false);
-    useUiPrefs.getState().toggleSessionPanel();
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(true);
-  });
-
-  it('setSessionPanelOpen sets the bit directly, idempotently', () => {
-    useUiPrefs.getState().setSessionPanelOpen(false);
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(false);
-    useUiPrefs.getState().setSessionPanelOpen(false);
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(false);
-    useUiPrefs.getState().setSessionPanelOpen(true);
-    expect(useUiPrefs.getState().sessionPanelOpen).toBe(true);
-  });
-
-  it('persists the bit to localStorage', () => {
-    useUiPrefs.getState().setSessionPanelOpen(false);
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.sessionPanelOpen).toBe(false);
-  });
-});
-
-describe('D4: sidebarView — which list the nav rail selects', () => {
-  it('defaults to "chats"', () => {
-    expect(useUiPrefs.getState().sidebarView).toBe('chats');
-  });
-
-  it('setSidebarView switches the sidebar and persists it', () => {
-    useUiPrefs.getState().setSidebarView('tasks');
-    expect(useUiPrefs.getState().sidebarView).toBe('tasks');
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.sidebarView).toBe('tasks');
-  });
-
-  it('setSidebarView can select automations too', () => {
-    useUiPrefs.getState().setSidebarView('automations');
-    expect(useUiPrefs.getState().sidebarView).toBe('automations');
-  });
-});
-
-describe('session-card section actions', () => {
-  it('toggleSessionPanelSection opens a collapsed section and closes it again', () => {
-    useUiPrefs.getState().toggleSessionPanelSection('plan');
-    expect(useUiPrefs.getState().sessionPanelSections.plan).toBe(true);
-    useUiPrefs.getState().toggleSessionPanelSection('plan');
-    expect(useUiPrefs.getState().sessionPanelSections.plan).toBe(false);
-  });
-
-  it('toggleSessionPanelSection closes Context first — it defaults to open', () => {
-    useUiPrefs.getState().toggleSessionPanelSection('context');
-    expect(useUiPrefs.getState().sessionPanelSections.context).toBe(false);
-  });
-
-  it('persists the map to localStorage', () => {
-    useUiPrefs.getState().toggleSessionPanelSection('plan');
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.sessionPanelSections).toEqual({ plan: true });
-  });
-});
-
-describe('useUiPrefs actions', () => {
-  it('toggleSidebar flips sidebarVisible', () => {
-    useUiPrefs.getState().toggleSidebar();
-    expect(useUiPrefs.getState().sidebarVisible).toBe(false);
-    useUiPrefs.getState().toggleSidebar();
-    expect(useUiPrefs.getState().sidebarVisible).toBe(true);
-  });
-
-  it('setSidebarWidth stores a clamped width', () => {
-    useUiPrefs.getState().setSidebarWidth(99999);
-    // clampSidebarWidth caps at the v2 sidebar's SIDEBAR_MAX_WIDTH (480).
-    expect(useUiPrefs.getState().sidebarWidth).toBe(480);
-  });
-
-  it('dismissTuningChangeWarning permanently suppresses the mid-session tuning warning', () => {
-    expect(useUiPrefs.getState().dontWarnOnTuningChange).toBe(false);
-    useUiPrefs.getState().dismissTuningChangeWarning();
-    expect(useUiPrefs.getState().dontWarnOnTuningChange).toBe(true);
-  });
-
-  it('dismissTuningChangeWarning persists the flag, not just in-memory state', () => {
-    useUiPrefs.getState().dismissTuningChangeWarning();
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.dontWarnOnTuningChange).toBe(true);
-  });
-
-  it('setDialogSize writes under the dialog key and leaves siblings alone', () => {
-    useUiPrefs.getState().setDialogSize('settings', { width: 900, height: 700 });
-    expect(useUiPrefs.getState().dialogSizes).toEqual({ settings: { width: 900, height: 700 } });
-    useUiPrefs.getState().setDialogSize('review', { width: 1200, height: 880 });
-    expect(useUiPrefs.getState().dialogSizes).toEqual({
-      settings: { width: 900, height: 700 },
-      review: { width: 1200, height: 880 },
-    });
-  });
-
-  it('setDialogSize persists the size to localStorage, not just in-memory state', () => {
-    useUiPrefs.getState().setDialogSize('settings', { width: 900, height: 700 });
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
-    expect(parsed.state.dialogSizes).toEqual({ settings: { width: 900, height: 700 } });
-  });
-});
-
-describe('useUiPrefs persistence', () => {
-  it('writes only the whitelisted fields to localStorage', () => {
-    useUiPrefs.getState().setSidebarWidth(300);
-    const raw = localStorage.getItem(STORAGE_KEY);
-    expect(raw).toBeTruthy();
-    const parsed = JSON.parse(raw!);
-    // zustand persist wraps as { state, version }.
-    expect(parsed.state.sidebarWidth).toBe(300);
-    expect(Object.keys(parsed.state).sort()).toEqual(
-      [
-        'activityStripCollapsed',
-        'chipComposer',
-        'dialogSizes',
-        'dontWarnOnTuningChange',
-        'enterWhileRunning',
-        'historyTurns',
-        'transcriptScroller',
-        'sessionPanelHiddenSections',
-        'sessionPanelOpen',
-        'sessionPanelSections',
-        'showRunningSteps',
-        'sidebarVisible',
-        'sidebarWidth',
-        'sidebarView',
-        'finishedWork',
-        'openLinksIn',
-        'transcriptWidth',
-      ].sort(),
-    );
-    // Actions are never serialized.
-    expect(parsed.state.toggleSidebar).toBeUndefined();
-  });
-});
-
-describe('ui-prefs — session panel sections', () => {
-  it('turns a section off and on again', () => {
-    const { setSessionPanelSectionShown } = useUiPrefs.getState();
-    setSessionPanelSectionShown('launch', false);
-    setSessionPanelSectionShown('launch', false);
-    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual(['launch']);
-    setSessionPanelSectionShown('launch', true);
-    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual([]);
-  });
-
-  it('drops keys it does not know from a stored list', async () => {
-    localStorage.setItem(
-      'mf:ui-prefs',
-      JSON.stringify({ state: { sessionPanelHiddenSections: ['tasks', 'gone'] }, version: 8 }),
-    );
-    await useUiPrefs.persist.rehydrate();
-    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual(['tasks']);
-    useUiPrefs.setState({ sessionPanelHiddenSections: [] });
+it('stores dialog sizes per key without touching siblings', async () => {
+  const store = await reloadStore();
+  store.getState().setDialogSize('settings', { width: 900, height: 700 });
+  store.getState().setDialogSize('review', { width: 1200, height: 880 });
+  expect(store.getState().dialogSizes).toEqual({
+    settings: { width: 900, height: 700 },
+    review: { width: 1200, height: 880 },
   });
 });

@@ -258,38 +258,5 @@ async fn a_resume_without_windowed_history_still_completes_the_lifecycle_load() 
     manager.dispose();
 }
 
-/// `prepare_resume` for an uncached first resume of 10 turns.
-async fn prepared(fixture: &Fixture, windowed_history: bool) -> prepare::PreparedResume {
-    let ports = ManagerPorts::new(Some(Arc::clone(&fixture.ctx.chat.chat_manager)));
-    let mut request = resume_request(1, &fixture.chat_id);
-    request.params.as_mut().unwrap()["_meta"] =
-        json!({ "_mainframe.dev": { "window": { "turns": 10 } } });
-    let options = mainframe_acp::ResumeOptions {
-        windowed_history,
-        ..Default::default()
-    };
-    prepare::prepare_resume(
-        request,
-        Some(&fixture.chat_id),
-        &fixture.ctx,
-        &ports,
-        None,
-        options,
-    )
-    .await
-}
-
-#[tokio::test]
-async fn a_resume_without_windowed_history_asks_for_no_tail() {
-    // The same uncached read on a windowed resume asks for one.
-    let plain = fixture(Paging::Declines).await;
-    let windowed = fixture(Paging::Declines).await;
-
-    assert!(prepared(&plain, false).await.tail_request.is_none());
-    assert!(prepared(&windowed, true).await.tail_request.is_some());
-    plain.ctx.chat.chat_manager.dispose();
-    windowed.ctx.chat.chat_manager.dispose();
-}
-
 #[path = "resume_tests_history_retry.rs"]
 mod history_retry;

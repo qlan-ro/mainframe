@@ -3,22 +3,29 @@ use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::{PortTunnelRegistry, PortTunnelScope, port_tunnel_label};
-use crate::test_support::{
-    spawn_count, write_counting_cloudflared, write_silent_cloudflared, write_slow_cloudflared,
+use super::{
+    MAX_PORT_TUNNEL_HOLDERS, PortTunnelRegistry, PortTunnelRelease, PortTunnelRequest,
+    PortTunnelScope, port_tunnel_label,
 };
+use crate::test_support::{spawn_count, write_counting_cloudflared, write_slow_cloudflared};
 use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::{TunnelConfig, TunnelManager};
 
-fn registry_with(bin: String) -> (Arc<TunnelManager>, Arc<PortTunnelRegistry>) {
-    let config = TunnelConfig {
+#[path = "port_tunnel_registry_origin_tests.rs"]
+mod origin;
+
+fn tunnel_config(bin: String) -> TunnelConfig {
+    TunnelConfig {
         cloudflared_bin: bin,
         dns_poll: Duration::from_millis(20),
         dns_timeout: Duration::from_millis(60),
         start_timeout: Duration::from_millis(3_000),
         ..TunnelConfig::default()
-    };
-    let manager = Arc::new(TunnelManager::with_config(None, config));
+    }
+}
+
+fn registry_with(bin: String) -> (Arc<TunnelManager>, Arc<PortTunnelRegistry>) {
+    let manager = Arc::new(TunnelManager::with_config(None, tunnel_config(bin)));
     let registry = Arc::new(PortTunnelRegistry::new(manager.clone()));
     (manager, registry)
 }
@@ -46,36 +53,15 @@ fn scope(chat_id: &str) -> PortTunnelScope {
     }
 }
 
-#[tokio::test]
-async fn concurrent_starts_for_one_port_spawn_a_single_cloudflared() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    let (first, second) = tokio::join!(
-        registry.start(5173, scope("chat-a")),
-        registry.start(5173, scope("chat-b")),
-    );
-
-    assert_eq!(first.unwrap(), "https://abc-def1.trycloudflare.com");
-    assert_eq!(second.unwrap(), "https://abc-def1.trycloudflare.com");
-    assert_eq!(spawn_count(dir.path()), 1);
+fn consumer(id: &str) -> PortTunnelRequest {
+    PortTunnelRequest {
+        consumer: Some(id.to_string()),
+        ..PortTunnelRequest::default()
+    }
 }
 
 #[tokio::test]
-async fn a_second_start_reuses_the_ready_tunnel() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    let first = registry.start(5173, scope("chat-a")).await.unwrap();
-    let second = registry.start(5173, scope("chat-a")).await.unwrap();
-
-    assert_eq!(first, "https://abc-def1.trycloudflare.com");
-    assert_eq!(second, first);
-    assert_eq!(spawn_count(dir.path()), 1);
-}
-
-#[tokio::test]
-async fn a_ready_entry_the_manager_lost_is_restarted() {
+async fn an_entry_the_manager_lost_is_restarted_by_start_and_pruned_by_list() {
     let dir = tempfile::tempdir().unwrap();
     let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
 
@@ -86,65 +72,10 @@ async fn a_ready_entry_the_manager_lost_is_restarted() {
     assert_eq!(first, "https://abc-def1.trycloudflare.com");
     assert_eq!(second, "https://abc-def2.trycloudflare.com");
     assert_eq!(spawn_count(dir.path()), 2);
-}
-
-#[tokio::test]
-async fn list_prunes_a_ready_entry_the_manager_lost() {
-    let dir = tempfile::tempdir().unwrap();
-    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.start(5173, scope("chat-a")).await.unwrap();
-    assert_eq!(registry.list().len(), 1);
 
     manager.stop(&port_tunnel_label(5173)).await;
-
     assert_eq!(registry.list(), vec![]);
     assert_eq!(registry.entries_for_project("proj-1"), vec![]);
-}
-
-#[tokio::test]
-async fn list_reports_a_ready_tunnel_with_its_url() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.start(5173, scope("chat-a")).await.unwrap();
-
-    let listed = registry.list();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].port, 5173);
-    assert!(listed[0].ready);
-    assert_eq!(
-        listed[0].url.as_deref(),
-        Some("https://abc-def1.trycloudflare.com")
-    );
-}
-
-#[tokio::test]
-async fn list_reports_a_mid_start_tunnel_without_a_url() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_silent_cloudflared(dir.path()));
-
-    let mut starting = pin!(registry.start(5173, scope("chat-a")));
-    enter_mid_start(starting.as_mut()).await;
-
-    let listed = registry.list();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].port, 5173);
-    assert!(!listed[0].ready);
-    assert_eq!(listed[0].url, None);
-}
-
-#[tokio::test]
-async fn stopping_an_unknown_or_already_stopped_port_is_a_no_op() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.stop(5173).await;
-    registry.start(5173, scope("chat-a")).await.unwrap();
-    registry.stop(5173).await;
-    registry.stop(5173).await;
-
-    assert_eq!(registry.list(), vec![]);
 }
 
 #[tokio::test]
@@ -167,6 +98,7 @@ async fn entries_for_project_reports_only_that_project_with_its_owning_chats() {
     let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
 
     registry.start(5173, scope("chat-a")).await.unwrap();
+    registry.start(5173, scope("chat-c")).await.unwrap();
     registry
         .start(
             5174,
@@ -180,28 +112,13 @@ async fn entries_for_project_reports_only_that_project_with_its_owning_chats() {
 
     assert_eq!(
         registry.entries_for_project("proj-1"),
-        vec![(5173, "chat-a".to_string())]
+        vec![(5173, "chat-a".to_string()), (5173, "chat-c".to_string())]
     );
     assert_eq!(
         registry.entries_for_project("proj-2"),
         vec![(5174, "chat-b".to_string())]
     );
     assert_eq!(registry.entries_for_project("proj-3"), vec![]);
-}
-
-#[tokio::test]
-async fn every_chat_holding_a_tunnel_is_reported() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
-
-    registry.start(5173, scope("chat-a")).await.unwrap();
-    registry.start(5173, scope("chat-b")).await.unwrap();
-
-    assert_eq!(
-        registry.entries_for_project("proj-1"),
-        vec![(5173, "chat-a".to_string()), (5173, "chat-b".to_string())]
-    );
-    assert_eq!(spawn_count(dir.path()), 1);
 }
 
 #[tokio::test]
@@ -221,11 +138,8 @@ async fn starts_during_cancelled_child_teardown_share_the_cancelled_outcome() {
     let mut manager = TunnelManager::with_config(
         None,
         TunnelConfig {
-            cloudflared_bin: write_ready_term_ignoring_cloudflared(dir.path()),
-            dns_poll: Duration::from_millis(10),
-            dns_timeout: Duration::from_millis(30),
             stop_grace: Duration::from_millis(300),
-            ..TunnelConfig::default()
+            ..tunnel_config(write_ready_term_ignoring_cloudflared(dir.path()))
         },
     );
     let (signal, signals) = recording_signal();
@@ -280,4 +194,78 @@ async fn a_start_whose_caller_stops_waiting_frees_the_port() {
     .expect("a fresh start should not join the abandoned one")
     .unwrap();
     assert_eq!(url, "https://abc-def.trycloudflare.com");
+}
+
+#[tokio::test]
+async fn the_last_consumer_leaving_mid_start_cancels_it_unless_another_joins() {
+    let dir = tempfile::tempdir().unwrap();
+    let (manager, registry) = registry_with(write_slow_cloudflared(dir.path()));
+
+    // Left mid-start by its only consumer: cancelled once it resolves.
+    let start = registry.start_with(5173, scope("chat-a"), consumer("a"));
+    let release = async {
+        tokio::task::yield_now().await;
+        registry.release(5173, "a").await
+    };
+    let (outcome, released) = tokio::join!(start, release);
+    assert_eq!(released, PortTunnelRelease::Released { stopped: true });
+    assert!(matches!(outcome, Err(TunnelStartError::Cancelled)));
+    assert_eq!(manager.get_url(&port_tunnel_label(5173)), None);
+
+    // Left mid-start, then joined by another consumer before it resolves: kept.
+    let start = registry.start_with(5173, scope("chat-a"), consumer("a"));
+    let leave_then_join = async {
+        tokio::task::yield_now().await;
+        registry.release(5173, "a").await;
+        registry
+            .start_with(5173, scope("chat-b"), consumer("b"))
+            .await
+    };
+    let (first, joined) = tokio::join!(start, leave_then_join);
+    let url = first.unwrap();
+    assert_eq!(joined.unwrap(), url);
+    assert_eq!(manager.get_url(&port_tunnel_label(5173)), Some(url));
+}
+
+#[tokio::test]
+async fn a_tunnel_keeps_at_most_the_holder_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
+    for n in 0..MAX_PORT_TUNNEL_HOLDERS {
+        registry
+            .start_with(5173, scope("chat-a"), consumer(&format!("client:tab-{n}")))
+            .await
+            .unwrap();
+    }
+
+    let refused = registry
+        .start_with(5173, scope("chat-a"), consumer("client:one-too-many"))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        refused,
+        TunnelStartError::TooManyHolders { port: 5173 }
+    ));
+    // A holder that is already counted may still join again.
+    registry
+        .start_with(5173, scope("chat-a"), consumer("client:tab-0"))
+        .await
+        .unwrap();
+
+    let not_held = [
+        ("unknown consumer", registry.release(5173, "stranger").await),
+        (
+            "chat holding nothing",
+            registry.release_chats(5173, &["chat-z".to_string()]).await,
+        ),
+        (
+            "unopened port",
+            registry.release(9999, "client:tab-0").await,
+        ),
+    ];
+    for (name, released) in not_held {
+        assert_eq!(released, PortTunnelRelease::NotHeld, "{name}");
+    }
+    assert!(manager.get_url(&port_tunnel_label(5173)).is_some());
 }

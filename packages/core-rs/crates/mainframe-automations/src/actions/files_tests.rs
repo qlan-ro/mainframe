@@ -1,174 +1,89 @@
-//! Files.append / files.write / files.read: create-or-append, truncate,
-//! text and line reads, `~` expansion, and named outputs.
+//! Files.append / files.write / files.read over real files, and `~` expansion.
 
-use serde_json::json;
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
 
 use crate::tokens::TokenValue;
 
 use super::files::{FilesAppendAction, FilesReadAction, FilesWriteAction};
-use super::manifest::{ActionOutput, ActionOutputType};
-use super::{Action, ActionCtx, expand_user_path};
+use super::http_tests::ctx;
+use super::{Action, expand_user_path};
 
-fn ctx() -> ActionCtx {
-    ActionCtx {
-        creds: None,
-        credential_label: None,
-        idempotency_key: "run-1:step-1".to_string(),
-        project_root: "/tmp".to_string(),
-        worktree_path: None,
-    }
+async fn run(action: &dyn Action, params: Value) -> Result<Value, String> {
+    let outputs = action.execute(&params, &ctx("/tmp")).await;
+    outputs
+        .map(|outputs| TokenValue::Record(outputs).to_json())
+        .map_err(|error| error.0)
 }
 
 #[tokio::test]
-async fn append_creates_then_appends_with_no_outputs() {
+async fn a_file_is_appended_to_read_back_and_overwritten() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("log/health.md");
-    let path_str = path.to_string_lossy().into_owned();
-
-    let action = FilesAppendAction;
-    let outputs = action
-        .execute(&json!({"path": path_str, "content": "one\n"}), &ctx())
-        .await
-        .unwrap();
-    assert!(outputs.is_empty(), "files.append has no outputs");
-
-    action
-        .execute(&json!({"path": path_str, "content": "two\n"}), &ctx())
-        .await
-        .unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
-}
-
-#[tokio::test]
-async fn write_truncates_with_no_outputs() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("notes.txt");
-    let path_str = path.to_string_lossy().into_owned();
-
-    let action = FilesWriteAction;
-    action
-        .execute(
-            &json!({"path": path_str, "content": "a much longer first body"}),
-            &ctx(),
+    for content in ["one\n", " two \n\n"] {
+        let appended = run(
+            &FilesAppendAction,
+            json!({"path": path, "content": content}),
         )
-        .await
-        .unwrap();
-    let outputs = action
-        .execute(&json!({"path": path_str, "content": "short"}), &ctx())
-        .await
-        .unwrap();
-    assert!(outputs.is_empty(), "files.write has no outputs");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), "short");
-}
-
-#[tokio::test]
-async fn read_returns_raw_content_as_text() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("in.txt");
-    std::fs::write(&path, " raw body \nwith newline\n").unwrap();
-
-    let outputs = FilesReadAction
-        .execute(&json!({"path": path.to_string_lossy()}), &ctx())
-        .await
-        .unwrap();
+        .await;
+        assert_eq!(
+            appended,
+            Ok(json!({})),
+            "append creates the folder and has no outputs"
+        );
+    }
+    let text = run(&FilesReadAction, json!({"path": path})).await;
     assert_eq!(
-        outputs["content"],
-        TokenValue::Text(" raw body \nwith newline\n".to_string()),
-        "text read is raw — no trimming"
+        text,
+        Ok(json!({"content": "one\n two \n\n"})),
+        "a text read is raw"
+    );
+    let lines = run(&FilesReadAction, json!({"path": path, "outputAs": "lines"})).await;
+    assert_eq!(
+        lines,
+        Ok(json!({"content": ["one", "two"]})),
+        "lines are trimmed, blanks dropped"
+    );
+
+    let written = run(&FilesWriteAction, json!({"path": path, "content": "short"})).await;
+    assert_eq!(written, Ok(json!({})));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "short",
+        "write truncates"
     );
 }
 
 #[tokio::test]
-async fn read_lines_trims_and_drops_blanks() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("list.txt");
-    std::fs::write(&path, "a\n b \n\nc\n").unwrap();
-
-    let outputs = FilesReadAction
-        .execute(
-            &json!({"path": path.to_string_lossy(), "outputAs": "lines"}),
-            &ctx(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        outputs["content"],
-        TokenValue::List(vec![
-            TokenValue::Text("a".to_string()),
-            TokenValue::Text("b".to_string()),
-            TokenValue::Text("c".to_string()),
-        ])
-    );
-}
-
-#[tokio::test]
-async fn read_missing_file_fails_loudly() {
-    let err = FilesReadAction
-        .execute(&json!({"path": "/nonexistent/nope.txt"}), &ctx())
+async fn failures_name_the_action_and_the_cause() {
+    let missing = run(&FilesReadAction, json!({"path": "/nonexistent/nope.txt"}))
         .await
         .unwrap_err();
     assert!(
-        err.0.contains("/nonexistent/nope.txt"),
-        "error names the path: {}",
-        err.0
+        missing.starts_with("files.read failed for '/nonexistent/nope.txt': "),
+        "{missing}"
+    );
+    let params = json!({"path": "/nonexistent/x", "content": "c", "mode": "0777"});
+    let unknown = run(&FilesWriteAction, params).await.unwrap_err();
+    assert!(
+        unknown.starts_with("invalid input for 'files.write': unknown field `mode`"),
+        "{unknown}"
     );
 }
 
-#[tokio::test]
-async fn unknown_fields_are_rejected() {
-    let err = FilesWriteAction
-        .execute(
-            &json!({"path": "/tmp/x", "content": "c", "mode": "0777"}),
-            &ctx(),
-        )
-        .await
-        .unwrap_err();
-    assert!(err.0.contains("invalid input for 'files.write'"));
-}
-
 #[test]
-fn tilde_expands_to_home() {
+fn only_a_leading_tilde_expands_and_relative_paths_start_at_the_cwd() {
     let home = dirs::home_dir().unwrap();
-    assert_eq!(expand_user_path("~"), home);
-    assert_eq!(
-        expand_user_path("~/notes/log.md"),
-        home.join("notes/log.md")
-    );
-    // `~user` and mid-string `~` are NOT expanded (only a leading `~` /
-    // `~/` is).
-    assert_eq!(
-        expand_user_path("/data/~backup"),
-        std::path::PathBuf::from("/data/~backup")
-    );
-    // Absolute paths pass through untouched.
-    assert_eq!(
-        expand_user_path("/var/log/x.txt"),
-        std::path::PathBuf::from("/var/log/x.txt")
-    );
-    // Relative paths resolve against the process cwd.
-    let cwd = std::env::current_dir().unwrap();
-    assert_eq!(expand_user_path("rel/file.txt"), cwd.join("rel/file.txt"));
-}
-
-#[test]
-fn manifests_match_contract() {
-    let append = FilesAppendAction.manifest();
-    assert_eq!(append.id, "files.append");
-    assert!(append.outputs.is_empty());
-    assert!(!append.idempotent);
-
-    // Truncating write is restart-safe: blindly re-running it converges on
-    // the same file body.
-    let write = FilesWriteAction.manifest();
-    assert_eq!(write.id, "files.write");
-    assert!(write.outputs.is_empty());
-    assert!(write.idempotent);
-
-    let read = FilesReadAction.manifest();
-    assert_eq!(read.id, "files.read");
-    assert_eq!(
-        read.outputs,
-        vec![ActionOutput::new("content", ActionOutputType::Text)]
-    );
-    assert!(read.idempotent);
+    for (path, expanded) in [
+        ("~", home.clone()),
+        ("~/notes/log.md", home.join("notes/log.md")),
+        ("/data/~backup", PathBuf::from("/data/~backup")),
+        (
+            "rel/file.txt",
+            std::env::current_dir().unwrap().join("rel/file.txt"),
+        ),
+    ] {
+        assert_eq!(expand_user_path(path), expanded, "{path}");
+    }
 }

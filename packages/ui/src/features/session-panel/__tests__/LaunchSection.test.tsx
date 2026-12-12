@@ -1,259 +1,105 @@
-/**
- * LaunchSection — unit tests.
- *
- * Behaviors covered:
- *  - one row per launch configuration, with the preview-vs-console glyph and a
- *    spinner while `starting`
- *  - the live row is marked and offers STOP; a stopped row offers START
- *  - a row click starts or stops THAT config, always passing the chatId — the
- *    daemon derives the effective worktree path from it
- *  - the section's count badge is the number of live configs
- *  - no configs renders the empty row, and no rows
- *  - rows are inert without a chatId
- *
- * Ported from `features/run/__tests__/ToolbarLaunchControls.test.tsx` (deleted
- * in T5.2), whose per-row start/stop coverage this replaces:
- *  - :190 — starting a non-preview config opens a `kind: 'console'` Run tab with
- *    a space-free tabId (the Tauri child-webview label restriction)
- *  - :202 — starting a preview config opens a `kind: 'preview'` tab
- *
- * Those two need the REAL `useLaunchActions` (the tab is opened inside it), so
- * this suite mocks the layer below — the launch API and the two stores — rather
- * than the hook. That also makes the daemon calls themselves assertable.
- */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
-import { TooltipProvider } from '@/components/ui/tooltip';
+/** The Launch section over the real launch, sandbox and layout stores; only the daemon's launch API is faked. */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-// ── launch API ───────────────────────────────────────────────────────────────
-const startLaunchConfig = vi.fn();
-const stopLaunchConfig = vi.fn();
-const fetchLaunchConfigs = vi.fn();
-const fetchLaunchStatuses = vi.fn();
-vi.mock('@/lib/api/launch', () => ({
-  startLaunchConfig: (...a: unknown[]) => startLaunchConfig(...a),
-  stopLaunchConfig: (...a: unknown[]) => stopLaunchConfig(...a),
-  fetchLaunchConfigs: (...a: unknown[]) => fetchLaunchConfigs(...a),
-  fetchLaunchStatuses: (...a: unknown[]) => fetchLaunchStatuses(...a),
-}));
-
-// ── stores ───────────────────────────────────────────────────────────────────
-const addRunTab = vi.fn();
-vi.mock('@/store/layout', () => ({
-  useLayoutStore: (selector: (s: { addRunTab: typeof addRunTab }) => unknown) => selector({ addRunTab }),
-}));
-
-const setSelectedConfig = vi.fn();
-let mockProcessStatuses: Record<string, Record<string, string>> = {};
-let mockSelectedByScope: Record<string, string> = {};
-vi.mock('@/store/sandbox', () => ({
-  useSandboxStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({
-      processStatuses: mockProcessStatuses,
-      selectedConfigByScope: mockSelectedByScope,
-      setSelectedConfig,
-    }),
-}));
-
-const toastError = vi.fn();
-vi.mock('@/lib/toast', () => ({
-  mfToast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
-}));
-
-let mockChatId: string | undefined = 'chat-9';
-let mockProjectId: string | undefined = 'proj-1';
-let mockNoProject = false;
-vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({
-    projectName: 'repo',
-    projectId: mockProjectId,
-    chatId: mockChatId,
-    isWorktree: false,
-    noProject: mockNoProject,
-  }),
-}));
-
-const { LaunchSection } = await import('../LaunchSection');
-
-// ── fixtures ─────────────────────────────────────────────────────────────────
-const configs: LaunchConfiguration[] = [
-  { name: 'dev server', runtimeExecutable: 'npm', runtimeArgs: ['run', 'dev'], port: null, url: null },
-  {
-    name: 'preview-app',
-    runtimeExecutable: 'npm',
-    runtimeArgs: ['run', 'preview'],
-    port: 3000,
-    url: 'http://localhost:3000',
-    preview: true,
+const fake = vi.hoisted(() => ({
+  identity: {} as { projectId?: string; chatId?: string; noProject: boolean },
+  api: {
+    startLaunchConfig: vi.fn(),
+    stopLaunchConfig: vi.fn(),
+    fetchLaunchConfigs: vi.fn(),
+    fetchLaunchStatuses: vi.fn(),
   },
-];
+}));
+vi.mock('@/lib/api/launch', () => fake.api);
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => fake.identity }));
 
-/** buildLaunchScope('proj-1', '/repo'); '/repo' comes from the statuses mock. */
-const SCOPE_KEY = 'proj-1:/repo';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useLayoutStore } from '@/store/layout';
+import { useSandboxStore } from '@/store/sandbox';
+import { LaunchSection } from '../LaunchSection';
 
-const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
-const badge = () => screen.getByTestId('session-panel-card-launch').querySelector('[data-slot="badge"]');
+const config = (name: string, preview = false) => ({ name, preview, port: null }) as LaunchConfiguration;
+const SCOPE = 'proj-1:/repo';
+const start = fake.api.startLaunchConfig;
+const stop = fake.api.stopLaunchConfig;
 
-async function renderSection() {
-  render(<LaunchSection port={31415} />);
-  await waitFor(() => screen.getByTestId('session-panel-launch-row-dev server'));
+async function renderRows(statuses: Record<string, LaunchProcessStatus> = {}, selected = 'dev server') {
+  useSandboxStore.setState({ processStatuses: { [SCOPE]: statuses }, selectedConfigByScope: { [SCOPE]: selected } });
+  render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
+  return screen.findAllByRole('button');
 }
 
 beforeEach(() => {
-  startLaunchConfig.mockReset().mockResolvedValue(undefined);
-  stopLaunchConfig.mockReset().mockResolvedValue(undefined);
-  fetchLaunchConfigs.mockResolvedValue(configs);
-  fetchLaunchStatuses.mockResolvedValue({ statuses: {}, tunnelUrls: {}, effectivePath: '/repo' });
-  addRunTab.mockReset().mockReturnValue(true);
-  setSelectedConfig.mockReset();
-  toastError.mockReset();
-  mockProcessStatuses = {};
-  mockSelectedByScope = {};
-  mockChatId = 'chat-9';
-  mockProjectId = 'proj-1';
-  mockNoProject = false;
+  vi.resetAllMocks();
+  fake.identity = { projectId: 'proj-1', chatId: 'chat-9', noProject: false };
+  const configs = [config('dev server'), config('preview-app', true), config('api'), config('worker')];
+  fake.api.fetchLaunchConfigs.mockResolvedValue(configs);
+  fake.api.fetchLaunchStatuses.mockResolvedValue({ statuses: {}, tunnelUrls: {}, effectivePath: '/repo' });
+  useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
 });
 
-describe('LaunchSection — header', () => {
-  it('labels the section Launch', async () => {
-    await renderSection();
-    expect(screen.getByTestId('session-panel-card-launch')).toHaveTextContent('Launch');
-  });
+it('lists every configuration in order, with its state and what a click does', async () => {
+  const rows = await renderRows({ 'preview-app': 'starting', api: 'running', worker: 'failed' }, 'api');
+  expect(screen.getByRole('heading')).toHaveTextContent(/^Launch$/);
+  expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+    'Start dev server',
+    'Stop preview-app, starting',
+    'Stop api, running',
+    'Start worker, failed',
+  ]);
+  expect(rows[1]).toContainElement(screen.getByTestId(/launch-spinner/));
+  expect(rows[3]).toHaveTextContent('failed');
+  // The selected one is in bold.
+  expect(rows.map((row) => row.querySelector('.font-semibold')?.textContent)).toEqual([
+    undefined,
+    undefined,
+    'api',
+    undefined,
+  ]);
 });
 
-describe('LaunchSection — rows', () => {
-  it('renders one row per configuration', async () => {
-    await renderSection();
-    expect(screen.getByTestId('session-panel-launch-row-dev server')).toHaveTextContent('dev server');
-    expect(screen.getByTestId('session-panel-launch-row-preview-app')).toHaveTextContent('preview-app');
-  });
-
-  it('distinguishes a preview config from a console one by glyph', async () => {
-    await renderSection();
-    expect(screen.getByTestId('session-panel-launch-row-preview-app').querySelector('.lucide-eye')).toBeTruthy();
-    expect(screen.getByTestId('session-panel-launch-row-dev server').querySelector('.lucide-terminal')).toBeTruthy();
-  });
-
-  it('offers START on a stopped row and STOP on a live one, and marks the live row', async () => {
-    mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'running' } };
-    await renderSection();
-    expect(screen.getByTestId('session-panel-launch-stop-dev server')).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-launch-row-dev server')).toHaveAttribute('data-live', 'true');
-    expect(screen.getByTestId('session-panel-launch-start-preview-app')).toBeInTheDocument();
-    expect(screen.getByTestId('session-panel-launch-row-preview-app')).toHaveAttribute('data-live', 'false');
-  });
-
-  it('spins while a config is starting', async () => {
-    mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'starting' } };
-    await renderSection();
-    expect(screen.getByTestId('session-panel-launch-spinner-dev server')).toBeInTheDocument();
-    expect(screen.queryByTestId('session-panel-launch-spinner-preview-app')).toBeNull();
-  });
-
-  it('shows no count in the header even with a live config', async () => {
-    mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'running' } };
-    await renderSection();
-    expect(badge()).toBeNull();
-  });
-
-  it('shows no count badge when nothing is live', async () => {
-    await renderSection();
-    expect(badge()).toBeNull();
-  });
+it('starts a configuration for its chat, selects it, and opens a tab of its kind, or stops a live one', async () => {
+  await renderRows({ api: 'running' });
+  // The glyph at the end is part of the row.
+  fireEvent.click(screen.getByTestId('session-panel-launch-start-dev server'));
+  await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'dev server', 'chat-9'));
+  fireEvent.click(screen.getByRole('button', { name: 'Start preview-app' }));
+  await waitFor(() => expect(start).toHaveBeenLastCalledWith(31415, 'proj-1', 'preview-app', 'chat-9'));
+  expect(stop).not.toHaveBeenCalled();
+  // Not the selected one (#206).
+  fireEvent.click(screen.getByRole('button', { name: 'Stop api, running' }));
+  await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'api', 'chat-9'));
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(useSandboxStore.getState().selectedConfigByScope).toEqual({ [SCOPE]: 'preview-app' });
+  expect(useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs)).toMatchObject([
+    // A space in the id breaks the tab's webview label.
+    { kind: 'console', config: 'dev server', id: expect.stringMatching(/^console-dev_server-\S+$/) },
+    { kind: 'preview', config: 'preview-app' },
+  ]);
 });
 
-describe('LaunchSection — start and stop', () => {
-  it('starts the config the row belongs to, passing the chatId', async () => {
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-row-preview-app'));
-    await waitFor(() => expect(startLaunchConfig).toHaveBeenCalledWith(31415, 'proj-1', 'preview-app', 'chat-9'));
-    expect(stopLaunchConfig).not.toHaveBeenCalled();
-    // Starting stamps the selection — there is no select-without-starting.
-    expect(setSelectedConfig).toHaveBeenCalledWith(SCOPE_KEY, 'preview-app');
-  });
-
-  it('stops a live config rather than restarting it', async () => {
-    mockProcessStatuses = { [SCOPE_KEY]: { 'dev server': 'running' } };
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-row-dev server'));
-    await waitFor(() => expect(stopLaunchConfig).toHaveBeenCalledWith(31415, 'proj-1', 'dev server', 'chat-9'));
-    expect(startLaunchConfig).not.toHaveBeenCalled();
-  });
-
-  it('acts from the trailing affordance too — it is part of the row', async () => {
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-start-dev server'));
-    await waitFor(() => expect(startLaunchConfig).toHaveBeenCalledWith(31415, 'proj-1', 'dev server', 'chat-9'));
-  });
-
-  it('is inert without a chatId — the daemon resolves the worktree from it', async () => {
-    mockChatId = undefined;
-    await renderSection();
-    const row = screen.getByTestId('session-panel-launch-row-dev server');
-    expect(row).toBeDisabled();
-    fireEvent.click(row);
-    expect(startLaunchConfig).not.toHaveBeenCalled();
-  });
-
-  it('stops a running NON-selected config rather than the selected one (#206)', async () => {
-    mockSelectedByScope = { [SCOPE_KEY]: 'dev server' };
-    mockProcessStatuses = { [SCOPE_KEY]: { 'preview-app': 'running' } };
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-row-preview-app'));
-    await waitFor(() => expect(stopLaunchConfig).toHaveBeenCalledWith(31415, 'proj-1', 'preview-app', 'chat-9'));
-    expect(startLaunchConfig).not.toHaveBeenCalled();
-  });
+it('does nothing without a chat, from which the daemon knows the worktree', async () => {
+  fake.identity.chatId = undefined;
+  const [row] = await renderRows();
+  expect(row).toBeDisabled();
+  fireEvent.click(row!);
+  expect(start).not.toHaveBeenCalled();
 });
 
-// ── ported from ToolbarLaunchControls.test.tsx (:190, :202) ───────────────────
+it('says why there is nothing to launch, and asks for nothing without a project', async () => {
+  fake.identity = { chatId: 'chat-9', noProject: true };
+  const { unmount } = render(<LaunchSection port={31415} />);
+  const label = () => screen.getByTestId('session-panel-launch-empty').textContent;
+  expect(label()).toBe('Launch isn’t available for a chat with no project.');
+  expect(fake.api.fetchLaunchConfigs).not.toHaveBeenCalled();
+  expect(fake.api.fetchLaunchStatuses).not.toHaveBeenCalled();
+  unmount();
 
-describe('LaunchSection — the Run tab a start opens', () => {
-  it('opens a console tab with a space-free tabId for a non-preview config', async () => {
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-row-dev server'));
-
-    await waitFor(() => expect(startLaunchConfig).toHaveBeenCalled());
-    expect(addRunTab).toHaveBeenCalledWith(expect.objectContaining({ kind: 'console', config: 'dev server' }));
-    // The tabId must not contain spaces (Tauri child-webview label restriction).
-    const calls = addRunTab.mock.calls;
-    const tabId = (calls[calls.length - 1]?.[0] as { id: string }).id;
-    expect(tabId).not.toMatch(/\s/);
-    expect(tabId.startsWith('console-dev_server-')).toBe(true);
-  });
-
-  it('opens a preview tab for a preview config', async () => {
-    await renderSection();
-    fireEvent.click(screen.getByTestId('session-panel-launch-row-preview-app'));
-
-    await waitFor(() => expect(startLaunchConfig).toHaveBeenCalled());
-    expect(addRunTab).toHaveBeenCalledWith(expect.objectContaining({ kind: 'preview', config: 'preview-app' }));
-  });
-});
-
-describe('LaunchSection — no configurations', () => {
-  it('shows the empty row and no config rows', async () => {
-    fetchLaunchConfigs.mockResolvedValue([]);
-    render(<LaunchSection port={31415} />);
-    await waitFor(() => screen.getByTestId('session-panel-launch-empty'));
-    expect(screen.getByTestId('session-panel-launch-empty')).toHaveTextContent('No Launch Configurations');
-    expect(screen.queryByTestId('session-panel-launch-row-dev server')).toBeNull();
-  });
-});
-
-describe('LaunchSection — no project (todo #346)', () => {
-  it('fires no launch config request and shows the no-project explanation, not "No Launch Configurations"', async () => {
-    mockProjectId = undefined;
-    mockNoProject = true;
-    fetchLaunchConfigs.mockClear();
-    fetchLaunchStatuses.mockClear();
-    render(<LaunchSection port={31415} />);
-    await waitFor(() => screen.getByTestId('session-panel-launch-empty'));
-    expect(fetchLaunchConfigs).not.toHaveBeenCalled();
-    expect(fetchLaunchStatuses).not.toHaveBeenCalled();
-    expect(screen.getByTestId('session-panel-launch-empty')).toHaveTextContent(
-      'Launch isn’t available for a chat with no project.',
-    );
-    expect(screen.queryByTestId('session-panel-launch-row-dev server')).toBeNull();
-  });
+  fake.identity = { projectId: 'proj-1', chatId: 'chat-9', noProject: false };
+  fake.api.fetchLaunchConfigs.mockResolvedValue([]);
+  render(<LaunchSection port={31415} />);
+  await waitFor(() => expect(fake.api.fetchLaunchConfigs).toHaveBeenCalled());
+  expect(label()).toBe('No Launch Configurations');
 });

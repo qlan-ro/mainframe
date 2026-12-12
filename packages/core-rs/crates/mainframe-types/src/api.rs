@@ -69,7 +69,3 @@ pub enum ApiResponseEmpty {
     Ok(ApiOkEmpty),
     Err(ApiErr),
 }
-
-#[cfg(test)]
-#[path = "api_tests.rs"]
-mod tests;

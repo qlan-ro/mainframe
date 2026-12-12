@@ -1,31 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { isLargeCode, languageOfPath, loadHighlighter, PLAIN_CODE_MAX_LINES } from '../highlighter';
 
-describe('the Code Block highlighter', () => {
-  it('names a file’s language by its extension, and none it does not know', () => {
-    expect(languageOfPath('src/a.tsx')).toBe('tsx');
-    expect(languageOfPath('crates/core/src/lib.rs')).toBe('rs');
-    expect(languageOfPath('Cargo.TOML')).toBe('toml');
-    expect(languageOfPath('notes.txt')).toBe('');
-    expect(languageOfPath('Makefile')).toBe('');
-    expect(languageOfPath(undefined)).toBe('');
-  });
+it.each([
+  ['src/a.tsx', 'tsx'],
+  ['crates/core/src/lib.rs', 'rs'],
+  ['Cargo.TOML', 'toml'],
+  ['notes.txt', ''],
+  ['Makefile', ''],
+  [undefined, ''],
+])('names the language of %s as "%s"', (path, language) => {
+  expect(languageOfPath(path)).toBe(language);
+});
 
-  it('treats code past the line limit as large', () => {
-    expect(isLargeCode(Array.from({ length: PLAIN_CODE_MAX_LINES }, () => 'a').join('\n'))).toBe(false);
-    expect(isLargeCode(Array.from({ length: PLAIN_CODE_MAX_LINES + 1 }, () => 'a').join('\n'))).toBe(true);
-  });
+it('treats code past the line limit as large', () => {
+  const lines = (count: number) => Array.from({ length: count }, () => 'a').join('\n');
+  expect(isLargeCode(lines(PLAIN_CODE_MAX_LINES))).toBe(false);
+  expect(isLargeCode(lines(PLAIN_CODE_MAX_LINES + 1))).toBe(true);
+});
 
-  it('colours with Mainframe’s code tokens, so a mode change needs no new pass', async () => {
-    const highlighter = await loadHighlighter('ts');
-    const { lines } = highlighter!.highlight('const a = "x";');
-    const html = JSON.stringify(lines);
-    expect(html).toContain('var(--mf-code-kw)');
-    expect(html).toContain('var(--mf-code-str)');
-  });
-
-  it('has no highlighter for a language it does not list', async () => {
-    expect(await loadHighlighter('cobol')).toBeNull();
-    expect(await loadHighlighter('')).toBeNull();
-  });
+it('colours a known language with Mainframe’s code tokens, and loads nothing for an unknown one', async () => {
+  const highlighter = await loadHighlighter('ts');
+  const html = JSON.stringify(highlighter!.highlight('const a = "x";').lines);
+  expect(html).toContain('var(--mf-code-kw)');
+  expect(html).toContain('var(--mf-code-str)');
+  expect(await loadHighlighter('cobol')).toBeNull();
+  expect(await loadHighlighter('')).toBeNull();
 });

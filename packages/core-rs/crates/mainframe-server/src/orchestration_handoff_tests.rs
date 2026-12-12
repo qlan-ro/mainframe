@@ -17,8 +17,7 @@ async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_aft
     h.stop_event_pump().await;
 
     h.end_turn(&task.child_chat_id);
-    let chats = &h.ctx.chat.chat_manager;
-    until(|| chats.get_chat(&task.child_chat_id).unwrap().is_running != Some(true)).await;
+    h.until_idle(&task.child_chat_id).await;
     // The child's completion event awaits the parent flush that attempts the steer.
     h.announce(&task.child_chat_id).await;
     assert_eq!(h.task(&task.id).await.status, TaskStatus::Completed);
@@ -48,12 +47,12 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
     let (h, task) = Handoff::start(false).await;
     let chats = h.ctx.chat.chat_manager.clone();
     h.end_turn(&h.parent);
-    until(|| chats.get_chat(&h.parent).unwrap().is_running != Some(true)).await;
+    h.until_idle(&h.parent).await;
     let hold = h.hold_maintenance().await;
 
     h.end_turn(&task.child_chat_id);
     // Handed to the chat's durable queue, which the compaction holds.
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
         .await;
     let held = chats
         .get_chat(&h.parent)
@@ -69,62 +68,82 @@ async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_af
 
     drop(hold);
     until(|| h.result_sends(&task.id) == 1).await;
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
     h.announce(&h.parent).await;
     assert_eq!(h.result_sends(&task.id), 1);
     assert!(h.result_steers().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_steer_settles_on_claudes_replay_of_its_input() {
-    let (h, task) = Handoff::start(true).await;
-    h.end_turn(&task.child_chat_id);
-    until(|| !h.result_steers().is_empty()).await;
-    let (text, uuid) = h.result_steers().remove(0);
-    let uuid = uuid.expect("a steer names its input");
-    assert!(text.contains(&task.id));
-    // Written to stdin, not read: still owed, and the attempt is on disk.
-    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
-    assert_eq!(
-        h.store.owed_steer_attempts().await.unwrap(),
-        [(task.id.clone(), uuid.clone())]
-    );
-
-    h.live().sink(&h.parent).on_queued_processed(&uuid);
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
-        .await;
-    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+async fn a_queued_result_the_parent_reads_through_task_status_is_never_sent() {
+    let (h, task) = Handoff::start(false).await;
+    let chats = h.ctx.chat.chat_manager.clone();
     h.end_turn(&h.parent);
-    until(|| {
-        h.ctx
-            .chat
-            .chat_manager
-            .get_chat(&h.parent)
-            .unwrap()
-            .is_running
-            != Some(true)
-    })
-    .await;
-    h.announce(&h.parent).await;
+    h.until_idle(&h.parent).await;
+    let hold = h.hold_maintenance().await;
+    h.end_turn(&task.child_chat_id);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Queued)
+        .await;
+
+    let args = serde_json::json!({"taskId": task.id});
+    let read = h.call(&h.parent, "task_status", args).await;
+    assert_eq!(read["status"], "completed");
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Acknowledged);
+    let parent = chats.get_chat(&h.parent).unwrap();
+    assert!(parent.orchestration.agent_outbox.is_none());
+
+    drop(hold);
+    chats
+        .send_message(&h.parent, "next", None, None)
+        .await
+        .unwrap();
+    let sends = || {
+        h.live()
+            .sent()
+            .into_iter()
+            .filter(|(chat, _)| *chat == h.parent)
+    };
+    until(|| sends().any(|(_, text)| text.contains("next"))).await;
     assert_eq!(h.result_sends(&task.id), 0);
-    assert_eq!(h.result_steers().len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_parent_exiting_before_its_receipt_gets_the_result_once_at_idle() {
-    let (h, task) = Handoff::start(true).await;
-    h.end_turn(&task.child_chat_id);
-    until(|| !h.result_steers().is_empty()).await;
-    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+async fn an_unread_steer_stays_owed_until_claude_replays_it_or_exits() {
+    // Replayed input settles the steer; an exit loses it, so it is sent at idle.
+    for (replayed, expected_sends) in [(true, 0), (false, 1)] {
+        let (h, task) = Handoff::start(true).await;
+        h.end_turn(&task.child_chat_id);
+        until(|| !h.result_steers().is_empty()).await;
+        let (text, uuid) = h.result_steers().remove(0);
+        let uuid = uuid.expect("a steer names its input");
+        assert!(text.contains(&task.id));
+        // Written to stdin, not read: still owed, and the attempt is on disk.
+        assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+        assert_eq!(
+            h.store.owed_steer_attempts().await.unwrap(),
+            [(task.id.clone(), uuid.clone())]
+        );
 
-    // The CLI dies with the line unread; its transcript never got it.
-    h.live().sink(&h.parent).on_exit(Some(1));
-    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
-        .await;
-    until(|| h.result_sends(&task.id) == 1).await;
-    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
-    h.announce(&h.parent).await;
-    assert_eq!(h.result_sends(&task.id), 1);
-    assert_eq!(h.result_steers().len(), 1);
+        let parent = h.live().sink(&h.parent);
+        if replayed {
+            parent.on_queued_processed(&uuid);
+        } else {
+            parent.on_exit(Some(1));
+        }
+        h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+            .await;
+        if replayed {
+            h.end_turn(&h.parent);
+            h.until_idle(&h.parent).await;
+        }
+        until(|| h.result_sends(&task.id) == expected_sends).await;
+        assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+        h.announce(&h.parent).await;
+        let sends = h.result_sends(&task.id);
+        assert_eq!(sends, expected_sends, "replayed: {replayed}");
+        assert_eq!(h.result_steers().len(), 1, "replayed: {replayed}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -132,16 +151,7 @@ async fn a_child_with_provider_work_left_stays_running_until_it_ends() {
     let (h, task) = Handoff::start(false).await;
     h.live().work_busy.store(true, Ordering::SeqCst);
     h.end_turn(&task.child_chat_id);
-    until(|| {
-        h.ctx
-            .chat
-            .chat_manager
-            .get_chat(&task.child_chat_id)
-            .unwrap()
-            .is_running
-            != Some(true)
-    })
-    .await;
+    h.until_idle(&task.child_chat_id).await;
     h.announce(&task.child_chat_id).await;
     assert_eq!(h.task(&task.id).await.status, TaskStatus::Running);
     assert!(h.result_steers().is_empty());

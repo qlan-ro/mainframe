@@ -1,214 +1,218 @@
 //! A sub-agent's own items, stamped by its own transcript's rules.
 
-use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnItemMeta, TurnRole};
 use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
 
-use crate::encoder::encode_containers;
-use crate::encoder::turns::{LiveTurns, stamp_of};
-use crate::history_window::encode_range;
+use super::super::test_support::*;
 
-pub(super) fn message(id: &str, kind: &str, content: Value) -> DisplayMessage {
-    serde_json::from_value(json!({
-        "id": id, "chatId": "c", "type": kind, "timestamp": "t",
-        "content": content, "metadata": null,
-    }))
-    .unwrap()
+/// A turn whose sub-agent `p` made `calls`; the parent answers after it.
+pub(super) fn transcript(calls: Value, meta: Value) -> Vec<DisplayMessage> {
+    let content = json!([agent("p", calls), text("All done.")]);
+    vec![user("u1"), message("a1", "assistant", content, meta)]
 }
 
-pub(super) fn text(text: &str) -> Value {
-    json!({"type": "text", "text": text})
+/// The lines of `p`'s own items: no prompt, card or parent's answer.
+fn steps(calls: Value, sources: &[Value]) -> Vec<String> {
+    let mut lines = lines(&transcript(calls, sourced(sources)));
+    lines.pop();
+    lines.split_off(2)
 }
 
-pub(super) fn bash(id: &str, command: &str, result: Option<(&str, bool)>) -> Value {
-    let mut call = json!({"type": "tool_call", "id": id, "name": "Bash",
-        "input": {"command": command}, "category": "default"});
-    if let Some((content, is_error)) = result {
-        call["result"] = json!({"content": content, "isError": is_error});
-    }
-    call
-}
-
-pub(super) fn agent(id: &str, calls: Value) -> Value {
-    json!({"type": "task_group", "agentId": id,
-        "taskArgs": {"prompt": "look", "description": "Look"}, "calls": calls})
-}
-
-/// A turn whose agent failed a step, retried it, failed another for good,
-/// started a nested agent and answered; the parent answers after it.
-pub(super) fn transcript(child_calls: Value) -> Vec<DisplayMessage> {
-    vec![
-        message("u1", "user", json!([text("go")])),
-        message(
-            "a1",
-            "assistant",
-            json!([agent("p", child_calls), text("All done.")]),
-        ),
-    ]
-}
-
-pub(super) fn full_calls() -> Value {
+/// A failed step retried, another failed for good, a nested agent, an answer.
+pub(super) fn looking() -> Value {
     json!([
         text("Looking."),
-        bash("c1", "make", Some(("boom", true))),
-        bash("c2", "make", Some(("ok", false))),
-        bash("c3", "lint", Some(("bad", true))),
-        agent(
-            "n",
-            json!([
-                bash("g1", "ls", Some(("nope", true))),
-                text("Nested answer.")
-            ])
-        ),
+        bash("c1", "make", true),
+        bash("c2", "make", false),
+        bash("c3", "lint", true),
+        agent("n", json!([bash("g1", "ls", true), text("Nested answer.")])),
         text("Found it."),
     ])
 }
 
-pub(super) fn stamps(
-    containers: &[Vec<crate::encoder::EncodedItem>],
-) -> Vec<(String, TurnItemMeta)> {
-    containers
-        .iter()
-        .flatten()
-        .map(|item| (item.id().to_string(), stamp_of(item).unwrap()))
+/// `turns[i]` is the Codex provider turn of step `i`; `None` names none.
+fn codex(turns: &[Option<&str>]) -> Vec<Value> {
+    let named = turns.iter().enumerate();
+    named
+        .filter_map(|(at, turn)| Some(source(&[0, at], "codex", (*turn)?)))
         .collect()
 }
 
-/// The stamps of an agent's own transcript as the Agent tab's history page
-/// encodes it: with each item's round.
-pub(super) fn own_stamps(messages: &[DisplayMessage]) -> Vec<(String, TurnItemMeta)> {
-    let mut containers = encode_containers(messages, None);
-    crate::encoder::turns::stamp_agent_rounds(messages, 0, &mut containers);
-    stamps(&containers)
-}
-
-pub(super) fn stamp<'a>(stamps: &'a [(String, TurnItemMeta)], id: &str) -> &'a TurnItemMeta {
-    &stamps.iter().find(|(item, _)| item == id).unwrap().1
-}
-
-#[test]
-fn a_sub_agents_items_carry_its_own_roles_and_outcomes() {
-    let all = stamps(&encode_containers(&transcript(full_calls()), None));
-    let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
-    let card = stamp(&all, "tool:p");
-    assert_eq!(
-        (card.role, card.child),
-        (TurnRole::Work, Some(TurnChildKind::Agent))
-    );
-    // Every child keeps the parent turn's place.
-    for (_, turn) in &all {
-        assert_eq!((turn.id.as_str(), turn.part), ("turn:u1", 0));
-    }
-    assert_eq!(stamp(&all, "tool:c1").outcome, Some(StepOutcome::Retried));
-    assert_eq!(stamp(&all, "tool:c2").outcome, None);
-    assert_eq!(stamp(&all, "tool:c3").outcome, Some(StepOutcome::Failed));
-    let nested = stamp(&all, "tool:n");
-    assert_eq!(
-        (nested.role, nested.child),
-        (TurnRole::Work, Some(TurnChildKind::Agent))
-    );
-    // The nested agent is a scope of its own: its failure is its own.
-    assert_eq!(stamp(&all, "tool:g1").outcome, Some(StepOutcome::Failed));
-    let roles: Vec<(&str, TurnRole, Option<TurnRole>)> = all
-        .iter()
-        .filter(|(id, _)| !id.starts_with("tool:"))
-        .map(|(id, turn)| (id.as_str(), turn.role, turn.live_role))
-        .collect();
-    assert_eq!(roles.len(), 5, "{ids:?}");
-    // Prose that a later step left behind is work; each scope's last run of
-    // prose is its answer.
-    assert_eq!(roles[0].1, TurnRole::Prompt);
-    assert_eq!(roles[1].1, TurnRole::Work);
-    assert_eq!(roles[2].1, TurnRole::Answer);
-    assert_eq!(roles[3].1, TurnRole::Answer);
-    assert_eq!(roles[4].1, TurnRole::Answer);
+/// The same for Claude, whose every record is a turn: `(record, is a prompt)`.
+fn claude(records: &[(&str, bool)]) -> Vec<Value> {
+    let parts = records.iter().enumerate();
+    parts
+        .map(|(at, (record, prompt))| {
+            let mut source = source(&[0, at], "claude", record);
+            source["sourceMessageId"] = json!(record);
+            source["userRecord"] = json!(prompt);
+            source
+        })
+        .collect()
 }
 
 #[test]
-fn a_sub_agents_skill_load_is_absorbed_by_its_own_skill_call() {
-    let skill = json!({"type": "tool_call", "id": "s1", "name": "Skill",
-        "input": {"skill": "review"}, "category": "default",
-        "result": {"content": "loaded", "isError": false}});
+fn a_sub_agents_items_are_stamped_over_its_own_rounds() {
+    let skill = call(
+        "s1",
+        "Skill",
+        json!({"skill": "review"}),
+        Some(("loaded", false)),
+    );
     let loaded =
         json!({"type": "skill_loaded", "skillName": "review", "path": "p", "content": "c"});
-    let all = stamps(&encode_containers(
-        &transcript(json!([skill, loaded, text("Reviewed.")])),
-        None,
-    ));
-    let absorbed: Vec<(&str, &Option<Vec<String>>)> = all
-        .iter()
-        .filter(|(_, turn)| turn.absorbed_by.is_some())
-        .map(|(id, turn)| (id.as_str(), &turn.absorbed_by))
-        .collect();
-    assert_eq!(absorbed.len(), 1, "{all:#?}");
-    assert_eq!(absorbed[0].1.as_deref(), Some(&["s1".to_string()][..]));
-    assert_eq!(stamp(&all, "tool:s1").role, TurnRole::Marker);
-}
-
-/// The agent's steps arriving one by one: what a live client is sent
-/// converges on the full encoding after every revision.
-#[test]
-fn streamed_sub_agent_steps_converge_on_the_full_encoding() {
-    let mut steps: Vec<Vec<DisplayMessage>> = Vec::new();
-    let calls = full_calls();
-    let calls = calls.as_array().unwrap();
-    for count in 1..=calls.len() {
-        steps.push(transcript(Value::Array(calls[..count].to_vec())));
-    }
-    let mut client = encode_containers(&steps[0], None);
-    let mut live = LiveTurns::seeded(&steps[0], &client);
-    for pair in steps.windows(2) {
-        let changed = (0..pair[1].len()).filter(|&i| pair[0].get(i) != Some(&pair[1][i]));
-        for (ordinal, items) in live.apply(&pair[1], changed, None) {
-            client[ordinal] = items;
-        }
-        assert_eq!(client, encode_containers(&pair[1], None));
-    }
-    let last = steps.last().unwrap();
-    let streamed = stamps(&client);
-    assert_eq!(streamed, stamps(&encode_containers(last, None)));
-    assert_eq!(
-        stamp(&streamed, "tool:c1").outcome,
-        Some(StepOutcome::Retried)
-    );
-}
-
-/// A history page holding the turn stamps its sub-agent as the full
-/// encoding does.
-#[test]
-fn a_history_window_stamps_sub_agent_items_as_the_full_encoding() {
-    let mut messages = transcript(full_calls());
-    messages.push(message("u2", "user", json!([text("next")])));
-    let page = encode_range(&messages, None, 1, 2);
-    let full = encode_containers(&messages, None);
-    let page = stamps(&page);
-    assert_eq!(page, stamps(&full[1..2]));
-    assert_eq!(stamp(&page, "tool:g1").outcome, Some(StepOutcome::Failed));
-}
-
-/// What the Agent tab's history page sends (the agent's own transcript,
-/// encoded on its own) and the card's steps in the parent agree on every
-/// stamp but the place.
-#[test]
-fn a_cards_steps_carry_the_stamps_of_the_agents_own_transcript() {
-    let inline = stamps(&encode_containers(&transcript(full_calls()), None));
-    let own = own_stamps(&[
-        message("p0", "user", json!([text("look")])),
-        message("p1", "assistant", full_calls()),
-    ]);
-    // Everything but the place and the turn's facts (its first item differs).
-    let read = |stamps: &[(String, TurnItemMeta)]| -> Vec<TurnItemMeta> {
-        stamps
-            .iter()
-            .map(|(_, turn)| TurnItemMeta {
-                id: String::new(),
-                part: 0,
-                facts: None,
-                ..turn.clone()
-            })
-            .collect()
+    let twice = || {
+        json!([
+            bash("c1", "make", true),
+            text("One."),
+            bash("c2", "make", false),
+            text("Two.")
+        ])
     };
-    // Inline: the prompt, the card, the agent's items, the parent's answer.
-    let steps = &inline[2..inline.len() - 1];
-    assert_eq!(read(steps), read(&own[1..]));
+    let between = || {
+        json!([
+            bash("c1", "make", true),
+            bash("c2", "ls", false),
+            bash("c3", "make", false),
+            text("Two.")
+        ])
+    };
+    let (a, b) = (Some("A"), Some("B"));
+    let cases: [(&str, Value, Vec<Value>, &[&str]); 6] = [
+        (
+            "each agent is a scope of its own",
+            looking(),
+            vec![],
+            &[
+                "message:0:task:p turn:u1/0 work round=0",
+                "tool:c1 turn:u1/0 work outcome=retried round=0",
+                "tool:c2 turn:u1/0 work round=0",
+                "tool:c3 turn:u1/0 work outcome=failed round=0",
+                "tool:n turn:u1/0 work child=agent round=0",
+                "tool:g1 turn:u1/0 work outcome=failed round=0",
+                "message:0:task:n turn:u1/0 answer round=0",
+                "message:1:task:p turn:u1/0 answer round=0",
+            ],
+        ),
+        (
+            "its skill load is shown by its own call",
+            json!([skill, loaded]),
+            vec![],
+            &[
+                "tool:s1 turn:u1/0 marker round=0",
+                "message:0:task:p turn:u1/0 marker absorbedBy=[s1] round=0",
+            ],
+        ),
+        (
+            "a Claude agent's next prompt opens a round, with its own retries and answer",
+            json!([
+                bash("c1", "make", true),
+                text("One."),
+                text("Go on."),
+                bash("c2", "make", false),
+                text("Two.")
+            ]),
+            claude(&[
+                ("r1", false),
+                ("r2", false),
+                ("r3", true),
+                ("r4", false),
+                ("r5", false),
+            ]),
+            &[
+                "tool:c1 turn:u1/0 work outcome=failed round=0",
+                "message:0:top:r2 turn:u1/0 answer round=0",
+                "message:0:top:r3 turn:u1/0 prompt round=1",
+                "tool:c2 turn:u1/0 work round=1",
+                "message:0:top:r5 turn:u1/0 answer round=1",
+            ],
+        ),
+        (
+            "a Codex agent shows no prompt: its next provider turn opens the round",
+            twice(),
+            codex(&[a, a, b, b]),
+            &[
+                "tool:c1 turn:u1/0 work facts={end:finished} outcome=failed round=0",
+                "message:0:task:p turn:u1/0 answer round=0",
+                "tool:c2 turn:u1/0 work facts={end:finished} round=1",
+                "message:1:task:p turn:u1/0 answer round=1",
+            ],
+        ),
+        (
+            "a step that names no turn keeps the turns around it apart",
+            between(),
+            codex(&[a, None, b, b]),
+            &[
+                "tool:c1 turn:u1/0 work facts={end:finished} outcome=failed round=0",
+                "tool:c2 turn:u1/0 work round=0",
+                "tool:c3 turn:u1/0 work facts={end:finished} round=1",
+                "message:0:task:p turn:u1/0 answer round=1",
+            ],
+        ),
+        (
+            "a turn's late step joins its own round",
+            between(),
+            codex(&[a, b, a, b]),
+            &[
+                "tool:c1 turn:u1/0 work facts={end:finished} outcome=retried round=0",
+                "tool:c2 turn:u1/0 work facts={end:finished} round=1",
+                "tool:c3 turn:u1/0 work round=0",
+                "message:0:task:p turn:u1/0 answer round=1",
+            ],
+        ),
+    ];
+    for (case, calls, sources, expected) in cases {
+        assert_eq!(steps(calls, &sources), expected, "{case}");
+    }
+}
+
+/// 60,000 calls, each its own provider turn (a Claude agent's every record
+/// is one) and each then claimed by a skill load, fold in linear time.
+#[test]
+fn a_long_round_folds_in_linear_time() {
+    use super::super::turn_facts::{Contribution, Kind, Presented, Status, Tool, Unit};
+    const CALLS: usize = 60_000;
+    let units = (0..CALLS).map(|item| Unit {
+        item,
+        presentation: Some(Presented {
+            provider: "claude".into(),
+            turn_id: format!("record-{item}"),
+            state: mainframe_types::transcript_presentation::PresentationState::Completed,
+            timing: None,
+        }),
+        tool: Some(Tool {
+            call_id: format!("s{item}"),
+            marker: true,
+            status: Status::Success,
+            skill: Some("review".into()),
+            child: None,
+            launched_only: false,
+            retry_key: item as u64,
+            task: None,
+        }),
+    });
+    let mut contributions = vec![Contribution {
+        units: units.collect(),
+        ..Contribution::default()
+    }];
+    contributions.resize_with(CALLS + 1, || Contribution {
+        kind: Kind::System {
+            skill: Some("review".into()),
+        },
+        ..Contribution::default()
+    });
+    let started = std::time::Instant::now();
+    let mut read = super::fold::read(
+        &contributions,
+        &super::TaskCards::Kept(&Default::default()),
+        u64::MAX,
+    );
+    let elapsed = started.elapsed();
+    assert_eq!(
+        read.take(CALLS, 0).absorbed_by,
+        Some(vec!["s0".to_string()]),
+        "the last load, the oldest call"
+    );
+    assert!(read.facts.is_some_and(|facts| facts.end.is_some()));
+    assert!(elapsed.as_secs() < 3, "folding took {elapsed:?}");
 }

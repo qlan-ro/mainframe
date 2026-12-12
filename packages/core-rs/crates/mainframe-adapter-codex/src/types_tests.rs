@@ -12,13 +12,6 @@ fn obj(v: Value) -> Map<String, Value> {
 // --- JSON-RPC message type guards (codex-types.test.ts) ---
 
 #[test]
-fn identifies_a_response_has_id_and_result() {
-    assert!(is_json_rpc_response(&obj(
-        json!({ "id": 1, "result": { "thread": { "id": "thr_1" } } })
-    )));
-}
-
-#[test]
 fn identifies_an_error_has_id_and_error() {
     assert!(is_json_rpc_error(&obj(
         json!({ "id": 1, "error": { "code": -32600, "message": "Invalid" } })
@@ -74,6 +67,15 @@ fn resolved_usage_prefers_the_captures_token_usage_last() {
 }
 
 #[test]
+fn resolved_usage_is_none_when_neither_shape_is_present() {
+    let params: TokenUsageUpdatedParams = serde_json::from_value(json!({
+        "threadId": "thr_1"
+    }))
+    .expect("parses");
+    assert_eq!(params.resolved_usage(), None);
+}
+
+#[test]
 fn resolved_usage_falls_back_to_legacy_top_level_usage() {
     let params: TokenUsageUpdatedParams = serde_json::from_value(json!({
         "threadId": "thr_1",
@@ -83,13 +85,4 @@ fn resolved_usage_falls_back_to_legacy_top_level_usage() {
     let usage = params.resolved_usage().expect("some usage");
     assert_eq!(usage.input_tokens, 7);
     assert_eq!(usage.output_tokens, 3);
-}
-
-#[test]
-fn resolved_usage_is_none_when_neither_shape_is_present() {
-    let params: TokenUsageUpdatedParams = serde_json::from_value(json!({
-        "threadId": "thr_1"
-    }))
-    .expect("parses");
-    assert_eq!(params.resolved_usage(), None);
 }

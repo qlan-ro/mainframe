@@ -11,6 +11,7 @@ impl ChatLifecycleManager {
             chat_id: chat_id.to_owned(),
             process,
         });
+        self.announce_effort(chat_id);
         if self
             .shared
             .deps
@@ -22,6 +23,21 @@ impl ChatLifecycleManager {
             })
         {
             self.shared.schedule_maintenance_drain(chat_id);
+        }
+    }
+
+    /// Broadcasts the chat again when its live session holds an effort, which the snapshot carries.
+    fn announce_effort(&self, chat_id: &str) {
+        let Some(cell) = self.get_active(chat_id) else {
+            return;
+        };
+        let (session, chat) = {
+            let guard = cell.lock_recover();
+            (guard.session.clone(), guard.chat.clone())
+        };
+        if session.is_some_and(|session| session.effort().next.is_some()) {
+            self.shared
+                .emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }
     }
 
@@ -58,11 +74,13 @@ impl ChatLifecycleManager {
         let small_fast_model = self
             .provider_setting(&chat.adapter_id, "cliproxySmallFastModel")
             .await;
-        let tuning = self.shared.deps.resolve_tuning(chat_id).await;
         let default_model = self.default_model_for(&chat.adapter_id).await;
+        let model = chat.model.clone().or_else(|| default_model.clone());
+        let deps = &self.shared.deps;
+        let tuning = deps.resolve_tuning(chat_id, model.as_deref()).await;
 
         SessionSpawnOptions {
-            model: chat.model.clone().or_else(|| default_model.clone()),
+            model,
             permission_mode: chat.permission_mode,
             plan_mode: Some(chat.plan_mode.unwrap_or(false)),
             executable_path,
@@ -92,6 +110,7 @@ impl ChatLifecycleManager {
             .create_session(
                 &chat.adapter_id,
                 SessionOptions {
+                    codex_home: None,
                     project_path: cwd,
                     chat_id: chat.vendor_session_id.clone(),
                     mainframe_chat_id: chat_id.to_string(),

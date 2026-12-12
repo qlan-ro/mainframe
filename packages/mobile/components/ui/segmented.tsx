@@ -1,6 +1,6 @@
 import { View, Pressable } from 'react-native';
 import { Text } from './text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_LIGHT, MV_DARK, MV_SHADOWS } from '../../theme/tokens';
 
 interface SegmentedControlProps {
@@ -17,7 +17,7 @@ interface SegmentedControlProps {
  * serialising props for its dev warning (react-native-css-interop render-component).
  */
 export function SegmentedControl({ options, value, onChange, testID = 'segmented' }: SegmentedControlProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

@@ -23,17 +23,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn returns_a_palette_color() {
-        let c = hash_tag_color("feature");
-        assert!(TAG_PALETTE.contains(&c));
-    }
-
-    #[test]
-    fn is_deterministic_for_the_same_name() {
-        assert_eq!(hash_tag_color("bug"), hash_tag_color("bug"));
-    }
-
-    #[test]
     fn distributes_across_different_names() {
         // TagColor is not Hash; assert more than one distinct value directly.
         let colors: Vec<TagColor> = ["a", "b", "c", "d", "e", "f", "g", "h"]

@@ -149,5 +149,5 @@ async fn belongs_to_session(path: &str, session: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "history_discovery_tests_order.rs"]
-mod history_discovery_tests_order;
+#[path = "history_discovery_tests.rs"]
+mod tests;

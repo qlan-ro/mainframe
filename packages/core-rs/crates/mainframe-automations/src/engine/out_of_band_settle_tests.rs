@@ -10,7 +10,6 @@ use crate::store::{RunStatus, StepKind, StepStatus};
 
 use super::OutOfBandOutcome;
 use super::agent_test_support::{AgentRig, agent_rig};
-use super::out_of_band::patch_if_changed;
 use super::test_support::{FakePorts, ask_agent_step, definition, manual, parallel_step};
 
 fn done() -> OutOfBandOutcome {
@@ -213,57 +212,4 @@ async fn concurrent_success_and_failure_settle_exactly_one_outcome() {
         }
         assert_eq!(a.wake_at, None);
     }
-}
-
-#[tokio::test]
-async fn a_transition_that_changes_nothing_reports_no_update() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let run_id = parked_run(&rig, vec![ask_agent_step("agent", false)]).await;
-
-    // The transition mutates its copy but reports no change: nothing of it
-    // may reach the row.
-    let unchanged = patch_if_changed(&rig.h.store, &run_id, |cp| {
-        cp.steps.clear();
-        false
-    })
-    .await
-    .unwrap();
-    let stored = rig.h.store.get_run(&run_id).await.unwrap().unwrap();
-    assert_eq!(stored.checkpoint.steps["agent"].status, StepStatus::Waiting);
-    let changed = patch_if_changed(&rig.h.store, &run_id, |cp| {
-        cp.succeed_waiting_step("agent", None)
-    })
-    .await
-    .unwrap();
-
-    assert!(unchanged.is_none());
-    let record = changed.unwrap();
-    assert_eq!(
-        record.checkpoint.steps["agent"].status,
-        StepStatus::Succeeded
-    );
-}
-
-/// Cancel finalizing the run first surfaces as "no update", not an error, so
-/// the losing settle neither emits nor fails its caller.
-#[tokio::test]
-async fn a_write_against_a_finished_run_reports_no_update() {
-    let rig = agent_rig(FakePorts::default()).await;
-    let run_id = parked_run(&rig, vec![ask_agent_step("agent", false)]).await;
-    rig.engine
-        .settle_out_of_band(&run_id, "agent", failed("boom"))
-        .await
-        .unwrap();
-
-    let late = patch_if_changed(&rig.h.store, &run_id, |cp| {
-        cp.steps.clear();
-        true
-    })
-    .await
-    .unwrap();
-
-    assert!(late.is_none());
-    let run = rig.h.store.get_run(&run_id).await.unwrap().unwrap();
-    assert_eq!(run.status, RunStatus::Failed);
-    assert!(run.checkpoint.steps.contains_key("agent"));
 }

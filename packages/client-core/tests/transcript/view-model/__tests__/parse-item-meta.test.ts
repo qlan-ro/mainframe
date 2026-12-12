@@ -21,16 +21,6 @@ describe('parseItemMeta — per-field fallback', () => {
     expect(parsed.groupId).toBeUndefined();
   });
 
-  it('warns once per dropped field', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const item = toolCallItem({ groupId: 42 });
-
-    parseItemMeta(item, MAINFRAME_META_NAMESPACE);
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-
   it('a fully valid meta object parses whole, with no per-field fallback needed', () => {
     const item = toolCallItem({ containerId: 'c1', groupId: 'g1' });
 

@@ -131,7 +131,7 @@ pub(super) const OLDER_MODELS: &[ModelSpec] = &[
         description: None,
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
-        fast: true,
+        fast: false,
         adaptive: true,
     },
     ModelSpec {
@@ -140,7 +140,7 @@ pub(super) const OLDER_MODELS: &[ModelSpec] = &[
         description: None,
         context_window: EXTENDED_CONTEXT_WINDOW,
         efforts: EFFORTS_TO_XHIGH,
-        fast: true,
+        fast: false,
         adaptive: true,
     },
     ModelSpec {

@@ -57,44 +57,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn known_context_window_returns_the_usable_500k_windows() {
-        for id in ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"] {
-            assert_eq!(known_context_window(Some(id)), Some(475_000), "{id}");
+    fn known_windows_are_usable_while_catalog_windows_stay_raw() {
+        for (id, raw, usable) in [
+            ("gpt-6.2-sol", 500_000, Some(475_000)),
+            ("gpt-6.1-sol", 500_000, Some(475_000)),
+            ("gpt-6.2-astra", 272_000, Some(258_400)),
+            ("gpt-daybreak-red-latest", 372_000, Some(353_400)),
+            ("some-future-model", DEFAULT_CODEX_CONTEXT_WINDOW, None),
+        ] {
+            assert_eq!(known_context_window(Some(id)), usable, "{id}");
+            assert_eq!(catalog_context_window(id), raw, "{id}");
         }
-    }
-
-    #[test]
-    fn known_context_window_returns_the_usable_272k_windows() {
-        for id in ["gpt-6.2-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.5"] {
-            assert_eq!(known_context_window(Some(id)), Some(258_400), "{id}");
-        }
-    }
-
-    #[test]
-    fn known_context_window_returns_the_usable_outlier_for_gpt_daybreak_red() {
-        assert_eq!(
-            known_context_window(Some("gpt-daybreak-red-latest")),
-            Some(353_400)
-        );
-    }
-
-    #[test]
-    fn known_context_window_is_none_for_an_unrecognized_id() {
-        assert_eq!(known_context_window(Some("some-future-model")), None);
-        assert_eq!(known_context_window(None), None);
-    }
-
-    #[test]
-    fn catalog_context_window_returns_the_raw_table_value_for_a_known_id() {
-        assert_eq!(catalog_context_window("gpt-5.4"), 272_000);
-        assert_eq!(catalog_context_window("gpt-6.2-sol"), 500_000);
-    }
-
-    #[test]
-    fn catalog_context_window_falls_back_to_the_default_for_an_unknown_id() {
-        assert_eq!(
-            catalog_context_window("some-future-model"),
-            DEFAULT_CODEX_CONTEXT_WINDOW
-        );
     }
 }

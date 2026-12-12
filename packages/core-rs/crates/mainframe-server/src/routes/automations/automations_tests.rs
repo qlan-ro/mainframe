@@ -1,239 +1,119 @@
-//! CRUD + runs route tests: WS4 envelope, enabled toggle, 202 on manual run,
-//! timeline + 32 KB truncation, delete.
+//! Automations, their runs and interactions, the action catalog and stored
+//! credentials, over the mounted app and a real engine.
 
-use std::collections::HashMap;
+use std::time::Duration;
 
-use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
-use mainframe_types::automation::AutomationRunStatus;
+use mainframe_runtime::test_support::poll_until;
 use serde_json::{Value, json};
 
-use crate::ctx::AppCtx;
-use crate::routes::automations_test_support::{
-    AutomationsHarness, ask_me_body, automations_ctx, notify_body,
-};
+use super::output_preview;
+use crate::routes::automations_test_support::{AutomationsHarness, automations_ctx, notify_body};
 
-use super::{
-    cancel_run, create, get_one, get_run, list, list_runs, output_preview, remove, run_manually,
-    set_enabled, update,
-};
-
-use crate::test_support::read_json as read;
-
-fn bytes(value: &Value) -> Bytes {
-    Bytes::from(serde_json::to_vec(value).unwrap())
+/// Starts a run and waits until the run view reports `status`.
+async fn run_until(h: &AutomationsHarness, automation_id: &str, status: &str) -> String {
+    let start = format!("POST /api/automations/{automation_id}/runs");
+    let (accepted, started) = h.client.send(&start, "").await;
+    assert_eq!(accepted, 202, "{started}");
+    let run = started["data"]["id"].as_str().unwrap().to_string();
+    wait_status(h, &run, status).await;
+    run
 }
 
-/// A create body scoped to one project.
-fn project_body(name: &str, project_id: &str) -> Value {
-    let mut body = notify_body(name);
-    body["scope"] = json!("project");
-    body["projectId"] = json!(project_id);
-    body
-}
-
-/// Ids from the list route, sorted: the store orders by `created_at`, which
-/// ties for automations created inside the same millisecond.
-async fn list_ids(h: &AutomationsHarness, project_id: Option<&str>) -> Vec<String> {
-    let params: HashMap<String, String> = project_id
-        .map(|pid| HashMap::from([("projectId".to_string(), pid.to_string())]))
-        .unwrap_or_default();
-    let (status, body) = read(list(State(h.ctx.clone()), Query(params)).await)
+async fn wait_status(h: &AutomationsHarness, run: &str, status: &str) {
+    let view = format!("GET /api/automation-runs/{run}");
+    let settled = async || h.client.data(&view, "").await["run"]["status"] == status;
+    let settled = poll_until(Duration::from_secs(10), Duration::from_millis(5), settled);
+    settled
         .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    let mut ids: Vec<String> = body["data"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a["id"].as_str().unwrap().to_string())
-        .collect();
-    ids.sort();
-    ids
-}
-
-async fn create_ok(h: &AutomationsHarness, body: &Value) -> String {
-    let (status, envelope) = read(create(State(h.ctx.clone()), bytes(body)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    envelope["data"]["id"].as_str().unwrap().to_string()
-}
-
-async fn wait_status(h: &AutomationsHarness, run_id: &str, wanted: AutomationRunStatus) {
-    mainframe_runtime::test_support::poll_until(
-        std::time::Duration::from_secs(10),
-        std::time::Duration::from_millis(5),
-        async || {
-            let run = h.engine.get_run(run_id).await.unwrap();
-            run.as_ref().map(|r| r.status) == Some(wanted)
-        },
-    )
-    .await
-    .expect("state did not settle before timeout");
+        .unwrap_or_else(|_| panic!("{run} never became {status}"));
 }
 
 #[tokio::test]
-async fn all_handlers_503_without_the_engine() {
-    let ctx = AppCtx::test_ctx();
-    let (status, body) = read(list(State(ctx), Query(HashMap::new())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(body["error"], "automation service not available");
-}
-
-#[tokio::test]
-async fn create_list_get_round_trip() {
+async fn an_automation_is_created_read_replaced_and_toggled() {
     let h = automations_ctx().await;
-    let id = create_ok(&h, &notify_body("Daily")).await;
+    let id = h.create(notify_body("Before", json!([]))).await;
+    let listed = h.client.data("GET /api/automations", "").await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["enabled"], true);
 
-    let (status, body) = read(list(State(h.ctx.clone()), Query(HashMap::new())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"].as_array().unwrap().len(), 1);
-    assert_eq!(body["data"][0]["enabled"], json!(true));
+    let one = format!("/api/automations/{id}");
+    let after = notify_body("After", json!([]));
+    let updated = h.client.data(&format!("PUT {one}"), after).await;
+    assert_eq!(updated["name"], "After");
+    let toggle = format!("PATCH {one}/enabled");
+    let toggled = h.client.data(&toggle, r#"{"enabled":false}"#).await;
+    assert_eq!(toggled["enabled"], false);
 
-    let (status, body) = read(get_one(State(h.ctx.clone()), Path(id)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["name"], "Daily");
-    assert_eq!(body["data"]["definition"]["steps"][0]["kind"], "notify");
+    let stored = h.client.data(&format!("GET {one}"), "").await;
+    assert_eq!(stored["name"], "After");
+    assert_eq!(stored["enabled"], false);
+    assert_eq!(stored["definition"]["steps"][0]["kind"], "notify");
 }
 
 #[tokio::test]
-async fn list_scopes_to_the_project_plus_unscoped_automations() {
+async fn the_list_scopes_to_a_project_plus_the_automations_every_project_may_run() {
     let h = automations_ctx().await;
-    let id_a = create_ok(&h, &project_body("Scoped to A", "proj-a")).await;
-    let id_b = create_ok(&h, &project_body("Scoped to B", "proj-b")).await;
-    // No projectId — a legacy/global automation every project may run.
-    let id_unscoped = create_ok(&h, &notify_body("Everywhere")).await;
-
-    let mut scoped = vec![id_a.clone(), id_unscoped.clone()];
-    scoped.sort();
-    assert_eq!(list_ids(&h, Some("proj-a")).await, scoped);
-
-    let mut everything = vec![id_a, id_b, id_unscoped];
-    everything.sort();
-    assert_eq!(list_ids(&h, None).await, everything);
+    h.create(notify_body("everywhere", json!([]))).await;
+    for project in ["a", "b"] {
+        let mut body = notify_body(project, json!([]));
+        body["scope"] = json!("project");
+        body["projectId"] = json!(project);
+        h.create(body).await;
+    }
+    for (query, expected) in [("", "a b everywhere"), ("?projectId=a", "a everywhere")] {
+        let route = format!("GET /api/automations{query}");
+        let listed = h.client.data(&route, "").await;
+        let listed = listed.as_array().unwrap().iter();
+        let mut names: Vec<&str> = listed.map(|a| a["name"].as_str().unwrap()).collect();
+        names.sort();
+        assert_eq!(names.join(" "), expected, "{query}");
+    }
 }
 
 #[tokio::test]
-async fn create_rejects_invalid_definitions_with_structured_errors() {
+async fn a_request_that_cannot_be_served_names_the_reason() {
     let h = automations_ctx().await;
-    let mut body = notify_body("Broken");
-    body["definition"]["steps"] = json!([]);
-    let (status, envelope) = read(create(State(h.ctx.clone()), bytes(&body)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(envelope["success"], json!(false));
-    assert_eq!(envelope["errors"][0]["message"], "Add at least one step.");
-    assert_eq!(envelope["errors"][0]["stepId"], Value::Null);
+    let mut broken = notify_body("Broken", json!([]));
+    let body = broken.to_string();
+    let malformed = r#"
+        POST /api/automations | {nope | invalid automation body
+        PATCH /api/automations/ghost/enabled | {"enabled":"yes"} | body must be { enabled: boolean }
+        POST /api/automation-interactions/ghost/respond | {"nope":true} | body must be { response: object }
+        # Webhook secrets are stored under labels the credential routes refuse.
+        GET /api/automation-credentials/webhook:h1 | | invalid label 'webhook:h1': must match ^[a-zA-Z0-9_-]+$
+        PUT /api/automation-credentials/webhook:h1 | {"token":"x"} | invalid label 'webhook:h1': must match ^[a-zA-Z0-9_-]+$
+        DELETE /api/automation-credentials/webhook:h1 | | invalid label 'webhook:h1': must match ^[a-zA-Z0-9_-]+$
+    "#;
+    h.client.assert_refused(400, malformed).await;
+    let missing = format!(
+        r#"GET /api/automations/ghost | | automation not found
+        PUT /api/automations/ghost | {body} | automation not found
+        GET /api/automation-runs/ghost | | run not found
+        POST /api/automation-runs/ghost/cancel | | run not found
+        POST /api/automation-interactions/ghost/respond | {{"response":{{}}}} | interaction not found: ghost"#
+    );
+    h.client.assert_refused(404, &missing).await;
+
+    broken["definition"]["steps"] = json!([]);
+    let (status, refused) = h.client.send("POST /api/automations", broken).await;
+    assert_eq!(status, 400);
+    assert_eq!(refused["success"], false);
+    let error = json!({ "level": "error", "stepId": null, "message": "Add at least one step." });
+    assert_eq!(refused["errors"], json!([error]));
 }
 
 #[tokio::test]
-async fn create_rejects_malformed_json_400() {
+async fn a_manual_run_is_accepted_and_its_view_has_the_step_timeline() {
     let h = automations_ctx().await;
-    let (status, _) = read(create(State(h.ctx.clone()), Bytes::from_static(b"{nope")).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-}
+    let id = h.create(notify_body("Runner", json!([]))).await;
+    let run = run_until(&h, &id, "succeeded").await;
+    assert_eq!(h.runs(&id).await[0]["status"], "succeeded");
 
-#[tokio::test]
-async fn get_and_update_missing_automation_404() {
-    let h = automations_ctx().await;
-    let (status, body) = read(get_one(State(h.ctx.clone()), Path("ghost".into())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "automation not found");
-
-    let (status, _) = read(
-        update(
-            State(h.ctx.clone()),
-            Path("ghost".into()),
-            bytes(&notify_body("X")),
-        )
-        .await,
-    )
-    .await
-    .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-}
-
-#[tokio::test]
-async fn update_replaces_the_definition() {
-    let h = automations_ctx().await;
-    let id = create_ok(&h, &notify_body("Before")).await;
-    let (status, body) =
-        read(update(State(h.ctx.clone()), Path(id), bytes(&notify_body("After"))).await)
-            .await
-            .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["name"], "After");
-}
-
-#[tokio::test]
-async fn patch_enabled_toggles_and_validates_the_body() {
-    let h = automations_ctx().await;
-    let id = create_ok(&h, &notify_body("Toggle")).await;
-
-    let (status, body) = read(
-        set_enabled(
-            State(h.ctx.clone()),
-            Path(id.clone()),
-            bytes(&json!({ "enabled": false })),
-        )
-        .await,
-    )
-    .await
-    .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["enabled"], json!(false));
-
-    let (status, _) = read(
-        set_enabled(
-            State(h.ctx.clone()),
-            Path(id),
-            bytes(&json!({ "enabled": "yes" })),
-        )
-        .await,
-    )
-    .await
-    .unwrap();
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-}
-
-#[tokio::test]
-async fn manual_run_202_then_run_view_with_timeline() {
-    let h = automations_ctx().await;
-    let id = create_ok(&h, &notify_body("Runner")).await;
-
-    let (status, body) = read(run_manually(State(h.ctx.clone()), Path(id.clone())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::ACCEPTED);
-    assert_eq!(body["success"], json!(true));
-    let run_id = body["data"]["id"].as_str().unwrap().to_string();
-    wait_status(&h, &run_id, AutomationRunStatus::Succeeded).await;
-
-    let (status, body) = read(list_runs(State(h.ctx.clone()), Path(id)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"][0]["status"], "succeeded");
-
-    let (status, body) = read(get_run(State(h.ctx.clone()), Path(run_id)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"]["run"]["status"], "succeeded");
-    let timeline = body["data"]["timeline"].as_array().unwrap();
+    let view = h
+        .client
+        .data(&format!("GET /api/automation-runs/{run}"), "")
+        .await;
+    let timeline = view["timeline"].as_array().unwrap();
     assert_eq!(timeline.len(), 1);
     assert_eq!(timeline[0]["stepRef"], "n1");
     assert_eq!(timeline[0]["kind"], "notify");
@@ -241,54 +121,80 @@ async fn manual_run_202_then_run_view_with_timeline() {
 }
 
 #[tokio::test]
-async fn missing_run_404() {
+async fn a_waiting_run_is_answered_once_or_cancelled_or_deleted_with_its_automation() {
     let h = automations_ctx().await;
-    let (status, body) = read(get_run(State(h.ctx.clone()), Path("ghost".into())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body["error"], "run not found");
-    let (status, _) = read(cancel_run(State(h.ctx.clone()), Path("ghost".into())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    let mut form = notify_body("Form", json!([]));
+    form["definition"]["steps"] = json!([{
+        "id": "form", "kind": "ask_me", "title": "Check-in",
+        "fields": [{ "key": "mood", "type": "text", "required": false }]
+    }]);
+    let id = h.create(form).await;
+
+    let answered = run_until(&h, &id, "waiting").await;
+    let pending = h.client.data("GET /api/automation-interactions", "").await;
+    assert_eq!(pending[0]["status"], "pending");
+    assert_eq!(pending[0]["fields"][0]["key"], "mood");
+    let interaction = pending[0]["id"].as_str().unwrap();
+    let respond = format!("POST /api/automation-interactions/{interaction}/respond");
+    let answer = r#"{"response":{"mood":"good"}}"#;
+    h.client.data(&respond, answer).await;
+    wait_status(&h, &answered, "succeeded").await;
+    let again = format!("{respond} | {answer} | interaction already answered");
+    h.client.assert_refused(409, &again).await;
+
+    let cancelled = run_until(&h, &id, "waiting").await;
+    let cancel = format!("POST /api/automation-runs/{cancelled}/cancel");
+    h.client.data(&cancel, "").await;
+    wait_status(&h, &cancelled, "cancelled").await;
+
+    let deleted = run_until(&h, &id, "waiting").await;
+    h.client
+        .data(&format!("DELETE /api/automations/{id}"), "")
+        .await;
+    let gone = format!(
+        "GET /api/automations/{id} | | automation not found
+        GET /api/automation-runs/{deleted} | | run not found"
+    );
+    h.client.assert_refused(404, &gone).await;
+}
+
+#[test]
+fn an_output_preview_over_32k_is_a_marker_instead_of_partial_json() {
+    let preview = |text: &str| output_preview(json!({ "out": text }).as_object());
+    assert_eq!(output_preview(None), None);
+    assert_eq!(preview("x").unwrap(), r#"{"out":"x"}"#);
+    let blob = "y".repeat(40 * 1024);
+    assert_eq!(preview(&blob).unwrap(), "[truncated — 40970 bytes]");
 }
 
 #[tokio::test]
-async fn cancel_finalizes_a_waiting_run() {
+async fn the_action_catalog_has_builtins_and_connectors_but_no_mcp_actions() {
     let h = automations_ctx().await;
-    let id = create_ok(&h, &ask_me_body("Form")).await;
-    let run = h.engine.run_manually(&id).await.unwrap();
-    wait_status(&h, &run.id, AutomationRunStatus::Waiting).await;
-
-    let (status, _) = read(cancel_run(State(h.ctx.clone()), Path(run.id.clone())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    wait_status(&h, &run.id, AutomationRunStatus::Cancelled).await;
+    let actions = h.client.data("GET /api/automation-actions", "").await;
+    let actions = actions.as_array().unwrap().iter();
+    let ids: Vec<&str> = actions.map(|a| a["id"].as_str().unwrap()).collect();
+    for id in [
+        "run_command",
+        "files.read",
+        "github.create_pr",
+        "notion.add_row",
+    ] {
+        assert!(ids.contains(&id), "{id} missing from {ids:?}");
+    }
+    assert!(!ids.iter().any(|id| id.starts_with("mcp:")), "{ids:?}");
 }
 
 #[tokio::test]
-async fn delete_cancels_active_runs_then_drops_rows() {
+async fn a_stored_credential_is_read_back_without_its_token_until_deleted() {
     let h = automations_ctx().await;
-    let id = create_ok(&h, &ask_me_body("Form")).await;
-    let run = h.engine.run_manually(&id).await.unwrap();
-    wait_status(&h, &run.id, AutomationRunStatus::Waiting).await;
-
-    let (status, _) = read(remove(State(h.ctx.clone()), Path(id.clone())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-
-    let (status, _) = read(get_one(State(h.ctx.clone()), Path(id)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    // Rows cascaded — the run view is gone too.
-    let (status, _) = read(get_run(State(h.ctx.clone()), Path(run.id)).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    let github = "/api/automation-credentials/github";
+    let put = format!("PUT {github}");
+    h.client.data(&put, r#"{"token":"tok_secret"}"#).await;
+    let all = h.client.data("GET /api/automation-credentials", "").await;
+    assert_eq!(all, json!({ "labels": ["github"] }));
+    let one: Value = h.client.data(&format!("GET {github}"), "").await;
+    assert_eq!(one, json!({ "label": "github", "kind": "token" }));
+    h.client.data(&format!("DELETE {github}"), "").await;
+    let gone = format!("GET {github} | | credential not found");
+    h.client.assert_refused(404, &gone).await;
 }
-
-include!("automations_tests_additional_cases.rs");

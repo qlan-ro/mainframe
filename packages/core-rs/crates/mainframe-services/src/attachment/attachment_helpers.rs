@@ -29,35 +29,21 @@ mod tests {
     use super::*;
     use crate::attachment::attachment_store::AttachmentKind;
 
-    fn sample() -> StoredAttachment {
-        StoredAttachment {
-            name: "a<b>&c.png".to_string(),
+    #[test]
+    fn escapes_attributes_and_prefers_materialized_then_original_then_name() {
+        let mut a = StoredAttachment {
+            name: "a<b>&\"c.png".to_string(),
             media_type: "image/png".to_string(),
             size_bytes: 42,
             kind: AttachmentKind::Image,
             data: String::new(),
             original_path: None,
             materialized_path: None,
-        }
-    }
-
-    #[test]
-    fn escapes_ampersand_quote_lt_gt() {
-        assert_eq!(escape_xml_attr("a&\"<>"), "a&amp;&quot;&lt;&gt;");
-    }
-
-    #[test]
-    fn falls_back_to_name_when_no_paths() {
-        let tag = build_attached_file_path_tag(&sample());
+        };
         assert_eq!(
-            tag,
-            "<attached_file_path name=\"a&lt;b&gt;&amp;c.png\" path=\"a&lt;b&gt;&amp;c.png\" media_type=\"image/png\" size_bytes=\"42\" />"
+            build_attached_file_path_tag(&a),
+            "<attached_file_path name=\"a&lt;b&gt;&amp;&quot;c.png\" path=\"a&lt;b&gt;&amp;&quot;c.png\" media_type=\"image/png\" size_bytes=\"42\" />"
         );
-    }
-
-    #[test]
-    fn prefers_materialized_then_original_path() {
-        let mut a = sample();
         a.original_path = Some("/orig/x.png".to_string());
         assert!(build_attached_file_path_tag(&a).contains("path=\"/orig/x.png\""));
         a.materialized_path = Some("/mat/y.png".to_string());

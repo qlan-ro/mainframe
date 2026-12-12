@@ -1,34 +1,21 @@
 use super::*;
 
 #[test]
-fn strips_response_wrapper_tags() {
-    let input =
-        "<mainframe-command-response id=\"cmd_abc\">Hello world</mainframe-command-response>";
-    assert_eq!(strip_mainframe_command_tags(input), "Hello world");
-}
-
-#[test]
-fn returns_text_unchanged_when_no_tags_present() {
-    assert_eq!(strip_mainframe_command_tags("Normal text"), "Normal text");
-}
-
-#[test]
-fn strips_command_wrapper_from_user_messages() {
-    let input = "<mainframe-command name=\"init\" id=\"cmd_abc\">Do init work</mainframe-command>";
-    assert_eq!(strip_mainframe_command_tags(input), "");
-}
-
-#[test]
-fn an_unclosed_command_wrapper_strips_to_end_of_input() {
-    // The open tag is complete but the body never closed — a wrapper
-    // still streaming.
-    assert_eq!(
-        strip_mainframe_command_tags("<mainframe-command name=\"review\">do it"),
-        ""
-    );
-    // The open tag itself is incomplete — the first chunk of a real
-    // stream, before `remove_mainframe_wrapper` can even find its `>`.
-    assert_eq!(strip_mainframe_command_tags("<mainframe-command na"), "");
+fn command_wrappers_strip_to_empty_even_mid_stream() {
+    let cases = [
+        (
+            "complete wrapper",
+            "<mainframe-command name=\"init\" id=\"cmd_abc\">Do init work</mainframe-command>",
+        ),
+        (
+            "body still streaming",
+            "<mainframe-command name=\"review\">do it",
+        ),
+        ("open tag still streaming", "<mainframe-command na"),
+    ];
+    for (name, input) in cases {
+        assert_eq!(strip_mainframe_command_tags(input), "", "{name}");
+    }
 }
 
 #[test]
@@ -40,25 +27,25 @@ fn parse_command_message_uses_args_over_body() {
 }
 
 #[test]
-fn decode_xml_attr_unescapes() {
-    assert_eq!(
-        decode_xml_attr("a &amp; &lt;b&gt; &quot;c&quot;"),
-        "a & <b> \"c\""
-    );
-}
-
-#[test]
-fn attached_file_path_extracts_names_and_strips_tags() {
-    let text = "before <attached_file_path name=\"a &amp; b.txt\" /> after";
-    let out = parse_attached_file_path_tags(text);
-    assert_eq!(out.files.len(), 1);
-    assert_eq!(out.files[0]["name"], "a & b.txt");
-    assert_eq!(out.clean_text, "before  after");
-}
-
-#[test]
-fn strips_image_coordinate_note() {
-    let text = "keep [Image: original 100x200, displayed at 50x100. Multiply coordinates by 2.0 to map to original image.] tail";
-    let out = parse_attached_file_path_tags(text);
-    assert_eq!(out.clean_text, "keep  tail");
+fn attached_file_path_tags_decode_names_and_strip_tags_and_image_notes() {
+    let cases = [
+        (
+            "entity-encoded name",
+            "before <attached_file_path name=\"a &amp; b.txt\" /> after",
+            vec!["a & b.txt"],
+            "before  after",
+        ),
+        (
+            "image coordinate note",
+            "keep [Image: original 100x200, displayed at 50x100. Multiply coordinates by 2.0 to map to original image.] tail",
+            vec![],
+            "keep  tail",
+        ),
+    ];
+    for (name, text, files, clean) in cases {
+        let out = parse_attached_file_path_tags(text);
+        let names: Vec<_> = out.files.iter().map(|f| f["name"].clone()).collect();
+        assert_eq!(names, files, "{name}");
+        assert_eq!(out.clean_text, clean, "{name}");
+    }
 }

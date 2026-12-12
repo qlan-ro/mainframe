@@ -1,230 +1,129 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TauriAdapter } from '../tauri-adapter';
 
-const invoke = vi.fn();
-const listen = vi.fn();
-const openUrl = vi.fn();
-const sendNotification = vi.fn();
-const isPermissionGranted = vi.fn();
-const requestPermission = vi.fn();
-const startDragging = vi.fn().mockResolvedValue(undefined);
+const shell = vi.hoisted(() => {
+  // The bridge reads this once, when it loads.
+  Object.assign(window, { __TAURI_INTERNALS__: {} });
+  return {
+    invoke: vi.fn(),
+    sendNotification: vi.fn(),
+    isPermissionGranted: vi.fn(),
+    requestPermission: vi.fn(),
+    startDragging: vi.fn(),
+  };
+});
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: (...a: unknown[]) => invoke(...a),
+  invoke: shell.invoke,
   Channel: class {
-    onmessage: ((m: unknown) => void) | null = null;
+    onmessage: ((message: unknown) => void) | null = null;
   },
 }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: (...a: unknown[]) => listen(...a) }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
-  getCurrentWebviewWindow: () => ({ startDragging }),
+  getCurrentWebviewWindow: () => ({ startDragging: shell.startDragging }),
 }));
-vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: (...a: unknown[]) => openUrl(...a) }));
+vi.mock('@tauri-apps/plugin-opener', () => ({
+  openUrl: (url: string) => shell.invoke('plugin:opener|open_url', { url }),
+}));
 vi.mock('@tauri-apps/plugin-notification', () => ({
-  sendNotification: (...a: unknown[]) => sendNotification(...a),
-  isPermissionGranted: (...a: unknown[]) => isPermissionGranted(...a),
-  requestPermission: (...a: unknown[]) => requestPermission(...a),
+  sendNotification: shell.sendNotification,
+  isPermissionGranted: shell.isPermissionGranted,
+  requestPermission: shell.requestPermission,
 }));
+
+const host = new TauriAdapter();
 
 beforeEach(() => {
-  (globalThis as Record<string, unknown>).window = Object.assign(globalThis.window ?? {}, {
-    __TAURI_INTERNALS__: {},
-  });
-  invoke.mockReset().mockResolvedValue(undefined);
-  listen.mockReset().mockResolvedValue(() => {});
-  openUrl.mockReset();
-  sendNotification.mockReset();
-  isPermissionGranted.mockReset().mockResolvedValue(true);
-  requestPermission.mockReset().mockResolvedValue('granted');
-  startDragging.mockClear();
+  for (const command of Object.values(shell)) command.mockReset().mockResolvedValue(undefined);
 });
 
-afterEach(() => {
-  delete (globalThis.window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+it.each<[string, () => unknown, unknown, unknown[]]>([
+  ['app.getInfo', () => host.app.getInfo(), { version: '1.0', author: 'q', homedir: '/h' }, ['get_app_info']],
+  ['fs.readFile', () => host.fs.readFile('/p'), 'contents', ['read_file', { path: '/p' }]],
+  [
+    'shell.openExternal',
+    () => host.shell.openExternal('https://x.test'),
+    undefined,
+    ['plugin:opener|open_url', { url: 'https://x.test' }],
+  ],
+  ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
+  ['updates.check', () => host.updates.check(), { state: 'available', version: '2.0.0' }, ['updater_check']],
+  [
+    'presence.reportActivity',
+    () => host.presence.reportActivity('idle'),
+    undefined,
+    ['report_activity', { state: 'idle' }],
+  ],
+  [
+    'log',
+    () => host.log('info', 'test-module', 'hello'),
+    undefined,
+    ['host_log', { level: 'info', module: 'test-module', message: 'hello', data: null }],
+  ],
+  [
+    'log with data',
+    () => host.log('warn', 'auth', 'token expired', { code: 401 }),
+    undefined,
+    ['host_log', { level: 'warn', module: 'auth', message: 'token expired', data: { code: 401 } }],
+  ],
+])('%s runs its shell command and returns the answer', async (_name, call, answer, command) => {
+  shell.invoke.mockResolvedValue(answer);
+  expect(await call()).toEqual(answer);
+  expect(shell.invoke).toHaveBeenCalledExactlyOnceWith(...command);
 });
 
-describe('TauriAdapter — delegation', () => {
-  it('app.getInfo invokes get_app_info', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValueOnce({ version: '1.0', author: 'q', homedir: '/h' });
-    await expect(new TauriAdapter().app.getInfo()).resolves.toEqual({
-      version: '1.0',
-      author: 'q',
-      homedir: '/h',
-    });
-    expect(invoke).toHaveBeenCalledWith('get_app_info');
-  });
-
-  it('fs.readFile invokes read_file', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValueOnce('contents');
-    await expect(new TauriAdapter().fs.readFile('/p')).resolves.toBe('contents');
-    expect(invoke).toHaveBeenCalledWith('read_file', { path: '/p' });
-  });
-
-  it('shell.openExternal delegates to openUrl', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    await new TauriAdapter().shell.openExternal('https://x.test');
-    expect(openUrl).toHaveBeenCalledWith('https://x.test');
-  });
-
-  it('daemon.port invokes get_daemon_port', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValueOnce(31500);
-    await expect(new TauriAdapter().daemon.port()).resolves.toBe(31500);
-    expect(invoke).toHaveBeenCalledWith('get_daemon_port');
-  });
-
-  it('notify sends the notification when permission is already granted', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    await new TauriAdapter().notify('Claude needs your attention', 'Which database?');
-    expect(sendNotification).toHaveBeenCalledWith({
-      title: 'Claude needs your attention',
-      body: 'Which database?',
-    });
-    expect(requestPermission).not.toHaveBeenCalled();
-  });
-
-  it('notify requests permission first when it has not been granted yet', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    isPermissionGranted.mockResolvedValueOnce(false);
-    await new TauriAdapter().notify('Title', 'Body');
-    expect(requestPermission).toHaveBeenCalledTimes(1);
-    expect(sendNotification).toHaveBeenCalledWith({ title: 'Title', body: 'Body' });
-  });
-
-  it('notify warns and sends nothing when permission is denied', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    isPermissionGranted.mockResolvedValueOnce(false);
-    requestPermission.mockResolvedValueOnce('denied');
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await new TauriAdapter().notify('Title', 'Body');
-
-    expect(sendNotification).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-
-  it('preview.mount returns a handle (delegates to the Tauri backend)', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    const container = document.createElement('div');
-    container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
-    const handle = new TauriAdapter().preview.mount(container, 'http://x', { projectId: 'p' });
-    expect(typeof handle.setVisible).toBe('function');
-    expect(typeof handle.destroy).toBe('function');
-  });
+it.each([
+  ['not_started', 'initializing'],
+  ['starting', 'starting'],
+  ['started:pid=4242', 'starting'],
+  ['ready', 'ready'],
+  ['running:4242', 'ready'],
+  ['exited', 'stopped'],
+  ['error:boom', 'unavailable'],
+])('reads the shell’s daemon status %s as %s', async (raw, status) => {
+  shell.invoke.mockResolvedValue(raw);
+  expect(await host.daemon.status()).toBe(status);
 });
 
-describe('TauriAdapter — init installs the drag listener', () => {
-  it('mousedown on a [data-drag-region] triggers startDragging', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    new TauriAdapter().init();
-    const region = document.createElement('div');
-    region.setAttribute('data-drag-region', '');
-    document.body.appendChild(region);
-    region.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true }));
-    expect(startDragging).toHaveBeenCalled();
-    region.remove();
-  });
+it.each([
+  ['sends at once when permission is granted', true, undefined, 0, 1],
+  ['asks for permission first, then sends', false, 'granted', 1, 1],
+  ['warns and sends nothing when permission is denied', false, 'denied', 1, 0],
+])('notify %s', async (_name, granted, answer, asked, sent) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  shell.isPermissionGranted.mockResolvedValue(granted);
+  shell.requestPermission.mockResolvedValue(answer);
 
-  it('mousedown inside a [data-no-drag] island within a drag region does NOT drag the window', async () => {
-    // The session tab strip's pills are `div role="tab"`, not <button>, so the
-    // interactive-element guard misses them — the explicit opt-out is what keeps
-    // a click on a tab from dragging the whole window instead of switching tabs.
-    const { TauriAdapter } = await import('../tauri-adapter');
-    new TauriAdapter().init();
-
-    const region = document.createElement('div');
-    region.setAttribute('data-drag-region', '');
-    const island = document.createElement('div');
-    island.setAttribute('data-no-drag', '');
-    const pill = document.createElement('div');
-    pill.setAttribute('role', 'tab');
-    island.appendChild(pill);
-    region.appendChild(island);
-    document.body.appendChild(region);
-
-    pill.dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true }));
-
-    expect(startDragging).not.toHaveBeenCalled();
-    region.remove();
-  });
+  await host.notify('Claude needs your attention', 'Which database?');
+  expect(shell.requestPermission).toHaveBeenCalledTimes(asked);
+  const notification = { title: 'Claude needs your attention', body: 'Which database?' };
+  expect(shell.sendNotification.mock.calls).toEqual(Array(sent).fill([notification]));
+  expect(warn).toHaveBeenCalledTimes(1 - sent);
+  warn.mockRestore();
 });
 
-describe('TauriAdapter — updates + presence', () => {
-  it('updates.check invokes updater_check', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValueOnce({ state: 'available', version: '2.0.0' });
-    await expect(new TauriAdapter().updates.check()).resolves.toEqual({ state: 'available', version: '2.0.0' });
-    expect(invoke).toHaveBeenCalledWith('updater_check');
-  });
-  it('presence.reportActivity invokes report_activity', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    await new TauriAdapter().presence.reportActivity('idle');
-    expect(invoke).toHaveBeenCalledWith('report_activity', { state: 'idle' });
-  });
+it('drags the window from a drag region, but not from an island that opts out', () => {
+  host.init();
+  // A session tab is a `div role="tab"`, which only the explicit opt-out keeps from dragging.
+  document.body.innerHTML = '<div data-drag-region><div data-no-drag><div role="tab"></div></div></div>';
+  const press = (selector: string) =>
+    document
+      .querySelector(selector)!
+      .dispatchEvent(new MouseEvent('mousedown', { button: 0, detail: 1, bubbles: true }));
+
+  press('[role="tab"]');
+  expect(shell.startDragging).not.toHaveBeenCalled();
+  press('[data-drag-region]');
+  expect(shell.startDragging).toHaveBeenCalledTimes(1);
 });
 
-describe('TauriAdapter — log forwarding (host_log)', () => {
-  it('log forwards to host_log invoke in Tauri mode', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValue(undefined);
-    new TauriAdapter().log('info', 'test-module', 'hello world');
-    // invoke is fire-and-forget; allow the micro-task to flush.
-    await Promise.resolve();
-    expect(invoke).toHaveBeenCalledWith('host_log', {
-      level: 'info',
-      module: 'test-module',
-      message: 'hello world',
-      data: null,
-    });
-  });
+it('delivers terminal output as bytes', async () => {
+  const onData = vi.fn();
+  await host.terminal.create({ id: 'term-1', cwd: '/tmp', cols: 80, rows: 24 }, { onData, onExit: vi.fn() });
+  const [command, { onData: channel }] = shell.invoke.mock.calls[0]!;
+  expect(command).toBe('terminal_create');
 
-  it('log passes data payload to host_log', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    invoke.mockResolvedValue(undefined);
-    new TauriAdapter().log('warn', 'auth', 'token expired', { code: 401 });
-    await Promise.resolve();
-    expect(invoke).toHaveBeenCalledWith('host_log', {
-      level: 'warn',
-      module: 'auth',
-      message: 'token expired',
-      data: { code: 401 },
-    });
-  });
-});
-
-describe('TauriAdapter — terminal ArrayBuffer wrapping', () => {
-  it('delivers an ArrayBuffer from the data Channel as a Uint8Array to onData', async () => {
-    const { TauriAdapter } = await import('../tauri-adapter');
-    const onData = vi.fn();
-    const onExit = vi.fn();
-
-    // Capture Channel instances created during terminal_create invocation.
-    // terminal.ts constructs the dataChannel before calling invoke, then passes
-    // it as the `onData` arg. After invoke resolves, dataChannel.onmessage is
-    // already assigned by the lib/tauri/terminal.ts code path.
-    let capturedDataChannel: { onmessage: ((m: unknown) => void) | null } | null = null;
-    invoke.mockImplementationOnce((...args: unknown[]) => {
-      const [cmd, params] = args as [string, Record<string, unknown>];
-      if (cmd === 'terminal_create') {
-        capturedDataChannel = params['onData'] as { onmessage: ((m: unknown) => void) | null };
-      }
-      return Promise.resolve(undefined);
-    });
-
-    await new TauriAdapter().terminal.create({ id: 'test-1', cwd: '/tmp', cols: 80, rows: 24 }, { onData, onExit });
-
-    expect(capturedDataChannel).not.toBeNull();
-    const buf = new Uint8Array([104, 105]).buffer;
-    capturedDataChannel!.onmessage!(buf);
-
-    expect(onData).toHaveBeenCalledTimes(1);
-    const firstCall = onData.mock.calls[0];
-    expect(firstCall).toBeDefined();
-    const received = firstCall![0] as Uint8Array;
-    expect(received).toBeInstanceOf(Uint8Array);
-    expect(Array.from(received)).toEqual([104, 105]);
-  });
+  channel.onmessage(new Uint8Array([104, 105]).buffer);
+  expect(onData).toHaveBeenCalledExactlyOnceWith(new Uint8Array([104, 105]));
 });

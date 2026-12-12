@@ -41,23 +41,26 @@ beforeEach(() => {
   readBranch.mockReset().mockResolvedValue({ branch: 'topic' });
 });
 
-it.each(['focus', 'popover open'])('rechecks an external checkout on %s', async (trigger) => {
-  render(strip());
+it('rechecks an external checkout on focus and on opening the popover, and reads nothing while hidden', async () => {
+  const view = render(strip(false));
+  fireEvent.focus(window);
+  expect(readBranch).not.toHaveBeenCalled();
+  view.rerender(strip());
   await screen.findByText('topic from release');
-  readBranch.mockResolvedValue({ branch: 'other/topic' });
-  if (trigger === 'focus') {
-    fireEvent.focus(window);
-  } else {
-    fireEvent.click(screen.getByTestId('composer-worktree-trigger'));
-  }
-  await waitFor(() => expect(screen.getByTestId('composer-branch')).toHaveTextContent('other/topic'));
-  expect(screen.queryByText('topic from release')).not.toBeInTheDocument();
-  if (trigger === 'popover open') {
-    const info = within(await screen.findByTestId('composer-worktree-active-info'));
-    expect(info.getByText('other/topic')).toBeVisible();
-    expect(info.queryByText('From')).not.toBeInTheDocument();
-  }
+  expect(readBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'chat');
+
+  readBranch.mockResolvedValue({ branch: 'by-focus' });
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.getByTestId('composer-branch')).toHaveTextContent(/^by-focus$/));
   expect(readBranch).toHaveBeenCalledTimes(2);
+
+  readBranch.mockResolvedValue({ branch: 'by-popover' });
+  fireEvent.click(screen.getByTestId('composer-worktree-trigger'));
+  await waitFor(() => expect(screen.getByTestId('composer-branch')).toHaveTextContent(/^by-popover$/));
+  const info = within(await screen.findByTestId('composer-worktree-active-info'));
+  expect(info.getByText('by-popover')).toBeVisible();
+  expect(info.queryByText('From')).not.toBeInTheDocument();
+  expect(readBranch).toHaveBeenCalledTimes(3);
 });
 
 it('keeps the original read schedule for a chat without a recorded base', async () => {
@@ -70,13 +73,4 @@ it('keeps the original read schedule for a chat without a recorded base', async 
   fireEvent.click(screen.getByTestId('composer-worktree-trigger'));
   await screen.findByTestId('composer-worktree-active-info');
   expect(readBranch).toHaveBeenCalledTimes(1);
-});
-
-it('keeps an inactive base-bearing conversation from reading on focus', async () => {
-  const view = render(strip(false));
-  fireEvent.focus(window);
-  expect(readBranch).not.toHaveBeenCalled();
-  view.rerender(strip());
-  await screen.findByText('topic from release');
-  expect(readBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'chat');
 });

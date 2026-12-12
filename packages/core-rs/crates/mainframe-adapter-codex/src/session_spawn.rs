@@ -139,6 +139,7 @@ impl CodexSession {
             &executable,
             Some(Path::new(&self.project_path)),
             self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
         );
         crate::orchestration_args::apply_orchestration(
             &mut cmd,
@@ -165,16 +166,18 @@ pub(super) fn initialize_params(with_capabilities: bool) -> Value {
     Value::Object(m)
 }
 
-pub(super) fn build_app_server_command(
+pub(crate) fn build_app_server_command(
     executable: &str,
     cwd: Option<&Path>,
     path: &str,
+    codex_home: Option<&Path>,
 ) -> tokio::process::Command {
     let path = mainframe_runtime::ResolvedPath::from_value(path);
     let mut cmd = mainframe_runtime::process::cli_command(executable, &path);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     cmd.process_group(0);
     cmd.arg("app-server");
+    crate::home::apply_home(&mut cmd, codex_home);
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
@@ -186,8 +189,9 @@ pub(crate) async fn spawn_temp_app_server(
     cwd: Option<&Path>,
     with_capabilities: bool,
     path: &str,
+    codex_home: Option<&Path>,
 ) -> Result<Arc<JsonRpcClient>, AdapterError> {
-    let mut cmd = build_app_server_command(executable, cwd, path);
+    let mut cmd = build_app_server_command(executable, cwd, path, codex_home);
     let child = cmd.spawn()?;
     let client = Arc::new(JsonRpcClient::new(
         child,

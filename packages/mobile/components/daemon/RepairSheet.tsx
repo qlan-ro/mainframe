@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Text } from '../ui/text';
 import { Check, Lock } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { Btn } from '../ui/btn';
 import { Spin } from '../ui/spin';
@@ -43,7 +43,7 @@ async function repair(server: Server, code: string): Promise<void> {
 }
 
 export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [code, setCode] = useState('');
   const [error, setError] = useState('');

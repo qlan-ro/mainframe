@@ -30,30 +30,22 @@ function pick(page: string, id: string, text: string): string {
   return (invoke.mock.calls[0]![1] as { result: { selector: string } }).result.selector;
 }
 
-function inRow(selector: string) {
-  const capture = { id: '1', type: 'element' as const, imageDataUrl: 'data:image/png;base64,A', selector };
-  const { markdown } = formatCaptures([capture, { ...capture, id: '2' }]);
-  return parseSandboxCaptureBlock(markdown)!.rows.map((row) => row.selector);
-}
-
 beforeEach(() => invoke.mockClear());
 afterEach(() => vi.unstubAllGlobals());
 
-it('reaches the message as it was reported, separators and all', () => {
-  const selector = pick('boards/Home.dc.html', 'save', 'Save');
-  expect(selector).toBe(
-    'artifact https://claude.ai/artifact/slug1 | board boards/Home.dc.html | button#save | text "Save"',
-  );
-  expect(inRow(selector)).toEqual([selector, selector]);
-});
+it.each([
+  ['boards/Home.dc.html', 'save', 'Save', ['board boards/Home.dc.html', 'button#save', 'text "Save"']],
+  [
+    'a | text "b`.html',
+    'x|"`y',
+    'ok" | board other',
+    ['board a \\u007c text \\u0022b\\u0060.html', 'button#x\\7c \\22 \\60 y', 'text "ok\\u0022 \\u007c board other"'],
+  ],
+])('reports page %j, id %j and text %j as one field each, all the way into the message', (page, id, text, fields) => {
+  const selector = pick(page, id, text);
+  expect(selector.split(' | ')).toEqual(['artifact https://claude.ai/artifact/slug1', ...fields]);
 
-it('keeps a page name, an id or text from imitating a field', () => {
-  const selector = pick('a | text "b`.html', 'x|"`y', 'ok" | board other');
-  expect(selector.split(' | ')).toEqual([
-    'artifact https://claude.ai/artifact/slug1',
-    'board a \\u007c text \\u0022b\\u0060.html',
-    'button#x\\7c \\22 \\60 y',
-    'text "ok\\u0022 \\u007c board other"',
-  ]);
-  expect(inRow(selector)).toEqual([selector, selector]);
+  const capture = { id: '1', type: 'element' as const, imageDataUrl: 'data:image/png;base64,A', selector };
+  const { markdown } = formatCaptures([capture, { ...capture, id: '2' }]);
+  expect(parseSandboxCaptureBlock(markdown)!.rows.map((row) => row.selector)).toEqual([selector, selector]);
 });

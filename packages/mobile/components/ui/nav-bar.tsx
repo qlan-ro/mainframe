@@ -3,7 +3,7 @@ import { View, Pressable, Platform } from 'react-native';
 import { Text } from './text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { ChevronLeft } from 'lucide-react-native';
 import { MV_LIGHT, MV_DARK } from '../../theme/tokens';
 
@@ -18,7 +18,7 @@ interface NavBarProps {
 }
 
 function NavBarChrome({ children, insetTop }: { children: ReactNode; insetTop: number }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const tinted = (
     <View
@@ -32,14 +32,14 @@ function NavBarChrome({ children, insetTop }: { children: ReactNode; insetTop: n
     return tinted;
   }
   return (
-    <BlurView intensity={40} tint={colorScheme === 'dark' ? 'dark' : 'light'} className="overflow-hidden">
+    <BlurView intensity={40} tint={colorScheme === 'dark' ? 'dark' : 'light'} style={{ overflow: 'hidden' }}>
       {tinted}
     </BlurView>
   );
 }
 
 export function NavBar({ title, large, back, onBackPress, trailing, sub, testID = 'nav-bar' }: NavBarProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const insets = useSafeAreaInsets();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 

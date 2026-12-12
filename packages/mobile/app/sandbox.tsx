@@ -3,7 +3,7 @@ import { View, StatusBar } from 'react-native';
 import { Text } from '../components/ui/text';
 import PagerView from 'react-native-pager-view';
 import { useLocalSearchParams } from 'expo-router';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { SandboxHeader } from '../components/sandbox/SandboxHeader';
 import { SandboxTabBar } from '../components/sandbox/SandboxTabBar';
 import { PreviewPage } from '../components/sandbox/PreviewPage';
@@ -17,7 +17,7 @@ import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
 export default function SandboxScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const pagerRef = useRef<PagerView>(null);
   const previewRefreshRef = useRef<(() => void) | null>(null);

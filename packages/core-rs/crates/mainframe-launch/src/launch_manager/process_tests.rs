@@ -32,30 +32,38 @@ async fn output(chunks: &'static [&'static [u8]]) -> Vec<String> {
     Arc::try_unwrap(received).unwrap().into_inner().unwrap()
 }
 
-#[tokio::test]
-async fn split_across_two_reads() {
-    assert_eq!(
-        output(&[b"before \xe2", b"\x80\x94 after"]).await,
-        ["before ", "— after"]
-    );
-}
+/// (case, chunks read, texts emitted)
+type Chunked = (
+    &'static str,
+    &'static [&'static [u8]],
+    &'static [&'static str],
+);
 
 #[tokio::test]
-async fn split_across_three_reads() {
-    assert_eq!(output(&[b"\xf0", b"\x9f\x98", b"\x80"]).await, ["😀"]);
-}
-
-#[tokio::test]
-async fn invalid_bytes_before_split_character() {
-    assert_eq!(output(&[b"\xff\xe2", b"\x80\x94 ok"]).await, ["�", "— ok"]);
-}
-
-#[tokio::test]
-async fn incomplete_character_at_eof() {
-    assert_eq!(output(&[b"before \xf0\x9f"]).await, ["before ", "�"]);
-}
-
-#[tokio::test]
-async fn invalid_byte_preserves_rest_of_read() {
-    assert_eq!(output(&[b"before \xff after"]).await, ["before � after"]);
+async fn decodes_utf8_across_reads_and_replaces_invalid_bytes() {
+    let cases: [Chunked; 4] = [
+        (
+            "split across two reads",
+            &[b"before \xe2", b"\x80\x94 after"],
+            &["before ", "— after"],
+        ),
+        (
+            "split across three reads",
+            &[b"\xf0", b"\x9f\x98", b"\x80"],
+            &["😀"],
+        ),
+        (
+            "invalid byte before a split character",
+            &[b"\xff\xe2", b"\x80\x94 ok"],
+            &["�", "— ok"],
+        ),
+        (
+            "invalid byte keeps the rest",
+            &[b"before \xff after"],
+            &["before � after"],
+        ),
+    ];
+    for (name, chunks, expected) in cases {
+        assert_eq!(output(chunks).await, expected, "{name}");
+    }
 }

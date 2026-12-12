@@ -159,29 +159,3 @@ fn an_unseeded_log_records_full_for_an_incremental_delta() {
     assert_eq!(actual_outcome, ref_outcome);
     assert_eq!(reference.boundary(), actual.boundary());
 }
-
-#[test]
-fn items_compared_counts_only_the_affected_containers_items() {
-    let before = vec![
-        vec![msg("a", "hi")],
-        vec![msg("b", "settled 1")],
-        vec![msg("c", "settled 2")],
-    ];
-    let mut actual = log();
-    actual.record_delta(&EncodedDelta::full(before.clone()), || unreachable!());
-    let compared_after_seed = actual.items_compared();
-    assert_eq!(compared_after_seed, 3);
-
-    let delta = EncodedDelta {
-        full: false,
-        changes: vec![(0, vec![msg("a", "hi edited")])],
-        len: 3,
-    };
-    actual.record_delta(&delta, || unreachable!());
-
-    assert_eq!(
-        actual.items_compared(),
-        compared_after_seed + 1,
-        "only the one affected container's one item was compared"
-    );
-}

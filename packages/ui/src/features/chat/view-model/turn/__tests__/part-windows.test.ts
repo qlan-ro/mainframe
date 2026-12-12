@@ -134,15 +134,9 @@ const SUBSCRIBED: [string, ChatStateEvent[]][] = [
   ['misses its start', []],
 ];
 
-it('is the same through every window', () => {
+it.each(SUBSCRIBED)('is the same through every window, for who subscribes at any time and %s', (_how, learns) => {
   for (let from = 0; from < size; from++) {
-    const state = loaded(TRANSCRIPT.slice(from));
-    expect(statesOf(state), `from ${from}`).toEqual(within(from));
-  }
-});
-
-it.each(SUBSCRIBED)('is the same for who subscribes at any time and %s', (_how, learns) => {
-  for (let from = 0; from < size; from++)
+    expect(statesOf(loaded(TRANSCRIPT.slice(from))), `from ${from}, settled`).toEqual(within(from));
     for (let to = from; to <= size; to++) {
       const projector = new TranscriptProjector();
       const cache = new TurnCache();
@@ -163,4 +157,5 @@ it.each(SUBSCRIBED)('is the same for who subscribes at any time and %s', (_how, 
       expect(statesOf(state, projector, cache), at).toEqual(within(0));
       expect(statesOf(state), at).toEqual(within(0));
     }
+  }
 });

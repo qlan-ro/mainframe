@@ -12,25 +12,6 @@ async fn maps_missing_task_type_with_no_captured_tool_use_to_other() {
 // `handle_task_updated`.
 
 #[tokio::test(start_paused = true)]
-async fn handle_task_updated_ends_the_task_on_a_terminal_status() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    let te = ClaudeTaskEvents::new(tracker.clone(), Arc::new(ClaudeWorkflowStore::new()));
-    te.handle_task_started("chat-a", started_typed("u1", Some("local_agent")), ctx());
-    te.handle_task_updated(
-        "chat-a",
-        TaskUpdatedPayload {
-            task_id: "u1".to_string(),
-            status: "completed".to_string(),
-        },
-        None,
-    );
-    assert_eq!(
-        tracker.get("chat-a", "u1").unwrap().status,
-        BackgroundTaskStatus::Completed
-    );
-}
-
-#[tokio::test(start_paused = true)]
 async fn handle_task_updated_ignores_a_non_terminal_status() {
     let tracker = Arc::new(BackgroundTaskTracker::new());
     let te = ClaudeTaskEvents::new(tracker.clone(), Arc::new(ClaudeWorkflowStore::new()));

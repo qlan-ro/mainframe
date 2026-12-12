@@ -1,243 +1,198 @@
-use super::*;
-use crate::encoder::encode_containers;
+//! Where each item sits: its turn, its part, its role, and a delegated
+//! chat's rounds.
+
+use super::test_support::*;
+use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
 
-fn message(id: &str, kind: &str, content: Value, meta: Value) -> DisplayMessage {
-    serde_json::from_value(json!({
-        "id": id, "chatId": "c", "type": kind, "timestamp": "t",
-        "content": content, "metadata": meta,
-    }))
-    .unwrap()
-}
-
-fn text(text: &str) -> Value {
-    json!({"type": "text", "text": text})
-}
-
-fn tool(id: &str) -> Value {
-    json!({"type": "tool_call", "id": id, "name": "Bash", "input": {}, "category": "default",
-        "result": {"content": "ok", "isError": false}})
-}
-
-fn group(key: &str) -> Value {
-    json!({ "turnGroup": key })
-}
-
-/// `(item id, part, role)` of every item, in order.
-fn turns(messages: &[DisplayMessage]) -> Vec<(String, String, u64, String)> {
-    encode_containers(messages, None)
-        .into_iter()
-        .flatten()
-        .map(|item| {
-            let turn = ns(&item).unwrap()["turn"].clone();
-            (
-                item.id().to_string(),
-                turn["id"].as_str().unwrap().to_string(),
-                turn["part"].as_u64().unwrap(),
-                turn["role"].as_str().unwrap().to_string(),
-            )
-        })
-        .collect()
-}
-
 #[test]
-fn a_turn_spans_from_its_prompt_to_the_next_and_leading_containers_form_their_own() {
-    let messages = vec![
-        message("lead", "assistant", json!([text("hello")]), json!(null)),
-        message("u1", "user", json!([text("one")]), json!(null)),
-        message("a1", "assistant", json!([text("reply")]), json!(null)),
-        message("u2", "user", json!([text("two")]), json!(null)),
-    ];
-    assert_eq!(turn_spans(&messages), vec![0..1, 1..3, 3..4]);
-    let got = turns(&messages);
-    assert_eq!(got[0].1, "turn:lead");
-    assert_eq!(
-        got[1],
+fn every_item_takes_its_turn_its_part_and_its_role() {
+    let grouped =
+        |id, content, key: &str| message(id, "assistant", content, json!({"turnGroup": key}));
+    let marker = message("m", "system", json!([{"type": "compaction"}]), Value::Null);
+    let steered = message("s", "user", json!([text("s")]), json!({"steered": true}));
+    let queued = message("q", "user", json!([text("q")]), json!({"queued": true}));
+    let cases: [(&str, Vec<DisplayMessage>, &[&str]); 6] = [
         (
-            "message:0:top:u1".into(),
-            "turn:u1".into(),
-            0,
-            "prompt".into()
-        )
-    );
-    assert_eq!(got[2].1, "turn:u1");
-    assert_eq!(got[3].1, "turn:u2");
-}
-
-#[test]
-fn a_background_reply_opens_a_new_part_and_each_ended_part_keeps_its_answer() {
-    let messages = vec![
-        message("u1", "user", json!([text("go")]), json!(null)),
-        message(
-            "a1",
-            "assistant",
-            json!([text("Starting."), tool("t1"), text("Both done.")]),
-            group("g1"),
+            "what comes before the first prompt is a turn of its own",
+            vec![
+                reply("lead", json!([text("hello")])),
+                user("u1"),
+                reply("a1", json!([text("hi")])),
+                user("u2"),
+            ],
+            &[
+                "message:0:top:lead turn:lead/0 answer",
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:a1 turn:u1/0 answer",
+                "message:0:top:u2 turn:u2/0 prompt",
+            ],
         ),
-        message("a2", "assistant", json!([text("Progress.")]), group("g2")),
-        message("u2", "user", json!([text("next")]), json!(null)),
-    ];
-    let got = turns(&messages);
-    let roles: Vec<_> = got
-        .iter()
-        .map(|(id, _, part, role)| (id.as_str(), *part, role.as_str()))
-        .collect();
-    assert_eq!(
-        roles,
-        [
-            ("message:0:top:u1", 0, "prompt"),
-            ("message:0:top:a1", 0, "work"),
-            ("tool:t1", 0, "work"),
-            ("message:1:top:a1", 0, "answer"),
-            ("message:0:top:a2", 1, "answer"),
-            ("message:0:top:u2", 0, "prompt"),
-        ]
-    );
-}
-
-/// `(item id, role, liveRole)` of every item, in order.
-fn live_roles(messages: &[DisplayMessage]) -> Vec<(String, String, Option<String>)> {
-    encode_containers(messages, None)
-        .into_iter()
-        .flatten()
-        .map(|item| {
-            let turn = ns(&item).unwrap()["turn"].clone();
-            (
-                item.id().to_string(),
-                turn["role"].as_str().unwrap().to_string(),
-                turn["liveRole"].as_str().map(str::to_string),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn the_last_part_answers_with_its_last_prose_and_says_what_differs_while_it_runs() {
-    let stepped = vec![
-        message("u1", "user", json!([text("go")]), json!(null)),
-        message(
-            "a1",
-            "assistant",
-            json!([text("Let me check."), tool("t1")]),
-            json!(null),
+        (
+            "a reply from another provider turn opens a part with its own answer",
+            vec![
+                user("u1"),
+                grouped(
+                    "a1",
+                    json!([
+                        text("Starting."),
+                        bash("t1", "ls", false),
+                        text("Both done.")
+                    ]),
+                    "g1",
+                ),
+                grouped("a2", json!([text("Progress.")]), "g2"),
+                user("u2"),
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:a1 turn:u1/0 work",
+                "tool:t1 turn:u1/0 work",
+                "message:1:top:a1 turn:u1/0 answer",
+                "message:0:top:a2 turn:u1/1 answer",
+                "message:0:top:u2 turn:u2/0 prompt",
+            ],
+        ),
+        (
+            "prose a step left behind answers only once the turn has ended",
+            vec![
+                user("u1"),
+                reply(
+                    "a1",
+                    json!([text("Let me check."), bash("t1", "ls", false)]),
+                ),
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:a1 turn:u1/0 answer liveRole=work",
+                "tool:t1 turn:u1/0 work",
+            ],
+        ),
+        (
+            "prose before a question answers, and event calls never end an answer",
+            vec![
+                user("u1"),
+                reply(
+                    "a1",
+                    json!([
+                        bash("t1", "ls", false),
+                        text("Which one?"),
+                        call("q1", "AskUserQuestion", json!({}), Some(("ok", false))),
+                        bash("t2", "ls", false),
+                        text("Loading the skill."),
+                        call("s1", "Skill", json!({}), Some(("ok", false))),
+                        text("Done."),
+                    ]),
+                ),
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "tool:t1 turn:u1/0 work",
+                "message:0:top:a1 turn:u1/0 answer",
+                "tool:q1 turn:u1/0 marker",
+                "tool:t2 turn:u1/0 work",
+                "message:1:top:a1 turn:u1/0 answer",
+                "tool:s1 turn:u1/0 marker",
+                "message:2:top:a1 turn:u1/0 answer",
+            ],
+        ),
+        (
+            "a marker leads the next turn; a steered prompt opens a part, a queued one nothing",
+            vec![
+                user("u1"),
+                marker,
+                user("u2"),
+                steered,
+                reply("a2", json!([text("Hi.")])),
+                queued,
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:m turn:m/0 marker",
+                "message:0:top:u2 turn:m/0 prompt",
+                "message:0:top:s turn:m/1 prompt",
+                "message:0:top:a2 turn:m/1 answer",
+            ],
+        ),
+        (
+            "a delivered task result opens a turn",
+            vec![
+                user("u1"),
+                message(
+                    "r1",
+                    "user",
+                    json!([task_result("t", "completed")]),
+                    Value::Null,
+                ),
+                reply("a2", json!([bash("t2", "ls", false)])),
+            ],
+            &[
+                "message:0:top:u1 turn:u1/0 prompt",
+                "message:0:top:r1 turn:r1/0 prompt",
+                "tool:t2 turn:r1/0 work",
+            ],
         ),
     ];
-    // Ended, the desktop shows the prose as the answer; running, the prose
-    // after the last step (none) is.
-    let some = |role: &str| Some(role.to_string());
-    assert_eq!(
-        live_roles(&stepped),
-        [
-            ("message:0:top:u1".into(), "prompt".into(), None),
-            ("message:0:top:a1".into(), "answer".into(), some("work")),
-            ("tool:t1".into(), "work".into(), None),
-        ]
-    );
-    let done = vec![
-        message("u1", "user", json!([text("go")]), json!(null)),
-        message(
-            "a1",
-            "assistant",
-            json!([text("Let me check."), tool("t1"), text("Done.")]),
-            json!(null),
-        ),
-    ];
-    let got = live_roles(&done);
-    let answers: Vec<_> = got
-        .iter()
-        .filter(|(_, role, _)| role == "answer")
-        .map(|(id, ..)| id.as_str())
-        .collect();
-    assert_eq!(answers, ["message:1:top:a1"]);
-    assert!(got.iter().all(|(_, _, live)| live.is_none()));
+    for (case, messages, expected) in cases {
+        assert_eq!(lines(&messages), expected, "{case}");
+    }
 }
 
+/// #555: a delegated chat numbers a round per prompt, however it is paged.
 #[test]
-fn a_range_carries_the_same_stamps_as_the_whole_encoding() {
-    let messages = vec![
-        message("u1", "user", json!([text("go")]), json!(null)),
-        message(
-            "a1",
-            "assistant",
-            json!([text("one"), tool("t1"), text("two")]),
-            group("g1"),
-        ),
-        message("a2", "assistant", json!([text("three")]), group("g2")),
-    ];
-    let whole = encode_containers(&messages, None);
-    let range = crate::history_window::encode_range(&messages, None, 1, 2);
-    assert_eq!(range, whole[1..2].to_vec());
-}
-
-#[test]
-fn the_last_turn_id_matches_the_spans_cut() {
-    let user = |id: &str, meta: Value| message(id, "user", json!([text(id)]), meta);
-    let reply = |id: &str| message(id, "assistant", json!([text(id)]), json!(null));
-    let marker = |id: &str| message(id, "system", json!([{"type": "compaction"}]), json!(null));
-    assert_eq!(last_turn_id(&[]), None);
-    assert_eq!(last_turn_id(&[reply("lead")]).as_deref(), Some("turn:lead"));
-    // The last prompt's turn, led by its marker; a queued prompt after it
-    // and a steered one inside it start nothing.
-    let messages = vec![
-        user("u1", json!(null)),
-        reply("a1"),
-        marker("m"),
-        user("u2", json!(null)),
-        user("s", json!({"steered": true})),
-        reply("a2"),
-        user("q", json!({"queued": true})),
-    ];
-    let spans = turn_spans(&messages);
-    let last = spans.last().unwrap();
-    assert_eq!(messages[last.start].id, "m");
-    assert_eq!(last_turn_id(&messages).as_deref(), Some("turn:m"));
-}
-
-#[test]
-fn prose_before_a_question_is_an_answer_and_marker_tools_never_break_one() {
-    let call = |id: &str, name: &str| {
-        json!({"type": "tool_call", "id": id, "name": name, "input": {}, "category": "default",
-            "result": {"content": "ok", "isError": false}})
+fn only_a_delegated_chat_numbers_its_rounds() {
+    let told = |id, kind: &str| {
+        let said = format!(
+            "<mainframe-agent-message from=\"parent\" kind=\"{kind}\">\nGo\n</mainframe-agent-message>"
+        );
+        message(id, "user", json!([text(&said)]), Value::Null)
     };
-    let messages = vec![
-        message("u1", "user", json!([text("go")]), json!(null)),
-        message(
-            "a1",
-            "assistant",
-            json!([
-                tool("t1"),
-                text("Which one?"),
-                call("q1", "AskUserQuestion"),
-                tool("t2"),
-                text("Loading the skill."),
-                call("s1", "Skill"),
-                text("Done."),
-            ]),
-            json!(null),
-        ),
-        message("u2", "user", json!([text("next")]), json!(null)),
-    ];
-    let roles: Vec<(String, String)> = turns(&messages)
-        .into_iter()
-        .map(|(id, _, _, role)| (id, role))
-        .collect();
-    let role = |id: &str| {
-        roles
+    let chat = |first: DisplayMessage| {
+        vec![
+            first,
+            reply("a1", json!([text("Reviewing.")])),
+            // One of its own tasks answers: a turn, but not a round.
+            message(
+                "r1",
+                "user",
+                json!([task_result("t", "completed")]),
+                Value::Null,
+            ),
+            told("u2", "message"),
+            reply("a3", json!([text("Tests pass.")])),
+            user("u3"),
+        ]
+    };
+    let rounds = |messages: &[DisplayMessage]| -> Vec<Option<u32>> {
+        stamps(messages)
             .iter()
-            .find(|(item, _)| item.contains(id))
-            .unwrap()
-            .1
-            .clone()
+            .map(|(_, stamp)| stamp.round)
+            .collect()
     };
-    assert_eq!(role("tool:q1"), "marker");
-    assert_eq!(role("tool:s1"), "marker");
-    assert_eq!(role("tool:t2"), "work");
-    let answers: Vec<&str> = roles
+    let delegated = chat(told("u1", "task"));
+    let numbered = [0, 0, 0, 1, 1, 2].map(Some);
+    assert_eq!(rounds(&delegated), numbered);
+    let params =
+        serde_json::from_value(json!({"sessionId": "c", "before": "u3", "turns": 1})).unwrap();
+    let page = crate::history_page::prepare(&delegated, &params, Default::default());
+    let paged: Vec<_> = stamps_of(&page.containers)
         .iter()
-        .filter(|(_, role)| role == "answer")
-        .map(|(id, _)| id.as_str())
+        .map(|(_, stamp)| stamp.round)
         .collect();
-    // The question's prose, and the ended part's last run of prose, which
-    // the skill marker between its two texts does not break.
-    assert_eq!(answers.len(), 3, "{roles:?}");
+    assert_eq!(
+        (page.start, paged),
+        (3, numbered[3..5].to_vec()),
+        "a page of the second round"
+    );
+
+    for (case, messages) in [
+        ("a chat the user opened", chat(user("u1"))),
+        ("a chat launched by an agent", chat(told("u1", "launch"))),
+        (
+            "a window that starts after the task",
+            delegated[3..].to_vec(),
+        ),
+    ] {
+        assert!(rounds(&messages).iter().all(Option::is_none), "{case}");
+    }
 }

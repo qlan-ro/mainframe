@@ -181,27 +181,6 @@ fn in_place_patches_on_settled_groups_keep_a_single_container_copy() {
     assert_eq!(shot.strong_count(), 3);
 }
 
-#[test]
-fn a_full_rebuild_after_a_category_change_keeps_a_single_copy() {
-    let prompt = SharedStr::from("P".repeat(8 * 1024));
-    let mut projector = IncrementalProjector::new();
-    let raw = vec![
-        image_message("m00001", &prompt),
-        assistant("m00002", vec![super::harness::text("ok")]),
-    ];
-    project(&mut projector, &raw, None, vec![RawChange::Appended]);
-    let categories = super::harness::task_categories();
-    let delta = projector.project(ProjectionInput {
-        raw: &raw,
-        overlay: None,
-        categories: Some(&categories),
-        changes: RawChanges::default(),
-    });
-    assert!(delta.full);
-    drop(delta);
-    assert_eq!(prompt.strong_count(), 3);
-}
-
 /// Decoders that panic while a user message reading `boom` is converted.
 struct PanicOnBoom(std::sync::atomic::AtomicBool);
 

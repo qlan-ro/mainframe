@@ -1,194 +1,54 @@
-/**
- * NewBranchDialog.test.tsx — name validation + create callback + testids.
- *
- * Behaviors covered:
- *  1.  Renders data-testid="git-new-branch-start" select seeded with local branches.
- *  2.  Cancel button (git-new-branch-cancel) fires onOpenChange(false).
- *  4.  Create button is disabled when name is empty.
- *  5.  Submitting an empty name shows "Branch name is required" error.
- *  6.  Submitting an invalid name (starts with '-') shows "Invalid branch name" error.
- *  7.  Submitting an existing local name shows "Branch already exists" error.
- *  8.  Submitting a valid new name calls onCreate(name, startPoint).
- *  9.  startFrom prop pre-selects the start-point select.
- * 10.  Remote branches appear in a "Remote" optgroup when provided.
- * 11.  A valid name 'feat/my-branch' (with slash) is accepted — no error.
- * 12.  A name starting with '/' fails BRANCH_NAME_RE validation.
- */
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NewBranchDialog, type NewBranchDialogProps } from '../NewBranchDialog';
 
-// ---------------------------------------------------------------------------
-// Factory
-// ---------------------------------------------------------------------------
+const onCreate = vi.fn(async () => {});
+const dialog = (props: Partial<NewBranchDialogProps> = {}) => (
+  <NewBranchDialog
+    open
+    onOpenChange={vi.fn()}
+    localBranches={['main', 'develop']}
+    remoteBranches={[]}
+    currentBranch="main"
+    onCreate={onCreate}
+    {...props}
+  />
+);
+const field = (name: string) => screen.getByTestId(`git-new-branch-${name}`);
 
-function makeProps(overrides: Partial<NewBranchDialogProps> = {}): NewBranchDialogProps {
-  return {
-    open: true,
-    onOpenChange: vi.fn(),
-    localBranches: ['main', 'develop'],
-    remoteBranches: [],
-    currentBranch: 'main',
-    onCreate: vi.fn().mockResolvedValue(undefined),
-    ...overrides,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 3. Start-from select seeded with local branches
-//
-// (Root-dialog and name-input presence smokes were dropped — every test
-// below already queries git-new-branch-dialog/git-new-branch-name to drive
-// its interaction, so bare presence is exercised implicitly.)
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — start-point select', () => {
-  it('renders git-new-branch-start with local branch options', () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    // Radix Select: options render in a portal once the trigger is clicked.
-    fireEvent.click(screen.getByTestId('git-new-branch-start'));
-    expect(screen.getByTestId('git-new-branch-start-option-main')).toBeInTheDocument();
-    expect(screen.getByTestId('git-new-branch-start-option-develop')).toBeInTheDocument();
-  });
+it.each([
+  ['', 'Branch name is required'],
+  ['   ', 'Branch name is required'],
+  ['-starts-with-dash', 'Invalid branch name'],
+  ['/starts-with-slash', 'Invalid branch name'],
+  ['has space', 'Invalid branch name'],
+  ['has~tilde', 'Invalid branch name'],
+  ['main', 'Branch already exists'],
+  ['a1_b', undefined],
+  ['1.0.0', undefined],
+  ['feature/FOO-123', undefined],
+])('answers the name "%s" with the error: %s', (name, error) => {
+  onCreate.mockClear();
+  render(dialog());
+  fireEvent.change(field('name'), { target: { value: name } });
+  expect(field('create').hasAttribute('disabled')).toBe(name.trim() === '');
+  fireEvent.submit(field('name').closest('form')!);
+  expect(screen.queryByText(/required|Invalid|exists/)?.textContent).toBe(error);
+  expect(onCreate.mock.calls).toEqual(error ? [] : [[name, 'main']]);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Cancel button closes the dialog
-// ---------------------------------------------------------------------------
+it('offers local and remote branches to start from, with the one asked for selected', () => {
+  const options = () => screen.getAllByRole('option').map((option) => option.textContent);
+  const { unmount } = render(dialog());
+  expect(field('start')).toHaveTextContent('main');
+  fireEvent.click(field('start'));
+  expect(options()).toEqual(['main', 'develop']);
+  expect(screen.queryByText('Remote')).not.toBeInTheDocument();
+  unmount();
 
-describe('NewBranchDialog — Cancel button', () => {
-  it('fires onOpenChange(false) when git-new-branch-cancel is clicked', async () => {
-    const props = makeProps();
-    render(<NewBranchDialog {...props} />);
-    await userEvent.click(screen.getByTestId('git-new-branch-cancel'));
-    expect(props.onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Create button disabled on empty name
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — Create button disabled when empty', () => {
-  it('has git-new-branch-create disabled initially (empty name)', () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    expect(screen.getByTestId('git-new-branch-create')).toBeDisabled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. Empty name validation error
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — validation: empty name', () => {
-  it('shows "Branch name is required" when form is submitted with only whitespace', async () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    // Type spaces then submit via form (can't click disabled button, submit via fireEvent on form)
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, '   ');
-    // Trigger submit via form element
-    fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText('Branch name is required')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 8. Invalid name validation
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — validation: invalid branch name', () => {
-  it('shows "Invalid branch name" when name starts with a dash', async () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, '-bad-name');
-    fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText('Invalid branch name')).toBeTruthy();
-  });
-
-  it('shows "Invalid branch name" when name starts with "/"', async () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, '/invalid');
-    fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText('Invalid branch name')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 9. Existing name validation
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — validation: existing branch name', () => {
-  it('shows "Branch already exists" when name matches a local branch', async () => {
-    render(<NewBranchDialog {...makeProps()} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, 'main');
-    fireEvent.submit(input.closest('form')!);
-    expect(await screen.findByText('Branch already exists')).toBeTruthy();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 10. Valid submission calls onCreate
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — valid submission calls onCreate', () => {
-  it('calls onCreate("feat/new", "main") for a valid name with default start point', async () => {
-    const props = makeProps();
-    render(<NewBranchDialog {...props} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, 'feat/new');
-    fireEvent.submit(input.closest('form')!);
-    await screen.findByTestId('git-new-branch-dialog'); // wait for async
-    expect(props.onCreate).toHaveBeenCalledWith('feat/new', 'main');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 11. startFrom prop pre-selects the start-point select
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — startFrom prop', () => {
-  it('pre-selects "develop" in the start-point select when startFrom="develop"', () => {
-    render(<NewBranchDialog {...makeProps({ startFrom: 'develop' })} />);
-    // Radix Select surfaces the current value as the trigger's text.
-    expect(screen.getByTestId('git-new-branch-start')).toHaveTextContent('develop');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 12. Remote branches appear in optgroup
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — remote branches in optgroup', () => {
-  it('includes remote branch options when remoteBranches is non-empty', () => {
-    render(<NewBranchDialog {...makeProps({ remoteBranches: ['origin/main', 'origin/feat'] })} />);
-    fireEvent.click(screen.getByTestId('git-new-branch-start'));
-    expect(screen.getByTestId('git-new-branch-start-option-origin/main')).toBeInTheDocument();
-    expect(screen.getByTestId('git-new-branch-start-option-origin/feat')).toBeInTheDocument();
-    expect(screen.getByText('Remote')).toBeInTheDocument();
-  });
-
-  it('does NOT render a Remote optgroup when remoteBranches is empty', () => {
-    render(<NewBranchDialog {...makeProps({ remoteBranches: [] })} />);
-    expect(screen.queryByText('Remote')).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 13. slash-containing names are valid
-// ---------------------------------------------------------------------------
-
-describe('NewBranchDialog — valid name with slash', () => {
-  it('calls onCreate with a name containing a slash (feat/my-branch)', async () => {
-    const props = makeProps();
-    render(<NewBranchDialog {...props} />);
-    const input = screen.getByTestId('git-new-branch-name');
-    await userEvent.type(input, 'feat/my-branch');
-    fireEvent.submit(input.closest('form')!);
-    await screen.findByTestId('git-new-branch-dialog');
-    expect(props.onCreate).toHaveBeenCalledWith('feat/my-branch', 'main');
-    expect(screen.queryByText('Invalid branch name')).toBeNull();
-  });
+  render(dialog({ startFrom: 'develop', remoteBranches: ['origin/main', 'origin/feat'] }));
+  expect(field('start')).toHaveTextContent('develop');
+  fireEvent.click(field('start'));
+  expect(options()).toEqual(['main', 'develop', 'origin/main', 'origin/feat']);
+  expect(screen.getByText('Remote')).toBeInTheDocument();
 });

@@ -1,57 +1,63 @@
 /**
- * CredentialConnect — connected pill ↔ dispatch to the real per-provider
- * connect flow (device flow for `github`, a pasted token for everything
- * else). Flow-specific behavior (device polling states, the token paste
- * form) is covered in `GithubDeviceConnect.test.tsx` and
- * `TokenCredentialField.test.tsx`; this file covers only the pill and the
- * dispatch itself.
+ * CredentialConnect — a provider's connect flow: a pasted token for every provider, device-flow
+ * sign-in on top for GitHub (`GithubDeviceConnect.test.tsx`), then a connected pill.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { AutomationsGateway } from '../../data/gateway';
+import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { createFakeGateway as fakeGateway } from '../../data/__tests__/fake-gateway';
 import { CredentialConnect } from '../CredentialConnect';
 
-describe('CredentialConnect', () => {
-  beforeEach(() => {
-    useAutomationsStore.setState({ credentials: [], gateway: fakeGateway() });
-  });
+function renderConnect(service: string, gateway: Partial<AutomationsGateway> = {}) {
+  useAutomationsStore.setState({ credentials: [], gateway: createFakeGateway(gateway) });
+  const onChange = vi.fn();
+  render(<CredentialConnect service={service} onChange={onChange} testId="cred" />);
+  return onChange;
+}
 
-  it('renders a connected pill with the provider display name when already connected', () => {
-    useAutomationsStore.setState({ credentials: ['notion'] });
-    render(<CredentialConnect service="notion" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(screen.getByTestId('automations-credential-a-connected')).toHaveTextContent('Notion');
-    expect(screen.queryByTestId('automations-credential-a-connect')).not.toBeInTheDocument();
-  });
+const credentials = () => useAutomationsStore.getState().credentials;
 
-  it('falls back to the raw label for a provider with no display-name mapping', () => {
-    useAutomationsStore.setState({ credentials: ['some-service'] });
-    render(<CredentialConnect service="some-service" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(screen.getByTestId('automations-credential-a-connected')).toHaveTextContent('some-service');
-  });
+it('stores exactly the pasted token, shows the connected pill, and disconnects again', async () => {
+  const user = userEvent.setup();
+  const putCredential = vi.fn(async () => {});
+  const deleteCredential = vi.fn(async () => {});
+  const onChange = renderConnect('notion', { putCredential, deleteCredential });
 
-  it('disconnecting calls the gateway, updates the store, and calls onChange(undefined)', async () => {
-    const user = userEvent.setup();
-    const deleteCredential = vi.fn(async () => {});
-    useAutomationsStore.setState({ credentials: ['notion'], gateway: fakeGateway({ deleteCredential }) });
-    const onChange = vi.fn();
-    render(<CredentialConnect service="notion" onChange={onChange} testId="automations-credential-a" />);
+  await user.click(screen.getByRole('button', { name: 'Connect Notion…' }));
+  expect(screen.getByTestId('cred-save')).toBeDisabled();
+  await user.type(screen.getByTestId('cred-token'), 'secret_1234');
+  await user.click(screen.getByTestId('cred-save'));
+  expect(putCredential).toHaveBeenCalledExactlyOnceWith('notion', 'secret_1234');
+  expect(credentials()).toEqual(['notion']);
+  expect(onChange).toHaveBeenLastCalledWith('notion');
 
-    await user.click(screen.getByTestId('automations-credential-a-disconnect'));
+  expect(screen.getByTestId('cred-connected')).toHaveTextContent('Notion');
+  expect(screen.queryByTestId('cred-connect')).not.toBeInTheDocument();
+  await user.click(screen.getByTestId('cred-disconnect'));
+  expect(deleteCredential).toHaveBeenCalledExactlyOnceWith('notion');
+  expect(credentials()).toEqual([]);
+  expect(onChange).toHaveBeenLastCalledWith(undefined);
+  expect(screen.getByTestId('cred-connect')).toBeInTheDocument();
+});
 
-    expect(deleteCredential).toHaveBeenCalledWith('notion');
-    expect(useAutomationsStore.getState().credentials).not.toContain('notion');
-    expect(onChange).toHaveBeenCalledWith(undefined);
-  });
+it.each([
+  ['ado', 'Connect Azure DevOps…', /organization-scoped personal access token.*2026-03-15.*2026-12-01/],
+  ['some-service', 'Connect some-service…', /^Save$/],
+])('%s is offered as "%s" with its own instructions, if it has any', async (service, label, text) => {
+  renderConnect(service);
+  await userEvent.click(screen.getByRole('button', { name: label }));
+  expect(screen.getByTestId('cred-token')).toBeInTheDocument();
+  expect(document.body.textContent).toMatch(text);
+});
 
-  it('dispatches a token-auth service (e.g. notion) to the paste-a-token flow', () => {
-    render(<CredentialConnect service="notion" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(screen.getByTestId('automations-credential-a-connect')).toHaveTextContent('Connect Notion…');
-  });
-
-  it('dispatches the github service to the always-available token field', async () => {
-    render(<CredentialConnect service="github" onChange={vi.fn()} testId="automations-credential-a" />);
-    expect(await screen.findByTestId('automations-credential-a-connect')).toHaveTextContent('Connect GitHub…');
-  });
+it.each([
+  [false, ['Connect GitHub…']],
+  // Sign-in leads, and the two labels differ so neither path reads as the other.
+  [true, ['Sign in with GitHub', 'Use a personal access token…']],
+])('github with device flow configured=%s offers %j', async (configured, labels) => {
+  renderConnect('github', { githubDeviceFlowStatus: async () => ({ configured }) });
+  await act(async () => {});
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(labels);
 });

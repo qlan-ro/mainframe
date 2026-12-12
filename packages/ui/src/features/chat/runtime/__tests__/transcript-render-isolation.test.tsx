@@ -32,10 +32,6 @@ import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../..
 
 const renders = { assistant: 0, user: 0, text: 0, tool: 0, reasoning: 0 };
 
-function resetRenders() {
-  for (const key of Object.keys(renders) as Array<keyof typeof renders>) renders[key] = 0;
-}
-
 function TextPart() {
   renders.text += 1;
   const text = useAuiState((s) => (s.part.type === 'text' ? s.part.text : ''));
@@ -119,8 +115,7 @@ describe('transcript render isolation', () => {
 
     const view = render(<Harness repository={project()} isRunning />);
     await flush();
-    const mounted = { ...renders };
-    resetRenders();
+    Object.assign(renders, { assistant: 0, user: 0, text: 0, tool: 0, reasoning: 0 });
 
     for (let i = 0; i < CHUNKS; i++) {
       acc.apply(streamingTailChunk(TURNS, i));
@@ -128,23 +123,9 @@ describe('transcript render isolation', () => {
       await flush();
     }
 
-    const perChunk = {
-      assistant: renders.assistant / CHUNKS,
-      user: renders.user / CHUNKS,
-      text: renders.text / CHUNKS,
-      tool: renders.tool / CHUNKS,
-      reasoning: renders.reasoning / CHUNKS,
-    };
-    process.stderr.write(`[render] mount: ${JSON.stringify(mounted)}\n`);
-    process.stderr.write(`[render] per chunk: ${JSON.stringify(perChunk)}\n`);
-
-    // Settled messages must stay untouched: at most the tail assistant message
-    // and its single text part render per chunk (plus React's own double render
-    // slack in development mode).
-    expect(perChunk.user).toBe(0);
-    expect(perChunk.tool).toBe(0);
-    expect(perChunk.reasoning).toBe(0);
-    expect(perChunk.assistant).toBeLessThanOrEqual(2);
-    expect(perChunk.text).toBeLessThanOrEqual(2);
+    // At most the tail message and its one text part per chunk, with slack for React's double render in development.
+    expect(renders).toMatchObject({ user: 0, tool: 0, reasoning: 0 });
+    expect(renders.assistant).toBeLessThanOrEqual(2 * CHUNKS);
+    expect(renders.text).toBeLessThanOrEqual(2 * CHUNKS);
   });
 });

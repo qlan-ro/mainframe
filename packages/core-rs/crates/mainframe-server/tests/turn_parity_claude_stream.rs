@@ -268,6 +268,7 @@ async fn run_window(
     let path = dir.path().join(format!("{session_id}.jsonl"));
     tokio::fs::write(&path, transcript).await.unwrap();
     let session = ClaudeAdapter::default().create_session(SessionOptions {
+        codex_home: None,
         project_path: dir.path().to_string_lossy().into_owned(),
         chat_id: Some(session_id.to_string()),
         mainframe_chat_id: CHAT_ID.to_string(),

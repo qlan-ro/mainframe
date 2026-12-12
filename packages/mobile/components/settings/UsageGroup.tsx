@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import type { ProviderQuota } from '@qlan-ro/mainframe-types';
 import { Text } from '../ui/text';
 import { Btn } from '../ui/btn';
@@ -28,7 +28,7 @@ function severityColor(t: MVTheme, severity: QuotaSeverity): string {
 }
 
 function WindowRow({ providerId, window, now }: { providerId: string; window: QuotaWindowVm; now: number }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const percent = formatUsedPercent(window.usedPercent);
   const reset = formatRelativeReset(window.resetsAt, now);

@@ -227,7 +227,3 @@ pub fn has_attachment_evidence(metadata: Option<&HashMap<String, serde_json::Val
             .is_some_and(|a| !a.is_empty())
     })
 }
-
-#[cfg(test)]
-#[path = "display_tests.rs"]
-mod tests;

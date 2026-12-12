@@ -4,7 +4,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './text';
 import { X } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps, BottomSheetBackgroundProps } from '@gorhom/bottom-sheet';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
@@ -112,8 +112,7 @@ function SheetBody({ testID, header, scroll, contentKey, fixedHeight, bottomPadd
   return (
     <BottomSheetView
       testID={testID}
-      className={fixedHeight !== undefined ? 'flex-1' : ''}
-      style={{ paddingBottom: bottomPadding }}
+      style={{ flex: fixedHeight !== undefined ? 1 : undefined, paddingBottom: bottomPadding }}
     >
       {header}
       {children}
@@ -176,7 +175,7 @@ interface SheetTitleProps {
 }
 
 export function SheetTitle({ title, action, onClose, testID = 'sheet-title' }: SheetTitleProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

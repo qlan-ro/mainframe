@@ -1,82 +1,59 @@
 /**
- * WaitConfig — amount + unit over a canonical `seconds` wire field. The unit
- * is derived from the stored value, so the tests that matter are the round
- * trips: what a given `seconds` displays as, and what an edit stores back.
+ * WaitConfig — amount + unit over a canonical `seconds` wire field, so what matters is the round
+ * trip: what a given `seconds` displays as, and what an edit stores back.
  */
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { WaitStep } from '../../contract';
 import { WaitConfig } from '../WaitConfig';
 
-function step(seconds: number): WaitStep {
-  return { id: 'pause', kind: 'wait', seconds };
-}
-
-/**
- * `WaitConfig` is fully controlled, so a bare `vi.fn()` parent leaves stale
- * text in the input and every keystroke compounds against it. This wrapper is
- * the real parent's behavior — state in, re-render out — and `onChange` spies
- * on the values that pass through.
- */
-function setup(seconds: number) {
-  const onChange = vi.fn();
+function renderWait(seconds: number) {
+  const onSeconds = vi.fn();
   function Host() {
-    const [value, setValue] = useState(step(seconds));
+    const [step, setStep] = useState<WaitStep>({ id: 'pause', kind: 'wait', seconds });
     return (
       <WaitConfig
-        step={value}
+        step={step}
         onChange={(next) => {
-          onChange(next);
-          setValue(next);
+          setStep(next);
+          onSeconds(next.seconds);
         }}
-        testId="automations-wait"
+        testId="wait"
       />
     );
   }
   render(<Host />);
-  return { onChange };
+  return onSeconds;
 }
 
-describe('WaitConfig', () => {
-  it('shows 300 seconds as 5 minutes, not 300 seconds', () => {
-    setup(300);
-    expect(screen.getByTestId('automations-wait-amount')).toHaveValue(5);
-    expect(screen.getByTestId('automations-wait-unit-minutes')).toHaveAttribute('aria-pressed', 'true');
-  });
+const amount = () => screen.getByTestId('wait-amount');
+const unit = () => screen.getByRole('button', { pressed: true }).textContent;
 
-  it('shows 7200 seconds as 2 hours', () => {
-    setup(7200);
-    expect(screen.getByTestId('automations-wait-amount')).toHaveValue(2);
-    expect(screen.getByTestId('automations-wait-unit-hours')).toHaveAttribute('aria-pressed', 'true');
-  });
+it.each([
+  [7200, 2, 'hr'],
+  [300, 5, 'min'],
+  [90, 90, 'sec'],
+  [0, null, 'sec'],
+])('shows %i seconds as %s %s', (seconds, shown, shownUnit) => {
+  renderWait(seconds);
+  expect(amount()).toHaveValue(shown);
+  expect(unit()).toBe(shownUnit);
+});
 
-  it('falls back to seconds when the value divides into no larger unit', () => {
-    setup(90);
-    expect(screen.getByTestId('automations-wait-amount')).toHaveValue(90);
-    expect(screen.getByTestId('automations-wait-unit-seconds')).toHaveAttribute('aria-pressed', 'true');
-  });
+it('keeps the unit across a clear-and-retype, and the amount across a unit change', async () => {
+  const user = userEvent.setup();
+  const onSeconds = renderWait(300);
 
-  it('keeps the unit across a clear-and-retype, so 5 min retyped as 2 is 2 minutes', async () => {
-    const { onChange } = setup(300);
-    const amount = screen.getByTestId('automations-wait-amount');
-    await userEvent.clear(amount);
-    await userEvent.type(amount, '2');
-    expect(onChange).toHaveBeenLastCalledWith({ id: 'pause', kind: 'wait', seconds: 120 });
-    expect(screen.getByTestId('automations-wait-unit-minutes')).toHaveAttribute('aria-pressed', 'true');
-  });
+  // Zero is left for validation to report, rather than clamped.
+  await user.clear(amount());
+  expect(onSeconds).toHaveBeenLastCalledWith(0);
+  expect(unit()).toBe('min');
+  await user.type(amount(), '2');
+  expect(onSeconds).toHaveBeenLastCalledWith(120);
 
-  it('keeps the amount and re-scales the stored seconds when the unit changes', async () => {
-    const { onChange } = setup(300);
-    await userEvent.click(screen.getByTestId('automations-wait-unit-hours'));
-    // 5 minutes -> 5 hours, matching how a unit toggle reads everywhere else.
-    expect(onChange).toHaveBeenCalledWith({ id: 'pause', kind: 'wait', seconds: 18_000 });
-  });
-
-  it('leaves a cleared field at zero for validation to report, rather than clamping it', async () => {
-    const { onChange } = setup(300);
-    await userEvent.clear(screen.getByTestId('automations-wait-amount'));
-    expect(onChange).toHaveBeenLastCalledWith({ id: 'pause', kind: 'wait', seconds: 0 });
-  });
+  await user.click(screen.getByTestId('wait-unit-hours'));
+  expect(onSeconds).toHaveBeenLastCalledWith(7200);
+  expect(amount()).toHaveValue(2);
 });

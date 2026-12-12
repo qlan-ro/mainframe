@@ -5,20 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
-  resumeChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(undefined),
-  editQueuedMessage: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('../../../../lib/api/git', () => ({
-  acceptWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-  dismissWorktreeOffer: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('@/lib/toast', () => ({
-  mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
 import type { HistoryAroundResult, SessionUpdate } from '@qlan-ro/mainframe-types';
@@ -74,15 +63,12 @@ afterEach(() => {
 });
 
 describe('a window around a jump target, in the controller', () => {
-  it('shows the window apart from the live transcript, and marks the history state detached', async () => {
+  it('shows the window apart from the live transcript, until a send takes the reader back to the tail', async () => {
     const { rig } = await away();
     expect(shown(rig)).toEqual(['u2', 'a2']);
     expect(rig.ctrl.shownMessages.map((m) => m.id)).toEqual(['u2', 'a2']);
     expect(rig.ctrl.getState().historyWindow.detached).toMatchObject({ hasBefore: true, hasAfter: true });
-  });
 
-  it('takes the reader back to the tail when they send', async () => {
-    const { rig } = await away();
     await rig.ctrl.sendMessage(makeMsg('hello'));
     expect(rig.ctrl.getState().historyWindow.detached).toBeUndefined();
     expect(shown(rig)).toBeNull();
@@ -168,3 +154,23 @@ describe('a window around a jump target, in the controller', () => {
     expect(around).toHaveBeenCalledWith({ sessionId: CHAT_ID, itemId: 'a2', before: 1, after: 0 });
   });
 });
+
+it.each([
+  [null, false],
+  [{}, false],
+  [{ historyAround: true }, false],
+  [{ historyAroundDescendants: true }, false],
+  [{ historyAround: true, historyAroundDescendants: true }, true],
+])(
+  'asks for a sub-agent’s item with its steps only from a daemon that can send them (%j)',
+  async (capabilities, asks) => {
+    const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities });
+    const historyAround = vi.fn().mockResolvedValue(WINDOW);
+    acpClient.historyAround = historyAround;
+
+    expect(await ctrl.subagentHistory.around('call-1')).toEqual(asks ? WINDOW : null);
+
+    const request = { sessionId: CHAT_ID, itemId: 'call-1', before: 0, after: 0, includeDescendants: true };
+    expect(historyAround.mock.calls).toEqual(asks ? [[request]] : []);
+  },
+);

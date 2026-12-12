@@ -1,195 +1,118 @@
-use mainframe_background_tasks::tracker::{BackgroundTaskTracker, TaskSeed};
-use mainframe_types::background_task::{
-    BackgroundTaskStatus, BackgroundTaskToolName, BackgroundWorkKind,
-};
+#[test]
+fn an_exit_stops_every_task_of_its_own_chat() {
+    use mainframe_background_tasks::tracker::{BackgroundTaskTracker, TaskSeed};
+    use mainframe_types::background_task::{
+        BackgroundTaskStatus, BackgroundTaskToolName, BackgroundWorkKind,
+    };
+    let tracker = Arc::new(BackgroundTaskTracker::new());
+    let tasks = [
+        ("c1", "a-1", BackgroundWorkKind::Agent),
+        ("c1", "b-1", BackgroundWorkKind::Bash),
+        ("other-chat", "x-1", BackgroundWorkKind::Bash),
+    ];
+    for (chat_id, id, kind) in tasks {
+        let seed = TaskSeed {
+            id: id.to_string(),
+            kind,
+            tool_name: BackgroundTaskToolName::Bash,
+            tool_use_id: format!("tu-{id}"),
+            command: "dev".to_string(),
+            description: String::new(),
+            workflow_name: None,
+        };
+        tracker.start(chat_id, seed, format!("/p/{id}"));
+    }
+    let h = Harness::new(cell(ProcessState::Working, None));
+    *h.deps.emitter.tracker.lock().unwrap() = Some(tracker.clone());
 
-/// A sink over `cell`, whose exit ends the live tasks in `tracker`.
-fn bg_harness(cell: Arc<Mutex<ActiveChat>>, tracker: Arc<BackgroundTaskTracker>) -> Harness {
-    let deps = FakeDeps::arc();
-    *deps.emitter.tracker.lock().unwrap() = Some(tracker);
-    Harness::with_deps(deps, cell)
+    h.sink("c1").on_exit(Some(0));
+
+    for (chat_id, id, _) in tasks {
+        let expected = match chat_id {
+            "c1" => BackgroundTaskStatus::Stopped,
+            _ => BackgroundTaskStatus::Running,
+        };
+        assert_eq!(tracker.get(chat_id, id).unwrap().status, expected, "{id}");
+    }
+    assert!(tracker.list_live("c1").is_empty());
 }
 
-fn seed(id: &str, kind: BackgroundWorkKind, command: &str, description: &str) -> TaskSeed {
-    TaskSeed {
-        id: id.to_string(),
-        kind,
-        tool_name: BackgroundTaskToolName::Bash,
-        tool_use_id: format!("tu-{id}"),
-        command: command.to_string(),
-        description: description.to_string(),
-        workflow_name: None,
+#[test]
+fn a_message_flips_an_idle_chat_to_working_once() {
+    let cell = cell(ProcessState::Idle, None);
+    let h = Harness::new(cell.clone());
+    let working = Some(Some(ProcessState::Working));
+    for flips in [1, 0] {
+        h.deps.clear_events();
+        h.deps.store.updates.lock().unwrap().clear();
+        let text = MessageContent::Leaf(LeafContent::Text {
+            text: "drain-turn summary".to_string(),
+            parent_tool_use_id: None,
+        });
+        h.sink("c1").on_message(vec![text], None);
+
+        assert_eq!(cell.lock().unwrap().chat.process_state, working);
+        let updates = h.deps.store.updates.lock().unwrap();
+        let stored: Vec<_> = updates
+            .iter()
+            .filter_map(|(_, u)| u.process_state)
+            .collect();
+        assert_eq!(stored, vec![working.flatten(); flips]);
+        let emitted: Vec<_> = h
+            .deps
+            .events()
+            .into_iter()
+            .filter_map(|event| match event {
+                DaemonEvent::ChatUpdated { chat, .. } => Some(chat.process_state),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(emitted, vec![working; flips]);
     }
 }
 
-#[test]
-fn on_exit_stops_every_running_task() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    tracker.start(
-        "chat-bg",
-        seed("a-1", BackgroundWorkKind::Agent, "", "agent"),
-        "/p/a-1".to_string(),
-    );
-    tracker.start(
-        "chat-bg",
-        seed("b-1", BackgroundWorkKind::Bash, "dev", ""),
-        "/p/b-1".to_string(),
-    );
-    let h = bg_harness(
-        cell_named("chat-bg", ProcessState::Working, None),
-        tracker.clone(),
-    );
-
-    h.sink("chat-bg").on_exit(Some(0));
-
-    assert!(tracker.list_live("chat-bg").is_empty());
-    assert_eq!(
-        tracker.get("chat-bg", "a-1").unwrap().status,
-        BackgroundTaskStatus::Stopped
-    );
-    assert_eq!(
-        tracker.get("chat-bg", "b-1").unwrap().status,
-        BackgroundTaskStatus::Stopped
-    );
-}
-
-#[test]
-fn on_exit_does_not_touch_other_chats() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    tracker.start(
-        "other-chat",
-        seed("x-1", BackgroundWorkKind::Bash, "c", ""),
-        "/p/x-1".to_string(),
-    );
-    let h = bg_harness(
-        cell_named("chat-bg", ProcessState::Working, None),
-        tracker.clone(),
-    );
-
-    h.sink("chat-bg").on_exit(Some(0));
-
-    assert_eq!(tracker.list_live("other-chat").len(), 1);
-}
-
-#[test]
-fn on_message_drain_turn_flips_idle_back_to_working() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    let cell = cell_named("chat-bg", ProcessState::Idle, None);
-    let h = bg_harness(cell.clone(), tracker);
-
-    let text = MessageContent::Leaf(LeafContent::Text {
-        text: "drain-turn summary".to_string(),
-        parent_tool_use_id: None,
-    });
-    h.sink("chat-bg").on_message(vec![text], None);
-
-    assert_eq!(
-        cell.lock().unwrap().chat.process_state,
-        Some(Some(ProcessState::Working))
-    );
-    assert!(
-        h.deps
-            .store
-            .updates
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(_, u)| { u.process_state == Some(Some(ProcessState::Working)) })
-    );
-    assert!(h.deps.events().iter().any(|e| matches!(
-        e,
-        DaemonEvent::ChatUpdated { chat, .. } if chat.process_state == Some(Some(ProcessState::Working))
-    )));
-}
-
-#[test]
-fn on_message_does_not_reflip_when_already_working() {
-    let tracker = Arc::new(BackgroundTaskTracker::new());
-    let cell = cell_named("chat-bg", ProcessState::Working, None);
-    let h = bg_harness(cell, tracker);
-
-    let text = MessageContent::Leaf(LeafContent::Text {
-        text: "mid-turn message".to_string(),
-        parent_tool_use_id: None,
-    });
-    h.sink("chat-bg").on_message(vec![text], None);
-
-    assert!(
-        !h.deps
-            .events()
-            .iter()
-            .any(|e| matches!(e, DaemonEvent::ChatUpdated { .. }))
-    );
-    assert!(
-        !h.deps
-            .store
-            .updates
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(_, u)| { u.process_state == Some(Some(ProcessState::Working)) })
-    );
-}
-
+/// A refusal can arrive before the requested Auto is stored, so the stored
+/// mode is whatever it was and the event alone carries the mode in effect.
 #[tokio::test]
-async fn claude_auto_refusal_keeps_the_stored_and_next_spawn_mode() {
+async fn an_auto_refusal_keeps_the_stored_and_next_spawn_mode() {
     use crate::test_support::FakeSession;
     use mainframe_types::settings::{ExecutionMode, PermissionMode};
 
-    let session = FakeSession::with_activity(true, None);
-    *session.effective_permission_mode.lock().unwrap() = Some(PermissionMode::Default);
-    let cell = cell_named("chat-auto", ProcessState::Working, None);
-    cell.lock().unwrap().session = Some(session);
-    cell.lock().unwrap().chat.permission_mode = Some(ExecutionMode::Auto);
-    let h = Harness::new(cell.clone());
-    h.deps.store.insert(cell.lock().unwrap().chat.clone());
-    h.sink("chat-auto").on_effective_permission_mode(true);
+    for (stored, effective) in [
+        (ExecutionMode::Auto, PermissionMode::Default),
+        (ExecutionMode::Default, PermissionMode::AcceptEdits),
+    ] {
+        let session = FakeSession::with_activity(true, None);
+        *session.effective_permission_mode.lock().unwrap() = Some(effective);
+        let cell = cell(ProcessState::Working, None);
+        cell.lock().unwrap().session = Some(session);
+        cell.lock().unwrap().chat.permission_mode = Some(stored);
+        let h = Harness::new(cell.clone());
+        h.deps.store.insert(cell.lock().unwrap().chat.clone());
+        h.sink("c1").on_effective_permission_mode(true);
 
-    let stored = h.deps.store.chats.lock().unwrap()["chat-auto"].clone();
-    assert_eq!(stored.permission_mode, Some(ExecutionMode::Auto));
-    assert!(stored.effective_permission_mode.is_none());
-    assert!(h.deps.store.updates.lock().unwrap().is_empty());
-    assert!(h.deps.events().iter().any(|event| matches!(
-        event,
-        DaemonEvent::ChatUpdated { chat, .. }
-            if chat.permission_mode == Some(ExecutionMode::Auto)
-                && chat.effective_permission_mode == Some(PermissionMode::Default)
-    )));
+        let chat = h.deps.store.chats.lock().unwrap()["c1"].clone();
+        assert_eq!(chat.permission_mode, Some(stored));
+        assert!(chat.effective_permission_mode.is_none());
+        assert!(h.deps.store.updates.lock().unwrap().is_empty());
+        assert!(h.deps.events().iter().any(|event| matches!(
+            event,
+            DaemonEvent::ChatUpdated { chat, .. }
+                if chat.permission_mode == Some(stored)
+                    && chat.effective_permission_mode == Some(effective)
+        )));
+        let messages = h.messages();
+        let told = messages.lock().unwrap().get("c1").unwrap().iter().any(|message| {
+            matches!(message.content.as_slice(), [MessageContent::Leaf(LeafContent::Text { text, .. })]
+                if text == "Claude could not enable Auto. See the composer for the active mode.")
+        });
+        assert!(told);
 
-    let next = FakeSession::with_activity(false, None);
-    h.deps.set_session_to_return(next.clone());
-    let mgr = crate::chat_manager::ChatManager::new(h.deps.clone());
-    mgr.start_chat("chat-auto").await;
-    let options = next.spawn_options.lock().unwrap();
-    assert_eq!(
-        options.as_ref().unwrap().permission_mode,
-        Some(ExecutionMode::Auto)
-    );
-}
-
-#[test]
-fn live_refusal_can_arrive_before_the_requested_auto_is_stored() {
-    use crate::test_support::FakeSession;
-    use mainframe_types::settings::{ExecutionMode, PermissionMode};
-
-    let session = FakeSession::with_activity(true, None);
-    *session.effective_permission_mode.lock().unwrap() = Some(PermissionMode::AcceptEdits);
-    let cell = cell_named("chat-auto", ProcessState::Working, None);
-    cell.lock().unwrap().session = Some(session);
-    cell.lock().unwrap().chat.permission_mode = Some(ExecutionMode::Default);
-    let h = Harness::new(cell);
-    h.sink("chat-auto").on_effective_permission_mode(true);
-
-    assert!(h.deps.events().iter().any(|event| matches!(
-        event,
-        DaemonEvent::ChatUpdated { chat, .. }
-            if chat.permission_mode == Some(ExecutionMode::Default)
-                && chat.effective_permission_mode == Some(PermissionMode::AcceptEdits)
-    )));
-    let messages = h.messages();
-    let cache = messages.lock().unwrap();
-    assert!(cache.get("chat-auto").unwrap().iter().any(|message| {
-        matches!(message.content.as_slice(), [MessageContent::Leaf(LeafContent::Text { text, .. })]
-            if text == "Claude could not enable Auto. See the composer for the active mode.")
-    }));
+        let next = FakeSession::with_activity(false, None);
+        h.deps.set_session_to_return(next.clone());
+        let mgr = crate::chat_manager::ChatManager::new(h.deps.clone());
+        mgr.start_chat("c1").await;
+        let options = next.spawn_options.lock().unwrap();
+        assert_eq!(options.as_ref().unwrap().permission_mode, Some(stored));
+    }
 }

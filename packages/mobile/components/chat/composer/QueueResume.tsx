@@ -1,6 +1,6 @@
 import type { embedQueueRows } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { Alert, View } from 'react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { Text } from '../../ui/text';
@@ -14,7 +14,7 @@ export const SEND_NOW_DETAIL = 'Send now may add it to the work still running.';
  * offers Resume, which still waits until the provider is idle.
  */
 export function QueueResume({ chatId, rows }: { chatId: string; rows: ReturnType<typeof embedQueueRows.parse> }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const queueHead = rows[0];
   if (!queueHead?.pauseReason) return null;

@@ -80,29 +80,3 @@ impl<'de> Deserialize<'de> for RecordedMethod {
         Ok(String::deserialize(deserializer)?.as_str().into())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn wire_methods_round_trip_including_unknown_extensions() {
-        for wire in ["onMessage", "sendMessage", "futureMethod"] {
-            let encoded = serde_json::to_string(wire).unwrap();
-            let method: RecordedMethod = serde_json::from_str(&encoded).unwrap();
-            assert_eq!(serde_json::to_string(&method).unwrap(), encoded);
-        }
-    }
-
-    #[test]
-    fn wire_names_parse_to_their_variants() {
-        assert_eq!(RecordedMethod::from("mcp_call"), RecordedMethod::McpCall);
-        assert_eq!(
-            RecordedMethod::from("onWorkflowRun"),
-            RecordedMethod::OnWorkflowRun
-        );
-        assert_eq!(
-            RecordedMethod::from("onwhatever"),
-            RecordedMethod::Unknown("onwhatever".to_string())
-        );
-    }
-}

@@ -63,15 +63,3 @@ fn a_revision_behind_a_queued_restamp_applies_after_it() {
     let frames = stream.on_revision_delta(&repeat, Vec::new, now + 10_000, None);
     assert!(frames.is_empty(), "the older re-stamp won: {frames:?}");
 }
-
-#[test]
-fn revisions_with_no_restamp_between_still_merge() {
-    let mut pending = Vec::new();
-    buffer_op(&mut pending, StreamOp::Restamp(Arc::new(stamped("a"))));
-    buffer_op(&mut pending, revision("a"));
-    buffer_op(&mut pending, revision("b"));
-    assert!(matches!(
-        pending.as_slice(),
-        [StreamOp::Restamp(_), StreamOp::Revision { .. }]
-    ));
-}

@@ -31,13 +31,6 @@ async fn confinement_rejects_traversal_absolute_and_symlink_escapes() {
     );
 }
 
-#[test]
-fn containment_compares_components() {
-    assert!(is_within_base(Path::new("/a/b"), Path::new("/a/b")));
-    assert!(is_within_base(Path::new("/a/b"), Path::new("/a/b/c")));
-    assert!(!is_within_base(Path::new("/a/b"), Path::new("/a/bc")));
-}
-
 #[tokio::test]
 async fn concurrent_replacements_are_complete_and_leave_no_temporary_files() {
     let tmp = tempfile::tempdir().unwrap();

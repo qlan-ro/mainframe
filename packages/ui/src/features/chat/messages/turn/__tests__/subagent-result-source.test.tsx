@@ -28,14 +28,16 @@ const CHAT = 'chat-fixture';
 const cut = { content: 'first lines', truncated: true, fullBytes: 90_000 };
 
 const read = (toolCallId: string) => tool({ toolCallId, result: cut as never });
-const agent = (toolCallId: string, nativeAgentId: string): ToolCallMessagePart =>
+const agent = (toolCallId: string, nativeAgentId: string, fact: object = {}): ToolCallMessagePart =>
   tool({
     toolCallId,
     toolName: 'Task',
     args: { description: `Run ${nativeAgentId}`, prompt: 'Go' },
     argsText: '',
     result: cut as never,
-    providerMetadata: { mainframe: { acpStatus: 'completed', subagentFact: { status: 'completed', nativeAgentId } } },
+    providerMetadata: {
+      mainframe: { acpStatus: 'completed', subagentFact: { status: 'completed', nativeAgentId, ...fact } },
+    },
   });
 
 /** A page the store already holds, as if the child's transcript had been read. */
@@ -52,9 +54,12 @@ const open = (id: string) => {
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
 };
 const source = (toolCallId: string) => screen.getByTestId(`expand-${toolCallId}`).textContent;
+const report = () => screen.queryByTestId('chat-agent-result')?.textContent;
 
-function show(parent: ToolCallMessagePart, rootId: string, followups: ThreadMessage[] = []) {
-  render(<TurnFixture rootId={rootId} messages={[user('Hi'), assistant([parent], 'parent-m'), ...followups]} />);
+let roots = 0;
+function show(parent: ToolCallMessagePart, followups: ThreadMessage[] = []) {
+  const messages = [user('Hi'), assistant([parent], 'parent-m'), ...followups];
+  render(<TurnFixture rootId={`source-${++roots}`} messages={messages} />);
   const header = chatWork()[0]!;
   if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header);
   open(parent.toolCallId);
@@ -62,90 +67,63 @@ function show(parent: ToolCallMessagePart, rootId: string, followups: ThreadMess
 
 beforeEach(() => releaseSubagentHistory(CHAT));
 
-it("reads the child's rows from the child and the call's own result from the chat", () => {
-  loaded('outer', [assistant([read('child-read')], 'child-m')]);
-  show(agent('outer', 'worker'), 'own-result');
-  open('child-read');
-  expect(source('child-read')).toBe('worker');
-  expect(source('outer')).toBe('own');
-});
-
-it("reads a nested Agent call's result from the child that made it", () => {
+it("reads a child's rows, a nested Agent call's result among them, from the child, and its own from the chat", () => {
   loaded('outer', [assistant([agent('inner', 'helper')], 'child-m')]);
   loaded('inner', [assistant([read('inner-read')], 'inner-m')]);
-  show(agent('outer', 'worker'), 'nested');
+  show(agent('outer', 'worker'));
   open('inner');
   open('inner-read');
-  expect(source('inner-read')).toBe('helper');
-  expect(source('inner')).toBe('worker');
-  expect(source('outer')).toBe('own');
+  expect(['inner-read', 'inner', 'outer'].map(source)).toEqual(['helper', 'worker', 'own']);
 });
 
 it('reads steps an older parent kept inline from the chat, before any child page arrives', () => {
-  const parent = { ...agent('outer', 'worker'), messages: [assistant([read('inline-read')], 'inline-m')] };
   // No daemon here, so the child's page is never requested and the inline steps stay.
-  show(parent as ToolCallMessagePart, 'inline');
+  show({ ...agent('outer', 'worker'), messages: [assistant([read('inline-read')], 'inline-m')] });
   open('inline-read');
-  expect(source('inline-read')).toBe('own');
-  expect(source('outer')).toBe('own');
-});
-
-it('shows the final answer of an agent whose opening prompt is on an older page', () => {
-  loaded('outer', [assistant([text('Final report')], 'final-answer', { stamps: stamps('go', ['answer']) })], 'older');
-  show({ ...agent('outer', 'worker'), result: undefined }, 'paged-result');
-  expect(screen.getByTestId('chat-agent-result').textContent).toBe('ResultFinal report');
+  expect(['inline-read', 'outer'].map(source)).toEqual(['own', 'own']);
 });
 
 it.each([
-  [false, 'tail', 'ResultSaved report'],
-  [true, 'notification', 'ResultSaved report'],
-  [true, 'tail', undefined],
-])('uses only a round-specific saved report when hasResume is %s and the source is %s', (hasResume, source, report) => {
-  loaded('outer', [assistant([text('Latest report')], 'latest-answer')], 'older');
-  show(
-    {
-      ...agent('outer', 'worker'),
-      result: undefined,
-      providerMetadata: {
-        mainframe: {
-          subagentFact: { status: 'completed', nativeAgentId: 'worker', hasResume, source, summary: 'Saved report' },
-        },
-      },
-    },
-    `saved-${hasResume}-${source}`,
-  );
-  expect(screen.queryByTestId('chat-agent-result')?.textContent).toBe(report);
+  ['the final answer, its opening prompt on an older page', {}, 'ResultFinal report'],
+  ['the saved report', { summary: 'Saved report', source: 'tail', hasResume: false }, 'ResultSaved report'],
+  [
+    'its round’s saved report',
+    { summary: 'Saved report', source: 'notification', hasResume: true },
+    'ResultSaved report',
+  ],
+  [
+    'none, where a later round may have saved it',
+    { summary: 'Saved report', source: 'tail', hasResume: true },
+    undefined,
+  ],
+])('shows %s for an agent whose call kept no result', (_what, fact, expected) => {
+  loaded('outer', [assistant([text('Final report')], 'final-answer', { stamps: stamps('go', ['answer']) })], 'older');
+  show({ ...agent('outer', 'worker', fact), result: undefined });
+  expect(report()).toBe(expected);
 });
 
 const resumeResult = JSON.stringify({ success: true, resumedAgentId: 'worker' });
 
 it.each([
-  ['original', 'Go', 'Original report'],
-  ['resume-one', 'Check the first change', 'First resume report'],
-  ['resume-two', 'Check the second change', 'Second resume report'],
+  ['original', 'Go', 'ResultOriginal report'],
+  ['resume-one', 'Check the first change', 'ResultFirst resume report'],
+  ['resume-two', 'Check the second change', 'ResultSecond resume report'],
   ['resume-unknown', 'Missing prompt', undefined],
-])('shows only the report for %s', (id, prompt, report) => {
+])('shows only the report for %s', (id, prompt, expected) => {
   // The child's page, stamped as one transcript of its own: each resumed round starts at its prompt.
-  const answer = (turn: string) => ({ stamps: stamps(turn, ['answer']) });
+  const round = (turn: string, question: string, answer: string) => [
+    asked(question, turn),
+    assistant([text(answer)], `${turn}-answer`, { stamps: stamps(turn, ['answer']) }),
+  ];
   loaded(id, [
-    asked('Go', 'go'),
-    assistant([text('Original report')], 'original-answer', answer('go')),
-    asked('Check the first change', 'first-prompt'),
-    assistant([text('First resume report')], 'first-answer', answer('first-prompt')),
-    asked('Check the second change', 'second-prompt'),
-    assistant([text('Second resume report')], 'second-answer', answer('second-prompt')),
+    ...round('go', 'Go', 'Original report'),
+    ...round('first', 'Check the first change', 'First resume report'),
+    ...round('second', 'Check the second change', 'Second resume report'),
   ]);
   const call = agent(id, 'worker');
-  show(
-    {
-      ...call,
-      args: id === 'original' ? { prompt } : { message: prompt },
-      result: id === 'original' ? undefined : resumeResult,
-    },
-    id,
-    id === 'original'
-      ? [assistant([tool({ toolCallId: 'resume', toolName: 'Task', result: resumeResult })], 'resume-m')]
-      : [],
-  );
-  expect(screen.queryByTestId('chat-agent-result')?.textContent).toBe(report ? `Result${report}` : undefined);
+  if (id === 'original') {
+    const resumed = tool({ toolCallId: 'resume', toolName: 'Task', result: resumeResult });
+    show({ ...call, args: { prompt }, result: undefined }, [assistant([resumed], 'resume-m')]);
+  } else show({ ...call, args: { message: prompt }, result: resumeResult });
+  expect(report()).toBe(expected);
 });

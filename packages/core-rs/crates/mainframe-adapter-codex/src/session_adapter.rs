@@ -215,18 +215,16 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
+    fn effort(&self) -> mainframe_types::model_choice::SessionEffort {
+        self.read_effort()
+    }
     fn send_command(
         &self,
         _command: String,
         _args: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (async move {
-                tracing::warn!(session_id = %self.id, "sendCommand not supported");
-                Ok(())
-            })
-            .instrument(self.span.clone()),
-        )
+        tracing::warn!(session_id = %self.id, "sendCommand not supported");
+        Box::pin(async { Ok(()) })
     }
     fn send_queued_command(
         &self,
@@ -242,7 +240,7 @@ impl AdapterSession for CodexSession {
     }
 
     fn get_context_files(&self) -> ContextFiles {
-        crate::context_files::collect_codex_context_files(&self.project_path)
+        collect_context_files(&self.project_path, self.codex_home.as_deref())
     }
 
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
@@ -264,7 +262,7 @@ impl AdapterSession for CodexSession {
         self.history_state.lock_recover().clone()
     }
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
-        Box::pin(crate::thread_registry::metadata_matches(state))
+        Box::pin(self.validate_registry_state(state))
     }
 
     fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {

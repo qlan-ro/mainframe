@@ -8,7 +8,7 @@
  * The tree lives INSIDE the workspace surface since the session-tabs rework
  * (docs/plans/2026-08-08-session-tabs-and-workspace-files.md), as a persistent
  * DOCKED sidebar on the surface's right edge (reversed from the earlier
- * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/CLAUDE.md).
+ * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
  * It resizes/pushes the content pane rather than overlaying it, closes only
  * via its own toggle (never Escape or an outside click — a docked sidebar has
  * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so

@@ -3,268 +3,196 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "Test assertions")]
 
 use super::*;
-use crate::rollout_fork::forked_child_start_line;
 use fixtures::*;
 use mainframe_adapter_api::pr_detection::scan_history_for_prs;
 use serde_json::json;
-use std::io::Cursor;
 
-fn stream(raw: &[u8], thread: &str, capacity: usize) -> Option<Vec<ChatMessage>> {
-    let reader = || BufReader::with_capacity(capacity, Cursor::new(raw.to_vec()));
+fn stream(raw: &[u8], capacity: usize, keep: &dyn Fn(&ChatMessage) -> bool) -> Option<Scanned> {
+    let reader = || BufReader::with_capacity(capacity, raw);
     let start = forked_start(reader())?;
-    convert_rollout_stream(reader(), thread, start, &|_| true)
-        .ok()
-        .map(|scanned| scanned.messages)
+    convert_rollout_stream(reader(), "t", start, keep).ok()
 }
 
-/// The production path: only scan-relevant messages are retained.
-fn stream_scan(raw: &[u8], thread: &str, capacity: usize) -> Option<Scanned> {
-    let reader = || BufReader::with_capacity(capacity, Cursor::new(raw.to_vec()));
-    let start = forked_start(reader())?;
-    convert_rollout_stream(reader(), thread, start, &is_scan_relevant).ok()
+fn render(messages: &[ChatMessage]) -> Vec<Value> {
+    let mut rendered: Vec<Value> = messages.iter().map(|m| json!(m)).collect();
+    for message in &mut rendered {
+        // Ids come from the conversion counter and must match; only the
+        // timestamp is taken from the clock.
+        message.as_object_mut().unwrap().remove("timestamp");
+    }
+    rendered
 }
 
-fn render(messages: &[ChatMessage]) -> Vec<serde_json::Value> {
-    messages
-        .iter()
-        .map(|m| {
-            let mut v = serde_json::to_value(m).unwrap();
-            // Ids come from the conversion counter and must match; only the
-            // timestamp is taken from the clock.
-            v.as_object_mut().unwrap().remove("timestamp");
-            v
-        })
-        .collect()
-}
-
-/// Old and new must agree on the messages and on the PR links scanned from them.
-fn assert_parity(raw: &str) {
+/// Old and new must agree on the messages, and the kept ones must still hold
+/// every PR link, which are returned in order.
+fn assert_parity(name: &str, raw: &str) -> Vec<u32> {
     let old = convert_rollout_whole_string(raw, "t");
+    let links = scan_history_for_prs(&old);
     for capacity in [1, 7, 64, 8192, CHUNK_SIZE] {
-        let new = stream(raw.as_bytes(), "t", capacity).expect("valid utf-8");
-        assert_eq!(render(&new), render(&old), "capacity {capacity}");
-        assert_eq!(
-            format!("{:?}", scan_history_for_prs(&new)),
-            format!("{:?}", scan_history_for_prs(&old)),
-            "capacity {capacity}"
-        );
-        let kept = stream_scan(raw.as_bytes(), "t", capacity).expect("valid utf-8");
-        assert_eq!(kept.total, old.len(), "capacity {capacity}");
-        assert!(kept.messages.len() <= old.len());
-        assert!(kept.messages.iter().all(is_scan_relevant));
-        assert_eq!(
-            format!("{:?}", scan_history_for_prs(&kept.messages)),
-            format!("{:?}", scan_history_for_prs(&old)),
-            "capacity {capacity}"
-        );
+        let case = format!("{name}, capacity {capacity}");
+        let all = stream(raw.as_bytes(), capacity, &|_| true).unwrap();
+        assert_eq!(render(&all.messages), render(&old), "{case}");
+        let kept = stream(raw.as_bytes(), capacity, &is_scan_relevant).unwrap();
+        assert_eq!(kept.total, old.len(), "{case}");
+        assert!(kept.messages.iter().all(is_scan_relevant), "{case}");
+        let kept = scan_history_for_prs(&kept.messages);
+        assert_eq!(format!("{kept:?}"), format!("{links:?}"), "{case}");
     }
+    links.iter().map(|link| link.number as u32).collect()
 }
 
 #[test]
-fn pr_links_match_across_chunk_boundaries_order_and_dedupe() {
-    let mut lines = Vec::new();
-    for (i, pad) in [0usize, 5, 6, 7, 8, 9, 63, 64, 65, 1000].iter().enumerate() {
-        // Same PR twice (dedupe) interleaved with distinct ones (order).
-        lines.extend(pr_turn(
-            &format!("a{i}"),
-            &format!("ca{i}"),
-            10 + i as u32,
-            *pad,
-        ));
+fn every_pr_link_survives_streaming_whatever_the_rollout_looks_like() {
+    // Each PR of 10..20 once, interleaved with repeats of 10, padded across
+    // the chunk boundaries.
+    let pads = [0, 5, 6, 7, 8, 9, 63, 64, 65, 1000];
+    let padded = pads.iter().enumerate().flat_map(|(i, pad)| {
+        let mut lines = pr_turn(&format!("a{i}"), &format!("ca{i}"), 10 + i as u32, *pad);
         lines.extend(pr_turn(&format!("b{i}"), &format!("cb{i}"), 10, *pad));
-    }
-    let raw = lines.join("\n");
-    assert_parity(&raw);
-    let new = stream(raw.as_bytes(), "t", 7).unwrap();
-    let numbers: Vec<_> = scan_history_for_prs(&new)
-        .iter()
-        .map(|p| p.number)
-        .collect();
-    assert_eq!(numbers, (10..20).collect::<Vec<_>>());
-}
+        lines
+    });
+    let padded: Vec<String> = padded.collect();
 
-#[test]
-fn trailing_newline_crlf_blank_lines_and_missing_final_newline() {
-    let mut lines = pr_turn("t1", "c1", 5, 3);
-    lines.insert(2, assistant("caf\u{e9} \u{20ac}5 \u{1f600}"));
-    let body = lines.join("\r\n");
-    for raw in [
-        format!("{body}\r\n"),
-        format!("{body}\n\n\n"),
-        format!("\n{body}"),
-        format!("{body}\r"),
-        body.replace("\r\n", "\n"),
-    ] {
-        assert_parity(&raw);
-    }
-}
+    let mut text = pr_turn("t1", "c1", 5, 3);
+    text.insert(2, assistant("caf\u{e9} \u{20ac}5 \u{1f600}"));
+    let (crlf, lf) = (text.join("\r\n"), text.join("\n"));
 
-#[test]
-fn turn_started_complete_and_aborted_events_match() {
-    let lines = vec![
+    let create = |n: u32| {
+        let url = format!("https://github.com/acme/repo/pull/{n}");
+        let call = format!("c{n}");
+        [exec(&call, "gh pr create"), exec_output(&call, &url)].join("\n")
+    };
+    // The status only decides the turn grouping, so an aborted turn's link
+    // must still be found.
+    let ends = [
         event("turn_started", "a"),
         user("one"),
-        exec("c1", "gh pr create"),
-        exec_output("c1", "https://github.com/acme/repo/pull/1"),
+        create(1),
         event("turn_complete", "a"),
         event("turn_started", "b"),
         user("two"),
         assistant("stopping"),
-        exec("c2", "gh pr create"),
-        exec_output("c2", "https://github.com/acme/repo/pull/2"),
+        create(2),
         event("turn_aborted", "b"),
         event("turn_started", "c"),
         user("three"),
     ];
-    let raw = lines.join("\n");
-    assert_parity(&raw);
-    let new = stream(raw.as_bytes(), "t", 7).unwrap();
-    // The status only decides the turn grouping (it is not rendered), so a
-    // link in an aborted turn must still be found.
-    let numbers: Vec<_> = scan_history_for_prs(&new)
-        .iter()
-        .map(|p| p.number)
-        .collect();
-    assert_eq!(numbers, [1, 2]);
-}
-
-#[test]
-fn malformed_and_unrelated_lines_are_skipped() {
-    let mut lines = vec!["{not json".to_owned(), String::new(), "[]".to_owned()];
-    lines.extend(pr_turn("t1", "c1", 5, 0));
-    lines.push(r#"{"type":"response_item","payload":"oops"}"#.to_owned());
-    lines.push(r#"{"type":"event_msg"}"#.to_owned());
-    lines.push(line("turn_context", json!({"model": "m"})));
-    lines.push(line("event_msg", json!({"type": "token_count"})));
-    lines.extend(pr_turn("t2", "c2", 6, 0));
-    lines.push("{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_sta".to_owned());
-    assert_parity(&lines.join("\n"));
-}
-
-#[test]
-fn empty_file_and_blank_only_file() {
-    for raw in ["", "\n", "\n\n\n", "   "] {
-        assert_parity(raw);
-        assert!(stream(raw.as_bytes(), "t", 8).unwrap().is_empty());
-    }
-}
-
-#[test]
-fn unfinished_turn_and_events_without_turn_ids() {
-    let mut lines = vec![
+    let unfinished = [
         user("orphan"),
-        exec("c0", "gh pr create"),
-        exec_output("c0", "https://github.com/acme/repo/pull/1"),
+        create(1),
+        event("task_started", "open"),
+        user("hi"),
+        assistant("working"),
+        event("task_complete", "other"),
+        create(2),
     ];
-    lines.push(event("task_started", "open"));
-    lines.push(user("hi"));
-    lines.push(assistant("working"));
-    lines.push(event("task_complete", "other"));
-    lines.push(exec("c1", "gh pr create"));
-    lines.push(exec_output("c1", "https://github.com/acme/repo/pull/2"));
-    assert_parity(&lines.join("\n"));
-}
 
-#[test]
-fn forked_child_skips_the_parent_prefix_like_before() {
-    let meta = line(
-        "session_meta",
-        json!({"id": "child", "session_id": "parent", "forked_from_id": "parent",
-               "agent_path": "/root/c"}),
-    );
-    let handoff = line(
-        "response_item",
-        json!({"type": "agent_message", "author": "/root", "recipient": "/root/c"}),
-    );
-    let mut lines = vec![meta.clone()];
-    lines.extend(pr_turn("p1", "pc1", 90, 0));
-    lines.push(handoff);
-    lines.extend(pr_turn("c1", "cc1", 91, 0));
-    let raw = lines.join("\n");
-    assert_parity(&raw);
-    let new = stream(raw.as_bytes(), "t", 16).unwrap();
-    let numbers: Vec<_> = scan_history_for_prs(&new)
-        .iter()
-        .map(|p| p.number)
-        .collect();
-    assert_eq!(numbers, [91]);
-    // A fork without its handoff keeps every line, as before.
-    let mut no_handoff = vec![meta];
-    no_handoff.extend(pr_turn("p1", "pc1", 90, 0));
-    assert_parity(&no_handoff.join("\n"));
-    let all: Vec<&str> = no_handoff.iter().map(String::as_str).collect();
-    assert_eq!(forked_child_start_line(&all), None);
-}
+    let malformed = [
+        "{not json\n\n[]".into(),
+        pr_turn("t1", "c1", 5, 0).join("\n"),
+        r#"{"type":"response_item","payload":"oops"}"#.into(),
+        r#"{"type":"event_msg"}"#.into(),
+        line("turn_context", json!({"model": "m"})),
+        line("event_msg", json!({"type": "token_count"})),
+        pr_turn("t2", "c2", 6, 0).join("\n"),
+        r#"{"type":"event_msg","payload":{"type":"task_sta"#.into(),
+    ];
 
-#[test]
-fn non_fork_meta_and_meta_without_agent_path() {
-    let plain = line("session_meta", json!({"id": "a", "session_id": "a"}));
-    let fork_no_path = line("session_meta", json!({"id": "a", "forked_from_id": "z"}));
-    for meta in [plain, fork_no_path] {
-        let mut lines = vec![meta];
-        lines.extend(pr_turn("t", "c", 3, 0));
-        assert_parity(&lines.join("\n"));
+    let meta = json!({"id":"child","session_id":"parent","forked_from_id":"parent","agent_path":"/root/c"});
+    let handoff = json!({"type":"agent_message","author":"/root","recipient":"/root/c"});
+    let orphan = [
+        line("session_meta", meta),
+        pr_turn("p1", "pc1", 90, 0).join("\n"),
+    ]
+    .join("\n");
+    let own = pr_turn("c1", "cc1", 91, 0).join("\n");
+    let fork = [orphan.clone(), line("response_item", handoff), own];
+
+    for (name, raw, expected) in [
+        (
+            "chunk boundaries and repeats",
+            padded.join("\n"),
+            (10..20).collect(),
+        ),
+        ("crlf", format!("{crlf}\r\n"), vec![5]),
+        ("crlf, trailing blanks", format!("{crlf}\n\n\n"), vec![5]),
+        ("crlf, leading blank", format!("\n{crlf}"), vec![5]),
+        ("crlf, torn final newline", format!("{crlf}\r"), vec![5]),
+        ("no final newline", lf, vec![5]),
+        ("turn ends", ends.join("\n"), vec![1, 2]),
+        ("unfinished turns", unfinished.join("\n"), vec![1, 2]),
+        ("malformed lines", malformed.join("\n"), vec![5, 6]),
+        ("fork", fork.join("\n"), vec![91]),
+        // A fork without its handoff keeps every line.
+        ("fork without handoff", orphan, vec![90]),
+        ("empty", String::new(), vec![]),
+        ("blank", "\n\n   ".into(), vec![]),
+    ] {
+        assert_eq!(assert_parity(name, &raw), expected, "{name}");
     }
-}
-
-#[test]
-fn invalid_utf8_anywhere_reads_as_none_like_read_to_string() {
-    let mut raw = pr_turn("t", "c", 3, 0).join("\n").into_bytes();
-    raw.extend_from_slice(b"\n\xff\xfe\n");
-    raw.extend(pr_turn("t2", "c2", 4, 0).join("\n").into_bytes());
-    assert!(String::from_utf8(raw.clone()).is_err());
-    assert!(stream(&raw, "t", 8).is_none());
-    assert!(stream(&raw, "t", CHUNK_SIZE).is_none());
 }
 
 #[tokio::test]
-async fn read_rollout_history_streams_a_file_inside_the_sessions_root() {
+async fn a_rollout_without_prs_is_empty_but_one_that_cannot_be_read_is_missing() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("rollout-t.jsonl");
-    std::fs::write(&path, pr_turn("t1", "c1", 8, 2).join("\n")).unwrap();
     let deps = RolloutReaderDeps {
         sessions_root: Some(root.path().to_path_buf()),
     };
-    let messages = read_rollout_history(path.to_str().unwrap(), "t", Some(&deps))
-        .await
-        .expect("messages");
-    assert_eq!(scan_history_for_prs(&messages).len(), 1);
-    // A rollout with turns but no PRs is empty, not missing: no fallback.
-    std::fs::write(&path, no_pr_turn("t2", "c2").join("\n")).unwrap();
-    let none = read_rollout_history(path.to_str().unwrap(), "t", Some(&deps)).await;
-    assert!(none.is_some_and(|messages| messages.is_empty()));
-    std::fs::write(&path, "").unwrap();
-    assert!(
-        read_rollout_history(path.to_str().unwrap(), "t", Some(&deps))
-            .await
-            .is_none()
-    );
+    let pr = pr_turn("t1", "c1", 8, 2).join("\n").into_bytes();
+    let invalid_utf8 = [&pr[..], b"\n\xff\xfe\n", &pr[..]].concat();
+    for (name, raw, expected) in [
+        ("one PR", pr, Some(1)),
+        ("no PRs", no_pr_turn("t2", "c2").join("\n").into(), Some(0)),
+        ("empty", Vec::new(), None),
+        ("invalid UTF-8", invalid_utf8, None),
+    ] {
+        std::fs::write(&path, raw).unwrap();
+        let messages = read_rollout_history(path.to_str().unwrap(), "t", Some(&deps)).await;
+        let links = messages.as_deref().map(|m| scan_history_for_prs(m).len());
+        assert_eq!(links, expected, "{name}");
+        assert_eq!(messages.is_some_and(|m| m.is_empty()), links == Some(0));
+    }
 }
 
 #[test]
 fn convert_rollout_steer_keeps_turn_membership_and_delivery_identity() {
-    let raw = r#"
-{"type":"event_msg","payload":{"type":"task_started","turn_id":"first"}}
-{"type":"event_msg","payload":{"type":"user_message","message":"initial","client_id":"initial-id"}}
-{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"initial"}]}}
-{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"working"}]}}
-{"type":"event_msg","payload":{"type":"user_message","message":"steer","client_id":"steer-id"}}
-{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}}
-{"type":"event_msg","payload":{"type":"task_complete","turn_id":"first"}}
-{"type":"event_msg","payload":{"type":"task_started","turn_id":"second"}}
-{"type":"event_msg","payload":{"type":"user_message","message":"next","client_id":"next-id"}}
-"#;
-    assert_parity(raw);
-    let messages = stream(raw.as_bytes(), "thread", 16).unwrap();
-    let users: Vec<_> = messages
-        .iter()
-        .filter_map(|message| message.metadata.as_ref())
-        .filter(|metadata| metadata.contains_key("providerInputUuid"))
+    let sent = |text: &str| {
+        line(
+            "event_msg",
+            json!({"type":"user_message","message":text,"client_id":format!("{text}-id")}),
+        )
+    };
+    let prompt = json!([{"type":"input_text","text":"initial"}]);
+    let raw = [
+        event("task_started", "first"),
+        sent("initial"),
+        line(
+            "response_item",
+            json!({"type":"message","role":"user","content":prompt}),
+        ),
+        assistant("working"),
+        sent("steer"),
+        assistant("done"),
+        event("task_complete", "first"),
+        event("task_started", "second"),
+        sent("next"),
+    ]
+    .join("\n");
+    assert_parity("steer", &raw);
+    let messages = stream(raw.as_bytes(), 16, &|_| true).unwrap().messages;
+    let metadata = messages.iter().filter_map(|m| m.metadata.as_ref());
+    let users: Vec<_> = metadata
+        .filter_map(|m| Some((m.get("providerInputUuid")?, m.get("steered"))))
         .collect();
-    assert_eq!(users.len(), 3);
-    assert_eq!(users[1]["providerInputUuid"], "steer-id");
-    assert_eq!(users[1]["steered"], true);
-    assert!(!users[2].contains_key("steered"));
+    assert_eq!(
+        users,
+        [
+            (&json!("initial-id"), None),
+            (&json!("steer-id"), Some(&json!(true))),
+            (&json!("next-id"), None),
+        ]
+    );
 }
 
 #[path = "rollout_turns_bench.rs"]

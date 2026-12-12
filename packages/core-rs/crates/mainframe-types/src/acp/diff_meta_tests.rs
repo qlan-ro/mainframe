@@ -44,16 +44,15 @@ fn fidelity_serializes_byte_for_byte_like_the_value_form() {
             serde_json::to_string(&value).unwrap()
         );
         assert_eq!(typed.to_value(), value);
+        let back: DiffMeta = serde_json::from_value(value).unwrap();
+        assert!(
+            matches!(back, DiffMeta::Fidelity(_)),
+            "known meta decodes typed"
+        );
+        assert_eq!(back, typed);
     }
-}
-
-#[test]
-fn known_meta_deserializes_as_fidelity() {
-    let typed = DiffMeta::Fidelity(diff(Some("x"), Some("y")));
-    let back: DiffMeta = serde_json::from_str(&serde_json::to_string(&typed).unwrap()).unwrap();
-    assert!(matches!(back, DiffMeta::Fidelity(_)));
-    assert_eq!(back, typed);
-    assert_ne!(back, DiffMeta::Fidelity(diff(Some("x"), Some("z"))));
+    let x = DiffMeta::Fidelity(diff(Some("x"), Some("y")));
+    assert_ne!(x, DiffMeta::Fidelity(diff(Some("x"), Some("z"))));
 }
 
 #[test]

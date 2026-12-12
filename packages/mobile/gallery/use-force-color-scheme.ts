@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { colorScheme } from 'nativewind';
+import { Uniwind } from 'uniwind';
 import { useSettingsStore } from '../store/settings';
 
 /**
@@ -9,7 +9,7 @@ import { useSettingsStore } from '../store/settings';
  */
 export function useForceColorScheme(scheme: 'light' | 'dark') {
   useEffect(() => {
-    colorScheme.set(scheme);
-    return () => colorScheme.set(useSettingsStore.getState().appearance);
+    Uniwind.setTheme(scheme);
+    return () => Uniwind.setTheme(useSettingsStore.getState().appearance);
   }, [scheme]);
 }

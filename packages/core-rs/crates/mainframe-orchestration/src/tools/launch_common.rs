@@ -10,7 +10,7 @@ use crate::input::{WorkspaceInput, WorkspaceMode};
 use crate::policy::{
     MAX_DEPTH, Privileges, check_ceiling, effective_mode_rank, mode_label_supported,
 };
-use crate::ports::{ChatView, LaunchWorkspace};
+use crate::ports::{AdapterView, ChatView, LaunchWorkspace};
 use crate::service::OrchestrationService;
 
 /// The project id agents use for non-project chats.
@@ -35,21 +35,25 @@ pub(super) async fn resolve_project(
     Ok(project_id)
 }
 
-/// The adapter (default: the caller's), its model (default: the caller's
-/// when the adapter is unchanged, else the adapter's own default), and
-/// whether it has a distinct `auto` mode (`AdapterCapabilities::auto_mode`)
-/// — `resolve_privileges` needs that to clamp an inherited mode onto a
-/// label the target can actually select.
+/// What a new chat runs on.
+pub(super) struct Target {
+    pub adapter: AdapterView,
+    /// `None` takes the adapter's own default.
+    pub model: Option<String>,
+}
+
+/// The adapter (default: the caller's) and its model (default: the caller's
+/// when the adapter is unchanged, else the adapter's own default).
 pub(super) async fn resolve_adapter(
     svc: &OrchestrationService,
     adapter_id: Option<&str>,
     model: Option<&str>,
     caller: &ChatView,
-) -> Result<(String, Option<String>, bool), ToolError> {
+) -> Result<Target, ToolError> {
     let adapter_id = adapter_id.unwrap_or(&caller.adapter_id).to_string();
     let adapters = svc.port.adapters().await;
     let adapter = adapters
-        .iter()
+        .into_iter()
         .find(|a| a.id == adapter_id)
         .ok_or_else(|| {
             ToolError::new(
@@ -80,7 +84,7 @@ pub(super) async fn resolve_adapter(
         None if adapter_id == caller.adapter_id => caller.model.clone(),
         None => None,
     };
-    Ok((adapter_id, model, adapter.auto_mode))
+    Ok(Target { adapter, model })
 }
 
 /// The new chat's mode and plan flag: the caller's unless overridden, and

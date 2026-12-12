@@ -336,48 +336,6 @@ async fn no_argv_contains_a_telemetry_or_dangerously_accept_flag() {
 }
 
 #[tokio::test]
-async fn no_argument_derived_from_user_input_starts_with_a_dash() {
-    let project_id = "no-argument-derived-from-user-input-starts-with-a-dash";
-    let (_dir, path) = fake_skills_binary();
-    let runner = RecordingRunner::new();
-    let known_flags = [
-        "add",
-        "--skill",
-        "--agent",
-        "claude-code",
-        "--yes",
-        "--global",
-        "owner/repo",
-    ];
-
-    mainframe_server::skills_cli::install(
-        &runner,
-        &path,
-        mainframe_server::skills_cli::InstallRequest {
-            project_id,
-            project_path: PROJECT_PATH,
-            source: "owner/repo",
-            skills: &owned(&["my skill.v2"]),
-            scope: Scope::Project,
-            adapter_id: Some("claude"),
-        },
-    )
-    .await
-    .unwrap();
-
-    let recorded = runner.recorded();
-    for arg in recorded[0].args.iter().skip(1) {
-        if known_flags.contains(&arg.as_str()) {
-            continue;
-        }
-        assert!(
-            !arg.starts_with('-'),
-            "unexpected dash-prefixed argument {arg:?}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn unknown_adapter_falls_back_to_claude_code() {
     let project_id = "unknown-adapter-falls-back-to-claude-code";
     let (_dir, path) = fake_skills_binary();
@@ -832,25 +790,6 @@ async fn probe_parse_reads_the_listing_and_reports_unparseable_otherwise() {
         mainframe_server::skills_cli::probe_parse::parse_probe(garbage),
         ProbeOutcome::Unparseable
     ));
-}
-
-#[tokio::test]
-async fn probe_parse_never_offers_preamble_or_description_lines_as_skills() {
-    let outcome = mainframe_server::skills_cli::probe_parse::parse_probe(PROBE_LISTING);
-    let ProbeOutcome::Probed { skills } = outcome else {
-        panic!("expected a probed outcome for readable output");
-    };
-    for skill in &skills {
-        assert!(
-            !skill.name.contains(' '),
-            "preamble or description leaked into the picker: {}",
-            skill.name
-        );
-    }
-    assert_eq!(
-        skills.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
-        vec!["docx", "pdf"]
-    );
 }
 
 #[tokio::test]

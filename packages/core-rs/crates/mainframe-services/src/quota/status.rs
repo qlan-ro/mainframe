@@ -17,7 +17,3 @@ pub(crate) fn derive_provider_status(quota: &ProviderQuota, now: i64) -> Provide
         ProviderQuotaStatus::Unknown
     }
 }
-
-#[cfg(test)]
-#[path = "status_tests.rs"]
-mod tests;

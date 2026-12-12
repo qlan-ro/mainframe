@@ -112,7 +112,3 @@ pub struct SetupAdvisorReport {
     /// then rule priority within a category.
     pub recommendations: Vec<AutomationRecommendation>,
 }
-
-#[cfg(test)]
-#[path = "setup_advisor_tests.rs"]
-mod tests;

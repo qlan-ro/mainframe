@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable } from 'react-native';
 import { Text } from './text';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 
 export type BtnKind = 'primary' | 'tinted' | 'secondary' | 'danger';
@@ -31,7 +31,7 @@ const TEXT_CLASSES: Record<BtnKind, string> = {
 };
 
 export function Btn({ kind = 'secondary', flex, small, disabled, onPress, children, testID = 'btn' }: BtnProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const tintStyle =
     kind === 'tinted'

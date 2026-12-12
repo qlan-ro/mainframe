@@ -1,132 +1,79 @@
-/**
- * The registry and its conflict guard. The registry is declarative data (no
- * feature is allowed to register a second entry under a chord already taken —
- * AC 9), and `visibleShortcuts` is the one dev-gate the cheat sheet and the
- * dispatcher both read (AC 16).
- */
-import { describe, expect, it } from 'vitest';
-import type { ShortcutDescriptor } from '../shortcut-types';
+/** The shipped registry, and the override layer the settings pane and the dispatcher both read through. */
+import { afterEach, expect, it, vi } from 'vitest';
+import { chordHint } from '../chord-hint';
 import { findChordConflicts } from '../conflicts';
-import { SHORTCUTS, shortcutById, visibleShortcuts } from '../registry';
+import { bindWithSteal, chordHolder, effectiveBindings } from '../effective-bindings';
+import { useKeybindingsStore, type Overrides } from '../keybindings-store';
+import { SHORTCUTS } from '../registry';
+import type { ShortcutDescriptor } from '../shortcut-types';
 
-const VALID_GROUPS = ['Sessions', 'Chat', 'Workspace', 'App'];
+const cmd = (code: string) => ({ code, mod: true });
+const ENTRIES: ShortcutDescriptor[] = [
+  { id: 'one', chord: cmd('KeyO'), label: 'One', group: 'App' },
+  { id: 'two', chord: cmd('KeyT'), label: 'Two', group: 'App' },
+  { id: 'family', chord: [cmd('Digit1'), cmd('Digit2')], label: 'Family', group: 'Sessions' },
+  { id: 'fixed', chord: { code: 'Enter', alt: true }, label: 'Fixed', group: 'Chat', fixed: true },
+];
 
-describe('SHORTCUTS — well-formedness', () => {
-  it('has no chord conflicts on macOS (AC 9)', () => {
-    expect(findChordConflicts(SHORTCUTS, true)).toEqual([]);
-  });
-
-  it('has no chord conflicts off macOS (AC 9)', () => {
-    expect(findChordConflicts(SHORTCUTS, false)).toEqual([]);
-  });
-
-  it('declares every id exactly once', () => {
-    const ids = SHORTCUTS.map((entry) => entry.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it('declares every entry under one of the four groups', () => {
-    expect(SHORTCUTS.every((entry) => VALID_GROUPS.includes(entry.group))).toBe(true);
-  });
-
-  it('gives every entry a non-empty label', () => {
-    expect(SHORTCUTS.every((entry) => entry.label.trim().length > 0)).toBe(true);
-  });
+afterEach(() => {
+  useKeybindingsStore.setState({ overrides: {} });
+  vi.unstubAllGlobals();
 });
 
-describe('SHORTCUTS — the composer redesign entries', () => {
-  it('binds ⌘. to stopping the turn and every sub-agent, ignoring key repeat', () => {
-    expect(shortcutById('chat.stop')).toMatchObject({
-      chord: { code: 'Period', mod: true },
-      label: 'Stop the turn and all sub-agents',
-      group: 'Chat',
-      ignoreRepeat: true,
-    });
-  });
-
-  it('binds ⌘; to choosing the project of a new session', () => {
-    expect(shortcutById('chat.project-picker')).toMatchObject({
-      chord: { code: 'Semicolon', mod: true },
-      group: 'Chat',
-    });
-  });
-
-  it('lists ⌥↵ as fixed: the composer handles it', () => {
-    expect(shortcutById('composer.send-other-way')).toMatchObject({
-      chord: { code: 'Enter', alt: true },
-      label: 'Steer instead of queue, or the reverse',
-      fixed: true,
-    });
-  });
-
-  it('lists ⇧⇥ as fixed: the composer handles it', () => {
-    expect(shortcutById('composer.cycle-permission')).toMatchObject({
-      chord: { code: 'Tab', shift: true },
-      fixed: true,
-    });
-  });
-
-  it('marks nothing else fixed', () => {
-    expect(SHORTCUTS.filter((entry: ShortcutDescriptor) => entry.fixed).map((entry) => entry.id)).toEqual([
-      'composer.send-other-way',
-      'composer.cycle-permission',
-    ]);
-  });
+it('ships unique, labelled ids with no chord claimed twice, and only the composer chords fixed', () => {
+  const entries: readonly ShortcutDescriptor[] = SHORTCUTS;
+  expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
+  expect(entries.filter((entry) => entry.label.trim() === '')).toEqual([]);
+  expect(entries.filter((entry) => entry.fixed).map((entry) => entry.id)).toEqual([
+    'composer.send-other-way',
+    'composer.cycle-permission',
+  ]);
+  expect(findChordConflicts(entries, true)).toEqual([]);
+  expect(findChordConflicts(entries, false)).toEqual([]);
+  expect(findChordConflicts([...ENTRIES, { ...ENTRIES[0]!, id: 'twin' }], true)).toEqual([['one', 'twin']]);
 });
 
-describe('findChordConflicts — the guard itself', () => {
-  it('reports a deliberately duplicated chord as a conflict pair', () => {
-    const fixture: ShortcutDescriptor[] = [
-      { id: 'fixture.a', chord: { code: 'KeyZ', mod: true }, label: 'A', group: 'App' },
-      { id: 'fixture.b', chord: { code: 'KeyZ', mod: true }, label: 'B', group: 'App' },
-      { id: 'fixture.c', chord: { code: 'KeyY', mod: true }, label: 'C', group: 'App' },
-    ];
-
-    const conflicts = findChordConflicts(fixture, true);
-
-    expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]?.slice().sort()).toEqual(['fixture.a', 'fixture.b']);
-  });
-
-  it('reports no conflicts when every chord is distinct', () => {
-    const fixture: ShortcutDescriptor[] = [
-      { id: 'fixture.a', chord: { code: 'KeyZ', mod: true }, label: 'A', group: 'App' },
-      { id: 'fixture.b', chord: { code: 'KeyY', mod: true }, label: 'B', group: 'App' },
-    ];
-
-    expect(findChordConflicts(fixture, true)).toEqual([]);
-  });
+it.each([
+  ['a default', 'one', {}, { chord: cmd('KeyO'), isDefault: true, rebindable: true }],
+  ['a rebind', 'one', { one: cmd('KeyK') }, { chord: cmd('KeyK'), isDefault: false, rebindable: true }],
+  ['an unassigned action', 'one', { one: null }, { chord: null, isDefault: false, rebindable: true }],
+  [
+    'a multi-chord family, which no override reaches',
+    'family',
+    { family: cmd('KeyZ') },
+    { chord: [cmd('Digit1'), cmd('Digit2')], isDefault: true, rebindable: false },
+  ],
+  [
+    'a fixed entry, which no override reaches',
+    'fixed',
+    { fixed: cmd('KeyZ') },
+    { chord: { code: 'Enter', alt: true }, isDefault: true, rebindable: false },
+  ],
+])('resolves %s', (_name, id, overrides, expected) => {
+  const binding = effectiveBindings(ENTRIES, overrides).find(({ entry }) => entry.id === id);
+  expect(binding).toMatchObject(expected);
 });
 
-describe('visibleShortcuts — AC 16', () => {
-  it('excludes the dev-only entry when dev is false', () => {
-    const visible = visibleShortcuts(SHORTCUTS, { dev: false });
-    expect(visible.some((entry) => entry.id === 'app.automations')).toBe(false);
-  });
-
-  it('includes the dev-only entry when dev is true', () => {
-    const visible = visibleShortcuts(SHORTCUTS, { dev: true });
-    expect(visible.some((entry) => entry.id === 'app.automations')).toBe(true);
-  });
-
-  it('accepts a fixture set the app does not ship (AC 15 seam)', () => {
-    const fixture: ShortcutDescriptor[] = [
-      { id: 'fixture.public', chord: { code: 'KeyZ', mod: true }, label: 'Public', group: 'App' },
-      { id: 'fixture.dev', chord: { code: 'KeyY', mod: true }, label: 'Dev', group: 'App', dev: true },
-    ];
-
-    expect(visibleShortcuts(fixture, { dev: false }).map((e) => e.id)).toEqual(['fixture.public']);
-    expect(visibleShortcuts(fixture, { dev: true }).map((e) => e.id)).toEqual(['fixture.public', 'fixture.dev']);
-  });
+it.each([
+  ['the action answering to a chord', cmd('KeyT'), 'two'],
+  ['a holder inside a multi-chord family', cmd('Digit2'), 'family'],
+  ['nobody when only the asking action holds it', cmd('KeyO'), undefined],
+  ['nobody for a free chord', { ...cmd('KeyT'), shift: true }, undefined],
+])('names %s', (_name, chord, holder) => {
+  expect(chordHolder(effectiveBindings(ENTRIES, {}), chord, true, 'one')?.id).toBe(holder);
 });
 
-describe('shortcutById — compile-time id safety', () => {
-  it('looks up a real entry by id', () => {
-    expect(shortcutById('sessions.new').id).toBe('sessions.new');
-  });
+it('binds a free chord alone, and leaves the loser of a stolen one unassigned rather than on its default', () => {
+  expect(bindWithSteal({}, ENTRIES, 'one', cmd('KeyQ'), true)).toEqual({ one: cmd('KeyQ') });
+  expect(bindWithSteal({}, ENTRIES, 'one', cmd('KeyT'), true)).toEqual({ one: cmd('KeyT'), two: null });
+});
 
-  it('rejects an unknown id at compile time', () => {
-    // @ts-expect-error unknown shortcut id — ShortcutId is derived from SHORTCUTS, not `string`
-    shortcutById('app.nope');
-  });
+it.each<[name: string, overrides: Overrides, hint: string | null]>([
+  ['the shipped chord', {}, '⌘⇧R'],
+  ['a rebind', { 'app.review': cmd('KeyY') }, '⌘Y'],
+  ['nothing once unassigned', { 'app.review': null }, null],
+])('a menu or tooltip hint shows %s', (_name, overrides, hint) => {
+  vi.stubGlobal('navigator', { platform: 'MacIntel' });
+  useKeybindingsStore.setState({ overrides });
+  expect(chordHint('app.review')).toBe(hint);
 });

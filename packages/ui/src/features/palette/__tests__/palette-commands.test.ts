@@ -1,82 +1,49 @@
-import { describe, it, expect, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
-const mockEmit = vi.fn();
-vi.mock('@/store/surface-intents', () => ({
-  emitSurfaceIntent: (...a: unknown[]) => mockEmit(...a),
-}));
-
-// The hints render off the live platform; pin macOS so the glyph assertions
-// below read ⌘ rather than the node runner's Ctrl.
+const { emit } = vi.hoisted(() => ({ emit: vi.fn() }));
+vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: emit }));
+// The hints follow the live platform: pin macOS.
 vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => true }));
 
 const { getPaletteCommands, filterCommands } = await import('../palette-commands');
 const { useCheatSheetStore } = await import('@/features/shortcuts/cheat-sheet-store');
 
-describe('palette-commands', () => {
-  it('exposes one command per surface plus the overlay commands', () => {
-    const ids = getPaletteCommands().map((c) => c.id);
-    expect(ids).toEqual([
-      'review',
-      'settings',
-      'sidebar',
-      'files',
-      'workspace',
-      'keyboard-shortcuts',
-      'scroll-diagnostics',
-      'save-scroll-trace',
-    ]);
-  });
+const command = (id: string) => getPaletteCommands().find((candidate) => candidate.id === id)!;
 
-  it('each command emits the right intent on run()', () => {
-    const byId = Object.fromEntries(getPaletteCommands().map((c) => [c.id, c]));
-    mockEmit.mockClear();
-    byId.review!.run();
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'open-review' });
-    byId.settings!.run();
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'open-settings' });
-    byId.sidebar!.run();
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'toggle-sidebar' });
-    byId.files!.run();
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'toggle-workspace-files' });
-    byId.workspace!.run();
-    expect(mockEmit).toHaveBeenCalledWith({ type: 'activate-surface', surface: 'workspace' });
-  });
+it.each([
+  ['review', '⌘⇧R', { type: 'open-review' }],
+  ['settings', '⌘,', { type: 'open-settings' }],
+  ['sidebar', '⌘B', { type: 'toggle-sidebar' }],
+  ['files', undefined, { type: 'toggle-workspace-files' }],
+  ['workspace', undefined, { type: 'activate-surface', surface: 'workspace' }],
+])('%s shows its registered shortcut %s and raises %o', (id, hint, intent) => {
+  emit.mockClear();
+  expect(command(id).hint).toBe(hint);
+  command(id).run();
+  expect(emit).toHaveBeenCalledExactlyOnceWith(intent);
+});
 
-  it('opens the cheat sheet from the Keyboard Shortcuts command', () => {
-    const cmd = getPaletteCommands().find((c) => c.id === 'keyboard-shortcuts');
-    expect(cmd?.label).toBe('Keyboard Shortcuts');
-    useCheatSheetStore.getState().setOpen(false);
-    cmd!.run();
-    expect(useCheatSheetStore.getState().open).toBe(true);
-    useCheatSheetStore.getState().setOpen(false);
-  });
+it('opens the cheat sheet', () => {
+  expect(command('keyboard-shortcuts')).toMatchObject({ label: 'Keyboard Shortcuts', hint: '⌘/' });
+  useCheatSheetStore.getState().setOpen(false);
+  command('keyboard-shortcuts').run();
+  expect(useCheatSheetStore.getState().open).toBe(true);
+});
 
-  it('reads every hint off the shortcut registry', () => {
-    const byId = Object.fromEntries(getPaletteCommands().map((c) => [c.id, c]));
-    expect(byId.review!.hint).toBe('⌘⇧R');
-    expect(byId.settings!.hint).toBe('⌘,');
-    // Was hardcoded as ⌘\ while the shipped chord is ⌘B — the drift this fixes.
-    expect(byId.sidebar!.hint).toBe('⌘B');
-    expect(byId['keyboard-shortcuts']!.hint).toBe('⌘/');
-  });
+it('toggles scroll diagnostics', () => {
+  expect(command('scroll-diagnostics').label).toBe('Turn on scroll diagnostics');
+  command('scroll-diagnostics').run();
+  expect(localStorage.getItem('mf:scroll-owner-trace')).toBe('1');
+  expect(command('scroll-diagnostics').label).toBe('Turn off scroll diagnostics');
+  command('scroll-diagnostics').run();
+  expect(localStorage.getItem('mf:scroll-owner-trace')).toBeNull();
+});
 
-  it('filterCommands matches label case-insensitively', () => {
-    const r = filterCommands(getPaletteCommands(), 'sett');
-    expect(r.map((c) => c.id)).toEqual(['settings']);
-    expect(filterCommands(getPaletteCommands(), '')).toHaveLength(6);
-  });
-
-  it('lists the scroll diagnostics toggle only for a search that names it, and flips it', () => {
-    const ids = (term: string) => filterCommands(getPaletteCommands(), term).map((c) => c.id);
-    expect(ids('')).not.toContain('scroll-diagnostics');
-    expect(ids('scr')).not.toContain('scroll-diagnostics');
-    expect(ids('scroll diag')).toEqual(['scroll-diagnostics']);
-    const toggle = () => getPaletteCommands().find((c) => c.id === 'scroll-diagnostics')!;
-    expect(toggle().label).toBe('Turn on scroll diagnostics');
-    toggle().run();
-    expect(localStorage.getItem('mf:scroll-owner-trace')).toBe('1');
-    expect(toggle().label).toBe('Turn off scroll diagnostics');
-    toggle().run();
-    expect(localStorage.getItem('mf:scroll-owner-trace')).toBeNull();
-  });
+it('filters labels case-blind, and lists a diagnostic only for a search that names it', () => {
+  const ids = (term: string) => filterCommands(getPaletteCommands(), term).map(({ id }) => id);
+  expect(ids('')).toEqual(['review', 'settings', 'sidebar', 'files', 'workspace', 'keyboard-shortcuts']);
+  expect(ids('SETT')).toEqual(['settings']);
+  expect(ids('scr')).toEqual([]);
+  expect(ids('scroll diag')).toEqual(['scroll-diagnostics']);
+  expect(ids('scroll')).toEqual(['scroll-diagnostics', 'save-scroll-trace']);
 });

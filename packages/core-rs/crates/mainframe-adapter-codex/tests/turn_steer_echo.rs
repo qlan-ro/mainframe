@@ -119,6 +119,7 @@ async fn a_steered_prompt_keeps_the_daemons_id_through_the_echo() {
     let fake = fake_app_server(bin.path());
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: project.path().to_str().unwrap().to_string(),
             chat_id: Some("thread_1".to_string()),
             mainframe_chat_id: "chat-1".to_string(),

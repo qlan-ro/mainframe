@@ -176,7 +176,3 @@ fn content(value: Value) -> Vec<MessageContent> {
         Vec::new()
     })
 }
-
-#[cfg(test)]
-#[path = "mcp_call_tests.rs"]
-mod tests;

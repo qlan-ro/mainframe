@@ -3,13 +3,15 @@
 
 use std::sync::Arc;
 
-use crate::domain::{AskAgentStep, AskMeStep, NotifyStep, RunActionStep};
+use serde_json::Value;
+
+use crate::domain::{AskAgentStep, AskMeStep, NotifyStep, RunActionStep, Step};
 use crate::store::{RunRecord, RunStore};
 pub(crate) use crate::testkit::FakeAgentPort;
 
 use super::advance::Interpreter;
 use super::agent::AgentVerb;
-use super::test_support::{FakePorts, Harness, harness};
+use super::test_support::{FakePorts, Harness, definition, harness, manual_with_payload};
 use super::{BoxFuture, StepOutcome, VerbContext, VerbPorts};
 
 /// VerbPorts that routes ask_agent through a real AgentVerb; the other verbs
@@ -79,6 +81,24 @@ pub(crate) async fn agent_rig(fallback: FakePorts) -> AgentRig {
         port,
         _verb: verb,
         engine,
+    }
+}
+
+impl AgentRig {
+    /// Starts a run of `steps` and walks it to its first park or its end.
+    pub async fn run(&self, steps: Vec<Step>, payload: Value) -> RunRecord {
+        let context = manual_with_payload(payload);
+        let run = self
+            .engine
+            .start_run(&self.h.automation_id, definition(steps), context, None)
+            .await
+            .unwrap();
+        self.engine.advance(&run.id).await.unwrap();
+        self.reload(&run).await
+    }
+
+    pub async fn reload(&self, run: &RunRecord) -> RunRecord {
+        self.h.store.get_run(&run.id).await.unwrap().unwrap()
     }
 }
 

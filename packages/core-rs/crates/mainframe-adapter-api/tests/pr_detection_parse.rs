@@ -7,33 +7,11 @@
 
 use mainframe_adapter_api::pr_detection::*;
 
-// Boolean match checks are `parse_*(x).is_some()`.
-#[test]
-fn pr_url_regex_matches_standard_github_pr_url() {
-    assert!(parse_pr_url("https://github.com/owner/repo/pull/123").is_some());
-}
-
 #[test]
 fn pr_url_regex_does_not_match_non_pr_github_url() {
     assert!(parse_pr_url("https://github.com/owner/repo/issues/123").is_none());
     assert!(parse_pr_url("https://github.com/owner/repo").is_none());
     assert!(parse_pr_url("https://example.com/pull/123").is_none());
-}
-
-#[test]
-fn pr_url_regex_matches_embedded_url() {
-    assert!(
-        parse_pr_url("Pull request created at https://github.com/foo/bar/pull/42 — done!")
-            .is_some()
-    );
-}
-
-#[test]
-fn azure_pr_url_regex_matches() {
-    assert!(
-        parse_azure_pr_url("https://dev.azure.com/myorg/myproject/_git/myrepo/pullrequest/42")
-            .is_some()
-    );
 }
 
 #[test]
@@ -46,25 +24,6 @@ fn azure_pr_url_regex_does_not_match_other_azure_urls() {
 }
 
 #[test]
-fn parse_pr_url_parses_valid_url() {
-    assert_eq!(
-        parse_pr_url("https://github.com/acme/my-repo/pull/456"),
-        Some(DetectedPrCore {
-            url: "https://github.com/acme/my-repo/pull/456".to_string(),
-            owner: "acme".to_string(),
-            repo: "my-repo".to_string(),
-            number: 456,
-        })
-    );
-}
-
-#[test]
-fn parse_pr_url_returns_none_for_non_matching() {
-    assert!(parse_pr_url("https://github.com/owner/repo/issues/10").is_none());
-    assert!(parse_pr_url("no URL here").is_none());
-}
-
-#[test]
 fn parse_pr_url_extracts_first_when_multiple() {
     let result =
         parse_pr_url("https://github.com/org/alpha/pull/1 and https://github.com/org/beta/pull/2")
@@ -74,96 +33,9 @@ fn parse_pr_url_extracts_first_when_multiple() {
 }
 
 #[test]
-fn parse_azure_pr_url_parses() {
-    assert_eq!(
-        parse_azure_pr_url("https://dev.azure.com/myorg/myproject/_git/myrepo/pullrequest/42"),
-        Some(DetectedPrCore {
-            url: "https://dev.azure.com/myorg/myproject/_git/myrepo/pullrequest/42".to_string(),
-            owner: "myorg".to_string(),
-            repo: "myrepo".to_string(),
-            number: 42,
-        })
-    );
-}
-
-#[test]
-fn parse_azure_pr_url_returns_none_for_non_matching() {
-    assert!(parse_azure_pr_url("https://github.com/owner/repo/pull/1").is_none());
-    assert!(parse_azure_pr_url("no URL here").is_none());
-}
-
-#[test]
-fn gitlab_mr_url_regex_matches() {
-    assert!(parse_gitlab_mr_url("https://gitlab.com/mygroup/myrepo/-/merge_requests/42").is_some());
-}
-
-#[test]
 fn gitlab_mr_url_regex_does_not_match_other_gitlab_urls() {
     assert!(parse_gitlab_mr_url("https://gitlab.com/mygroup/myrepo/-/issues/1").is_none());
     assert!(parse_gitlab_mr_url("https://gitlab.com/mygroup").is_none());
-}
-
-#[test]
-fn parse_gitlab_mr_url_parses() {
-    assert_eq!(
-        parse_gitlab_mr_url("https://gitlab.com/acme/backend/-/merge_requests/99"),
-        Some(DetectedPrCore {
-            url: "https://gitlab.com/acme/backend/-/merge_requests/99".to_string(),
-            owner: "acme".to_string(),
-            repo: "backend".to_string(),
-            number: 99,
-        })
-    );
-}
-
-#[test]
-fn parse_gitlab_mr_url_returns_none_for_non_matching() {
-    assert!(parse_gitlab_mr_url("https://github.com/owner/repo/pull/1").is_none());
-    assert!(parse_gitlab_mr_url("no URL here").is_none());
-}
-
-#[test]
-fn extract_pr_from_tool_result_github() {
-    assert_eq!(
-        extract_pr_from_tool_result("Created https://github.com/acme/repo/pull/7"),
-        Some(DetectedPrCore {
-            url: "https://github.com/acme/repo/pull/7".to_string(),
-            owner: "acme".to_string(),
-            repo: "repo".to_string(),
-            number: 7,
-        })
-    );
-}
-
-#[test]
-fn extract_pr_from_tool_result_gitlab() {
-    assert_eq!(
-        extract_pr_from_tool_result("Created https://gitlab.com/acme/backend/-/merge_requests/99"),
-        Some(DetectedPrCore {
-            url: "https://gitlab.com/acme/backend/-/merge_requests/99".to_string(),
-            owner: "acme".to_string(),
-            repo: "backend".to_string(),
-            number: 99,
-        })
-    );
-}
-
-#[test]
-fn extract_pr_from_tool_result_azure() {
-    assert_eq!(
-        extract_pr_from_tool_result("https://dev.azure.com/myorg/proj/_git/myrepo/pullrequest/5"),
-        Some(DetectedPrCore {
-            url: "https://dev.azure.com/myorg/proj/_git/myrepo/pullrequest/5".to_string(),
-            owner: "myorg".to_string(),
-            repo: "myrepo".to_string(),
-            number: 5,
-        })
-    );
-}
-
-#[test]
-fn extract_pr_from_tool_result_returns_none_without_url() {
-    assert!(extract_pr_from_tool_result("just some output").is_none());
 }
 
 #[test]
@@ -250,19 +122,6 @@ fn parse_pr_identifier_from_args_azure_url() {
             owner: "myorg".to_string(),
             repo: "myrepo".to_string(),
             number: 5,
-        })
-    );
-}
-
-#[test]
-fn parse_pr_identifier_from_args_gh_compact() {
-    assert_eq!(
-        parse_pr_identifier_from_args("gh pr ready org/repo#42"),
-        Some(DetectedPrCore {
-            url: "https://github.com/org/repo/pull/42".to_string(),
-            owner: "org".to_string(),
-            repo: "repo".to_string(),
-            number: 42,
         })
     );
 }

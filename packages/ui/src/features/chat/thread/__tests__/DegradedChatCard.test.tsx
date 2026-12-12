@@ -1,267 +1,112 @@
-/**
- * DegradedChatCard — behavior tests.
- *
- * The unified degraded-chat card renders in the thread area when the chat's
- * transcript file was deleted (`transcriptMissing`) and/or its worktree is gone
- * (`worktreeMissing`), one section per cause, each with its recovery actions:
- *  - transcript: Continue here (chat-degraded-continue) — hidden when the
- *    worktree is ALSO missing (recovery merges into the worktree actions);
- *  - worktree: Recreate worktree (chat-degraded-recreate-worktree) +
- *    Continue in project root (chat-degraded-project-root);
- *  - always: Delete chat (chat-degraded-delete).
- * A failed recreate shows the error and falls back to project-root only.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-let __chatConfig: Partial<Chat> | null = null;
-
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => (__chatConfig === null ? undefined : { state: { chatConfig: __chatConfig } }),
+const app = vi.hoisted(() => ({
+  chat: null as object | null,
+  sideChat: null as object | null,
+  deleteItem: vi.fn(),
+  stageDiscard: vi.fn(),
+  takeDiscard: vi.fn(),
+  unregisterSideChat: vi.fn(),
 }));
-
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
-  useDaemonPort: () => 31415,
-}));
-
+vi.mock('../../runtime/chat-extras', () => ({ useChatExtras: () => app.chat && { state: { chatConfig: app.chat } } }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/lib/api/chats', () => ({
-  continueChatHere: vi.fn().mockResolvedValue(undefined),
-  recreateChatWorktree: vi.fn().mockResolvedValue(undefined),
-  continueChatInProjectRoot: vi.fn().mockResolvedValue(undefined),
-  archiveChat: vi.fn().mockResolvedValue(undefined),
-  discardChat: vi.fn().mockResolvedValue(undefined),
+  continueChatHere: vi.fn(async () => undefined),
+  recreateChatWorktree: vi.fn(async () => undefined),
+  continueChatInProjectRoot: vi.fn(async () => undefined),
+  archiveChat: vi.fn(async () => undefined),
+  discardChat: vi.fn(async () => undefined),
 }));
-
-let __sideChatScope: { parentChatId: string; sideChatId: string } | null = null;
-const unregisterSideChatSpy = vi.fn();
-vi.mock('@/features/side-chat/side-chat-scope', () => ({
-  useSideChatScope: () => __sideChatScope,
-}));
-vi.mock('@/features/side-chat/side-chat-ids', () => ({
-  unregisterSideChat: (...args: unknown[]) => unregisterSideChatSpy(...args),
-}));
-
-const deleteItemSpy = vi.fn().mockResolvedValue(undefined);
-vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threadListItem: { delete: deleteItemSpy } }),
-}));
-
-const stageDiscardSpy = vi.fn();
-const takeDiscardSpy = vi.fn();
+vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideChatScope: () => app.sideChat }));
+vi.mock('@/features/side-chat/side-chat-ids', () => ({ unregisterSideChat: app.unregisterSideChat }));
+vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threadListItem: { delete: app.deleteItem } }) }));
 vi.mock('@/features/sessions/runtime/archive-confirm-bridge', () => ({
-  stageDiscard: (...args: unknown[]) => stageDiscardSpy(...args),
-  takeDiscard: (...args: unknown[]) => takeDiscardSpy(...args),
+  stageDiscard: app.stageDiscard,
+  takeDiscard: app.takeDiscard,
 }));
 
-import {
-  continueChatHere,
-  recreateChatWorktree,
-  continueChatInProjectRoot,
-  archiveChat,
-  discardChat,
-} from '@/lib/api/chats';
+import * as api from '@/lib/api/chats';
 import { DegradedChatCard } from '../DegradedChatCard';
 
-function chat(overrides: Partial<Chat>): Partial<Chat> {
-  return { id: 'chat-9', worktreeMissing: false, transcriptMissing: false, ...overrides };
-}
-
 beforeEach(() => {
-  vi.clearAllMocks();
-  __chatConfig = null;
-  __sideChatScope = null;
-  deleteItemSpy.mockClear().mockResolvedValue(undefined);
-  stageDiscardSpy.mockClear();
-  takeDiscardSpy.mockClear();
-  unregisterSideChatSpy.mockClear();
+  vi.resetAllMocks();
+  Object.assign(app, { chat: null, sideChat: null });
 });
 
-describe('DegradedChatCard — visibility', () => {
-  it('renders nothing when neither flag is set', () => {
-    __chatConfig = chat({});
-    render(<DegradedChatCard />);
-    expect(screen.queryByTestId('chat-degraded-card')).toBeNull();
-  });
+const show = (chat: Partial<Chat> | null) => {
+  app.chat = chat && { id: 'chat-9', ...chat };
+  return render(<DegradedChatCard />);
+};
+const press = (action: string) => act(async () => void fireEvent.click(screen.getByTestId(`chat-degraded-${action}`)));
+const actions = () => screen.getAllByRole('button').map((button) => button.textContent);
+const causes = () => screen.getAllByRole('alert').map((alert) => alert.querySelector('div')!.textContent);
 
-  it('renders nothing when extras are unavailable', () => {
-    __chatConfig = null;
-    render(<DegradedChatCard />);
-    expect(screen.queryByTestId('chat-degraded-card')).toBeNull();
-  });
+it.each([null, {}])('shows nothing for a healthy chat (%j)', (chat) => {
+  expect(show(chat).container).toBeEmptyDOMElement();
 });
 
-describe('DegradedChatCard — transcript missing only', () => {
-  beforeEach(() => {
-    __chatConfig = chat({ transcriptMissing: true });
-  });
-
-  it('shows the card with Continue here + Delete chat, and no worktree actions', () => {
-    render(<DegradedChatCard />);
-    expect(screen.getByTestId('chat-degraded-card')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-continue')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-delete')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-degraded-recreate-worktree')).toBeNull();
-    expect(screen.queryByTestId('chat-degraded-project-root')).toBeNull();
-  });
-
-  it('Continue here POSTs the continue-here reset for this chat', async () => {
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-continue'));
-    await waitFor(() => expect(continueChatHere).toHaveBeenCalledWith(31415, 'chat-9'));
-  });
-
-  it('Delete chat archives the chat', async () => {
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-delete'));
-    await waitFor(() => expect(archiveChat).toHaveBeenCalledWith(31415, 'chat-9', true));
-  });
-
-  it('Delete chat stages a discard and routes through aui delete() for a temporary chat (todo #346)', async () => {
-    __chatConfig = chat({ transcriptMissing: true, temporary: true });
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-delete'));
-    await waitFor(() => expect(deleteItemSpy).toHaveBeenCalledTimes(1));
-    expect(stageDiscardSpy).toHaveBeenCalledExactlyOnceWith('chat-9');
-    expect(takeDiscardSpy).toHaveBeenCalledExactlyOnceWith('chat-9'); // cleanup, no-op once the adapter consumed it
-    expect(archiveChat).not.toHaveBeenCalled();
-  });
-
-  it('Delete chat routes through discardChat for the side chat itself when rendered in a SideChatScope, not aui.threadListItem.delete() (todo #344)', async () => {
-    // A side chat's `aui.threadListItem` is unbound and still resolves to the
-    // PARENT's item from the extended root — calling delete() there would
-    // archive/discard the parent instead of this side chat.
-    __chatConfig = chat({ transcriptMissing: true, temporary: true, id: 'side-9' });
-    __sideChatScope = { parentChatId: 'chat-9', sideChatId: 'side-9' };
-
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-delete'));
-
-    await waitFor(() => expect(discardChat).toHaveBeenCalledWith(31415, 'side-9'));
-    expect(unregisterSideChatSpy).toHaveBeenCalledExactlyOnceWith('side-9');
-    expect(deleteItemSpy).not.toHaveBeenCalled();
-    expect(archiveChat).not.toHaveBeenCalled();
-    expect(stageDiscardSpy).not.toHaveBeenCalled();
-  });
+const WORKTREE = { worktreeMissing: true, worktreePath: '/repo/.worktrees/feat-x' };
+const IN_WORKTREE = ['Recreate worktree', 'Continue in project root', 'Delete chat'];
+it.each<[string[], Partial<Chat>, string[], string]>([
+  [['Transcript deleted'], { transcriptMissing: true }, ['Continue here', 'Delete chat'], 'continue in this chat'],
+  [['Worktree deleted'], WORKTREE, IN_WORKTREE, '/repo/.worktrees/feat-x'],
+  [
+    ['Transcript deleted', 'Worktree deleted'],
+    { ...WORKTREE, transcriptMissing: true },
+    IN_WORKTREE,
+    'recover the working directory below',
+  ],
+  [['Worktree deleted'], { ...WORKTREE, directoryMissing: true }, IN_WORKTREE, '/repo/.worktrees/feat-x'],
+  [
+    ['Project directory missing'],
+    { directoryMissing: true, missingDirectoryPath: '/gone/proj' },
+    ['Delete chat'],
+    '/gone/proj',
+  ],
+])('names what is gone (%s) and offers only what can still be done', (titles, chat, expected, text) => {
+  show(chat);
+  expect(causes()).toEqual(titles);
+  expect(actions()).toEqual(expected);
+  expect(screen.getByTestId('chat-degraded-card')).toHaveTextContent(text);
 });
 
-describe('DegradedChatCard — worktree missing only', () => {
-  beforeEach(() => {
-    __chatConfig = chat({ worktreeMissing: true, worktreePath: '/repo/.worktrees/feat-x', branchName: 'feat-x' });
-  });
-
-  it('shows Recreate worktree + Continue in project root + Delete, and no Continue here', () => {
-    render(<DegradedChatCard />);
-    expect(screen.getByTestId('chat-degraded-card')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-recreate-worktree')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-project-root')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-delete')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-degraded-continue')).toBeNull();
-  });
-
-  it('Recreate worktree POSTs the recreate route', async () => {
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-recreate-worktree'));
-    await waitFor(() => expect(recreateChatWorktree).toHaveBeenCalledWith(31415, 'chat-9'));
-  });
-
-  it('Continue in project root POSTs the detach route', async () => {
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-project-root'));
-    await waitFor(() => expect(continueChatInProjectRoot).toHaveBeenCalledWith(31415, 'chat-9'));
-  });
-
-  it('a failed recreate shows the error and falls back to project-root only', async () => {
-    vi.mocked(recreateChatWorktree).mockRejectedValueOnce(new Error('Branch "feat-x" no longer exists'));
-    render(<DegradedChatCard />);
-    fireEvent.click(screen.getByTestId('chat-degraded-recreate-worktree'));
-
-    await waitFor(() => expect(screen.getByTestId('chat-degraded-error')).toBeInTheDocument());
-    expect(screen.getByTestId('chat-degraded-error').textContent).toContain('Branch "feat-x" no longer exists');
-    expect(screen.queryByTestId('chat-degraded-recreate-worktree')).toBeNull();
-    expect(screen.getByTestId('chat-degraded-project-root')).toBeInTheDocument();
-  });
+it.each([
+  ['continue', { transcriptMissing: true }, 'continueChatHere', [31415, 'chat-9']],
+  ['recreate-worktree', WORKTREE, 'recreateChatWorktree', [31415, 'chat-9']],
+  ['project-root', WORKTREE, 'continueChatInProjectRoot', [31415, 'chat-9']],
+  ['delete', { transcriptMissing: true }, 'archiveChat', [31415, 'chat-9', true]],
+] as const)('%s asks the daemon for it', async (action, chat, call, args) => {
+  show(chat);
+  await press(action);
+  expect(api[call]).toHaveBeenCalledExactlyOnceWith(...args);
 });
 
-describe('DegradedChatCard — both causes', () => {
-  beforeEach(() => {
-    __chatConfig = chat({
-      transcriptMissing: true,
-      worktreeMissing: true,
-      worktreePath: '/repo/.worktrees/feat-x',
-      branchName: 'feat-x',
-    });
-  });
-
-  it('lists both causes but merges Continue here into the worktree actions', () => {
-    render(<DegradedChatCard />);
-    expect(screen.getByTestId('chat-degraded-card')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-degraded-continue')).toBeNull();
-    expect(screen.getByTestId('chat-degraded-recreate-worktree')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-project-root')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-delete')).toBeInTheDocument();
-  });
+it('shows why a worktree could not be recreated, and leaves the project root', async () => {
+  vi.mocked(api.recreateChatWorktree).mockRejectedValue(new Error('Branch "feat-x" no longer exists'));
+  show(WORKTREE);
+  await press('recreate-worktree');
+  expect(screen.getByTestId('chat-degraded-error')).toHaveTextContent('Branch "feat-x" no longer exists');
+  expect(actions()).toEqual(['Continue in project root', 'Delete chat']);
 });
 
-describe('DegradedChatCard — project directory missing', () => {
-  it('shows the project-directory cause and only the delete action', () => {
-    __chatConfig = chat({ directoryMissing: true, worktreePath: undefined, missingDirectoryPath: '/gone/proj' });
+it('discards a temporary chat through the thread list, which drops its row too (#346)', async () => {
+  show({ transcriptMissing: true, temporary: true });
+  await press('delete');
+  expect(app.stageDiscard).toHaveBeenCalledExactlyOnceWith('chat-9');
+  expect(app.deleteItem).toHaveBeenCalledOnce();
+  expect(app.takeDiscard).toHaveBeenCalledExactlyOnceWith('chat-9');
+  expect(api.archiveChat).not.toHaveBeenCalled();
+});
 
-    render(<DegradedChatCard />);
-
-    expect(screen.getByText('Project directory missing')).toBeInTheDocument();
-    expect(screen.getByText('/gone/proj')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-degraded-delete')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-degraded-recreate-worktree')).toBeNull();
-    expect(screen.queryByTestId('chat-degraded-project-root')).toBeNull();
-    expect(screen.queryByTestId('chat-degraded-continue')).toBeNull();
-  });
-
-  it('shows the worktree-deleted cause instead of the project-directory cause for a missing worktree', () => {
-    __chatConfig = chat({
-      directoryMissing: true,
-      worktreeMissing: true,
-      worktreePath: '/repo/.worktrees/feat-x',
-      branchName: 'feat-x',
-      missingDirectoryPath: '/repo/.worktrees/feat-x',
-    });
-
-    render(<DegradedChatCard />);
-
-    expect(screen.getByText('Worktree deleted')).toBeInTheDocument();
-    expect(screen.queryByText('Project directory missing')).toBeNull();
-  });
-
-  it('uses full-width footer geometry instead of transcript centering geometry', () => {
-    __chatConfig = chat({ directoryMissing: true, missingDirectoryPath: '/gone/proj' });
-
-    render(<DegradedChatCard />);
-
-    const className = screen.getByTestId('chat-degraded-card').className;
-    expect(className).toContain('w-full');
-    expect(className).not.toContain('max-w-md');
-    expect(className).not.toContain('mx-auto');
-    expect(className).not.toContain('my-8');
-  });
-
-  it('renders both missing paths in breakable code elements', () => {
-    __chatConfig = chat({
-      directoryMissing: true,
-      transcriptMissing: true,
-      worktreeMissing: true,
-      worktreePath: '/repo/.worktrees/feat-x',
-      missingDirectoryPath: '/repo/.worktrees/feat-x',
-    });
-
-    const { rerender } = render(<DegradedChatCard />);
-    const worktreePath = screen.getByText('/repo/.worktrees/feat-x').closest('code');
-    expect(worktreePath).not.toBeNull();
-    expect(worktreePath?.className).toContain('break-all');
-
-    __chatConfig = chat({ directoryMissing: true, worktreePath: undefined, missingDirectoryPath: '/gone/proj' });
-    rerender(<DegradedChatCard />);
-    const projectPath = screen.getByText('/gone/proj').closest('code');
-    expect(projectPath).not.toBeNull();
-    expect(projectPath?.className).toContain('break-all');
-  });
+it('discards a side chat itself: inside its scope the thread list item is still the parent’s (#344)', async () => {
+  app.sideChat = { parentChatId: 'chat-9', sideChatId: 'side-9' };
+  show({ id: 'side-9', transcriptMissing: true, temporary: true });
+  await press('delete');
+  expect(api.discardChat).toHaveBeenCalledExactlyOnceWith(31415, 'side-9');
+  expect(app.unregisterSideChat).toHaveBeenCalledExactlyOnceWith('side-9');
+  expect(app.deleteItem).not.toHaveBeenCalled();
+  expect(app.stageDiscard).not.toHaveBeenCalled();
+  expect(api.archiveChat).not.toHaveBeenCalled();
 });

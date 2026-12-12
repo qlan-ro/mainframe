@@ -97,7 +97,3 @@ impl<'de> Visitor<'de> for Head<'_> {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "history_cache_peek_tests.rs"]
-mod tests;

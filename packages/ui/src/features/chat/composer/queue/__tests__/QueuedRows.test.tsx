@@ -1,38 +1,63 @@
-import { describe, it, expect } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   cancelQueued,
-  cancelQueuedMessage,
   composer,
+  confirmQueuedMessage,
   editQueued,
   mockChat,
   queue,
   ref,
   renderRows,
-  confirmQueuedMessage,
   resumeQueue,
+  rowIds,
   rows,
   sendQueueNow,
   startEdit,
+  toast,
 } from './queued-rows-test-harness';
-import { QueuedRows } from '../QueuedRows';
+
+/** The text goes behind the draft, and the files with it; `description` names those that did not go. */
+async function expectCopied(text: string, files: string[], message: string, description?: string) {
+  expect(composer.setText).toHaveBeenLastCalledWith(`draft\n\n${text}`);
+  await waitFor(() => expect(toast.info).toHaveBeenCalledExactlyOnceWith(message, { description }));
+  expect(composer.addAttachment.mock.calls.map(([file]) => (file as File).name)).toEqual(files);
+}
 
 describe('QueuedRows — queued rows', () => {
-  it('renders nothing with an empty queue', () => {
-    const { container } = renderRows();
+  it('lists queued messages oldest first with their files, and not a steered one: it is in the transcript', () => {
+    const steered = ref('m3', 3, { steered: true });
+    mockChat.queued = queue(
+      steered,
+      ref('m2', 2, { attachmentIds: ['a', 'b'] }),
+      ref('m1', 1, { attachmentIds: ['a'] }),
+    );
+    const { container, update } = renderRows();
 
+    expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
+    expect(rowIds()).toEqual(['m1', 'm2']);
+    expect(rows()[0]).toHaveTextContent(/^Queuedtext m1 · 1 file$/);
+    expect(rows()[1]).toHaveTextContent(/^Queuedtext m2 · 2 files$/);
+
+    mockChat.queued = queue(steered);
+    update();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('lists queued messages oldest first, each labelled "Queued"', () => {
-    mockChat.queued = queue(ref('m2', 2), ref('m1', 1));
-
+  it('removes through the daemon, and edits in the composer, where an edit that came too late stays', async () => {
+    mockChat.queued = queue(ref('m1', 1, { attachmentIds: ['a'] }));
     renderRows();
+    fireEvent.click(screen.getByTestId('chat-queued-cancel'));
+    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
 
-    expect(rows().map((row) => row.dataset.queuedId)).toEqual(['m1', 'm2']);
-    expect(rows()[0]).toHaveTextContent('Queuedtext m1');
-    expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('chat-queued-edit'));
+    expect(startEdit).toHaveBeenCalledExactlyOnceWith({
+      messageId: 'm1',
+      content: 'text m1',
+      recover: expect.any(Function),
+    });
+    await startEdit.mock.calls[0]![0].recover('replacement');
+    await expectCopied('replacement', ['a.txt'], 'This message was already sent. Your edit is still in the composer.');
   });
 
   it('shows the pause reason and one Resume action alongside edit and remove', () => {
@@ -60,71 +85,6 @@ describe('QueuedRows — queued rows', () => {
     expect(resumeQueue).not.toHaveBeenCalled();
   });
 
-  it('shows the attachment count after the text', () => {
-    mockChat.queued = queue(ref('m1', 1, { attachmentIds: ['a', 'b'] }));
-
-    renderRows();
-
-    expect(screen.getByTestId('chat-queued-bubble')).toHaveTextContent('text m1 · 2 files');
-  });
-
-  it('says "1 file" for one attachment', () => {
-    mockChat.queued = queue(ref('m1', 1, { attachmentIds: ['a'] }));
-
-    renderRows();
-
-    expect(screen.getByTestId('chat-queued-bubble')).toHaveTextContent('text m1 · 1 file');
-  });
-
-  it('leaves out a steered message: it is in the transcript', () => {
-    mockChat.queued = queue(ref('m1', 1, { steered: true }), ref('m2', 2));
-
-    renderRows();
-
-    expect(rows().map((row) => row.dataset.queuedId)).toEqual(['m2']);
-  });
-
-  it('renders nothing when the only message is steered', () => {
-    mockChat.queued = queue(ref('m1', 1, { steered: true }));
-
-    const { container } = renderRows();
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('removes a queued message through the daemon', () => {
-    mockChat.queued = queue(ref('m1', 1));
-    renderRows();
-
-    fireEvent.click(screen.getByTestId('chat-queued-cancel'));
-
-    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
-  });
-
-  it('edits a queued message in the composer', () => {
-    mockChat.queued = queue(ref('m1', 1));
-    renderRows();
-
-    fireEvent.click(screen.getByTestId('chat-queued-edit'));
-
-    expect(startEdit).toHaveBeenCalledExactlyOnceWith({
-      messageId: 'm1',
-      content: 'text m1',
-      recover: expect.any(Function),
-    });
-  });
-
-  it('returns the replacement and original attachment to the draft on conflict', async () => {
-    mockChat.queued = queue(ref('m1', 1, { attachmentIds: ['file-1'] }));
-    renderRows();
-    fireEvent.click(screen.getByTestId('chat-queued-edit'));
-
-    await startEdit.mock.calls[0]![0].recover('replacement');
-
-    expect(composer.setText).toHaveBeenCalledWith('draft\n\nreplacement');
-    expect(composer.addAttachment).toHaveBeenCalledWith(expect.objectContaining({ name: 'notes.txt' }));
-  });
-
   it('shows a rejected message as failed with Retry, and no edit', () => {
     mockChat.queued = queue(ref('m1', 1, { delivery: 'rejected', pauseReason: 'Stopped' }));
     renderRows();
@@ -137,38 +97,38 @@ describe('QueuedRows — queued rows', () => {
   });
 
   it('shows recovery actions in place of Resume while the head is uncertain', async () => {
+    composer.addAttachment.mockRejectedValueOnce(new Error('Cannot read file'));
+    const next = ref('m2', 2, { pauseReason: 'Session ended' });
     mockChat.queued = queue(
-      ref('m1', 1, { delivery: 'unconfirmed', pauseReason: 'Session ended' }),
-      ref('m2', 2, { pauseReason: 'Session ended' }),
+      ref('m1', 1, { delivery: 'unconfirmed', pauseReason: 'Session ended', attachmentIds: ['bad', 'good'] }),
+      next,
     );
-    const view = renderRows();
+    const { update } = renderRows();
 
-    expect(rows()[0]).toHaveTextContent('Uncertain');
-    expect(rows()[0]).toHaveTextContent('Not confirmed by the agent. It may have been received.');
+    expect(rows()[0]).toHaveTextContent(/^Uncertain.*Not confirmed by the agent\. It may have been received\./);
     expect(rows()[1]).toHaveTextContent('Waiting on the message above');
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
-    const head = within(screen.getAllByRole('listitem')[0]!);
+    const head = within(rows()[0]!);
     expect(head.queryByTestId('chat-queued-edit')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Copy to composer' }));
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(cancelQueuedMessage).not.toHaveBeenCalled();
-    expect(composer.setText).toHaveBeenCalledWith('draft\n\ntext m1');
 
-    expect(rows()[0]).toHaveTextContent('Uncertain');
-    expect(rows()[1]).toHaveTextContent('Waiting on the message above');
+    // A copy leaves the message where it is, for the user to settle.
+    fireEvent.click(head.getByRole('button', { name: 'Copy to composer' }));
+    await expectCopied(
+      'text m1',
+      ['bad.txt', 'good.txt'],
+      'Copied to the composer. Mark the queued message as sent or remove it, then send the copy.',
+      'Could not copy: bad.txt',
+    );
+    expect(cancelQueued).not.toHaveBeenCalled();
     expect(confirmQueuedMessage).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as sent' }));
+
+    fireEvent.click(head.getByRole('button', { name: 'Mark as sent' }));
     expect(confirmQueuedMessage).toHaveBeenCalledExactlyOnceWith(4200, 'chat-1', 'm1');
     fireEvent.click(head.getByRole('button', { name: 'Remove queued message' }));
     expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
 
-    mockChat.queued = queue(ref('m2', 2, { pauseReason: 'Session ended' }));
-    view.rerender(
-      <TooltipProvider>
-        <QueuedRows />
-      </TooltipProvider>,
-    );
+    mockChat.queued = queue(next);
+    update();
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 });

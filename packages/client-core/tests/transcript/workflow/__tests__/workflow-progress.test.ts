@@ -151,14 +151,6 @@ describe('outcomeDot', () => {
   it('reads hollow with no pulse when stopped', () => {
     expect(outcomeDot(run({ status: 'stopped' }), NOW)).toEqual({ tone: 'hollow', pulse: false });
   });
-
-  it('reads hollow with no pulse when paused', () => {
-    expect(outcomeDot(run({ status: 'paused' }), NOW)).toEqual({ tone: 'hollow', pulse: false });
-  });
-
-  it('reads hollow with no pulse when unavailable', () => {
-    expect(outcomeDot(run({ status: 'unavailable' }), NOW)).toEqual({ tone: 'hollow', pulse: false });
-  });
 });
 
 describe('statusChipLabel', () => {

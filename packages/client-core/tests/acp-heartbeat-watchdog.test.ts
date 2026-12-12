@@ -1,61 +1,34 @@
-import { runtime } from './runtime';
-/**
- * HeartbeatWatchdog — behavior tests (todo #350 plan review fixes, T28, R2.6).
- */
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HeartbeatWatchdog } from '../src/acp-heartbeat-watchdog';
+import { runtime } from './runtime';
 
-afterEach(() => {
-  vi.useRealTimers();
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+it('signals a gap for every two silent intervals, counted again from each heartbeat, until stopped', () => {
+  const onGap = vi.fn();
+  const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
+  const gapsAfter = (ms: number) => {
+    onGap.mockClear();
+    vi.advanceTimersByTime(ms);
+    return onGap.mock.calls.length;
+  };
+  watchdog.arm();
+  expect(gapsAfter(6000)).toBe(3);
+  expect(gapsAfter(1500)).toBe(0);
+  watchdog.observe(1);
+  expect(gapsAfter(1999)).toBe(0);
+  expect(gapsAfter(1)).toBe(1);
+  watchdog.stop();
+  expect(gapsAfter(10_000)).toBe(0);
 });
 
-describe('HeartbeatWatchdog — silence', () => {
-  it('fires repeatedly on sustained silence, not just once', () => {
-    vi.useFakeTimers();
-    const onGap = vi.fn();
-    const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
-
-    watchdog.arm();
-    vi.advanceTimersByTime(6000);
-
-    expect(onGap).toHaveBeenCalledTimes(3);
-  });
-
-  it('a heartbeat resets the silence window, so silence resumes counting from zero', () => {
-    vi.useFakeTimers();
-    const onGap = vi.fn();
-    const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
-
-    watchdog.arm();
-    vi.advanceTimersByTime(1500);
-    watchdog.observe(1);
-    vi.advanceTimersByTime(1500);
-
-    expect(onGap).not.toHaveBeenCalled();
-  });
-
-  it('stop() cancels the pending silence timer', () => {
-    vi.useFakeTimers();
-    const onGap = vi.fn();
-    const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
-
-    watchdog.arm();
-    watchdog.stop();
-    vi.advanceTimersByTime(10000);
-
-    expect(onGap).not.toHaveBeenCalled();
-  });
-});
-
-describe('HeartbeatWatchdog — sequence gap', () => {
-  it('a sequence jump greater than one fires onGap immediately', () => {
-    vi.useFakeTimers();
-    const onGap = vi.fn();
-    const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
-
-    watchdog.observe(1);
-    watchdog.observe(3);
-
-    expect(onGap).toHaveBeenCalledTimes(1);
-  });
+it('signals a gap at once when a heartbeat was skipped', () => {
+  const onGap = vi.fn();
+  const watchdog = new HeartbeatWatchdog(1000, onGap, runtime);
+  watchdog.observe(1);
+  watchdog.observe(2);
+  expect(onGap).not.toHaveBeenCalled();
+  watchdog.observe(4);
+  expect(onGap).toHaveBeenCalledTimes(1);
 });

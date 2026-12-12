@@ -1,84 +1,143 @@
-/**
- * WhenCard — trigger rows + add menu (ts153 wf2-editor.jsx `WfTriggerAdd` +
- * the "When" band's trigger list). Add menu offers schedule/event/webhook
- * only — no "manual" entry (contract's `AutomationTrigger` union has none;
- * manual running is always available regardless). TDD: test written first,
- * implemented after.
- */
-import { describe, expect, it, vi } from 'vitest';
-import { render as rtlRender, screen } from '@testing-library/react';
+/** The "When" section: the trigger list, its add menu and each trigger kind's own row. */
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { beforeEach, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { AutomationTrigger } from '../../contract';
+import type { AutomationSummary, AutomationTrigger } from '../../contract';
+import { EMPTY_LIBRARY } from '../../data/library-cache';
+import { useAutomationsStore } from '../../data/use-automations-store';
 import { WhenCard } from '../WhenCard';
 
-// v2 Hint/Tooltip require the v2 TooltipProvider (app-root concern; SidebarProvider mounts it live).
-const render = (ui: Parameters<typeof rtlRender>[0], options?: Parameters<typeof rtlRender>[1]) =>
-  rtlRender(ui, { wrapper: TooltipProvider, ...options });
+const automation = (id: string, name: string, triggers: AutomationTrigger[] = []): AutomationSummary => ({
+  id,
+  name,
+  scope: 'project',
+  projectId: 'proj-1',
+  enabled: true,
+  definition: { triggers, steps: [] },
+  createdAt: 1,
+  updatedAt: 1,
+});
+const HOOK: AutomationTrigger = { id: 't2', kind: 'webhook', hookId: 'abc' };
 
-describe('WhenCard — empty state', () => {
-  it('shows a hint when there are no triggers yet', () => {
-    render(<WhenCard triggers={[]} onChange={vi.fn()} />);
-    expect(screen.getByText(/run it by hand/)).toBeInTheDocument();
-  });
+/** Renders the section the way the editor holds it, and returns the triggers as they now stand. */
+function setup(initial: AutomationTrigger[], automationId?: string) {
+  let current = initial;
+  function Host() {
+    const [triggers, setTriggers] = useState(initial);
+    return (
+      <WhenCard
+        triggers={triggers}
+        onChange={(next) => {
+          current = next;
+          setTriggers(next);
+        }}
+        automationId={automationId}
+      />
+    );
+  }
+  render(<Host />, { wrapper: TooltipProvider });
+  return () => current;
+}
+
+const click = (id: string) => userEvent.click(screen.getByTestId(`automations-${id}`));
+async function openOptions(id: string) {
+  await click(id);
+  return screen.getAllByRole('option').map((option) => option.textContent);
+}
+
+beforeEach(() => {
+  const definitions = [automation('auto-1', 'Nightly digest', [HOOK]), automation('auto-2', 'Triage')];
+  useAutomationsStore.setState({ scopeProjectId: null, libraries: { all: { ...EMPTY_LIBRARY, definitions } } });
 });
 
-describe('WhenCard — existing triggers', () => {
-  it('renders one TriggerRow per trigger, keyed by trigger id', () => {
-    const triggers: AutomationTrigger[] = [
-      { id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' },
-      { id: 't2', kind: 'webhook', hookId: 'abc' },
-    ];
-    render(<WhenCard triggers={triggers} onChange={vi.fn()} />);
-    expect(screen.getByTestId('automations-trigger-t1')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-trigger-t2')).toBeInTheDocument();
-  });
+it('adds a schedule, an event or a webhook, and nothing else', async () => {
+  const triggers = setup([]);
+  expect(screen.getByText(/run it by hand/)).toBeInTheDocument();
+  await click('when-add');
+  expect(screen.getAllByRole('menuitem').map((item) => item.dataset.testid)).toEqual([
+    'automations-when-add-schedule',
+    'automations-when-add-event',
+    'automations-when-add-webhook',
+  ]);
 
-  it('removing a trigger calls onChange without it', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const triggers: AutomationTrigger[] = [{ id: 't1', kind: 'webhook', hookId: 'abc' }];
-    render(<WhenCard triggers={triggers} onChange={onChange} />);
-    await user.click(screen.getByTestId('automations-trigger-t1-remove'));
-    expect(onChange).toHaveBeenCalledWith([]);
-  });
+  await click('when-add-schedule');
+  await click('when-add');
+  await click('when-add-webhook');
+  const added = { id: expect.any(String) };
+  expect(triggers()).toEqual([
+    { ...added, kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' },
+    { ...added, kind: 'webhook', hookId: expect.any(String) },
+  ]);
+  // The daemon registers the hook id verbatim as a URL segment, so it must not be a placeholder or the trigger id.
+  const [, hook] = triggers();
+  const hookId = hook?.kind === 'webhook' ? hook.hookId : '';
+  expect(hookId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(hookId).not.toBe(hook!.id);
+  expect(screen.queryByText(/run it by hand/)).not.toBeInTheDocument();
 });
 
-describe('WhenCard — add menu', () => {
-  it('offers exactly schedule/event/webhook — no manual entry', async () => {
-    const user = userEvent.setup();
-    render(<WhenCard triggers={[]} onChange={vi.fn()} />);
-    await user.click(screen.getByTestId('automations-when-add'));
-    expect(screen.getByTestId('automations-when-add-schedule')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-when-add-event')).toBeInTheDocument();
-    expect(screen.getByTestId('automations-when-add-webhook')).toBeInTheDocument();
-    expect(screen.queryByTestId('automations-when-add-manual')).not.toBeInTheDocument();
-  });
+it("shows each trigger's own editor, and removes only the one asked for", async () => {
+  const daily: AutomationTrigger = {
+    id: 't1',
+    kind: 'schedule',
+    schedule: { type: 'daily', at: '09:00' },
+    onMissed: 'skip',
+  };
+  const triggers = setup([daily, HOOK], 'auto-1');
+  expect(screen.getByTestId('automations-trigger-t1-schedule-preset')).toBeInTheDocument();
+  // Enabled only because the owning automation's id reaches the webhook card.
+  expect(screen.getByTestId('automations-trigger-t2-webhook-register')).toBeEnabled();
 
-  it('picking "On a schedule" appends a ScheduleTrigger', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<WhenCard triggers={[]} onChange={onChange} />);
-    await user.click(screen.getByTestId('automations-when-add'));
-    await user.click(screen.getByTestId('automations-when-add-schedule'));
-    const arr = onChange.mock.calls[0]?.[0] as AutomationTrigger[];
-    const added = arr[0];
-    expect(added).toMatchObject({ kind: 'schedule', onMissed: 'skip' });
-    expect(typeof added?.id).toBe('string');
-  });
+  await click('trigger-t1-remove');
+  expect(triggers()).toEqual([HOOK]);
+});
 
-  it('picking "Webhook" appends a WebhookTrigger with a real hookId, not a placeholder', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<WhenCard triggers={[]} onChange={onChange} />);
-    await user.click(screen.getByTestId('automations-when-add'));
-    await user.click(screen.getByTestId('automations-when-add-webhook'));
-    const arr = onChange.mock.calls[0]?.[0] as AutomationTrigger[];
-    const added = arr[0];
-    expect(added?.kind).toBe('webhook');
-    const hookId = added?.kind === 'webhook' ? added.hookId : '';
-    expect(hookId).not.toMatch(/^pending-/);
-    expect(hookId).not.toBe(added?.id);
-    expect(hookId.length).toBeGreaterThan(0);
-  });
+type Event = Extract<AutomationTrigger, { kind: 'event' }>;
+const on = (event: Event['event'], automationId?: string): Event => ({
+  id: 't1',
+  kind: 'event',
+  event,
+  ...(automationId && { automationId }),
+});
+
+it('offers the three curated events, and every automation as the source of an automation event', async () => {
+  setup([on('automation.finished')]);
+  expect(await openOptions('trigger-t1-event-name')).toEqual([
+    'A chat session finishes',
+    'Another automation finishes',
+    'Another automation fails',
+  ]);
+  await userEvent.keyboard('{Escape}');
+  expect(await openOptions('trigger-t1-event-source')).toEqual(['Any automation', 'Nightly digest', 'Triage']);
+});
+
+// The daemon drops a source-filtered binding whose event names no source, so a filter left on a session event never fires.
+it.each<[string, Event, string, string, Event, string | undefined]>([
+  ['another event', on('session.finished'), 'name', 'automation-failed', on('automation.failed'), 'Any automation'],
+  ['a source', on('automation.finished'), 'source', 'auto-2', on('automation.finished', 'auto-2'), 'Triage'],
+  ['any source', on('automation.finished', 'auto-1'), 'source', 'any', on('automation.finished'), 'Any automation'],
+  [
+    'an event that can keep the source, even a deleted one',
+    on('automation.finished', 'gone'),
+    'name',
+    'automation-failed',
+    on('automation.failed', 'gone'),
+    'Unknown automation (gone)',
+  ],
+  [
+    'an event that cannot have a source',
+    on('automation.finished', 'auto-1'),
+    'name',
+    'session-finished',
+    on('session.finished'),
+    undefined,
+  ],
+])('picking %s', async (_name, from, select, option, saved, source) => {
+  const triggers = setup([from]);
+  await click(`trigger-t1-event-${select}`);
+  await click(`trigger-t1-event-${select}-option-${option}`);
+  expect(triggers()).toEqual([saved]);
+  expect(screen.queryByTestId('automations-trigger-t1-event-source')?.textContent).toBe(source);
 });

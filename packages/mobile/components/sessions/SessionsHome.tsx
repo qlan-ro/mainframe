@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { View, Pressable, FlatList, RefreshControl } from 'react-native';
 import { Text, TextInput } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Search, Plus, PlayCircle, Archive, FileText } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
@@ -75,7 +75,7 @@ export function SessionsHome({
   testID = 'sessions-home',
 }: SessionsHomeProps) {
   const insets = useSafeAreaInsets();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);

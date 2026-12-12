@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { Text } from './text';
 import { Lock, Server } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_ADAPTERS, MV_DARK, MV_LIGHT, serverTint } from '../../theme/tokens';
 import { ProviderLogo } from './provider-logo';
 import { Spin } from './spin';
@@ -88,7 +88,7 @@ interface ConnDotProps {
 }
 
 export function ConnDot({ status, size = 10, testID = 'conn-dot' }: ConnDotProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   if (status === 'connecting') {

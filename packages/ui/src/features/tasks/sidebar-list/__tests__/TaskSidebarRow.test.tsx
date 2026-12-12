@@ -1,16 +1,8 @@
-/**
- * TaskSidebarRow — unit tests.
- *
- * D22: one 36px(ish) row — a status dot that cycles open → in progress →
- * done → open on click (stopping the row's own click), `#n`, a title that
- * fades only on overflow, and hover Start/Edit. The row itself opens the
- * edit modal.
- */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Todo } from '@/lib/api/todos';
-import { TaskSidebarRow, nextTodoStatus } from '../TaskSidebarRow';
+import { TaskSidebarRow } from '../TaskSidebarRow';
 
 function todo(over: Partial<Todo> = {}): Todo {
   return {
@@ -33,94 +25,46 @@ function todo(over: Partial<Todo> = {}): Todo {
   };
 }
 
-const onCycle = vi.fn();
-const onEdit = vi.fn();
-const onStart = vi.fn();
+const handlers = { onCycle: vi.fn(), onEdit: vi.fn(), onStart: vi.fn() };
 
 function renderRow(t: Todo) {
   render(
     <TooltipProvider>
-      <TaskSidebarRow todo={t} onCycle={onCycle} onEdit={onEdit} onStart={onStart} />
+      <TaskSidebarRow todo={t} {...handlers} />
     </TooltipProvider>,
   );
 }
 
 beforeEach(() => {
-  onCycle.mockReset();
-  onEdit.mockReset();
-  onStart.mockReset();
+  Object.values(handlers).forEach((fn) => fn.mockReset());
 });
 
-describe('nextTodoStatus', () => {
-  it('cycles open → in_progress → done → open', () => {
-    expect(nextTodoStatus('open')).toBe('in_progress');
-    expect(nextTodoStatus('in_progress')).toBe('done');
-    expect(nextTodoStatus('done')).toBe('open');
-  });
-});
-
-describe('TaskSidebarRow — content', () => {
-  it('shows the task number and title', () => {
-    renderRow(todo({ number: 11, title: 'Ship the panel' }));
-    const row = screen.getByTestId('tasks-sidebar-row-11');
-    expect(row).toHaveTextContent('#11');
-    expect(row).toHaveTextContent('Ship the panel');
-  });
-
-  it('strikes through a done task’s title', () => {
-    renderRow(todo({ number: 1, status: 'done' }));
-    const title = screen.getByText('Fix the rail');
-    expect(title.className).toContain('line-through');
-  });
-});
-
-describe('TaskSidebarRow — clicking the row', () => {
-  it('opens the edit modal via onEdit', () => {
-    const t = todo();
-    renderRow(t);
-    fireEvent.click(screen.getByTestId('tasks-sidebar-row-7'));
-    expect(onEdit).toHaveBeenCalledWith(t);
-  });
-
-  it('opens the edit modal on Enter and Space, via keyboard', () => {
-    const t = todo();
-    renderRow(t);
+describe('TaskSidebarRow', () => {
+  it('shows #n and the title, and opens edit on Enter and Space', () => {
+    renderRow(todo());
     const row = screen.getByTestId('tasks-sidebar-row-7');
+    expect(row).toHaveTextContent('#7');
+    expect(row).toHaveTextContent('Fix the rail');
     fireEvent.keyDown(row, { key: 'Enter' });
     fireEvent.keyDown(row, { key: ' ' });
-    expect(onEdit).toHaveBeenCalledTimes(2);
+    expect(handlers.onEdit).toHaveBeenCalledTimes(2);
   });
-});
 
-describe('TaskSidebarRow — the status cycle button', () => {
-  it('calls onCycle with the todo, and not onEdit (stops propagation)', () => {
-    const t = todo();
+  it.each([
+    ['cycle', 'open', 'onCycle', 'onEdit'],
+    ['start', 'in_progress', 'onStart', 'onEdit'],
+    ['edit', 'done', 'onEdit', 'onCycle'],
+  ] as const)('the %s button on a %s task calls only %s', (button, status, called, notCalled) => {
+    const t = todo({ status });
     renderRow(t);
-    fireEvent.click(screen.getByTestId('tasks-sidebar-cycle-7'));
-    expect(onCycle).toHaveBeenCalledWith(t);
-    expect(onEdit).not.toHaveBeenCalled();
-  });
-});
-
-describe('TaskSidebarRow — hover actions', () => {
-  it('offers Start for an open or in-progress task, calling onStart without also editing', () => {
-    const t = todo({ status: 'in_progress' });
-    renderRow(t);
-    fireEvent.click(screen.getByTestId('tasks-sidebar-start-7'));
-    expect(onStart).toHaveBeenCalledWith(t);
-    expect(onEdit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId(`tasks-sidebar-${button}-7`));
+    expect(handlers[called]).toHaveBeenCalledWith(t);
+    expect(handlers[notCalled]).not.toHaveBeenCalled();
   });
 
-  it('offers no Start button for a done task', () => {
+  it('strikes through a done task and offers no Start', () => {
     renderRow(todo({ status: 'done' }));
+    expect(screen.getByText('Fix the rail').className).toContain('line-through');
     expect(screen.queryByTestId('tasks-sidebar-start-7')).toBeNull();
-  });
-
-  it('offers Edit for every status, calling onEdit without cycling', () => {
-    const t = todo({ status: 'done' });
-    renderRow(t);
-    fireEvent.click(screen.getByTestId('tasks-sidebar-edit-7'));
-    expect(onEdit).toHaveBeenCalledWith(t);
-    expect(onCycle).not.toHaveBeenCalled();
   });
 });

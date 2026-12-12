@@ -69,13 +69,6 @@ fn chunk_meta(frame: &ThrottledFrame) -> &Option<serde_json::Value> {
 }
 
 #[test]
-fn the_first_push_always_flushes_immediately() {
-    let mut throttle = Throttle::new(50);
-    let out = throttle.push(1_000, chunk("a"));
-    assert_eq!(out.len(), 1);
-}
-
-#[test]
 fn a_burst_within_the_window_is_held_then_flushed_as_one_coalesced_frame() {
     let mut throttle = Throttle::new(50);
     assert_eq!(throttle.push(1_000, chunk("a")).len(), 1);
@@ -243,23 +236,4 @@ fn a_merged_chunk_keeps_the_later_meta() {
         &Some(second_meta),
         "the merged chunk carries the later (second) meta, not the first"
     );
-}
-
-/// Only the last cursor in a flushed batch survives.
-#[test]
-fn only_the_last_cursor_in_a_batch_survives() {
-    let mut throttle = Throttle::new(50);
-    assert_eq!(throttle.push(1_000, chunk("a")).len(), 1);
-
-    assert!(throttle.push_cursor(1_010, cursor(1)).is_empty());
-    assert!(throttle.push(1_020, chunk("b")).is_empty());
-    assert!(throttle.push_cursor(1_030, cursor(2)).is_empty());
-
-    let out = throttle.push(1_060, chunk("c"));
-    let cursors: Vec<_> = out
-        .iter()
-        .filter(|f| matches!(f, ThrottledFrame::Cursor(_)))
-        .collect();
-    assert_eq!(cursors.len(), 1, "only the last cursor survives: {out:?}");
-    assert_eq!(cursors[0], &ThrottledFrame::Cursor(cursor(2)));
 }

@@ -60,8 +60,6 @@ mod codex_agent_message_streaming;
 mod codex_presentation_streaming;
 #[path = "deleted_worktree_launch.rs"]
 mod deleted_worktree_launch;
-#[path = "display_projection_bench.rs"]
-mod display_projection_bench;
 #[path = "display_projection_scaling.rs"]
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]

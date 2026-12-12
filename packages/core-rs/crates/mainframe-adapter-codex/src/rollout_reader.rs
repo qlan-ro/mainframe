@@ -34,7 +34,7 @@ impl RolloutOutput {
 /// are allowed — `rollout_path` comes from an externally-owned SQLite DB so we
 /// treat it as untrusted input.
 fn default_sessions_root() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".codex").join("sessions"))
+    crate::home::owner_home().map(|home| home.join("sessions"))
 }
 
 /// Codex moves an archived thread's rollout from `sessions/` to the sibling
@@ -145,7 +145,7 @@ pub(crate) async fn resolve_rollout_path(
         tracing::warn!(
             rollout_path,
             resolved = %resolved.display(),
-            "rollout path outside ~/.codex sessions directories, refusing to read"
+            "rollout path outside the chat Codex home, refusing to read"
         );
         return None;
     }

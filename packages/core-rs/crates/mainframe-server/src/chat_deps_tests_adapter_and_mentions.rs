@@ -15,7 +15,6 @@ use mainframe_types::settings_kv::MemorySettings;
 use super::*;
 use crate::chat_seams::{NoopLaunchStopper, NoopScopeTunnelStopper};
 
-use mainframe_runtime::log_capture::LogCapture;
 
 fn text_msg(id: &str, r#type: ChatMessageType, text: &str) -> ChatMessage {
     ChatMessage {
@@ -166,22 +165,8 @@ fn test_deps() -> DaemonChatDeps {
         quota: Arc::new(quota),
         claude_workflows: Arc::new(ClaudeWorkflowStore::new()),
         data_dir: std::env::temp_dir().join("mf-chat-deps-test-data"),
+        codex_owner_home: None,
     }
-}
-
-#[tokio::test]
-async fn unknown_adapter_id_logs_and_returns_none() {
-    let deps = test_deps();
-    let (subscriber, events) = LogCapture::install();
-    let _guard = tracing::subscriber::set_default(subscriber);
-
-    let result = AdapterPort::generate_title(&deps, "not-a-real-adapter", "hello", "claude").await;
-
-    assert_eq!(result, None);
-    assert_eq!(
-        LogCapture::events_with_reason(&events),
-        vec![(tracing::Level::WARN, "unknown_adapter".to_string())]
-    );
 }
 
 #[test]

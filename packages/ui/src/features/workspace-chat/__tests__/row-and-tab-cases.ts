@@ -1,3 +1,4 @@
+/** Every combination of the evidence for how a sub-agent's call stands (T1c, W8), and what its tab and its row may say. */
 import type { ThreadAssistantMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -6,9 +7,17 @@ import { expect } from 'vitest';
 type Status = BackgroundTask['status'];
 export const tasks = (...statuses: Status[]) =>
   statuses.map(
-    (status, id) => ({ id: `bg-${id}`, kind: 'agent', toolUseId: 'call-1', status, startedAt: id }) as BackgroundTask,
+    (status, id) =>
+      ({
+        id: `bg-${id}`,
+        kind: 'agent',
+        toolUseId: 'call-1',
+        status,
+        startedAt: id,
+        summary: `Summary ${id}`,
+      }) as BackgroundTask,
   );
-const LISTS: Record<string, BackgroundTask[] | null> = {
+export const LISTS: Record<string, BackgroundTask[] | null> = {
   null: null,
   empty: [],
   running: tasks('running'),
@@ -18,13 +27,13 @@ const LISTS: Record<string, BackgroundTask[] | null> = {
   mixed: tasks('failed', 'running', 'completed', 'running'),
   'mixed, settled': tasks('completed', 'stopped', 'failed', 'stopped'),
 };
-const RESULTS: Record<string, Pick<ToolPart, 'result' | 'isError'>> = {
+export const RESULTS: Record<string, Pick<ToolPart, 'result' | 'isError'>> = {
   none: {},
   text: { result: 'Two races.' },
   error: { result: 'It broke.', isError: true },
   'error, no result yet': { isError: true },
 };
-const BOTH = [true, false];
+export const BOTH = [true, false];
 
 /** What a row may say next to each word of its tab's. A silent tab leaves the row anything that claims no work. */
 const AGREES: Record<string, readonly string[]> = {
@@ -53,6 +62,22 @@ export const matrix = Object.keys(RESULTS).flatMap((result) =>
     ),
   ),
 );
+
+/** What each list alone says, running or settled. */
+const LIST_SAYS: Record<string, string> = { running: 'running', mixed: '2 running' };
+const LIST_SETTLED: Record<string, string> = { failed: 'failed', stopped: 'stopped', 'mixed, settled': '1 failed' };
+
+/** The label the rule names, or null. */
+export function expectedLabel(row: (typeof matrix)[number]): string | null {
+  const live = row.live && row.connected;
+  if (row.pending) return 'needs-you';
+  if (row.list in LIST_SAYS) return live ? LIST_SAYS[row.list]! : null;
+  if (row.list in LIST_SETTLED) return LIST_SETTLED[row.list]!;
+  if (row.result.startsWith('error')) return 'failed';
+  if (row.cancelled) return 'stopped';
+  const unlisted = row.list === 'null' || row.list === 'empty';
+  return row.result === 'none' && row.session !== 'idle' && live && unlisted ? 'running' : null;
+}
 
 export const renderedCases = matrix.filter(({ result, list, session, live, connected, pending, cancelled }) => {
   const ordinaryLiveRun = session === 'running' && live && connected && !pending && !cancelled;
@@ -121,8 +146,9 @@ function matrixMessage(result: string, cancelled: boolean, running: boolean) {
   );
 }
 
-export function expectAgreement(row: string, tab: string | null, cancelled: boolean) {
-  if (row === 'stopped') expect(tab === 'stopped' || cancelled).toBe(true);
-  else expect(AGREES[tab ?? 'none']).toContain(row);
-  expect(row === 'running').toBe(tab === 'running');
+export function expectAgreement(row: string, tab: string | null, entry: (typeof matrix)[number]) {
+  const name = `${JSON.stringify(entry)}: row ${row}, tab ${tab}`;
+  if (row === 'stopped') expect(tab === 'stopped' || entry.cancelled, name).toBe(true);
+  else expect(AGREES[tab ?? 'none'], name).toContain(row);
+  expect(row === 'running', name).toBe(tab === 'running');
 }

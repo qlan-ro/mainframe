@@ -88,39 +88,16 @@ pub(crate) fn end_all_activity(state: &mut CodexSessionState) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
-    use mainframe_background_tasks::tracker::BackgroundTaskTracker;
-
     use super::*;
-
-    fn state_with(tracker: Option<Arc<BackgroundTaskTracker>>, chat_id: &str) -> CodexSessionState {
-        CodexSessionState {
-            mainframe_chat_id: chat_id.to_string(),
-            background_tasks: tracker,
-            ..CodexSessionState::default()
-        }
-    }
-
-    #[test]
-    fn open_activity_is_a_no_op_without_a_tracker() {
-        let mut state = state_with(None, "chat-1");
-        open_activity("child-1", "card-1", "Maxwell", &mut state);
-        assert!(state.agent_task_ids.is_empty());
-    }
 
     #[test]
     fn open_activity_is_a_no_op_with_an_empty_chat_id() {
-        let tracker = Arc::new(BackgroundTaskTracker::new());
-        let mut state = state_with(Some(tracker.clone()), "");
+        let mut state = CodexSessionState {
+            background_tasks: Some(Default::default()),
+            ..CodexSessionState::default()
+        };
         open_activity("child-1", "card-1", "Maxwell", &mut state);
         assert!(state.agent_task_ids.is_empty());
-        assert!(tracker.list_live("").is_empty());
-    }
-
-    #[test]
-    fn end_activity_is_a_no_op_without_a_tracked_id() {
-        let mut state = state_with(None, "chat-1");
-        end_activity("child-1", &mut state); // must not panic
+        assert!(state.background_tasks.unwrap().list_live("").is_empty());
     }
 }

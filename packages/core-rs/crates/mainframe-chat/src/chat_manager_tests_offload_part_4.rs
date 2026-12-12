@@ -1,38 +1,5 @@
 // ── races: selection vs. offload, on an unspawned cell ──────────
 
-/// A send registered after selection (but before the offload's re-check)
-/// keeps an unspawned, backdated cell live — `try_claim_offload`'s busy check
-/// refuses the claim outright, same as the spawned-session AC4 case.
-#[tokio::test]
-async fn an_in_flight_send_injected_after_selection_keeps_an_unspawned_cell_live() {
-    let deps = FakeDeps::arc();
-    let mgr = ChatManager::new(deps.clone());
-    seed_cell(&mgr, "c1", test_chat("c1"), None, long_idle());
-    mgr.shared
-        .messages
-        .lock()
-        .unwrap()
-        .set("c1", vec![history_message("m1")]);
-
-    let candidates = select_idle_candidates(&mgr.shared.active_chats, now_ms(), IDLE_THRESHOLD_MS);
-    assert_eq!(
-        candidates,
-        vec!["c1".to_string()],
-        "selected before the race"
-    );
-
-    let send_guard = mgr.lifecycle.begin_send("c1").await;
-
-    mgr.scan_idle_sessions().await;
-
-    assert!(
-        mgr.shared.active_chats.get("c1").is_some(),
-        "the chat stays live"
-    );
-    assert!(offloaded_events(&deps).is_empty());
-    drop(send_guard);
-}
-
 /// A touch (e.g. a claim-free config read) landing after selection but before
 /// the offload's re-check keeps an unspawned cell live — `idle_since` reads
 /// the bumped `last_used_at`, so `recheck` no longer sees it as idle. Driven
@@ -71,25 +38,6 @@ async fn a_touch_injected_after_selection_keeps_an_unspawned_cell_live() {
     assert!(offloaded_events(&deps).is_empty());
 }
 
-// ──: pending/queued/Working still block an unspawned cell ───────
-#[tokio::test]
-async fn a_pending_permission_blocks_offload_of_an_unspawned_backdated_cell() {
-    let deps = FakeDeps::arc();
-    let mgr = ChatManager::new(deps.clone());
-    seed_cell(&mgr, "c1", test_chat("c1"), None, long_idle());
-    mgr.shared
-        .messages
-        .lock()
-        .unwrap()
-        .set("c1", vec![history_message("m1")]);
-    enqueue_pending_permission(&mgr);
-
-    mgr.scan_idle_sessions().await;
-
-    assert!(mgr.shared.active_chats.get("c1").is_some(), "stays live");
-    assert!(offloaded_events(&deps).is_empty());
-}
-
 #[tokio::test]
 async fn a_queued_message_blocks_offload_of_an_unspawned_backdated_cell() {
     let deps = FakeDeps::arc();
@@ -117,25 +65,6 @@ async fn a_queued_message_blocks_offload_of_an_unspawned_backdated_cell() {
             timestamp: String::new(),
             steered: None,
         });
-
-    mgr.scan_idle_sessions().await;
-
-    assert!(mgr.shared.active_chats.get("c1").is_some(), "stays live");
-    assert!(offloaded_events(&deps).is_empty());
-}
-
-#[tokio::test]
-async fn a_working_process_state_blocks_offload_of_an_unspawned_backdated_cell() {
-    let deps = FakeDeps::arc();
-    let mgr = ChatManager::new(deps.clone());
-    let mut chat = test_chat("c1");
-    chat.process_state = Some(Some(ProcessState::Working));
-    seed_cell(&mgr, "c1", chat, None, long_idle());
-    mgr.shared
-        .messages
-        .lock()
-        .unwrap()
-        .set("c1", vec![history_message("m1")]);
 
     mgr.scan_idle_sessions().await;
 

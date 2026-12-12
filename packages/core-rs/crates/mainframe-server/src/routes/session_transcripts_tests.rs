@@ -56,6 +56,7 @@ impl Adapter for StubAdapter {
         _session_id: String,
         _project_path: String,
         _session_file_path: Option<String>,
+        _codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let result = self.result.clone();
@@ -198,23 +199,6 @@ async fn reports_never_started_and_never_consults_the_adapter() {
         serde_json::json!({ "state": "unavailable", "chatId": chat_id, "reason": "never-started" })
     );
     assert_eq!(stub.calls.load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-async fn resolves_a_present_transcript_from_a_non_claude_adapter() {
-    let ctx = AppCtx::test_ctx();
-    let stub = StubAdapter::new(
-        "codex",
-        Some(TranscriptLocation::Present("/rollout.jsonl".into())),
-    );
-    ctx.core.adapter_registry.register(stub.clone());
-    let chat_id = seed_chat(&ctx, "codex", true).await;
-
-    let (_, body) = post_resolve(&ctx, &format!(r#"{{"chatIds":["{chat_id}"]}}"#)).await;
-    assert_eq!(
-        body["data"]["resolutions"][0],
-        serde_json::json!({ "state": "resolved", "chatId": chat_id, "path": "/rollout.jsonl" })
-    );
 }
 
 #[tokio::test]

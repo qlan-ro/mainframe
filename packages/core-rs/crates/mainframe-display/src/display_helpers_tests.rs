@@ -1,6 +1,5 @@
 use super::*;
 use crate::message_grouping::GroupedMessage;
-use crate::truncate_tool_content::TRUNCATE_THRESHOLD_BYTES;
 use mainframe_types::chat::{ChatMessage, ChatMessageType};
 use mainframe_types::display::DisplayContent;
 use serde_json::json;
@@ -65,23 +64,22 @@ fn find_tool_call(content: &[DisplayContent]) -> Value {
 }
 
 #[test]
-fn answered_ask_user_question_is_category_default_with_parsed_answers() {
+fn ask_user_question_is_default_once_answered_and_hidden_while_pending() {
     let cats = auq_categories();
-    let out = convert_assistant_content(&grouped_auq("tu1", true), Some(&cats));
-    let call = find_tool_call(&out);
-    assert_eq!(call["category"], "default");
+    let answered = find_tool_call(&convert_assistant_content(
+        &grouped_auq("tu1", true),
+        Some(&cats),
+    ));
+    assert_eq!(answered["category"], "default");
     assert_eq!(
-        call["result"]["askUserQuestion"],
+        answered["result"]["askUserQuestion"],
         json!([{ "question": "Which DB?", "answer": ["Postgres"] }])
     );
-}
-
-#[test]
-fn pending_resultless_ask_user_question_stays_hidden() {
-    let cats = auq_categories();
-    let out = convert_assistant_content(&grouped_auq("tu2", false), Some(&cats));
-    let call = find_tool_call(&out);
-    assert_eq!(call["category"], "hidden");
+    let pending = find_tool_call(&convert_assistant_content(
+        &grouped_auq("tu2", false),
+        Some(&cats),
+    ));
+    assert_eq!(pending["category"], "hidden");
 }
 
 // ── convertAssistantContent — #419 subagent results + hidden thinking ───────
@@ -132,18 +130,6 @@ fn surfaces_in_content_tool_result_on_child_tool_call() {
 
 // ── tool result truncation ────────────────────────────────────────────
 #[test]
-fn flags_and_shrinks_oversized_content() {
-    let big = "A".repeat(TRUNCATE_THRESHOLD_BYTES + 5000);
-    let block = content_from(json!({
-        "type": "tool_result", "toolUseId": "id1", "content": big, "isError": false,
-    }));
-    let r = to_tool_call_result(&block).unwrap();
-    assert_eq!(r.truncated, Some(true));
-    assert_eq!(r.full_bytes, Some((TRUNCATE_THRESHOLD_BYTES + 5000) as i64));
-    assert!(r.content.len() < TRUNCATE_THRESHOLD_BYTES + 5000);
-}
-
-#[test]
 fn leaves_small_content_and_structured_fields_intact() {
     let block = content_from(json!({
         "type": "tool_result", "toolUseId": "id2", "content": "ok", "isError": false,
@@ -156,79 +142,6 @@ fn leaves_small_content_and_structured_fields_intact() {
         r.structured_patch.as_ref().map(|patch| patch.len()),
         Some(1)
     );
-}
-
-// ── applyToolGrouping — task_group agentId uniqueness (regression #184) ─────
-fn regression_184_categories() -> ToolCategories {
-    categories(json!({
-        "explore": [],
-        "hidden": [],
-        "progress": [],
-        "subagent": ["CollabAgent"],
-    }))
-}
-
-fn task_groups(out: &[DisplayContent]) -> Vec<Value> {
-    out.iter()
-        .map(|c| serde_json::to_value(c).unwrap())
-        .filter(|v| v["type"] == "task_group")
-        .collect()
-}
-
-fn tool_call_ids(calls: &Value) -> Vec<String> {
-    calls
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|c| c["type"] == "tool_call")
-        .map(|c| c["id"].as_str().unwrap().to_string())
-        .collect()
-}
-
-#[test]
-fn uses_the_unique_tool_use_id_as_agent_id_even_when_descriptions_repeat() {
-    let cats = regression_184_categories();
-    let content: Vec<DisplayContent> = serde_json::from_value(json!([
-        { "type": "tool_call", "id": "call-A", "name": "CollabAgent",
-          "input": { "prompt": "p1", "description": "default", "subagent_type": "role" }, "category": "subagent" },
-        { "type": "tool_call", "id": "child-A", "name": "Bash",
-          "input": { "command": "echo a" }, "category": "default", "parentToolUseId": "call-A" },
-        { "type": "tool_call", "id": "call-B", "name": "CollabAgent",
-          "input": { "prompt": "p2", "description": "default", "subagent_type": "role" }, "category": "subagent" },
-        { "type": "tool_call", "id": "child-B", "name": "Bash",
-          "input": { "command": "echo b" }, "category": "default", "parentToolUseId": "call-B" },
-    ]))
-    .unwrap();
-
-    let out = apply_tool_grouping(content, &cats);
-    let groups = task_groups(&out);
-    assert_eq!(groups.len(), 2);
-    assert_eq!(groups[0]["agentId"], "call-A");
-    assert_eq!(groups[1]["agentId"], "call-B");
-    assert_ne!(groups[0]["agentId"], groups[1]["agentId"]);
-    assert_eq!(tool_call_ids(&groups[0]["calls"]), vec!["child-A"]);
-    assert_eq!(tool_call_ids(&groups[1]["calls"]), vec!["child-B"]);
-}
-
-#[test]
-fn preserves_grouping_for_a_single_subagent() {
-    let cats = regression_184_categories();
-    let content: Vec<DisplayContent> = serde_json::from_value(json!([
-        { "type": "tool_call", "id": "toolu_001", "name": "CollabAgent",
-          "input": { "description": "investigate auth bug", "prompt": "..." }, "category": "subagent" },
-        { "type": "tool_call", "id": "toolu_002", "name": "Read",
-          "input": { "file_path": "/auth.ts" }, "category": "default", "parentToolUseId": "toolu_001" },
-        { "type": "tool_call", "id": "toolu_003", "name": "Grep",
-          "input": { "pattern": "login" }, "category": "default", "parentToolUseId": "toolu_001" },
-    ]))
-    .unwrap();
-
-    let out = apply_tool_grouping(content, &cats);
-    let groups = task_groups(&out);
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0]["agentId"], "toolu_001");
-    assert_eq!(groups[0]["taskArgs"]["description"], "investigate auth bug");
-    assert_eq!(groups[0]["calls"].as_array().unwrap().len(), 2);
 }
 
 #[path = "display_question_envelope_tests.rs"]

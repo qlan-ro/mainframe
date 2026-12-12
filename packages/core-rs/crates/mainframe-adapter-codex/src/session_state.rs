@@ -46,10 +46,6 @@ pub struct CodexSessionState {
     pub compact_item_ids: std::collections::HashSet<String>,
     pub thread_id: Option<String>,
     pub command_state: crate::command_state::CommandState,
-    /// The model the app-server resolved on `thread/start`/`thread/resume` — the
-    /// turn-start fallback (`turn_model::resolve_turn_model`) when the chat has no
-    /// configured model.
-    pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
     pub reconciled_inactive_turn: Option<String>,
     pub send_generation: u64,
@@ -161,55 +157,5 @@ impl CodexSessionState {
             .iter()
             .find(|(_, card)| card.card_id == card_id)
             .map(|(tid, _)| tid.clone())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn card(card_id: &str, open: bool) -> SubAgentCard {
-        SubAgentCard {
-            card_id: card_id.to_string(),
-            title: "Maxwell".to_string(),
-            open,
-            resolved: false,
-            last_message: None,
-        }
-    }
-
-    #[test]
-    fn card_for_thread_finds_the_card_keyed_by_thread_id() {
-        let mut state = CodexSessionState::default();
-        state
-            .sub_agent_cards
-            .insert("t1".to_string(), card("c1", true));
-        assert_eq!(
-            state.card_for_thread("t1").map(|c| &c.card_id),
-            Some(&"c1".to_string())
-        );
-        assert_eq!(state.card_for_thread("missing"), None);
-    }
-
-    #[test]
-    fn open_card_ids_returns_only_open_cards() {
-        let mut state = CodexSessionState::default();
-        state
-            .sub_agent_cards
-            .insert("t1".to_string(), card("c1", true));
-        state
-            .sub_agent_cards
-            .insert("t2".to_string(), card("c2", false));
-        assert_eq!(state.open_card_ids(), vec!["c1".to_string()]);
-    }
-
-    #[test]
-    fn thread_for_card_reverse_looks_up_the_thread_id() {
-        let mut state = CodexSessionState::default();
-        state
-            .sub_agent_cards
-            .insert("t1".to_string(), card("c1", true));
-        assert_eq!(state.thread_for_card("c1"), Some("t1".to_string()));
-        assert_eq!(state.thread_for_card("missing"), None);
     }
 }

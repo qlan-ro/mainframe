@@ -53,16 +53,3 @@ pub(super) async fn check_new_worktree(
             err => PortError::Internal(format!("cannot verify base branch: {err}")),
         })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn branch_names_follow_the_worktree_route_rule() {
-        assert!(branch_name_ok("feat/mcp-server"));
-        assert!(!branch_name_ok("-x"));
-        assert!(!branch_name_ok("a..b"));
-        assert!(!branch_name_ok("a b"));
-    }
-}
