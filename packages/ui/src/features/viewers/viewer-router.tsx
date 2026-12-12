@@ -17,8 +17,11 @@
  */
 import { type ReactNode, useEffect, useState } from 'react';
 import { getFileForView } from '@/lib/api/files';
+import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
+import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { editorBufferKey } from '@/store/editor';
 import { ImageViewer } from './ImageViewer';
 import { SvgViewer } from './SvgViewer';
 import { CsvViewer } from './CsvViewer';
@@ -44,6 +47,7 @@ function imageDataUrl(ext: string, base64: string): string {
 interface ViewerRouterProps {
   /** Absolute or repo-relative file path to display. */
   path: string;
+  openRequest?: number;
   /**
    * Render prop called when the path resolves to a `"code"` kind.
    * Phase 7 wires this to `<CmEditor>` via the workspace surface.
@@ -58,10 +62,13 @@ type LoadState =
   | { status: 'ready'; kind: ViewerKind; content: string | null }
   | { status: 'error'; message: string };
 
-export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
+export function ViewerRouter({ path, openRequest, renderCode }: ViewerRouterProps) {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const port = useDaemonPort();
-  const { projectId, chatId } = useActiveIdentity();
+  const identity = useActiveIdentity();
+  const { projectId, chatId } = identity;
+  const fileKey = editorBufferKey(path, identity);
 
   useEffect(() => {
     if (!path) return;
@@ -83,7 +90,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         // fallback. Under a remote daemon the file lives on the server, so a
         // path with no active project context cannot be read here.
         if (!projectId) {
-          setState({ status: 'error', message: 'No project context for this file' });
+          setState(reportFileLoadError(fileKey, path, 'No project context for this file'));
           return;
         }
 
@@ -98,10 +105,11 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         if (cancelled) return;
 
         if (raw == null) {
-          setState({ status: 'error', message: 'File not found or unreadable' });
+          setState(reportFileLoadError(fileKey, path));
           return;
         }
 
+        dismissFileLoadError(fileKey);
         const content = raw;
 
         if (kind === 'image') {
@@ -114,7 +122,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         if (!cancelled) {
           const message = err instanceof Error ? err.message : String(err);
           console.warn('[ViewerRouter] failed to load file', path, message);
-          setState({ status: 'error', message });
+          setState(reportFileLoadError(fileKey, path, message));
         }
       }
     }
@@ -123,7 +131,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
     return () => {
       cancelled = true;
     };
-  }, [path, port, projectId, chatId]);
+  }, [fileKey, path, port, projectId, chatId, retry]);
 
   if (state.status === 'idle' || state.status === 'loading') {
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>;

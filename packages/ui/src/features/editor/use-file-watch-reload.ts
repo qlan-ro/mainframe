@@ -5,7 +5,7 @@
  *
  * Extracted from EditorTab to keep that file under the 300-line limit.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { daemonWs } from '@/lib/daemon/ws-client';
@@ -31,6 +31,7 @@ interface UseFileWatchReloadOptions {
   /** Absolute or relative path as used by the editor. The watcher registers on
    *  this path; D3 maps resolved paths back so the listener fires correctly. */
   path: string;
+  bufferKey: string;
   /** Set to true when a real project context is available. When false the
    *  watcher is not registered (no-project / Tauri-bridge fallback mode). */
   enabled: boolean;
@@ -45,6 +46,7 @@ interface UseFileWatchReloadOptions {
 
 export function useFileWatchReload({
   path,
+  bufferKey,
   enabled,
   port,
   projectId,
@@ -54,23 +56,19 @@ export function useFileWatchReload({
 }: UseFileWatchReloadOptions): UseFileWatchReloadResult {
   const [diskConflict, setDiskConflict] = useState<DiskConflict | null>(null);
 
-  // Keep a stable ref to the latest path so the async fetch closure can
-  // compare and ignore stale responses after a path change.
-  const pathRef = useRef(path);
-  pathRef.current = path;
-
   useEffect(() => {
     if (!enabled || !path) return;
 
+    let cancelled = false;
     const fileContext = projectId ? { projectId, chatId } : undefined;
     daemonWs.subscribeFile(path, fileContext);
 
     const unregister = daemonWs.onFileChange(path, () => {
       if (!projectId) return;
-      getProjectFile(port, projectId, pathRef.current, chatId)
+      getProjectFile(port, projectId, path, chatId)
         .then((content) => {
-          if (pathRef.current !== path) return; // path changed, discard
-          const buf = useEditorStore.getState().getBuffer(path);
+          if (cancelled) return;
+          const buf = useEditorStore.getState().getBuffer(bufferKey);
           if (buf?.dirty) {
             // Dirty buffer: surface the conflict banner.
             setDiskConflict({ diskContent: content });
@@ -88,10 +86,11 @@ export function useFileWatchReload({
     });
 
     return () => {
+      cancelled = true;
       unregister();
       daemonWs.unsubscribeFile(path, fileContext);
     };
-  }, [path, enabled, port, projectId, chatId, viewRef, onSilentReload]);
+  }, [bufferKey, path, enabled, port, projectId, chatId, viewRef, onSilentReload]);
 
   const reload = () => {
     if (!diskConflict) return;

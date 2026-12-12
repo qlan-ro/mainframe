@@ -15,10 +15,12 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { useHost } from '@/lib/host';
 import { getFileForView, saveProjectFile } from '@/lib/api/files';
+import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
+import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { inferLanguage } from '@/lib/editor/file-types';
-import { useEditorStore } from '@/store/editor';
+import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import { ViewerRouter } from '@/features/viewers/viewer-router';
 import { lspClientManager, getLspLanguage } from '@/lib/lsp';
@@ -34,13 +36,14 @@ import { useLspDocument } from './use-lsp-document';
 interface EditorTabProps {
   tabId: string;
   path: string;
+  openRequest?: number;
   /** When true, the editor is opened in read-only mode and a visual indicator is shown. */
   readOnly?: boolean;
 }
 
 type LoadState = { status: 'loading' } | { status: 'ready'; value: string } | { status: 'error'; message: string };
 
-export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
+export function EditorTab({ tabId, path, openRequest, readOnly = false }: EditorTabProps) {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
   const [isExternal, setIsExternal] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -49,33 +52,21 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.promoteFileTab);
   const port = useDaemonPort();
-  const { projectId, chatId, projectPath } = useActiveIdentity();
-  // Stable ref for path so the unmount effect always sees the current path.
-  const pathRef = useRef(path);
-  pathRef.current = path;
-  // Ref to the live EditorView — populated via CmEditor's onViewReady seam.
+  const identity = useActiveIdentity();
+  const { projectId, chatId, projectPath } = identity;
+  const bufferKey = editorBufferKey(path, identity);
+  const retry = useFileLoadRetry(openRequest, loadState.status === 'error');
   const viewRef = useRef<EditorView | null>(null);
+  const buffer = useEditorStore((s) => s.getBuffer(bufferKey));
+  const isDirty = buffer?.dirty ?? false;
+  const liveBufferValue = buffer?.value;
 
-  // Subscribe to the dirty flag for the save-status chip.
-  // Read from store state (not subscribed via selector — we want the live value).
-  const isDirty = useEditorStore((s) => s.getBuffer(path)?.dirty ?? false);
-
-  // Live buffer value, kept current by every CM6 keystroke via handleChange's
-  // setBuffer call. MarkdownEditorTab's Preview mode renders from whatever
-  // `value` it's given, so this — not the load-only `loadState.value` below —
-  // must be its source of truth, or Source edits never show up after
-  // switching back to Preview. Falls back to the just-loaded value before the
-  // buffer exists (e.g. the very first render after load resolves).
-  const liveBufferValue = useEditorStore((s) => s.getBuffer(path)?.value);
-
-  // Callback for silent reload (disk change with clean buffer): updates loadState
-  // value so React reflects the new content even without an EditorView.
   const handleSilentReload = useCallback(
     (content: string) => {
-      setBuffer(path, content, false);
+      setBuffer(bufferKey, content, false);
       setLoadState({ status: 'ready', value: content });
     },
-    [path, setBuffer],
+    [bufferKey, setBuffer],
   );
 
   // File-watch live reload (D4): subscribe to disk changes and apply them
@@ -88,6 +79,7 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
     keepMine,
   } = useFileWatchReload({
     path,
+    bufferKey,
     enabled: !!projectId && !isExternal && loadState.status === 'ready',
     port,
     projectId,
@@ -109,7 +101,7 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
   // daemon rejects as outside the project fall back to the read-only external
   // endpoint. Falls back to the Tauri bridge only when there is no active project.
   useEffect(() => {
-    const cached = useEditorStore.getState().getBuffer(path);
+    const cached = useEditorStore.getState().getBuffer(bufferKey);
     if (cached) {
       // Only project files are ever cached (external loads skip setBuffer
       // below), so a cache hit is always an editable project buffer.
@@ -128,39 +120,38 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
       .then(({ content, external }) => {
         if (cancelled) return;
         if (content == null) {
-          setLoadState({ status: 'error', message: 'File not found or unreadable' });
+          setLoadState(reportFileLoadError(bufferKey, path));
           return;
         }
+        dismissFileLoadError(bufferKey);
         setIsExternal(external);
         // External files never enter the buffer cache: buffers persist
         // globally, and the cache-hit path above renders them editable — a
         // cached external file would reopen WITHOUT its read-only guard.
-        if (!external) setBuffer(path, content, false);
+        if (!external) setBuffer(bufferKey, content, false);
         setLoadState({ status: 'ready', value: content });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
         console.warn('[EditorTab] failed to load file', path, message);
-        setLoadState({ status: 'error', message });
+        setLoadState(reportFileLoadError(bufferKey, path, message));
       });
 
     return () => {
       cancelled = true;
     };
-  }, [path, setBuffer, port, projectId, chatId, host]);
+  }, [bufferKey, path, setBuffer, port, projectId, chatId, host, retry]);
 
   // On unmount: clear the buffer unless it is dirty (preserves unsaved edits
   // across an accidental tab reopen; clean tabs re-read from disk).
   useEffect(() => {
     return () => {
-      const p = pathRef.current;
-      const buf = useEditorStore.getState().getBuffer(p);
-      if (buf && !buf.dirty) {
-        useEditorStore.getState().clearBuffer(p);
-      }
+      const store = useEditorStore.getState();
+      const buf = store.getBuffer(bufferKey);
+      if (buf && !buf.dirty) store.clearBuffer(bufferKey);
     };
-  }, []);
+  }, [bufferKey]);
 
   // External files live outside the project: no LSP, no watch, no save.
   const effectiveReadOnly = readOnly || isExternal;
@@ -180,11 +171,11 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
 
   const handleChange = useCallback(
     (value: string) => {
-      setBuffer(path, value, true);
+      setBuffer(bufferKey, value, true);
       // First edit promotes preview → permanent (mirrors prototype behaviour).
       promoteTab(tabId);
     },
-    [path, setBuffer, promoteTab, tabId],
+    [bufferKey, setBuffer, promoteTab, tabId],
   );
 
   const handleCursorChange = useCallback((line: number, col: number) => {
@@ -195,9 +186,11 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
     (value: string) => {
       if (readOnly || isExternal) return;
       if (!projectId) return;
+      const saving = useEditorStore.getState().getBuffer(bufferKey);
       saveProjectFile(port, projectId, path, value, chatId)
         .then(() => {
-          setBuffer(path, value, false);
+          if (!saving || useEditorStore.getState().getBuffer(bufferKey) !== saving) return;
+          setBuffer(bufferKey, value, false);
           setSaveError(null);
         })
         .catch((err: unknown) => {
@@ -206,7 +199,7 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
           setSaveError(msg);
         });
     },
-    [port, projectId, path, chatId, setBuffer, readOnly, isExternal],
+    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly, isExternal],
   );
 
   if (loadState.status === 'loading') {
