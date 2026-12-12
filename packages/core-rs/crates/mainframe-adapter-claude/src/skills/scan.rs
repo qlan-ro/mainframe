@@ -2,7 +2,7 @@
 //! global + installed plugins) for SKILL.md / command markdown.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::plugins::installations;
 use mainframe_types::skill::{Skill, SkillScope};
@@ -80,28 +80,44 @@ pub async fn list_skills(project_path: &str) -> Vec<Skill> {
     skills.into_values()
 }
 
+async fn resolved_file(path: &Path, root: Option<&Path>) -> Option<PathBuf> {
+    let target = fs::canonicalize(path).await.ok()?;
+    if root.is_some_and(|root| !target.starts_with(root)) {
+        return None;
+    }
+    fs::metadata(&target)
+        .await
+        .ok()?
+        .is_file()
+        .then_some(target)
+}
+
 async fn scan_skills_dir(
     dir: &Path,
     scope: SkillScope,
     skills: &mut SkillMap,
-    plugin_name: Option<&str>,
+    plugin: Option<(&str, &Path)>,
 ) {
-    let entries = match read_dir_names(dir).await {
-        Some(e) => e,
-        None => return,
+    let (plugin_name, root) = plugin.unzip();
+    if let Some(root) = root
+        && !fs::canonicalize(dir)
+            .await
+            .is_ok_and(|dir| dir.starts_with(root))
+    {
+        return;
+    }
+    let Some(entries) = read_dir_names(dir).await else {
+        return;
     };
-
     for entry in entries {
-        let skill_md_path = dir.join(&entry).join("SKILL.md");
-        let resolved_path = match fs::canonicalize(&skill_md_path).await {
-            Ok(p) => p,
-            Err(_) => continue, /* expected: missing SKILL.md or unresolvable symlink */
+        let path = dir.join(&entry).join("SKILL.md");
+        let Some(resolved) = resolved_file(&path, root).await else {
+            continue;
         };
-        let raw = match fs::read_to_string(&resolved_path).await {
-            Ok(r) => r,
-            Err(_) => continue,
+        let Ok(raw) = fs::read_to_string(&resolved).await else {
+            continue;
         };
-        add_skill(skills, scope, plugin_name, entry, &resolved_path, raw);
+        add_skill(skills, scope, plugin_name, entry, &resolved, raw);
     }
 }
 
@@ -208,21 +224,29 @@ async fn scan_installed_plugins(home: &Path, project: Option<&Path>, skills: &mu
     let Some(plugins) = installations(&registry, project) else {
         return;
     };
-    for plugin in plugins.into_values().flatten() {
-        let dir = plugin.root.join("skills");
-        scan_skills_dir(&dir, SkillScope::Plugin, skills, Some(&plugin.name)).await;
-        let Ok(path) = fs::canonicalize(plugin.root.join("SKILL.md")).await else {
+    for plugin in plugins.by_name.into_values().flatten() {
+        let Ok(root) = fs::canonicalize(&plugin.root).await else {
             continue;
         };
-        if let Ok(root) = fs::canonicalize(&plugin.root).await
-            && path.starts_with(root)
-            && fs::metadata(&path).await.is_ok_and(|m| m.is_file())
-            && let Ok(raw) = fs::read_to_string(&path).await
+        let dir = root.join("skills");
+        scan_skills_dir(
+            &dir,
+            SkillScope::Plugin,
+            skills,
+            Some((&plugin.name, &root)),
+        )
+        .await;
+        let Some(path) = resolved_file(&root.join("SKILL.md"), Some(&root)).await else {
+            continue;
+        };
+        let manifest = root.join(".claude-plugin/plugin.json");
+        let Some(manifest) = resolved_file(&manifest, Some(&root)).await else {
+            continue;
+        };
+        if let Ok(raw) = fs::read_to_string(&path).await
+            && let Ok(manifest) = fs::read(manifest).await
         {
-            let manifest = fs::read(plugin.root.join(".claude-plugin/plugin.json"))
-                .await
-                .unwrap_or_default();
-            let has_dir = fs::try_exists(&dir).await.unwrap_or(true);
+            let has_dir = fs::metadata(&dir).await.is_ok_and(|m| m.is_dir());
             if let Some(name) = plugin.root_skill_name(&raw, &manifest, has_dir) {
                 add_skill(
                     skills,

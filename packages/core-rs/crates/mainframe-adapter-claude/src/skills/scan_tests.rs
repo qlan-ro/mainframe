@@ -57,7 +57,7 @@ async fn lists_root_skill_of_a_linked_plugin_by_its_qualified_name() {
     assert_eq!(found.len(), 1);
     assert_eq!(
         crate::skill_path::resolve_in(home.path(), None, "tools:pdf"),
-        Some(plugin.join("SKILL.md"))
+        Some(plugin.canonicalize().unwrap().join("SKILL.md"))
     );
     assert_eq!(found[0].invocation_name.as_deref(), Some("tools:pdf"));
     assert_eq!(
@@ -68,7 +68,12 @@ async fn lists_root_skill_of_a_linked_plugin_by_its_qualified_name() {
 
 #[tokio::test]
 async fn registered_skill_resolves_by_folder_and_plugin_alias_only_in_its_project() {
-    for folder in ["linked", ".claude/plugins/cache/market/tools/1.0.0"] {
+    for folder in [
+        "linked",
+        ".claude/plugins/cache/market/tools/1.0.0",
+        ".claude/plugins/checkout",
+        ".claude/plugins/cache/market/checkout/1.0.0",
+    ] {
         check_project_installation(folder).await;
     }
 }
@@ -93,7 +98,15 @@ async fn check_project_installation(folder: &str) {
     )
     .await
     .unwrap();
+    let file = file.canonicalize().unwrap();
     let other = home.path().join("other");
+    for outside in [None, Some(other.as_path())] {
+        assert_eq!(
+            crate::skill_path::resolve_in(home.path(), outside, "checkout:local"),
+            None,
+            "{folder}"
+        );
+    }
     for name in ["tools:local", "tools:convert", "local"] {
         assert_eq!(
             crate::skill_path::resolve_in(home.path(), Some(&project), name).as_ref(),
@@ -134,12 +147,9 @@ async fn project_installation_wins_in_both_registry_orders() {
             let mut skills = SkillMap::new();
             scan_installed_plugins(home.path(), cwd, &mut skills).await;
             let found = skills.into_values();
-            let expected = root.join("skills/pdf/SKILL.md");
+            let expected = root.canonicalize().unwrap().join("skills/pdf/SKILL.md");
             assert_eq!(found.len(), 1);
-            assert_eq!(
-                Path::new(&found[0].file_path),
-                expected.canonicalize().unwrap()
-            );
+            assert_eq!(Path::new(&found[0].file_path), expected);
             assert_eq!(
                 crate::skill_path::resolve_in(home.path(), cwd, "tools:pdf"),
                 Some(expected)
@@ -163,7 +173,7 @@ fn legacy_cache_remains_available_for_unregistered_plugins() {
     .unwrap();
     assert_eq!(
         crate::skill_path::resolve_in(home.path(), None, "legacy:pdf"),
-        Some(file)
+        Some(file.canonicalize().unwrap())
     );
 }
 
@@ -184,4 +194,99 @@ fn scoped_skill_skips_outside_links_before_matching_aliases() {
     std::fs::create_dir_all(inside.parent().unwrap()).unwrap();
     std::fs::write(&inside, "---\nname: deploy\n---\n").unwrap();
     assert_eq!(lookup("apps/web:deploy"), Some(inside));
+}
+
+#[cfg(unix)]
+fn register_linked_plugin(home: &Path) -> std::path::PathBuf {
+    let registry = home.join(".claude/plugins");
+    let plugin = registry.join("checkout");
+    std::fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
+    let link = home.join("link");
+    std::os::unix::fs::symlink(&plugin, &link).unwrap();
+    let installs = serde_json::json!({"plugins":{"tools@test":[{"installPath":link}]}});
+    std::fs::write(
+        registry.join("installed_plugins.json"),
+        installs.to_string(),
+    )
+    .unwrap();
+    plugin
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn linked_plugin_only_exposes_skills_inside_its_installation() {
+    let home = home_dir();
+    let plugin = register_linked_plugin(&home);
+    for (folder, target, alias) in [
+        ("pdf", home.join("outside.md"), "read"),
+        ("image", plugin.join("inside.md"), "draw"),
+    ] {
+        let dir = plugin.join("skills").join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&target, format!("---\nname: tools:{alias}\n---\nBody")).unwrap();
+        std::os::unix::fs::symlink(target, dir.join("SKILL.md")).unwrap();
+    }
+    let lookup = |name| crate::skill_path::resolve_in(&home, None, name);
+    for name in ["tools:pdf", "pdf", "tools:read", "checkout:image"] {
+        assert_eq!(lookup(name), None, "{name}");
+    }
+    let inside = plugin.join("inside.md").canonicalize().unwrap();
+    for name in ["tools:image", "tools:draw"] {
+        assert_eq!(lookup(name).as_ref(), Some(&inside), "{name}");
+    }
+    let found = list_skills(home.to_str().unwrap()).await;
+    assert_eq!(found.len(), 1);
+    assert_eq!(Path::new(&found[0].file_path), inside);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn root_skill_and_manifest_must_both_stay_in_the_plugin() {
+    for linked in ["SKILL.md", ".claude-plugin/plugin.json"] {
+        let home = tempdir().unwrap();
+        let plugin = register_linked_plugin(home.path());
+        for (file, content) in [
+            ("SKILL.md", "---\nname: pdf\n---\nBody"),
+            (".claude-plugin/plugin.json", r#"{"skills":"."}"#),
+        ] {
+            let path = plugin.join(file);
+            if file == linked {
+                let outside = home.path().join("outside");
+                std::fs::write(&outside, content).unwrap();
+                std::os::unix::fs::symlink(outside, path).unwrap();
+            } else {
+                std::fs::write(path, content).unwrap();
+            }
+        }
+        let mut skills = SkillMap::new();
+        scan_installed_plugins(home.path(), None, &mut skills).await;
+        assert!(skills.into_values().is_empty(), "{linked}");
+        assert_eq!(
+            crate::skill_path::resolve_in(home.path(), None, "tools:pdf"),
+            None,
+            "{linked}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_plugins_cannot_link_skills_outside_their_root() {
+    let home = tempdir().unwrap();
+    let outside = home.path().join("outside.md");
+    std::fs::write(&outside, "Body").unwrap();
+    for folder in ["legacy", "cache/market/legacy/1.0.0"] {
+        let dir = home
+            .path()
+            .join(".claude/plugins")
+            .join(folder)
+            .join("skills/pdf");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("SKILL.md")).unwrap();
+        assert_eq!(
+            crate::skill_path::resolve_in(home.path(), None, "legacy:pdf"),
+            None,
+            "{folder}"
+        );
+    }
 }

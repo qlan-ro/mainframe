@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -18,27 +18,43 @@ pub(crate) struct Plugin {
     scope: Scope,
 }
 
-pub(crate) type Installations = BTreeMap<String, Option<Plugin>>;
+#[derive(Default)]
+pub(crate) struct Installations {
+    pub by_name: BTreeMap<String, Option<Plugin>>,
+    roots: HashSet<PathBuf>,
+}
+
+impl Installations {
+    pub fn canonical_roots(&self) -> HashSet<PathBuf> {
+        self.roots
+            .iter()
+            .filter_map(|path| path.canonicalize().ok())
+            .collect()
+    }
+}
 
 pub(crate) fn installations(raw: &[u8], project: Option<&Path>) -> Option<Installations> {
     let registry = serde_json::from_slice::<Value>(raw).ok()?;
-    let mut plugins = Installations::new();
+    let mut plugins = Installations::default();
     for (key, installs) in registry["plugins"].as_object()? {
         let name = key.split('@').next().unwrap_or(key);
-        // Keep the name reserved even if every installation belongs to another project.
-        let selected = plugins.entry(name.to_owned()).or_default();
+        let selected = plugins.by_name.entry(name.to_owned()).or_default();
         for install in installs.as_array().into_iter().flatten() {
+            let Some(root) = install["installPath"]
+                .as_str()
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+            else {
+                continue;
+            };
+            // Legacy discovery must skip installations owned by other projects too.
+            plugins.roots.insert(root.clone());
             let Some(scope) = matching_scope(install, project) else {
                 continue;
             };
-            let Some(root) = install["installPath"].as_str().map(PathBuf::from) else {
-                continue;
-            };
-            if root.is_absolute()
-                && selected.as_ref().is_none_or(|current| {
-                    scope > current.scope || (scope == current.scope && root < current.root)
-                })
-            {
+            if selected.as_ref().is_none_or(|current| {
+                scope > current.scope || (scope == current.scope && root < current.root)
+            }) {
                 *selected = Some(Plugin {
                     name: name.to_owned(),
                     root,

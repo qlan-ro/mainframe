@@ -65,41 +65,48 @@ fn resolve_plugin(
     let plugins = home.join(".claude/plugins");
     let registered = match fs::read(plugins.join("installed_plugins.json")) {
         Ok(raw) => installations(&raw, project)?,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Installations::new(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Installations::default(),
         Err(_) => return None,
     };
-    for plugin in registered.values().flatten() {
+    for plugin in registered.by_name.values().flatten() {
         if prefix.is_some_and(|p| p != plugin.name) {
             continue;
         }
-        let dir = plugin.root.join("skills");
-        if let Some(path) = exact_skill(&dir, leaf) {
+        let Ok(root) = plugin.root.canonicalize() else {
+            continue;
+        };
+        if let Some(path) = plugin_skill(&root, leaf, prefix.map(|_| name)) {
             return Some(path);
         }
-        if prefix.is_some()
-            && let Some(path) = skill_alias(&dir, name, None)
-        {
-            return Some(path);
-        }
-        if let Some(path) = plugin_root_skill(plugin, leaf) {
+        if let Some(path) = plugin_root_skill(plugin, &root, leaf) {
             return Some(path);
         }
     }
     legacy_plugin_path(&plugins, &registered, prefix, leaf)
 }
 
-fn plugin_root_skill(plugin: &Plugin, leaf: &str) -> Option<PathBuf> {
-    let path = plugin.root.join("SKILL.md");
-    if !path
-        .canonicalize()
-        .ok()?
-        .starts_with(plugin.root.canonicalize().ok()?)
-    {
+fn confined_file(root: &Path, path: &Path) -> Option<PathBuf> {
+    let target = path.canonicalize().ok()?;
+    (target.starts_with(root) && target.is_file()).then_some(target)
+}
+
+fn plugin_skill(root: &Path, leaf: &str, invocation: Option<&str>) -> Option<PathBuf> {
+    let dir = root.join("skills").canonicalize().ok()?;
+    if !dir.starts_with(root) {
         return None;
     }
+    confined_file(root, &dir.join(leaf).join("SKILL.md")).or_else(|| {
+        let path = skill_alias(&dir, invocation?, Some(root))?;
+        confined_file(root, &path)
+    })
+}
+
+fn plugin_root_skill(plugin: &Plugin, root: &Path, leaf: &str) -> Option<PathBuf> {
+    let path = confined_file(root, &root.join("SKILL.md"))?;
+    let manifest = confined_file(root, &root.join(".claude-plugin/plugin.json"))?;
     let raw = read_header(&path)?;
-    let manifest = fs::read(plugin.root.join(".claude-plugin/plugin.json")).ok()?;
-    let name = plugin.root_skill_name(&raw, &manifest, plugin.root.join("skills").is_dir())?;
+    let manifest = fs::read(manifest).ok()?;
+    let name = plugin.root_skill_name(&raw, &manifest, root.join("skills").is_dir())?;
     (name == leaf).then_some(path)
 }
 
@@ -169,8 +176,8 @@ fn legacy_plugin_path(
         let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         let alias = name.strip_suffix("-plugin").unwrap_or(name);
         name != "cache"
-            && !registered.contains_key(name)
-            && !registered.contains_key(alias)
+            && !registered.by_name.contains_key(name)
+            && !registered.by_name.contains_key(alias)
             && prefix.is_none_or(|p| name == p || alias == p)
     });
     let cached = directories(&plugins.join("cache"))
@@ -179,14 +186,18 @@ fn legacy_plugin_path(
             dir.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|name| {
-                    !registered.contains_key(name) && prefix.is_none_or(|p| name == p)
+                    !registered.by_name.contains_key(name) && prefix.is_none_or(|p| name == p)
                 })
         })
         .flat_map(|plugin| directories(&plugin));
-    plain
-        .chain(cached)
-        .map(|dir| dir.join("skills").join(leaf).join("SKILL.md"))
-        .find(|path| path.is_file())
+    let reserved = registered.canonical_roots();
+    plain.chain(cached).find_map(|dir| {
+        let root = dir.canonicalize().ok()?;
+        if reserved.contains(&root) {
+            return None;
+        }
+        plugin_skill(&root, leaf, None)
+    })
 }
 
 pub(crate) fn skill_file_path(base: &str) -> String {
