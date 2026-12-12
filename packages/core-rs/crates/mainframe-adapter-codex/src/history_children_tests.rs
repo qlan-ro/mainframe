@@ -55,9 +55,9 @@ async fn only_a_compressed_rollout_of_the_child_itself_keeps_its_history_cacheab
             &["child-1".into()],
             &metadata(path),
             None,
+            &mut HistoryImages::new(None),
         )
-        .await
-        .unwrap();
+        .await;
         assert_eq!(children.items["child-1"].len(), 0, "{path:?}");
         assert_eq!(dependencies.is_some(), stamped, "{path:?}");
         let [stamp] = &dependencies.unwrap_or_default()[..] else {

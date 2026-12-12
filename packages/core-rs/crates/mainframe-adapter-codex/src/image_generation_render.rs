@@ -1,63 +1,64 @@
-//! Renders a completed `imageGeneration` item, including the disk-read fallback
-//! for items that only carry a `savedPath`. Split out of `thread_item_render.rs`
-//! to keep that module under the 300-line ceiling.
-
+use std::path::Path;
 use std::sync::Arc;
 
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::chat::MessageContent;
 
+use crate::generated_image;
 use crate::history::{image_block, text_block, vendor_metadata};
 use crate::item_types::ImageGenerationItem;
 
-pub(crate) fn handle_image_generation(img: ImageGenerationItem, sink: &Arc<dyn SessionSink>) {
-    let id = img.id.clone();
-    let prompt = img.revised_prompt.filter(|p| !p.is_empty());
-    if let Some(inline) = img.result {
-        let media = media_type_from_extension(img.saved_path.as_deref().unwrap_or(".png"));
-        emit_image(sink, &id, prompt.as_deref(), &media, &inline);
-        return;
-    }
-    let Some(path) = img.saved_path else {
-        tracing::warn!(id = %img.id, "imageGeneration missing both result and savedPath");
-        return;
-    };
-    // Read the saved image off disk asynchronously, then emit.
-    let sink = sink.clone();
-    tokio::spawn(async move {
-        match tokio::fs::read(&path).await {
-            Ok(bytes) => {
-                let media = media_type_from_extension(&path);
-                emit_image(
-                    &sink,
-                    &id,
-                    prompt.as_deref(),
-                    &media,
-                    &mainframe_types::base64_data::encode(&bytes),
-                );
-            }
-            Err(err) => {
-                tracing::warn!(error = %err, path, "failed to read generated image");
-            }
-        }
-    });
-}
-
-fn emit_image(
+pub(crate) fn handle_image_generation(
+    mut img: ImageGenerationItem,
     sink: &Arc<dyn SessionSink>,
-    id: &str,
-    prompt: Option<&str>,
-    media_type: &str,
-    data: &str,
+    thread: Option<&str>,
+    home: Option<&Path>,
 ) {
-    let mut content: Vec<MessageContent> = vec![image_block(media_type, data)];
-    if let Some(p) = prompt {
-        content.insert(0, text_block(p));
+    if img.needs_file()
+        && let Some(thread) = thread
+    {
+        let thread = thread.to_owned();
+        let home = home.map(Path::to_owned);
+        let sink = sink.clone();
+        tokio::spawn(async move {
+            generated_image::load(
+                &mut img,
+                &thread,
+                home.as_deref(),
+                &mut generated_image::ImageBudget::default(),
+            )
+            .await;
+            emit_image(&img, &sink);
+        });
+    } else {
+        emit_image(&img, sink);
     }
-    sink.on_message(content, vendor_metadata(id));
 }
 
-pub(crate) fn media_type_from_extension(path: &str) -> String {
+fn emit_image(img: &ImageGenerationItem, sink: &Arc<dyn SessionSink>) {
+    let content = image_content(img);
+    if !content.is_empty() {
+        sink.on_message(content, vendor_metadata(&img.id));
+    }
+}
+
+pub(crate) fn image_content(img: &ImageGenerationItem) -> Vec<MessageContent> {
+    let mut content = Vec::new();
+    if let Some(prompt) = img
+        .revised_prompt
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+    {
+        content.push(text_block(prompt));
+    }
+    if let Some(data) = img.inline_result() {
+        let media = media_type_from_extension(img.saved_path.as_deref().unwrap_or_default());
+        content.push(image_block(media, data));
+    }
+    content
+}
+
+fn media_type_from_extension(path: &str) -> &'static str {
     let ext = std::path::Path::new(path)
         .extension()
         .and_then(|e| e.to_str())
@@ -70,5 +71,4 @@ pub(crate) fn media_type_from_extension(path: &str) -> String {
         "webp" => "image/webp",
         _ => "application/octet-stream",
     }
-    .to_string()
 }

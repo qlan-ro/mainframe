@@ -71,5 +71,10 @@ async fn read_legacy(
         .await?;
     let read: ThreadReadResult =
         serde_json::from_value(value).map_err(|error| JsonRpcError(error.to_string()))?;
+    if read.thread.id != thread_id {
+        return Err(JsonRpcError(
+            "Codex returned history for a different thread".into(),
+        ));
+    }
     Ok(read.thread.turns.unwrap_or_default())
 }

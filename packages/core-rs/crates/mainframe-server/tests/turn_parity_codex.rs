@@ -7,12 +7,11 @@
 //! `MessageCache` and `IncrementalProjector`. The user prompt is appended by
 //! the daemon's send path under an id the daemon mints (Codex never echoes it
 //! back). History runs the production `CodexSession::load_history` against a
-//! fake app-server whose `thread/read` returns, per thread, the turns and
+//! fake app-server whose `thread/turns/list` returns each thread's turns and
 //! completed items of the same recording, which is what Codex persists.
 //!
 //! Both halves read the same temp sub-agent registry (`codex_history::registry`),
-//! never the real `~/.codex/state_5.sqlite`; no registry has a rollout path,
-//! so history reads every child through `thread/read`.
+//! with a rollout path only for the test that reads a child from disk.
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
