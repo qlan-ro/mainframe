@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 
 impl ChatStore for FakeDeps {
     crate::test_support::fake_idle_store::idle_store_methods!();
@@ -82,6 +83,28 @@ impl ChatStore for FakeDeps {
         self.store.update_row(chat_id, patch);
 
         Ok(())
+    }
+    fn record_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> Result<ResultTotals, SeamError> {
+        let mut costs = self.store.claude_costs.lock_recover();
+        let key = (chat_id.to_owned(), session_id.to_owned());
+        let charge = turn.claude_charge(costs.get(&key).copied());
+        let chat = self
+            .chats_get(chat_id)?
+            .unwrap_or_else(|| test_chat(chat_id));
+        let totals = turn.totals(&chat, charge);
+        self.chats_update(chat_id, &turn.patch(&totals))?;
+        if let Some(total) = turn.reported_cost {
+            costs.insert(key, total);
+        }
+        if let Some(store) = self.segment_store() {
+            store.add_result(chat_id, &turn.segment_delta(charge));
+        }
+        Ok(totals)
     }
     fn chats_list(&self, _project_id: &str) -> Result<Vec<Chat>, SeamError> {
         if let Some(error) = self.store.list_failure.lock_recover().clone() {

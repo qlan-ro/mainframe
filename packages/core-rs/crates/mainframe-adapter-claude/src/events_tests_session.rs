@@ -128,6 +128,23 @@ fn a_result_carries_its_totals_and_the_parents_context_size() {
 }
 
 #[test]
+fn missing_or_invalid_cost_is_distinct_from_zero() {
+    for (case, value, expected) in [
+        ("missing", None, Value::Null),
+        ("negative", Some(json!(-1)), Value::Null),
+        ("invalid", Some(json!("unknown")), Value::Null),
+        ("reset", Some(json!(0)), json!(0.0)),
+    ] {
+        let mut event = json!({"type": "result", "subtype": "success"});
+        if let Some(value) = value {
+            event["total_cost_usd"] = value;
+        }
+        let result = run(vec![event]).all("on_result").remove(0);
+        assert_eq!(result["total_cost_usd"], expected, "{case}");
+    }
+}
+
+#[test]
 fn a_result_acknowledges_every_input_uuid_with_any_origin() {
     let sink = run([json!({
         "type": "result", "subtype": "success", "origin": {"kind": "task-notification"},

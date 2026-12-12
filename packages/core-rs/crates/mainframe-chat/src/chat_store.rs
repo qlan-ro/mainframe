@@ -1,5 +1,6 @@
 use crate::chat_manager::{ChatStore, ForkCreateInput};
 use crate::fork::PendingForkState;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 use mainframe_db::{DatabaseManager, actor::SqliteActor};
 use mainframe_types::{
     adapter::DetectedPr,
@@ -41,6 +42,19 @@ impl ChatStore for Db {
         let chat_id = chat_id.to_string();
         let patch = patch.clone();
         self.call_blocking(move |d| d.chats.update(&chat_id, &patch))
+            .map_err(store_error)
+    }
+    #[tracing::instrument(skip_all, fields(chat_id))]
+    fn record_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> Result<ResultTotals, SeamError> {
+        let chat_id = chat_id.to_owned();
+        let session_id = session_id.to_owned();
+        let turn = turn.clone();
+        self.call_blocking(move |d| d.chats.record_claude_result(&chat_id, &session_id, &turn))
             .map_err(store_error)
     }
     fn chats_list(&self, project_id: &str) -> Result<Vec<Chat>, SeamError> {

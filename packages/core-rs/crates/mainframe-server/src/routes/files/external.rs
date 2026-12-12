@@ -7,7 +7,16 @@ pub(super) async fn read_file(
     is_base64: bool,
     external: bool,
 ) -> Response {
-    let limit = if is_base64 { 10 * MIB } else { TEXT_LIMIT };
+    let is_html = path
+        .as_ref()
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
+    let limit = if is_base64 || is_html {
+        10 * MIB
+    } else {
+        TEXT_LIMIT
+    };
     let bytes = match bounded_read::read(path, limit).await {
         Ok(bytes) => bytes,
         Err(ReadError::TooLarge) => {

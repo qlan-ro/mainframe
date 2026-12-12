@@ -41,8 +41,11 @@ pub struct Harness {
 /// channel, but no `ChatManager` yet — call [`rebuild_manager`] to get one
 /// (and again, over the same `db`, to simulate a restart).
 pub fn harness() -> Harness {
+    harness_with_db(Db::spawn(|| DatabaseManager::open(Path::new(":memory:"))).unwrap())
+}
+
+pub fn harness_with_db(db: Db) -> Harness {
     let data_dir = tempfile::tempdir().unwrap();
-    let db = Db::spawn(|| DatabaseManager::open(Path::new(":memory:"))).unwrap();
     let (broadcast, _keepalive) = broadcast::channel(64);
     let path = data_dir.path().to_string_lossy().into_owned();
     let project = db

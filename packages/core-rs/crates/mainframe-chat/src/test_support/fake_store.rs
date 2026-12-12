@@ -24,6 +24,7 @@ pub(crate) struct FakeChatStore {
     pub(crate) idle_claim_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) idle_db: OnceLock<mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>>,
     pub(crate) list_failure: Mutex<Option<String>>,
+    claude_costs: Mutex<HashMap<(String, String), f64>>,
     pub(crate) write_failure: Mutex<Option<String>>,
     pub(crate) owned_sessions: Mutex<Vec<crate::config_transcripts::OwnedNativeSession>>,
     pub(crate) native_paths: Arc<Mutex<Vec<(String, String)>>>,
@@ -88,6 +89,15 @@ impl FakeChatStore {
         let Some(c) = chats.get_mut(chat_id) else {
             return;
         };
+        if let Some(cost) = patch.total_cost {
+            c.total_cost = cost;
+        }
+        if let Some(tokens) = patch.total_tokens_input {
+            c.total_tokens_input = tokens;
+        }
+        if let Some(tokens) = patch.total_tokens_output {
+            c.total_tokens_output = tokens;
+        }
         if let Some(status) = patch.status {
             c.status = status;
         }
