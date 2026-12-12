@@ -14,6 +14,7 @@ use tokio::fs;
 
 mod agents;
 mod crud;
+pub(crate) mod plugins;
 mod scan;
 
 pub use agents::{create_agent, delete_agent, list_agents, update_agent};

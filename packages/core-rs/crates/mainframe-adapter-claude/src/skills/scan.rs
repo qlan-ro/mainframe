@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use super::plugins::installations;
 use mainframe_types::skill::{Skill, SkillScope};
-use serde_json::Value;
 use tokio::fs;
 
 use crate::frontmatter::parse_frontmatter;
@@ -75,7 +75,7 @@ pub async fn list_skills(project_path: &str) -> Vec<Skill> {
     )
     .await;
 
-    scan_installed_plugins(&home, &mut skills).await;
+    scan_installed_plugins(&home, Some(Path::new(project_path)), &mut skills).await;
 
     skills.into_values()
 }
@@ -101,40 +101,50 @@ async fn scan_skills_dir(
             Ok(r) => r,
             Err(_) => continue,
         };
-        let attributes = parse_frontmatter(&raw).attributes;
-
-        let name = entry.clone();
-        let invocation_name = match plugin_name {
-            Some(p) => format!("{p}:{name}"),
-            None => name.clone(),
-        };
-        let id = format!(
-            "{ADAPTER_ID}:{}:{}{name}",
-            skill_scope_str(scope),
-            plugin_name.map(|p| format!("{p}:")).unwrap_or_default(),
-        );
-
-        if scope == SkillScope::Global && skills.has(&format!("{ADAPTER_ID}:project:{name}")) {
-            continue;
-        }
-
-        let resolved_path_str = resolved_path.to_string_lossy().into_owned();
-        skills.set(
-            id.clone(),
-            Skill {
-                id,
-                adapter_id: ADAPTER_ID.to_string(),
-                name: name.clone(),
-                display_name: nonempty_attr(&attributes, "name").unwrap_or(name),
-                description: attributes.get("description").cloned().unwrap_or_default(),
-                scope,
-                plugin_name: plugin_name.map(str::to_string),
-                file_path: resolved_path_str,
-                content: raw,
-                invocation_name: Some(invocation_name),
-            },
-        );
+        add_skill(skills, scope, plugin_name, entry, &resolved_path, raw);
     }
+}
+
+fn add_skill(
+    skills: &mut SkillMap,
+    scope: SkillScope,
+    plugin_name: Option<&str>,
+    name: String,
+    resolved_path: &Path,
+    raw: String,
+) {
+    let attributes = parse_frontmatter(&raw).attributes;
+
+    let invocation_name = match plugin_name {
+        Some(p) => format!("{p}:{name}"),
+        None => name.clone(),
+    };
+    let id = format!(
+        "{ADAPTER_ID}:{}:{}{name}",
+        skill_scope_str(scope),
+        plugin_name.map(|p| format!("{p}:")).unwrap_or_default(),
+    );
+
+    if scope == SkillScope::Global && skills.has(&format!("{ADAPTER_ID}:project:{name}")) {
+        return;
+    }
+
+    let resolved_path_str = resolved_path.to_string_lossy().into_owned();
+    skills.set(
+        id.clone(),
+        Skill {
+            id,
+            adapter_id: ADAPTER_ID.to_string(),
+            name: name.clone(),
+            display_name: nonempty_attr(&attributes, "name").unwrap_or(name),
+            description: attributes.get("description").cloned().unwrap_or_default(),
+            scope,
+            plugin_name: plugin_name.map(str::to_string),
+            file_path: resolved_path_str,
+            content: raw,
+            invocation_name: Some(invocation_name),
+        },
+    );
 }
 
 async fn scan_commands_dir(dir: &Path, scope: SkillScope, skills: &mut SkillMap) {
@@ -191,59 +201,39 @@ async fn scan_commands_dir(dir: &Path, scope: SkillScope, skills: &mut SkillMap)
     }
 }
 
-async fn scan_installed_plugins(home: &Path, skills: &mut SkillMap) {
-    let plugins_path = home
-        .join(".claude")
-        .join("plugins")
-        .join("installed_plugins.json");
-    if let Ok(plugins_raw) = fs::read_to_string(&plugins_path).await
-        && let Ok(plugins_file) = serde_json::from_str::<Value>(&plugins_raw)
-        && let Some(plugins_map) = plugins_file.get("plugins").and_then(Value::as_object)
-    {
-        for (key, installations) in plugins_map {
-            let plugin_name = key.split('@').next().unwrap_or(key).to_string();
-            if let Some(installs) = installations.as_array() {
-                for install in installs {
-                    if let Some(install_path) = install.get("installPath").and_then(Value::as_str) {
-                        let plugin_skills_dir = Path::new(install_path).join("skills");
-                        scan_skills_dir(
-                            &plugin_skills_dir,
-                            SkillScope::Plugin,
-                            skills,
-                            Some(&plugin_name),
-                        )
-                        .await;
-                    }
-                }
+async fn scan_installed_plugins(home: &Path, project: Option<&Path>, skills: &mut SkillMap) {
+    let Ok(registry) = fs::read(home.join(".claude/plugins/installed_plugins.json")).await else {
+        return;
+    };
+    for plugin in installations(&registry, project) {
+        let dir = plugin.root.join("skills");
+        scan_skills_dir(&dir, SkillScope::Plugin, skills, Some(&plugin.name)).await;
+        let Ok(path) = fs::canonicalize(plugin.root.join("SKILL.md")).await else {
+            continue;
+        };
+        if let Ok(root) = fs::canonicalize(&plugin.root).await
+            && path.starts_with(root)
+            && fs::metadata(&path).await.is_ok_and(|m| m.is_file())
+            && let Ok(raw) = fs::read_to_string(&path).await
+        {
+            let manifest = fs::read(plugin.root.join(".claude-plugin/plugin.json"))
+                .await
+                .unwrap_or_default();
+            let has_dir = fs::try_exists(&dir).await.unwrap_or(true);
+            if let Some(name) = plugin.root_skill_name(&raw, &manifest, has_dir) {
+                add_skill(
+                    skills,
+                    SkillScope::Plugin,
+                    Some(&plugin.name),
+                    name,
+                    &path,
+                    raw,
+                );
             }
         }
     }
-    // No plugins file or parse error → the `if let` chain falls through.
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::tempdir;
-
-    #[tokio::test]
-    async fn lists_project_skills_with_frontmatter() {
-        let tmp = tempdir().unwrap();
-        let skill_dir = tmp.path().join(".claude").join("skills").join("pdf");
-        fs::create_dir_all(&skill_dir).await.unwrap();
-        fs::write(
-            skill_dir.join("SKILL.md"),
-            "---\nname: PDF Tools\ndescription: Work with PDFs\n---\n\n# Body",
-        )
-        .await
-        .unwrap();
-
-        let skills = list_skills(tmp.path().to_str().unwrap()).await;
-        let pdf = skills.iter().find(|s| s.name == "pdf").expect("pdf skill");
-        assert_eq!(pdf.display_name, "PDF Tools");
-        assert_eq!(pdf.description, "Work with PDFs");
-        assert_eq!(pdf.scope, SkillScope::Project);
-        assert_eq!(pdf.invocation_name.as_deref(), Some("pdf"));
-        assert_eq!(pdf.id, "claude:project:pdf");
-    }
-}
+#[path = "scan_tests.rs"]
+mod tests;

@@ -35,6 +35,15 @@ fn a_failed_title_call_prefers_stderr() {
 }
 
 #[test]
+fn failed_title_keeps_the_stdout_reason_alongside_a_sign_in_warning() {
+    let warning = "Warning: this sign-in ends between Monday and Tuesday.";
+    let err = interpret_output(exited(1, "Usage limit reached", warning), "claude").unwrap_err();
+    let detail = err.to_string();
+    assert!(detail.contains("Usage limit reached"), "{detail}");
+    assert!(detail.contains(warning), "{detail}");
+}
+
+#[test]
 fn a_failed_title_call_with_no_output_says_so() {
     let err = interpret_output(exited(1, "", ""), "claude").expect_err("exit 1 is an error");
     assert_eq!(
@@ -48,4 +57,48 @@ fn a_successful_title_call_returns_the_finalized_title() {
     let title =
         interpret_output(exited(0, "Fix Login Bug\n", ""), "claude").expect("exit 0 succeeds");
     assert_eq!(title.as_deref(), Some("Fix Login Bug"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_shots_allow_plugin_setup_to_finish_after_printing() {
+    let dir = tempfile::tempdir().unwrap();
+    let stub = dir.path().join("claude");
+    mainframe_runtime::test_support::write_shell_script(
+        &stub,
+        r#"
+        echo 'Plugin Setup'
+        echo ready >> "$0.ready"
+        while [ ! -f "$0.done" ]; do sleep 0.01; done
+    "#,
+    )
+    .unwrap();
+    let binary = stub.to_str().unwrap();
+    let path = "/usr/bin:/bin";
+    let release = async {
+        let ready = stub.with_extension("ready");
+        let start = std::time::Instant::now();
+        while std::fs::read_to_string(&ready)
+            .unwrap_or_default()
+            .lines()
+            .count()
+            < 2
+        {
+            assert!(
+                start.elapsed().as_secs() < 5,
+                "waiting for both one-shots to print"
+            );
+            tokio::task::yield_now().await;
+        }
+        tokio::time::advance(std::time::Duration::from_secs(31)).await;
+        tokio::task::yield_now().await;
+        tokio::time::resume();
+        std::fs::write(stub.with_extension("done"), "").unwrap();
+    };
+    let (title, usage, ()) = tokio::join!(
+        super::title_generator::generate_claude_title("sample", binary, path),
+        super::quota_pull::spawn_claude_usage(binary, path),
+        release,
+    );
+    assert_eq!(title.unwrap().as_deref(), Some("Plugin Setup"));
+    assert_eq!(usage.unwrap(), "Plugin Setup\n");
 }

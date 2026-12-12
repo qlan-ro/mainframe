@@ -123,7 +123,7 @@ pub(super) fn extract_skill_block(
     let final_path = if !resolved_path.is_empty() {
         resolved_path
     } else {
-        resolve_skill_path(Some(project_path), &skill_name, Some(cache))
+        resolve_skill_path(Some(project_path), &skill_name, Some(cache))?
     };
     cache.insert(skill_name.clone(), final_path.clone());
 

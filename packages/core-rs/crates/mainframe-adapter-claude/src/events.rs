@@ -76,12 +76,30 @@ fn is_trust_permissions(lower: &str) -> bool {
     lower.contains("permissions.allow") || lower.contains("hastrustdialogaccepted")
 }
 
-pub(crate) fn handle_stderr(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSink) {
+pub(crate) fn handle_stderr(
+    session: &ClaudeSession,
+    line: &str,
+    sink: &dyn SessionSink,
+    in_notices: &mut bool,
+) {
+    let continuation = *in_notices
+        && (line.starts_with("  policyHelper (") || line.starts_with("  policyHelper: "));
+    let message = line.trim();
+    *in_notices = continuation || message == "Managed settings notices:";
     if session.compaction_suppressing() {
         return;
     }
-    let message = String::from_utf8_lossy(chunk).trim().to_string();
-    if message.is_empty() {
+    if message.is_empty() || continuation {
+        return;
+    }
+    if *in_notices {
+        sink.on_cli_message(
+            "Claude reported a managed settings notice. Check /status for details.",
+        );
+        return;
+    }
+    if message.starts_with("Two Claude Code config files exist: this run uses ") {
+        sink.on_cli_message("Claude found two config files and is using only one of them.");
         return;
     }
     if message.starts_with("[claude-code:unrecognized_model] ") {
@@ -94,7 +112,7 @@ pub(crate) fn handle_stderr(session: &ClaudeSession, chunk: &[u8], sink: &dyn Se
         );
         return;
     }
-    if is_informational(&message) {
+    if is_informational(message) {
         return;
     }
     let lower = message.to_lowercase();
@@ -102,7 +120,7 @@ pub(crate) fn handle_stderr(session: &ClaudeSession, chunk: &[u8], sink: &dyn Se
         sink.on_trust_required(&session.project_path);
         return;
     }
-    sink.on_error(AdapterError::Message(message));
+    sink.on_error(AdapterError::Message(message.to_string()));
 }
 
 fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {

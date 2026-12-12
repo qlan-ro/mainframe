@@ -6,7 +6,6 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
 
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::adapter::ProviderQuota;
@@ -14,8 +13,6 @@ use tokio::process::Command;
 
 use crate::quota_parse::parse_claude_usage;
 use crate::trust_store::read_claude_account_identity;
-
-const USAGE_TIMEOUT_MS: u64 = 30_000;
 
 type RunUsage =
     dyn Fn() -> Pin<Box<dyn Future<Output = Result<String, AdapterError>> + Send>> + Send + Sync;
@@ -70,19 +67,17 @@ pub async fn spawn_claude_usage(binary: &str, path: &str) -> Result<String, Adap
         .env("PATH", path)
         .env("NO_COLOR", "1");
 
-    let output = mainframe_runtime::process::run_captured(
-        command,
-        Some(Duration::from_millis(USAGE_TIMEOUT_MS)),
-    )
-    .await
-    .map_err(|error| match error {
-        mainframe_runtime::process::ExecError::Timeout => {
-            AdapterError::Timeout("claude /usage pull timed out")
-        }
-        mainframe_runtime::process::ExecError::Spawn(error)
-        | mainframe_runtime::process::ExecError::Io(error) => AdapterError::from(error),
-        error => AdapterError::Exec(error),
-    })?;
+    let output =
+        mainframe_runtime::process::run_captured(command, Some(crate::constants::ONE_SHOT_TIMEOUT))
+            .await
+            .map_err(|error| match error {
+                mainframe_runtime::process::ExecError::Timeout => {
+                    AdapterError::Timeout("claude /usage pull timed out")
+                }
+                mainframe_runtime::process::ExecError::Spawn(error)
+                | mainframe_runtime::process::ExecError::Io(error) => AdapterError::from(error),
+                error => AdapterError::Exec(error),
+            })?;
 
     usage_output_to_result(
         output.status.success(),

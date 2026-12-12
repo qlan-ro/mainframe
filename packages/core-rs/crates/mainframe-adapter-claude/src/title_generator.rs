@@ -2,12 +2,8 @@
 //! short chat title. Lives in this crate so the owning adapter generates its own
 //! titles (#430).
 
-use std::time::Duration;
-
 use mainframe_adapter_api::{AdapterError, finalize_title};
 use tokio::process::Command;
-
-const TITLE_TIMEOUT_MS: u64 = 30_000;
 
 /// One-shot Haiku call over the Claude CLI that turns a first message into a short title.
 pub async fn generate_claude_title(
@@ -46,29 +42,25 @@ pub async fn generate_claude_title(
         )
         .env("NO_COLOR", "1");
 
-    let output = mainframe_runtime::process::run_captured(
-        command,
-        Some(Duration::from_millis(TITLE_TIMEOUT_MS)),
-    )
-    .await
-    .map_err(|error| match error {
-        mainframe_runtime::process::ExecError::Timeout => {
-            AdapterError::Timeout("claude title generation timed out")
-        }
-        mainframe_runtime::process::ExecError::Spawn(error)
-        | mainframe_runtime::process::ExecError::Io(error) => AdapterError::Spawn {
-            what: "title binary",
-            binary: binary.to_string(),
-            source: error,
-        },
-        error => AdapterError::Exec(error),
-    })?;
+    let output =
+        mainframe_runtime::process::run_captured(command, Some(crate::constants::ONE_SHOT_TIMEOUT))
+            .await
+            .map_err(|error| match error {
+                mainframe_runtime::process::ExecError::Timeout => {
+                    AdapterError::Timeout("claude title generation timed out")
+                }
+                mainframe_runtime::process::ExecError::Spawn(error)
+                | mainframe_runtime::process::ExecError::Io(error) => AdapterError::Spawn {
+                    what: "title binary",
+                    binary: binary.to_string(),
+                    source: error,
+                },
+                error => AdapterError::Exec(error),
+            })?;
 
     interpret_output(output, binary)
 }
 
-/// Turns a completed title-child `Output` into the accepted title, or an error
-/// that names the exit status and the CLI's own (bounded) stderr.
 pub(crate) fn interpret_output(
     output: std::process::Output,
     binary: &str,
@@ -80,17 +72,15 @@ pub(crate) fn interpret_output(
             .map(|code| code.to_string())
             .unwrap_or_else(|| "unknown".to_string());
         let stderr = truncate_output(&output.stderr);
-        // The CLI reports "Not logged in" and usage-limit refusals on stdout
-        // and exits 1 with an empty stderr, so fall back to stdout.
-        let detail = if !stderr.is_empty() {
-            stderr
-        } else {
-            let stdout = truncate_output(&output.stdout);
-            if stdout.is_empty() {
-                "<no stderr or stdout>".to_string()
-            } else {
-                format!("stdout: {stdout}")
+        let stdout = truncate_output(&output.stdout);
+        let detail = match (stderr.as_str(), stdout.as_str()) {
+            ("", "") => "<no stderr or stdout>".to_string(),
+            ("", reason) => format!("stdout: {reason}"),
+            (_, "") => stderr,
+            (warning, reason) if warning.lines().any(|line| line.starts_with("Warning:")) => {
+                format!("{warning}\nstdout: {reason}")
             }
+            _ => stderr,
         };
         return Err(AdapterError::Exited {
             what: "claude title generation",

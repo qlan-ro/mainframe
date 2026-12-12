@@ -1,259 +1,190 @@
-//! Resolves a skill name to its `SKILL.md` by probing the locations the Claude
-//! CLI supports (project → user → plugin). Kept **synchronous** (std::fs) and
-//! logger-free. Probes are bounded + cached, and callers (history) invoke it
-//! inside their async loop. A spawn_blocking wrap is a possible later change;
-//! the sync form keeps the `cache: &mut HashMap` signature.
-
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use dirs::home_dir;
+use mainframe_types::ids::is_safe_identifier;
 
-// Claude CLI only accepts slash-command names matching /^[a-zA-Z0-9:_-]+$/;
-// mirror /^[a-zA-Z0-9_-]+(?::[a-zA-Z0-9_-]+)?$/ so any skillName fed into a
-// path cannot contain "..", "/", or other path-traversal metachars.
+use crate::frontmatter::parse_frontmatter;
+use crate::skills::{home_dir, plugins::installations};
+
 fn is_valid_skill_name(name: &str) -> bool {
-    let parts: Vec<&str> = name.split(':').collect();
-    if parts.is_empty() || parts.len() > 2 {
-        return false;
+    match name.split_once(':') {
+        Some((scope, leaf)) => scope.split('/').all(is_safe_identifier) && is_safe_identifier(leaf),
+        None => is_safe_identifier(name),
     }
-    parts
-        .iter()
-        .all(|p| mainframe_types::ids::is_safe_identifier(p))
 }
 
-fn home() -> PathBuf {
-    home_dir().unwrap_or_default()
-}
-
-fn path_str(p: PathBuf) -> String {
-    p.to_string_lossy().to_string()
-}
-
-fn is_dir_entry(entry: &std::fs::DirEntry) -> bool {
-    entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
-}
-
-/// Like `resolveSkillPath` but returns `None` when no SKILL.md is found on disk.
 pub(crate) fn resolve_existing_skill_path(
     project_path: Option<&str>,
     skill_name: &str,
 ) -> Option<String> {
-    if !is_valid_skill_name(skill_name) {
-        return None;
-    }
-    let colon_idx = skill_name.find(':');
-    let plugin_prefix: Option<&str> = colon_idx.map(|i| &skill_name[..i]);
-    let leaf_name: &str = colon_idx
-        .map(|i| &skill_name[i + 1..])
-        .unwrap_or(skill_name);
-
-    let mut candidates: Vec<PathBuf> = Vec::new();
-
-    add_plain_candidates(project_path, plugin_prefix, leaf_name, &mut candidates);
-
-    add_cached_candidates(plugin_prefix, leaf_name, &mut candidates);
-
-    // Non-cache plugin dirs for plugin-qualified skills.
-    if let Some(pp) = plugin_prefix {
-        let plugins_dir = home().join(".claude").join("plugins");
-        if let Ok(entries) = std::fs::read_dir(&plugins_dir) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if !is_dir_entry(&entry) || name == "cache" {
-                    continue;
-                }
-                if name == pp || name == format!("{pp}-plugin") {
-                    candidates.push(
-                        plugins_dir
-                            .join(entry.file_name())
-                            .join("skills")
-                            .join(leaf_name)
-                            .join("SKILL.md"),
-                    );
-                }
-            }
-        }
-    }
-
-    for candidate in candidates {
-        if std::fs::metadata(&candidate).is_ok() {
-            return Some(path_str(candidate));
-        }
-    }
-    None
+    resolve_in(&home_dir(), project_path.map(Path::new), skill_name)
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
-/// Read SKILL.md content synchronously, stripping a leading YAML frontmatter
-/// block. Returns `None` if unreadable.
+pub(crate) fn resolve_in(home: &Path, project: Option<&Path>, name: &str) -> Option<PathBuf> {
+    if !is_valid_skill_name(name) {
+        return None;
+    }
+    let (prefix, leaf) = name
+        .split_once(':')
+        .map_or((None, name), |(p, n)| (Some(p), n));
+    if let Some(scope) = prefix {
+        if let Some(path) = project.and_then(|p| scoped_skill(p, scope, leaf)) {
+            return Some(path);
+        }
+        if scope.contains('/') {
+            return None;
+        }
+    } else {
+        let mut roots = project
+            .into_iter()
+            .chain([home])
+            .map(|base| base.join(".claude/skills"));
+        if let Some(path) = roots
+            .clone()
+            .find_map(|dir| exact_skill(&dir, leaf))
+            .or_else(|| roots.find_map(|dir| skill_alias(&dir, leaf)))
+        {
+            return Some(path);
+        }
+    }
+
+    let plugins = home.join(".claude/plugins");
+    let registry = fs::read(plugins.join("installed_plugins.json")).unwrap_or_default();
+    for plugin in installations(&registry, project) {
+        if prefix.is_some_and(|p| p != plugin.name) {
+            continue;
+        }
+        let dir = plugin.root.join("skills");
+        if let Some(path) = exact_skill(&dir, leaf) {
+            return Some(path);
+        }
+        if prefix.is_some()
+            && let Some(path) = skill_alias(&dir, name)
+        {
+            return Some(path);
+        }
+        if let Some(path) = plugin_root_skill(&plugin, leaf) {
+            return Some(path);
+        }
+    }
+    legacy_plugin_path(&plugins, prefix, leaf)
+}
+
+fn plugin_root_skill(plugin: &crate::skills::plugins::Plugin, leaf: &str) -> Option<PathBuf> {
+    let path = plugin.root.join("SKILL.md");
+    if !path
+        .canonicalize()
+        .ok()?
+        .starts_with(plugin.root.canonicalize().ok()?)
+    {
+        return None;
+    }
+    let raw = read_header(&path)?;
+    let manifest = fs::read(plugin.root.join(".claude-plugin/plugin.json")).ok()?;
+    let name = plugin.root_skill_name(&raw, &manifest, plugin.root.join("skills").is_dir())?;
+    (name == leaf).then_some(path)
+}
+
+fn scoped_skill(project: &Path, scope: &str, leaf: &str) -> Option<PathBuf> {
+    let dir = project.join(scope).join(".claude/skills");
+    let root = project.canonicalize().ok()?;
+    if !dir.canonicalize().ok()?.starts_with(&root) {
+        return None;
+    }
+    let path = exact_skill(&dir, leaf).or_else(|| skill_alias(&dir, leaf))?;
+    path.canonicalize().ok()?.starts_with(&root).then_some(path)
+}
+
+fn read_header(path: &Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(65536)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn exact_skill(dir: &Path, leaf: &str) -> Option<PathBuf> {
+    let exact = dir.join(leaf).join("SKILL.md");
+    exact.is_file().then_some(exact)
+}
+
+fn skill_alias(dir: &Path, invocation: &str) -> Option<PathBuf> {
+    fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+        let path = entry.path().join("SKILL.md");
+        let raw = read_header(&path)?;
+        let parsed = parse_frontmatter(&raw);
+        let name = parsed.attributes.get("name")?.trim_matches(['"', '\'']);
+        (name == invocation
+            || invocation
+                .split_once(':')
+                .is_some_and(|(_, leaf)| leaf == name))
+        .then_some(path)
+    })
+}
+
+fn directories(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+}
+
+fn legacy_plugin_path(plugins: &Path, prefix: Option<&str>, leaf: &str) -> Option<PathBuf> {
+    let plain = directories(plugins).filter(|dir| {
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        name != "cache" && prefix.is_none_or(|p| name == p || name == format!("{p}-plugin"))
+    });
+    let cached = directories(&plugins.join("cache"))
+        .flat_map(|market| directories(&market))
+        .filter(|dir| prefix.is_none_or(|p| dir.file_name().is_some_and(|n| n == p)))
+        .flat_map(|plugin| directories(&plugin));
+    plain
+        .chain(cached)
+        .map(|dir| dir.join("skills").join(leaf).join("SKILL.md"))
+        .find(|path| path.is_file())
+}
+
 pub(crate) fn read_skill_content(skill_path: &str) -> Option<String> {
-    let raw = std::fs::read_to_string(skill_path).ok()?;
+    let raw = fs::read_to_string(skill_path).ok()?;
     Some(strip_leading_frontmatter(&raw))
 }
 
-/// `raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').trim()`.
 fn strip_leading_frontmatter(raw: &str) -> String {
-    if !raw.starts_with("---") {
-        return raw.trim().to_string();
-    }
-    let after_open = &raw[3..];
-    let body_start = if after_open.starts_with("\r\n") {
-        5
-    } else if after_open.starts_with('\n') {
-        4
-    } else {
-        return raw.trim().to_string();
-    };
-
-    let rest = &raw.as_bytes()[body_start..];
-    let mut i = 0;
-    while i < rest.len() {
-        // try to match \r?\n---
-        let mut j = i;
-        if rest[j] == b'\r' {
-            j += 1;
-        }
-        if j < rest.len() && rest[j] == b'\n' && raw[body_start + j + 1..].starts_with("---") {
-            // consume \r?\n? after ---
-            let mut k = j + 1 + 3;
-            if k < rest.len() && rest[k] == b'\r' {
-                k += 1;
-            }
-            if k < rest.len() && rest[k] == b'\n' {
-                k += 1;
-            }
-            return raw[body_start + k..].trim().to_string();
-        }
-        i += 1;
-    }
-    raw.trim().to_string()
+    parse_frontmatter(raw).body.trim().to_owned()
 }
 
-/// Resolve a skill name to its SKILL.md, probing project → user → plugin, with a
-/// per-session cache so this is one probe per unique skill.
 pub(crate) fn resolve_skill_path(
     project_path: Option<&str>,
     skill_name: &str,
     cache: Option<&mut HashMap<String, String>>,
-) -> String {
-    if let Some(c) = cache.as_deref()
-        && let Some(cached) = c.get(skill_name)
-    {
-        return cached.clone();
+) -> Option<String> {
+    if let Some(path) = cache.as_deref().and_then(|c| c.get(skill_name)) {
+        return Some(path.clone());
     }
-
-    if let Some(existing) = resolve_existing_skill_path(project_path, skill_name) {
-        if let Some(c) = cache {
-            c.insert(skill_name.to_string(), existing.clone());
-        }
-        return existing;
+    let path = resolve_existing_skill_path(project_path, skill_name).or_else(|| {
+        is_safe_identifier(skill_name).then(|| {
+            home_dir()
+                .join(".claude/skills")
+                .join(skill_name)
+                .join("SKILL.md")
+                .to_string_lossy()
+                .into_owned()
+        })
+    })?;
+    if let Some(cache) = cache {
+        cache.insert(skill_name.to_string(), path.clone());
     }
-
-    if !is_valid_skill_name(skill_name) {
-        return String::new();
-    }
-    let colon_idx = skill_name.find(':');
-    let leaf_name = colon_idx
-        .map(|i| &skill_name[i + 1..])
-        .unwrap_or(skill_name);
-    let fallback = path_str(
-        home()
-            .join(".claude")
-            .join("skills")
-            .join(leaf_name)
-            .join("SKILL.md"),
-    );
-    if let Some(c) = cache {
-        c.insert(skill_name.to_string(), fallback.clone());
-    }
-    fallback
-}
-
-fn add_plain_candidates(
-    project_path: Option<&str>,
-    plugin_prefix: Option<&str>,
-    leaf_name: &str,
-    candidates: &mut Vec<PathBuf>,
-) {
-    // Plain (unqualified) skills: project → user home → every plugin dir.
-    if plugin_prefix.is_none() {
-        if let Some(pp) = project_path {
-            candidates.push(
-                PathBuf::from(pp)
-                    .join(".claude")
-                    .join("skills")
-                    .join(leaf_name)
-                    .join("SKILL.md"),
-            );
-        }
-        candidates.push(
-            home()
-                .join(".claude")
-                .join("skills")
-                .join(leaf_name)
-                .join("SKILL.md"),
-        );
-
-        let plugins_dir = home().join(".claude").join("plugins");
-        if let Ok(entries) = std::fs::read_dir(&plugins_dir) {
-            for entry in entries.flatten() {
-                if is_dir_entry(&entry) {
-                    candidates.push(
-                        plugins_dir
-                            .join(entry.file_name())
-                            .join("skills")
-                            .join(leaf_name)
-                            .join("SKILL.md"),
-                    );
-                }
-            }
-        }
-    }
-}
-
-fn add_cached_candidates(
-    plugin_prefix: Option<&str>,
-    leaf_name: &str,
-    candidates: &mut Vec<PathBuf>,
-) {
-    // Plugin cache layout:
-    // ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>/SKILL.md
-    let cache_dir = home().join(".claude").join("plugins").join("cache");
-    if let Ok(marketplaces) = std::fs::read_dir(&cache_dir) {
-        for marketplace in marketplaces.flatten() {
-            if !is_dir_entry(&marketplace) {
-                continue;
-            }
-            let market_dir = cache_dir.join(marketplace.file_name());
-            if let Ok(plugins) = std::fs::read_dir(&market_dir) {
-                for plugin in plugins.flatten() {
-                    if !is_dir_entry(&plugin) {
-                        continue;
-                    }
-                    if let Some(pp) = plugin_prefix
-                        && plugin.file_name().to_string_lossy() != pp
-                    {
-                        continue;
-                    }
-                    let plugin_dir = market_dir.join(plugin.file_name());
-                    if let Ok(versions) = std::fs::read_dir(&plugin_dir) {
-                        for version in versions.flatten() {
-                            if !is_dir_entry(&version) {
-                                continue;
-                            }
-                            candidates.push(
-                                plugin_dir
-                                    .join(version.file_name())
-                                    .join("skills")
-                                    .join(leaf_name)
-                                    .join("SKILL.md"),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
+    Some(path)
 }
 
 #[cfg(test)]
@@ -302,6 +233,7 @@ mod tests {
             "definitely-not-a-real-skill-xyz",
             Some(&mut cache),
         );
+        let out = out.unwrap();
         assert!(out.ends_with(".claude/skills/definitely-not-a-real-skill-xyz/SKILL.md"));
         assert_eq!(cache.get("definitely-not-a-real-skill-xyz"), Some(&out));
     }

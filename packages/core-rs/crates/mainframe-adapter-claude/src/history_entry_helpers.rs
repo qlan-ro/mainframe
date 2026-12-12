@@ -91,3 +91,24 @@ pub(super) fn value_object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
         None => HashMap::new(),
     }
 }
+
+pub(super) fn plugin_refusal(reason: &str) -> bool {
+    let Some((plugin, why)) = reason
+        .strip_prefix("comes from ")
+        .and_then(|s| s.split_once(", which "))
+    else {
+        return false;
+    };
+    if plugin.trim().is_empty() || reason.contains('\n') {
+        return false;
+    }
+    matches!(
+        why,
+        "your organization turned off."
+            | "isn't running in this session."
+            | "is turned off. Turn it on in /plugin."
+    ) || why
+        .strip_prefix("is turned off. To turn it on, run `claude plugin enable ")
+        .and_then(|s| s.strip_suffix("` in a terminal, then restart Claude Code."))
+        .is_some_and(|id| !id.is_empty() && !id.contains(char::is_whitespace))
+}

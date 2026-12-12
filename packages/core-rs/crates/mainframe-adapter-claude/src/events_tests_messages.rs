@@ -149,17 +149,24 @@ fn a_skill_name_resolves_to_the_installed_file_else_the_home_convention() {
     let project = tempfile::tempdir().unwrap();
     let installed = project.path().join(".claude/skills/pencil/SKILL.md");
     std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
-    std::fs::write(&installed, "# Pencil\nbody").unwrap();
+    std::fs::write(&installed, "\u{feff}---\nname: draw\n---\n# Pencil\nbody").unwrap();
     let in_project = |event| {
         let path = project.path().to_str().unwrap();
         let sink = RecordingSink::default();
         feed(&session_at(path, Arc::default()), &sink, event);
         sink
     };
+    let nested = project
+        .path()
+        .join("apps/web/.claude/skills/deploy/SKILL.md");
+    std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
+    std::fs::write(&nested, "# Deploy").unwrap();
     let missing = "__definitely-not-installed";
     let home = dirs::home_dir().unwrap().join(".claude/skills");
     for (name, path) in [
         ("pencil", installed.clone()),
+        ("apps/web:deploy", nested),
+        ("draw", installed.clone()),
         (missing, home.join(missing).join("SKILL.md")),
     ] {
         let call = assistant(json!([tool("tu_1", "Skill", json!({"skill": name}))]));
@@ -205,5 +212,17 @@ fn an_artifact_publish_is_reported_for_the_session_and_its_subagents() {
             assert_eq!(reported, expected, "{carrier}: {result}");
             assert_eq!(sink.all(carrier).len(), 1, "{carrier}: {result}");
         }
+    }
+}
+
+#[test]
+fn remote_skills_do_not_point_to_an_unrelated_local_file() {
+    for name in [
+        "server:lookup",
+        "anthropic-skills:remote",
+        "../escape:deploy",
+    ] {
+        let call = assistant(json!([tool("tu_1", "Skill", json!({"skill": name}))]));
+        assert!(run([call]).all("on_skill_file").is_empty(), "{name}");
     }
 }

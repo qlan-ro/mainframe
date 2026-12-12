@@ -84,7 +84,7 @@ fn match_disabled_command(content: &str) -> Option<&str> {
                         | "This session uses apiKeyHelper instead."
                 )
             });
-    unavailable.then_some(name)
+    (unavailable || plugin_refusal(reason)).then_some(name)
 }
 
 fn match_legacy_command_error<'a>(entry: &Value, content: &'a str) -> Option<&'a str> {

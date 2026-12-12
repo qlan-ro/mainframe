@@ -109,6 +109,10 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
     let subscription =
         "/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.";
     let bedrock = "/artifacts isn't available with Bedrock. See https://code.claude.com/docs/en/feature-availability";
+    let disabled = "/radio comes from Extras, which is turned off. Turn it on in /plugin.";
+    let managed = "/radio comes from Extras, which your organization turned off.";
+    let missing = "/radio comes from Extras, which isn't running in this session.";
+    let terminal = "/radio comes from Extras, which is turned off. To turn it on, run `claude plugin enable cc-plugin-promos@builtin` in a terminal, then restart Claude Code.";
     let unknown = "Unknown command: /typo";
     let policy = "/usage isn't available in this session.";
     for (entry, command, reason) in [
@@ -117,6 +121,10 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
         (notice(subscription), "/artifacts", subscription),
         (notice(unset), "/artifacts", unset),
         (notice(bedrock), "/artifacts", bedrock),
+        (notice(disabled), "/radio", disabled),
+        (notice(managed), "/radio", managed),
+        (notice(missing), "/radio", missing),
+        (notice(terminal), "/radio", terminal),
     ] {
         let messages = synthesize_command_error(&entry, "c1").unwrap();
         let shown: Vec<_> = messages
@@ -133,4 +141,8 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
         );
     }
     assert!(synthesize_command_error(&user(unset), "c1").is_none());
+    assert!(
+        synthesize_command_error(&notice("/radio comes from Extras, which failed."), "c1")
+            .is_none()
+    );
 }
