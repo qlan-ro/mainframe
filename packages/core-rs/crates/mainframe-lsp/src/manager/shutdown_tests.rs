@@ -128,7 +128,7 @@ async fn resolved_command_cannot_spawn_after_shutdown_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("spawned");
     let (manager, resolver) = fixture(marker.clone());
-    let pending = manager.state.spawn("project", "rust", "/tmp");
+    let pending = manager.state.spawn("project", "rust", Path::new("/tmp"));
     tokio::pin!(pending);
     assert_pending(pending.as_mut()).await;
     bounded(manager.shutdown_all()).await;

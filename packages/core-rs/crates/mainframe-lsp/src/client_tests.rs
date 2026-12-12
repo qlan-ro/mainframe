@@ -1,26 +1,27 @@
 use super::*;
 use crate::LspManager;
-use crate::test_fixtures::{bounded, echo_manager, script_manager, timeouts, wait_for};
+use crate::test_fixtures::{
+    INITIALIZE_REQUEST, bounded, echo_manager, message, script_manager, spawn, timeouts, wait_for,
+};
+use serde_json::Value;
 
+const INITIALIZED: &str = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
 const INITIALIZE_RESPONSE: &str =
     r#"{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"hoverProvider":true}}}"#;
 
-fn message(text: &str) -> Option<ClientEvent> {
-    Some(ClientEvent::Message(text.to_owned()))
-}
-
-async fn spawn(manager: &LspManager) -> Arc<LspServerHandle> {
-    manager.connect("p1", "typescript", "/tmp").await.unwrap()
-}
-
-/// A session over a fresh `cat` server whose cache holds an `initialize`
-/// result, as after a first editor connected and disconnected.
+/// A fresh `cat` server whose first session completed the handshake, as
+/// after a first editor connected and disconnected.
 async fn initialized_server(manager: &LspManager) -> Arc<LspServerHandle> {
     let handle = spawn(manager).await;
     let mut first = manager.attach(&handle);
     assert!(!first.is_reattach());
+    // `cat` echoes the request, then the response the test plays for it.
+    first.forward(INITIALIZE_REQUEST.to_owned()).await;
+    assert_eq!(bounded(first.recv()).await, message(INITIALIZE_REQUEST));
     first.forward(INITIALIZE_RESPONSE.to_owned()).await;
     assert_eq!(bounded(first.recv()).await, message(INITIALIZE_RESPONSE));
+    first.forward(INITIALIZED.to_owned()).await;
+    assert_eq!(bounded(first.recv()).await, message(INITIALIZED));
     assert_eq!(
         handle.initialize_result(),
         Some(serde_json::json!({ "capabilities": { "hoverProvider": true } }))
@@ -79,6 +80,9 @@ async fn a_replaced_session_closes_without_detaching_its_successor() {
     let handle = spawn(&manager).await;
     let mut first = manager.attach(&handle);
     let mut second = manager.attach(&handle);
+    first
+        .forward(r#"{"jsonrpc":"2.0","method":"stale"}"#.to_owned())
+        .await;
     assert_eq!(
         bounded(first.recv()).await,
         Some(ClientEvent::Close {
@@ -136,23 +140,4 @@ async fn a_server_exit_closes_the_session_and_frees_the_slot() {
         })
     );
     assert!(manager.active_languages("p1").is_empty());
-}
-
-#[test]
-fn replay_answers_initialize_requests_only() {
-    assert!(matches!(
-        classify_replay(r#"{"jsonrpc":"2.0","id":3,"method":"initialize"}"#),
-        Replay::Initialize { id } if id == 3
-    ));
-    assert!(matches!(
-        classify_replay(r#"{"jsonrpc":"2.0","id":null,"method":"initialize"}"#),
-        Replay::Other
-    ));
-    assert!(matches!(
-        classify_replay(r#"{"jsonrpc":"2.0","method":"initialized"}"#),
-        Replay::Initialized
-    ));
-    for other in [r#"{"method":"textDocument/didOpen"}"#, "not json"] {
-        assert!(matches!(classify_replay(other), Replay::Other), "{other}");
-    }
 }

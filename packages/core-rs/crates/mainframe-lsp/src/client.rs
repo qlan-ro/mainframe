@@ -1,15 +1,12 @@
-//! An editor session over a running language server. A server outlives its
-//! sessions: the first session's `initialize` result is cached, and a later
-//! session's handshake is answered from that cache, because a server accepts
-//! `initialize` only once.
+//! An editor session over a running language server.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::manager::{ClientSlot, LspServerHandle, ManagerState};
+use crate::protocol;
 
 /// What the socket should send next.
 #[derive(Debug, PartialEq, Eq)]
@@ -28,33 +25,27 @@ pub struct LspClient {
     handle: Arc<LspServerHandle>,
     id: u64,
     events: mpsc::UnboundedReceiver<ClientEvent>,
-    /// The session attached to an initialized server and is still replaying
-    /// its handshake from the cache.
-    replaying: bool,
+    reattach: bool,
 }
 
 impl LspClient {
     pub(crate) fn attach(state: Arc<ManagerState>, handle: Arc<LspServerHandle>) -> Self {
         let id = NEXT_CLIENT_ID.fetch_add(1, Ordering::Relaxed);
         let (events_tx, events) = mpsc::unbounded_channel();
-        let replaying = handle.initialize_result().is_some();
-        let slot = ClientSlot::new(id, events_tx, replaying);
-        let previous = state.attach_client(&handle, slot);
-        if let Some(previous) = previous {
-            tracing::info!(language = %handle.language(), "closing the LSP session this connection replaces");
-            previous.close(1001, "Replaced by new client");
-        }
+        let reattach = state.attach_client(&handle, ClientSlot::new(id, events_tx));
         Self {
             state,
             handle,
             id,
             events,
-            replaying,
+            reattach,
         }
     }
 
+    /// Whether the session joined a server another session already started
+    /// the handshake with.
     pub fn is_reattach(&self) -> bool {
-        self.replaying
+        self.reattach
     }
 
     /// The next event for the socket; `None` once the session is detached.
@@ -63,60 +54,25 @@ impl LspClient {
     }
 
     /// Forwards one editor message to the server, waiting for stdin room.
-    /// While a reconnecting session replays its handshake, `initialize` is
-    /// answered from the cache and `initialized` is dropped.
+    /// A reattaching session's handshake is answered from the cache.
     pub async fn forward(&mut self, message: String) {
-        if self.replaying {
-            match classify_replay(&message) {
-                Replay::Initialize { id } => {
-                    if let Some(result) = self.handle.initialize_result() {
-                        let reply =
-                            serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result });
-                        self.handle.send_to_client(self.id, reply.to_string());
-                    }
-                    return;
-                }
-                Replay::Initialized => {
-                    self.go_live();
-                    return;
-                }
-                Replay::Other => self.go_live(),
+        let kind = protocol::classify_editor(&message);
+        match self.handle.reserve().await {
+            Ok(permit) => self.handle.admit(self.id, &kind, &message, permit),
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    language = %self.handle.language(),
+                    "LSP message not written to the server"
+                );
             }
         }
-        if let Err(error) = self.handle.write(&message).await {
-            tracing::warn!(%error, language = %self.handle.language(), "LSP message not written to the server");
-        }
-    }
-
-    fn go_live(&mut self) {
-        self.replaying = false;
-        self.handle.go_live(self.id);
     }
 }
 
 impl Drop for LspClient {
     fn drop(&mut self) {
         self.state.detach_client(&self.handle, self.id);
-    }
-}
-
-enum Replay {
-    Initialize { id: Value },
-    Initialized,
-    Other,
-}
-
-fn classify_replay(message: &str) -> Replay {
-    let Ok(value) = serde_json::from_str::<Value>(message) else {
-        return Replay::Other;
-    };
-    match value.get("method").and_then(Value::as_str) {
-        Some("initialize") => match value.get("id") {
-            Some(id) if !id.is_null() => Replay::Initialize { id: id.clone() },
-            _ => Replay::Other,
-        },
-        Some("initialized") => Replay::Initialized,
-        _ => Replay::Other,
     }
 }
 
