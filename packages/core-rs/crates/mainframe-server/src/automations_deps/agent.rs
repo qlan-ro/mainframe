@@ -17,6 +17,8 @@ use crate::db::Db;
 
 use super::chat_port::AgentChatPort;
 
+const STOPPED_UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+
 pub struct DaemonAgentPort {
     chats: Arc<dyn AgentChatPort>,
     broadcast: broadcast::Sender<DaemonEvent>,
@@ -84,11 +86,6 @@ impl DaemonAgentPort {
             .map_err(|err| AgentPortError(format!("cannot resolve a base branch: {err}")))
     }
 
-    fn take_receiver(&self, chat_id: &str) -> broadcast::Receiver<DaemonEvent> {
-        let taken = self.pending.lock_recover().remove(chat_id);
-        taken.unwrap_or_else(|| self.broadcast.subscribe())
-    }
-
     async fn wait_terminal(
         &self,
         chat_id: &str,
@@ -96,29 +93,61 @@ impl DaemonAgentPort {
     ) -> Result<AgentOutcome, AgentPortError> {
         loop {
             match rx.recv().await {
-                Ok(DaemonEvent::ChatUpdated {
-                    chat,
-                    reason: Some(reason),
-                }) if chat.id == chat_id => {
-                    return Ok(match reason {
-                        ChatUpdatedReason::Completed => AgentOutcome::Completed {
-                            final_text: self.chats.last_assistant_text(chat_id).await,
-                        },
-                        ChatUpdatedReason::Error => AgentOutcome::Errored,
-                        ChatUpdatedReason::Interrupted => AgentOutcome::Interrupted,
-                    });
+                Ok(event) => {
+                    if let Some(reason) = terminal_reason(&event, chat_id) {
+                        return Ok(self.outcome(chat_id, reason).await);
+                    }
                 }
-                Ok(_) => {}
                 Err(broadcast::error::RecvError::Lagged(missed)) => {
-                    // A terminal frame may be among the dropped ones; the
-                    // deadline sweep is the backstop for a hung wait.
                     tracing::warn!(chat_id, missed, "agent watch lagged on the event bus");
+                    if !self.chats.is_busy(chat_id) {
+                        return self.settle_from_buffer(chat_id, &mut rx).await;
+                    }
                 }
                 Err(broadcast::error::RecvError::Closed) => {
                     return Err(AgentPortError("daemon event stream closed".to_string()));
                 }
             }
         }
+    }
+
+    /// The chat is not busy, so only a terminal frame already in the buffer can settle it.
+    async fn settle_from_buffer(
+        &self,
+        chat_id: &str,
+        rx: &mut broadcast::Receiver<DaemonEvent>,
+    ) -> Result<AgentOutcome, AgentPortError> {
+        use broadcast::error::TryRecvError;
+        loop {
+            match rx.try_recv() {
+                Ok(event) => {
+                    if let Some(reason) = terminal_reason(&event, chat_id) {
+                        return Ok(self.outcome(chat_id, reason).await);
+                    }
+                }
+                Err(TryRecvError::Lagged(_)) => {}
+                Err(TryRecvError::Empty | TryRecvError::Closed) => {
+                    return Err(AgentPortError(STOPPED_UNWATCHED.to_string()));
+                }
+            }
+        }
+    }
+
+    async fn outcome(&self, chat_id: &str, reason: ChatUpdatedReason) -> AgentOutcome {
+        match reason {
+            ChatUpdatedReason::Completed => AgentOutcome::Completed {
+                final_text: self.chats.last_assistant_text(chat_id).await,
+            },
+            ChatUpdatedReason::Error => AgentOutcome::Errored,
+            ChatUpdatedReason::Interrupted => AgentOutcome::Interrupted,
+        }
+    }
+}
+
+fn terminal_reason(event: &DaemonEvent, chat_id: &str) -> Option<ChatUpdatedReason> {
+    match event {
+        DaemonEvent::ChatUpdated { chat, reason } if chat.id == chat_id => *reason,
+        _ => None,
     }
 }
 
@@ -184,7 +213,18 @@ impl AgentPort for DaemonAgentPort {
         chat_id: &'a str,
     ) -> BoxFuture<'a, Result<AgentOutcome, AgentPortError>> {
         Box::pin(async move {
-            let rx = self.take_receiver(chat_id);
+            let pending = self.pending.lock_recover().remove(chat_id);
+            let rx = match pending {
+                Some(rx) => rx,
+                // A re-attach: subscribe before reading the chat, so a turn that ends in between stays buffered.
+                None => {
+                    let mut rx = self.broadcast.subscribe();
+                    if !self.chats.is_busy(chat_id) {
+                        return self.settle_from_buffer(chat_id, &mut rx).await;
+                    }
+                    rx
+                }
+            };
             self.wait_terminal(chat_id, rx).await
         })
     }

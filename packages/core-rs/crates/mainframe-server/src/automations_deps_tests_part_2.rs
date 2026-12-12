@@ -112,3 +112,87 @@ async fn event_source_projects_terminal_chat_updates_only() {
         }
     );
 }
+
+fn busy_chat() -> Arc<FakeChatPort> {
+    Arc::new(FakeChatPort {
+        busy: true,
+        ..Default::default()
+    })
+}
+
+const UNWATCHED: &str = "agent chat stopped while the daemon was not watching it (restart or event backlog); result unknown";
+
+#[tokio::test]
+async fn reattached_watch_on_a_chat_that_is_not_running_settles() {
+    // After a restart the chat's CLI is gone and boot reset it to idle with a
+    // silent DB write: no terminal chat.updated will ever arrive.
+    let fake = Arc::new(FakeChatPort::default());
+    let (tx, _rx) = broadcast::channel(16);
+    let port = agent_port(fake, tx);
+
+    let settled = tokio::time::timeout(Duration::from_secs(2), port.watch("chat_1")).await;
+    let outcome = settled.expect("re-attached watch on an idle chat never settled");
+    assert_eq!(outcome.unwrap_err().to_string(), UNWATCHED);
+}
+
+/// Starts a watch on a bus that holds two frames, then overflows it.
+async fn watch_after_overflow(busy: bool, frames: Vec<DaemonEvent>) -> Option<String> {
+    let fake = Arc::new(FakeChatPort {
+        busy,
+        ..Default::default()
+    });
+    let (tx, _rx) = broadcast::channel(2);
+    let port = agent_port(fake, tx.clone());
+    port.start(request(Some("p1"))).await.unwrap();
+    for frame in frames {
+        tx.send(frame).unwrap();
+    }
+    let settled = tokio::time::timeout(Duration::from_millis(300), port.watch("chat_1")).await;
+    Some(match settled.ok()? {
+        Ok(outcome) => format!("{outcome:?}"),
+        Err(err) => err.to_string(),
+    })
+}
+
+#[tokio::test]
+async fn a_lagged_watch_settles_when_the_terminal_frame_was_dropped() {
+    let done = updated("chat_1", Some(ChatUpdatedReason::Completed));
+    let frames = vec![done, updated("a", None), updated("b", None)];
+    assert_eq!(
+        watch_after_overflow(false, frames).await.as_deref(),
+        Some(UNWATCHED)
+    );
+}
+
+#[tokio::test]
+async fn a_lagged_watch_still_reads_a_terminal_frame_left_in_the_buffer() {
+    let failed = updated("chat_1", Some(ChatUpdatedReason::Error));
+    let frames = vec![updated("a", None), updated("b", None), failed];
+    assert_eq!(
+        watch_after_overflow(false, frames).await.as_deref(),
+        Some("Errored")
+    );
+}
+
+#[tokio::test]
+async fn a_lagged_watch_keeps_waiting_while_the_chat_is_busy() {
+    let frames = vec![updated("a", None), updated("b", None), updated("c", None)];
+    assert_eq!(watch_after_overflow(true, frames).await, None);
+}
+
+#[tokio::test]
+async fn reattached_watch_reads_a_turn_that_ended_while_it_attached() {
+    let (tx, _rx) = broadcast::channel(16);
+    let bus = tx.clone();
+    let fake = Arc::new(FakeChatPort {
+        on_busy_check: Some(Box::new(move || {
+            let _ = bus.send(updated("chat_1", Some(ChatUpdatedReason::Interrupted)));
+        })),
+        ..Default::default()
+    });
+    let port = agent_port(fake, tx);
+
+    let settled = tokio::time::timeout(Duration::from_secs(2), port.watch("chat_1")).await;
+    let outcome = settled.expect("re-attached watch never settled");
+    assert_eq!(outcome.unwrap(), AgentOutcome::Interrupted);
+}
