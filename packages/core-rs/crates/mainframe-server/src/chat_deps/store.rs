@@ -85,6 +85,9 @@ impl ChatStore for DaemonChatDeps {
     ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
         super::store_queue::idle_queue_list(&self.db, chat_id)
     }
+    fn idle_queue_chat_ids(&self) -> Result<Option<std::collections::HashSet<String>>, SeamError> {
+        super::store_queue::idle_queue_chat_ids(&self.db).map(Some)
+    }
     fn idle_queue_remove(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         super::store_queue::take(&self.db, chat_id, uuid, false)
     }

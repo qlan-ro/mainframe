@@ -48,6 +48,8 @@ mod chat_background_activity;
 mod chat_default_model_catalog;
 #[path = "chat_fork.rs"]
 mod chat_fork;
+#[path = "chat_list_enrich.rs"]
+mod chat_list_enrich;
 #[path = "chat_storage_failures.rs"]
 mod chat_storage_failures;
 #[path = "claude_history_prompt_boundaries.rs"]

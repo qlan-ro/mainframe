@@ -33,8 +33,9 @@ impl ChatManager {
     }
 
     fn enrich_all(&self, mut chats: Vec<Chat>) -> Vec<Chat> {
+        let mut cache = self.shared.enrich_cache();
         for chat in &mut chats {
-            self.shared.enrich(chat);
+            self.shared.enrich_with(chat, &mut cache);
         }
         chats
     }

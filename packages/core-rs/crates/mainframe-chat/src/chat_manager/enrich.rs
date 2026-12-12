@@ -3,15 +3,33 @@ use mainframe_db::idle_compaction_queue::{DeliveryState, QueuePause, QueuedInput
 use mainframe_types::orchestration::OutboxDelivery;
 use mainframe_types::sync::LockExt as _;
 
+/// Store answers shared by every chat of one listing.
+#[derive(Default)]
+pub(crate) struct EnrichCache {
+    project_paths: HashMap<String, Option<String>>,
+    queued_chats: Option<std::collections::HashSet<String>>,
+}
+
 impl ChatShared {
     fn has_pending(&self, chat_id: &str) -> bool {
         self.permissions.lock_recover().has_pending(chat_id)
+    }
+
+    pub(crate) fn enrich_cache(&self) -> EnrichCache {
+        EnrichCache {
+            project_paths: HashMap::new(),
+            queued_chats: self.deps.idle_queue_chat_ids().ok().flatten(),
+        }
     }
 
     /// Sets every derived field: display status, background activity, the
     /// directory signals, the side chat's and delegated children's waiting
     /// state, and the agent outbox.
     pub(crate) fn enrich(&self, chat: &mut Chat) {
+        self.enrich_with(chat, &mut EnrichCache::default());
+    }
+
+    pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
         let session = self
             .active(&chat.id)
             .and_then(|cell| cell.lock_recover().session.clone());
@@ -23,7 +41,11 @@ impl ChatShared {
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(|id| self.has_pending(id));
         let live = self.deps.tracker_list_live(&chat.id);
-        let project_path = self.deps.projects_get_path(&chat.project_id);
+        let project_path = cache
+            .project_paths
+            .entry(chat.project_id.clone())
+            .or_insert_with(|| self.deps.projects_get_path(&chat.project_id))
+            .clone();
         enrich_chat(
             chat,
             has_pending,
@@ -31,14 +53,18 @@ impl ChatShared {
             project_path.as_deref(),
             side_chat_waiting,
         );
-        self.enrich_orchestration(chat);
+        let queued = cache
+            .queued_chats
+            .as_ref()
+            .is_none_or(|ids| ids.contains(&chat.id));
+        self.enrich_orchestration(chat, queued);
     }
 
     /// `delegated_waiting` follows live gates, as `side_chat_waiting` does,
     /// so a permission prompt anywhere in the chat's open task subtree shows
     /// on it the moment it opens. `None` when the chat has no unfinished
     /// delegated tasks.
-    fn enrich_orchestration(&self, chat: &mut Chat) {
+    fn enrich_orchestration(&self, chat: &mut Chat, queued: bool) {
         let lineage = &mut chat.orchestration;
         lineage.delegated_waiting = (!lineage.active_child_ids.is_empty()).then(|| {
             lineage
@@ -47,7 +73,7 @@ impl ChatShared {
                 .any(|id| self.has_pending(id))
         });
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
-        if let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
+        if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
             let stored = self.stored_pause(&chat.id, &queue);
             outbox.extend(queue.into_iter().filter_map(|input| {
                 let title = input.task_result_title()?.to_owned();
