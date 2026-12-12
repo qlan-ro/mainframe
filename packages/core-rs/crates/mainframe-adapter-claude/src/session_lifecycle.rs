@@ -188,7 +188,7 @@ impl ClaudeSession {
                     &id,
                     &self.project_path,
                     self.session_file_path.as_deref(),
-                    self.history_index.as_deref(),
+                    self.caches.history_index.as_deref(),
                 )
                 .await;
                 (id, base, found)
@@ -198,7 +198,7 @@ impl ClaudeSession {
                 let found = crate::history::history_discovery::discover_indexed_files_in_dir(
                     &session_id,
                     &dir,
-                    self.history_index.as_deref(),
+                    self.caches.history_index.as_deref(),
                 )
                 .await;
                 (session_id, dir, found)
