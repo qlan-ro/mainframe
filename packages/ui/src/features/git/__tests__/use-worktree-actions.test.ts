@@ -2,64 +2,74 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { ApiRequestError } from '@/lib/api/http';
-import { deleteWorktree, getProjectWorktrees } from '@/lib/api/git';
+import { deleteWorktree } from '@/lib/api/git';
 import { mfToast } from '@/lib/toast';
 import { requestGitConfirm } from '../git-confirm';
 import { useWorktreeActions } from '../use-worktree-actions';
 
-vi.mock('@/lib/api/git', () => ({ getProjectWorktrees: vi.fn(), deleteWorktree: vi.fn() }));
+vi.mock('@/lib/api/git', () => ({ deleteWorktree: vi.fn() }));
 vi.mock('../git-confirm', () => ({ requestGitConfirm: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
 
 const LOST = 'Deleting this worktree would lose work: it has uncommitted changes.';
+const TOKEN = 'token-for-these-losses';
+const lost = (message = LOST, token = TOKEN) => new ApiRequestError(message, [], 409, undefined, token);
 const loadBranches = vi.fn(async () => {});
 
-async function deleteFeat(): Promise<void> {
+async function deleteFeat(path: string | null = '/b/topic'): Promise<void> {
   const withBusy = async (fn: () => Promise<void>) => {
     await fn();
     return true;
   };
   const { result } = renderHook(() => useWorktreeActions({ port: 31415, projectId: 'p1', loadBranches, withBusy }));
-  await result.current.handleDeleteWorktree('feat', 'feat');
+  await result.current.handleDeleteWorktree('topic', path ?? undefined, 'feat');
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getProjectWorktrees).mockResolvedValue([{ path: '/repo/.worktrees/feat', branch: 'feat' }] as never);
   vi.mocked(requestGitConfirm).mockResolvedValue(true);
   vi.mocked(deleteWorktree).mockResolvedValue(undefined);
 });
 
 it('deletes at once when the daemon has nothing to lose', async () => {
   await deleteFeat();
-  expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', undefined);
+  expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/b/topic', 'feat', undefined);
   expect(requestGitConfirm).toHaveBeenCalledTimes(1);
   expect(mfToast.success).toHaveBeenCalledTimes(1);
 });
 
-it('sends back the losses only after the person has seen them', async () => {
-  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError(LOST, [], 409));
+it('deletes the worktree the menu named, not another with the same directory name', async () => {
+  await deleteFeat('/b/topic');
+  expect(deleteWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'p1', '/b/topic', 'feat', undefined);
+});
+
+it('deletes nothing when the branch list gave no worktree path', async () => {
+  await deleteFeat(null);
+  expect(deleteWorktree).not.toHaveBeenCalled();
+  expect(mfToast.error).toHaveBeenCalledTimes(1);
+});
+
+it('sends back the token only after the person has seen the losses', async () => {
+  vi.mocked(deleteWorktree).mockRejectedValueOnce(lost());
   await deleteFeat();
   expect(requestGitConfirm).toHaveBeenLastCalledWith(
     expect.objectContaining({ body: LOST, confirmLabel: 'Delete anyway', destructive: true }),
   );
-  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', LOST);
+  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/b/topic', 'feat', TOKEN);
   expect(mfToast.success).toHaveBeenCalledTimes(1);
 });
 
 it('asks again when the losses changed while the question was open', async () => {
   const more = `${LOST.slice(0, -1)}; branch feat has commits that no other branch, tag or remote holds.`;
-  vi.mocked(deleteWorktree)
-    .mockRejectedValueOnce(new ApiRequestError(LOST, [], 409))
-    .mockRejectedValueOnce(new ApiRequestError(more, [], 409));
+  vi.mocked(deleteWorktree).mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost(more, 'token-for-more'));
   await deleteFeat();
   expect(requestGitConfirm).toHaveBeenCalledTimes(3);
   expect(requestGitConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ body: more }));
-  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/repo/.worktrees/feat', 'feat', more);
+  expect(deleteWorktree).toHaveBeenLastCalledWith(31415, 'p1', '/b/topic', 'feat', 'token-for-more');
 });
 
 it('keeps the worktree when the person declines to lose the work', async () => {
-  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError(LOST, [], 409));
+  vi.mocked(deleteWorktree).mockRejectedValueOnce(lost());
   vi.mocked(requestGitConfirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   await deleteFeat();
   expect(deleteWorktree).toHaveBeenCalledTimes(1);
@@ -70,6 +80,13 @@ it('keeps the worktree when the person declines to lose the work', async () => {
 it('does not offer to force a failure that is not about lost work', async () => {
   vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError('Worktree path does not exist', [], 400));
   await expect(deleteFeat()).rejects.toThrow('Worktree path does not exist');
+  expect(requestGitConfirm).toHaveBeenCalledTimes(1);
+  expect(deleteWorktree).toHaveBeenCalledTimes(1);
+});
+
+it('does not offer to force losses the daemon could not name a token for', async () => {
+  vi.mocked(deleteWorktree).mockRejectedValueOnce(new ApiRequestError(LOST, [], 409));
+  await expect(deleteFeat()).rejects.toThrow(LOST);
   expect(requestGitConfirm).toHaveBeenCalledTimes(1);
   expect(deleteWorktree).toHaveBeenCalledTimes(1);
 });

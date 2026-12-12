@@ -155,7 +155,8 @@ async fn delete_after_seeing_the_losses(
     let refused = client.post(url).json(&request).send().await.unwrap();
     assert_eq!(refused.status(), 409);
     assert!(worktree.exists());
-    request["acknowledged"] = refused.json::<serde_json::Value>().await.unwrap()["error"].clone();
+    request["acknowledged"] =
+        refused.json::<serde_json::Value>().await.unwrap()["confirmToken"].clone();
     client.post(url).json(&request).send().await.unwrap()
 }
 

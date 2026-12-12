@@ -142,7 +142,7 @@ async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
         let body = axum::body::Bytes::from(request.to_string());
         let response = delete_worktree(State(ctx.clone()), Path(project_id.clone()), body).await;
         let (status, body) = read(response).await.unwrap();
-        request["acknowledged"] = body["error"].clone();
+        request["acknowledged"] = body["confirmToken"].clone();
         answers.push(status);
     }
     assert_eq!(answers, [StatusCode::CONFLICT, StatusCode::OK]);
@@ -159,3 +159,6 @@ mod shared_project;
 
 #[path = "worktree_hidden_loss_tests.rs"]
 mod hidden_loss;
+
+#[path = "worktree_delete_target_tests.rs"]
+mod delete_target;

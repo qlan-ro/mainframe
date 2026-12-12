@@ -14,19 +14,21 @@ pub(super) async fn hazards(worktree_path: &str) -> Vec<RemovalLoss> {
     found
 }
 
+// Explicit flags: `status.showUntrackedFiles=no` would hide untracked files. Every ignored
+// file is listed so git descends into ignored folders and stops at any repository inside them.
+pub(super) const STATUS_ARGS: [&str; 6] = [
+    "status",
+    "--porcelain",
+    "-z",
+    "--untracked-files=all",
+    "--ignored=traditional",
+    "--ignore-submodules=none",
+];
+
 /// What `git status` reports, with repositories inside ignored folders, which
 /// `git worktree remove` deletes without asking. `None` when git could not tell.
 pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss>> {
-    // Explicit flags: `status.showUntrackedFiles=no` would hide untracked files.
-    let status = [
-        "status",
-        "--porcelain",
-        "-z",
-        "--untracked-files=all",
-        "--ignored=traditional",
-        "--ignore-submodules=none",
-    ];
-    let listing = match run_worktree_git(&status, worktree_path, GitTimeout::Default).await {
+    let listing = match run_worktree_git(&STATUS_ARGS, worktree_path, GitTimeout::Default).await {
         Ok(listing) => listing,
         Err(error) => {
             tracing::warn!(%error, path = %worktree_path, "could not read the worktree's status; leaving it in place");
@@ -100,7 +102,7 @@ async fn git_dir_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
     let mut found = Vec::new();
     for (name, path) in OWN_GIT_STATE.iter().zip(paths.lines()) {
         let state = Path::new(worktree_path).join(path.trim());
-        if state.symlink_metadata().is_ok() {
+        if tokio::fs::symlink_metadata(&state).await.is_ok() {
             found.push(match *name {
                 "modules" => RemovalLoss::Submodules,
                 _ => RemovalLoss::PausedRebase,
@@ -123,18 +125,25 @@ async fn index_hazards(worktree_path: &str) -> Vec<RemovalLoss> {
         };
         let on_disk = Path::new(worktree_path).join(file);
         let skipped = stage.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S');
-        if skipped && on_disk.symlink_metadata().is_ok() {
+        if skipped && tokio::fs::symlink_metadata(&on_disk).await.is_ok() {
             found.push(RemovalLoss::HiddenEdits);
         }
         let gitlink = stage
             .get(2..)
             .is_some_and(|mode| mode.starts_with("160000 "));
         // `git status` reports nothing inside a submodule's directory, populated or not.
-        if gitlink && std::fs::read_dir(&on_disk).is_ok_and(|mut dir| dir.next().is_some()) {
+        if gitlink && has_entries(&on_disk).await {
             found.push(RemovalLoss::Submodules);
         }
     }
     found
+}
+
+async fn has_entries(dir: &Path) -> bool {
+    match tokio::fs::read_dir(dir).await {
+        Ok(mut entries) => matches!(entries.next_entry().await, Ok(Some(_))),
+        Err(_) => false,
+    }
 }
 
 /// The worktree's lock, and other worktrees whose directories are inside it.

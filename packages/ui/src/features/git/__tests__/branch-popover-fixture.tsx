@@ -27,7 +27,7 @@ export const BRANCHES: BranchListResult = {
   local: [
     { name: 'main', current: true },
     { name: 'feat/login', current: false, tracking: 'upstream/team/login' },
-    { name: 'topic', current: false, worktree: 'wt-dir' },
+    { name: 'topic', current: false, worktree: 'wt-dir', worktreePath: '/wt/wt-dir' },
   ],
   remote: ['origin/main'],
   worktrees: ['wt-dir'],

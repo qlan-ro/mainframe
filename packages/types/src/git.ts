@@ -5,6 +5,8 @@ export interface BranchInfo {
   ahead?: number;
   behind?: number;
   worktree?: string;
+  /** The checked-out worktree's path as git lists it; names the worktree when two share a directory name. */
+  worktreePath?: string;
 }
 
 export interface BranchListResult {

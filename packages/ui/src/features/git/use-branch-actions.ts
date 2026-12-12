@@ -56,7 +56,11 @@ export interface BranchActions {
   handleRebase: (branch: string) => Promise<boolean>;
   handleRename: (oldName: string, newName: string) => Promise<boolean>;
   handleDelete: (branch: string, isRemote?: boolean) => Promise<boolean>;
-  handleDeleteWorktree: (worktreeDirName: string, branchName: string | undefined) => Promise<boolean>;
+  handleDeleteWorktree: (
+    worktreeDirName: string,
+    worktreePath: string | undefined,
+    branchName: string | undefined,
+  ) => Promise<boolean>;
   handleFetch: () => Promise<boolean>;
   handleUpdateAll: () => Promise<boolean>;
   handleAbort: () => Promise<boolean>;

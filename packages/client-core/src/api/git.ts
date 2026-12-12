@@ -234,7 +234,7 @@ function worktreeManagement(http: Http, projGit: (port: number, projectId: strin
   const getProjectWorktrees = async (port: number, projectId: string): Promise<WorktreeEntry[]> =>
     (await http.request<{ worktrees: WorktreeEntry[] }>('GET', `${projGit(port, projectId)}/worktrees`)).worktrees;
 
-  /** The daemon answers 409 naming the work a delete would lose; it loses it only when sent that text back. */
+  /** The daemon answers 409 naming the work a delete would lose; it loses it only when sent back that answer's `confirmToken`. */
   const deleteWorktree = (
     port: number,
     projectId: string,

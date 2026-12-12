@@ -79,6 +79,7 @@ mod worktree_offer_scan;
 mod worktree_sharing;
 
 pub use history_validation::HistoryValidation;
+pub use worktree_sharing::WorktreeUser;
 
 #[cfg(any(test, feature = "test-support"))]
 #[expect(dead_code, reason = "Shared test helpers")]

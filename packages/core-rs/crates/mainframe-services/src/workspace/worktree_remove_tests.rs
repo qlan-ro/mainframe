@@ -1,9 +1,9 @@
 use super::*;
 
-/// A linked worktree goes with its branch, even when git's metadata for it was
-/// already pruned.
+/// A linked worktree goes with its branch. One whose git metadata was pruned is
+/// no longer verifiably this repository's, so git's refusal stands and nothing goes.
 #[tokio::test]
-async fn removes_linked_worktrees_and_their_branches() {
+async fn removes_linked_worktrees_and_keeps_unverifiable_ones() {
     let dir = repo_with_commit().await;
     let repo = dir.path().to_str().unwrap();
     let (live, pruned) = (dir.path().join("wt"), dir.path().join("pruned"));
@@ -11,11 +11,41 @@ async fn removes_linked_worktrees_and_their_branches() {
     add_linked(repo, &pruned, "feat/y").await;
     std::fs::remove_dir_all(dir.path().join(".git/worktrees/pruned")).unwrap();
 
-    for (path, branch) in [(&live, "feat/x"), (&pruned, "feat/y")] {
-        remove_worktree(repo, path.to_str().unwrap(), Some(branch)).await;
-        assert!(!path.exists(), "{branch} directory");
-        assert!(!branch_exists(repo, branch).await, "{branch} branch");
-    }
+    remove_worktree(repo, live.to_str().unwrap(), Some("feat/x"), false)
+        .await
+        .unwrap();
+    assert!(!live.exists());
+    assert!(!branch_exists(repo, "feat/x").await);
+
+    let refused = remove_worktree(repo, pruned.to_str().unwrap(), Some("feat/y"), false).await;
+    assert!(refused.is_err());
+    assert!(pruned.join(".git").is_file());
+    assert!(branch_exists(repo, "feat/y").await);
+}
+
+/// A locked worktree survives a single force and reports it; unlocking removes it.
+#[tokio::test]
+async fn a_locked_worktree_needs_unlock_and_reports_the_refusal() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let locked = dir.path().join("locked");
+    add_linked(repo, &locked, "feat/l").await;
+    run_git(repo, &["worktree", "lock", locked.to_str().unwrap()]).await;
+    let path = locked.to_str().unwrap();
+
+    assert!(
+        remove_worktree(repo, path, Some("feat/l"), false)
+            .await
+            .is_err()
+    );
+    assert!(locked.exists());
+    assert!(branch_exists(repo, "feat/l").await);
+
+    remove_worktree(repo, path, Some("feat/l"), true)
+        .await
+        .unwrap();
+    assert!(!locked.exists());
+    assert!(!branch_exists(repo, "feat/l").await);
 }
 
 /// The main checkout, a plain directory and an ancestor of the project are
@@ -37,7 +67,8 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
         ("plain dir", other.path()),
         ("ancestor", parent.path()),
     ] {
-        remove_worktree(repo, target.to_str().unwrap(), Some("keep")).await;
+        let result = remove_worktree(repo, target.to_str().unwrap(), Some("keep"), true).await;
+        assert!(result.is_err(), "{name}: refusal reported");
         assert!(repo_dir.join(".git").is_dir(), "{name}: main checkout kept");
         assert!(branch_exists(repo, "keep").await, "{name}: branch kept");
     }

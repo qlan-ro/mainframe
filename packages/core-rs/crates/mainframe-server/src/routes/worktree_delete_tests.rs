@@ -43,16 +43,26 @@ async fn a_delete_loses_work_only_when_sent_back_the_losses_it_named() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         body["error"],
-        "Deleting this worktree would lose work: open sessions still use it; it has uncommitted changes in 1 file."
+        "Deleting this worktree would lose work: 1 open session still uses it; it has uncommitted changes in 1 file."
     );
     assert!(notes.exists());
 
-    let stale = serde_json::json!({ "worktreePath": worktree, "acknowledged": "Deleting this worktree would lose work: open sessions still use it." });
+    let text = serde_json::json!({ "worktreePath": worktree, "acknowledged": body["error"] });
+    let (status, _) = delete(&ctx, &project_id, text).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "the shown text is not the token"
+    );
+    assert!(notes.exists());
+
+    let stale = serde_json::json!({ "worktreePath": worktree, "acknowledged": "0".repeat(64) });
     let (status, _) = delete(&ctx, &project_id, stale).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(notes.exists());
 
-    let shown = serde_json::json!({ "worktreePath": worktree, "acknowledged": body["error"] });
+    let shown =
+        serde_json::json!({ "worktreePath": worktree, "acknowledged": body["confirmToken"] });
     let (status, _) = delete(&ctx, &project_id, shown).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!std::path::Path::new(&worktree).exists());
@@ -121,10 +131,10 @@ fn branch_exists(repo: &std::path::Path, branch: &str) -> bool {
 }
 
 #[tokio::test]
-async fn an_acknowledgement_stops_counting_once_the_losses_grow() {
+async fn an_acknowledgement_stops_matching_once_the_losses_change() {
     if crate::test_support::git_fixture::ran_in_git_fixture(
         module_path!(),
-        "an_acknowledgement_stops_counting_once_the_losses_grow",
+        "an_acknowledgement_stops_matching_once_the_losses_change",
     ) {
         return;
     }
@@ -142,26 +152,44 @@ async fn an_acknowledgement_stops_counting_once_the_losses_grow() {
         ],
     );
     commit(&worktree, "one.txt");
+    std::fs::write(worktree.join("draft-a.txt"), "a").unwrap();
     let request = |acknowledged: &serde_json::Value| serde_json::json!({ "worktreePath": worktree, "acknowledged": acknowledged });
+    let mut shown = delete(&ctx, &project_id, request(&serde_json::Value::Null))
+        .await
+        .1;
 
-    let (status, shown) = delete(&ctx, &project_id, request(&serde_json::Value::Null)).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    commit(&worktree, "two.txt");
-    let (status, grown) = delete(&ctx, &project_id, request(&shown["error"])).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{grown}");
-    assert_ne!(grown["error"], shown["error"]);
-    assert!(worktree.exists() && branch_exists(repo.path(), "topic"));
+    let changes: [(&str, &dyn Fn()); 3] = [
+        ("losses grew", &|| commit(&worktree, "two.txt")),
+        ("dirty file replaced", &|| {
+            std::fs::remove_file(worktree.join("draft-a.txt")).unwrap();
+            std::fs::write(worktree.join("draft-b.txt"), "b").unwrap();
+        }),
+        ("unique commit amended", &|| {
+            git(&worktree, &["commit", "-q", "--amend", "-m", "amended"])
+        }),
+    ];
+    for (name, change) in changes {
+        change();
+        let (status, now) = delete(&ctx, &project_id, request(&shown["confirmToken"])).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{name}: {now}");
+        assert_ne!(now["confirmToken"], shown["confirmToken"], "{name}");
+        assert!(
+            worktree.exists() && branch_exists(repo.path(), "topic"),
+            "{name}"
+        );
+        shown = now;
+    }
 
-    let (status, _) = delete(&ctx, &project_id, request(&grown["error"])).await;
+    let (status, _) = delete(&ctx, &project_id, request(&shown["confirmToken"])).await;
     assert_eq!(status, StatusCode::OK);
     assert!(!worktree.exists() && !branch_exists(repo.path(), "topic"));
 }
 
 #[tokio::test]
-async fn a_delete_never_removes_a_named_branch_the_worktree_has_not_checked_out() {
+async fn a_delete_naming_another_branch_removes_nothing() {
     if crate::test_support::git_fixture::ran_in_git_fixture(
         module_path!(),
-        "a_delete_never_removes_a_named_branch_the_worktree_has_not_checked_out",
+        "a_delete_naming_another_branch_removes_nothing",
     ) {
         return;
     }
@@ -194,12 +222,18 @@ async fn a_delete_never_removes_a_named_branch_the_worktree_has_not_checked_out(
     for worktree in [&on_branch, &detached] {
         let request = serde_json::json!({ "worktreePath": worktree, "branchName": "bystander" });
         let (status, body) = delete(&ctx, &project_id, request).await;
-        assert_eq!(status, StatusCode::OK, "{}: {body}", worktree.display());
-        assert!(!worktree.exists());
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "{}: {body}",
+            worktree.display()
+        );
+        assert!(
+            worktree.exists(),
+            "{}: the request named another branch",
+            worktree.display()
+        );
     }
     assert!(branch_exists(repo.path(), "bystander"));
-    assert!(
-        branch_exists(repo.path(), "topic"),
-        "the request named another branch"
-    );
+    assert!(branch_exists(repo.path(), "topic"));
 }

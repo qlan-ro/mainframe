@@ -143,7 +143,7 @@ async fn a_forced_delete_only_deletes_a_branch_stored_under_the_given_name() {
 
     // The route's sentence is built from this list; once acknowledged it runs `remove_worktree`.
     let lost = work_lost_by_removal(s(&repo), s(&wt), Some("@{-1}")).await;
-    remove_worktree(s(&repo), s(&wt), Some("@{-1}")).await;
+    let _ = remove_worktree(s(&repo), s(&wt), Some("@{-1}"), false).await;
 
     let survives = Command::new("git")
         .args(["rev-parse", "--verify", "--quiet", "refs/heads/precious"])

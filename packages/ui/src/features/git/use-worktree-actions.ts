@@ -6,10 +6,9 @@
  */
 import { useCallback } from 'react';
 import { mfToast } from '@/lib/toast';
-import { getProjectWorktrees, deleteWorktree } from '@/lib/api/git';
+import { deleteWorktree } from '@/lib/api/git';
 import { ApiRequestError } from '@/lib/api/http';
 import { requestGitConfirm } from './git-confirm';
-import { resolveWorktree } from './worktree-resolve';
 import type { BranchBusy } from './use-branch-busy';
 
 export interface WorktreeActionsProps {
@@ -20,7 +19,11 @@ export interface WorktreeActionsProps {
 }
 
 export interface WorktreeActions {
-  handleDeleteWorktree: (worktreeDirName: string, branchName: string | undefined) => Promise<boolean>;
+  handleDeleteWorktree: (
+    worktreeDirName: string,
+    worktreePath: string | undefined,
+    branchName: string | undefined,
+  ) => Promise<boolean>;
 }
 
 interface DeleteTarget {
@@ -31,48 +34,47 @@ interface DeleteTarget {
   label: string;
 }
 
-/** The daemon names the work a delete would lose (409) and loses it only when sent back the text the person agreed to. */
+/** The daemon names the work a delete would lose (409) and loses it only when sent back the token for exactly those losses. */
 async function deleteUnlessWorkIsKept(target: DeleteTarget, acknowledged?: string): Promise<boolean> {
   const { port, projectId, path, branchName, label } = target;
   try {
     await deleteWorktree(port, projectId, path, branchName, acknowledged);
     return true;
   } catch (err) {
-    if (!(err instanceof ApiRequestError) || err.status !== 409) throw err;
+    if (!(err instanceof ApiRequestError) || err.status !== 409 || !err.confirmToken) throw err;
     const loseWork = await requestGitConfirm({
       title: `Delete ${label} and lose this work?`,
       body: err.message,
       confirmLabel: 'Delete anyway',
       destructive: true,
     });
-    return loseWork ? deleteUnlessWorkIsKept(target, err.message) : false;
+    return loseWork ? deleteUnlessWorkIsKept(target, err.confirmToken) : false;
   }
 }
 
 export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: WorktreeActionsProps): WorktreeActions {
   const handleDeleteWorktree = useCallback(
-    async (worktreeDirName: string, branchName: string | undefined): Promise<boolean> => {
+    async (worktreeDirName: string, worktreePath: string | undefined, branchName: string | undefined) => {
       const label = branchName
         ? `worktree '${worktreeDirName}' (branch: ${branchName})`
         : `worktree '${worktreeDirName}'`;
+      if (!worktreePath) {
+        mfToast.error(`Could not resolve path for worktree '${worktreeDirName}'`);
+        return false;
+      }
       const confirmed = await requestGitConfirm({
         title: `Delete ${label}?`,
-        body: 'This cannot be undone.',
+        body: `Removes ${worktreePath}. This cannot be undone.`,
         confirmLabel: 'Delete',
         destructive: true,
       });
       if (!confirmed) return false;
       return withBusy(async () => {
-        const worktrees = await getProjectWorktrees(port, projectId);
-        const match = resolveWorktree(worktrees, { dirName: worktreeDirName, branchName });
-        if (!match) {
-          mfToast.error(`Could not resolve path for worktree '${worktreeDirName}'`);
-          return;
-        }
-        if (!(await deleteUnlessWorkIsKept({ port, projectId, path: match.path, branchName, label }))) return;
+        const target = { port, projectId, path: worktreePath, branchName, label };
+        if (!(await deleteUnlessWorkIsKept(target))) return;
         mfToast.success(`Deleted ${label}`);
         await loadBranches();
-      }, `deleteWorktree:${worktreeDirName}`);
+      }, `deleteWorktree:${worktreePath}`);
     },
     [port, projectId, loadBranches, withBusy],
   );

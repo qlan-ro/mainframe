@@ -15,18 +15,15 @@ impl ChatLifecycleManager {
         let chat = self.chat_or_db(chat_id);
 
         let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
-        let sweep_path = match &worktree_path {
-            Some(path)
-                if delete_worktree
-                    && !self
-                        .shared
-                        .worktree_used_by_another_chat(chat_id, path)
-                        .await =>
-            {
-                Some(path.clone())
+        let shared = match &worktree_path {
+            Some(path) if delete_worktree => {
+                self.shared
+                    .worktree_used_by_another_chat(chat_id, path)
+                    .await
             }
-            _ => None,
+            _ => true,
         };
+        let sweep_path = worktree_path.clone().filter(|_| !shared);
         self.shared
             .deps
             .kill_tasks_for_chat(chat_id, sweep_path, session.clone())
@@ -53,11 +50,13 @@ impl ChatLifecycleManager {
             && let Some(wt) = &chat.worktree_path
         {
             let branch = chat.branch_name.as_deref();
-            let removed = self
-                .shared
-                .remove_unshared_worktree(chat_id, project_path, wt, branch)
-                .await;
-            removal = Some(removed);
+            removal = Some(if shared {
+                WorktreeRemoval::InUse
+            } else {
+                self.shared
+                    .remove_worktree_unchecked(chat_id, project_path, wt, branch)
+                    .await
+            });
         }
 
         self.finish_archive(chat_id).await;

@@ -49,7 +49,7 @@ pub(super) async fn register_project(ctx: &Arc<AppCtx>, path: &str) -> String {
 
 /// Chat A (project P1) owns worktree W; project P2 is registered at `W/<sub>`
 /// and chat B runs in it. Returns (ctx, p1, chat A, W, chat B).
-async fn shared_through_project(
+pub(super) async fn shared_through_project(
     sub: &str,
 ) -> (
     Arc<AppCtx>,

@@ -203,11 +203,32 @@ impl ChatManager {
             .await
     }
 
-    /// Whether an open chat, in any project, is bound to the worktree.
-    pub async fn worktree_in_use(&self, worktree_path: &str) -> bool {
-        self.shared
-            .worktree_used_by_another_chat("", worktree_path)
-            .await
+    /// Every open chat, in any project, that runs in the worktree or a directory inside it.
+    pub async fn worktree_users(
+        &self,
+        worktree_path: &str,
+    ) -> Result<Vec<crate::WorktreeUser>, mainframe_types::seam_error::SeamError> {
+        self.shared.worktree_users(worktree_path).await
+    }
+
+    /// Stops the launch processes and tunnels each user runs in its own directory.
+    pub async fn stop_services_of(&self, users: &[crate::WorktreeUser]) {
+        for user in users {
+            if let Some(stop) = self
+                .shared
+                .deps
+                .stop_launch_processes(&user.project_id, &user.dir)
+            {
+                stop.await;
+            }
+            if let Some(stop) = self
+                .shared
+                .deps
+                .stop_scope_tunnels(&user.project_id, &user.dir)
+            {
+                stop.await;
+            }
+        }
     }
 
     pub async fn stop_worktree_services_with_aliases(

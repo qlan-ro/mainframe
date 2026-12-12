@@ -13,6 +13,9 @@ pub struct BranchInfo {
     pub behind: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<String>,
+    /// The checked-out worktree's path as git lists it; names the worktree when two share a directory name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

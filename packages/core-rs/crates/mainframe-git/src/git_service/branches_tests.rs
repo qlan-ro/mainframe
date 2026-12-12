@@ -27,6 +27,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 ahead: Some(0),
                 behind: Some(2),
                 worktree: None,
+                worktree_path: None,
             },
             BranchInfo {
                 name: "feat/foo".to_string(),
@@ -35,6 +36,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 ahead: None,
                 behind: None,
                 worktree: None,
+                worktree_path: None,
             },
         ]
     );
@@ -73,6 +75,11 @@ async fn branches_tags_branches_with_worktree_dir_name() {
     };
     assert_eq!(worktree_of("session/abc123").as_deref(), Some("my-feature"));
     assert_eq!(worktree_of("main"), None);
+    let feature = result.local.iter().find(|b| b.name == "session/abc123");
+    assert_eq!(
+        feature.and_then(|b| b.worktree_path.as_deref()),
+        Some("/project/.worktrees/my-feature")
+    );
 }
 
 #[tokio::test]

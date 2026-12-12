@@ -220,79 +220,35 @@ pub async fn add_worktree_for_branch(
     Ok(())
 }
 
-/// Remove a chat's worktree and delete its branch, best-effort.
-///
-/// When git refuses the removal, the directory is deleted by hand only if it
-/// is still marked as a linked worktree (a `.git` file pointing at a gitdir),
-/// for instance after its git metadata was pruned. Git also refuses the main
-/// checkout and any directory that is not a worktree; those, and the branch,
-/// are left alone, because `worktree_path` and `branch_name` arrive from a
-/// client through attach-worktree.
-pub async fn remove_worktree(project_path: &str, worktree_path: &str, branch_name: Option<&str>) {
-    if let Err(error) = run_worktree_git(
-        &["worktree", "remove", "--force", "--", worktree_path],
-        project_path,
-        GitTimeout::Default,
-    )
-    .await
-        && !remove_orphaned_worktree_dir(project_path, worktree_path, &error).await
-    {
-        return;
-    }
-    // Only a branch stored under exactly this name: `branch -D` also expands `@{-1}`.
-    let Some(branch_name) = branch_name else {
-        return;
-    };
-    if !branch_exists(project_path, branch_name).await {
-        return;
-    }
-    let delete = ["branch", "-D", "--", branch_name];
-    if let Err(error) = run_worktree_git(&delete, project_path, GitTimeout::Default).await {
-        tracing::warn!(%error, path = %project_path, operation = "branch_delete", "failed to delete worktree branch");
-    }
-}
-
-/// Returns false when the directory is not a linked worktree and was kept.
-async fn remove_orphaned_worktree_dir(
+/// Force-removes a verified linked worktree and its branch, skipping git's
+/// checks for local changes, and `unlock` also its lock. Never deletes a
+/// directory git refuses to remove: the caller verifies the target first, and
+/// every git failure, including the branch's, comes back as an error.
+pub async fn remove_worktree(
     project_path: &str,
     worktree_path: &str,
-    git_error: &WorktreeError,
-) -> bool {
-    // expected: an unreadable path reads as present, so the guard below decides
-    let present = tokio::fs::try_exists(worktree_path).await.unwrap_or(true);
-    if present {
-        if Path::new(worktree_path) == Path::new(project_path)
-            || !is_linked_worktree_dir(worktree_path).await
-        {
-            tracing::warn!(error = %git_error, path = %worktree_path, "git refused to remove a directory that is not a linked worktree; leaving it in place");
-            return false;
+    branch_name: Option<&str>,
+    unlock: bool,
+) -> Result<(), WorktreeError> {
+    // expected: an unreadable path reads as present, so git decides
+    if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
+        let mut remove = vec!["worktree", "remove", "--force"];
+        if unlock {
+            remove.push("--force");
         }
-        if let Err(error) = tokio::fs::remove_dir_all(worktree_path).await {
-            tracing::warn!(%error, path = %worktree_path, "failed to remove worktree directory");
-        }
+        remove.extend(["--", worktree_path]);
+        run_worktree_git(&remove, project_path, GitTimeout::Default).await?;
+    } else {
+        run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await?;
     }
-    // Drop the registration git may still hold for the removed directory.
-    if let Err(error) =
-        run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await
+    // Only a branch stored under exactly this name: `branch -D` also expands `@{-1}`.
+    if let Some(branch_name) = branch_name
+        && branch_exists(project_path, branch_name).await
     {
-        tracing::warn!(%error, path = %project_path, operation = "worktree_prune", "failed to prune removed worktree references");
+        let delete = ["branch", "-D", "--", branch_name];
+        run_worktree_git(&delete, project_path, GitTimeout::Default).await?;
     }
-    true
-}
-
-/// A linked worktree's `.git` is a file holding `gitdir: <path>`; a main
-/// checkout's is a directory.
-async fn is_linked_worktree_dir(path: &str) -> bool {
-    let marker = Path::new(path).join(".git");
-    let Ok(meta) = tokio::fs::symlink_metadata(&marker).await else {
-        return false;
-    };
-    if !meta.is_file() {
-        return false;
-    }
-    tokio::fs::read_to_string(&marker)
-        .await
-        .is_ok_and(|content| content.starts_with("gitdir:"))
+    Ok(())
 }
 
 #[cfg(test)]
