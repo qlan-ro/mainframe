@@ -6,6 +6,8 @@ Use the relevant section when changing code, running checks, or preparing a PR. 
 
 Run pnpm commands from the repository root unless a directory is specified. The workspace provides TypeScript 7 as `tsc`. ESLint and the UI tooling that loads TypeScript config files use the TypeScript 6 JavaScript API.
 
+Run daemon Cargo commands inside `packages/core-rs` so rustup selects its pinned toolchain. `--manifest-path` alone does not select it. Before building, apply the [local Cargo limits](agent-rules.md#disk-and-machine-load).
+
 | Task | Command |
 |---|---|
 | Install JS dependencies | `pnpm install` |
@@ -14,9 +16,10 @@ Run pnpm commands from the repository root unless a directory is specified. The 
 | Typecheck shared types | `pnpm --filter @qlan-ro/mainframe-types exec tsc --noEmit` |
 | Typecheck UI | `pnpm --filter @qlan-ro/mainframe-ui typecheck` |
 | Run one UI test file | `pnpm --filter @qlan-ro/mainframe-ui exec vitest run <file>` |
-| Check daemon workspace | `cargo check --manifest-path packages/core-rs/Cargo.toml --workspace` |
+| Check daemon workspace | `(cd packages/core-rs && cargo check --workspace)` |
 | Check Tauri shell | `cargo check --manifest-path packages/app-tauri/src-tauri/Cargo.toml` |
-| Run daemon tests for a crate | `cargo test --manifest-path packages/core-rs/Cargo.toml -p <crate> <test-filter>` |
+| Run daemon tests for a crate | `(cd packages/core-rs && cargo test -p <crate>)` |
+| Filter daemon tests by name | `(cd packages/core-rs && cargo test -p <crate> <test-filter>)` |
 | Check the daemon gate (forbidden patterns, file-length ratchet) | `bash packages/core-rs/tools/verify-gate.sh` |
 | Start desktop app | `pnpm tauri:dev` in `packages/app-tauri` |
 | Mock-adapter Playwright suite (agents run it on GitHub only: [agent rules](agent-rules.md#end-to-end-tests-run-on-github)) | `pnpm test:e2e` |
