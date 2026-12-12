@@ -88,12 +88,8 @@ async fn checked_config_defers_respawn_and_releases_sends() {
 
 #[tokio::test]
 async fn proxy_window_change_preserves_a_running_turn_and_registered_send() {
-    let session = Arc::new(FakeSession {
-        model_requires_restart: true,
-        ..FakeSession::spawned()
-    });
-    let mut chat = test_chat("c1");
-    chat.model = Some("cliproxy/gpt-5.6-sol".into());
+    let session = proxy_session();
+    let mut chat = proxy_chat();
     chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
     let cell = cell_with_chat(chat, session.clone());
     let manager = Harness::new(Setup::new(cell.clone()));
@@ -195,4 +191,106 @@ async fn paused_queue_blocks_a_restart_even_if_the_session_finishes_starting_dur
     assert_eq!(session.kills(), 0);
     assert_eq!(manager.starts(), 0);
     assert!(manager.updates().is_empty());
+}
+
+fn proxy_chat() -> Chat {
+    let mut chat = test_chat("c1");
+    chat.model = Some("cliproxy/gpt-5.6-sol".into());
+    chat
+}
+
+fn proxy_session() -> Arc<FakeSession> {
+    Arc::new(FakeSession {
+        model_requires_restart: true,
+        ..FakeSession::spawned()
+    })
+}
+
+async fn change_proxy_window(manager: &Harness, checked: bool) -> Result<(), ConfigError> {
+    let model = Some("cliproxy/gpt-6.2-sol".into());
+    let permission_mode = Some(ExecutionMode::AcceptEdits);
+    if checked {
+        let changes = ConfigUpdate {
+            model,
+            permission_mode,
+            ..Default::default()
+        };
+        manager.update_checked("c1", changes, &|_| Ok(())).await
+    } else {
+        manager
+            .update_chat_config("c1", None, model, permission_mode, None)
+            .await
+    }
+}
+
+#[tokio::test]
+async fn proxy_window_change_preserves_live_temporary_context() {
+    for (case, checked, starting) in [
+        ("ordinary", false, false),
+        ("checked", true, false),
+        ("finishing start", false, true),
+    ] {
+        let session = proxy_session();
+        let mut chat = proxy_chat();
+        chat.temporary = true;
+        let cell = Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None)));
+        let manager = Harness::new(Setup::new(cell.clone()));
+        let mut switch = std::pin::pin!(change_proxy_window(&manager, checked));
+        let start = manager.lifecycle.claim_start("c1").await;
+        if starting {
+            std::future::poll_fn(|cx| {
+                assert!(switch.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            })
+            .await;
+        }
+        chat.vendor_session_ephemeral = true;
+        chat.vendor_session_id = Some("live".into());
+        *cell.lock().unwrap() = ActiveChat::new(chat.clone(), Some(session.clone()));
+        drop(start);
+
+        let result = switch.await;
+        assert_eq!(session.kills(), 0, "{case}");
+        assert_eq!(manager.starts(), 0, "{case}");
+        assert!(manager.updates().is_empty(), "{case}");
+        let active = cell.lock().unwrap();
+        assert_eq!(active.chat, chat, "{case}");
+        assert!(Arc::ptr_eq(
+            active.session.as_ref().unwrap(),
+            &(session as Arc<dyn AdapterSession>)
+        ));
+        assert!(
+            matches!(result, Err(ConfigError::Refused(msg)) if msg.contains("new chat")),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn proxy_window_change_can_restart_an_empty_or_persistent_session() {
+    for (case, temporary, ephemeral, id) in [
+        ("before first prompt", true, true, None),
+        ("temporary with persistence", true, false, Some("saved")),
+        ("regular", false, false, Some("saved")),
+    ] {
+        let mut chat = proxy_chat();
+        chat.temporary = temporary;
+        chat.vendor_session_ephemeral = ephemeral;
+        chat.vendor_session_id = id.map(String::from);
+        let session = proxy_session();
+        let cell = cell_with_chat(chat, session.clone());
+        let manager = Harness::new(Setup::new(cell.clone()));
+        change_proxy_window(&manager, false).await.unwrap();
+
+        assert_eq!(session.kills(), 1, "{case}");
+        assert_eq!(manager.starts(), 1, "{case}");
+        let active = cell.lock().unwrap();
+        assert_eq!(
+            active.chat.model.as_deref(),
+            Some("cliproxy/gpt-6.2-sol"),
+            "{case}"
+        );
+        assert_eq!(active.chat.vendor_session_id.as_deref(), id, "{case}");
+        assert_eq!(active.chat.context_lost_at, None, "{case}");
+    }
 }

@@ -117,6 +117,9 @@ impl ChatConfigManager {
         } else {
             None
         };
+        if changes.model.is_some() {
+            self.check_model_restart(chat_id, cell)?;
+        }
         let was_spawned = self.detach_session(cell).await?;
 
         let mut updates = ChatPatch::default();

@@ -63,17 +63,37 @@ impl ChatConfigManager {
         chat_id: &str,
         cell: &Mutex<ActiveChat>,
     ) -> Result<FlightClaim, ConfigError> {
-        let claim = self
-            .try_claim_idle_config(chat_id, cell)
-            .ok_or_else(|| ConfigError::Refused(SwitchError::TurnInFlight.to_string()))?;
+        self.try_claim_idle_config(chat_id, cell)
+            .ok_or_else(|| ConfigError::Refused(SwitchError::TurnInFlight.to_string()))
+    }
+
+    pub(super) fn check_model_restart(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+    ) -> Result<(), ConfigError> {
         // A start may have finished since config_changes read the session.
-        let session = cell.lock_recover().session.clone();
-        if session.is_some_and(|s| s.is_spawned()) && self.has_queued_messages(chat_id) {
+        let (session, ephemeral) = {
+            let active = cell.lock_recover();
+            (
+                active.session.clone(),
+                crate::no_persistence::has_ephemeral_context(&active.chat),
+            )
+        };
+        if !session.is_some_and(|s| s.is_spawned()) {
+            return Ok(());
+        }
+        if ephemeral {
+            return Err(ConfigError::Refused(
+                "Switching models would lose this temporary chat's context. Start a new chat to use that model.".into(),
+            ));
+        }
+        if self.has_queued_messages(chat_id) {
             return Err(ConfigError::Refused(
                 "Send or cancel queued messages before switching models".into(),
             ));
         }
-        Ok(claim)
+        Ok(())
     }
 
     fn has_queued_messages(&self, chat_id: &str) -> bool {

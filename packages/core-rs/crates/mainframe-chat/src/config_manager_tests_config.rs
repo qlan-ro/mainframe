@@ -85,10 +85,12 @@ async fn moving_a_live_chat_onto_an_endpoint_model_respawns_instead_of_setting_t
 #[tokio::test]
 async fn switching_proxy_models_with_equal_windows_stays_live_during_a_turn() {
     let session = Arc::new(FakeSession::spawned());
-    let cell = cell_with(session.clone());
-    cell.lock().unwrap().chat.model = Some("cliproxy/gpt-5.6-sol".to_string());
-    cell.lock().unwrap().chat.process_state =
-        Some(Some(mainframe_types::chat::ProcessState::Working));
+    let mut chat = claude_live_chat();
+    chat.temporary = true;
+    chat.vendor_session_ephemeral = true;
+    chat.model = Some("cliproxy/gpt-5.6-sol".to_string());
+    chat.process_state = Some(Some(mainframe_types::chat::ProcessState::Working));
+    let cell = cell_with_chat(chat, session.clone());
     let manager = Harness::new(Setup::new(cell.clone()));
 
     manager

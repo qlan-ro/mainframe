@@ -241,12 +241,7 @@ impl ChatLifecycleManager {
         Ok(new_chat.id)
     }
 
-    /// The no-persistence context-loss transition. No-op unless
-    /// `no_persistence::context_was_lost` is true for `chat`'s current fields;
-    /// otherwise persists the loss, clears the dead resume target on both the
-    /// passed-in `chat` and the active cell (if any), and broadcasts the
-    /// update — called before either `do_load_chat` or `do_start_chat` reads
-    /// `vendor_session_id` as a resume target.
+    /// Only call after ruling out a live process, before using the stored session ID to resume.
     fn mark_context_lost_if_needed(&self, chat_id: &str, chat: &mut Chat) {
         let now = now_iso8601();
         if !no_persistence::take_context_loss(chat, &now) {
