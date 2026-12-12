@@ -37,6 +37,7 @@ pub(crate) type QueuedWriteGuards =
 pub struct ClaudeSession {
     pub(crate) maintenance_ids: Mutex<std::collections::HashSet<String>>,
     pub(crate) maintenance: mainframe_adapter_api::compaction_state::CompactionState,
+    pub(crate) compaction_start: Mutex<crate::compaction_start::CompactionStart>,
     pub(crate) cache_evidence: Mutex<crate::cache_classification::CacheEvidence>,
     pub(crate) quiescence: Arc<Mutex<crate::quiescence::Quiescence>>,
     span: tracing::Span,
@@ -86,6 +87,7 @@ impl ClaudeSession {
         ClaudeSession {
             maintenance_ids: Default::default(),
             maintenance: Default::default(),
+            compaction_start: Default::default(),
             cache_evidence: Default::default(),
             quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
@@ -221,6 +223,8 @@ mod adapter;
 mod compaction;
 #[path = "session_controls.rs"]
 mod controls;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[cfg(test)]

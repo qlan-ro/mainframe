@@ -290,3 +290,6 @@ async fn stop_repairs_stale_working_and_pauses_queue() {
         );
     }
 }
+
+#[path = "maintenance_queue_stale_pause_tests.rs"]
+mod stale;

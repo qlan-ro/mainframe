@@ -50,3 +50,26 @@ async fn a_send_and_a_start_wait_out_an_offload_before_they_register() {
     drop(start);
     assert!(mgr.try_claim_offload("c1").is_some());
 }
+
+/// A send registering between maintenance's busy check and its reservation
+/// sees no reservation, so the claim has to give the chat back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_registered_while_maintenance_reserves_keeps_the_chat() {
+    let mgr = claims_manager();
+    let reserved = mgr.shared.maintenance.reserved.lock().unwrap();
+    let claimer = mgr.clone();
+    let claim = tokio::task::spawn_blocking(move || claimer.try_claim_maintenance("c1").is_some());
+    // The flight claim shows once the busy check has passed; the claim then parks on the reservation.
+    while !mgr.guards.lock().unwrap().maintenance.contains_key("c1") {
+        std::thread::yield_now();
+    }
+    mgr.guards.lock().unwrap().sending.insert("c1".into(), 1);
+    drop(reserved);
+    assert!(
+        !claim.await.unwrap(),
+        "maintenance reserved a chat a send had taken"
+    );
+    assert!(!mgr.shared.maintenance.active("c1"));
+    mgr.guards.lock().unwrap().sending.remove("c1");
+    assert!(mgr.try_claim_maintenance("c1").is_some());
+}

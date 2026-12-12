@@ -66,6 +66,13 @@ pub(crate) struct Quiescence {
     /// A turn is starting or running.
     busy: bool,
     turn_running: bool,
+    /// Turns started on this process: what an interrupt's fallback targets.
+    turns: u64,
+    /// Prompts written since the last turn start or end, by uuid if any.
+    pending_prompts: Vec<Option<String>>,
+    /// The pending prompts an interrupt's fallback targets; `None` when it
+    /// targets a running turn.
+    fallback_prompts: Option<Vec<Option<String>>>,
     /// Live background agents.
     agents: HashSet<String>,
     /// Shell tasks by id, from the type their start or a task list carried.
@@ -150,27 +157,13 @@ impl Quiescence {
                 }
                 false
             }
-            (Some("system"), Some("task_notification")) => {
-                let id = task_id(event);
-                let status = event.get("status").and_then(Value::as_str);
-                let shell = self.shells.remove(id);
-                let agent = self.agents.remove(id) || (!shell && holds_queue(event));
-                tracing::info!(
-                    task_id = id,
-                    status,
-                    agent,
-                    "provider background task settled"
-                );
-                if agent {
-                    self.notified_at = Some(now);
-                }
-                self.work_notified_at = Some(now);
-                true
-            }
+            (Some("system"), Some("task_notification")) => self.task_settled(event, now),
             (Some("system"), Some("background_tasks_changed")) => self.replace_tasks(event),
+            (Some("command_lifecycle"), _) => self.command_lifecycle(event),
             (Some("result"), _) if !is_subagent(event) => {
                 tracing::info!(subtype, "provider turn ended");
                 self.turn_running = false;
+                self.pending_prompts.clear();
                 if !self.state_events {
                     self.busy = false;
                 }
@@ -179,6 +172,24 @@ impl Quiescence {
             }
             _ => false,
         }
+    }
+
+    fn task_settled(&mut self, event: &Value, now: Instant) -> bool {
+        let id = task_id(event);
+        let status = event.get("status").and_then(Value::as_str);
+        let shell = self.shells.remove(id);
+        let agent = self.agents.remove(id) || (!shell && holds_queue(event));
+        tracing::info!(
+            task_id = id,
+            status,
+            agent,
+            "provider background task settled"
+        );
+        if agent {
+            self.notified_at = Some(now);
+        }
+        self.work_notified_at = Some(now);
+        true
     }
 
     fn state_changed(&mut self, state: Option<&str>, now: Instant) -> bool {
@@ -221,6 +232,10 @@ impl Quiescence {
         if !self.busy {
             tracing::info!(signal, "provider turn started");
         }
+        if !self.turn_running {
+            self.turns += 1;
+            self.pending_prompts.clear();
+        }
         self.busy = true;
         self.turn_running = true;
         // This turn carries any notification that came before it.
@@ -261,6 +276,9 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
         sink.on_quiescent();
     }
 }
+
+#[path = "quiescence_prompts.rs"]
+mod prompts;
 
 #[path = "quiescence_write.rs"]
 mod write;
