@@ -187,9 +187,28 @@ it.each(scrollers)('respects a late wheel that scrolls past the footer clamp (%s
   expect(layout.top).toBe(4136);
 });
 
-const footerSwaps = scrollers.flatMap((scroller) =>
+const footerEvents = scrollers.flatMap((scroller) =>
   (['wheel first', 'scroll first'] as const).map((order) => ({ scroller, order })),
 );
+
+it.each(footerEvents)('respects scrolling up as the footer grows ($scroller, $order)', async ({ scroller, order }) => {
+  const { viewport, output } = atOutputStart(scroller);
+  settle(2000, 500);
+  fireEvent.scroll(viewport);
+  expect(viewport.scrollTop).toBe(1500);
+
+  await act(async () => {
+    screen.getByTestId('footer').append(document.createElement('div'));
+    layout.client = 400;
+  });
+  const wheel = () => fireEvent.wheel(output, { deltaY: -60 });
+  if (order === 'wheel first') wheel();
+  viewport.scrollTop -= 60;
+  fireEvent.scroll(viewport);
+  if (order === 'scroll first') wheel();
+  settle(2000, 400);
+  expect(viewport.scrollTop).toBe(1440);
+});
 
 async function swapFooter(scroller: ChatProps['scroller']) {
   const { viewport, output } = atOutputStart(scroller);
@@ -197,7 +216,7 @@ async function swapFooter(scroller: ChatProps['scroller']) {
     screen.getByTestId('footer').replaceChildren(document.createElement('span'));
     layout.top -= 28;
   });
-  return (order: (typeof footerSwaps)[number]['order']) => {
+  return (order: (typeof footerEvents)[number]['order']) => {
     const wheel = () => fireEvent.wheel(output, { deltaY: -100 });
     if (order === 'wheel first') wheel();
     fireEvent.scroll(viewport);
@@ -205,14 +224,14 @@ async function swapFooter(scroller: ChatProps['scroller']) {
   };
 }
 
-it.each(footerSwaps)('keeps following through a footer swap ($scroller, $order)', async ({ scroller, order }) => {
+it.each(footerEvents)('keeps following through a footer swap ($scroller, $order)', async ({ scroller, order }) => {
   const scroll = await swapFooter(scroller);
   scroll(order);
   settle(layout.height + 50);
   expect(bottom() - layout.top).toBeLessThanOrEqual(2);
 });
 
-it.each(footerSwaps)('lets the reader scroll past a footer swap ($scroller, $order)', async ({ scroller, order }) => {
+it.each(footerEvents)('lets the reader scroll past a footer swap ($scroller, $order)', async ({ scroller, order }) => {
   const scroll = await swapFooter(scroller);
   const reading = layout.top - 100;
   layout.top = reading;
