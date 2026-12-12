@@ -1,8 +1,4 @@
-//! Codex model context windows. `model/list` carries no window,
-//! so this is a snapshot of codex-cli rust-v0.169.1's `models.json`
-//! (`codex-rs/models-manager/models.json`), consulted only when the wire's
-//! own `tokenUsage.modelContextWindow` is absent. Rows past
-//! `codex-auto-review` are older ids the file has since dropped.
+use mainframe_adapter_api::codex_windows::raw_context_window;
 
 /// Codex reports `context_window * effective_context_window_percent / 100` as
 /// `modelContextWindow`; no packaged model overrides the percent's default.
@@ -11,34 +7,6 @@ const EFFECTIVE_CONTEXT_WINDOW_PERCENT: i64 = 95;
 /// Falls back for a model id the table doesn't recognize — codex-cli's own
 /// packaged default for its common models.
 pub(crate) const DEFAULT_CODEX_CONTEXT_WINDOW: i64 = 272_000;
-
-/// Raw `context_window` values, verbatim from `models.json`.
-const KNOWN_WINDOWS: &[(&str, i64)] = &[
-    ("gpt-6.2-sol", 500_000),
-    ("gpt-6.2-astra", 272_000),
-    ("gpt-6-astra", 272_000),
-    ("gpt-6.1-sol", 500_000),
-    ("gpt-6.1-terra", 500_000),
-    ("gpt-6-sol", 272_000),
-    ("gpt-6-luna", 272_000),
-    ("gpt-5.6-sol", 272_000),
-    ("gpt-5.6-terra", 272_000),
-    ("gpt-5.6-luna", 272_000),
-    ("gpt-daybreak-blue-latest", 272_000),
-    ("gpt-daybreak-red-latest", 372_000),
-    ("gpt-5.5", 272_000),
-    ("codex-auto-review", 272_000),
-    ("gpt-5.4", 272_000),
-    ("gpt-5.4-mini", 272_000),
-    ("gpt-5.2", 272_000),
-];
-
-fn raw_context_window(id: &str) -> Option<i64> {
-    KNOWN_WINDOWS
-        .iter()
-        .find(|(known_id, _)| *known_id == id)
-        .map(|(_, window)| *window)
-}
 
 /// The usable window Codex would report on the wire for a known model id, with
 /// no default — callers that must not guess (the emission path) use this.

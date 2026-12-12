@@ -127,7 +127,8 @@ impl AdapterSession for ClaudeSession {
         Box::pin((ClaudeSession::interrupt(self)).instrument(self.span.clone()))
     }
     fn model_requires_restart(&self, model: &str) -> bool {
-        self.is_endpoint_session() != cliproxy::split_endpoint(model).0.is_some()
+        let current = self.chosen_model.lock_recover();
+        cliproxy::requires_restart(self.is_endpoint_session(), current.as_deref(), model)
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {

@@ -14,6 +14,7 @@
 use std::time::Duration;
 
 use mainframe_adapter_api::AdapterError;
+use mainframe_adapter_api::codex_windows::raw_context_window;
 use mainframe_types::adapter::AdapterModel;
 
 mod config;
@@ -68,6 +69,7 @@ pub struct CliProxyEnv {
     pub base_url: String,
     pub auth_token: String,
     pub small_fast_model: String,
+    pub context_window: Option<i64>,
 }
 
 impl std::fmt::Debug for CliProxyEnv {
@@ -76,6 +78,7 @@ impl std::fmt::Debug for CliProxyEnv {
             .field("base_url", &self.base_url)
             .field("auth_token", &"<redacted>")
             .field("small_fast_model", &self.small_fast_model)
+            .field("context_window", &self.context_window)
             .finish()
     }
 }
@@ -87,6 +90,16 @@ pub(crate) fn split_endpoint(model: &str) -> (Option<&str>, &str) {
         Some(ENDPOINT_ID) => (Some(ENDPOINT_ID), &model[ENDPOINT_ID.len() + 1..]),
         _ => (None, model),
     }
+}
+
+pub(crate) fn requires_restart(is_proxy: bool, current: Option<&str>, requested: &str) -> bool {
+    let (endpoint, bare) = split_endpoint(requested);
+    if is_proxy != endpoint.is_some() {
+        return true;
+    }
+    is_proxy
+        && current.and_then(|id| raw_context_window(split_endpoint(id).1))
+            != raw_context_window(bare)
 }
 
 pub fn namespaced(bare_id: &str) -> String {
@@ -134,10 +147,7 @@ pub(crate) async fn fetch_models(config: &CliProxyConfig) -> Option<Vec<ProxyMod
     )
 }
 
-/// Present the proxy catalog as picker entries, strongest model first. Everything
-/// Anthropic-specific stays `None`: the proxy publishes no context window, and the CLI's
-/// effort/fast/thinking flags are Claude capabilities that the models behind the proxy do
-/// not honour — so the tuning controls hide themselves rather than sending flags into the void.
+/// Proxy models do not support Claude's tuning flags.
 pub(crate) fn to_adapter_models(catalog: &[ProxyModel]) -> Vec<AdapterModel> {
     order::by_capability(catalog)
         .into_iter()
@@ -149,7 +159,7 @@ pub(crate) fn to_adapter_models(catalog: &[ProxyModel]) -> Vec<AdapterModel> {
                 description: Some(label::display_description(&model.id, owner)),
                 group: Some(GROUP_LABEL.to_string()),
                 resolved_model: None,
-                context_window: None,
+                context_window: raw_context_window(&model.id),
                 is_default: None,
                 is_older: None,
                 supported_efforts: None,
@@ -209,6 +219,7 @@ pub(crate) async fn resolve_env(
     let catalog = fetch_models(&config).await.ok_or(UNREACHABLE)?;
     Ok(CliProxyEnv {
         small_fast_model: pick_small_fast_model(&catalog, small_fast_override, selected_model),
+        context_window: raw_context_window(selected_model),
         base_url: config.base_url,
         auth_token: config.auth_token,
     })
@@ -216,4 +227,4 @@ pub(crate) async fn resolve_env(
 
 #[cfg(test)]
 #[path = "cliproxy_tests.rs"]
-mod tests;
+pub(crate) mod tests;
