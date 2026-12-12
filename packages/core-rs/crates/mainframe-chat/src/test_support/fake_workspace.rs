@@ -58,6 +58,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) listing_gate: Mutex<Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>>,
     /// How often `list_worktrees` ran.
     pub(crate) list_calls: AtomicUsize,
+    /// A chat that `kill_tasks_for_chat` opens, as if it attached during teardown.
+    pub(crate) opened_during_kill: Mutex<Option<mainframe_types::chat::Chat>>,
 }
 
 impl WorkspacePort for FakeDeps {
@@ -174,6 +176,9 @@ impl WorkspacePort for FakeDeps {
             "kill:{chat_id}:{}",
             worktree_path.as_deref().unwrap_or("no-wt")
         ));
+        if let Some(chat) = self.workspace.opened_during_kill.lock_recover().take() {
+            self.store.insert(chat);
+        }
         Box::pin(async {})
     }
     fn remove_worktree<'a>(

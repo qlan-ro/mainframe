@@ -5,6 +5,9 @@ use mainframe_git::{GitExecError, GitTimeout, exec_git};
 use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
+use super::branch_delete::{BranchAt, delete_branch_at};
+use super::safe_remove::WorktreeRemoval;
+
 #[derive(Debug, thiserror::Error)]
 pub enum WorktreeError {
     #[error("{0}")]
@@ -220,16 +223,17 @@ pub async fn add_worktree_for_branch(
     Ok(())
 }
 
-/// Force-removes a verified linked worktree and its branch, skipping git's
-/// checks for local changes, and `unlock` also its lock. Never deletes a
-/// directory git refuses to remove: the caller verifies the target first, and
-/// every git failure, including the branch's, comes back as an error.
+/// Force-removes a verified linked worktree, skipping git's checks for local
+/// changes, and `unlock` also its lock. Never deletes a directory git refuses
+/// to remove: the caller verifies the target first. Then deletes the branch
+/// only at the reviewed commit, and answers `BranchKept` when it moved or
+/// another checkout has it.
 pub async fn remove_worktree(
     project_path: &str,
     worktree_path: &str,
-    branch_name: Option<&str>,
+    branch: Option<BranchAt<'_>>,
     unlock: bool,
-) -> Result<(), WorktreeError> {
+) -> Result<WorktreeRemoval, WorktreeError> {
     // expected: an unreadable path reads as present, so git decides
     if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
         let mut remove = vec!["worktree", "remove", "--force"];
@@ -241,14 +245,12 @@ pub async fn remove_worktree(
     } else {
         run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await?;
     }
-    // Only a branch stored under exactly this name: `branch -D` also expands `@{-1}`.
-    if let Some(branch_name) = branch_name
-        && branch_exists(project_path, branch_name).await
-    {
-        let delete = ["branch", "-D", "--", branch_name];
-        run_worktree_git(&delete, project_path, GitTimeout::Default).await?;
+    match branch {
+        Some(branch) if !delete_branch_at(project_path, branch).await => {
+            Ok(WorktreeRemoval::BranchKept)
+        }
+        _ => Ok(WorktreeRemoval::Removed),
     }
-    Ok(())
 }
 
 #[cfg(test)]

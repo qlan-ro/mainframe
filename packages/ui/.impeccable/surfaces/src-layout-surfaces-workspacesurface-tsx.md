@@ -21,3 +21,12 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
+
+## Branch menu worktrees
+
+A worktree branch's submenu offers New Session on Worktree and Delete Worktree. Delete names the worktree by its listed path, so two worktrees with the same directory name stay distinct.
+
+- Confirm first with the path and "This cannot be undone". When the daemon answers with the work the delete would lose, show that text in a second destructive confirmation with "Delete anyway". That option sends back the daemon's token for exactly those losses.
+- When the daemon cannot check everything the delete would remove (nested repositories or worktrees, submodules, a paused rebase or an unreadable state), it sends no token. Show its message as an error and offer no "Delete anyway".
+- "Delete anyway" stops the sessions, tasks, launches and tunnels running in the worktree before removing it.
+- After a delete, toast its success. If the branch stayed because it moved during the delete or another checkout has it, add a warning that names the branch. Reload the branch list without an error toast, because the session may have run in the deleted worktree.

@@ -122,6 +122,20 @@ async fn an_archived_chat_does_not_hold_the_worktree() {
     assert_eq!(kills(&deps), [format!("kill:leaving:{wt}")]);
 }
 
+/// The sharing check runs again after teardown, so a chat that attached meanwhile keeps the worktree.
+#[tokio::test]
+async fn a_chat_that_attaches_during_teardown_keeps_the_worktree() {
+    let (_dir, wt) = fake_worktree();
+    let deps = FakeDeps::with_chats(vec![worktree_chat("leaving", &wt)]);
+    *deps.workspace.opened_during_kill.lock().unwrap() = Some(worktree_chat("late", &wt));
+    let mgr = ChatManager::new(deps.clone());
+
+    let removal = mgr.archive_chat("leaving", true).await;
+
+    assert_eq!(removal, Some(WorktreeRemoval::InUse));
+    assert!(removed(&deps).is_empty());
+}
+
 #[tokio::test]
 async fn archiving_without_delete_touches_no_worktree() {
     let (_dir, wt) = fake_worktree();

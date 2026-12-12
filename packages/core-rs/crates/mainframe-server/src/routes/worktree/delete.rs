@@ -3,11 +3,16 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use axum::http::StatusCode;
 use mainframe_background_tasks::kill::{KillTasksForChatArgs, SessionLike, kill_tasks_for_chat};
 use mainframe_chat::WorktreeUser;
+use mainframe_services::workspace::WorktreeRemoval;
 
 use super::delete_guard::{self, Refusal};
+use super::delete_target::registered_worktree;
+use super::delete_text::{CHANGED, STILL_RUNNING};
 use crate::ctx::AppCtx;
+use crate::respond::ApiError;
 
 pub(super) struct WorktreeTarget<'a> {
     pub project_id: &'a str,
@@ -17,33 +22,42 @@ pub(super) struct WorktreeTarget<'a> {
 }
 
 /// Verifies the target, refuses unacknowledged losses, stops every chat's work
-/// in it, checks the losses again, removes it, then re-announces those chats.
+/// and session in it, checks the target and losses again, removes it, then
+/// re-announces those chats.
 pub(super) async fn validate_and_delete_worktree(
     ctx: &Arc<AppCtx>,
     target: WorktreeTarget<'_>,
     branch_name: Option<String>,
-) -> Result<(), Refusal> {
+) -> Result<WorktreeRemoval, Refusal> {
     let WorktreeTarget {
         project_id,
         project_path,
         worktree_path,
         acknowledged,
     } = target;
-    let found = delete_guard::registered_worktree(project_path, worktree_path, branch_name).await?;
+    let branch_name = branch_name.as_deref();
+    let found = registered_worktree(project_path, worktree_path, branch_name).await?;
     let first = delete_guard::review(ctx, project_path, &found).await?;
     let force = delete_guard::forced(&first, acknowledged)?;
 
     kill_worktree_tasks(ctx, &first.users).await;
     let cm = &ctx.chat.chat_manager;
+    cm.stop_sessions_of(&first.users).await;
     cm.stop_services_of(&first.users).await;
     let aliases = [worktree_path, found.listed_path.as_str()];
     let same_project = cm
         .stop_worktree_services_with_aliases(project_id, &found.real_path, &aliases)
         .await
-        .map_err(|error| crate::respond::ApiError::internal("stopping worktree services", error))?;
+        .map_err(|error| ApiError::internal("stopping worktree services", error))?;
 
+    if registered_worktree(project_path, worktree_path, branch_name).await? != found {
+        return Err(ApiError::new(StatusCode::CONFLICT, CHANGED).into());
+    }
     let now = delete_guard::review(ctx, project_path, &found).await?;
     let now = delete_guard::unchanged(&first, now)?;
+    if !cm.live_sessions_of(&now.users).is_empty() {
+        return Err(ApiError::new(StatusCode::CONFLICT, STILL_RUNNING).into());
+    }
     let removed = delete_guard::remove(project_path, &found, &now, force).await;
     // expected: an unreadable path reads as present, so its chats stay bound
     let gone = !tokio::fs::try_exists(&found.real_path)

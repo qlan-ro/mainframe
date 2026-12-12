@@ -5,6 +5,7 @@
  * handleNewSession is NOT here — it needs the sessions runtime (Task B7).
  */
 import { useCallback } from 'react';
+import type { DeleteWorktreeResult } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import { deleteWorktree } from '@/lib/api/git';
 import { ApiRequestError } from '@/lib/api/http';
@@ -14,7 +15,7 @@ import type { BranchBusy } from './use-branch-busy';
 export interface WorktreeActionsProps {
   port: number;
   projectId: string;
-  loadBranches: () => Promise<void>;
+  loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
   withBusy: BranchBusy['withBusy'];
 }
 
@@ -34,12 +35,14 @@ interface DeleteTarget {
   label: string;
 }
 
-/** The daemon names the work a delete would lose (409) and loses it only when sent back the token for exactly those losses. */
-async function deleteUnlessWorkIsKept(target: DeleteTarget, acknowledged?: string): Promise<boolean> {
+/** The daemon names the work a delete would lose (409) and loses it only when sent back the token for exactly those losses. Null when the person kept the work. */
+async function deleteUnlessWorkIsKept(
+  target: DeleteTarget,
+  acknowledged?: string,
+): Promise<DeleteWorktreeResult | null> {
   const { port, projectId, path, branchName, label } = target;
   try {
-    await deleteWorktree(port, projectId, path, branchName, acknowledged);
-    return true;
+    return await deleteWorktree(port, projectId, path, branchName, acknowledged);
   } catch (err) {
     if (!(err instanceof ApiRequestError) || err.status !== 409 || !err.confirmToken) throw err;
     const loseWork = await requestGitConfirm({
@@ -48,7 +51,7 @@ async function deleteUnlessWorkIsKept(target: DeleteTarget, acknowledged?: strin
       confirmLabel: 'Delete anyway',
       destructive: true,
     });
-    return loseWork ? deleteUnlessWorkIsKept(target, err.confirmToken) : false;
+    return loseWork ? deleteUnlessWorkIsKept(target, err.confirmToken) : null;
   }
 }
 
@@ -71,9 +74,16 @@ export function useWorktreeActions({ port, projectId, loadBranches, withBusy }: 
       if (!confirmed) return false;
       return withBusy(async () => {
         const target = { port, projectId, path: worktreePath, branchName, label };
-        if (!(await deleteUnlessWorkIsKept(target))) return;
+        const deleted = await deleteUnlessWorkIsKept(target);
+        if (!deleted) return;
         mfToast.success(`Deleted ${label}`);
-        await loadBranches();
+        if (deleted.branchKept && branchName) {
+          mfToast.warning(`Kept branch ${branchName}`, {
+            description: 'It changed during the delete, or another checkout has it.',
+          });
+        }
+        // Quiet: the session this list belongs to may have run in the deleted worktree.
+        await loadBranches({ quiet: true });
       }, `deleteWorktree:${worktreePath}`);
     },
     [port, projectId, loadBranches, withBusy],

@@ -50,11 +50,12 @@ impl ChatLifecycleManager {
             && let Some(wt) = &chat.worktree_path
         {
             let branch = chat.branch_name.as_deref();
+            // Asked again: another chat can attach to the worktree while this one tears down.
             removal = Some(if shared {
                 WorktreeRemoval::InUse
             } else {
                 self.shared
-                    .remove_worktree_unchecked(chat_id, project_path, wt, branch)
+                    .remove_unshared_worktree(chat_id, project_path, wt, branch)
                     .await
             });
         }

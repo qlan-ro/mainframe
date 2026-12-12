@@ -1,4 +1,13 @@
 use super::*;
+use crate::workspace::{BranchAt, branch_tip};
+
+async fn tip(repo: &str, branch: &str) -> String {
+    branch_tip(repo, branch).await.unwrap()
+}
+
+fn at<'a>(name: &'a str, tip: &'a str) -> Option<BranchAt<'a>> {
+    Some(BranchAt { name, tip })
+}
 
 /// A linked worktree goes with its branch. One whose git metadata was pruned is
 /// no longer verifiably this repository's, so git's refusal stands and nothing goes.
@@ -11,13 +20,13 @@ async fn removes_linked_worktrees_and_keeps_unverifiable_ones() {
     add_linked(repo, &pruned, "feat/y").await;
     std::fs::remove_dir_all(dir.path().join(".git/worktrees/pruned")).unwrap();
 
-    remove_worktree(repo, live.to_str().unwrap(), Some("feat/x"), false)
-        .await
-        .unwrap();
+    let (x, y) = (tip(repo, "feat/x").await, tip(repo, "feat/y").await);
+    let removed = remove_worktree(repo, live.to_str().unwrap(), at("feat/x", &x), false).await;
+    assert_eq!(removed.unwrap(), WorktreeRemoval::Removed);
     assert!(!live.exists());
     assert!(!branch_exists(repo, "feat/x").await);
 
-    let refused = remove_worktree(repo, pruned.to_str().unwrap(), Some("feat/y"), false).await;
+    let refused = remove_worktree(repo, pruned.to_str().unwrap(), at("feat/y", &y), false).await;
     assert!(refused.is_err());
     assert!(pruned.join(".git").is_file());
     assert!(branch_exists(repo, "feat/y").await);
@@ -32,16 +41,17 @@ async fn a_locked_worktree_needs_unlock_and_reports_the_refusal() {
     add_linked(repo, &locked, "feat/l").await;
     run_git(repo, &["worktree", "lock", locked.to_str().unwrap()]).await;
     let path = locked.to_str().unwrap();
+    let l = tip(repo, "feat/l").await;
 
     assert!(
-        remove_worktree(repo, path, Some("feat/l"), false)
+        remove_worktree(repo, path, at("feat/l", &l), false)
             .await
             .is_err()
     );
     assert!(locked.exists());
     assert!(branch_exists(repo, "feat/l").await);
 
-    remove_worktree(repo, path, Some("feat/l"), true)
+    remove_worktree(repo, path, at("feat/l", &l), true)
         .await
         .unwrap();
     assert!(!locked.exists());
@@ -59,6 +69,7 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
     let repo = repo_dir.to_str().unwrap();
     init_repo(repo).await;
     run_git(repo, &["branch", "keep"]).await;
+    let keep = tip(repo, "keep").await;
     let other = tempfile::tempdir().unwrap();
     std::fs::write(other.path().join("notes.txt"), "mine").unwrap();
 
@@ -67,13 +78,54 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
         ("plain dir", other.path()),
         ("ancestor", parent.path()),
     ] {
-        let result = remove_worktree(repo, target.to_str().unwrap(), Some("keep"), true).await;
+        let result = remove_worktree(repo, target.to_str().unwrap(), at("keep", &keep), true).await;
         assert!(result.is_err(), "{name}: refusal reported");
         assert!(repo_dir.join(".git").is_dir(), "{name}: main checkout kept");
         assert!(branch_exists(repo, "keep").await, "{name}: branch kept");
     }
     assert!(other.path().join("notes.txt").exists());
     assert!(parent.path().join("notes.txt").exists());
+}
+
+/// A forced delete reviewed one branch commit. A branch that moved since, or
+/// that another checkout has, outlives the worktree and the result says so.
+#[tokio::test]
+async fn a_forced_delete_keeps_a_branch_that_moved_or_is_checked_out_elsewhere() {
+    for case in ["moved", "checked out elsewhere"] {
+        let dir = repo_with_commit().await;
+        let repo = dir.path().to_str().unwrap();
+        let wt = dir.path().join("wt");
+        add_linked(repo, &wt, "feat/m").await;
+        let reviewed = tip(repo, "feat/m").await;
+        let path = wt.to_str().unwrap();
+        if case == "moved" {
+            run_git(
+                path,
+                &["commit", "-q", "--allow-empty", "-m", "after review"],
+            )
+            .await;
+        }
+
+        let removal = if case == "moved" {
+            remove_worktree(repo, path, at("feat/m", &reviewed), false).await
+        } else {
+            run_git(path, &["switch", "-q", "--detach"]).await;
+            let other = dir.path().join("other");
+            run_git(
+                repo,
+                &["worktree", "add", "-q", other.to_str().unwrap(), "feat/m"],
+            )
+            .await;
+            remove_worktree(repo, path, at("feat/m", &reviewed), false).await
+        };
+
+        assert_eq!(removal.unwrap(), WorktreeRemoval::BranchKept, "{case}");
+        assert!(!wt.exists(), "{case}");
+        assert!(
+            branch_exists(repo, "feat/m").await,
+            "{case}: branch deleted"
+        );
+    }
 }
 
 fn project(id: &str, path: &str, parent: Option<&str>) -> Project {

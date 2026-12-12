@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{is_worktree_of, removal_identity};
+use super::{linked_worktree, removal_identity};
 
-fn git(cwd: &Path, args: &[&str]) {
+fn git(cwd: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(args)
         .current_dir(cwd)
@@ -14,6 +14,7 @@ fn git(cwd: &Path, args: &[&str]) {
         "git {args:?}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 fn s(path: &Path) -> &str {
@@ -58,14 +59,19 @@ async fn only_the_projects_own_linked_worktree_is_a_target() {
     ];
     for (name, target, expected) in cases {
         assert_eq!(
-            is_worktree_of(s(&repo), s(target)).await,
+            linked_worktree(s(&repo), s(target)).await.is_some(),
             expected,
             "{name}"
         );
     }
+    let found = linked_worktree(s(&repo), s(&own)).await.unwrap();
+    assert_eq!(found.registered_at, s(&own));
+    assert_eq!(found.head.as_deref(), Some("refs/heads/a"));
     std::fs::create_dir(own.join("sub")).unwrap();
     assert!(
-        !is_worktree_of(s(&repo), s(&own.join("sub"))).await,
+        linked_worktree(s(&repo), s(&own.join("sub")))
+            .await
+            .is_none(),
         "subfolder"
     );
 }
@@ -83,6 +89,7 @@ async fn identity_changes_when_the_losses_change_at_equal_counts() {
     let read = || removal_identity(s(&repo), s(&wt), Some("feat"));
 
     let first = read().await.unwrap();
+    assert!(first.branch_tip.is_some());
     assert_eq!(read().await.unwrap(), first, "unchanged worktree");
 
     std::fs::remove_file(wt.join("one.txt")).unwrap();
@@ -92,4 +99,42 @@ async fn identity_changes_when_the_losses_change_at_equal_counts() {
 
     git(&wt, &["commit", "-q", "--amend", "-m", "amended"]);
     assert_ne!(read().await.unwrap(), replaced, "unique commit amended");
+}
+
+/// Edits the token must notice although `git status` reads the same before and after.
+#[tokio::test]
+async fn identity_changes_when_content_changes_under_the_same_status() {
+    let (_dir, root) = root();
+    let repo = repo_in(&root, "repo");
+    let wt = root.join("wt");
+    git(&repo, &["worktree", "add", "-q", "-b", "feat", s(&wt)]);
+    let file = wt.join("staged.txt");
+    std::fs::write(&file, "one").unwrap();
+    git(&wt, &["add", "staged.txt"]);
+    std::fs::write(&file, "three").unwrap();
+    let status = || git(&wt, &["status", "--porcelain"]);
+    let read = || removal_identity(s(&repo), s(&wt), Some("feat"));
+    let (before, first) = (status(), read().await.unwrap());
+
+    let other = git(&wt, &["hash-object", "-w", "--no-filters", "base.txt"]);
+    let staged = format!("100644,{other},staged.txt");
+    git(&wt, &["update-index", "--cacheinfo", &staged]);
+    assert_eq!(status(), before, "premise: status unchanged");
+    let restaged = read().await.unwrap();
+    assert_ne!(restaged, first, "different staged blob, same working file");
+
+    let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+    std::fs::write(&file, "THREE").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(status(), before, "premise: status unchanged");
+    assert_ne!(
+        read().await.unwrap(),
+        restaged,
+        "same size and time, other bytes"
+    );
 }

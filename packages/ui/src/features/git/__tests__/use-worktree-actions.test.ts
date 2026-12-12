@@ -9,7 +9,7 @@ import { useWorktreeActions } from '../use-worktree-actions';
 
 vi.mock('@/lib/api/git', () => ({ deleteWorktree: vi.fn() }));
 vi.mock('../git-confirm', () => ({ requestGitConfirm: vi.fn() }));
-vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const LOST = 'Deleting this worktree would lose work: it has uncommitted changes.';
 const TOKEN = 'token-for-these-losses';
@@ -28,7 +28,7 @@ async function deleteFeat(path: string | null = '/b/topic'): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requestGitConfirm).mockResolvedValue(true);
-  vi.mocked(deleteWorktree).mockResolvedValue(undefined);
+  vi.mocked(deleteWorktree).mockResolvedValue({ branchKept: false });
 });
 
 it('deletes at once when the daemon has nothing to lose', async () => {

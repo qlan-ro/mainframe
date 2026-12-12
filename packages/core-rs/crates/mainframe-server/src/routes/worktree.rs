@@ -1,6 +1,7 @@
 mod attach;
 mod delete;
 mod delete_guard;
+mod delete_target;
 mod delete_text;
 
 use attach::attach_worktree;
@@ -154,7 +155,10 @@ async fn delete_worktree(
         acknowledged: parsed.acknowledged.as_deref(),
     };
     match delete::validate_and_delete_worktree(&ctx, target, parsed.branch_name).await {
-        Ok(()) => ok_empty(),
+        Ok(removal) => {
+            let branch_kept = removal == mainframe_services::workspace::WorktreeRemoval::BranchKept;
+            ok(serde_json::json!({ "branchKept": branch_kept }))
+        }
         Err(err) => err.into_response(),
     }
 }

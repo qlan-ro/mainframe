@@ -4,6 +4,14 @@ use mainframe_services::workspace::RemovalLoss;
 
 pub(super) const GIT_REFUSED: &str = "Git refused to remove this worktree, or its state changed during the delete. Deleting it anyway skips git's checks.";
 
+pub(super) const UNCONFIRMABLE: &str =
+    " Mainframe cannot check all of it, so it will not delete this worktree.";
+
+pub(super) const CHANGED: &str = "The worktree changed while it was being deleted, so it was kept.";
+
+pub(super) const STILL_RUNNING: &str =
+    "A session in this worktree is still running, so the worktree was kept.";
+
 pub(super) fn open_sessions(count: usize) -> Option<String> {
     match count {
         0 => None,

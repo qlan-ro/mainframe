@@ -87,10 +87,56 @@ async fn a_delete_removes_a_clean_worktree_that_no_open_chat_uses() {
     assert!(added.status.success(), "{added:?}");
 
     let request = serde_json::json!({ "worktreePath": worktree });
-    let (status, _) = delete(&ctx, &project_id, request).await;
+    let (status, body) = delete(&ctx, &project_id, request).await;
 
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"]["branchKept"], false);
     assert!(!worktree.exists());
+}
+
+/// The worktree goes, but a branch another checkout also has stays, and the answer says so.
+#[tokio::test]
+async fn a_delete_keeps_a_branch_another_checkout_has_and_says_so() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_delete_keeps_a_branch_another_checkout_has_and_says_so",
+    ) {
+        return;
+    }
+    let (ctx, project_id, repo) = project().await;
+    let (first, second) = (
+        repo.path().join(".worktrees/one"),
+        repo.path().join(".worktrees/two"),
+    );
+    git(
+        repo.path(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "twice",
+            first.to_str().unwrap(),
+        ],
+    );
+    let again = [
+        "worktree",
+        "add",
+        "-q",
+        "--force",
+        second.to_str().unwrap(),
+        "twice",
+    ];
+    git(repo.path(), &again);
+
+    let request = serde_json::json!({ "worktreePath": first, "branchName": "twice" });
+    let (status, body) = delete(&ctx, &project_id, request).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["data"]["branchKept"], true);
+    assert!(!first.exists());
+    assert!(second.exists());
+    assert!(branch_exists(repo.path(), "twice"));
 }
 
 fn git(cwd: &std::path::Path, args: &[&str]) {

@@ -19,10 +19,19 @@ async fn chat_with_worktree(ctx: &Arc<AppCtx>, project_id: &str, branch: &str) -
 }
 
 async fn refusal(ctx: &Arc<AppCtx>, project_id: &str, worktree: &str) -> String {
+    refusal_with_token(ctx, project_id, worktree).await.0
+}
+
+async fn refusal_with_token(
+    ctx: &Arc<AppCtx>,
+    project_id: &str,
+    worktree: &str,
+) -> (String, serde_json::Value) {
     let request = serde_json::json!({ "worktreePath": worktree });
     let (status, body) = delete(ctx, project_id, request).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    body["error"].as_str().unwrap().to_owned()
+    let message = body["error"].as_str().unwrap().to_owned();
+    (message, body["confirmToken"].clone())
 }
 
 #[tokio::test]
@@ -51,8 +60,12 @@ async fn a_worktree_holding_another_worktree_is_kept_with_its_uncommitted_work()
         "worktree {} is inside it and would be deleted with everything in it",
         inner_real.display()
     );
-    let message = refusal(&ctx, &p1, &outer).await;
+    let (message, token) = refusal_with_token(&ctx, &p1, &outer).await;
     assert!(message.contains(&named), "{message}");
+    assert!(
+        token.is_null(),
+        "a nested worktree's work cannot be acknowledged"
+    );
     assert!(!message.contains("repository "), "named twice: {message}");
     assert!(wip.exists());
 }
@@ -110,10 +123,12 @@ async fn the_conflict_message_says_submodule_commits_are_not_checked() {
     let removal = ctx.chat.chat_manager.archive_chat(&chat, true).await;
 
     assert_eq!(removal, Some(WorktreeRemoval::Refused));
+    let (message, token) = refusal_with_token(&ctx, &p1, &worktree).await;
     assert_eq!(
-        refusal(&ctx, &p1, &worktree).await,
-        "Deleting this worktree would lose work: it contains submodule directories, and work inside them is not checked."
+        message,
+        "Deleting this worktree would lose work: it contains submodule directories, and work inside them is not checked. Mainframe cannot check all of it, so it will not delete this worktree."
     );
+    assert!(token.is_null(), "submodule work cannot be acknowledged");
     assert!(sub.exists());
 }
 

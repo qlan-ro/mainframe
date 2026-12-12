@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::super::{
-    RemovalLoss, remove_worktree, remove_worktree_keeping_work, work_lost_by_removal,
+    BranchAt, RemovalLoss, branch_tip, remove_worktree, remove_worktree_keeping_work,
+    work_lost_by_removal,
 };
 
 fn git(cwd: &Path, args: &[&str]) -> String {
@@ -29,7 +30,10 @@ fn s(path: &Path) -> &str {
 fn commit_file(cwd: &Path, file: &str) {
     std::fs::write(cwd.join(file), file).unwrap();
     git(cwd, &["add", "."]);
-    git(cwd, &["commit", "-q", "-m", file]);
+    // A clone does not copy the source's identity, so commits carry their own.
+    let identity = ["-c", "user.name=Tester", "-c", "user.email=t@t.dev"];
+    let unsigned = ["-c", "commit.gpgsign=false", "commit", "-q", "-m", file];
+    git(cwd, &[&identity[..], &unsigned[..]].concat());
 }
 
 fn init_repo(root: &Path) -> PathBuf {
@@ -143,7 +147,9 @@ async fn a_forced_delete_only_deletes_a_branch_stored_under_the_given_name() {
 
     // The route's sentence is built from this list; once acknowledged it runs `remove_worktree`.
     let lost = work_lost_by_removal(s(&repo), s(&wt), Some("@{-1}")).await;
-    let _ = remove_worktree(s(&repo), s(&wt), Some("@{-1}"), false).await;
+    let tip = branch_tip(s(&repo), "@{-1}").await;
+    let branch = tip.as_deref().map(|tip| BranchAt { name: "@{-1}", tip });
+    let _ = remove_worktree(s(&repo), s(&wt), branch, false).await;
 
     let survives = Command::new("git")
         .args(["rev-parse", "--verify", "--quiet", "refs/heads/precious"])

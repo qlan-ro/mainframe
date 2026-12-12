@@ -188,18 +188,6 @@ impl ChatShared {
         if self.worktree_used_by_another_chat(chat_id, path).await {
             return WorktreeRemoval::InUse;
         }
-        self.remove_worktree_unchecked(chat_id, project, path, branch)
-            .await
-    }
-
-    /// Removes the worktree once the caller has found no other open chat in it.
-    pub(crate) async fn remove_worktree_unchecked(
-        &self,
-        chat_id: &str,
-        project: &str,
-        path: &str,
-        branch: Option<&str>,
-    ) -> WorktreeRemoval {
         let affected = self.worktree_base_candidates(chat_id, path).await;
         let removal = self.deps.remove_worktree(project, path, branch).await;
         self.clear_removed_worktree_bases(affected);

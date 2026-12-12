@@ -103,6 +103,7 @@ mod tool_image;
 mod transcript_refresh;
 mod unarchive;
 mod update;
+mod worktree_users;
 
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;

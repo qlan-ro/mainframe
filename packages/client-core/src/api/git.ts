@@ -16,6 +16,7 @@ import type {
   MergeResult,
   RebaseResult,
   DeleteBranchResult,
+  DeleteWorktreeResult,
   UpdateAllResult,
   WorkingStat,
 } from '@qlan-ro/mainframe-types';
@@ -241,8 +242,8 @@ function worktreeManagement(http: Http, projGit: (port: number, projectId: strin
     worktreePath: string,
     branchName?: string,
     acknowledged?: string,
-  ): Promise<void> =>
-    http.requestEmpty('POST', `${projGit(port, projectId)}/delete-worktree`, {
+  ): Promise<DeleteWorktreeResult> =>
+    http.request<DeleteWorktreeResult>('POST', `${projGit(port, projectId)}/delete-worktree`, {
       worktreePath,
       ...(branchName ? { branchName } : {}),
       ...(acknowledged ? { acknowledged } : {}),

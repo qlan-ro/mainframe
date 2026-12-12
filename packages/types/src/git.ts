@@ -65,6 +65,11 @@ export interface UpdateAllResult {
   branches: BranchUpdateStatus[];
 }
 
+export interface DeleteWorktreeResult {
+  /** The worktree is gone but its branch stayed: the branch moved during the delete, or another checkout has it. */
+  branchKept: boolean;
+}
+
 /** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
 export type WorktreeRemoval =
   'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
