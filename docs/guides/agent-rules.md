@@ -22,8 +22,9 @@ The developer's installed Mainframe (`/Applications/Mainframe.app` on macOS, dae
 
 ## Test scope
 
-- Run the tests you touched and the touched crate or package, with the commands in the [development reference](development.md). CI runs the full suites, so do not.
-- Check once that each main new test fails without its fix. Do not run mutation passes, where every fix is disabled in turn and the tests are rerun.
+- For wording-only changes to docs or agent instructions, verify the affected links, commands and examples. Skip application tests. If the files drive a build, tool or runtime behaviour, run the affected checks.
+- For code changes, run the affected tests while iterating and the affected crate or package before opening the PR. Use the [development reference](development.md). Leave full repository suites to CI.
+- For a regression, reuse a test that catches the failure. If none does, extend existing coverage or add a focused case. Run the main regression case once without the fix and again with it. Skip mutation passes.
 - A review reads the diff (`gh pr diff`, `git diff`) and runs only the touched tests. Do not create a worktree, install dependencies or rebuild to read a diff. If touched tests must run, use the PR's existing worktree read-only.
 - Do not wait on CI unless your brief asks. No `gh pr checks --watch` and no polling loops.
 
@@ -45,7 +46,7 @@ Other agents build on the same machine, and each worktree's `packages/core-rs/ta
 Write the PR so the reviewer can check the claim without trusting you.
 
 - Start from raw material, not the task's summary. That means the current `origin/main` code, the provider's own source when behaviour depends on it, and real data when the bug came from real use.
-- Reproduce a bug, or pin a behaviour, with a test that fails on `origin/main`. Put the before and after result in the PR's Validation section.
+- In the PR's Validation section, list the checks you ran, any gaps and, for regressions, the failing and passing results.
 - Show a visible change rendered with the real components, in a test render or an isolated app instance. Never use a screenshot of the installed app. Render the light theme only. Add dark when the change is about dark-theme colours.
 - Upload the images to the PR. A local path is not evidence.
 - For work on load, streaming or memory, give before and after numbers from the existing benchmark harnesses.

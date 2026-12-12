@@ -1,213 +1,24 @@
 ---
 name: codex-protocol-debugger
-description: Use when investigating Codex app-server protocol behavior — event shape mismatches, missing fields, approval handling, or any question about what the app-server actually sends. Covers live event tracing, generated schema verification, and daemon log analysis.
+description: Diagnose live Codex app-server requests, approvals, notifications and schema mismatches in Mainframe's Rust adapter.
 ---
 
-# Codex Protocol Debugger
+# Codex protocol debugger
 
-## Overview
+Use [codex-source-researcher](../codex-source-researcher/SKILL.md) for questions about upstream implementation.
 
-The Codex CLI communicates via JSON-RPC 2.0 over stdio using `codex app-server`. This skill covers three debugging techniques:
+1. Record the configured executable's `--version` and find the method and existing coverage in the [Codex checklist](../../../docs/research/adapters/codex/CONSUMED-SURFACE.md).
+2. For a field mismatch, run `codex app-server generate-ts --out <fresh-directory>` with that executable. Generate a second copy with `--experimental` if relevant. Search by method, then follow the referenced types. A schema describes declared fields. Verify what the server accepts, emits or persists with a matching probe.
+3. Reproduce one action with synthetic data. If Mainframe is needed, use the [isolated QA harness](../../live-qa.md) and follow the [agent rules](../../../docs/guides/agent-rules.md). Never use the installed app or its logs.
 
-1. **Live event tracing** — intercept raw JSON-RPC messages to see exact shapes
-2. **Generated schema verification** — use the CLI's built-in type generator as source of truth
-3. **Daemon log analysis** — inspect approval and event handling in Mainframe logs
+For a direct stdio probe, send `initialize` with the same capabilities as `session_spawn.rs`, wait for its response, then send `initialized`. Stop as soon as the question is answered. Schema and handshake checks need no model turn.
 
-## When to Use
+Trace the exchange in the [Codex adapter](../../../packages/core-rs/crates/mainframe-adapter-codex/src). Start with `jsonrpc/dispatch.rs` to distinguish replies, server requests and notifications.
 
-- Codex adapter sends messages but UI shows "Thinking..." forever (turn never completes)
-- Fields are undefined or have wrong types at runtime
-- Approval requests aren't reaching the UI or responses aren't sent back
-- Types in `packages/core/src/plugins/builtin/codex/types.ts` don't match actual protocol
-- Need to verify what the app-server actually sends for a notification or response
-
-## Technique 1: Live Event Tracing
-
-Spawn `codex app-server` and log every message. This is the fastest way to discover actual response shapes.
-
-```bash
-node -e "
-const { spawn } = require('child_process');
-const child = spawn('codex', ['app-server'], { stdio: ['pipe','pipe','pipe'] });
-let buf = '';
-let threadId = null;
-
-child.stdout.on('data', d => {
-  buf += d.toString();
-  const lines = buf.split('\n');
-  buf = lines.pop();
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    const msg = JSON.parse(line);
-    if (msg.method) {
-      console.log('NOTIF:', msg.method, JSON.stringify(msg.params).slice(0,300));
-    } else {
-      console.log('RESP id=' + msg.id, JSON.stringify(msg.result || msg.error).slice(0,300));
-      if (msg.id === 2 && msg.result) {
-        threadId = msg.result.thread.id;
-        // Start turn after getting thread ID
-        child.stdin.write(JSON.stringify({
-          id: 3, method: 'turn/start',
-          params: { threadId, input: [{ type: 'text', text: 'Say hello', text_elements: [] }] }
-        }) + '\n');
-      }
-    }
-  }
-});
-child.stderr.on('data', () => {});
-
-// Handshake
-child.stdin.write(JSON.stringify({
-  id: 1, method: 'initialize',
-  params: { clientInfo: { name: 'debug', title: 'Debug', version: '1.0.0' }, capabilities: { experimentalApi: true } }
-}) + '\n');
-
-setTimeout(() => {
-  child.stdin.write(JSON.stringify({ method: 'initialized', params: {} }) + '\n');
-  child.stdin.write(JSON.stringify({
-    id: 2, method: 'thread/start',
-    params: { cwd: '/tmp', approvalPolicy: 'never', sandbox: 'danger-full-access', experimentalRawEvents: false, persistExtendedHistory: false }
-  }) + '\n');
-}, 300);
-
-setTimeout(() => { child.kill(); process.exit(0); }, 20000);
-" 2>/dev/null
-```
-
-### What to look for
-
-- **Response shapes** differ from docs. Always check the real `id=N` response before writing types.
-- **Notification names** — the app-server sends both `codex/event/*` (legacy) and v2 notifications (`item/completed`, `turn/completed`). Use v2 only.
-- **`params` is always required** — omitting `params` from a request causes `"missing field params"` error. Send `params: {}` for no-arg methods.
-
-### Key protocol quirks discovered
-
-| Expectation | Reality |
+| Symptom | Trace |
 |---|---|
-| `model/list` returns `{ models: [...] }` | Returns `{ data: [...] }` with `displayName` not `name` |
-| `turn/completed` has `usage` field | Usage comes from `thread/tokenUsage/updated` notification |
-| `Turn.status` uses `'running'` | Uses `'inProgress'` |
-| `reasoning` item has `text: string` | Has `summary: string[]` and `content: string[]` |
-| `commandExecution` uses snake_case | Uses camelCase: `aggregatedOutput`, `exitCode` |
-| `mcpToolCall.result` is a string | Is `{ content: unknown[], structuredContent: unknown }` |
-| `mcpToolCall.error` is a string | Is `{ message: string }` |
-| `ThreadStartParams` has optional fields only | `experimentalRawEvents` and `persistExtendedHistory` are **required** booleans |
-| `thread/list` returns `{ threads: [...] }` | Returns `{ data: [...] }` |
-| `Thread.createdAt` is ISO string | Is unix timestamp (seconds as number) |
+| Start and resume differ | Compare the shared fields in `session_thread.rs` with the branches in `thread_request.rs`. Match each reply or error to the outgoing request ID. |
+| Approval hangs | Follow the server request ID through `session_lifecycle.rs` and `approval_handler.rs` to the reply. |
+| Event disappears | Match the method, thread, turn and item IDs to `event_mapper.rs` (`handle_notification`). Check deserialization before tracing the sink callback. |
 
-## Technique 2: Generated Schema Verification
-
-The Codex CLI can generate exact TypeScript types from the running binary. This is the authoritative source of truth — always prefer it over documentation.
-
-```bash
-# Generate TypeScript types
-mkdir -p /tmp/codex-schema
-codex app-server generate-ts --out /tmp/codex-schema
-
-# Include experimental API types
-codex app-server generate-ts --out /tmp/codex-schema --experimental
-
-# Generate JSON Schema instead
-codex app-server generate-json-schema --out /tmp/codex-schema
-```
-
-### Finding the right type
-
-The v2 types (current protocol) are in `/tmp/codex-schema/v2/`. Root-level types are legacy.
-
-```bash
-# Master method-to-type mapping
-cat /tmp/codex-schema/v2/ClientRequest.ts    # All client→server methods
-cat /tmp/codex-schema/v2/ServerNotification.ts  # All server→client notifications
-cat /tmp/codex-schema/v2/ServerRequest.ts    # Server-initiated requests (approvals)
-
-# Find a specific type
-ls /tmp/codex-schema/v2/ | grep -i "ThreadItem\|TurnStart\|Model"
-
-# Read the full type
-cat /tmp/codex-schema/v2/ThreadItem.ts
-```
-
-### Two protocol versions coexist
-
-| Feature | Root (legacy) | v2 (current) |
-|---|---|---|
-| Case style | snake_case / kebab-case | camelCase |
-| SandboxPolicy types | `"danger-full-access"` | `"dangerFullAccess"` |
-| Item events | `codex/event/item_completed` | `item/completed` |
-| ThreadItem variants | PascalCase `"AgentMessage"` | camelCase `"agentMessage"` |
-
-Always use v2 types for the `thread/*`, `turn/*`, `item/*` methods.
-
-### Inconsistencies within v2
-
-Some v2 types still use snake_case internally:
-
-- `CollaborationMode.settings` has `reasoning_effort` and `developer_instructions` (snake_case)
-- `UserInput` text variant has `text_elements` (snake_case)
-
-When in doubt, check the generated schema.
-
-## Technique 3: Daemon Log Analysis
-
-### Codex adapter logs
-
-```bash
-# All codex-related warnings/errors
-grep '"codex:' ~/.mainframe/logs/server.$(date +%Y-%m-%d).log | grep -E '"WARN"|"ERROR"'
-
-# Approval request/response flow
-grep 'codex approval' ~/.mainframe/logs/server.$(date +%Y-%m-%d).log
-
-# JSON-RPC errors
-grep 'jsonrpc.*malformed\|jsonrpc.*error' ~/.mainframe/logs/server.$(date +%Y-%m-%d).log
-
-# Unhandled notifications (what are we missing?)
-grep 'unhandled notification' ~/.mainframe/logs/server.$(date +%Y-%m-%d).log
-```
-
-### Add debug logging to adapter
-
-Entry point: `packages/core/src/plugins/builtin/codex/event-mapper.ts`
-
-```typescript
-// In handleNotification, log raw params for specific methods
-log.warn({ method, params: JSON.stringify(params).slice(0, 500) }, 'DEBUG codex notification');
-```
-
-Entry point for JSON-RPC: `packages/core/src/plugins/builtin/codex/jsonrpc.ts`
-
-```typescript
-// In handleStdout, log raw lines before parsing
-log.warn({ line: line.slice(0, 300) }, 'DEBUG raw jsonrpc line');
-```
-
-Remove all debug logging before committing.
-
-## Event Pipeline Reference
-
-```
-codex app-server (child process)
-  -> jsonrpc.ts: line-buffered JSONL on stdout
-    -> dispatch() classifies by message shape:
-       has id + result     -> resolve pending request promise
-       has id + error      -> reject pending request promise
-       has id + method     -> server request (approval) -> onRequest handler
-       has method (no id)  -> notification -> onNotification handler
-  -> event-mapper.ts: handleNotification() dispatches by method
-    -> thread/started           -> sink.onInit(threadId)
-    -> item/completed           -> sink.onMessage / sink.onToolResult
-    -> thread/tokenUsage/updated -> store in state.lastUsage
-    -> turn/completed           -> sink.onResult (uses stored lastUsage)
-  -> approval-handler.ts: handleRequest() for approval methods
-    -> item/commandExecution/requestApproval -> sink.onPermission
-    -> item/fileChange/requestApproval      -> sink.onPermission
-```
-
-## Common Pitfalls
-
-- **Trusting docs over generated schema**: The official docs describe intent, but the generated types from `codex app-server generate-ts` show what actually ships. When they disagree, the generated types win.
-- **Assuming response shapes match docs**: Always trace a real response before writing types (Technique 1).
-- **Missing required fields**: `ThreadStartParams` silently fails or returns cryptic errors when `experimentalRawEvents` or `persistExtendedHistory` are omitted.
-- **Confusing legacy and v2 events**: `codex/event/item_completed` (legacy, PascalCase item types) and `item/completed` (v2, camelCase) both fire. Use v2 only and silence legacy.
-- **Omitting `params` from requests**: Unlike standard JSON-RPC, the Codex app-server requires `params` even for no-arg methods. Send `params: {}`.
+Report the CLI version, negotiated capabilities, first divergence and smallest redacted example. Separate observations from untested assumptions. Keep prompts, credentials, local paths and raw transcripts out of logs and reports.
