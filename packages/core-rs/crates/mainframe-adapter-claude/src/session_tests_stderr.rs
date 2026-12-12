@@ -40,6 +40,8 @@ async fn stderr_frames_split_diagnostics_and_preserves_a_final_error() {
         "[claude-code:unrecognized_model] {\"model\":\"gpt-6-astra\",\"query_source\":\"compact\"}\r\n",
         "⚠ claude.ai connectors are disabled because ANTHROPIC_AUTH_TOKEN is set\n",
         "Warning: diagnostic\n",
+        "Managed settings notices:\n",
+        "  policyHelper (policyHelper): using static settings\n",
         "API Error: request failed"
     ).as_bytes()).await.unwrap();
     drop(writer);

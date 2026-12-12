@@ -12,7 +12,7 @@ use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
     collect_subagent_assistant_blocks, collect_subagent_tool_results, inject_agent_children,
 };
-use crate::skill_path::resolve_skill_path;
+use crate::skill_path::{SkillLookup, resolve_skill_path};
 use crate::transcript::{SessionJsonlPath, get_session_jsonl_path, locate_claude_transcript};
 use mainframe_types::transcript::TranscriptLocation;
 
@@ -82,6 +82,7 @@ pub(crate) async fn load_history_with_index(
     load_discovered_history(
         session_id,
         &discovered,
+        Some(project_path),
         &get_session_jsonl_path(session_id, project_path).project_dir,
         true,
     )
@@ -102,7 +103,7 @@ pub(crate) async fn load_history_in_dir_with_index(
 ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
     let discovered =
         history_discovery::discover_indexed_files_in_dir(session_id, project_dir, index).await;
-    load_discovered_history(session_id, &discovered, project_dir, true)
+    load_discovered_history(session_id, &discovered, None, project_dir, true)
         .await
         .map(|(messages, _)| messages)
 }

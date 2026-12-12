@@ -61,21 +61,6 @@ pub(crate) fn match_base_dir(text: &str) -> Option<String> {
         Some(captured)
     }
 }
-pub(super) fn strip_base_dir_line(text: &str) -> String {
-    const LIT: &str = "Base directory for this skill:";
-    let Some(start) = base_dir_line_start(text) else {
-        return text.to_string();
-    };
-    let after = start + LIT.len();
-    let line_end = text[after..]
-        .find('\n')
-        .map(|k| after + k + 1) // consume the newline (\n?)
-        .unwrap_or(text.len());
-    let mut out = String::with_capacity(text.len());
-    out.push_str(&text[..start]);
-    out.push_str(&text[line_end..]);
-    out
-}
 pub(super) fn text_block(text: String) -> MessageContent {
     MessageContent::Leaf(LeafContent::Text {
         text,
@@ -90,4 +75,25 @@ pub(super) fn value_object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
             .collect(),
         None => HashMap::new(),
     }
+}
+
+pub(super) fn plugin_refusal(reason: &str) -> bool {
+    let Some((plugin, why)) = reason
+        .strip_prefix("comes from ")
+        .and_then(|s| s.split_once(", which "))
+    else {
+        return false;
+    };
+    if plugin.trim().is_empty() || reason.contains('\n') {
+        return false;
+    }
+    matches!(
+        why,
+        "your organization turned off."
+            | "isn't running in this session."
+            | "is turned off. Turn it on in /plugin."
+    ) || why
+        .strip_prefix("is turned off. To turn it on, run `claude plugin enable ")
+        .and_then(|s| s.strip_suffix("` in a terminal, then restart Claude Code."))
+        .is_some_and(|id| !id.is_empty() && !id.contains(char::is_whitespace))
 }

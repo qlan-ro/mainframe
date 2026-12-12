@@ -25,6 +25,7 @@ use mainframe_types::transcript_presentation::record_child_sources;
 use serde_json::Value;
 
 use crate::assistant_event::subagent_assistant_blocks;
+use crate::skill_path::SkillLookup;
 use crate::user_event::subagent_user_blocks;
 
 /// Step blocks read from a child's end before stopping: the preview's steps
@@ -79,6 +80,7 @@ pub(crate) fn inject(
     agents: &HashMap<String, String>,
     files: &HashSet<String>,
     rounds: &Rounds,
+    skills: &SkillLookup,
 ) {
     let by_agent: HashMap<&str, &str> = files
         .iter()
@@ -110,7 +112,12 @@ pub(crate) fn inject(
             };
             if read.insert(agent) {
                 let launch = agents[agent].as_str();
-                steps.extend(child_steps(by_agent[agent], launch, rounds.get(agent)));
+                steps.extend(child_steps(
+                    by_agent[agent],
+                    launch,
+                    rounds.get(agent),
+                    skills,
+                ));
             }
             for record in steps.remove(&call).into_iter().flatten() {
                 let recorded = record.source.as_ref().is_none_or(|(uuid, user)| {
@@ -147,10 +154,11 @@ fn child_steps(
     file: &str,
     launch: &str,
     resumes: Option<&Vec<(String, String)>>,
+    skills: &SkillLookup,
 ) -> Vec<(String, Vec<Record>)> {
     match resumes {
-        Some(resumes) => round_steps(file, launch, resumes),
-        None => vec![(launch.to_string(), last_steps(file, launch))],
+        Some(resumes) => round_steps(file, launch, resumes, skills),
+        None => vec![(launch.to_string(), last_steps(file, launch, skills))],
     }
 }
 
@@ -169,7 +177,7 @@ fn steps(records: &[Record]) -> usize {
 /// The child's newest records, oldest first: from the start of the file
 /// when it is short, else from a line boundary far enough back to hold
 /// [`STEP_BLOCKS`] steps.
-fn last_steps(path: &str, call: &str) -> Vec<Record> {
+fn last_steps(path: &str, call: &str, skills: &SkillLookup) -> Vec<Record> {
     let Ok(mut file) = std::fs::File::open(path) else {
         return Vec::new();
     };
@@ -188,7 +196,7 @@ fn last_steps(path: &str, call: &str) -> Vec<Record> {
         {
             return Vec::new();
         }
-        let records = convert(&bytes, start != 0, call);
+        let records = convert(&bytes, start != 0, call, skills);
         if start == 0 || steps(&records) >= STEP_BLOCKS || window >= MAX_WINDOW {
             return records;
         }
@@ -196,20 +204,19 @@ fn last_steps(path: &str, call: &str) -> Vec<Record> {
     }
 }
 
-fn convert(bytes: &[u8], cut: bool, call: &str) -> Vec<Record> {
+fn convert(bytes: &[u8], cut: bool, call: &str, skills: &SkillLookup) -> Vec<Record> {
     let mut lines = bytes.split(|byte| *byte == b'\n');
     if cut {
         lines.next();
     }
-    let mut skills = HashMap::new();
     lines
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .filter_map(|record| self::record(&record, call, &mut skills))
+        .filter_map(|record| self::record(&record, call, skills))
         .collect()
 }
 
 /// One child record tagged with `call`, with its identity and role.
-fn record(record: &Value, call: &str, skills: &mut HashMap<String, String>) -> Option<Record> {
+fn record(record: &Value, call: &str, skills: &SkillLookup) -> Option<Record> {
     let blocks = record_blocks(record, call, skills);
     let uuid = record["uuid"].as_str().filter(|uuid| !uuid.is_empty());
     let source = uuid.map(|uuid| (uuid.to_string(), record["type"] == "user"));
@@ -217,18 +224,14 @@ fn record(record: &Value, call: &str, skills: &mut HashMap<String, String>) -> O
 }
 
 /// One child record as blocks tagged with `call`, by the live conversion.
-fn record_blocks(
-    record: &Value,
-    call: &str,
-    skills: &mut HashMap<String, String>,
-) -> Vec<MessageContent> {
+fn record_blocks(record: &Value, call: &str, skills: &SkillLookup) -> Vec<MessageContent> {
     match record.get("type").and_then(Value::as_str) {
         Some("assistant") => record
             .pointer("/message/content")
             .and_then(Value::as_array)
             .map(|content| subagent_assistant_blocks(content, call))
             .unwrap_or_default(),
-        Some("user") => subagent_user_blocks(record, "", skills, call).0,
+        Some("user") => subagent_user_blocks(record, skills, call).0,
         _ => Vec::new(),
     }
 }
@@ -242,6 +245,7 @@ fn round_steps(
     path: &str,
     launch: &str,
     resumes: &[(String, String)],
+    skills: &SkillLookup,
 ) -> Vec<(String, Vec<Record>)> {
     let Ok(bytes) = std::fs::read(path) else {
         return Vec::new();
@@ -251,7 +255,6 @@ fn round_steps(
         .collect();
     let mut rounds: Vec<Vec<Record>> = calls.iter().map(|_| Vec::new()).collect();
     let mut round = 0;
-    let mut skills = HashMap::new();
     for line in bytes.split(|byte| *byte == b'\n') {
         let Ok(record) = serde_json::from_slice::<Value>(line) else {
             continue;
@@ -260,7 +263,7 @@ fn round_steps(
             let started = resumes.iter().take_while(|(sent, _)| sent.as_str() <= at);
             round = round.max(started.count());
         }
-        if let Some(record) = self::record(&record, calls[round], &mut skills) {
+        if let Some(record) = self::record(&record, calls[round], skills) {
             rounds[round].push(record);
         }
     }
