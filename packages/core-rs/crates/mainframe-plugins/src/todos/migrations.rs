@@ -60,10 +60,7 @@ const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// Seeds each project's mark from every number it still shows. Dependencies
-/// count only when the daemon reads the column (a JSON array of 64-bit
-/// integers) and stay within the i32 range older clients wrote, so one stray
-/// reference cannot exhaust a project.
+/// Dependencies are unverified references, so a conservative 1..=i32::MAX cap keeps a stray one from exhausting a project.
 const SEED_HIGH_WATER: &str = "
 CREATE TABLE todo_numbers (project_id TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
 INSERT INTO todo_numbers (project_id, last_number)
