@@ -2,8 +2,13 @@
 
 pub use mainframe_git::{WorktreeEntry, parse_worktree_list};
 mod branch_ref;
+mod removal_hazards;
+mod safe_remove;
 pub mod worktree;
 pub use branch_ref::is_branch_start_point;
+pub use safe_remove::{
+    RemovalLoss, WorktreeRemoval, remove_worktree_keeping_work, work_lost_by_removal,
+};
 
 pub use worktree::{
     WorktreeInfo, add_worktree_for_branch, branch_exists, checkout_worktree,

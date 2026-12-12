@@ -203,6 +203,13 @@ impl ChatManager {
             .await
     }
 
+    /// Whether an open chat, in any project, is bound to the worktree.
+    pub async fn worktree_in_use(&self, worktree_path: &str) -> bool {
+        self.shared
+            .worktree_used_by_another_chat("", worktree_path)
+            .await
+    }
+
     pub async fn stop_worktree_services_with_aliases(
         &self,
         project_id: &str,

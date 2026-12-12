@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   created = 0;
   vi.mocked(createChat).mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);
-  vi.mocked(archiveChat).mockResolvedValue(undefined);
+  vi.mocked(archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(discardChat).mockResolvedValue(undefined);
   useDraftReturnTarget.getState().setReturnTarget('chat-T');
 });
@@ -167,12 +167,14 @@ it('shares one workflow between concurrent callers, in flight until the last sta
 });
 
 describe('an abandoned draft', () => {
-  it.each([
-    ['archives the chat it had created', false],
-    ['discards the temporary chat it had created, and has its row pruned', true],
-  ])('%s, and the reused id gets a fresh one', async (_what, temporary) => {
+  it.each<[string, Partial<DraftCfg>, unknown[][], unknown[][]]>([
+    ['archives the chat it had created', {}, [[PORT, 'chat-1', false]], []],
+    ['archives a chat on an existing worktree and keeps that worktree', WORKTREE, [[PORT, 'chat-1', false]], []],
+    ['archives a chat whose worktree it made, asking to remove it', PENDING_WORKTREE, [[PORT, 'chat-1', true]], []],
+    ['discards the temporary chat it had created, and has its row pruned', { temporary: true }, [], [[PORT, 'chat-1']]],
+  ])('%s, and the reused id gets a fresh one', async (_what, draft, archived, discarded) => {
     vi.mocked(setChatConfig).mockRejectedValueOnce(new Error('config failed'));
-    stash({ temporary });
+    stash(draft);
     await expect(send()).rejects.toThrow('config failed');
     resetNewThreadDraft(ID);
     expect(isCreateInFlight(ID)).toBe(false);
@@ -180,9 +182,9 @@ describe('an abandoned draft', () => {
     stash({ projectId: 'fresh' });
     await expect(send()).resolves.toEqual({ remoteId: 'chat-2' });
     expect(createChat).toHaveBeenLastCalledWith(PORT, { ...BODY, projectId: 'fresh' });
-    expect(vi.mocked(archiveChat).mock.calls).toEqual(temporary ? [] : [[PORT, 'chat-1', true]]);
-    expect(vi.mocked(discardChat).mock.calls).toEqual(temporary ? [[PORT, 'chat-1']] : []);
-    expect([...getDiscardedChatIds()]).toEqual(temporary ? ['chat-1'] : []);
+    expect(vi.mocked(archiveChat).mock.calls).toEqual(archived);
+    expect(vi.mocked(discardChat).mock.calls).toEqual(discarded);
+    expect([...getDiscardedChatIds()]).toEqual(discarded.length ? ['chat-1'] : []);
     clearDiscardedChatId('chat-1');
   });
 
@@ -201,7 +203,7 @@ describe('an abandoned draft', () => {
 
     replacement.resolve({ id: 'chat-new' } as Chat);
     await expect(second).resolves.toEqual({ remoteId: 'chat-new' });
-    expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-old', true]]);
+    expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-old', false]]);
     expect(discardChat).not.toHaveBeenCalled();
     expect(draftState()).toEqual(COMMITTED);
   });

@@ -46,13 +46,10 @@ export type MergeResult =
 export type RebaseResult = { status: 'success' } | { status: 'conflict'; conflicts: string[]; message: string };
 
 export type PushResult =
-  | { status: 'success'; branch: string; remote: string }
-  | { status: 'rejected'; message: string };
+  { status: 'success'; branch: string; remote: string } | { status: 'rejected'; message: string };
 
 export type DeleteBranchResult =
-  | { status: 'success' }
-  | { status: 'not-merged'; message: string }
-  | { status: 'is-current'; message: string };
+  { status: 'success' } | { status: 'not-merged'; message: string } | { status: 'is-current'; message: string };
 
 export interface BranchUpdateStatus {
   branch: string;
@@ -64,4 +61,13 @@ export interface UpdateAllResult {
   fetched: boolean;
   pull: PullResult;
   branches: BranchUpdateStatus[];
+}
+
+/** What became of a worktree whose removal was asked for. Only `removed` deleted both it and its branch. */
+export type WorktreeRemoval =
+  'removed' | 'branch_kept' | 'in_use' | 'uncommitted_changes' | 'unpushed_commits' | 'refused';
+
+export interface ArchiveChatResult {
+  /** Null when the archive did not ask for the worktree's removal, or the chat had none. */
+  worktree: WorktreeRemoval | null;
 }

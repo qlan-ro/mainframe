@@ -246,3 +246,6 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
 
 #[path = "orchestration_deps_automation_tests.rs"]
 mod automation;
+
+#[path = "orchestration_deps_worktree_tests.rs"]
+mod worktree;

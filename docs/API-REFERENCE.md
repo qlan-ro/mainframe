@@ -311,7 +311,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat | — | `ok_empty` |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`) |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
 | `GET /api/chats/{id}/pending-permission` | The chat's currently outstanding permission request, if any | — | `ControlRequest \| null` |
@@ -399,7 +399,7 @@ Source: `routes/worktree.rs`.
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
-| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree | `{ worktreePath?, branchName? }` | `ok_empty` |
+| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree and the branch it has checked out. A `branchName` that is not that branch is kept, and so is every branch of a detached worktree | `{ worktreePath?, branchName?, acknowledged? }` | `ok_empty`, `409` whose `error` names the work the delete would lose, with file and commit counts. The delete goes ahead only when `acknowledged` repeats that `error` and it still holds |
 
 ### Worktree Switch Offers
 

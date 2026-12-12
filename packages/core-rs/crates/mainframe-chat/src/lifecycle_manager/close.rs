@@ -1,25 +1,35 @@
 use super::*;
+use mainframe_services::workspace::WorktreeRemoval;
 
 impl ChatLifecycleManager {
     /// Stops the chat's work and marks it archived. The in-memory per-chat
-    /// state is dropped afterwards by the facade's `ChatTeardown`.
-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
+    /// state is dropped afterwards by the facade's `ChatTeardown`. Returns what
+    /// became of the worktree when `delete_worktree` asked for its removal.
+    pub async fn archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Option<WorktreeRemoval> {
         let cell = self.get_active(chat_id);
         let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
         let chat = self.chat_or_db(chat_id);
 
         let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+        let sweep_path = match &worktree_path {
+            Some(path)
+                if delete_worktree
+                    && !self
+                        .shared
+                        .worktree_used_by_another_chat(chat_id, path)
+                        .await =>
+            {
+                Some(path.clone())
+            }
+            _ => None,
+        };
         self.shared
             .deps
-            .kill_tasks_for_chat(
-                chat_id,
-                if delete_worktree {
-                    worktree_path.clone()
-                } else {
-                    None
-                },
-                session.clone(),
-            )
+            .kill_tasks_for_chat(chat_id, sweep_path, session.clone())
             .await;
 
         if let Some(session) = &session
@@ -37,16 +47,21 @@ impl ChatLifecycleManager {
         self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
             .await;
 
+        let mut removal = None;
         if delete_worktree
             && let (Some(chat), Some(project_path)) = (&chat, &project_path)
-            && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
+            && let Some(wt) = &chat.worktree_path
         {
-            self.shared
-                .remove_archived_worktree(chat_id, project_path, wt, branch)
+            let branch = chat.branch_name.as_deref();
+            let removed = self
+                .shared
+                .remove_unshared_worktree(chat_id, project_path, wt, branch)
                 .await;
+            removal = Some(removed);
         }
 
         self.finish_archive(chat_id).await;
+        removal
     }
 
     /// Stop a running session without ending the chat.

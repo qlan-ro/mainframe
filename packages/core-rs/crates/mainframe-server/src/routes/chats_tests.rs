@@ -176,3 +176,4 @@ async fn a_subagent_tool_result_comes_from_the_named_agents_transcript() {
     let image = chats.get_subagent_tool_image(&id, "worker".into(), "tool_1", 0);
     assert_eq!(image.await.unwrap().data, "AAAA");
 }
+include!("chats_tests_archive.rs");

@@ -159,7 +159,7 @@ it('starts a session on a worktree branch, and deletes its worktree', async () =
   openFlyout('topic');
   click('submenu-delete-worktree');
   await waitFor(() => expect(raised).toEqual(["success: Deleted worktree 'wt-dir' (branch: topic)"]));
-  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic');
+  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic', undefined);
 });
 
 it('closes the new-branch dialog on cancel, and keeps it open when git refuses the branch', async () => {

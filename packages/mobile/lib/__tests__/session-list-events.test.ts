@@ -6,7 +6,7 @@ import { archiveSessionWithConfirm } from '../archive-session';
 import { createSessionListReload } from '../session-list-reload';
 
 const api = vi.hoisted(() => ({
-  archiveChat: vi.fn(async () => {}),
+  archiveChat: vi.fn(async () => ({ worktree: null })),
   discardChat: vi.fn(async () => {}),
   getChats: vi.fn<() => Promise<Chat[]>>(async () => []),
 }));
@@ -26,7 +26,7 @@ it('keeps the archived parent loaded during the request and its end event', () =
   useChatsStore.getState().setChats([parent]);
   archiveSessionWithConfirm(parent, vi.fn());
   routeEvent({ type: 'chat.ended', chatId: parent.id } as never);
-  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, true);
+  expect(api.archiveChat).toHaveBeenCalledWith(parent.id, false);
   expect(useChatsStore.getState().chats).toEqual([{ ...parent, status: 'archived' }]);
 });
 

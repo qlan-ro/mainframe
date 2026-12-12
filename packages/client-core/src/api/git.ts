@@ -234,10 +234,18 @@ function worktreeManagement(http: Http, projGit: (port: number, projectId: strin
   const getProjectWorktrees = async (port: number, projectId: string): Promise<WorktreeEntry[]> =>
     (await http.request<{ worktrees: WorktreeEntry[] }>('GET', `${projGit(port, projectId)}/worktrees`)).worktrees;
 
-  const deleteWorktree = (port: number, projectId: string, worktreePath: string, branchName?: string): Promise<void> =>
+  /** The daemon answers 409 naming the work a delete would lose; it loses it only when sent that text back. */
+  const deleteWorktree = (
+    port: number,
+    projectId: string,
+    worktreePath: string,
+    branchName?: string,
+    acknowledged?: string,
+  ): Promise<void> =>
     http.requestEmpty('POST', `${projGit(port, projectId)}/delete-worktree`, {
       worktreePath,
       ...(branchName ? { branchName } : {}),
+      ...(acknowledged ? { acknowledged } : {}),
     });
 
   /** Isolate the active session into a new worktree on `branchName` forked from `baseBranch`. */

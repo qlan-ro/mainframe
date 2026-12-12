@@ -13,7 +13,7 @@ pub enum WorktreeError {
     Io(#[from] std::io::Error),
 }
 
-async fn run_worktree_git(
+pub(super) async fn run_worktree_git(
     args: &[&str],
     cwd: &str,
     timeout: GitTimeout,
@@ -228,7 +228,7 @@ pub async fn add_worktree_for_branch(
 /// checkout and any directory that is not a worktree; those, and the branch,
 /// are left alone, because `worktree_path` and `branch_name` arrive from a
 /// client through attach-worktree.
-pub async fn remove_worktree(project_path: &str, worktree_path: &str, branch_name: &str) {
+pub async fn remove_worktree(project_path: &str, worktree_path: &str, branch_name: Option<&str>) {
     if let Err(error) = run_worktree_git(
         &["worktree", "remove", "--force", "--", worktree_path],
         project_path,
@@ -239,14 +239,15 @@ pub async fn remove_worktree(project_path: &str, worktree_path: &str, branch_nam
     {
         return;
     }
-    // best-effort: branch may not exist or may still be checked out elsewhere
-    if let Err(error) = run_worktree_git(
-        &["branch", "-D", "--", branch_name],
-        project_path,
-        GitTimeout::Default,
-    )
-    .await
-    {
+    // Only a branch stored under exactly this name: `branch -D` also expands `@{-1}`.
+    let Some(branch_name) = branch_name else {
+        return;
+    };
+    if !branch_exists(project_path, branch_name).await {
+        return;
+    }
+    let delete = ["branch", "-D", "--", branch_name];
+    if let Err(error) = run_worktree_git(&delete, project_path, GitTimeout::Default).await {
         tracing::warn!(%error, path = %project_path, operation = "branch_delete", "failed to delete worktree branch");
     }
 }

@@ -5,6 +5,7 @@ import { waitConnected } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import type { Page, WebSocketRoute } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { escape, parkPointer, reload, seedChat, seedProject, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState, Crop } from '../types.mts';
+import { archiveStates } from './groups/sidebar-archive.mts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -412,6 +413,7 @@ const area: CaptureArea = {
             await page.getByTestId(`sessions-scope-avatar-${vars['atlas']}`).hover();
           },
         },
+        ...archiveStates(row),
       ],
     },
     {

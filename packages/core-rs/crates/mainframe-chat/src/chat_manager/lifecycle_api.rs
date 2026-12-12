@@ -131,18 +131,23 @@ impl ChatManager {
     /// runs — the worktree removal `delete_worktree` may trigger happens there,
     /// and discarding first keeps the side chat from referencing a worktree the
     /// archive is about to remove.
-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
-        let written =
-            storage_event!(self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await);
+    pub async fn archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+    ) -> Option<mainframe_services::workspace::WorktreeRemoval> {
+        let written = storage_event!(
+            self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, None
+        );
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Some(chat) =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
+            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)
             && let Some(side_chat_id) = chat.side_chat_id.clone()
             && let Err(err) = self.discard_chat(&side_chat_id).await
         {
             tracing::warn!(chat_id, side_chat_id, error = %err, "failed to discard side chat before archiving its parent");
         }
-        self.lifecycle.archive_chat(chat_id, delete_worktree).await;
+        let removal = self.lifecycle.archive_chat(chat_id, delete_worktree).await;
         self.settle_closed_queue(chat_id, written).await;
         self.teardown.clear(chat_id, TeardownMode::Archive);
         self.shared.deps.tracker_remove_chat(chat_id);
@@ -150,6 +155,7 @@ impl ChatManager {
             .notify_chat_surface(crate::chat_surface::ChatSurfaceEvent::ChatEnded {
                 chat_id: chat_id.to_string(),
             });
+        removal
     }
 
     pub async fn end_chat(&self, chat_id: &str) {

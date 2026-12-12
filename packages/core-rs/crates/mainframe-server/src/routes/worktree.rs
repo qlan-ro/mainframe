@@ -1,4 +1,5 @@
 mod attach;
+mod delete_guard;
 
 use attach::attach_worktree;
 
@@ -13,10 +14,9 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 
 use mainframe_background_tasks::kill::{KillTasksForChatArgs, SessionLike, kill_tasks_for_chat};
-use mainframe_services::workspace::{get_worktrees, remove_worktree, short_branch};
+use mainframe_services::workspace::get_worktrees;
 
 use crate::ctx::AppCtx;
-use crate::input_error::InputError;
 use crate::orchestration_deps::branch_name_ok;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
@@ -125,6 +125,7 @@ struct DeleteWorktreeBody {
     worktree_path: Option<String>,
     #[serde(rename = "branchName")]
     branch_name: Option<String>,
+    acknowledged: Option<String>,
 }
 
 async fn delete_worktree(
@@ -140,69 +141,67 @@ async fn delete_worktree(
     let parsed = parse_body::<DeleteWorktreeBody>(&body).unwrap_or(DeleteWorktreeBody {
         worktree_path: None,
         branch_name: None,
+        acknowledged: None,
     });
     let Some(worktree_path) = parsed.worktree_path.filter(|s| !s.is_empty()) else {
         return fail(StatusCode::BAD_REQUEST, "Invalid input");
     };
-
-    match validate_and_delete_worktree(&ctx, &id, &project_path, &worktree_path, parsed.branch_name)
-        .await
-    {
+    let target = WorktreeTarget {
+        project_id: &id,
+        project_path: &project_path,
+        worktree_path: &worktree_path,
+        acknowledged: parsed.acknowledged.as_deref(),
+    };
+    match validate_and_delete_worktree(&ctx, target, parsed.branch_name).await {
         Ok(()) => ok_empty(),
         Err(err) => err.into_response(),
     }
 }
 
+struct WorktreeTarget<'a> {
+    project_id: &'a str,
+    project_path: &'a str,
+    worktree_path: &'a str,
+    acknowledged: Option<&'a str>,
+}
+
 /// Canonicalize + registry-validate the worktree, kill each affected chat's
 /// background tasks, remove the worktree, then re-broadcast `chat.updated` for
 /// chats that pointed at it. `Err` carries the message the route surfaces as a
-/// 400.
+/// 400, or as a 409 naming the work a delete would lose until the caller sends it back.
 async fn validate_and_delete_worktree(
     ctx: &Arc<AppCtx>,
-    project_id: &str,
-    project_path: &str,
-    worktree_path: &str,
+    target: WorktreeTarget<'_>,
     branch_name: Option<String>,
 ) -> Result<(), crate::respond::ApiError> {
-    let real_project_path = tokio::fs::canonicalize(project_path)
-        .await
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| project_path.to_string());
-    let real_worktree_path = tokio::fs::canonicalize(worktree_path)
-        .await
-        .map(|p| p.to_string_lossy().into_owned())
-        .map_err(|_| InputError::Rejected("Worktree path does not exist"))?;
-    if real_worktree_path == real_project_path {
-        return Err(InputError::Rejected("Cannot delete the main worktree").into());
-    }
-
-    let worktrees = get_worktrees(project_path).await;
-    let matched = worktrees
-        .into_iter()
-        .find(|wt| wt.path == real_worktree_path || wt.path == worktree_path);
-    let Some(matched) = matched else {
-        return Err(InputError::Rejected(
-            "Worktree path is not a registered worktree of this project",
-        )
-        .into());
-    };
-    let resolved_branch =
-        branch_name.or_else(|| matched.branch.as_ref().map(|b| short_branch(b).to_string()));
-    let Some(resolved_branch) = resolved_branch else {
-        return Err(InputError::Rejected("Cannot determine branch name for worktree").into());
-    };
-
-    kill_worktree_tasks(ctx, project_id, worktree_path, &real_worktree_path).await?;
+    let WorktreeTarget {
+        project_id,
+        project_path,
+        worktree_path,
+        acknowledged,
+    } = target;
+    let found = delete_guard::registered_worktree(project_path, worktree_path, branch_name).await?;
+    let lost =
+        delete_guard::lost_work(ctx, project_path, &found.real_path, found.branch.as_deref()).await;
+    let force = delete_guard::forced(lost, acknowledged)?;
+    kill_worktree_tasks(ctx, project_id, worktree_path, &found.real_path).await?;
 
     let cm = &ctx.chat.chat_manager;
     let affected = cm
         .stop_worktree_services_with_aliases(
             project_id,
-            &real_worktree_path,
-            &[worktree_path, &matched.path],
+            &found.real_path,
+            &[worktree_path, &found.listed_path],
         )
         .await?;
-    remove_worktree(project_path, &real_worktree_path, &resolved_branch).await;
+    delete_guard::remove(
+        project_path,
+        &found.real_path,
+        found.branch.as_deref(),
+        force,
+        acknowledged,
+    )
+    .await?;
     for chat_id in affected {
         cm.emit_worktree_deleted(&chat_id);
     }

@@ -145,6 +145,20 @@ async fn start_alias_launch(
     (launch, stopped_while_present)
 }
 
+/// The first answer names what the delete would lose and changes nothing; the second repeats it.
+async fn delete_after_seeing_the_losses(
+    url: &str,
+    mut request: serde_json::Value,
+    worktree: &Path,
+) -> reqwest::Response {
+    let client = reqwest::Client::new();
+    let refused = client.post(url).json(&request).send().await.unwrap();
+    assert_eq!(refused.status(), 409);
+    assert!(worktree.exists());
+    request["acknowledged"] = refused.json::<serde_json::Value>().await.unwrap()["error"].clone();
+    client.post(url).json(&request).send().await.unwrap()
+}
+
 #[tokio::test]
 async fn delete_route_stops_unbound_alias_launch_before_removing_and_emitting() {
     if git_fixture::ran_in_git_fixture(
@@ -164,12 +178,9 @@ async fn delete_route_stops_unbound_alias_launch_before_removing_and_emitting() 
     let (launch, stopped_while_present) =
         start_alias_launch(&server, &project.id, &raw, &path, repo.path()).await;
     let mut events = server.ctx.core.broadcast.subscribe();
-    let response = reqwest::Client::new()
-        .post(server.http_url(&format!("/api/projects/{}/git/delete-worktree", project.id)))
-        .json(&serde_json::json!({"worktreePath": raw, "branchName": "feature"}))
-        .send()
-        .await
-        .unwrap();
+    let url = server.http_url(&format!("/api/projects/{}/git/delete-worktree", project.id));
+    let request = serde_json::json!({"worktreePath": raw, "branchName": "feature"});
+    let response = delete_after_seeing_the_losses(&url, request, &path).await;
     assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     assert!(!path.exists());
     assert_eq!(

@@ -26,6 +26,8 @@
 import type { AssistantStreamChunk } from 'assistant-stream';
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
+import { mfToast } from '@/lib/toast';
 import { listChats, getChat, renameChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
 import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
@@ -89,7 +91,9 @@ async function archiveWithStagedChoice(port: number, remoteId: string): Promise<
   // Absent for an archive raised outside the sidebar row (which never has a
   // worktree question to stage): keep the worktree, the safe default.
   const choice = takeArchiveChoice(remoteId);
-  await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
+  const { worktree } = await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
+  const notice = worktreeRemovalNotice(worktree);
+  if (notice) mfToast.warning(notice.title, { description: notice.body });
 }
 
 /** The chats, recording whether the latest request for them failed: a superseded one says nothing. */

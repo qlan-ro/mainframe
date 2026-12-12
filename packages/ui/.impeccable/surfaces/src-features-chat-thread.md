@@ -24,6 +24,7 @@ Give the reader one record per finished turn, with the answer visible and the wo
 - Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Count failures and denials separately. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
+- The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
 - Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
 

@@ -180,14 +180,14 @@ impl WorkspacePort for FakeDeps {
         &'a self,
         project_path: &'a str,
         worktree_path: &'a str,
-        branch_name: &'a str,
-    ) -> BoxFuture<'a, ()> {
+        branch_name: Option<&'a str>,
+    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         self.workspace.removed_worktrees.lock_recover().push((
             project_path.to_string(),
             worktree_path.to_string(),
-            branch_name.to_string(),
+            branch_name.unwrap_or_default().to_string(),
         ));
-        Box::pin(async {})
+        Box::pin(async { mainframe_services::workspace::WorktreeRemoval::Removed })
     }
     fn stop_launch_processes<'a>(
         &'a self,

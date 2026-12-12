@@ -12,7 +12,7 @@ async fn removes_linked_worktrees_and_their_branches() {
     std::fs::remove_dir_all(dir.path().join(".git/worktrees/pruned")).unwrap();
 
     for (path, branch) in [(&live, "feat/x"), (&pruned, "feat/y")] {
-        remove_worktree(repo, path.to_str().unwrap(), branch).await;
+        remove_worktree(repo, path.to_str().unwrap(), Some(branch)).await;
         assert!(!path.exists(), "{branch} directory");
         assert!(!branch_exists(repo, branch).await, "{branch} branch");
     }
@@ -37,7 +37,7 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
         ("plain dir", other.path()),
         ("ancestor", parent.path()),
     ] {
-        remove_worktree(repo, target.to_str().unwrap(), "keep").await;
+        remove_worktree(repo, target.to_str().unwrap(), Some("keep")).await;
         assert!(repo_dir.join(".git").is_dir(), "{name}: main checkout kept");
         assert!(branch_exists(repo, "keep").await, "{name}: branch kept");
     }
