@@ -10,14 +10,14 @@ use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::orchestration::QueuedTaskResult;
 use mainframe_types::sync::LockExt as _;
 
-fn block(task: &str) -> String {
+pub(super) fn block(task: &str) -> String {
     let chat = task.replace("task", "child");
     format!(
         "<mainframe-task-result task=\"{task}\" chat=\"{chat}\" status=\"completed\">\nok\n</mainframe-task-result>"
     )
 }
 
-fn delivery_of(deps: &crate::test_support::FakeDeps, task: &str) -> String {
+pub(super) fn delivery_of(deps: &crate::test_support::FakeDeps, task: &str) -> String {
     let (db, task) = (deps.store.idle_db.get().unwrap(), task.to_owned());
     db.call_blocking(move |d| {
         let sql = "SELECT delivery FROM delegated_tasks WHERE id=?1";
@@ -64,7 +64,7 @@ async fn withdrawing_a_read_result_keeps_its_unread_siblings() {
 }
 
 /// The text the chat shows for its queued message `id`.
-fn shown(manager: &ChatManager, id: &str) -> Option<String> {
+pub(super) fn shown(manager: &ChatManager, id: &str) -> Option<String> {
     let messages = manager.shared.messages.lock_recover();
     let message = messages.get("c")?.iter().find(|m| m.id == id)?.clone();
     message.content.into_iter().find_map(|block| match block {

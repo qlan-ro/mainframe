@@ -30,6 +30,9 @@ async fn reading_a_queued_result_withdraws_it_unless_it_went_out() {
             f.port.lock().unsent_results.push(held);
         }
 
+        let list = run_status(&f.svc, &f.ctx, json!({})).await.unwrap();
+        assert_eq!(list["tasks"][0]["taskId"], task_id);
+        assert_eq!(delivery(), TaskDelivery::Queued, "{case}");
         let read = run_status(&f.svc, &f.ctx, json!({ "taskId": task_id }));
         assert_eq!(read.await.unwrap()["summary"], "the answer", "{case}");
         assert_eq!(delivery(), settled, "{case}");

@@ -29,52 +29,19 @@ pub(super) fn settle(
 ) -> Result<usize, DbError> {
     let now = mainframe_types::time::now_iso8601();
     let mut updated = 0;
-    for result in input.result_tasks() {
+    let tasks = if input.task_results.is_empty() && input.task_result_title().is_some() {
+        super::reconcile::legacy(db, chat_id, &input.content)?.unwrap_or_default()
+    } else {
+        input.task_results.clone()
+    };
+    for result in tasks {
         updated += db.execute(
             "UPDATE delegated_tasks SET delivery=?4, updated_at=?5
-             WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3",
-            params![result.task_id, chat_id, from, to, now],
+             WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3 AND child_chat_id=?6",
+            params![result.task_id, chat_id, from, to, now, result.child_chat_id],
         )?;
     }
     Ok(updated)
-}
-
-/// Takes `task_id`'s result out of the unsent row `uuid`, as written by
-/// `attempt`, and acknowledges the task in one transaction: the row goes, or
-/// `rest` replaces it when it carried more. Returns the acknowledgement's
-/// time; `None` changes nothing: the row is gone, moved on or went out.
-pub fn withdraw_result(
-    db: &Connection,
-    chat_id: &str,
-    uuid: &str,
-    attempt: Option<&str>,
-    task_id: &str,
-    rest: Option<&QueuedInput>,
-) -> Result<Option<String>, DbError> {
-    const UNSENT: &str = "chat_id=?1 AND uuid=?2 AND IFNULL(json_extract(payload,'$.attempt'),'')=IFNULL(?3,'') \
-        AND IFNULL(json_extract(payload,'$.delivery'),'') NOT IN ('unconfirmed','resend_scheduled')";
-    let tx = db.unchecked_transaction()?;
-    let taken = match rest {
-        None => tx.execute(
-            &format!("DELETE FROM idle_compaction_queue WHERE {UNSENT}"),
-            params![chat_id, uuid, attempt],
-        )?,
-        Some(rest) => tx.execute(
-            &format!("UPDATE idle_compaction_queue SET payload=?4 WHERE {UNSENT}"),
-            params![chat_id, uuid, attempt, serde_json::to_string(rest)?],
-        )?,
-    };
-    let at = mainframe_types::time::now_iso8601();
-    let acknowledged = tx.execute(
-        "UPDATE delegated_tasks SET delivery='acknowledged', updated_at=?3
-         WHERE id=?1 AND parent_chat_id=?2 AND delivery='queued'",
-        params![task_id, chat_id, at],
-    )?;
-    if taken == 0 || acknowledged == 0 {
-        return Ok(None);
-    }
-    tx.commit()?;
-    Ok(Some(at))
 }
 
 #[cfg(test)]

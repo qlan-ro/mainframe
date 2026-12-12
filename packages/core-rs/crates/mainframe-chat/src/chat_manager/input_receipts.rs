@@ -5,6 +5,7 @@
 //! and marked when the provider's replay names it.
 
 use mainframe_adapter_api::AdapterError;
+use mainframe_db::idle_compaction_queue::QueuedInput;
 use mainframe_types::chat::ChatMessageType;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
@@ -104,6 +105,25 @@ impl ChatManager {
         input_id: &str,
         markers: &[String],
     ) -> Result<bool, AdapterError> {
+        self.history_holds(chat_id, input_id, Receipt::Steer(markers))
+            .await
+    }
+
+    pub(super) async fn provider_received_result(
+        &self,
+        chat_id: &str,
+        input: &QueuedInput,
+    ) -> Result<bool, AdapterError> {
+        self.history_holds(chat_id, &input.uuid, Receipt::Batch(&input.prepared_text))
+            .await
+    }
+
+    async fn history_holds(
+        &self,
+        chat_id: &str,
+        input_id: &str,
+        receipt: Receipt<'_>,
+    ) -> Result<bool, AdapterError> {
         let deps = self.shared.deps.as_ref();
         let layout = deps
             .segment_store()
@@ -122,11 +142,16 @@ impl ChatManager {
         };
         Ok(history
             .iter()
-            .any(|message| holds_input(message, input_id, markers)))
+            .any(|message| holds_input(message, input_id, &receipt)))
     }
 }
 
-fn holds_input(message: &ChatMessage, input_id: &str, markers: &[String]) -> bool {
+enum Receipt<'a> {
+    Steer(&'a [String]),
+    Batch(&'a str),
+}
+
+fn holds_input(message: &ChatMessage, input_id: &str, receipt: &Receipt<'_>) -> bool {
     if message.r#type != ChatMessageType::User {
         return false;
     }
@@ -137,13 +162,21 @@ fn holds_input(message: &ChatMessage, input_id: &str, markers: &[String]) -> boo
             .and_then(|metadata| metadata.get("providerInputUuid"))
             .and_then(|uuid| uuid.as_str())
             == Some(input_id);
-    named
-        || message.content.iter().any(|block| match block {
-            MessageContent::Leaf(LeafContent::Text { text, .. }) => {
-                markers.iter().any(|marker| text.contains(marker.as_str()))
-            }
-            _ => false,
-        })
+    if named {
+        return true;
+    }
+    let mut blocks = message.content.iter().filter_map(|block| match block {
+        MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
+        _ => None,
+    });
+    match receipt {
+        Receipt::Steer(markers) => blocks.next().is_some_and(|text| {
+            markers
+                .iter()
+                .any(|marker| text.starts_with(marker.as_str()))
+        }),
+        Receipt::Batch(body) => !body.is_empty() && blocks.flat_map(str::bytes).eq(body.bytes()),
+    }
 }
 
 #[cfg(test)]
