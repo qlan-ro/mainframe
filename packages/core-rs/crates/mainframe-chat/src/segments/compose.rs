@@ -269,10 +269,9 @@ pub(super) fn native_session(
 }
 
 pub(super) fn native_cwd(deps: &dyn ChatManagerDeps, chat: &Chat) -> Option<String> {
-    let project_path = deps.projects_get_path(&chat.project_id)?;
     crate::chat_cwd::chat_cwd(
         chat.worktree_path.as_deref(),
         chat.scratch_path.as_deref(),
-        Some(project_path),
+        deps.projects_get_path(&chat.project_id),
     )
 }
