@@ -12,8 +12,9 @@ use crate::PluginError;
 use crate::context::PluginContext;
 use crate::todos_github::touch;
 
+/// Reads the mark and inserts in one statement, so no other writer can slip in between.
 const INSERT: &str = "INSERT INTO todos (id, number, project_id, title, body, status, type, priority, labels, assignees, milestone, dependencies, order_index, created_at, updated_at) \
-     VALUES (?1, (SELECT COALESCE(MAX(number), 0) + 1 FROM todos WHERE project_id = ?2), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12) \
+     VALUES (?1, (SELECT MAX(COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = ?2), 0), COALESCE((SELECT MAX(number) FROM todos WHERE project_id = ?2), 0)) + 1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, ?12, ?12) \
      RETURNING number";
 
 pub(crate) fn fetch_in(db: &Connection, id: &str) -> Result<Option<Todo>, PluginError> {
@@ -66,7 +67,7 @@ pub(super) async fn dependencies(
 }
 
 /// Inserts a todo with the next number in its project and returns that
-/// number. Stamps nothing.
+/// number. A number is never issued twice, even after a delete. Stamps nothing.
 pub(crate) fn insert_row(
     db: &Connection,
     id: &str,

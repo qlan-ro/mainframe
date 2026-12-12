@@ -18,6 +18,8 @@ pub(crate) mod types;
 #[cfg(test)]
 mod activation_tests;
 #[cfg(test)]
+mod number_tests;
+#[cfg(test)]
 mod todo_tests;
 
 use std::sync::Arc;

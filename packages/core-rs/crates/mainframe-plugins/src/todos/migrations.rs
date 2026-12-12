@@ -12,7 +12,7 @@ use crate::PluginError;
 use crate::context::PluginContext;
 use crate::todos_github::schema::apply_github_schema;
 
-const TARGET_VERSION: i64 = 2;
+const TARGET_VERSION: i64 = 3;
 
 const BASE_DDL: &str = "
 CREATE TABLE IF NOT EXISTS todos (
@@ -54,7 +54,54 @@ const MIGRATIONS: &[Migration] = &[
         version: 2,
         up: link_identity,
     },
+    Migration {
+        version: 3,
+        up: number_high_water,
+    },
 ];
+
+/// Seeds each project's mark from every number it still shows, references included.
+const SEED_HIGH_WATER: &str = "
+CREATE TABLE todo_numbers (project_id TEXT PRIMARY KEY, last_number INTEGER NOT NULL);
+INSERT INTO todo_numbers (project_id, last_number)
+SELECT project_id, MAX(number) FROM (
+  SELECT project_id, number FROM todos
+  UNION ALL
+  SELECT todos.project_id, dependency.value FROM todos, json_each(todos.dependencies) AS dependency
+    WHERE json_valid(todos.dependencies) AND dependency.type = 'integer'
+  UNION ALL
+  SELECT runs.project_id, report.todo_number FROM github_report_rows AS report
+    JOIN github_runs AS runs ON runs.id = report.run_id
+) GROUP BY project_id;";
+
+/// Holds every writer to the mark, `sqlite3` included: refuse at or below it, raise it after.
+const GUARD_HIGH_WATER: &str = "
+CREATE TRIGGER todos_number_insert_guard BEFORE INSERT ON todos
+WHEN NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+BEGIN SELECT RAISE(ABORT, 'todo number already issued in this project'); END;
+
+CREATE TRIGGER todos_number_update_guard BEFORE UPDATE OF number, project_id ON todos
+WHEN (NEW.number IS NOT OLD.number OR NEW.project_id IS NOT OLD.project_id)
+  AND NEW.number <= COALESCE((SELECT last_number FROM todo_numbers WHERE project_id = NEW.project_id), 0)
+BEGIN SELECT RAISE(ABORT, 'todo number already issued in this project'); END;
+
+CREATE TRIGGER todos_number_insert_mark AFTER INSERT ON todos
+BEGIN
+  INSERT INTO todo_numbers (project_id, last_number) VALUES (NEW.project_id, NEW.number)
+    ON CONFLICT (project_id) DO UPDATE SET last_number = MAX(last_number, excluded.last_number);
+END;
+
+CREATE TRIGGER todos_number_update_mark AFTER UPDATE OF number, project_id ON todos
+BEGIN
+  INSERT INTO todo_numbers (project_id, last_number) VALUES (NEW.project_id, NEW.number)
+    ON CONFLICT (project_id) DO UPDATE SET last_number = MAX(last_number, excluded.last_number);
+END;";
+
+fn number_high_water(db: &Connection) -> Result<(), DbError> {
+    db.execute_batch(SEED_HIGH_WATER)?;
+    db.execute_batch(GUARD_HIGH_WATER)?;
+    Ok(())
+}
 
 fn link_identity(db: &Connection) -> Result<(), DbError> {
     db.execute_batch(
