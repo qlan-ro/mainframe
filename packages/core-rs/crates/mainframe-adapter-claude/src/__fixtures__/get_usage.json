@@ -1,0 +1,41 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "quota",
+    "response": {
+      "session": {
+        "total_cost_usd": 0,
+        "total_api_duration_ms": 0,
+        "total_duration_ms": 0,
+        "total_lines_added": 0,
+        "total_lines_removed": 0,
+        "model_usage": {}
+      },
+      "subscription_type": "max",
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": null,
+        "seven_day": {
+          "utilization": 17,
+          "resets_at": "2030-01-02T00:00:00.000000+00:00",
+          "utilization_precise": 17.0,
+          "limit_dollars": null,
+          "used_dollars": null,
+          "remaining_dollars": null,
+          "locked_reason": null
+        },
+        "seven_day_opus": null,
+        "seven_day_sonnet": null,
+        "model_scoped": [
+          {
+            "display_name": "Example model",
+            "utilization": 17,
+            "utilization_precise": 17.0,
+            "resets_at": "2030-01-02T00:00:00.000000+00:00"
+          }
+        ]
+      }
+    }
+  }
+}

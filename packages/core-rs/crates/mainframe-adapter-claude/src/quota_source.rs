@@ -1,4 +1,4 @@
-use crate::quota_pull::{PullClaudeQuotaDeps, pull_claude_quota, spawn_claude_usage};
+use crate::quota_pull::{PullClaudeQuotaDeps, pull_claude_quota, usage_reader};
 use mainframe_adapter_api::{AdapterError, BoxFuture, QuotaSource};
 use mainframe_types::adapter::ProviderQuota;
 
@@ -10,13 +10,8 @@ impl QuotaSource for Source {
         path: String,
     ) -> BoxFuture<'_, Result<ProviderQuota, AdapterError>> {
         Box::pin(async move {
-            let run = move || -> BoxFuture<'static, Result<String, AdapterError>> {
-                let binary = binary.clone();
-                let path = path.clone();
-                Box::pin(async move { spawn_claude_usage(&binary, &path).await })
-            };
             pull_claude_quota(PullClaudeQuotaDeps {
-                run_usage: &run,
+                run_usage: usage_reader(binary, path),
                 read_identity: None,
                 now: mainframe_types::time::now_ms(),
             })
