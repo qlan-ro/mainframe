@@ -105,12 +105,15 @@ function cleanOpenPath(path: string): string {
   return (normalized.startsWith('/') ? '/' : '') + segments.join('/');
 }
 
-export function fileOpenKey(rawPath: string, bases: FileBases): string {
+export function fileOpenPaths(rawPath: string, bases: FileBases) {
   const path = cleanOpenPath(fileUriToPath(rawPath));
-  // A symlink before .. can lead outside the worktree. Only an absolute path can use the read-only fallback.
-  if (path.startsWith('/') && path.split('/').includes('..')) return path;
   const base = bases.worktreePath ?? bases.projectPath;
-  return toFileRef(path, { worktreePath: base && cleanOpenPath(base) }).relative;
+  const { relative, absolute } = toFileRef(path, { worktreePath: base && cleanOpenPath(base) });
+  // A symlink before .. can leave the worktree. Only an absolute read may use the external fallback.
+  if (path.split('/').includes('..') && absolute && relative !== absolute) {
+    return { key: relative, path, alternatePath: path === absolute ? relative : absolute };
+  }
+  return { key: relative, path: relative };
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

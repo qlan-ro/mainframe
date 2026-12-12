@@ -16,7 +16,7 @@ import type { EditorView } from '@codemirror/view';
 import { useHost } from '@/lib/host';
 import { getFileForView, saveProjectFile } from '@/lib/api/files';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
-import { reportFileLoadError } from '@/lib/files/file-load-error';
+import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { inferLanguage } from '@/lib/editor/file-types';
@@ -120,9 +120,10 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
       .then(({ content, external }) => {
         if (cancelled) return;
         if (content == null) {
-          setLoadState(reportFileLoadError(path));
+          setLoadState(reportFileLoadError(bufferKey, path));
           return;
         }
+        dismissFileLoadError(bufferKey);
         setIsExternal(external);
         // External files never enter the buffer cache: buffers persist
         // globally, and the cache-hit path above renders them editable — a
@@ -134,7 +135,7 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
         console.warn('[EditorTab] failed to load file', path, message);
-        setLoadState(reportFileLoadError(path, message));
+        setLoadState(reportFileLoadError(bufferKey, path, message));
       });
 
     return () => {
@@ -185,8 +186,10 @@ export function EditorTab({ tabId, path, openRequest, readOnly = false }: Editor
     (value: string) => {
       if (readOnly || isExternal) return;
       if (!projectId) return;
+      const saving = useEditorStore.getState().getBuffer(bufferKey);
       saveProjectFile(port, projectId, path, value, chatId)
         .then(() => {
+          if (!saving || useEditorStore.getState().getBuffer(bufferKey) !== saving) return;
           setBuffer(bufferKey, value, false);
           setSaveError(null);
         })

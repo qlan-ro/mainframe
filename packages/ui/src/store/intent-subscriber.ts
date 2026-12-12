@@ -27,7 +27,7 @@
  *    useFilesStore.revealTarget; FileTree auto-expands ancestors and scrolls.
  */
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
-import { fileOpenKey, toFileRef, type FileBases } from '@/lib/files/file-ref';
+import { fileOpenPaths, toFileRef, type FileBases } from '@/lib/files/file-ref';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope } from './surface-intents';
@@ -115,12 +115,16 @@ export function subscribeToFileIntents(): () => void {
       const { path: rawPath, line, character } = intent;
 
       const { bases, scopeKey } = useActiveBasesStore.getState();
-      const path = fileOpenKey(rawPath, bases);
+      const { path, alternatePath } = fileOpenPaths(rawPath, bases);
       const title = path.split('/').pop() ?? path;
       const kind = kindForPath(path);
       const layout = useLayoutStore.getState();
       const pane = filterRunByScope(layout.run, scopeKey)?.panes[0];
-      layout.openFileTab({ kind, path, title, scopeKey: scopeKey ?? undefined }, intent.mode ?? 'preview', pane?.id);
+      layout.openFileTab(
+        { kind, path, alternatePath, title, scopeKey: scopeKey ?? undefined },
+        intent.mode ?? 'preview',
+        pane?.id,
+      );
 
       // Stash a reveal target if both line and character are provided.
       if (typeof line === 'number' && typeof character === 'number') {

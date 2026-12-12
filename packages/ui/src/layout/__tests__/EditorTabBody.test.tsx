@@ -1,8 +1,10 @@
 import { EditorView } from '@codemirror/view';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SmartLink } from '@/features/chat/smart-actions/SmartLink';
+import { ChatFileBasesContext } from '@/features/chat/tools/chat-file-bases';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { getFileForView, getProjectFile, saveProjectFile } from '@/lib/api/files';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -61,12 +63,30 @@ function renderLink(path: string) {
   return () => fireEvent.click(screen.getByRole('link', { name: 'Document' }));
 }
 
+function renderParentLinks() {
+  const path = 'src/../docs/a.md';
+  switchTo('/r/w');
+  const main = renderLink(path);
+  render(
+    <TooltipProvider>
+      <ChatFileBasesContext.Provider value={{ worktreePath: '/r/w' }}>
+        <SmartLink href={path}>Split</SmartLink>
+      </ChatFileBasesContext.Provider>
+    </TooltipProvider>,
+  );
+  return { main, split: () => fireEvent.click(screen.getByRole('link', { name: 'Split' })) };
+}
+
 function edit(text: string) {
   fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
   const view = EditorView.findFromDOM(screen.getByRole('textbox'))!;
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
   return view.contentDOM;
 }
+
+beforeAll(async () => {
+  await Promise.all([import('@/features/editor/EditorTab'), import('@/features/viewers/viewer-router')]);
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -115,18 +135,89 @@ it('keeps unsaved edits in their own worktree across opens, disk changes and sav
 });
 
 it.each([
+  { first: 'main', second: 'split', path: 'src/../docs/a.md' },
+  { first: 'split', second: 'main', path: '/r/w/src/../docs/a.md' },
+] as const)(
+  'shares a dirty file opened from $first then $second without resolving ..',
+  async ({ first, second, path }) => {
+    vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+    const links = renderParentLinks();
+    links[first]();
+    await screen.findByText('Original');
+    const pane = useLayoutStore.getState().run!.panes[0]!;
+    edit('Draft');
+    links[second]();
+    expect(useLayoutStore.getState().run!.panes[0]!.tabs.map((t) => t.id)).toEqual([pane.active]);
+    expect(screen.getByRole('textbox')).toHaveTextContent('Draft');
+    act(() => useLayoutStore.getState().closeRunTab(pane.id, pane.active!));
+    links[second]();
+    expect(await screen.findByText('Draft')).toBeVisible();
+    expect(getFileForView).toHaveBeenCalledExactlyOnceWith(4321, 'p', path, 'chat-b');
+  },
+);
+
+it('retries a failed parent path using only the access allowed by the clicked link', async () => {
+  vi.mocked(getFileForView)
+    .mockRejectedValueOnce(new Error('Denied'))
+    .mockResolvedValueOnce({ content: 'External', external: true })
+    .mockRejectedValueOnce(new Error('Denied'));
+  const { main, split } = renderParentLinks();
+  main();
+  await screen.findByText('Denied');
+  const tab = activeFileTab(useLayoutStore.getState().run)!;
+  split();
+  expect(await screen.findByText('External')).toBeVisible();
+  expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
+  main();
+  expect(await screen.findByText('Denied')).toBeVisible();
+  expect(activeFileTab(useLayoutStore.getState().run)?.id).toBe(tab.id);
+  expect(vi.mocked(getFileForView).mock.calls.map((call) => call[2])).toEqual([
+    'src/../docs/a.md',
+    '/r/w/src/../docs/a.md',
+    'src/../docs/a.md',
+  ]);
+});
+
+it('preserves edits made after starting a save when the file is reopened', async () => {
+  let finishSave!: () => void;
+  vi.mocked(saveProjectFile).mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finishSave = resolve;
+    }),
+  );
+  vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+  const open = renderLink('docs/a.md');
+  open();
+  await screen.findByText('Original');
+  fireEvent.keyDown(edit('Saving'), { key: 's', ctrlKey: true });
+  expect(saveProjectFile).toHaveBeenCalledWith(4321, 'p', 'docs/a.md', 'Saving', 'chat-a');
+  switchTo('/b');
+  switchTo('/a');
+  await screen.findByText('Saving');
+  edit('Newer draft');
+  await act(async () => finishSave());
+  switchTo('/b');
+  switchTo('/a');
+  expect(await screen.findByText('Newer draft')).toBeVisible();
+});
+
+it.each([
   { path: 'docs/a.md', content: 'Recovered', kind: 'editor' },
   { path: 'docs/a.csv', content: 'Name\nRecovered', kind: 'viewer' },
 ])('reopens a failed $kind in place and leaves a successful open alone', async ({ path, content }) => {
   vi.mocked(getFileForView)
     .mockRejectedValueOnce(new Error('Unavailable'))
     .mockResolvedValueOnce({ content, external: false });
+  render(<Toaster />);
   const open = renderLink(path);
   open();
   expect(await screen.findByText('Unavailable')).toBeVisible();
+  const toast = await screen.findByText('Unavailable ' + path);
+  expect(toast).toBeVisible();
   const tab = activeFileTab(useLayoutStore.getState().run)!;
   open();
   expect(await screen.findByText('Recovered')).toBeVisible();
+  await waitFor(() => expect(toast).not.toBeInTheDocument());
   open();
   expect(screen.getByText('Recovered')).toBeVisible();
   expect(getFileForView).toHaveBeenCalledTimes(2);

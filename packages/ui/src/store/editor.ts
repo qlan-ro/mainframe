@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
-import type { FileBases } from '@/lib/files/file-ref';
+import { fileOpenPaths, type FileBases } from '@/lib/files/file-ref';
 
 export function editorBufferKey(path: string, bases: FileBases & { projectId?: string }): string {
-  return daemonScopedKey(JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, path]));
+  return daemonScopedKey(
+    JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, fileOpenPaths(path, bases).key]),
+  );
 }
 
 /**
