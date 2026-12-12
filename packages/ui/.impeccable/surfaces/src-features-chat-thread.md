@@ -28,6 +28,10 @@ Give the reader one record per finished turn, with the answer visible and the wo
 - Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
 
+## File links in assistant replies
+
+On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences, existing links and touch replies alone.
+
 ## Reading position and history
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.

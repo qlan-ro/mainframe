@@ -54,6 +54,7 @@ it.each<[markdown: string, chips: string[][], text?: string]>([
   ['Start with /domain-modeling.', [DOMAIN]],
   ['see **bold** and /domain-modeling', [DOMAIN], 'see bold and /domain-modeling'],
   ['Try `/todo-pipeline run` next', [RUN], 'Try /todo-pipeline run next'],
+  ['`/todo-pipeline src/a.ts`', [['/todo-pipeline', '/todo-pipeline src/a.ts']], '/todo-pipeline src/a.ts'],
   ['```\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
   ['```sh\n/todo-pipeline run\n```', [RUN], '/todo-pipeline run'],
   ['Run /unknown-name first', []],
