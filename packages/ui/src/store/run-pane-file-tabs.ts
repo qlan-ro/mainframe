@@ -221,11 +221,7 @@ export function resolveHtmlTab(run: RunState, tab: RunTab, location: HtmlLocatio
     const pending = run.panes.find((pane) => pane.tabs.includes(tab))!;
     const next = closeRunTab(run, pending.id, tab.id)!;
     if (pending.active !== tab.id) return { run: next, tabId: existing.id };
-    // Source reveals are keyed by the requested spelling. Keep the original tab and its review.
-    const target: OpenFileTarget =
-      tab.kind === 'code'
-        ? { kind: 'code', path: tab.path!, title: tab.title }
-        : { kind: 'html', path: existing.path!, title: existing.title };
+    const target: OpenFileTarget = { kind: tab.kind === 'code' ? 'code' : 'html', path: tab.path!, title: tab.title };
     return focusExisting(next, owner.id, existing, target, 'permanent');
   }
   const panes = run.panes.map((pane) => ({

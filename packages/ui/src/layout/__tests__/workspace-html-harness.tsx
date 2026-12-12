@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
@@ -19,7 +20,9 @@ export const file = 'report.HtMl';
 export const literal = 'quota\\daily.htm';
 export const main = '/repo/' + file;
 export const local = getActiveDaemon();
-const host = new FakeHostBridge();
+const host = new FakeHostBridge({ app: { getHomedir: '/repo' } });
+export const getHomedir = vi.spyOn(host.app, 'getHomedir');
+export const links = new Map<string, string>();
 export const openPath = vi.spyOn(host.fs, 'openPath');
 export const markup = '<html>\n<body>\n<div>\n  Worktree';
 export const other = '<html>\n<body>\n<div>\n  Main';
@@ -55,7 +58,8 @@ vi.mock('@/lib/api/files', async (original) => ({
 
 function respond(_url: string, init: RequestInit): Response | Promise<Response> {
   const request = JSON.parse(String(init.body));
-  const external = request.path === main;
+  const path = links.get(request.path) ?? request.path;
+  const external = path === main;
   if (request.ticket) {
     return new Response(request.ticket.startsWith('e') ? other : saved, {
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -63,7 +67,7 @@ function respond(_url: string, init: RequestInit): Response | Promise<Response> 
   }
   const location = external
     ? { absolutePath: main, access: 'external' }
-    : { absolutePath: '/repo/wt/' + (request.path === literal ? literal : file), access: 'worktree' };
+    : { absolutePath: '/repo/wt/' + (path === literal ? literal : file), access: 'worktree' };
   const data =
     request.purpose === 'source'
       ? { ...location, content: external ? other : saved }
@@ -110,6 +114,7 @@ export function saveKey(view: EditorView) {
 let unsubscribe: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
+  links.clear();
   saved = markup;
   vi.stubGlobal('fetch', fetchFile);
   useEditorStore.setState({ buffers: new Map(), viewStates: new Map(), revealTargets: new Map() });
@@ -119,6 +124,7 @@ beforeEach(() => {
   unsubscribe = subscribeToFileIntents();
 });
 afterEach(() => {
+  toast.dismiss();
   unsubscribe();
   vi.unstubAllGlobals();
   setActiveDaemon(local);

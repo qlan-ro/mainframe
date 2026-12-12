@@ -12,7 +12,7 @@ interface ToolbarProps {
 }
 
 function OpenInBrowser({ verifiedPath }: Pick<ToolbarProps, 'verifiedPath'>) {
-  const { disabledReason: reason, run } = useNativeFileAction(verifiedPath ?? null, 'open');
+  const { disabledReason: reason, run } = useNativeFileAction(verifiedPath ?? null, 'browser');
   return (
     <Hint label={reason ?? 'Open in browser'}>
       <span className="inline-flex">

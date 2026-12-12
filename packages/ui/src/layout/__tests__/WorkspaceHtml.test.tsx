@@ -1,5 +1,7 @@
 import {
   literal,
+  links,
+  getHomedir,
   identity,
   file,
   main,
@@ -54,6 +56,31 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(JSON.parse(String(init.body))).toEqual({ purpose: 'preview', path: file, projectId: 'p', chatId: 'c' });
   open();
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
+});
+
+it.each([
+  { name: 'outside home with a shared path prefix', home: '/rep' },
+  { name: 'without a known home', home: '' },
+])('explains why a local preview $name cannot open in a browser', async ({ home }) => {
+  getHomedir.mockResolvedValueOnce(home);
+  open();
+  render(show());
+  await loaded(markup);
+  expect(native()).toBeDisabled();
+  await waitFor(() => expect(native()).toHaveAttribute('aria-description', expect.stringMatching(/home/i)));
+  fireEvent.click(native());
+  expect(openPath).not.toHaveBeenCalled();
+});
+
+it('shows a native browser launch failure and keeps the preview available', async () => {
+  openPath.mockRejectedValueOnce('No default browser');
+  open();
+  render(show());
+  const frame = await loaded(markup);
+  await waitFor(() => expect(native()).toBeEnabled());
+  fireEvent.click(native());
+  expect(await screen.findByTestId('toast-description')).toHaveTextContent('No default browser');
+  expect(frame).toBeVisible();
 });
 
 it('clears a failed reload, names the file, and retries in the same remote tab', async () => {
@@ -173,6 +200,30 @@ it('keeps the main checkout read-only on a line jump and reopen even with an old
   expect(screen.getByTestId('editor-tab-readonly')).toBeVisible();
   await saveKey(reopened);
   expect(save).not.toHaveBeenCalled();
+});
+
+it('uses the directly selected file for source and reload after its original link changes', async () => {
+  const link = 'latest.html';
+  links.set(link, file);
+  open(link);
+  render(show());
+  await loaded(markup);
+  const preview = pane().active;
+  links.set(link, main);
+  open(file);
+  await waitFor(() => expect(pane().active).toBe(preview));
+  await loaded(markup);
+  source();
+  expect((await editor()).state.doc.toString()).toBe(markup);
+  open(file);
+  expect(screen.getByRole('textbox', { name: 'Document location' })).toHaveValue(file);
+  expect(pane().tabs).toMatchObject([
+    { id: preview, title: file },
+    { kind: 'code', path: file },
+  ]);
+  setSaved('<p>Updated</p>');
+  reload();
+  expect(await loaded('<p>Updated</p>')).toBeVisible();
 });
 
 it('opens a valid target independently after its symlink preview fails to reload', async () => {

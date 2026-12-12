@@ -35,7 +35,8 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 
 - Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
 - Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
-- Open in browser requires a verified local file. Explain why the action is unavailable on remote connections or before the file loads.
+- When another path opens the same file, keep the tab and show the selected path and filename. Use that path for Open source and Reload.
+- Open in browser requires a loaded local file inside your home folder. Explain why the action is unavailable. If the browser fails to open, show the error in a toast.
 
 ## Agent tabs
 
