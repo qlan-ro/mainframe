@@ -21,8 +21,7 @@ use serde_json::json;
 use crate::collab_protocol::{
     CollabTool, SubAgentKind, classify_collab_tool, classify_sub_agent_kind,
 };
-use crate::history_load::build_history;
-use crate::image_generation_history::HistoryImages;
+use crate::history_load::{HistoryState, build_history};
 use crate::item_types::ThreadItem;
 use crate::jsonrpc::JsonRpcClient;
 use crate::session::de;
@@ -44,7 +43,7 @@ pub(crate) fn known_to_lack(executable: &str) -> bool {
         .is_some_and(|set| set.as_ref().is_some_and(|set| set.contains(executable)))
 }
 
-fn remember_lacking(executable: &str) {
+pub(crate) fn remember_lacking(executable: &str) {
     if let Ok(mut set) = LACKING.lock() {
         set.get_or_insert_default().insert(executable.to_owned());
     }
@@ -53,19 +52,19 @@ fn remember_lacking(executable: &str) {
 /// Only a server's own rejection of the method marks the CLI. The client puts
 /// the method name in its timeout and write-failure texts too, so the name
 /// alone proves nothing; neither does a failure about one thread.
-fn is_unknown_method(message: &str) -> bool {
+pub(crate) fn is_unknown_method(message: &str) -> bool {
     message.contains("unknown variant") || message.to_lowercase().contains("method not found")
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TurnsPage {
-    data: Vec<ThreadReadTurn>,
+pub(crate) struct TurnsPage {
+    pub(crate) data: Vec<ThreadReadTurn>,
     #[serde(default)]
-    next_cursor: Option<String>,
+    pub(crate) next_cursor: Option<String>,
 }
 
-async fn fetch(
+pub(crate) async fn fetch(
     temp: &Arc<JsonRpcClient>,
     thread_id: &str,
     limit: usize,
@@ -100,8 +99,7 @@ pub(crate) async fn load_window(
     let mut older = true;
     let mut converted = None;
     let mut chased = 0;
-    let mut images = HistoryImages::new(home);
-    let mut children = crate::history_load::Children::default();
+    let mut state = HistoryState::new(home);
     for page_index in 0..MAX_PAGES {
         let value = match fetch(temp, thread_id, req.turns, cursor.as_deref()).await {
             Ok(value) => value,
@@ -115,7 +113,8 @@ pub(crate) async fn load_window(
             }
         };
         let mut page: TurnsPage = de(value)?;
-        images.load_page(&mut page.data, thread_id, temp).await;
+        let items = page.data.iter_mut().flat_map(|t| &mut t.items);
+        state.images.load(items, thread_id, temp).await;
         cursor = page.next_cursor.filter(|cursor| !cursor.is_empty());
         older = cursor.is_some();
         turns.splice(0..0, page.data.into_iter().rev());
@@ -127,8 +126,7 @@ pub(crate) async fn load_window(
             converted = None;
             continue;
         }
-        let loaded =
-            build_history(temp, thread_id, &turns, &mut children, deps, &mut images).await?;
+        let loaded = build_history(temp, thread_id, executable, &turns, deps, &mut state).await;
         let done = !older || (req.enough)(&loaded.messages);
         converted = Some(loaded.messages);
         if done {

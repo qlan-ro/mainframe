@@ -41,6 +41,7 @@ mod generated_image;
 pub mod history;
 mod history_collab;
 mod history_collab_resolve;
+mod history_complete;
 mod history_convert;
 mod history_load;
 mod history_page;

@@ -1,5 +1,4 @@
-//! `load_history_inner` — the loadHistory temp-app-server + thread/read
-//! recursion, kept apart from `session.rs` to keep that file smaller.
+//! Complete history loading and child-thread reconstruction.
 
 use std::sync::Arc;
 
@@ -13,9 +12,8 @@ use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
 mod children;
 use crate::session::CodexScanDeps;
-use crate::session::de;
 use crate::thread_registry::lookup_agent_metadata_with;
-use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
+use crate::types::{ThreadItem, ThreadReadTurn};
 pub(crate) use children::Children;
 use children::load_children;
 use mainframe_adapter_api::HistoryDependency;
@@ -53,61 +51,46 @@ pub(crate) struct LoadedHistory {
     pub state: serde_json::Value,
 }
 
+pub(crate) struct HistoryState<'a> {
+    pub images: HistoryImages<'a>,
+    children: Children,
+}
+
+impl<'a> HistoryState<'a> {
+    pub(crate) fn new(home: Option<&'a std::path::Path>) -> Self {
+        Self {
+            images: HistoryImages::new(home),
+            children: Children::default(),
+        }
+    }
+}
+
 pub(crate) async fn load_history_inner(
     temp: &Arc<JsonRpcClient>,
     resume_thread_id: &str,
+    executable: &str,
     home: Option<&std::path::Path>,
     turn_cap: Option<&str>,
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
-    let mut read: ThreadReadResult = de(temp
-        .request(
-            "thread/read",
-            Some(json!({ "threadId": resume_thread_id, "includeTurns": true })),
-        )
-        .await
-        .map_err(AdapterError::from)?)?;
-
-    let mut turns = truncate_at_turn_cap(
-        read.thread.turns.take().unwrap_or_default(),
-        turn_cap,
-        resume_thread_id,
-    );
-
-    let mut images = HistoryImages::new(home);
-    images
-        .load(
-            turns.iter_mut().rev().flat_map(|t| &mut t.items),
-            resume_thread_id,
-            read.thread.fork_parent(resume_thread_id),
-        )
-        .await;
-    build_history(
-        temp,
-        resume_thread_id,
-        &turns,
-        &mut Children::default(),
-        deps,
-        &mut images,
-    )
-    .await
+    let turns = crate::history_complete::read_complete(temp, resume_thread_id, executable).await?;
+    let mut turns = truncate_at_turn_cap(turns, turn_cap, resume_thread_id);
+    let mut state = HistoryState::new(home);
+    let items = turns.iter_mut().rev().flat_map(|t| &mut t.items);
+    state.images.load(items, resume_thread_id, temp).await;
+    Ok(build_history(temp, resume_thread_id, executable, &turns, deps, &mut state).await)
 }
 
-/// Nest the child threads the `turns` name and convert them to messages.
-/// Shared by the whole-thread read and each page of a paged read.
+// Reuse child reads and the image budget when a window expands across pages.
 pub(crate) async fn build_history(
     temp: &Arc<JsonRpcClient>,
     thread_id: &str,
+    executable: &str,
     turns: &[ThreadReadTurn],
-    // Children already read by an earlier call over the same thread; a window
-    // that converts again after each page passes one so no child is re-read.
-    children: &mut Children,
-    // Where the sub-agent registry and child rollouts are read from; `None`
-    // is the real `~/.codex` (tests inject temp ones through
-    // `CodexSession::set_scan_deps`).
     deps: Option<&CodexScanDeps>,
-    images: &mut HistoryImages<'_>,
-) -> Result<LoadedHistory, AdapterError> {
+    state: &mut HistoryState<'_>,
+) -> LoadedHistory {
+    let HistoryState { children, images } = state;
     let spliced = crate::session::question_records_root(deps)
         .and_then(|root| crate::question_record::splice(turns, &root));
     let turns = spliced.as_deref().unwrap_or(turns);
@@ -115,8 +98,7 @@ pub(crate) async fn build_history(
 
     let child_thread_ids = collect_child_thread_ids(all_items.clone());
 
-    let agent_meta_by_thread =
-        lookup_agent_metadata_with(&child_thread_ids, deps.map(|d| &d.registry));
+    let metadata = lookup_agent_metadata_with(&child_thread_ids, deps.map(|d| &d.registry));
 
     let rollout = deps.map(|d| &d.rollout);
     let structured_prompts = crate::history_collab_resolve::spawn_prompts(all_items.clone());
@@ -131,18 +113,18 @@ pub(crate) async fn build_history(
         .filter(|id| !children.items.contains_key(id))
         .collect();
     let (loaded, dependencies) =
-        load_children(temp, &missing, &agent_meta_by_thread, rollout, images).await?;
+        load_children(temp, executable, &missing, &metadata, rollout, images).await;
     children.extend(loaded);
     load_spawn_briefs(children, needs_briefs, thread_id, deps).await;
-    Ok(LoadedHistory {
+    LoadedHistory {
         dependencies: if images.depends_on_files {
             None
         } else {
             dependencies
         },
-        state: json!(agent_meta_by_thread),
-        messages: convert_turns(turns, thread_id, children, &agent_meta_by_thread),
-    })
+        state: json!(metadata),
+        messages: convert_turns(turns, thread_id, children, &metadata),
+    }
 }
 
 async fn load_spawn_briefs(

@@ -20,17 +20,30 @@ const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
 fn session(home: &Path, items: Value) -> CodexSession {
-    fork_session(home, items, "thread-1", Value::Null)
+    fork_session(home, items, None, "thread-1", Value::Null)
 }
 
-fn fork_session(home: &Path, items: Value, read_id: &str, parent: Value) -> CodexSession {
+fn fork_session(
+    home: &Path,
+    items: Value,
+    older: Option<Value>,
+    read_id: &str,
+    parent: Value,
+) -> CodexSession {
     let turn = json!({"id":"turn-1","status":"completed","items":items});
+    let cursor = older.as_ref().map(|_| "older");
+    let page = json!({"data":[turn],"nextCursor":cursor});
+    let previous =
+        json!({"data":[{"id":"turn-0","status":"completed","items":older}],"nextCursor":null});
     let cases = format!(
         r#"    thread/read)
-      printf '{{"id":%s,"result":{{"thread":{{"id":"{read_id}","forkedFromId":{parent},"turns":[{turn}]}}}}}}\n' "$id"
+      printf '{{"id":%s,"result":{{"thread":{{"id":"{read_id}","forkedFromId":{parent}}}}}}}\n' "$id"
       ;;
     thread/turns/list)
-      printf '{{"id":%s,"result":{{"data":[{turn}],"nextCursor":null}}}}\n' "$id"
+      case "$line" in
+        *'"cursor":"older"'*) printf '{{"id":%s,"result":{previous}}}\n' "$id" ;;
+        *) printf '{{"id":%s,"result":{page}}}\n' "$id" ;;
+      esac
       ;;"#
     );
     server_session(home, &cases)

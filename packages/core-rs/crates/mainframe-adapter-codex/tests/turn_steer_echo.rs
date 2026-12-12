@@ -1,7 +1,7 @@
 //! A steered prompt keeps its id on reload through the app-server's echo
 //! (#467). The daemon sends its own message id as `turn/steer`'s
 //! `clientUserMessageId`; the app-server records it as the user item's
-//! `clientId`, in the item it streams and in what `thread/read` returns
+//! `clientId`, in the item it streams and in what `thread/turns/list` returns
 //! later (verified on Codex 0.170.0). The fake app-server here echoes
 //! whatever id the real `turn/steer` request carried, so the test covers the
 //! daemon's request through to the reloaded prompt's id, with no id written
@@ -31,7 +31,7 @@ use serde_json::Value;
 
 /// Answers the requests a send, a steer and a history read make. Each
 /// `clientUserMessageId` is kept in a file beside the script, streamed back
-/// as the user item's `clientId`, and served again by `thread/read`, which
+/// as the user item's `clientId`, and served again by `thread/turns/list`, which
 /// runs in a separate app-server process.
 fn fake_app_server(dir: &Path) -> std::path::PathBuf {
     let script = format!(
@@ -56,9 +56,9 @@ while IFS= read -r line; do
       printf '%s' "$client" > "$dir/steer-id"
       printf '{{"id":%s,"result":{{"turnId":"turn_1"}}}}\n' "$id"
       printf '{{"method":"item/completed","params":{{"threadId":"thread_1","turnId":"turn_1","item":{{"type":"userMessage","id":"item_steer","clientId":"%s","content":[{{"type":"text","text":"also check the tests"}}]}}}}}}\n' "$client" ;;
-    thread/read)
+    thread/turns/list)
       start=$(cat "$dir/start-id"); steer=$(cat "$dir/steer-id")
-      printf '{{"id":%s,"result":{{"thread":{{"id":"thread_1","turns":[{{"id":"turn_1","status":"completed","items":[{{"type":"userMessage","id":"item_start","clientId":"%s","content":[{{"type":"text","text":"fix the bug"}}]}},{{"type":"userMessage","id":"item_steer","clientId":"%s","content":[{{"type":"text","text":"also check the tests"}}]}},{{"type":"agentMessage","id":"msg_1","text":"Done."}}]}}]}}}}}}\n' "$id" "$start" "$steer" ;;
+      printf '{{"id":%s,"result":{{"data":[{{"id":"turn_1","status":"completed","items":[{{"type":"userMessage","id":"item_start","clientId":"%s","content":[{{"type":"text","text":"fix the bug"}}]}},{{"type":"userMessage","id":"item_steer","clientId":"%s","content":[{{"type":"text","text":"also check the tests"}}]}},{{"type":"agentMessage","id":"msg_1","text":"Done."}}]}}],"nextCursor":null}}}}\n' "$id" "$start" "$steer" ;;
     *)
       if [ -n "$id" ]; then printf '{{"id":%s,"result":{{}}}}\n' "$id"; fi ;;
   esac

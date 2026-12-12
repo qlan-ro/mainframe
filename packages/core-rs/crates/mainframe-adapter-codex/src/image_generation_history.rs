@@ -1,20 +1,20 @@
+use std::collections::{HashMap, hash_map::Entry};
 use std::path::Path;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType};
 use serde_json::json;
-use tokio::sync::OnceCell;
 
 use crate::generated_image::{self, ImageBudget};
 use crate::history::make_message;
 use crate::image_generation_render::image_content;
 use crate::item_types::{ImageGenerationItem, ThreadItem};
 use crate::jsonrpc::JsonRpcClient;
-use crate::types::{ThreadReadResult, ThreadReadTurn};
+use crate::types::ThreadReadResult;
 
 pub(crate) struct HistoryImages<'a> {
     home: Option<&'a Path>,
     budget: ImageBudget,
-    page_parent: OnceCell<Option<String>>,
+    parents: HashMap<String, Option<String>>,
     pub(crate) depends_on_files: bool,
 }
 
@@ -23,50 +23,38 @@ impl<'a> HistoryImages<'a> {
         Self {
             home,
             budget: ImageBudget::default(),
-            page_parent: OnceCell::new(),
+            parents: HashMap::new(),
             depends_on_files: false,
         }
-    }
-
-    pub(crate) async fn load_page(
-        &mut self,
-        turns: &mut [ThreadReadTurn],
-        thread: &str,
-        temp: &JsonRpcClient,
-    ) {
-        let needs_parent = turns.iter().flat_map(|t| &t.items).any(|item| {
-            matches!(item, ThreadItem::ImageGeneration(img) if img.needs_file() && !img.saved_in(thread))
-        });
-        let parent = if needs_parent {
-            self.page_parent
-                .get_or_init(|| read_parent(temp, thread))
-                .await
-                .clone()
-        } else {
-            None
-        };
-        self.load(
-            turns.iter_mut().flat_map(|t| &mut t.items),
-            thread,
-            parent.as_deref(),
-        )
-        .await;
     }
 
     pub(crate) async fn load<'i>(
         &mut self,
         items: impl Iterator<Item = &'i mut ThreadItem>,
         thread: &str,
-        parent: Option<&str>,
+        temp: &JsonRpcClient,
     ) {
         for item in items {
-            if let ThreadItem::ImageGeneration(img) = item
-                && img.needs_file()
-            {
-                self.depends_on_files = true;
-                let owner = parent.filter(|id| img.saved_in(id)).unwrap_or(thread);
-                generated_image::load(img, owner, self.home, &mut self.budget).await;
+            let ThreadItem::ImageGeneration(img) = item else {
+                continue;
+            };
+            if !img.needs_file() {
+                continue;
             }
+            self.depends_on_files = true;
+            let owner = if img.saved_in(thread) {
+                thread
+            } else {
+                let parent = match self.parents.entry(thread.to_owned()) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(read_parent(temp, thread).await),
+                };
+                let Some(parent) = parent.as_deref().filter(|id| img.saved_in(id)) else {
+                    continue;
+                };
+                parent
+            };
+            generated_image::load(img, owner, self.home, &mut self.budget).await;
         }
     }
 }

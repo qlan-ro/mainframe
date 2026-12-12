@@ -56,6 +56,7 @@ impl CodexSession {
         let result = load_history_inner(
             &temp,
             &read_thread_id,
+            &executable,
             self.codex_home.as_deref(),
             turn_cap.as_deref(),
             deps.as_ref(),
@@ -173,7 +174,7 @@ impl CodexSession {
             None => {
                 tracing::debug!(
                     thread_id,
-                    "no rollout for PR scan; falling back to thread/read"
+                    "no rollout for PR scan; falling back to complete history"
                 );
                 self.load_history().await
             }
