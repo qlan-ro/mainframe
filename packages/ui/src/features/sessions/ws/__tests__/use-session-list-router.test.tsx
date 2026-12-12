@@ -1,1190 +1,300 @@
 /**
- * useSessionListRouter — behavior tests (TDD red phase).
- *
- * Behaviors covered:
- *  - wires the router once with a deps object that has onReload / onChatUpdated /
- *    onMarkUnread functions
- *  - onReload → calls runtime.threads.reload()
- *  - onChatUpdated → calls runtime.threads.reload() (corrected contract: reload,
- *    not a surgical patch)
- *  - onMarkUnread → calls unreadStore.markUnread with the chatId
- *  - onOsNotify → calls the host bridge's notify(), even on the active thread
- *  - active thread change → calls clearUnread with the active id
- *  - archived-active → calls switchToThread with most-recently-updated non-archived thread id
- *  - archived-active with no other thread → does NOT call switchToThread
- *  - unmount → calls router.dispose() exactly once
- *  - active thread change → restores that session's persisted workspace layout
- *  - activating a never-visited session → seeds it with INITIAL_LAYOUT
- *  - activating a __LOCALID_* draft → makes it the layout store's active session
- *    with a chat-only arrangement (todo #354)
- *  - a workspace toggle made while on the draft leaves the previously active
- *    chat's remembered entry untouched
- *  - the first-send handoff adopts the draft's layout entry onto the remote id
- *  - a draft never writes lastSessionId / lastForProject
- *  - a burst of onReload() calls coalesces into a leading reload plus at most
- *    one trailing reload per 200ms window, not one reload per event
- *  - the socket coming back reloads the list; a drop does not; unmount stops listening
- *  - while a New-session switch is pending (todo #375): first-send adoption
- *    re-keys the layout but does not switch; the switch resumes once the
- *    claim releases; boot auto-select consumes its one-shot without
- *    switching; the archived-active fallback is skipped
+ * useSessionListRouter over the real router, stores and layout. The thread list, the
+ * socket and the host are doubles; `session-list-reconnect.test.tsx` has the real list.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import type { Chat } from '@qlan-ro/mainframe-types';
-import { useLayoutStore } from '../../../../store/layout';
-import { useMountedConversations } from '../../../workspace-chat/mounted-conversations';
-import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import type { BackgroundTask, Chat, DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
 
-// ---------------------------------------------------------------------------
-// Spy declarations — module-scope lets reset in beforeEach
-// ---------------------------------------------------------------------------
-
-let markUnreadSpy: ReturnType<typeof vi.fn>;
-let clearUnreadSpy: ReturnType<typeof vi.fn>;
-let clearProjectFilterSpy: ReturnType<typeof vi.fn>;
-let switchSpy: ReturnType<typeof vi.fn<(id: string) => void>>;
-let reloadSpy: ReturnType<typeof vi.fn<() => void>>;
-let itemDeleteSpy: ReturnType<typeof vi.fn<(id: string) => unknown>>;
-
-// Values that tests can mutate before re-render to control hook behaviour
-let filterProjectIdsValue: Set<string>;
-let mainThreadIdValue: string | null;
-let lastSessionIdValue: string | null;
-let setLastSessionIdSpy: ReturnType<typeof vi.fn>;
-let setLastForProjectSpy: ReturnType<typeof vi.fn>;
-let fakeThreadItems: Array<{
+interface Item {
   id: string;
   remoteId?: string;
   status?: string;
-  custom?: { projectId?: string; noProject?: boolean; updatedAt?: number };
-}>;
-
-let notifySpy: ReturnType<typeof vi.fn<(title: string, body?: string) => Promise<void>>>;
-
-// Local ids the boot-select effect must treat as "a create is still open for
-// this draft" (todo #346 — see the mock below).
-let inFlightLocalIds: Set<string>;
-
-// Captured from the createSessionListRouter factory mock
-let capturedDeps: {
-  onReload: () => void;
-  onChatUpdated: (chat: Chat) => void;
-  onMarkUnread: (id: string) => void;
-  onOsNotify: (title: string, body: string) => void;
-};
-
-// Tracks how many times the factory was called across renders
-let factoryCallCount: number;
-
-// The dispose spy returned by the mocked factory
-let disposeSpy: ReturnType<typeof vi.fn>;
-
-// ---------------------------------------------------------------------------
-// Mocks — vi.mock factories are hoisted before imports
-// ---------------------------------------------------------------------------
-
-const { ws } = vi.hoisted(() => {
-  const listeners = new Set<() => void>();
-  return {
-    ws: {
-      connected: true,
-      listeners,
-      onEvent: () => () => {},
-      subscribeConnection: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    },
-  };
-});
-
-/** What the client does on open and close: flips `connected`, then tells every listener. */
-function setConnected(connected: boolean) {
-  ws.connected = connected;
-  for (const listener of ws.listeners) listener();
+  custom?: { projectId: string; updatedAt: number; noProject?: boolean };
 }
 
-vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
-
-vi.mock('../session-list-router', () => ({
-  createSessionListRouter: vi.fn((_ws: unknown, deps: typeof capturedDeps) => {
-    capturedDeps = deps;
-    factoryCallCount += 1;
-    return { dispose: disposeSpy };
-  }),
-}));
-
-vi.mock('../../../../lib/host', () => ({
-  getHost: () => ({ notify: (title: string, body?: string) => notifySpy(title, body) }),
-}));
-
-vi.mock('../../../../store/unread-store', () => ({
-  useUnreadStore: Object.assign(vi.fn(), {
-    getState: () => ({ markUnread: markUnreadSpy, clearUnread: clearUnreadSpy }),
-  }),
-}));
-
-vi.mock('../../../../store/session-filters', () => ({
-  useSessionFilters: Object.assign(vi.fn(), {
-    getState: () => ({
-      filterProjectIds: filterProjectIdsValue,
-      clearProjectFilter: clearProjectFilterSpy,
-    }),
-  }),
-}));
-
-vi.mock('../../../../store/last-session', () => ({
-  useLastSessionStore: Object.assign(vi.fn(), {
-    getState: () => ({
-      lastSessionId: lastSessionIdValue,
-      setLastSessionId: setLastSessionIdSpy,
-      // Active-thread change persists BOTH the global last session and the
-      // per-project last session (use-session-list-router calls setLastForProject
-      // when the active thread carries a projectId).
-      setLastForProject: setLastForProjectSpy,
-    }),
-  }),
-}));
-
-vi.mock('../../runtime/new-thread-coordinator', () => ({
-  isCreateInFlight: (localId: string) => inFlightLocalIds.has(localId),
-}));
-
-// A controllable stand-in for the new-thread-switch-pending claim (todo #375) —
-// the real module's zustand hook is swapped for a plain boolean read so tests
-// can flip it between renders without going through beginNewThreadSwitch().
-let newThreadSwitchPendingValue = false;
-vi.mock('../../new-thread/new-thread-switch-pending', () => ({
-  useIsNewThreadSwitchPending: () => newThreadSwitchPendingValue,
-}));
-
-vi.mock('@assistant-ui/react', async () => {
-  const actual = await vi.importActual<typeof import('@assistant-ui/react')>('@assistant-ui/react');
-  // One stable `threads` SCOPE across renders — the real scope survives a main-
-  // thread switch even though the client wrapping it does not, and the WS wiring
-  // effect depends on that stability (session-list-router-lifetime.test.tsx pins
-  // it against the real runtime). The methods delegate rather than capture, so
-  // beforeEach's spy reassignment still lands.
-  const threads = {
-    reload: () => reloadSpy(),
-    switchToThread: (id: string) => switchSpy(id),
-    item: (query: { id: string }) => ({ delete: () => itemDeleteSpy(query.id) }),
+const h = vi.hoisted(() => {
+  const listeners = <T,>() => {
+    const all = new Set<T>();
+    return { all, subscribe: (listener: T) => (all.add(listener), () => void all.delete(listener)) };
   };
-  const auiClient = { threads };
+  const events = listeners<(event: DaemonEvent) => void>();
+  const connection = listeners<() => void>();
+  const state = { mainThreadId: null as string | null, threadItems: [] as Item[] };
+  const threads = { reload: vi.fn(), switchToThread: vi.fn(), getState: () => state };
   return {
-    ...actual,
-    useAui: () => auiClient,
-    useAuiState: (
-      sel: (s: { threads: { mainThreadId: string | null; threadItems: typeof fakeThreadItems } }) => unknown,
-    ) => sel({ threads: { mainThreadId: mainThreadIdValue, threadItems: fakeThreadItems } }),
+    events: events.all,
+    connection: connection.all,
+    ws: { connected: true, onEvent: events.subscribe, subscribeConnection: connection.subscribe },
+    state,
+    threads,
+    client: { threads },
+    notify: vi.fn(),
   };
 });
+vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: h.ws }));
+vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: h.notify }) }));
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAui: () => h.client,
+  useAuiState: (select: (state: unknown) => unknown) => select({ threads: h.state }),
+}));
 
-// ---------------------------------------------------------------------------
-// Import after mocks
-// ---------------------------------------------------------------------------
-
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
+import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
+import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/side-chat/side-chat-ids';
+import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
+import { useLastSessionStore } from '@/store/last-session';
+import { useLayoutStore } from '@/store/layout';
+import { useSessionFilters } from '@/store/session-filters';
+import { useUnreadStore } from '@/store/unread-store';
+import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
+import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { useSessionListRouter } from '../use-session-list-router';
 
-// ---------------------------------------------------------------------------
-// Reset all spies / values before each test
-// ---------------------------------------------------------------------------
+const DRAFT = '__LOCALID_draft';
+const CHAT = { id: 'c1', status: 'active', displayStatus: 'working', temporary: false } as Chat;
+const TASK = {} as BackgroundTask;
+const NOTE = { type: 'chat.notification', title: 'Title', body: 'Body', level: 'success' } as const;
+
+const item = (id: string, updatedAt = 1, extra: Partial<Item> = {}): Item => ({
+  id,
+  remoteId: id,
+  status: 'regular',
+  custom: { projectId: 'p1', updatedAt },
+  ...extra,
+});
+const updated = (chat: Partial<Chat>, reason?: 'completed' | 'error' | 'interrupted'): DaemonEvent => ({
+  type: 'chat.updated',
+  chat: { ...CHAT, ...chat },
+  reason,
+});
+const notification = (chatId: string, kind?: 'attention_request' | 'task_complete') => ({ ...NOTE, chatId, kind });
+
+function open(mainThreadId: string | null, threadItems: Item[]) {
+  Object.assign(h.state, { mainThreadId, threadItems });
+  const { rerender, unmount } = renderHook(() => useSessionListRouter());
+  return {
+    unmount,
+    show: (next: Partial<typeof h.state>) => {
+      Object.assign(h.state, next);
+      rerender();
+    },
+  };
+}
+const emit = (event: DaemonEvent) => act(() => h.events.forEach((listener) => listener(event)));
+const switchPending = (count: number) => act(() => useNewThreadSwitchPending.setState({ count }));
+const viewInTabs = (...ids: string[]) => act(() => useMountedConversations.setState({ viewed: new Set(ids) }));
+const unread = () => [...useUnreadStore.getState().unread];
+const opened = () => h.threads.switchToThread.mock.calls.map(([id]) => id as string);
 
 beforeEach(() => {
-  ws.connected = true;
-  ws.listeners.clear();
-  markUnreadSpy = vi.fn();
-  clearUnreadSpy = vi.fn();
-  clearProjectFilterSpy = vi.fn();
-  switchSpy = vi.fn();
-  reloadSpy = vi.fn();
-  itemDeleteSpy = vi.fn().mockResolvedValue(undefined);
-  disposeSpy = vi.fn();
-  notifySpy = vi.fn().mockResolvedValue(undefined);
-
-  filterProjectIdsValue = new Set();
-  mainThreadIdValue = null;
-  inFlightLocalIds = new Set();
-  newThreadSwitchPendingValue = false;
-  lastSessionIdValue = null;
-  setLastSessionIdSpy = vi.fn();
-  setLastForProjectSpy = vi.fn();
-  fakeThreadItems = [];
-  factoryCallCount = 0;
-
-  // Real stores (not mocked in this file) — reset to a clean slate each test.
+  vi.clearAllMocks();
+  h.notify.mockResolvedValue(undefined);
+  __resetSideChatRegistryForTests();
+  viewInTabs();
+  switchPending(0);
+  useUnreadStore.setState({ unread: new Set() });
+  useSessionFilters.setState({ filterProjectIds: new Set() });
+  useLastSessionStore.setState({ lastSessionId: null, lastByProject: {} });
   useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
-  useMountedConversations.setState({ viewed: new Set() });
   useDraftReturnTarget.setState({ returnThreadId: null });
 });
 
-it('calls createSessionListRouter exactly once and captures function-typed deps', () => {
-  renderHook(() => useSessionListRouter());
-
-  expect(factoryCallCount).toBe(1);
-  expect(typeof capturedDeps.onReload).toBe('function');
-  expect(typeof capturedDeps.onChatUpdated).toBe('function');
-  expect(typeof capturedDeps.onMarkUnread).toBe('function');
+it.each<[name: string, event: DaemonEvent, reloads: number, dots: string[], banners?: string[][]]>([
+  ['a created chat', { type: 'chat.created', chat: CHAT }, 1, []],
+  ['an ended chat', { type: 'chat.ended', chatId: 'c1' }, 1, []],
+  ['a chat that works', updated({}), 1, []],
+  ['a chat that waits', updated({ displayStatus: 'waiting' }), 1, ['c1']],
+  ['a completed run', updated({ displayStatus: 'idle' }, 'completed'), 1, ['c1']],
+  ['a failed run', updated({ displayStatus: 'idle' }, 'error'), 1, ['c1']],
+  ['an interrupted run', updated({ displayStatus: 'idle' }, 'interrupted'), 1, []],
+  ['a side chat', updated({ temporary: true, parentChatId: 'p', displayStatus: 'waiting' }), 1, []],
+  ['a pull request', { type: 'chat.prDetected', chatId: 'c1', pr: {} as DetectedPr }, 1, []],
+  ['a started background task', { type: 'background_task.started', chatId: 'c1', task: TASK }, 1, []],
+  ['an updated background task', { type: 'background_task.updated', chatId: 'c1', task: TASK }, 1, []],
+  ['an ended background task', { type: 'background_task.ended', chatId: 'c1', task: TASK }, 1, []],
+  ['an unrelated event', { type: 'context.updated', chatId: 'c1' }, 0, []],
+  ['a notification', notification('c1'), 0, ['c1']],
+  ['a finished task', notification('c1', 'task_complete'), 0, ['c1']],
+  ['a side chat notification', notification('side-1'), 0, []],
+  ['an attention request', notification('c1', 'attention_request'), 0, ['c1'], [['Title', 'Body']]],
+])('routes %s to the list, the dots and the OS banner', (_name, event, reloads, dots, banners = []) => {
+  registerSideChat('side-1', 'c1');
+  open(null, []);
+  emit(event);
+  expect(h.threads.reload).toHaveBeenCalledTimes(reloads);
+  expect(unread()).toEqual(dots);
+  expect(h.notify.mock.calls).toEqual(banners);
 });
 
-it('calls reloadSpy exactly once when capturedDeps.onReload() is invoked', () => {
-  renderHook(() => useSessionListRouter());
+it('reloads at once and once more for a burst, and no more after unmount', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const view = open(null, []);
+  const burst = () => ['c1', 'c2', 'c3'].forEach((id) => emit(updated({ id })));
+  const wait = () => act(() => vi.advanceTimersByTime(200));
+  burst();
+  expect(h.threads.reload).toHaveBeenCalledTimes(1);
+  wait();
+  expect(h.threads.reload).toHaveBeenCalledTimes(2);
+  wait();
+  expect(h.threads.reload).toHaveBeenCalledTimes(2);
 
-  act(() => {
-    capturedDeps.onReload();
-  });
-
-  expect(reloadSpy).toHaveBeenCalledTimes(1);
+  burst();
+  view.unmount();
+  wait();
+  expect(h.threads.reload).toHaveBeenCalledTimes(3);
+  expect([h.events.size, h.connection.size]).toEqual([0, 0]);
 });
 
-it('calls reloadSpy exactly once when capturedDeps.onChatUpdated() is invoked', () => {
-  renderHook(() => useSessionListRouter());
-
-  act(() => {
-    capturedDeps.onChatUpdated({ id: 'c2' } as Chat);
-  });
-
-  expect(reloadSpy).toHaveBeenCalledTimes(1);
+it('logs a banner the host could not show', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
+  h.notify.mockRejectedValue(new Error('no permission'));
+  open(null, []);
+  emit(notification('c1', 'attention_request'));
+  await act(async () => {});
+  expect(warn).toHaveBeenCalledTimes(1);
 });
 
-it('calls markUnreadSpy with "c3" when capturedDeps.onMarkUnread("c3") is invoked', () => {
-  renderHook(() => useSessionListRouter());
+it('gives a chat on screen a banner but no dot, in the chat column or in a tab in front', () => {
+  viewInTabs('thread-B', 'chat-B');
+  open('thread-A', [
+    item('thread-A', 1, { remoteId: 'chat-A' }),
+    item('thread-B', 1, { remoteId: 'chat-B' }),
+    item('chat-C'),
+  ]);
+  const all = ['thread-A', 'chat-A', 'thread-B', 'chat-B', 'chat-C'];
+  all.forEach((id) => emit(notification(id, 'attention_request')));
+  expect(unread()).toEqual(['chat-C']);
+  expect(h.notify).toHaveBeenCalledTimes(all.length);
 
-  act(() => {
-    capturedDeps.onMarkUnread('c3');
-  });
-
-  expect(markUnreadSpy).toHaveBeenCalledTimes(1);
-  expect(markUnreadSpy).toHaveBeenCalledWith('c3');
+  viewInTabs();
+  all.forEach((id) => emit(notification(id)));
+  expect(unread()).toEqual(['chat-C', 'thread-B', 'chat-B']);
+  viewInTabs('thread-B', 'chat-B');
+  expect(unread()).toEqual(['chat-C']);
 });
 
-// ---------------------------------------------------------------------------
-// onReload coalescing: a burst of events must not become a refetch storm.
-// capturedDeps.onReload IS the hook's live scheduleReload closure (the mocked
-// createSessionListRouter factory captures the real deps object), so this
-// drives the actual debounce with no extra mocking.
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — onReload coalesces a burst into leading + one trailing reload', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('collapses three synchronous calls into a leading reload, then one trailing reload after 200ms, then none', () => {
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onReload();
-      capturedDeps.onReload();
-      capturedDeps.onReload();
-    });
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-    expect(reloadSpy).toHaveBeenCalledTimes(2);
-
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-    expect(reloadSpy).toHaveBeenCalledTimes(2);
-  });
+it('clears the dots of the chat it opens, under both of its ids', () => {
+  useUnreadStore.setState({ unread: new Set(['chat-A', '__LOCALID_B', 'chat-B']) });
+  const view = open('chat-A', [item('chat-A'), item('__LOCALID_B', 1, { remoteId: 'chat-B' })]);
+  expect(unread()).toEqual(['__LOCALID_B', 'chat-B']);
+  view.show({ mainThreadId: '__LOCALID_B' });
+  expect(unread()).toEqual([]);
+  expect(useLayoutStore.getState().activeSessionId).toBe('chat-B');
 });
 
-// ---------------------------------------------------------------------------
-// onOsNotify → host.notify(), unguarded by the active-thread check
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — the socket coming back reloads the list', () => {
-  it('reloads on reconnect, and not on the drop itself', () => {
-    const { unmount } = renderHook(() => useSessionListRouter());
-
-    setConnected(false);
-    expect(reloadSpy).not.toHaveBeenCalled();
-
-    setConnected(true);
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-
-    unmount();
-    setConnected(true);
-    expect(reloadSpy).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('useSessionListRouter — attention requests reach the host bridge', () => {
-  it('notifies the OS for the ACTIVE thread while markUnread stays suppressed', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onOsNotify('Claude needs your attention', 'Which database should I migrate?');
-      capturedDeps.onMarkUnread('chat-A');
-    });
-
-    expect(notifySpy).toHaveBeenCalledTimes(1);
-    expect(notifySpy).toHaveBeenCalledWith('Claude needs your attention', 'Which database should I migrate?');
-    expect(markUnreadSpy).not.toHaveBeenCalled();
-  });
-
-  it('warns instead of rejecting when the host bridge fails to notify', async () => {
-    notifySpy = vi.fn().mockRejectedValue(new Error('no permission'));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onOsNotify('Claude needs your attention', 'Ping');
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    warn.mockRestore();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// active thread change → clearUnread(activeId)
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — active thread change clears unread', () => {
-  it('calls clearUnreadSpy with "chat-A" when mainThreadId becomes "chat-A"', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-A');
-  });
-
-  it('clears both the stable active id and remoteId when they differ', () => {
-    mainThreadIdValue = 'thread-A';
-    fakeThreadItems = [{ id: 'thread-A', remoteId: 'chat-A', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(clearUnreadSpy).toHaveBeenCalledWith('thread-A');
-    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-A');
-  });
-
-  it('clears daemon unread when activating a committed local item', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_reopened', remoteId: 'chat-1', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    act(() => capturedDeps.onMarkUnread('chat-1'));
-    expect(markUnreadSpy).toHaveBeenCalledWith('chat-1');
-
-    mainThreadIdValue = '__LOCALID_reopened';
-    rerender();
-
-    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-1');
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-1');
-  });
-});
-
-it('calls switchSpy with the most-recently-updated non-archived thread (not list order)', () => {
-  mainThreadIdValue = 'chat-A';
-  // chat-B comes FIRST in list order but chat-C has the newer updatedAt —
-  // the fallback must match desktop and pick the most recently used session.
-  fakeThreadItems = [
-    { id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1', updatedAt: 3000 } },
-    { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 1000 } },
-    { id: 'chat-C', remoteId: 'chat-C', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-  ];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-  expect(switchSpy).toHaveBeenCalledWith('chat-C');
-});
-
-// ---------------------------------------------------------------------------
-// archived-active under a project filter → fallback stays in the project
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — archived-active fallback respects the project filter', () => {
-  it('picks the most-recent session IN the filtered project even when another project has a newer one', () => {
-    filterProjectIdsValue = new Set(['p1']);
-    mainThreadIdValue = 'chat-A';
-    // chat-OTHER (p2) is the newest overall, but the filter is on p1 —
-    // the fallback must pick chat-B (newest within p1).
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1', updatedAt: 4000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 1000 } },
-      { id: 'chat-OTHER', remoteId: 'chat-OTHER', status: 'regular', custom: { projectId: 'p2', updatedAt: 9000 } },
-    ];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-B');
-  });
-
-  it('falls back to the most-recent session overall when the filtered project has none left', () => {
-    filterProjectIdsValue = new Set(['p1']);
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1', updatedAt: 4000 } },
-      { id: 'chat-X', remoteId: 'chat-X', status: 'regular', custom: { projectId: 'p2', updatedAt: 1000 } },
-      { id: 'chat-Y', remoteId: 'chat-Y', status: 'regular', custom: { projectId: 'p3', updatedAt: 2000 } },
-    ];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-Y');
-  });
-
-  it('picks the most-recent session in EITHER of two scoped projects', () => {
-    filterProjectIdsValue = new Set(['p1', 'p2']);
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1', updatedAt: 4000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p2', updatedAt: 1000 } },
-      { id: 'chat-OTHER', remoteId: 'chat-OTHER', status: 'regular', custom: { projectId: 'p3', updatedAt: 9000 } },
-    ];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-B');
-  });
-});
-
-it('does NOT call switchSpy when the only thread is the archived active one', () => {
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1' } }];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).not.toHaveBeenCalled();
-});
-
-// ---------------------------------------------------------------------------
-// Archive of the ACTIVE session: aui switchToNewThread()s off it FIRST, so
-//   mainThreadId becomes a fresh __LOCALID_* draft while the session it left is
-//   now archived. The router must redirect to a fallback, not strand the user on
-//   the empty new-thread surface.
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — archiving the active session redirects off the empty draft', () => {
-  it('switches to the most-recent non-archived session after aui bumps to a new draft', () => {
-    // 1) Active on chat-A — establishes it as the last real (non-draft) thread.
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    // 2) Archive chat-A: mainThreadId becomes a fresh draft; chat-A is now archived.
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-B');
-  });
-
-  it('switches to a fallback when the left session has vanished entirely — a discard, not just an archive (todo #346)', () => {
-    // A discard routes through aui's delete(), which removes the entry from
-    // threadData outright rather than flagging it 'archived' — the departed-
-    // thread check must catch "gone from the list", not only "status: archived".
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    // chat-A discarded: aui bumps to a fresh draft, and chat-A no longer
-    // appears in threadItems at all (not even as 'archived').
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-B');
-  });
-
-  it('does NOT redirect when the user deliberately opens a New thread (left session still regular)', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    // User clicks New → draft, but chat-A stays 'regular' (nothing was archived).
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// A deliberate New (todo #346) must not let a LATER,
-// unrelated archive/discard of the thread it came from yank the user off the
-// draft they opened and started typing into on purpose.
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — a deliberate New stops watching the thread it came from', () => {
-  it('does NOT redirect when the thread a deliberate New came from is later discarded', () => {
-    // 1) Active on chat-T — establishes it as the last real thread.
-    mainThreadIdValue = 'chat-T';
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    // 2) Deliberate New away from chat-T: useStartNewSession stamps chat-T as
-    // the draft's return target before switching (real behavior, reproduced
-    // here rather than mocked, since the store isn't mocked in this file).
-    useDraftReturnTarget.getState().setReturnTarget('chat-T');
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-    expect(switchSpy).not.toHaveBeenCalled(); // still just a deliberate New — unaffected
-
-    // 3) chat-T is discarded from the sidebar while the user is on the draft —
-    // vanishes from the list entirely. Without that guard this matches the old
-    // prevRealActiveId and redirects the user off their draft.
-    fakeThreadItems = [
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
-
-  it('still redirects when the active session is archived/discarded WITHOUT a deliberate New', () => {
-    // No draft return target is ever set here — aui bumps to a fresh draft on
-    // its own when the active thread itself is archived/discarded.
-    mainThreadIdValue = 'chat-T';
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [
-      { id: 'chat-B', remoteId: 'chat-B', status: 'regular', custom: { projectId: 'p1', updatedAt: 2000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-B');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Regression (todo #346): a committed draft must retire its return
-// target — otherwise a LATER, unrelated archive/discard of the thread the
-// draft came from is misread as "still just a deliberate New" and swallowed,
-// stranding the user on an empty new-thread picker instead of the fallback.
-//
-// The clear itself is `new-thread-coordinator.createForLocal`'s job (see its
-// own test file) — both the onNew and the aui-native-initialize commit paths
-// converge there, so it is the one race-free "this draft just committed"
-// signal (a clear placed in this router's own first-send-handoff branch can
-// lose that race — aui's native seam can move mainThreadId onto the remote id
-// before this branch's own `items`-reload check ever turns true). This test
-// covers the router's OWN half of the contract: once the return target is
-// gone, a later archive of the thread it used to name must fall back
-// normally rather than getting swallowed as "still a deliberate New".
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — falls back normally once a committed draft has retired its return target (regression)', () => {
-  it('falls back to chat-N when chat-T is archived after its return target was cleared (as createForLocal does on commit)', () => {
-    // 1) Active on chat-T.
-    mainThreadIdValue = 'chat-T';
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-N', remoteId: 'chat-N', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    switchSpy.mockClear();
-
-    // 2) Deliberate New away from chat-T: stamps chat-T as the draft's return target.
-    useDraftReturnTarget.getState().setReturnTarget('chat-T');
-    mainThreadIdValue = '__LOCALID_new';
-    rerender();
-
-    // 3) First send commits the draft (createForLocal clears the return
-    // target synchronously as part of that commit, well before the reload
-    // this router reacts to ever lands) and the reloaded list carries the
-    // remote chat — the router hands off onto it.
-    useDraftReturnTarget.getState().clear();
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-N', status: 'regular' },
-      { id: 'chat-N', remoteId: 'chat-N', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-    expect(switchSpy).toHaveBeenCalledWith('chat-N');
-    switchSpy.mockClear();
-
-    // 4) The handoff switch lands — the user is now really on chat-N — then
-    // clicks back to chat-T.
-    mainThreadIdValue = 'chat-N';
-    rerender();
-    mainThreadIdValue = 'chat-T';
-    rerender();
-    switchSpy.mockClear();
-
-    // 5) chat-T is archived while active — aui bumps to a fresh draft. With a
-    // STALE return target this would match chat-T (the just-departed thread)
-    // and refuse to redirect, stranding the user on the empty draft instead
-    // of falling back to chat-N — but the target was already retired in (3).
-    mainThreadIdValue = '__LOCALID_after_archive';
-    fakeThreadItems = [
-      { id: 'chat-T', remoteId: 'chat-T', status: 'archived', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: 'chat-N', remoteId: 'chat-N', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-N');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// First-send handoff: adopt the created session as the active thread
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — first send adopts the created session (todo #210)', () => {
-  /** Boot on chat-A, then open a deliberate New draft. Returns the rerender fn. */
-  function startOnDraft() {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    mainThreadIdValue = '__LOCALID_new';
-    rerender();
-    switchSpy.mockClear();
-    return rerender;
+it('forgets what an ended or archived chat left behind, and nothing of another chat', () => {
+  for (const id of ['c1', 'c2']) {
+    useHeldQueue.getState().hold(id, { messageId: 'm', chatId: id, uuid: 'u', content: 'text', timestamp: 't' });
+    holdUnsent({ threadId: id, draft: { text: 'x', items: [], attachments: [], references: {} }, sent: [] });
+    disclosureStore.rememberAutomatic(`row-${id}`, [], { rootThreadId: id });
   }
-
-  it('switches to the new remote session once the reloaded list carries it', () => {
-    const rerender = startOnDraft();
-
-    // First send: initialize stamped remoteId on the draft entry, and the
-    // chat.created reload landed the canonical remote row — aui re-keys the
-    // list to it, stranding the selection on the custom-less draft.
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-new', status: 'regular' },
-      { id: 'chat-new', remoteId: 'chat-new', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-new');
-  });
-
-  it('does NOT switch while the created chat has not appeared in the list yet', () => {
-    const rerender = startOnDraft();
-
-    // remoteId stamped, but the reloaded list does not carry the chat yet.
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-new', status: 'regular' },
-    ];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
-
-  it('does NOT switch for a fresh draft with no remoteId when the list reloads', () => {
-    const rerender = startOnDraft();
-
-    // Unrelated reload (e.g. another window created a chat) while composing.
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', status: 'new' },
-      { id: 'chat-other', remoteId: 'chat-other', status: 'regular', custom: { projectId: 'p2', updatedAt: 5000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
+  open(null, []);
+  emit({ type: 'chat.ended', chatId: 'c1' });
+  expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
+  expect(useUnsentMessages.getState().entries.map(({ threadId }) => threadId)).toEqual(['c2']);
+  expect(['row-c1', 'row-c2'].map((key) => disclosureStore.autoOpened(key))).toEqual([false, true]);
+  emit(updated({ id: 'c2', status: 'archived' }));
+  expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
 
-// ---------------------------------------------------------------------------
-// New-session switch pending (todo #375): automatic selections yield to a
-// user-initiated New rather than racing and cancelling it.
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — yields to a pending New-session switch (todo #375)', () => {
-  /** Boot on chat-A, then open a deliberate New draft (mirrors startOnDraft above). */
-  function startOnPendingDraft(): () => void {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    mainThreadIdValue = '__LOCALID_new';
-    rerender();
-    switchSpy.mockClear();
-    return rerender;
-  }
-
-  it('while pending, first-send adoption re-keys the layout but does not switch', () => {
-    const rerender = startOnPendingDraft();
-
-    newThreadSwitchPendingValue = true;
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-new', status: 'regular' },
-      { id: 'chat-new', remoteId: 'chat-new', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-    expect(useLayoutStore.getState().sessions.has('__LOCALID_new')).toBe(false);
-    expect(useLayoutStore.getState().sessions.get('chat-new')).toBeDefined();
-  });
-
-  it('once the claim releases, the deferred switch goes through', () => {
-    const rerender = startOnPendingDraft();
-
-    newThreadSwitchPendingValue = true;
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-new', status: 'regular' },
-      { id: 'chat-new', remoteId: 'chat-new', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-    expect(switchSpy).not.toHaveBeenCalled();
-
-    newThreadSwitchPendingValue = false;
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-new');
-  });
-
-  it('boot auto-select consumes its one-shot without switching while a New switch is pending, and never fires later', () => {
-    mainThreadIdValue = '__LOCALID_boot';
-    newThreadSwitchPendingValue = true;
-    fakeThreadItems = [bootItem('chat-just-created', 1000)];
-
-    const { rerender } = renderHook(() => useSessionListRouter());
-    expect(switchSpy).not.toHaveBeenCalled();
-
-    newThreadSwitchPendingValue = false;
-    fakeThreadItems = [bootItem('chat-just-created', 1000), bootItem('chat-second', 2000)];
-    rerender();
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
-
-  it('the archived-active fallback is skipped while a New switch is pending', () => {
-    mainThreadIdValue = 'chat-A';
-    newThreadSwitchPendingValue = true;
-    fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', status: 'archived', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).not.toHaveBeenCalled();
-  });
+it('leaves an archived chat for the latest one in the filtered project, once no New is pending', () => {
+  useSessionFilters.setState({ filterProjectIds: new Set(['p1']) });
+  const archived = item('chat-A', 9, { status: 'archived' });
+  const elsewhere = item('chat-D', 8, { custom: { projectId: 'p2', updatedAt: 8 } });
+  const view = open('chat-A', [archived]);
+  switchPending(1);
+  view.show({ threadItems: [archived, item('chat-B', 1), item('chat-C', 2), elsewhere] });
+  expect(opened()).toEqual([]);
+  switchPending(0);
+  expect(opened()).toEqual(['chat-C']);
 });
 
-it('calls disposeSpy exactly once when the hook unmounts', () => {
-  const { unmount } = renderHook(() => useSessionListRouter());
+it.each([
+  ['archived', [item('chat-A', 3, { status: 'archived' }), item('chat-B', 2)]],
+  ['discarded', [item('chat-B', 2)]],
+])('leaves the empty draft for another chat when the one it was bumped off is %s', (_how, left) => {
+  const view = open('chat-A', [item('chat-A', 3), item('chat-B', 2)]);
+  // A New that was sent, and back: its spent return target must not pass for a New again.
+  useDraftReturnTarget.setState({ returnThreadId: 'chat-A' });
+  view.show({ mainThreadId: DRAFT });
+  useDraftReturnTarget.getState().clear();
+  view.show({ mainThreadId: 'chat-A' });
 
-  unmount();
-
-  expect(disposeSpy).toHaveBeenCalledTimes(1);
+  view.show({ mainThreadId: '__LOCALID_bump' });
+  expect(opened()).toEqual([]);
+  view.show({ threadItems: left });
+  expect(opened()).toEqual(['chat-B']);
 });
 
-// ---------------------------------------------------------------------------
-// Boot auto-select tests (new — one-shot most-recent non-archived session)
-// ---------------------------------------------------------------------------
-
-/**
- * Helper: build a fakeThreadItems entry that carries an updatedAt in custom so
- * threadItemsToSessionItems projects it to a full SessionItem with the right
- * updatedAt, which pickInitialSession then ranks.
- */
-function bootItem(
-  id: string,
-  updatedAt: number,
-  status: 'regular' | 'archived' = 'regular',
-  projectId = 'proj-boot',
-): (typeof fakeThreadItems)[number] {
-  return { id, remoteId: id, status, custom: { projectId, updatedAt } };
-}
-
-it('calls switchSpy once with "chat-newest" (most-recent non-archived) when mainThreadId is a draft', () => {
-  mainThreadIdValue = '__LOCALID_abc123';
-  fakeThreadItems = [bootItem('chat-oldest', 1000), bootItem('chat-newest', 3000), bootItem('chat-middle', 2000)];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-  expect(switchSpy).toHaveBeenCalledWith('chat-newest');
+it('stays on a New draft when the chat it was started from goes away', () => {
+  const view = open('chat-A', [item('chat-A', 3), item('chat-B', 2)]);
+  useDraftReturnTarget.setState({ returnThreadId: 'chat-A' });
+  view.show({ mainThreadId: DRAFT });
+  view.show({ threadItems: [item('chat-B', 2)] });
+  expect(opened()).toEqual([]);
 });
 
-it('does NOT call switchSpy for the boot effect while a create is in flight for the draft (todo #346)', () => {
-  // The real ordering: a fresh app's first non-empty list load is reliably the
-  // reload the new chat's OWN chat.created event triggers, arriving while
-  // new-thread-coordinator's create workflow (tuning/worktree PATCHes) is
-  // still open for this exact local id — `onNew` never dispatches the
-  // optimistic pending message until that workflow fully settles, so a
-  // message-count check can never observe this window (the first fix attempt
-  // read count 0 here too, and was a no-op). isCreateInFlight observes the
-  // coordinator directly instead.
-  mainThreadIdValue = '__LOCALID_sending';
-  inFlightLocalIds = new Set(['__LOCALID_sending']);
-  fakeThreadItems = [bootItem('chat-just-created', 1000)];
+it('moves a sent draft, layout included, to its chat when the list has it, once no New is pending', () => {
+  const view = open('chat-A', [item('chat-A', 3)]);
+  view.show({ mainThreadId: DRAFT });
+  useLayoutStore.getState().toggleSurface('workspace');
+  view.show({ threadItems: [item('chat-A', 3), { id: DRAFT, status: 'new' }, item('chat-B', 9)] });
+  const sent = [item('chat-A', 3), { id: DRAFT, remoteId: 'chat-new', status: 'regular' }];
+  view.show({ threadItems: sent });
+  expect(opened()).toEqual([]);
 
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).not.toHaveBeenCalled();
+  switchPending(1);
+  view.show({ threadItems: [...sent, item('chat-new', 4)] });
+  expect(opened()).toEqual([]);
+  const { sessions } = useLayoutStore.getState();
+  expect(sessions.has(DRAFT)).toBe(false);
+  expect(sessions.get('chat-new')?.layout.top).toContain('workspace');
+  switchPending(0);
+  expect(opened()).toEqual(['chat-new']);
 });
 
-it('consumes the boot one-shot the moment a create is seen in flight — it never fires later, even once the create settles', () => {
-  mainThreadIdValue = '__LOCALID_sending';
-  inFlightLocalIds = new Set(['__LOCALID_sending']);
-  fakeThreadItems = [bootItem('chat-just-created', 1000)];
-
-  const { rerender } = renderHook(() => useSessionListRouter());
-  expect(switchSpy).not.toHaveBeenCalled();
-
-  // The create settles (success or abandon) — the coordinator no longer
-  // reports it in flight, and something else about the list changed too (a
-  // second chat arrived). The one-shot was already consumed the instant the
-  // create was seen in flight, so boot-select must not switch AWAY from the
-  // chat the user just created — that would race the other effect's own
-  // handoff switchToThread(remoteId), which hasn't yet seen mainThreadId move
-  // off the draft in this same render.
-  inFlightLocalIds = new Set();
-  fakeThreadItems = [bootItem('chat-just-created', 1000), bootItem('chat-second', 2000)];
-  rerender();
-
-  expect(switchSpy).not.toHaveBeenCalled();
+it.each([
+  ['opens the latest chat', 0, ['chat-B']],
+  ['yields to a pending New for good', 1, []],
+])('boot %s', (_what, pending, expected) => {
+  switchPending(pending);
+  const items = [item('chat-A', 1), item('chat-B', 2)];
+  const view = open('__LOCALID_boot', items);
+  switchPending(0);
+  view.show({ threadItems: [...items, item('chat-C', 3)] });
+  expect(opened()).toEqual(expected);
 });
 
-it('calls switchSpy once with "chat-b" when mainThreadId is null and sessions load', () => {
-  mainThreadIdValue = null;
-  fakeThreadItems = [bootItem('chat-a', 500), bootItem('chat-b', 1500)];
+it('gives every chat and draft its own layout, and remembers only chats as the last session', () => {
+  const layout = useLayoutStore.getState;
+  const view = open('chat-A', [item('chat-A'), item('chat-B')]);
+  expect(layout().layout.top).toEqual(['chat']);
+  layout().toggleSurface('workspace');
+  view.show({ mainThreadId: DRAFT });
+  expect(layout().activeSessionId).toBe(DRAFT);
+  expect(layout().layout.top).toEqual(['chat']);
+  expect(useLastSessionStore.getState()).toMatchObject({ lastSessionId: 'chat-A', lastByProject: { p1: 'chat-A' } });
 
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-  expect(switchSpy).toHaveBeenCalledWith('chat-b');
+  layout().toggleSurface('workspace');
+  view.show({ mainThreadId: 'chat-A' });
+  expect(layout().activeSessionId).toBe('chat-A');
+  expect(layout().layout.top).toContain('workspace');
+  view.show({ mainThreadId: 'chat-B' });
+  expect(layout().layout.top).toEqual(['chat']);
 });
 
-it('does NOT call switchSpy for the boot effect when mainThreadId is already a real session id', () => {
-  // Use a non-archived active session as the current thread so the
-  // archived-active fallback effect also stays silent, isolating boot behavior.
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [bootItem('chat-A', 1000), bootItem('chat-B', 2000)];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).not.toHaveBeenCalled();
-});
-
-it('calls switchSpy only once even after the items change a second time (boot auto-select is one-shot)', () => {
-  mainThreadIdValue = '__LOCALID_xyz';
-  fakeThreadItems = [bootItem('chat-first', 1000)];
-
-  const { rerender } = renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-  expect(switchSpy).toHaveBeenCalledWith('chat-first');
-
-  // Simulate a later items update (e.g. daemon reload adds more sessions)
-  fakeThreadItems = [bootItem('chat-first', 1000), bootItem('chat-second', 9000)];
-
-  rerender();
-
-  // The one-shot ref is consumed; switchSpy must NOT be called again
-  expect(switchSpy).toHaveBeenCalledTimes(1);
-});
-
-it('does NOT call switchSpy when the items list is empty at boot', () => {
-  mainThreadIdValue = '__LOCALID_empty';
-  fakeThreadItems = [];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(switchSpy).not.toHaveBeenCalled();
-});
-
-describe('useSessionListRouter — boot restores the last open session', () => {
-  it('switches to the persisted session (by remoteId) even when an other session is more recent', () => {
-    mainThreadIdValue = '__LOCALID_boot';
-    lastSessionIdValue = 'chat-old';
-    fakeThreadItems = [bootItem('chat-old', 1000), bootItem('chat-new', 3000)];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-old');
-  });
-
-  it('falls back to the most-recent session when the persisted id is gone', () => {
-    mainThreadIdValue = '__LOCALID_boot';
-    lastSessionIdValue = 'chat-deleted';
-    fakeThreadItems = [bootItem('chat-a', 1000), bootItem('chat-b', 2000)];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(switchSpy).toHaveBeenCalledTimes(1);
-    expect(switchSpy).toHaveBeenCalledWith('chat-b');
-  });
-});
-
-it('calls setLastSessionId with the active session remoteId when the active thread changes', () => {
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1', updatedAt: 1000 } }];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(setLastSessionIdSpy).toHaveBeenCalledWith('chat-A');
-});
-
-// ---------------------------------------------------------------------------
-// onMarkUnread is a no-op for the currently active thread (MED-5)
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — onMarkUnread for active thread is a no-op', () => {
-  it('does NOT call markUnreadSpy when the marked id matches the active mainThreadId', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onMarkUnread('chat-A');
-    });
-
-    expect(markUnreadSpy).not.toHaveBeenCalled();
-  });
-
-  it('does NOT call markUnreadSpy when the marked id matches the active item remoteId', () => {
-    mainThreadIdValue = 'thread-A';
-    fakeThreadItems = [{ id: 'thread-A', remoteId: 'chat-A', custom: { projectId: 'p1' } }];
-
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onMarkUnread('chat-A');
-    });
-
-    expect(markUnreadSpy).not.toHaveBeenCalled();
-  });
-
-  it('calls markUnreadSpy when the marked id is NOT the active mainThreadId', () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1' } },
-      { id: 'chat-B', remoteId: 'chat-B', custom: { projectId: 'p1' } },
-    ];
-
-    renderHook(() => useSessionListRouter());
-
-    act(() => {
-      capturedDeps.onMarkUnread('chat-B');
-    });
-
-    expect(markUnreadSpy).toHaveBeenCalledTimes(1);
-    expect(markUnreadSpy).toHaveBeenCalledWith('chat-B');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// A chat showing in a workspace tab counts as viewed
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — a chat in front in the workspace is viewed', () => {
-  /** chat-A is the conversation; thread-B shows in a tab, created this run (remote chat-B). */
-  function chatBInTab() {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p1' } },
-      { id: 'thread-B', remoteId: 'chat-B', custom: { projectId: 'p1' } },
-      { id: 'chat-C', remoteId: 'chat-C', custom: { projectId: 'p1' } },
-    ];
-    useMountedConversations.setState({ viewed: new Set(['thread-B', 'chat-B']) });
-  }
-
-  it.each(['thread-B', 'chat-B'])('does NOT mark it unread as %s', (id) => {
-    chatBInTab();
-    renderHook(() => useSessionListRouter());
-
-    act(() => capturedDeps.onMarkUnread(id));
-
-    expect(markUnreadSpy).not.toHaveBeenCalled();
-  });
-
-  it('still marks a chat that is not on screen', () => {
-    chatBInTab();
-    renderHook(() => useSessionListRouter());
-
-    act(() => capturedDeps.onMarkUnread('chat-C'));
-
-    expect(markUnreadSpy).toHaveBeenCalledTimes(1);
-    expect(markUnreadSpy).toHaveBeenCalledWith('chat-C');
-  });
-
-  it('marks it again once its tab is closed or behind another', () => {
-    chatBInTab();
-    renderHook(() => useSessionListRouter());
-
-    act(() => useMountedConversations.setState({ viewed: new Set() }));
-    act(() => capturedDeps.onMarkUnread('thread-B'));
-
-    expect(markUnreadSpy).toHaveBeenCalledWith('thread-B');
-  });
-
-  it('clears the dot of a chat that comes to the front, under both of its ids', () => {
-    chatBInTab();
-    useMountedConversations.setState({ viewed: new Set() });
-    renderHook(() => useSessionListRouter());
-    clearUnreadSpy.mockClear();
-
-    act(() => useMountedConversations.setState({ viewed: new Set(['thread-B', 'chat-B']) }));
-
-    expect(clearUnreadSpy).toHaveBeenCalledWith('thread-B');
-    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-B');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Active thread change wires the per-session workspace layout store
-// ---------------------------------------------------------------------------
-
-describe('useSessionListRouter — active thread change wires per-session layout', () => {
-  it('restores a previously customized layout when switching back to a visited session', () => {
-    // Prime chat-old's persisted workspace with a non-default layout (files split in).
-    useLayoutStore.getState().setActiveSession('chat-old');
-    useLayoutStore.getState().toggleSurface('workspace');
-    expect(useLayoutStore.getState().layout.top).toContain('workspace');
-
-    // Switch away, as if the user opened a different session.
-    useLayoutStore.getState().setActiveSession('chat-other');
-    expect(useLayoutStore.getState().layout.top).not.toContain('workspace');
-
-    // Now render the hook as if the app activated chat-old again — the hook's
-    // wiring (not a direct store call) must restore chat-old's saved layout.
-    mainThreadIdValue = 'chat-old';
-    fakeThreadItems = [{ id: 'chat-old', remoteId: 'chat-old', custom: { projectId: 'p1', updatedAt: 1000 } }];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-old');
-    expect(useLayoutStore.getState().layout.top).toContain('workspace');
-  });
-
-  it('seeds a never-visited session with the default (INITIAL_LAYOUT) workspace', () => {
-    mainThreadIdValue = 'chat-brand-new';
-    fakeThreadItems = [
-      { id: 'chat-brand-new', remoteId: 'chat-brand-new', custom: { projectId: 'p1', updatedAt: 1000 } },
-    ];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-brand-new');
-    expect(useLayoutStore.getState().layout.top).toEqual(['chat']);
-  });
-
-  it("activating a __LOCALID_* draft makes it the layout store's active session with a chat-only arrangement", () => {
-    useLayoutStore.getState().setActiveSession('chat-prior');
-    useLayoutStore.getState().toggleSurface('workspace');
-
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(useLayoutStore.getState().activeSessionId).toBe('__LOCALID_new');
-    expect(useLayoutStore.getState().layout.top).toEqual(['chat']);
-  });
-
-  it("a workspace toggle made while on the draft leaves the previously active chat's remembered entry untouched, and restores it on return", () => {
-    mainThreadIdValue = 'chat-prior';
-    fakeThreadItems = [{ id: 'chat-prior', remoteId: 'chat-prior', custom: { projectId: 'p1', updatedAt: 1000 } }];
-    const { rerender } = renderHook(() => useSessionListRouter());
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-prior');
-
-    mainThreadIdValue = '__LOCALID_new';
-    rerender();
-    useLayoutStore.getState().toggleSurface('workspace'); // opened only on the draft
-
-    mainThreadIdValue = 'chat-prior';
-    rerender();
-
-    expect(useLayoutStore.getState().activeSessionId).toBe('chat-prior');
-    expect(useLayoutStore.getState().layout.top).not.toContain('workspace');
-  });
-
-  it("adopts the draft's layout entry onto the remote id on the first-send handoff", () => {
-    mainThreadIdValue = 'chat-A';
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-    ];
-    const { rerender } = renderHook(() => useSessionListRouter());
-
-    mainThreadIdValue = '__LOCALID_new';
-    rerender();
-    useLayoutStore.getState().toggleSurface('workspace'); // composed with the workspace open
-
-    fakeThreadItems = [
-      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
-      { id: '__LOCALID_new', remoteId: 'chat-new', status: 'regular' },
-      { id: 'chat-new', remoteId: 'chat-new', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
-    ];
-    rerender();
-
-    expect(switchSpy).toHaveBeenCalledWith('chat-new');
-    expect(useLayoutStore.getState().sessions.has('__LOCALID_new')).toBe(false);
-    expect(useLayoutStore.getState().sessions.get('chat-new')?.layout.top).toContain('workspace');
-  });
-
-  it('does not write lastSessionId or lastForProject while on a draft', () => {
-    mainThreadIdValue = '__LOCALID_new';
-    fakeThreadItems = [];
-
-    renderHook(() => useSessionListRouter());
-
-    expect(setLastSessionIdSpy).not.toHaveBeenCalled();
-    expect(setLastForProjectSpy).not.toHaveBeenCalled();
-  });
+it.each([
+  ['another project', 'atlas', ['orchard'], []],
+  ['one of the selected projects', 'atlas', ['orchard', 'atlas'], ['orchard', 'atlas']],
+  ['a persisted No project chat', 'mainframe-no-project', ['orchard'], ['orchard']],
+])('updates the project filter when activating %s', (_name, projectId, selected, expected) => {
+  useSessionFilters.setState({ filterProjectIds: new Set(selected) });
+  const noProject = projectId === 'mainframe-no-project';
+  open('chat-A', [item('chat-A', 1, { custom: { projectId, updatedAt: 1, noProject } })]);
+  expect([...useSessionFilters.getState().filterProjectIds]).toEqual(expected);
 });

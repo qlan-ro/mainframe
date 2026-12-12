@@ -124,7 +124,7 @@ impl FromRow for Tag {
     fn from_row(row: &rusqlite::Row<'_>) -> Result<Self, DbError> {
         let name: String = row.get("name")?;
         let raw: String = row.get("color")?;
-        let color = SqlEnum::<TagColor>::parse(raw.clone()).unwrap_or_else(|error| {
+        let color = SqlEnum::<TagColor>::parse(&raw).unwrap_or_else(|error| {
             tracing::warn!(
                 tag = %name, raw, %error,
                 "invalid stored colour; using the name's palette colour"

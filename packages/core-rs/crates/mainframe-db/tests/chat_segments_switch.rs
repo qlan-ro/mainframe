@@ -6,41 +6,12 @@
 )]
 
 use mainframe_db::{DatabaseManager, SegmentResultDelta};
-use mainframe_types::chat::{Chat, NewChat};
-use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::segment::{
     ClosedSnapshot, OpenNative, OpenSegment, PendingDeletion, SegmentKind, SwitchCommit,
     SwitchSettings,
 };
 
-fn open() -> (tempfile::TempDir, DatabaseManager, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();
-    let project_id = db.projects.create("/project/segments", None).unwrap().id;
-    (dir, db, project_id)
-}
-
-fn new_chat(db: &DatabaseManager, project_id: &str, adapter: &str) -> Chat {
-    db.chats
-        .create(&NewChat {
-            project_id: project_id.to_string(),
-            adapter_id: adapter.to_string(),
-            ..Default::default()
-        })
-        .unwrap()
-}
-
-fn set_session(db: &DatabaseManager, chat_id: &str, session: &str) {
-    db.chats
-        .update(
-            chat_id,
-            &ChatPatch {
-                vendor_session_id: Some(session.to_string()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-}
+use crate::support::{chat_on, open, set_session};
 
 fn switch_to_codex(db: &DatabaseManager, chat_id: &str) -> SwitchCommit {
     let layout = db.segments.layout(chat_id).unwrap();
@@ -77,7 +48,7 @@ fn switch_to_codex(db: &DatabaseManager, chat_id: &str) -> SwitchCommit {
 #[test]
 fn commit_switch_opens_a_segment_and_moves_the_mirror() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     set_session(&db, &chat.id, "c-sess");
     let layout = db
         .segments
@@ -124,7 +95,7 @@ fn commit_switch_opens_a_segment_and_moves_the_mirror() {
 #[test]
 fn handoff_rows_supersede_deliver_and_stamp_the_marker() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     set_session(&db, &chat.id, "c-sess");
     db.segments
         .commit_switch(&switch_to_codex(&db, &chat.id))
@@ -174,7 +145,7 @@ fn handoff_rows_supersede_deliver_and_stamp_the_marker() {
 #[test]
 fn add_result_accumulates_on_the_active_segment_and_delete_cascades() {
     let (_dir, db, pid) = open();
-    let chat = new_chat(&db, &pid, "claude");
+    let chat = chat_on(&db, &pid, "claude");
     let delta = SegmentResultDelta {
         cost: 0.5,
         tokens_input: 10,

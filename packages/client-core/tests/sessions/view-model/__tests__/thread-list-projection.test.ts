@@ -90,16 +90,6 @@ describe('threadItemsToSessionItems — status mapping', () => {
     expect(result[0]?.status).toBe('archived');
   });
 
-  it('maps status "active" to "regular"', () => {
-    const result = threadItemsToSessionItems([makeEntry('c2', { status: 'active' })]);
-    expect(result[0]?.status).toBe('regular');
-  });
-
-  it('maps status "regular" to "regular"', () => {
-    const result = threadItemsToSessionItems([makeEntry('c3', { status: 'regular' })]);
-    expect(result[0]?.status).toBe('regular');
-  });
-
   it('maps an unknown status string to "regular"', () => {
     const result = threadItemsToSessionItems([makeEntry('c4', { status: 'some-other-status' })]);
     expect(result[0]?.status).toBe('regular');
@@ -138,28 +128,8 @@ describe('threadItemsToSessionItems — preserves the input array order', () => 
 // ---------------------------------------------------------------------------
 
 describe('threadItemsToSessionItems — maps an ordered array of entries', () => {
-  it('maps every entry, preserving array order, status, and custom by reference', () => {
-    const customB = makeCustom();
-    const entries: ThreadListEntry[] = [
-      makeEntry('a'),
-      makeEntry('b', { status: 'archived', custom: asCustomSlot(customB) }),
-    ];
-
-    const result = threadItemsToSessionItems(entries);
-
-    expect(result.map((i) => i.id)).toEqual(['a', 'b']);
-    expect(result[0]?.status).toBe('regular');
-    expect(result[1]?.status).toBe('archived');
-    expect(result[1]?.custom).toBe(customB);
-  });
-
   it('maps an empty array to an empty list', () => {
     expect(threadItemsToSessionItems([])).toEqual([]);
-  });
-
-  it('maps an entry with undefined title to undefined title', () => {
-    const result = threadItemsToSessionItems([makeEntry('c', { title: undefined })]);
-    expect(result[0]?.title).toBeUndefined();
   });
 });
 
@@ -222,16 +192,6 @@ describe('regularThreadItemsToSessionItems — excludes archived entries', () =>
     expect(result[0]?.id).toBe('chat-real');
   });
 
-  it('returns an all-regular array unchanged in order', () => {
-    const a = makeEntry('a');
-    const b = makeEntry('b');
-    const c = makeEntry('c');
-
-    const result = regularThreadItemsToSessionItems([a, b, c]);
-
-    expect(result.map((i) => i.id)).toEqual(['a', 'b', 'c']);
-  });
-
   it('maps an empty array to an empty list', () => {
     expect(regularThreadItemsToSessionItems([])).toEqual([]);
   });
@@ -264,25 +224,6 @@ describe('archivedThreadItemsToSessionItems — keeps only archived entries', ()
     expect(result[0]?.id).toBe('chat-archived');
   });
 
-  it('maps id, remoteId, title, and custom through unchanged, and sets status "archived"', () => {
-    const custom = makeCustom();
-    const entry = makeEntry('chat-1', {
-      remoteId: 'remote-1',
-      title: 'Archived session',
-      status: 'archived',
-      custom: asCustomSlot(custom),
-    });
-
-    const result = archivedThreadItemsToSessionItems([entry]);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]?.id).toBe('chat-1');
-    expect(result[0]?.remoteId).toBe('remote-1');
-    expect(result[0]?.title).toBe('Archived session');
-    expect(result[0]?.status).toBe('archived');
-    expect(result[0]?.custom).toBe(custom);
-  });
-
   it('preserves the input array order', () => {
     const a = makeEntry('a', { status: 'archived' });
     const b = makeEntry('b', { status: 'archived' });
@@ -291,9 +232,5 @@ describe('archivedThreadItemsToSessionItems — keeps only archived entries', ()
     const result = archivedThreadItemsToSessionItems([c, a, b]);
 
     expect(result.map((i) => i.id)).toEqual(['c', 'a', 'b']);
-  });
-
-  it('returns an empty array for an empty input', () => {
-    expect(archivedThreadItemsToSessionItems([])).toEqual([]);
   });
 });

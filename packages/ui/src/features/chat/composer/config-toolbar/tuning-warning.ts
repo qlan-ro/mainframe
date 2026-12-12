@@ -12,8 +12,8 @@
  * the value on screen must read as a no-op even when the value is inherited or
  * clamped.
  */
-import type { AdapterModel, Chat, EffortLevel, FeatureKey, ProviderConfig } from '@qlan-ro/mainframe-types';
-import { FEATURE_LABELS, displayEffort, effectiveFeature } from '@/lib/model-tuning';
+import type { AdapterModel, Chat, EffortLevel, FeatureKey } from '@qlan-ro/mainframe-types';
+import { FEATURE_LABELS, displayEffort, effectiveFeature, type TuningDefaults } from '@/lib/model-tuning';
 
 export type TuningChangeRequest =
   | { kind: 'model'; to: string }
@@ -22,13 +22,13 @@ export type TuningChangeRequest =
 
 export type TuningChange =
   | { kind: 'model'; from: string | null; to: string }
-  | { kind: 'effort'; from: EffortLevel; to: EffortLevel }
+  | { kind: 'effort'; from: EffortLevel | null; to: EffortLevel }
   | { kind: 'feature'; key: FeatureKey; from: boolean; to: boolean; featureLabel: string };
 
 export interface TuningWarningContext {
   chat: Chat | null;
   model: AdapterModel | null;
-  providerDefaults: ProviderConfig | undefined;
+  providerDefaults: TuningDefaults | undefined;
   hasMessages: boolean;
   contextTokens: number | null;
 }

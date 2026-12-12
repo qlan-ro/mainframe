@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => ({ Bot: () => null, X: () => null }));
 vi.mock('../../../lib/api', () => ({ cancelAgentOutboxEntry: vi.fn() }));
 

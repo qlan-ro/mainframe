@@ -94,6 +94,7 @@ fn queue(db: &Db, chat_id: &str, uuid: &str, task_result_title: Option<&str>) {
             metadata,
         },
         attempt: None,
+        task_results: Vec::new(),
     };
     let chat_id = chat_id.to_owned();
     db.call_blocking(move |d| idle_compaction_queue::put(d.connection(), &chat_id, &input))

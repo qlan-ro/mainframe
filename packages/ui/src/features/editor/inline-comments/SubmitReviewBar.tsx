@@ -1,10 +1,4 @@
-/**
- * SubmitReviewBar — the code/diff editor's "N agent notes / Submit review" bar.
- *
- * Extracted verbatim from use-comment-gutter.tsx so the hook stays under the
- * file-size limit; markup and testids are unchanged (CmEditorWithComments.test.tsx
- * and CmDiffEditorWithComments.test.tsx keep passing with no edits).
- */
+/** The code and diff editor's "N agent notes / Submit review" bar. */
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 

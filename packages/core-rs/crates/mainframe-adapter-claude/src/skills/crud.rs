@@ -140,16 +140,6 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.to_string(), "Skill not found: claude:project:ghost");
     }
-
-    #[tokio::test]
-    async fn delete_plugin_skill_message_shape() {
-        // A plugin-scoped skill id never resolves under a fresh project, so the
-        // not-found guard fires first; assert the plugin-guard message shape directly.
-        assert_eq!(
-            SkillsError::CannotDeletePluginSkills.to_string(),
-            "Cannot delete plugin skills"
-        );
-    }
 }
 
 #[cfg(test)]

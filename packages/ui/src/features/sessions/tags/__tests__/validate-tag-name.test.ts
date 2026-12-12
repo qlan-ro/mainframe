@@ -1,27 +1,15 @@
-import { describe, it, expect } from 'vitest';
-import { validateTagName, tagNameErrorMessage, type TagNameError } from '../validate-tag-name';
+import { expect, it } from 'vitest';
+import { validateTagName, tagNameErrorMessage } from '../validate-tag-name';
 
-describe('validateTagName', () => {
-  it.each<[string, TagNameError | null]>([
-    ['alpha', null],
-    ['AB', null],
-    ['  alpha  ', null],
-    ['a', 'too-short'],
-    ['x'.repeat(25), 'too-long'],
-    ['mf:system', 'reserved-prefix'],
-    ['bad name', 'invalid-chars'],
-  ])('returns %j for %j', (input, expected) => {
-    expect(validateTagName(input)).toBe(expected);
-  });
-});
-
-describe('tagNameErrorMessage', () => {
-  it.each<[TagNameError, string]>([
-    ['reserved-prefix', 'Tag names may not use the mf: prefix'],
-    ['too-short', 'Tag name must be at least 2 characters'],
-    ['too-long', 'Tag name must be 24 characters or fewer'],
-    ['invalid-chars', 'Only lowercase letters, numbers, and hyphens allowed'],
-  ])('returns the exact message for %s', (code, expected) => {
-    expect(tagNameErrorMessage(code)).toBe(expected);
-  });
+it.each([
+  ['alpha', null],
+  ['AB', null],
+  ['  alpha  ', null],
+  ['a', 'Tag name must be at least 2 characters'],
+  ['x'.repeat(25), 'Tag name must be 24 characters or fewer'],
+  ['mf:system', 'Tag names may not use the mf: prefix'],
+  ['bad name', 'Only lowercase letters, numbers, and hyphens allowed'],
+])('%j: %s', (input, message) => {
+  const error = validateTagName(input);
+  expect(error && tagNameErrorMessage(error)).toBe(message);
 });

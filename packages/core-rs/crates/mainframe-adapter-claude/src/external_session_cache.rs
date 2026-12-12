@@ -55,10 +55,5 @@ pub(crate) fn set_cached(
 }
 
 #[cfg(test)]
-pub(crate) fn clear_external_session_cache(cache: &ExternalSessionCache) {
-    cache.lock_recover().clear();
-}
-
-#[cfg(test)]
 #[path = "external_session_cache_tests.rs"]
 mod tests;

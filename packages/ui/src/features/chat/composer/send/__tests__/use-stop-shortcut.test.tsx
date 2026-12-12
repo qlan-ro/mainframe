@@ -1,10 +1,7 @@
-/**
- * ⌘. (chat.stop) stops the conversation that last had the focus, if it is on
- * screen, and nothing from any other surface.
- */
+/** ⌘. (chat.stop) stops the conversation that last had the focus, if it is on screen, and nothing from elsewhere. */
 import { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -114,302 +111,188 @@ function App({ column = 'main', columnRunning = true, tabs = [] }: World) {
   );
 }
 
-function show(world: World = {}) {
-  const view = render(<App {...world} />);
-  return { set: (next: World) => view.rerender(<App {...next} />), unmount: view.unmount };
-}
-const focus = (name: string) => act(() => screen.getByLabelText(name).focus());
-const focusButton = (name: string) => act(() => screen.getByText(name).focus());
-const blur = () => act(() => (document.activeElement as HTMLElement).blur());
-const press = () =>
+/** A button by its text, a field by its label. */
+const find = (name: string) => screen.queryByLabelText(name) ?? screen.getByText(name);
+
+function pressStop(): string[] {
+  stopped.length = 0;
   fireEvent.keyDown(document.activeElement ?? document.body, { code: 'Period', key: '.', metaKey: true });
-
-function expectStopped(...chats: string[]) {
-  stopped.length = 0;
-  press();
-  expect(stopped).toEqual(chats);
+  return [...stopped];
 }
 
-beforeAll(() => {
-  Element.prototype.scrollIntoView ??= () => undefined;
-  Element.prototype.hasPointerCapture ??= () => false;
-});
-beforeEach(() => {
-  stopped.length = 0;
-  useConfirmBridge.setState({ pending: null });
-});
+const VERBS: Record<string, (name: string) => unknown> = {
+  focus: (name) => act(() => find(name).focus()),
+  blur: () => act(() => (document.activeElement as HTMLElement).blur()),
+  click: (name) => fireEvent.click(find(name)),
+  press: (name) => fireEvent.pointerDown(find(name)),
+  type: (name) => fireEvent(find(name), new InputEvent('beforeinput', { bubbles: true, data: 'x' })),
+  compose: (name) => fireEvent.compositionStart(find(name)),
+  confirm: (title) => act(() => void requestConfirm({ title })),
+  /** The focus is still there. */
+  holds: (name) => expect(find(name)).toHaveFocus(),
+  /** ⌘. stops this chat and no other. */
+  stops: (chat) => expect(pressStop()).toEqual(chat === 'nothing' ? [] : [chat]),
+};
 
 const BESIDE: World = { tabs: [{ chat: 'a' }, { chat: 'b' }] };
 
-describe('the conversation with the focus', () => {
-  it.each(['main', 'a', 'b'])('is the one stopped, of the column and two zones: %s', (chat) => {
-    show(BESIDE);
-    focus(`message ${chat}`);
-    expectStopped(chat);
-  });
+/** "verb name, verb name", and where a world stands between, what shows next. The first one defaults to BESIDE. */
+type Story = (string | World)[];
+function play(...story: Story) {
+  const view = render(<App {...(typeof story[0] === 'string' ? BESIDE : story[0])} />);
+  for (const part of story) {
+    if (typeof part !== 'string') view.rerender(<App {...part} />);
+    for (const step of typeof part === 'string' ? part.split(', ') : []) {
+      const [verb = '', ...words] = step.split(' ');
+      const name = words.join(' ');
+      if (verb.startsWith('key:')) fireEvent.keyDown(find(name), { key: verb.slice(4) });
+      else VERBS[verb]!(name);
+    }
+  }
+  return view;
+}
 
-  it('is the last of several', () => {
-    show(BESIDE);
-    focus('message main');
-    focus('message a');
-    focus('message b');
-    focus('message a');
-    expectStopped('a');
-  });
+beforeEach(() => useConfirmBridge.setState({ pending: null }));
 
-  it('keeps it when the focus falls to nothing', () => {
-    show(BESIDE);
-    focus('message a');
-    blur();
-    expectStopped('a');
-  });
-
-  it('is stopped whether or not it runs, and no other in its place', () => {
-    show({ column: 'main', tabs: [{ chat: 'a', running: false }] });
-    focus('message a');
-    expectStopped('a');
-  });
+describe('the conversation that last had the focus', () => {
+  it.each<[string, ...Story]>([
+    [
+      'is the one stopped, of the column and two zones',
+      'focus message main, stops main, focus message a, stops a, focus message b, stops b, focus message a, stops a',
+    ],
+    ['keeps it when the focus falls to nothing', 'focus message a, blur, stops a'],
+    [
+      'is stopped whether or not it runs, and no other in its place',
+      { tabs: [{ chat: 'a', running: false }] },
+      'focus message a, stops a',
+    ],
+    [
+      'owns the popover it opens, until it is closed',
+      'focus message main, click popover a, focus in popover a, stops a',
+      { tabs: [{ chat: 'b' }] },
+      'stops nothing',
+    ],
+    ['owns the dialog it opens', 'focus message main, click dialog a, focus in dialog a, stops a'],
+    ['owns the menu it opens', 'focus message main, focus menu a, key:Enter menu a, focus item a, stops a'],
+    [
+      'owns a confirmation the app shows for it, and no other surface’s',
+      'focus message a, confirm Discard?, focus Cancel, stops a, press Cancel, stops a',
+      'press files, holds Cancel, stops nothing',
+      'click Cancel, focus sidebar, confirm Delete?, focus Cancel, stops nothing',
+    ],
+    ...['agent steps', 'terminal', 'editor', 'sidebar', 'settings'].map((name): [string, string] => [
+      `loses it to another surface: ${name}`,
+      `focus message a, focus ${name}, stops nothing, blur, stops nothing, focus message a, stops a`,
+    ]),
+    [
+      'loses it to the command palette',
+      'focus message a, click open palette, focus command palette, stops nothing',
+      'key:Escape command palette, focus message a, stops a',
+    ],
+    [
+      'loses it to settings in the chat’s place, also once the chat is back',
+      {},
+      'focus message main',
+      { column: null },
+      'focus settings, stops nothing, blur',
+      {},
+      'stops nothing, focus message main, stops main',
+    ],
+  ])('%s', (_name, ...story) => void play(...story));
 });
 
-describe('what a conversation opens', () => {
-  it.each([
-    ['popover', 'in popover a'],
-    ['dialog', 'in dialog a'],
-  ])('counts as it: a %s of a chat tab', async (kind, field) => {
-    show(BESIDE);
-    focus('message main');
-    fireEvent.click(screen.getByText(`${kind} a`));
-    const inside = await screen.findByLabelText(field);
-    act(() => inside.focus());
-    expect(inside.closest('[data-conversation]')).toBeNull();
-    expectStopped('a');
-  });
-
-  it('counts as it: a menu of a chat tab', async () => {
-    show(BESIDE);
-    focus('message main');
-    focusButton('menu a');
-    fireEvent.keyDown(screen.getByText('menu a'), { key: 'Enter' });
-    const item = await screen.findByText('item a');
-    act(() => item.focus());
-    expect(item).toHaveFocus();
-    expectStopped('a');
-  });
-
-  it('counts as it: a confirmation the app shows for it, and no other surface’s', async () => {
-    show(BESIDE);
-    focus('message a');
-    act(() => void requestConfirm({ title: 'Discard?' }));
-    const cancel = await screen.findByTestId('confirm-dialog-cancel');
-    act(() => cancel.focus());
-    expectStopped('a');
-    fireEvent.pointerDown(cancel);
-    expectStopped('a');
-    fireEvent.pointerDown(screen.getByText('files'));
-    expect(cancel).toHaveFocus();
-    expectStopped();
-    fireEvent.click(cancel);
-
-    focusButton('sidebar');
-    act(() => void requestConfirm({ title: 'Delete the project?' }));
-    act(() => screen.getByTestId('confirm-dialog-cancel').focus());
-    expectStopped();
-  });
-
-  it('is not it any more once the conversation is closed', async () => {
-    const view = show(BESIDE);
-    fireEvent.click(screen.getByText('popover a'));
-    act(() => screen.getByLabelText('in popover a').focus());
-    view.set({ tabs: [{ chat: 'b' }] });
-    expectStopped();
-  });
-});
-
-describe('another surface with the focus since', () => {
-  it.each([
-    ['an agent tab', () => focusButton('agent steps')],
-    ['a terminal', () => focus('terminal')],
-    ['an editor', () => focus('editor')],
-    ['the sidebar', () => focusButton('sidebar')],
-    ['settings', () => focusButton('settings')],
-  ])('stops nothing: %s', (_, go) => {
-    show(BESIDE);
-    focus('message a');
-    go();
-    expectStopped();
-    blur();
-    expectStopped();
-    focus('message a');
-    expectStopped('a');
-  });
-
-  it('stops nothing from the command palette, and the conversation again once it has the focus back', async () => {
-    show(BESIDE);
-    focus('message a');
-    fireEvent.click(screen.getByText('open palette'));
-    act(() => screen.getByLabelText('command palette').focus());
-    expectStopped();
-    fireEvent.keyDown(screen.getByLabelText('command palette'), { key: 'Escape' });
-    focus('message a');
-    expectStopped('a');
-  });
-
-  it('is settings, in the chat’s place, also once the chat is back', () => {
-    const view = show();
-    focus('message main');
-    view.set({ column: null });
-    focusButton('settings');
-    expectStopped();
-    blur();
-    view.set({});
-    expectStopped();
-    focus('message main');
-    expectStopped('main');
-  });
-
-  it('is one that was pressed, when a press there moves no focus', () => {
-    show(BESIDE);
-    focus('message a');
-    blur();
-    fireEvent.pointerDown(screen.getByText('files'));
-    expectStopped();
-    fireEvent.pointerDown(screen.getByText('transcript b'));
-    expectStopped('b');
-    focus('message a');
-    blur();
-    expectStopped('a');
-  });
-
-  it('is where the last press was, even when the focus stayed behind', () => {
-    show(BESIDE);
-    focus('message a');
-    fireEvent.pointerDown(screen.getByText('files'));
-    expectStopped();
-    fireEvent.pointerDown(screen.getByText('transcript b'));
-    expectStopped('b');
-  });
-
-  it.each([
-    ['types', (field: HTMLElement) => fireEvent(field, new InputEvent('beforeinput', { bubbles: true, data: 'x' }))],
-    ['uses an input method', (field: HTMLElement) => fireEvent.compositionStart(field)],
-  ])('is where the focus is again once the user %s there', (_, enter) => {
-    show(BESIDE);
-    focus('message a');
-    fireEvent.pointerDown(screen.getByText('transcript b'));
-    for (const key of ['Shift', 'CapsLock', 'F5', 'Escape'])
-      fireEvent.keyDown(screen.getByLabelText('message a'), { key });
-    expectStopped('b');
-    enter(screen.getByLabelText('message a'));
-    expectStopped('a');
-  });
-
-  it('is the focused one again once the pressed one is behind another tab', () => {
-    const view = show(BESIDE);
-    focus('message a');
-    fireEvent.pointerDown(screen.getByText('transcript b'));
-    view.set({ tabs: [{ chat: 'a' }, { chat: 'b', hidden: true }] });
-    expect(screen.getByLabelText('message a')).toHaveFocus();
-    expectStopped('a');
-  });
-
-  it('is the chat that takes the place of a pressed one, where the focus stayed', () => {
-    const view = show({ column: 'a', tabs: [] });
-    focus('message a');
-    fireEvent.pointerDown(screen.getByText('transcript a'));
-    view.set({ column: 'c', tabs: [] });
-    expect(screen.getByLabelText('message c')).toHaveFocus();
-    expectStopped('c');
-  });
+describe('a press that moves no focus', () => {
+  const KEYS = ['Shift', 'CapsLock', 'F5', 'Escape'].map((key) => `key:${key} message a`).join(', ');
+  it.each<[string, ...Story]>([
+    [
+      'counts with the focus on nothing, until something has the focus',
+      'focus message a, blur, press files, stops nothing, press transcript b, stops b, focus message a, blur, stops a',
+    ],
+    [
+      'counts over the focus that stayed behind',
+      'focus message a, press files, stops nothing, press transcript b, stops b',
+    ],
+    ...['type', 'compose'].map((enter): [string, string] => [
+      `gives way to text where the focus is (${enter}), not to a mere key`,
+      `focus message a, press transcript b, ${KEYS}, stops b, ${enter} message a, stops a`,
+    ]),
+    [
+      'gives way to the focus once the pressed one is behind another tab',
+      'focus message a, press transcript b',
+      { tabs: [{ chat: 'a' }, { chat: 'b', hidden: true }] },
+      'holds message a, stops a',
+    ],
+    [
+      'gives way to the chat that takes the place of the pressed one, where the focus stayed',
+      { column: 'a' },
+      'focus message a, press transcript a',
+      { column: 'c' },
+      'holds message c, stops c',
+    ],
+  ])('%s', (_name, ...story) => void play(...story));
 });
 
 describe('a conversation that had the focus but is off screen', () => {
-  it.each([
-    ['behind another tab', { tabs: [{ chat: 'a', hidden: true }, { chat: 'b' }] }],
-    ['closed', { tabs: [{ chat: 'b' }] }],
-    ['in a workspace on its way out', { tabs: [{ chat: 'a', leaving: true }] }],
-  ])('is not stopped, nor another: %s', (_, next) => {
-    const view = show(BESIDE);
-    focus('message a');
-    blur();
-    view.set(next);
-    expectStopped();
-  });
-
-  it('is stopped again when it is back', () => {
-    const view = show(BESIDE);
-    focus('message a');
-    blur();
-    view.set({ tabs: [{ chat: 'a', hidden: true }] });
-    view.set(BESIDE);
-    expectStopped('a');
-  });
-
-  it('is not the column’s next session, until that has the focus', () => {
-    const view = show({ column: 'main' });
-    focus('message main');
-    blur();
-    view.set({ column: 'other' });
-    expectStopped();
-    focus('message other');
-    expectStopped('other');
-  });
-
-  it('gives way to the session shown under the focus', () => {
-    const view = show({ column: 'main' });
-    focus('message main');
-    const field = document.activeElement;
-    view.set({ column: 'other' });
-    expect(field).toHaveFocus();
-    expectStopped('other');
-  });
-
-  it('is found where it shows now: in a tab beside the column', () => {
-    const view = show({ column: 'main' });
-    focus('message main');
-    blur();
-    view.set({ column: 'other', tabs: [{ chat: 'main' }] });
-    expectStopped('main');
-  });
-
-  it('is not the column, when the column is hidden', () => {
-    const view = show({ tabs: [{ chat: 'a' }] });
-    focus('message main');
-    blur();
-    view.set({ column: null, tabs: [{ chat: 'a' }] });
-    expectStopped();
-  });
+  it.each<[string, ...Story]>([
+    [
+      'is not stopped behind another tab, nor another, until it is back',
+      'focus message a, blur',
+      { tabs: [{ chat: 'a', hidden: true }, { chat: 'b' }] },
+      'stops nothing',
+      BESIDE,
+      'stops a',
+    ],
+    ['is not stopped once closed', 'focus message a, blur', { tabs: [{ chat: 'b' }] }, 'stops nothing'],
+    [
+      'is not stopped in a workspace on its way out',
+      'focus message a, blur',
+      { tabs: [{ chat: 'a', leaving: true }] },
+      'stops nothing',
+    ],
+    [
+      'is not the column’s next session, until that has the focus',
+      {},
+      'focus message main, blur',
+      { column: 'other' },
+      'stops nothing, focus message other, stops other',
+    ],
+    [
+      'gives way to the session shown under the focus',
+      {},
+      'focus message main',
+      { column: 'other' },
+      'holds message other, stops other',
+    ],
+    [
+      'is found where it shows now: in a tab beside the column',
+      {},
+      'focus message main, blur',
+      { column: 'other', tabs: [{ chat: 'main' }] },
+      'stops main',
+    ],
+    [
+      'is not stopped when the column is hidden, nor the tab beside it',
+      { tabs: [{ chat: 'a' }] },
+      'focus message main, blur',
+      { column: null, tabs: [{ chat: 'a' }] },
+      'stops nothing',
+    ],
+  ])('%s', (_name, ...story) => void play(...story));
 });
 
 describe('with no conversation focused since load', () => {
-  it('stops the column’s turn when no other runs', () => {
-    show({ tabs: [{ chat: 'a', running: false }] });
-    expectStopped('main');
-  });
-
   it.each<[string, World]>([
-    ['another runs too', { tabs: [{ chat: 'a' }] }],
-    ['another runs behind a tab', { tabs: [{ chat: 'a', hidden: true }] }],
-    ['only a chat tab runs', { columnRunning: false, tabs: [{ chat: 'a' }] }],
-    ['none runs', { columnRunning: false }],
-    ['the column is hidden', { column: null, tabs: [{ chat: 'a' }] }],
-  ])('stops nothing when %s', (_, world) => {
-    show(world);
-    expectStopped();
-  });
+    ['main', { tabs: [{ chat: 'a', running: false }] }],
+    ['nothing when another runs too', { tabs: [{ chat: 'a' }] }],
+    ['nothing when another runs behind a tab', { tabs: [{ chat: 'a', hidden: true }] }],
+    ['nothing when only a chat tab runs', { columnRunning: false, tabs: [{ chat: 'a' }] }],
+    ['nothing when none runs', { columnRunning: false }],
+    ['nothing when the column is hidden', { column: null, tabs: [{ chat: 'a' }] }],
+  ])('stops %s', (name, world) => void play(world, `stops ${name.split(' ')[0]}`));
 
-  it('is over once any has had the focus', () => {
-    const view = show({ tabs: [{ chat: 'a', running: false }] });
-    focus('message a');
-    blur();
-    view.set({});
-    expectStopped();
-  });
-
-  it('starts over with the shell', () => {
-    const first = show(BESIDE);
-    focus('message a');
-    first.unmount();
-    show();
-    expectStopped('main');
+  it('is over once any has had the focus, and starts over with the shell', () => {
+    const tab = { tabs: [{ chat: 'a', running: false }] };
+    play(tab, 'focus message a, blur', {}, 'stops nothing').unmount();
+    play({}, 'stops main');
   });
 });

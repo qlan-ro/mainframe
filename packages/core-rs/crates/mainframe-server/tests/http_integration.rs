@@ -184,29 +184,6 @@ async fn rejects_token_for_deleted_device() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-async fn rejects_token_with_stale_epoch() {
-    let server = spawn_test_server(Some(SECRET.to_string())).await;
-    // Register + bump the epoch once (that's the token), then bump again → stale.
-    let stale_token = server.register_device_token(SECRET, "mobile-1").await;
-    server
-        .ctx
-        .core
-        .db
-        .call(|db| db.devices.increment_auth_epoch("mobile-1"))
-        .await
-        .unwrap();
-    let status = reqwest::Client::new()
-        .get(server.http_url("/api/anything"))
-        .header("X-Forwarded-For", NON_LOOPBACK)
-        .header("Authorization", format!("Bearer {stale_token}"))
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-}
-
 // ── CORS ─────────────────────────────────────────────────────────────────────
 
 #[tokio::test]

@@ -33,22 +33,19 @@ function workIn(world?: AgentWorld, live?: boolean) {
 }
 const runs: AgentWorld = { runs: true, tasks: null, live: true };
 
-it('runs while its chat and its part do', () => {
-  expect(workIn(runs)).toMatchObject({ status: 'running', outcome: 'going' });
-  expect(workIn(runs, false)).toMatchObject({ status: 'unknown', outcome: 'unknown' });
-});
-
-it.each([
-  ['nothing is known of its chat', undefined],
-  ['its chat is idle', { ...runs, runs: false }],
-  ['the connection is lost', { ...runs, live: false }],
-])('is not said to run, nor to have ended, when %s', (_why, world) => {
-  expect(workIn(world)).toMatchObject({ standing: null, status: 'unknown', outcome: 'unknown' });
-});
-
-it('is over with its part, where the chat says which parts are', () => {
-  expect(workIn({ ...runs, over: new Set(['call']) }).status).toBe('unknown');
-  expect(workIn({ ...runs, over: new Set(['other']) }).status).toBe('running');
+it.each<[string, AgentWorld | undefined, boolean | undefined, 'running' | 'unknown']>([
+  ['its chat and its part do', runs, undefined, 'running'],
+  ['another part of its chat is over', { ...runs, over: new Set(['other']) }, undefined, 'running'],
+  ['its part is over', { ...runs, over: new Set(['call']) }, undefined, 'unknown'],
+  ['what holds it is over', runs, false, 'unknown'],
+  ['nothing is known of its chat', undefined, undefined, 'unknown'],
+  ['its chat is idle', { ...runs, runs: false }, undefined, 'unknown'],
+  ['the connection is lost', { ...runs, live: false }, undefined, 'unknown'],
+])('reads an open call, when %s', (_when, world, live, status) => {
+  const work = workIn(world, live);
+  // Not said to run is not said to have ended either.
+  const running = status === 'running';
+  expect([work.status, work.outcome, work.standing !== null]).toEqual([status, running ? 'going' : 'unknown', running]);
 });
 
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs) ?? [];
@@ -158,8 +155,7 @@ it.each([
     },
   });
   render(<TurnFixture rootId={`historical-${status}-${source}`} messages={[user('Hi'), assistant([part], 'm')]} />);
-  const toggle = screen.getByTestId(/^chat-work-toggle-/);
-  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  for (const folded of screen.queryAllByRole('button', { expanded: false })) fireEvent.click(folded);
   const row = screen.getByTestId('chat-row-agent-receipt');
   expect(row).toHaveTextContent(receipt);
   expect(row).toHaveTextContent('3 tools');

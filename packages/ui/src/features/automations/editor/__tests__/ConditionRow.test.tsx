@@ -1,238 +1,91 @@
-/**
- * ConditionRow — token chip · comparator · value (ts153 wf2-editor.jsx
- * `WfConditionRow`, ported onto the contract's typed `Comparator` enum and
- * A3's `is_one_of`). Structural assertions on the emitted `ConditionRow`
- * value, never rendered-string round-trips. TDD: test written first,
- * component implemented after.
- */
-import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { expect, it, vi } from 'vitest';
+import type { ConditionRow as Condition } from '../../contract';
 import type { TokenDescriptor } from '../../domain/tokens';
 import { ConditionRow } from '../ConditionRow';
 
+const token = (type: TokenDescriptor['type'], options?: string[]): TokenDescriptor => ({
+  ref: { stepId: 'pick', output: type },
+  label: `The ${type}`,
+  type,
+  sourceKind: 'agent',
+  source: 'Ask agent',
+  options,
+});
+const TEXT = token('text');
+const CHOICE = token('choice', ['xs', 's', 'm']);
+const LIST = token('list');
+
+/** Feeds each edit back in, as the editor does, and reports it without the token it never changes. */
+function setup(descriptor: TokenDescriptor, initial: Omit<Condition, 'token'>) {
+  const edits = vi.fn();
+  function Host() {
+    const [condition, setCondition] = useState<Condition>({ token: descriptor.ref, ...initial });
+    return (
+      <ConditionRow
+        condition={condition}
+        tokens={[descriptor]}
+        onChange={(next) => {
+          const { token: ref, ...edit } = next;
+          expect(ref).toEqual(descriptor.ref);
+          edits(edit);
+          setCondition(next);
+        }}
+        testId="cond"
+      />
+    );
+  }
+  render(<Host />);
+  return edits;
+}
+
+const click = (id: string) => userEvent.click(screen.getByTestId(`cond-${id}`));
 /** The shared select is a portalled popover — its options only exist once the trigger is open. */
-async function openOptions(user: ReturnType<typeof userEvent.setup>, testId: string): Promise<Array<string | null>> {
-  await user.click(screen.getByTestId(testId));
+async function openOptions(id: string) {
+  await click(id);
   return screen.getAllByRole('option').map((option) => option.textContent);
 }
 
-const TEXT_TOKEN: TokenDescriptor = {
-  ref: { stepId: 'pick-feature', output: 'result' },
-  label: 'Result',
-  type: 'text',
-  sourceKind: 'agent',
-  source: 'Ask agent',
-};
-
-const CHOICE_TOKEN: TokenDescriptor = {
-  ref: { stepId: 'pick-feature', output: 'scope' },
-  label: 'Scope',
-  type: 'choice',
-  sourceKind: 'agent',
-  source: 'Ask agent',
-  options: ['xs', 's', 'm'],
-};
-
-const NUMBER_TOKEN: TokenDescriptor = {
-  ref: { stepId: 'count', output: 'exitCode' },
-  label: 'Exit code',
-  type: 'number',
-  sourceKind: 'action',
-  source: 'Run a command',
-};
-
-const LIST_TOKEN: TokenDescriptor = {
-  ref: { stepId: 'count', output: 'files' },
-  label: 'Files',
-  type: 'list',
-  sourceKind: 'action',
-  source: 'Run a command',
-};
-
-describe('ConditionRow — comparators per token type', () => {
-  it('offers text comparators (is/is not/contains/starts with/is one of) for a text token', async () => {
-    const user = userEvent.setup();
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'is' }}
-        tokens={[TEXT_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(await openOptions(user, 'cond-comparator')).toEqual([
-      'is',
-      'is not',
-      'contains',
-      'starts with',
-      'is one of',
-    ]);
-  });
-
-  it('offers number comparators (=, is not, <, >) for a number token', async () => {
-    const user = userEvent.setup();
-    render(
-      <ConditionRow
-        condition={{ token: NUMBER_TOKEN.ref, comparator: 'eq' }}
-        tokens={[NUMBER_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(await openOptions(user, 'cond-comparator')).toEqual(['=', 'is not', '<', '>']);
-  });
-
-  it('offers only is/is not/is one of for a choice token', async () => {
-    const user = userEvent.setup();
-    render(
-      <ConditionRow
-        condition={{ token: CHOICE_TOKEN.ref, comparator: 'is' }}
-        tokens={[CHOICE_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(await openOptions(user, 'cond-comparator')).toEqual(['is', 'is not', 'is one of']);
-  });
-
-  it('emits the picked comparator and drops a value the new comparator has no use for', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <ConditionRow
-        condition={{ token: LIST_TOKEN.ref, comparator: 'contains', value: 'ok' }}
-        tokens={[LIST_TOKEN]}
-        onChange={onChange}
-        testId="cond"
-      />,
-    );
-    await user.click(screen.getByTestId('cond-comparator'));
-    await user.click(screen.getByTestId('cond-comparator-option-is_empty'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      token: LIST_TOKEN.ref,
-      comparator: 'is_empty',
-      value: undefined,
-    });
-  });
+it.each<[TokenDescriptor, Condition['comparator'], string[]]>([
+  [TEXT, 'is', ['is', 'is not', 'contains', 'starts with', 'is one of']],
+  [token('number'), 'eq', ['=', 'is not', '<', '>']],
+  [CHOICE, 'is', ['is', 'is not', 'is one of']],
+])('offers the comparators that fit $label', async (descriptor, comparator, labels) => {
+  setup(descriptor, { comparator });
+  expect(screen.getByTestId('cond-token')).toHaveTextContent(descriptor.label);
+  expect(await openOptions('comparator')).toEqual(labels);
 });
 
-describe('ConditionRow — choice value editor', () => {
-  it("renders a dropdown of the token's own options for a single-value choice comparator", async () => {
-    const user = userEvent.setup();
-    render(
-      <ConditionRow
-        condition={{ token: CHOICE_TOKEN.ref, comparator: 'is', value: 's' }}
-        tokens={[CHOICE_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(screen.getByTestId('cond-value')).toHaveTextContent('s');
-    expect(await openOptions(user, 'cond-value')).toEqual(['xs', 's', 'm']);
-  });
-
-  it('commits the picked choice option as the condition value', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <ConditionRow
-        condition={{ token: CHOICE_TOKEN.ref, comparator: 'is', value: 's' }}
-        tokens={[CHOICE_TOKEN]}
-        onChange={onChange}
-        testId="cond"
-      />,
-    );
-    await user.click(screen.getByTestId('cond-value'));
-    await user.click(screen.getByTestId('cond-value-option-m'));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ token: CHOICE_TOKEN.ref, comparator: 'is', value: 'm' });
-  });
+it('a comparator that needs no value drops the old one and hides its editor', async () => {
+  const edits = setup(LIST, { comparator: 'contains', value: 'ok' });
+  expect(screen.getByTestId('cond-value')).toHaveValue('ok');
+  await click('comparator');
+  await click('comparator-option-is_empty');
+  expect(edits).toHaveBeenCalledExactlyOnceWith({ comparator: 'is_empty', value: undefined });
+  expect(screen.queryByTestId('cond-value')).not.toBeInTheDocument();
 });
 
-describe('ConditionRow — is_one_of multi-value editor', () => {
-  it('toggles a choice option in and out of the array value', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <ConditionRow
-        condition={{ token: CHOICE_TOKEN.ref, comparator: 'is_one_of', value: ['xs'] }}
-        tokens={[CHOICE_TOKEN]}
-        onChange={onChange}
-        testId="cond"
-      />,
-    );
-    await user.click(screen.getByTestId('cond-value-option-s'));
-    expect(onChange).toHaveBeenCalledWith({ token: CHOICE_TOKEN.ref, comparator: 'is_one_of', value: ['xs', 's'] });
-  });
-
-  it('removes an already-selected option on a second click', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <ConditionRow
-        condition={{ token: CHOICE_TOKEN.ref, comparator: 'is_one_of', value: ['xs', 's'] }}
-        tokens={[CHOICE_TOKEN]}
-        onChange={onChange}
-        testId="cond"
-      />,
-    );
-    await user.click(screen.getByTestId('cond-value-option-xs'));
-    expect(onChange).toHaveBeenCalledWith({ token: CHOICE_TOKEN.ref, comparator: 'is_one_of', value: ['s'] });
-  });
-
-  it('offers a free-form value-chip list for is_one_of on a non-choice token', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'is_one_of', value: ['alpha'] }}
-        tokens={[TEXT_TOKEN]}
-        onChange={onChange}
-        testId="cond"
-      />,
-    );
-    expect(screen.getByText('alpha')).toBeInTheDocument();
-    await user.type(screen.getByTestId('cond-value-input'), 'beta{Enter}');
-    expect(onChange).toHaveBeenCalledWith({ token: TEXT_TOKEN.ref, comparator: 'is_one_of', value: ['alpha', 'beta'] });
-  });
+it("compares a choice with one of the token's own options", async () => {
+  const edits = setup(CHOICE, { comparator: 'is', value: 's' });
+  expect(screen.getByTestId('cond-value')).toHaveTextContent('s');
+  expect(await openOptions('value')).toEqual(['xs', 's', 'm']);
+  await click('value-option-m');
+  expect(edits).toHaveBeenCalledExactlyOnceWith({ comparator: 'is', value: 'm' });
 });
 
-describe('ConditionRow — no-value comparators', () => {
-  it('hides the value editor entirely for is_empty', () => {
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'is_empty' }}
-        tokens={[TEXT_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(screen.queryByTestId('cond-value')).not.toBeInTheDocument();
-  });
-
-  it('hides the value editor entirely for not_empty', () => {
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'not_empty' }}
-        tokens={[TEXT_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(screen.queryByTestId('cond-value')).not.toBeInTheDocument();
-  });
+it('"is one of" toggles choice options in and out of the value', async () => {
+  const edits = setup(CHOICE, { comparator: 'is_one_of', value: ['xs'] });
+  await click('value-option-s');
+  expect(edits).toHaveBeenLastCalledWith({ comparator: 'is_one_of', value: ['xs', 's'] });
+  await click('value-option-xs');
+  expect(edits).toHaveBeenLastCalledWith({ comparator: 'is_one_of', value: ['s'] });
 });
 
-describe('ConditionRow — token identity', () => {
-  it('renders the current token as a resolved chip', () => {
-    render(
-      <ConditionRow
-        condition={{ token: TEXT_TOKEN.ref, comparator: 'is', value: 'ok' }}
-        tokens={[TEXT_TOKEN]}
-        onChange={vi.fn()}
-        testId="cond"
-      />,
-    );
-    expect(screen.getByTestId('cond-token')).toHaveTextContent('Result');
-  });
+it('"is one of" takes typed values for a token with no options', async () => {
+  const edits = setup(TEXT, { comparator: 'is_one_of', value: ['alpha'] });
+  expect(screen.getByText('alpha')).toBeInTheDocument();
+  await userEvent.type(screen.getByTestId('cond-value-input'), 'beta{Enter}');
+  expect(edits).toHaveBeenCalledExactlyOnceWith({ comparator: 'is_one_of', value: ['alpha', 'beta'] });
 });

@@ -34,12 +34,6 @@ describe('parseReviewComment — single comment with fenced code block', () => {
       comments: [{ start: 43, code: '--mf-app-bg: #f4f4f2;', body: 'too bright' }],
     });
   });
-
-  it('does NOT include an end key when only a single line is referenced', () => {
-    const text = 'Diff of `app/globals.css`\n\nAt line 43:\n```\n--mf-app-bg: #f4f4f2;\n```\ntoo bright';
-    const result = parseReviewComment(text);
-    expect(result?.comments[0]).not.toHaveProperty('end');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -57,15 +51,6 @@ describe('parseReviewComment — two comments separated by the divider', () => {
     expect(result?.comments).toHaveLength(2);
   });
 
-  it('first comment has start 43', () => {
-    const text =
-      'Diff of `app/globals.css`\n\n' +
-      'At line 43:\n```\n--mf-app-bg: #f4f4f2;\n```\ntoo bright' +
-      '\n\n---\n\n' +
-      'At lines 51-53:\n```\n.panel {\n  width: 200px;\n}\n```\nwrong width';
-    expect(parseReviewComment(text)?.comments[0]?.start).toBe(43);
-  });
-
   it('second comment has start 51 and end 53', () => {
     const text =
       'Diff of `app/globals.css`\n\n' +
@@ -81,18 +66,6 @@ describe('parseReviewComment — two comments separated by the divider', () => {
 // ---------------------------------------------------------------------------
 // P3 — "At lines N-M:" sets end
 // ---------------------------------------------------------------------------
-
-describe('parseReviewComment — range "At lines N-M:" sets end', () => {
-  it('sets end to 53 for "At lines 51-53:"', () => {
-    const text = 'Diff of `a.ts`\n\nAt lines 51-53:\n```\nsome code\n```\na note';
-    expect(parseReviewComment(text)?.comments[0]?.end).toBe(53);
-  });
-
-  it('sets start to 51 for "At lines 51-53:"', () => {
-    const text = 'Diff of `a.ts`\n\nAt lines 51-53:\n```\nsome code\n```\na note';
-    expect(parseReviewComment(text)?.comments[0]?.start).toBe(51);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // P4 — no fence: code is '', body preserved

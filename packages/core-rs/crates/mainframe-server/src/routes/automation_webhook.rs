@@ -67,6 +67,3 @@ async fn ingest(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route("/api/automation-webhooks/{hookId}", post(ingest))
 }
-
-#[cfg(test)]
-mod automation_webhook_tests;

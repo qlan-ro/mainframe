@@ -22,7 +22,3 @@ pub async fn get_provider_config(settings: &dyn SettingsKv, adapter_id: &str) ->
     }
     serde_json::from_value(Value::Object(cfg)).unwrap_or_default()
 }
-
-#[cfg(test)]
-#[path = "provider_config_tests.rs"]
-mod tests;

@@ -136,17 +136,6 @@ fn assert_parity(live: &[DisplayMessage], history: &[DisplayMessage], level: Lev
 }
 
 #[tokio::test]
-async fn a_plain_answer_turn_draws_the_same_live_and_from_history() {
-    let (live, history) = both(PLAIN, &[]).await;
-    assert_parity(
-        &live,
-        &history,
-        Level::Structure,
-        "codex plain turn, structure",
-    );
-}
-
-#[tokio::test]
 async fn a_plain_answer_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = both(PLAIN, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex plain turn, full");
@@ -169,31 +158,9 @@ async fn a_turns_prompt_keeps_its_id_live_and_from_history() {
 }
 
 #[tokio::test]
-async fn an_unregistered_sub_agent_turn_draws_the_same_live_and_from_history() {
-    let (live, history) = both(COLLAB, &[]).await;
-    assert_parity(
-        &live,
-        &history,
-        Level::Structure,
-        "codex sub-agent turn, structure",
-    );
-}
-
-#[tokio::test]
 async fn an_unregistered_sub_agent_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = both(COLLAB, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex sub-agent turn, full");
-}
-
-#[tokio::test]
-async fn a_named_sub_agent_turn_draws_the_same_live_and_from_history() {
-    let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
-    assert_parity(
-        &live,
-        &history,
-        Level::Structure,
-        "codex named sub-agent turn, structure",
-    );
 }
 
 #[tokio::test]
@@ -227,17 +194,6 @@ async fn a_named_sub_agent_card_is_titled_by_its_task_live_and_from_history() {
             .collect();
         assert_eq!(titles, ["compute sum"], "{side}: card title");
     }
-}
-
-#[tokio::test]
-async fn a_sub_agent_read_from_its_rollout_draws_the_same_live_and_from_history() {
-    let (live, history) = both_from_rollout().await;
-    assert_parity(
-        &live,
-        &history,
-        Level::Structure,
-        "codex rollout sub-agent turn, structure",
-    );
 }
 
 #[tokio::test]

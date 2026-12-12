@@ -1,6 +1,6 @@
 /** Dragging a session tab onto the chat opens it in the workspace (W9). */
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { useTabDragStore } from '@/features/session-tabs/tab-drag-store';
 import { useLayoutStore } from '@/store/layout';
 
@@ -15,7 +15,7 @@ vi.mock('@assistant-ui/react', () => ({
 import { SessionDropLayer } from '../SessionDropLayer';
 
 const target = () => screen.queryByTestId('session-drop-workspace');
-const drag = (id: string | null) => useTabDragStore.setState({ draggingId: id });
+const drag = (id: string | null) => act(() => useTabDragStore.setState({ draggingId: id }));
 
 beforeEach(() => {
   drag(null);
@@ -27,26 +27,22 @@ beforeEach(() => {
   });
 });
 
-describe('SessionDropLayer', () => {
-  it.each([[null], ['main'], ['__LOCALID_1']])('offers nothing while %s is dragged', (id) => {
+it('offers nothing while no session that can open beside the conversation is dragged', () => {
+  render(<SessionDropLayer />);
+  expect(target()).toBeNull();
+  for (const id of ['main', '__LOCALID_1']) {
     drag(id);
-    render(<SessionDropLayer />);
-    expect(target()).toBeNull();
-  });
+    expect(target(), id).toBeNull();
+  }
+});
 
-  it('opens the dropped session beside the conversation', () => {
-    drag('other');
-    render(<SessionDropLayer />);
-    fireEvent.pointerUp(target()!);
-    expect(useLayoutStore.getState().run!.panes[0]!.tabs.map((tab) => tab.chatId)).toEqual(['other']);
-  });
-
-  it('lights under the pointer', () => {
-    drag('other');
-    render(<SessionDropLayer />);
-    fireEvent.pointerEnter(target()!);
-    expect(target()).toHaveAttribute('data-hovered', 'true');
-    fireEvent.pointerLeave(target()!);
-    expect(target()).not.toHaveAttribute('data-hovered');
-  });
+it('lights under the pointer, and opens the dropped session beside the conversation', () => {
+  drag('other');
+  render(<SessionDropLayer />);
+  fireEvent.pointerEnter(target()!);
+  expect(target()).toHaveAttribute('data-hovered', 'true');
+  fireEvent.pointerLeave(target()!);
+  expect(target()).not.toHaveAttribute('data-hovered');
+  fireEvent.pointerUp(target()!);
+  expect(useLayoutStore.getState().run!.panes[0]!.tabs.map((tab) => tab.chatId)).toEqual(['other']);
 });

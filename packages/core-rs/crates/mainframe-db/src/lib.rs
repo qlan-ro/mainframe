@@ -26,40 +26,43 @@ pub mod sql_types;
 mod sqlite;
 pub use sqlite::{OpenOptions, open_sqlite};
 mod chat_assignments;
-pub mod chat_handoffs;
+mod chat_handoffs;
 mod chat_native_sessions;
-pub mod chat_segments;
+mod chat_segments;
 mod chat_segments_fork;
 mod chat_segments_repo;
 mod chat_segments_switch;
-pub mod chat_tags;
+mod chat_tags;
 pub mod chats;
-pub mod delegated_tasks;
-pub mod devices;
-pub mod external_mcp;
+mod delegated_tasks;
+mod devices;
+mod external_mcp;
 #[cfg(test)]
 mod external_mcp_tests;
 pub mod html_previews;
 pub mod migrate;
 pub mod migrations;
 mod orchestration;
-pub mod projects;
+mod projects;
 mod relocation;
 pub mod schema;
-pub mod settings;
+mod settings;
 mod settings_kv;
 mod side_chats;
 mod tag_color;
-pub mod tags;
+mod tags;
 pub mod turn_bookmarks;
 mod validate_tag_name;
 
 pub use chat_handoffs::HandoffsRepository;
 pub use chat_segments::{RecordOutcome, SegmentResultDelta, SegmentsRepository};
 pub use chat_tags::ChatTagsRepository;
-pub use chats::{ChatListFilters, ChatsRepository, ClearedWorktreeBase, ForkInsert, PendingFork};
+pub use chats::{
+    ChatListFilters, ChatsRepository, ClearedWorktreeBase, ForkInsert, PendingFork, VendorStore,
+};
 pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
+pub use external_mcp::ExternalMcpRepository;
 pub use html_previews::HtmlPreviewsRepository;
 pub use projects::ProjectsRepository;
 pub use settings::SettingsRepository;
@@ -127,7 +130,7 @@ pub struct DatabaseManager {
     pub chats: ChatsRepository,
     pub settings: SettingsRepository,
     pub devices: DevicesRepository,
-    pub external_mcp: external_mcp::ExternalMcpRepository,
+    pub external_mcp: ExternalMcpRepository,
     pub tags: TagsRepository,
     pub chat_tags: ChatTagsRepository,
     pub segments: SegmentsRepository,
@@ -162,7 +165,7 @@ impl DatabaseManager {
         let chats = ChatsRepository::new(Rc::clone(&db));
         let settings = SettingsRepository::new(Rc::clone(&db));
         let devices = DevicesRepository::new(Rc::clone(&db));
-        let external_mcp = external_mcp::ExternalMcpRepository::new(Rc::clone(&db));
+        let external_mcp = ExternalMcpRepository::new(Rc::clone(&db));
         let segments = SegmentsRepository::new(Rc::clone(&db));
         let handoffs = HandoffsRepository::new(Rc::clone(&db));
         let delegated_tasks = DelegatedTasksRepository::new(Rc::clone(&db));

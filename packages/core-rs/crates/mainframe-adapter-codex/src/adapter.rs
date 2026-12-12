@@ -2,6 +2,7 @@ use mainframe_types::sync::LockExt as _;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use mainframe_adapter_api::provider_effort::known_efforts;
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ForkPinError, ForkPinRequest,
 };
@@ -20,7 +21,7 @@ use crate::fork_pin::pin_fork_point;
 use crate::plan_mode_handler::CodexPlanModeHandler;
 use crate::session::{CodexSession, spawn_temp_app_server};
 use crate::title_generator::generate_codex_title;
-use crate::transcript::locate_codex_transcript;
+use crate::transcript::locate_in_home;
 use crate::types::{ModelInfo, ModelListResult};
 
 pub fn map_codex_model(m: &ModelInfo) -> AdapterModel {
@@ -46,14 +47,15 @@ pub fn map_codex_model(m: &ModelInfo) -> AdapterModel {
     if m.is_default == Some(true) {
         model.is_default = Some(true);
     }
-    if let Some(efforts) = &m.supported_reasoning_efforts
-        && !efforts.is_empty()
-    {
-        model.supported_efforts = Some(efforts.iter().map(|e| e.reasoning_effort).collect());
-    }
-    if let Some(default_effort) = m.default_reasoning_effort {
-        model.default_effort = Some(default_effort);
-    }
+    let options = m.supported_reasoning_efforts.as_deref().unwrap_or_default();
+    let (supported, default) = known_efforts(
+        "codex",
+        &m.id,
+        options.iter().map(|o| &o.reasoning_effort),
+        m.default_reasoning_effort.as_ref(),
+    );
+    model.supported_efforts = (!options.is_empty()).then_some(supported);
+    model.default_effort = default;
     if m.additional_speed_tiers
         .as_ref()
         .map(|t| t.iter().any(|s| s == "fast"))
@@ -140,7 +142,8 @@ impl CodexAdapter {
             return cached;
         }
         let client =
-            match spawn_temp_app_server(executable, None, false, self.resolved_path.as_str()).await
+            match spawn_temp_app_server(executable, None, false, self.resolved_path.as_str(), None)
+                .await
             {
                 Ok(c) => c,
                 Err(err) => {

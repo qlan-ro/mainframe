@@ -44,20 +44,14 @@ mod tests {
 
     #[test]
     fn to_iso8601_matches_node_to_iso_string() {
-        // 2026-07-08T10:15:30.000Z — the shape JS `Date.toISOString()` produces.
         let dt = Utc.with_ymd_and_hms(2026, 7, 8, 10, 15, 30).unwrap();
         assert_eq!(to_iso8601(dt), "2026-07-08T10:15:30.000Z");
-    }
-
-    #[test]
-    fn to_iso8601_truncates_to_millis_and_uses_z() {
-        // 123_456 micros -> 123 millis; no `+00:00` offset.
-        let dt = Utc
-            .with_ymd_and_hms(2026, 7, 8, 10, 15, 30)
-            .unwrap()
-            .with_nanosecond(123_456_000)
-            .unwrap();
-        assert_eq!(to_iso8601(dt), "2026-07-08T10:15:30.123Z");
+        let micros = dt.with_nanosecond(123_456_000).unwrap();
+        assert_eq!(
+            to_iso8601(micros),
+            "2026-07-08T10:15:30.123Z",
+            "truncates to millis"
+        );
     }
 
     #[test]

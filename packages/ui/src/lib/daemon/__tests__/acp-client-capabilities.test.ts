@@ -1,50 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AcpFacadeClient } from '../acp-client';
-import { FakeSocket, initializeResult, flushMicrotasks } from './acp-client-test-kit';
-import { AcpSessionAttachment } from '../../../features/chat/controller/acp-session-attachment';
-import { makeHost } from '../../../features/chat/controller/__tests__/acp-attachment-support';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import {
   createChatThreadState,
   reduceChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { AcpSessionAttachment } from '@/features/chat/controller/acp-session-attachment';
+import { makeHost } from '@/features/chat/controller/__tests__/acp-attachment-support';
+import { connectedClient, initializeResult, setupClient } from './acp-client-test-kit';
 
-const clients: AcpFacadeClient[] = [];
+const STREAMING = { authoritativeItemStreaming: true };
+const RUNNING = {
+  method: 'session/update',
+  params: { sessionId: 'chat', update: { sessionUpdate: 'state_update', state: 'running' } },
+};
+
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => {
-  clients.splice(0).forEach((client) => client.disconnect());
-  vi.useRealTimers();
-});
-function setup() {
-  const sockets: FakeSocket[] = [];
-  const client = new AcpFacadeClient('mock-cli', {
-    url: () => 'ws://test',
-    createSocket: () => {
-      const socket = new FakeSocket();
-      sockets.push(socket);
-      return socket;
-    },
-  });
-  clients.push(client);
-  const start = async () => {
-    const done = client.ensureConnected();
-    const socket = sockets[sockets.length - 1]!;
-    socket.open();
-    await flushMicrotasks();
-    const reply = (flags: unknown, overrides = {}) =>
-      socket.receive({
-        jsonrpc: '2.0',
-        id: 1,
-        result: initializeResult({
-          _meta: flags === undefined ? undefined : { '_mainframe.dev': flags },
-          ...overrides,
-        }),
-      });
-    return { socket, done, reply };
-  };
-  return { client, start };
-}
-it('installs both capabilities before back-to-back session and cursor traffic', async () => {
-  const { client, start } = setup();
+afterEach(() => vi.useRealTimers());
+
+it('negotiates the pinned version and installs capabilities before back-to-back session and cursor traffic', async () => {
+  const { client, dial } = setupClient();
   const bundle = makeHost();
   let state = createChatThreadState('chat');
   const events: string[] = [];
@@ -56,130 +30,130 @@ it('installs both capabilities before back-to-back session and cursor traffic', 
   attachment.bindClient(client);
   client.onSessionUpdate(() => {
     expect(state.authoritativeItemStreaming).toBe(true);
-    expect(client.connected).toBe(true);
-    expect(client.connectionGeneration).toBe(1);
+    expect([client.connected, client.connectionGeneration]).toEqual([true, 1]);
     events.push('session');
   });
   client.onCursor(() => {
     expect(state.authoritativeItemStreaming).toBe(true);
-    expect(client.mainframeCapabilities?.revisionCursors).toBe(true);
     events.push('cursor');
   });
-  const { socket, done, reply } = await start();
+
+  const { socket, done } = await dial();
+  const extensions = { revisionCursors: true, replayResultPreviews: true, compressedReplay: true };
+  expect(socket.sent[0]).toMatchObject({
+    method: 'initialize',
+    params: { protocolVersion: 2, _meta: { '_mainframe.dev': extensions } },
+  });
   const completed = done.then(() => events.push('resolved'));
-  expect(socket.sent[0]).toMatchObject({ params: { _meta: { '_mainframe.dev': { revisionCursors: true } } } });
-  reply({ authoritativeItemStreaming: true, revisionCursors: true, replayComplete: true });
-  socket.receive({
-    jsonrpc: '2.0',
-    method: 'session/update',
-    params: {
-      sessionId: 'chat',
-      update: { sessionUpdate: 'state_update', state: 'running' },
-    },
-  });
-  socket.receive({
-    jsonrpc: '2.0',
-    method: '_mainframe.dev/cursor',
-    params: { sessionId: 'chat', epoch: 'e1', revision: 1 },
-  });
+  const accepted = { ...STREAMING, revisionCursors: true, replayComplete: true };
+  socket.reply({ result: initializeResult(accepted) });
+  expect(client.mainframeCapabilities).toEqual(accepted);
+  socket.receive(RUNNING);
+  socket.receive({ method: '_mainframe.dev/cursor', params: { sessionId: 'chat', epoch: 'e1', revision: 1 } });
   expect(events).toEqual(['capabilities.updated', 'session', 'cursor']);
   await completed;
   expect(events).toEqual(['capabilities.updated', 'session', 'cursor', 'resolved']);
   attachment.dispose();
 });
+
 it.each([
   undefined,
   {},
   { authoritativeItemStreaming: false },
   { authoritativeItemStreaming: 'true' },
   { replayComplete: true, itemCreationMarkers: true },
-])('replaces true with legacy on successful reinitialize: %j', async (flags) => {
-  const { client, start } = setup();
+])('keeps streaming support over a dropped socket, and loses it when the next daemon answers %j', async (flags) => {
+  const { client, dial } = setupClient();
   const seen: unknown[] = [];
+  const unsubscribed = vi.fn();
   client.onCapabilitiesChanged((value) => seen.push(value?.authoritativeItemStreaming === true));
-  const first = await start();
-  first.reply({ authoritativeItemStreaming: true });
+  client.onCapabilitiesChanged(unsubscribed)();
+  const first = await dial();
+  first.socket.reply({ result: initializeResult(STREAMING) });
   await first.done;
   first.socket.close();
-  expect(client.mainframeCapabilities?.authoritativeItemStreaming).toBe(true);
-  const next = await start();
-  next.reply(flags);
+  expect(client.mainframeCapabilities).toEqual(STREAMING);
+
+  const next = await dial();
+  next.socket.reply({ result: initializeResult(flags) });
   await next.done;
   expect(seen).toEqual([true, false]);
+  expect(unsubscribed).not.toHaveBeenCalled();
 });
-it('publishes an elsewhere-initiated legacy-to-true reconnect before this chat receives its delayed gap', async () => {
-  const { client, start } = setup();
+
+it('publishes a reconnect another chat started, before this chat receives its delayed gap', async () => {
+  const { client, socket, dial } = await connectedClient({});
   const bundle = makeHost();
   const attachment = new AcpSessionAttachment(bundle.host);
-  const first = await start();
-  first.reply({});
-  await first.done;
   attachment.bindClient(client);
   const gap = vi.fn();
   client.onGap(gap);
-  first.socket.close();
-  const next = await start();
-  next.reply({ authoritativeItemStreaming: true });
+  socket.close();
+  // A gap now would make every session resume over a dead socket.
+  expect(client.connected).toBe(false);
+  expect(gap).not.toHaveBeenCalled();
+
+  const next = await dial();
+  next.socket.reply({ result: initializeResult(STREAMING) });
   await next.done;
   expect(gap).not.toHaveBeenCalled();
-  expect(bundle.dispatch).toHaveBeenLastCalledWith({ type: 'capabilities.updated', authoritativeItemStreaming: true });
+  expect(bundle.dispatch).toHaveBeenLastCalledWith({ type: 'capabilities.updated', ...STREAMING });
   expect(next.socket.sent).toHaveLength(1);
   attachment.dispose();
 });
-it('retains successful negotiation when initialize fails and ignores traffic from failed or old sockets', async () => {
-  const { client, start } = setup();
-  const listener = vi.fn();
-  client.onCapabilitiesChanged(listener);
+
+it.each([
+  ['an error reply', { error: { code: -32001, message: 'unsupported' } }, { code: -32001 }],
+  [
+    'an unsupported protocol version',
+    { result: initializeResult({}, 99) },
+    { message: expect.stringContaining('unsupported protocol version') },
+  ],
+])('a handshake that fails with %s changes nothing and leaves room for a retry', async (_name, answer, error) => {
+  const { client, socket: first, dial } = await connectedClient(STREAMING);
+  const negotiated = vi.fn();
   const updates = vi.fn();
+  client.onCapabilitiesChanged(negotiated);
   client.onSessionUpdate(updates);
-  const first = await start();
-  first.reply({ authoritativeItemStreaming: true });
-  await first.done;
-  first.socket.close();
-  const failed = await start();
-  const rejected = expect(failed.done).rejects.toThrow(/unsupported/);
-  failed.reply({}, { protocolVersion: 99 });
-  await rejected;
-  expect(client.mainframeCapabilities?.authoritativeItemStreaming).toBe(true);
-  expect(listener).toHaveBeenCalledTimes(1);
-  const notification = {
-    jsonrpc: '2.0',
-    method: 'session/update',
-    params: {
-      sessionId: 'chat',
-      update: { sessionUpdate: 'state_update', state: 'running' },
-    },
-  };
-  first.socket.receive(notification);
-  failed.socket.receive(notification);
+  first.close();
+
+  const failed = await dial();
+  const failure = failed.done.catch((reason: unknown) => reason);
+  failed.socket.reply(answer);
+  expect(await failure).toMatchObject(error);
+  expect(failed.socket.closed).toBe(true);
+  expect(client.connected).toBe(false);
+  await expect(client.prompt('chat', 'hi')).rejects.toThrow(/not connected/);
+  await expect(client.prompt('chat', 'hi')).rejects.toBeInstanceOf(NotSentError);
+  expect(client.mainframeCapabilities).toEqual(STREAMING);
+  expect(negotiated).not.toHaveBeenCalled();
+  first.receive(RUNNING);
+  failed.socket.receive(RUNNING);
   expect(updates).not.toHaveBeenCalled();
-});
-it('stops notifying an unsubscribed capability listener', async () => {
-  const { client, start } = setup();
-  const listener = vi.fn();
-  const unsubscribe = client.onCapabilitiesChanged(listener);
-  unsubscribe();
-  const attempt = await start();
-  attempt.reply({ authoritativeItemStreaming: true });
-  await attempt.done;
-  expect(listener).not.toHaveBeenCalled();
+
+  const retry = await dial();
+  retry.socket.reply({ result: initializeResult({}) });
+  await retry.done;
+  // The dead socket's close event arrives late.
+  failed.socket.onclose?.();
+  expect(client.connected).toBe(true);
 });
 
 it('ignores a late initialize reply from an attempt superseded by a newer connection', async () => {
-  const { client, start } = setup();
-  const old = await start();
+  const { client, dial } = setupClient();
+  const old = await dial();
   client.disconnect();
-  const next = await start();
-  next.reply({ authoritativeItemStreaming: false });
+  const next = await dial();
+  next.socket.reply({ result: initializeResult({ authoritativeItemStreaming: false }) });
   await next.done;
   const seen = vi.fn();
   client.onCapabilitiesChanged(seen);
+
   const rejected = expect(old.done).rejects.toThrow(/superseded/);
-  old.reply({ authoritativeItemStreaming: true });
+  old.socket.reply({ result: initializeResult(STREAMING) });
   await rejected;
-  expect(client.mainframeCapabilities?.authoritativeItemStreaming).toBe(false);
-  expect(client.connectionGeneration).toBe(1);
-  expect(client.connected).toBe(true);
   expect(old.socket.closed).toBe(true);
+  expect(client.mainframeCapabilities?.authoritativeItemStreaming).toBe(false);
+  expect([client.connected, client.connectionGeneration]).toEqual([true, 1]);
   expect(seen).not.toHaveBeenCalled();
 });

@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { Text } from '../../components/ui/text';
 import { BlurView } from 'expo-blur';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { SessionsHome } from '../../components/sessions/SessionsHome';
 import { MV_DAEMONS_SEED, MV_SESSIONS_VM, useSeedServers } from '../../gallery/fixtures';
 import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
@@ -18,7 +18,7 @@ const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
 export default function GalleryDaemonRemove() {
   useForceColorScheme('light');
   useSeedServers();
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const target = MV_DAEMONS_SEED[3]!;
 
   if (!__DEV__) return null;

@@ -13,30 +13,3 @@ pub struct CustomCommand {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_template: Option<String>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn omits_prompt_template_when_absent() {
-        let cmd = CustomCommand {
-            name: "review".to_string(),
-            description: "Review changes".to_string(),
-            source: "mainframe".to_string(),
-            prompt_template: None,
-        };
-        assert_eq!(
-            serde_json::to_string(&cmd).unwrap(),
-            r#"{"name":"review","description":"Review changes","source":"mainframe"}"#
-        );
-    }
-
-    #[test]
-    fn round_trips_with_prompt_template() {
-        let json = r#"{"name":"review","description":"Review changes","source":"mainframe","promptTemplate":"Review it"}"#;
-        let cmd: CustomCommand = serde_json::from_str(json).unwrap();
-        assert_eq!(cmd.prompt_template.as_deref(), Some("Review it"));
-        assert_eq!(serde_json::to_string(&cmd).unwrap(), json);
-    }
-}

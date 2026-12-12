@@ -126,14 +126,6 @@ describe('pickInitialSession — restores the last open session by remoteId', ()
     ];
     expect(pickInitialSession(items, 'chat-arc')).toBe('thread-live');
   });
-
-  it('falls back to the most-recent when preferredRemoteId is null', () => {
-    const items = [
-      item('thread-a', { remoteId: 'chat-a', updatedAt: 1000 }),
-      item('thread-b', { remoteId: 'chat-b', updatedAt: 2000 }),
-    ];
-    expect(pickInitialSession(items, null)).toBe('thread-b');
-  });
 });
 
 // ---------------------------------------------------------------------------

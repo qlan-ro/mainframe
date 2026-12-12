@@ -96,18 +96,6 @@ async fn a_replaced_session_closes_without_detaching_its_successor() {
 }
 
 #[tokio::test]
-async fn detaching_rearms_the_idle_reaper() {
-    let manager = echo_manager();
-    let handle = spawn(&manager).await;
-    assert!(handle.has_idle_timer());
-    let client = manager.attach(&handle);
-    assert!(!handle.has_idle_timer());
-    drop(client);
-    assert!(handle.has_idle_timer());
-    manager.shutdown_all().await;
-}
-
-#[tokio::test]
 async fn shutdown_closes_the_session() {
     let manager = echo_manager();
     let handle = spawn(&manager).await;

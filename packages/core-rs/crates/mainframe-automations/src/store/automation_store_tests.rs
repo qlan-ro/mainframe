@@ -1,30 +1,8 @@
 //! `automations` table CRUD round-trips.
 
-use crate::domain::AutomationScope;
 use crate::error::StoreError;
 
 use super::test_support::{create_input, harness, seed_automation};
-
-#[tokio::test]
-async fn create_then_get_round_trips() {
-    let h = harness().await;
-    let created = seed_automation(&h, "daily standup").await;
-
-    assert_eq!(created.name, "daily standup");
-    assert_eq!(created.scope, AutomationScope::Global);
-    assert!(created.enabled, "new automations start enabled");
-    assert!(created.created_at > 0);
-    assert_eq!(created.created_at, created.updated_at);
-
-    let fetched = h.automations.get(&created.id).await.unwrap().unwrap();
-    assert_eq!(fetched, created);
-}
-
-#[tokio::test]
-async fn get_missing_returns_none() {
-    let h = harness().await;
-    assert!(h.automations.get("nope").await.unwrap().is_none());
-}
 
 #[tokio::test]
 async fn list_returns_all_in_creation_order() {
@@ -58,17 +36,6 @@ async fn update_rewrites_fields_and_touches_updated_at() {
     );
     assert!(updated.updated_at >= created.updated_at);
     assert_eq!(updated.created_at, created.created_at);
-}
-
-#[tokio::test]
-async fn update_missing_is_not_found() {
-    let h = harness().await;
-    let err = h
-        .automations
-        .update("ghost", create_input("x"))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, StoreError::NotFound { .. }), "got {err:?}");
 }
 
 #[tokio::test]

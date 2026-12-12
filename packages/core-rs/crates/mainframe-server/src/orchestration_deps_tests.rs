@@ -51,6 +51,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         project_id: project_id.into(),
         adapter_id: "claude".into(),
         model: None,
+        effort: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -77,6 +78,7 @@ fn running_task(id: &str, parent: &str, child: &str) -> DelegatedTask {
         created_at: "t".into(),
         updated_at: "t".into(),
         completed_at: None,
+        effort: None,
     }
 }
 
@@ -87,9 +89,29 @@ fn code(err: PortError) -> Option<ErrorCode> {
     }
 }
 
+/// A chat `title` delegated by `parent`, with its running task row.
+async fn delegate(
+    ctx: &AppCtx,
+    port: &DaemonOrchestrationPort,
+    project_id: &str,
+    parent: &str,
+    (task_id, title): (&str, &str),
+) -> String {
+    let mut launch = request(project_id, parent, LaunchWorkspace::ProjectRoot);
+    launch.parent_chat_id = Some(parent.into());
+    launch.title = Some(title.into());
+    let child = port.launch_chat(launch).await.unwrap().id;
+    let task = running_task(task_id, parent, &child);
+    super::DbTaskStore::new(ctx.core.db.clone())
+        .insert(task)
+        .await
+        .unwrap();
+    child
+}
+
 #[tokio::test]
-async fn launch_creates_a_chat_with_provenance_mode_plan_and_title() {
-    let (_ctx, port, project_id, caller) = setup().await;
+async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_started() {
+    let (ctx, port, project_id, caller) = setup().await;
     let chat = port
         .launch_chat(request(&project_id, &caller, LaunchWorkspace::ProjectRoot))
         .await
@@ -99,42 +121,44 @@ async fn launch_creates_a_chat_with_provenance_mode_plan_and_title() {
     assert!(chat.plan_mode);
     assert_eq!(chat.title.as_deref(), Some("Review"));
     assert_eq!(chat.parent_chat_id, None);
-
     let listed = port.list_chats(&project_id, false).await.unwrap();
     let found = listed.iter().find(|c| c.id == chat.id).unwrap();
     assert_eq!(found.created_by_chat_id.as_deref(), Some(caller.as_str()));
+
+    let (chats, service) = (&ctx.chat.chat_manager, &ctx.chat.orchestration);
+    let has_credential = || service.credentials().has_credential(&chat.id);
+    assert!(!has_credential());
+    chats.start_chat(&chat.id).await;
+    assert!(has_credential());
+    chats.end_chat(&chat.id).await;
+    assert!(!has_credential());
 }
 
 #[tokio::test]
 async fn invalid_workspaces_are_refused_before_anything_is_created() {
     let (_ctx, port, project_id, caller) = setup().await;
     let before = port.list_chats(&project_id, true).await.unwrap().len();
-    let bad_branch = LaunchWorkspace::NewWorktree {
+    let branch = |name: &str| LaunchWorkspace::NewWorktree {
         base_branch: "main".into(),
-        branch_name: "-oops".into(),
+        branch_name: name.into(),
     };
-    let err = port
-        .launch_chat(request(&project_id, &caller, bad_branch))
-        .await
-        .unwrap_err();
-    assert_eq!(code(err), Some(ErrorCode::WorkspaceInvalid));
     let foreign = LaunchWorkspace::ExistingWorktree {
         worktree_path: std::env::temp_dir().to_string_lossy().into_owned(),
     };
-    let err = port
-        .launch_chat(request(&project_id, &caller, foreign))
-        .await
-        .unwrap_err();
-    assert!(matches!(err, PortError::Internal(_)));
-    let no_project = LaunchWorkspace::NewWorktree {
-        base_branch: "main".into(),
-        branch_name: "x".into(),
-    };
-    let err = port
-        .launch_chat(request(NO_PROJECT_ID, &caller, no_project))
-        .await
-        .unwrap_err();
-    assert_eq!(code(err), Some(ErrorCode::WorkspaceInvalid));
+    let invalid = Some(ErrorCode::WorkspaceInvalid);
+    // The project is not a repository, so a valid name fails later, inside git.
+    for (project, workspace, expected) in [
+        (project_id.as_str(), branch("-oops"), invalid),
+        (&project_id, branch("a..b"), invalid),
+        (&project_id, branch("a b"), invalid),
+        (&project_id, branch("feat/mcp-server"), None),
+        (&project_id, foreign, None),
+        (NO_PROJECT_ID, branch("x"), invalid),
+    ] {
+        let case = format!("{workspace:?} in {project}");
+        let launch = port.launch_chat(request(project, &caller, workspace));
+        assert_eq!(code(launch.await.unwrap_err()), expected, "{case}");
+    }
     assert_eq!(
         port.list_chats(&project_id, true).await.unwrap().len(),
         before
@@ -142,54 +166,33 @@ async fn invalid_workspaces_are_refused_before_anything_is_created() {
 }
 
 #[tokio::test]
-async fn a_spawn_through_the_chat_manager_issues_a_credential() {
-    let (ctx, _port, _project_id, caller) = setup().await;
-    let service = ctx.chat.orchestration.clone();
-    let chats = ctx.chat.chat_manager.clone();
-    assert!(!service.credentials().has_credential(&caller));
-    chats.start_chat(&caller).await;
-    assert!(service.credentials().has_credential(&caller));
-    chats.end_chat(&caller).await;
-    assert!(!service.credentials().has_credential(&caller));
-}
-
-#[tokio::test]
 async fn a_delegated_child_reports_its_task_and_boot_interrupts_open_tasks() {
     let (ctx, port, project_id, caller) = setup().await;
-    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
-    launch.parent_chat_id = Some(caller.clone());
-    let child = port.launch_chat(launch).await.unwrap();
-    let store = super::DbTaskStore::new(ctx.core.db.clone());
-    store
-        .insert(running_task("task_1", &caller, &child.id))
-        .await
-        .unwrap();
+    let child = delegate(&ctx, &port, &project_id, &caller, ("task_1", "Review")).await;
     // What the service's `save` does after every task write.
     port.chat_changed(&caller);
-    port.chat_changed(&child.id);
+    port.chat_changed(&child);
 
-    let chats = ctx.chat.chat_manager.clone();
-    let child_chat = chats.get_chat(&child.id).unwrap();
-    let delegation = child_chat.orchestration.delegation.clone().unwrap();
+    let chats = &ctx.chat.chat_manager;
+    let reported = chats.get_chat(&child).unwrap().orchestration;
+    let delegation = reported.delegation.unwrap();
     assert_eq!(delegation.task_id, "task_1");
     assert_eq!(delegation.status, TaskStatus::Running);
-    assert_eq!(
-        child_chat.orchestration.created_by_chat_id.as_deref(),
-        Some(caller.as_str())
-    );
+    assert_eq!(reported.created_by_chat_id.as_ref(), Some(&caller));
     let parent_chat = chats.get_chat(&caller).unwrap();
     assert_eq!(parent_chat.orchestration.delegated_waiting, Some(false));
     assert_eq!(parent_chat.display_status, Some(DisplayStatus::Working));
     assert_eq!(parent_chat.is_running, Some(false));
 
-    let view = port.chat(&child.id).await.unwrap().unwrap();
+    let view = port.chat(&child).await.unwrap().unwrap();
     assert_eq!(view.task_id.as_deref(), Some("task_1"));
-    assert_eq!(view.parent_chat_id.as_deref(), Some(caller.as_str()));
+    assert_eq!(view.parent_chat_id.as_ref(), Some(&caller));
     let listed = port.list_chats(&project_id, false).await.unwrap();
-    let row = listed.iter().find(|c| c.id == child.id).unwrap();
+    let row = listed.iter().find(|c| c.id == child).unwrap();
     assert_eq!(row.task_id.as_deref(), Some("task_1"));
 
     ctx.chat.orchestration.clone().reconcile_boot().await;
+    let store = super::DbTaskStore::new(ctx.core.db.clone());
     let after = store.get("task_1").await.unwrap().unwrap();
     assert_eq!(after.status, TaskStatus::Interrupted);
     assert_eq!(after.delivery, TaskDelivery::Dropped);
@@ -199,84 +202,46 @@ async fn a_delegated_child_reports_its_task_and_boot_interrupts_open_tasks() {
     );
 }
 
-/// The Stop cascade through the *real* hook (`ChatManager::interrupt_chat`
-/// calling `OrchestrationHooks::on_chat_stopping`), not `FakePort` driven
-/// directly by a unit test. Depth two, so the cascade must actually recurse
-/// through the real `ChatManager`/DB/event-broadcast wiring, not merely
-/// iterate an in-memory fixture.
+/// The Stop cascade runs through the real `ChatManager::interrupt_chat` hook,
+/// two levels deep so it has to recurse.
 #[tokio::test]
-async fn interrupting_a_chat_through_the_real_hook_cascades_through_its_whole_task_tree() {
-    let (ctx, port, project_id, caller) = setup().await;
-    let store = super::DbTaskStore::new(ctx.core.db.clone());
-    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
-    launch.parent_chat_id = Some(caller.clone());
-    let child = port.launch_chat(launch).await.unwrap();
-    let mut launch = request(&project_id, &child.id, LaunchWorkspace::ProjectRoot);
-    launch.parent_chat_id = Some(child.id.clone());
-    let grandchild = port.launch_chat(launch).await.unwrap();
-    store
-        .insert(running_task("task_1", &caller, &child.id))
-        .await
-        .unwrap();
-    store
-        .insert(running_task("task_2", &child.id, &grandchild.id))
-        .await
-        .unwrap();
-
-    let chats = ctx.chat.chat_manager.clone();
-    // The real path: `ChatManager::interrupt_chat` → `OrchestrationHooks::
-    // on_chat_stopping` → `OrchestrationService::cascade_stop`, not a direct
-    // call into the service and not `FakePort`.
-    chats.interrupt_chat(&caller).await;
-
-    let task_1 = store.get("task_1").await.unwrap().unwrap();
-    let task_2 = store.get("task_2").await.unwrap().unwrap();
-    assert_eq!(task_1.status, TaskStatus::Cancelled);
-    assert_eq!(task_2.status, TaskStatus::Cancelled);
-    assert_eq!(task_1.delivery, TaskDelivery::Dropped);
-    assert_eq!(task_2.delivery, TaskDelivery::Dropped);
-    // Both child chats are kept, open and readable, not archived or deleted.
-    assert!(chats.get_chat(&child.id).is_some());
-    assert!(chats.get_chat(&grandchild.id).is_some());
-}
-
-#[tokio::test]
-async fn a_task_chats_permission_push_names_its_parent_and_opens_the_top_level_chat() {
+async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
     use super::push::{DelegatedPush, delegated_permission_push};
 
     let (ctx, port, project_id, caller) = setup().await;
-    let store = super::DbTaskStore::new(ctx.core.db.clone());
-    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
-    launch.parent_chat_id = Some(caller.clone());
-    let child = port.launch_chat(launch).await.unwrap();
-    let mut launch = request(&project_id, &child.id, LaunchWorkspace::ProjectRoot);
-    launch.parent_chat_id = Some(child.id.clone());
-    launch.title = Some("Race check".into());
-    let grandchild = port.launch_chat(launch).await.unwrap();
-    for (id, parent, kid) in [
-        ("task_1", caller.as_str(), child.id.as_str()),
-        ("task_2", child.id.as_str(), grandchild.id.as_str()),
-    ] {
-        store.insert(running_task(id, parent, kid)).await.unwrap();
-    }
+    let child = delegate(&ctx, &port, &project_id, &caller, ("task_1", "Review")).await;
+    let grandchild = delegate(&ctx, &port, &project_id, &child, ("task_2", "Race check")).await;
 
-    assert_eq!(
-        delegated_permission_push(&ctx.core.db, &child.id).await,
-        Some(DelegatedPush {
-            body: "\"Review\" (task of \"Untitled session\") needs permission".into(),
-            open_chat_id: caller.clone(),
-        })
-    );
-    // A grandchild's card sits inside its parent's card, so the push still
+    // A grandchild's card sits inside its parent's card, so its push still
     // opens the chat the sidebar lists.
-    assert_eq!(
-        delegated_permission_push(&ctx.core.db, &grandchild.id).await,
-        Some(DelegatedPush {
-            body: "\"Race check\" (task of \"Review\") needs permission".into(),
+    for (chat, body) in [
+        (
+            &child,
+            r#""Review" (task of "Untitled session") needs permission"#,
+        ),
+        (
+            &grandchild,
+            r#""Race check" (task of "Review") needs permission"#,
+        ),
+    ] {
+        let expected = DelegatedPush {
+            body: body.into(),
             open_chat_id: caller.clone(),
-        })
-    );
+        };
+        let push = delegated_permission_push(&ctx.core.db, chat).await;
+        assert_eq!(push, Some(expected));
+    }
     assert_eq!(delegated_permission_push(&ctx.core.db, &caller).await, None);
+
+    ctx.chat.chat_manager.interrupt_chat(&caller).await;
+    let store = super::DbTaskStore::new(ctx.core.db.clone());
+    for (task_id, chat) in [("task_1", &child), ("task_2", &grandchild)] {
+        let task = store.get(task_id).await.unwrap().unwrap();
+        assert_eq!(task.status, TaskStatus::Cancelled, "{task_id}");
+        assert_eq!(task.delivery, TaskDelivery::Dropped, "{task_id}");
+        // The stopped chat stays open and readable.
+        assert!(ctx.chat.chat_manager.get_chat(chat).is_some(), "{task_id}");
+    }
 }
 
 #[path = "orchestration_deps_automation_tests.rs"]

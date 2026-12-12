@@ -1,272 +1,128 @@
-/**
- * SchedulePicker — preset / custom / one-off modes + the onMissed
- * run_once/skip toggle (ts153 wf2-fields.jsx `WfSchedulePicker`, extended in
- * todo #234 T18 with the custom and one-off modes). Curated every-N-hours
- * presets are restricted to divisors of 24 by construction (4/6/12) — there
- * is no free numeric input to validate. TDD: test written first,
- * implemented after.
- *
- * `<input type="time">` / `<input type="datetime-local">` are driven with
- * `fireEvent.change`: userEvent types into the rendered segments, which jsdom
- * does not implement.
- */
-import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ScheduleTrigger } from '../../contract';
+import { useState } from 'react';
+import { expect, it, vi } from 'vitest';
+import type { SchedulePattern, ScheduleTrigger } from '../../contract';
 import { SchedulePicker } from '../SchedulePicker';
 
-function schedule(overrides: Partial<ScheduleTrigger> = {}): ScheduleTrigger {
-  return { id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip', ...overrides };
+const trigger = (schedule: SchedulePattern): ScheduleTrigger => ({
+  id: 't1',
+  kind: 'schedule',
+  schedule,
+  onMissed: 'skip',
+});
+
+function setup(schedule: SchedulePattern) {
+  const onChange = vi.fn();
+  function Host() {
+    const [value, setValue] = useState(trigger(schedule));
+    return (
+      <SchedulePicker
+        trigger={value}
+        onChange={(next) => {
+          onChange(next);
+          setValue(next);
+        }}
+        testId="sched"
+      />
+    );
+  }
+  render(<Host />);
+  return onChange;
 }
 
-/** The shared select is a portalled popover — its options only exist once the trigger is open. */
-async function openPresets(user: ReturnType<typeof userEvent.setup>): Promise<string[]> {
-  await user.click(screen.getByTestId('sched-preset'));
-  return screen.getAllByRole('option').map((o) => o.textContent ?? '');
-}
+const field = (id: string) => screen.getByTestId(`sched-${id}`);
+const click = (id: string) => userEvent.click(field(id));
 
-describe('SchedulePicker — modes', () => {
-  it('starts in preset mode when the pattern is one of the curated presets', () => {
-    render(<SchedulePicker trigger={schedule()} onChange={vi.fn()} testId="sched" />);
-    expect(screen.getByTestId('sched-mode-preset')).toHaveAttribute('data-state', 'active');
-    expect(screen.getByTestId('sched-preset')).toBeInTheDocument();
-  });
+const DAILY: SchedulePattern = { type: 'daily', at: '09:00' };
+const UNLISTED: SchedulePattern = { type: 'daily', at: '07:15' };
+const WEEKDAYS: SchedulePattern = { type: 'weekdays', at: '07:15' };
+const MONDAYS: Extract<SchedulePattern, { type: 'weekly' }> = { type: 'weekly', days: [1], at: '07:15' };
+const ONCE: SchedulePattern = { type: 'once', at: '2026-08-01T14:00' };
 
-  it('starts in custom mode when the pattern is a recurring time no preset offers', () => {
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'daily', at: '07:15' } })}
-        onChange={vi.fn()}
-        testId="sched"
-      />,
-    );
-    expect(screen.getByTestId('sched-mode-custom')).toHaveAttribute('data-state', 'active');
-    expect(screen.getByTestId('sched-at')).toHaveValue('07:15');
-  });
+it.each<[string, SchedulePattern, string, string, string, SchedulePattern | null, string]>([
+  ['a time no preset offers', UNLISTED, 'at', '07:15', 'Every day at 07:15', null, 'Every day at 07:15'],
+  ['a one-off', ONCE, 'once-at', '2026-08-01T14:00', 'Once on 2026-08-01 at 14:00', DAILY, 'Every day at 09:00'],
+])(
+  'opens %s in the mode that can edit it, and Preset mode always shows a recurring pattern',
+  async (_name, pattern, input, value, summary, saved, preset) => {
+    const onChange = setup(pattern);
+    expect(field(input)).toHaveValue(value);
+    expect(field('summary')).toHaveTextContent(summary);
 
-  it('starts in one-off mode when the pattern is a single datetime', () => {
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'once', at: '2026-08-01T14:00' } })}
-        onChange={vi.fn()}
-        testId="sched"
-      />,
-    );
-    expect(screen.getByTestId('sched-mode-once')).toHaveAttribute('data-state', 'active');
-    expect(screen.getByTestId('sched-once-at')).toHaveValue('2026-08-01T14:00');
-  });
+    await click('mode-preset');
+    expect(onChange.mock.calls).toEqual(saved ? [[trigger(saved)]] : []);
+    expect(field('preset')).toHaveTextContent(preset);
+  },
+);
 
-  it('summarizes a one-off in words, so the raw datetime is never the only reading', () => {
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'once', at: '2026-08-01T14:00' } })}
-        onChange={vi.fn()}
-        testId="sched"
-      />,
-    );
-    expect(screen.getByTestId('sched-summary')).toHaveTextContent('Once on 2026-08-01 at 14:00');
-  });
+type Edit = string | [input: string, value: string];
+it.each<[string, SchedulePattern, Edit[], SchedulePattern | null, [string, string]]>([
+  ['switching to Custom keeps a recurring pattern', DAILY, ['mode-custom'], null, ['at', '09:00']],
+  [
+    'switching a one-off to Custom keeps its time of day',
+    ONCE,
+    ['mode-custom'],
+    { type: 'daily', at: '14:00' },
+    ['at', '14:00'],
+  ],
+  [
+    'switching every-N-hours to Custom falls back to a daily time',
+    { type: 'every_n_hours', n: 6 },
+    ['mode-custom'],
+    DAILY,
+    ['at', '09:00'],
+  ],
+  ['Weekly starts with a day', UNLISTED, ['frequency', 'frequency-option-weekly'], MONDAYS, ['at', '07:15']],
+  [
+    'a picked weekday joins the others in order',
+    { ...MONDAYS, days: [3] },
+    ['day-1'],
+    { ...MONDAYS, days: [1, 3] },
+    ['at', '07:15'],
+  ],
+  ['the last weekday stays, or it would never fire', MONDAYS, ['day-1'], null, ['at', '07:15']],
+  [
+    'editing the time keeps the frequency',
+    WEEKDAYS,
+    [['at', '08:30']],
+    { type: 'weekdays', at: '08:30' },
+    ['at', '08:30'],
+  ],
+  ['clearing the time keeps the last valid one', WEEKDAYS, [['at', '']], null, ['at', '07:15']],
+  ['One-off saves nothing until a moment is picked', DAILY, ['mode-once'], null, ['once-at', '']],
+  [
+    'a picked moment saves a one-off',
+    DAILY,
+    ['mode-once', ['once-at', '2026-08-01T14:00']],
+    ONCE,
+    ['once-at', '2026-08-01T14:00'],
+  ],
+])('%s', async (_name, from, edits, saved, [input, shown]) => {
+  const onChange = setup(from);
+  for (const edit of edits) {
+    // fireEvent for the time inputs: userEvent types into native segments jsdom does not implement.
+    if (typeof edit === 'string') await click(edit);
+    else fireEvent.change(field(edit[0]), { target: { value: edit[1] } });
+  }
+  expect(onChange.mock.calls).toEqual(saved ? [[trigger(saved)]] : []);
+  expect(field(input)).toHaveValue(shown);
 });
 
-describe('SchedulePicker — curated presets', () => {
-  it('every preset offered for every-N-hours is a divisor of 24', async () => {
-    const user = userEvent.setup();
-    render(<SchedulePicker trigger={schedule()} onChange={vi.fn()} testId="sched" />);
-    const hourOptions = (await openPresets(user)).filter((label) => /hour/.test(label));
-    expect(hourOptions.length).toBeGreaterThan(0);
-    for (const label of hourOptions) {
-      const n = Number(label.match(/(\d+) hour/)?.[1]);
-      expect(24 % n).toBe(0);
-    }
-  });
-
-  it('picking a preset calls onChange with that SchedulePattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-preset'));
-    await user.click(screen.getByTestId('sched-preset-option-every-4-hours'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'every_n_hours', n: 4 } });
-  });
-
-  it('picking a non-hourly preset calls onChange with that SchedulePattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-preset'));
-    await user.click(screen.getByTestId('sched-preset-option-weekdays-06-00'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'weekdays', at: '06:00' } });
-  });
+it('offers only every-N-hours presets that divide a day, and saves the one picked', async () => {
+  const onChange = setup(DAILY);
+  expect(field('preset')).toHaveTextContent('Every day at 09:00');
+  await click('preset');
+  const hourly = screen.getAllByRole('option').filter((option) => /hour/.test(option.textContent!));
+  expect(hourly.map((option) => option.textContent)).toEqual(['Every 4 hours', 'Every 6 hours', 'Every 12 hours']);
+  await click('preset-option-every-4-hours');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(trigger({ type: 'every_n_hours', n: 4 }));
 });
 
-describe('SchedulePicker — custom mode', () => {
-  it('switching to custom keeps a recurring pattern untouched', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-mode-custom'));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('sched-at')).toHaveValue('09:00');
-  });
-
-  it('switching to custom from a one-off keeps the time of day', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'once', at: '2026-08-01T14:00' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-mode-custom'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'daily', at: '14:00' } });
-  });
-
-  it('switching to custom from every-N-hours falls back to a daily time, never an unrenderable pattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'every_n_hours', n: 6 } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-mode-custom'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'daily', at: '09:00' } });
-  });
-
-  it('choosing weekly emits a weekly pattern seeded with a day', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'daily', at: '07:15' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-frequency'));
-    await user.click(screen.getByTestId('sched-frequency-option-weekly'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'weekly', days: [1], at: '07:15' } });
-  });
-
-  it('toggling a weekday adds it to the weekly pattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'weekly', days: [1], at: '07:15' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-day-3'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'weekly', days: [1, 3], at: '07:15' } });
-  });
-
-  it('never leaves a weekly pattern without a day', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'weekly', days: [1], at: '07:15' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-day-1'));
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('editing the time emits the same frequency at the new time', () => {
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'weekdays', at: '07:15' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    fireEvent.change(screen.getByTestId('sched-at'), { target: { value: '08:30' } });
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'weekdays', at: '08:30' } });
-  });
-
-  it('clearing the time emits nothing and keeps the last valid value', () => {
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'weekdays', at: '07:15' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    fireEvent.change(screen.getByTestId('sched-at'), { target: { value: '' } });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('sched-at')).toHaveValue('07:15');
-  });
-});
-
-describe('SchedulePicker — one-off mode', () => {
-  it('waits for a datetime before emitting, so the saved pattern is never half-written', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-mode-once'));
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByTestId('sched-once-at')).toHaveValue('');
-  });
-
-  it('picking a datetime emits a once pattern', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule()} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-mode-once'));
-    fireEvent.change(screen.getByTestId('sched-once-at'), { target: { value: '2026-08-01T14:00' } });
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'once', at: '2026-08-01T14:00' } });
-  });
-
-  it('switching back to preset replaces a one-off with a recurring preset', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <SchedulePicker
-        trigger={schedule({ schedule: { type: 'once', at: '2026-08-01T14:00' } })}
-        onChange={onChange}
-        testId="sched"
-      />,
-    );
-    await user.click(screen.getByTestId('sched-mode-preset'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule(), schedule: { type: 'daily', at: '09:00' } });
-  });
-});
-
-describe('SchedulePicker — onMissed toggle', () => {
-  it('reflects run_once as checked', () => {
-    render(<SchedulePicker trigger={schedule({ onMissed: 'run_once' })} onChange={vi.fn()} testId="sched" />);
-    expect(screen.getByTestId('sched-onmissed')).toHaveAttribute('data-state', 'checked');
-  });
-
-  it('reflects skip as unchecked', () => {
-    render(<SchedulePicker trigger={schedule({ onMissed: 'skip' })} onChange={vi.fn()} testId="sched" />);
-    expect(screen.getByTestId('sched-onmissed')).toHaveAttribute('data-state', 'unchecked');
-  });
-
-  it('toggling on calls onChange with onMissed: run_once', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule({ onMissed: 'skip' })} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-onmissed'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule({ onMissed: 'skip' }), onMissed: 'run_once' });
-  });
-
-  it('toggling off calls onChange with onMissed: skip', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<SchedulePicker trigger={schedule({ onMissed: 'run_once' })} onChange={onChange} testId="sched" />);
-    await user.click(screen.getByTestId('sched-onmissed'));
-    expect(onChange).toHaveBeenCalledWith({ ...schedule({ onMissed: 'run_once' }), onMissed: 'skip' });
-  });
+it('switching on the missed-run policy saves it', async () => {
+  const onChange = setup(DAILY);
+  expect(field('onmissed')).not.toBeChecked();
+  await click('onmissed');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...trigger(DAILY), onMissed: 'run_once' });
+  expect(field('onmissed')).toBeChecked();
 });

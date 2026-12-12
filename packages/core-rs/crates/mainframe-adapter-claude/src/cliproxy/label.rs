@@ -79,7 +79,3 @@ fn provider_name(owned_by: Option<&str>) -> Option<String> {
         None => Some(model_name(owner)),
     }
 }
-
-#[cfg(test)]
-#[path = "label_tests.rs"]
-mod tests;

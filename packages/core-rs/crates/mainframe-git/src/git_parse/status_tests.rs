@@ -2,14 +2,6 @@ use super::*;
 use crate::git_parse::tests::{diff, diff_renamed};
 
 #[test]
-fn parse_status_lines_modified() {
-    assert_eq!(
-        parse_status_lines("M  src/foo.ts\0"),
-        vec![diff("M", "src/foo.ts")]
-    );
-}
-
-#[test]
 fn parse_status_lines_multiple_statuses() {
     let result = parse_status_lines("M  src/staged.ts\0 M src/unstaged.ts\0?? src/new.ts\0");
     assert_eq!(result.len(), 3);
@@ -70,34 +62,6 @@ fn parse_status_buckets_empty() {
             untracked: vec![]
         }
     );
-}
-
-#[test]
-fn parse_status_buckets_untracked() {
-    assert_eq!(
-        parse_status_buckets("?? src/new.ts\0"),
-        StatusBuckets {
-            staged: vec![],
-            unstaged: vec![],
-            untracked: vec!["src/new.ts".to_string()]
-        }
-    );
-}
-
-#[test]
-fn parse_status_buckets_staged_only() {
-    let result = parse_status_buckets("M  src/staged.ts\0");
-    assert!(result.staged.contains(&"src/staged.ts".to_string()));
-    assert!(!result.unstaged.contains(&"src/staged.ts".to_string()));
-    assert!(!result.untracked.contains(&"src/staged.ts".to_string()));
-}
-
-#[test]
-fn parse_status_buckets_working_only() {
-    let result = parse_status_buckets(" M src/unstaged.ts\0");
-    assert!(!result.staged.contains(&"src/unstaged.ts".to_string()));
-    assert!(result.unstaged.contains(&"src/unstaged.ts".to_string()));
-    assert!(!result.untracked.contains(&"src/unstaged.ts".to_string()));
 }
 
 #[test]

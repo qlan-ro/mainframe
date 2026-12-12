@@ -1,123 +1,70 @@
 // @vitest-environment jsdom
-
-/**
- * RowBody — the one-line row (L1, L3): project letter, title, then exactly one
- * trailing value. "needs you" outranks the spinner, and either takes the time's
- * place.
- */
+/** The one-line row: project letter, title, then exactly one trailing value. */
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 vi.mock('@/features/session-tabs/use-tab-hint-index', () => ({ useTabHintIndex: () => null }));
 
-import type { SessionCustom, SessionItem } from '../view-model/chat-to-thread-custom';
+import type { SessionCustom } from '../view-model/chat-to-thread-custom';
 import { RowBody } from '../SessionRowBody';
+import { rowItem } from './session-rows-fixture';
 
-function makeItem(custom: Partial<SessionCustom> = {}): SessionItem {
-  return {
-    id: 'chat-1',
-    title: 'Fix the login race',
-    status: 'regular',
-    custom: {
-      projectId: 'proj-a',
-      adapterId: 'claude',
-      tags: ['bug'],
-      pinned: true,
-      status: 'active',
-      displayStatus: 'idle',
-      hasPending: false,
-      detectedPrs: [{ url: 'u', owner: 'o', repo: 'r', number: 1, source: 'created' }],
-      worktreePath: '/wt',
-      worktreeMissing: true,
-      transcriptMissing: false,
-      temporary: true,
-      noProject: false,
-      updatedAt: Date.now() - 31 * 60_000,
-      ...custom,
-    },
-  };
+interface Row {
+  custom?: Partial<SessionCustom>;
+  unread?: boolean;
+  projectName?: string;
+  letter?: string;
+  status?: string;
+  value?: string;
+  /** What assistive tech hears between the title and the trailing value. */
+  says: string;
 }
 
-function renderBody(item: SessionItem, props: { unread?: boolean; projectName?: string } = {}) {
-  return render(
+it.each<[string, Row]>([
+  ['idle, with the time', { says: 'mainframe-ui' }],
+  [
+    'running, with a spinner for the time',
+    { custom: { displayStatus: 'working' }, status: 'running', value: 'Running', says: 'mainframe-ui' },
+  ],
+  [
+    'waiting, which outranks a running turn',
+    {
+      custom: { displayStatus: 'working', delegatedWaiting: true },
+      status: 'needs-you',
+      value: 'needs you',
+      says: 'mainframe-ui',
+    },
+  ],
+  [
+    'waiting on a permission',
+    { custom: { hasPending: true }, status: 'needs-you', value: 'needs you', says: 'mainframe-ui' },
+  ],
+  ['without a project, whatever name it was handed', { custom: { noProject: true }, letter: '–', says: 'No project' }],
+  ['of a project not known yet', { projectName: undefined, letter: '–', says: 'No project' }],
+  [
+    'unread, with its folder and transcript gone',
+    {
+      custom: { worktreeMissing: true, transcriptMissing: true },
+      unread: true,
+      says: 'mainframe-ui, unread, worktree missing, transcript missing',
+    },
+  ],
+])('draws a row %s', (_row, { custom, unread = false, letter = 'M', status = 'idle', value = '31m', says, ...row }) => {
+  const item = rowItem('Fix the login race', { updatedAt: Date.now() - 31 * 60_000, ...custom });
+  const projectName = 'projectName' in row ? row.projectName : 'mainframe-ui';
+  render(
     <button type="button">
-      <RowBody
-        item={item}
-        unread={props.unread ?? false}
-        projectName={'projectName' in props ? props.projectName : 'mainframe-ui'}
-        renameSlot={null}
-        actionsSlot={null}
-      />
+      <RowBody item={item} unread={unread} projectName={projectName} renameSlot={null} actionsSlot={null} />
     </button>,
   );
-}
+  const tile = screen.getByTestId('sessions-row-project-tile');
+  expect(screen.getByRole('button').firstElementChild).toBe(tile);
+  expect(tile).toHaveTextContent(letter);
+  expect(screen.getByTestId('sessions-row-title').dataset.unread).toBe(unread ? 'true' : undefined);
 
-const status = () => screen.getByTestId('sessions-row-status');
-
-describe('RowBody — the project letter', () => {
-  it('leads with the project’s initial', () => {
-    renderBody(makeItem());
-    expect(screen.getByTestId('sessions-row-project-tile')).toHaveTextContent('M');
-    expect(screen.getByRole('button').firstElementChild).toBe(screen.getByTestId('sessions-row-project-tile'));
-  });
-
-  it('is a dash for a chat with no project, whatever name it was handed', () => {
-    renderBody(makeItem({ noProject: true }), { projectName: 'scratch' });
-    expect(screen.getByTestId('sessions-row-project-tile')).toHaveTextContent('–');
-  });
-
-  it('is a dash while the project is unknown', () => {
-    renderBody(makeItem(), { projectName: undefined });
-    expect(screen.getByTestId('sessions-row-project-tile')).toHaveTextContent('–');
-  });
-});
-
-describe('RowBody — the trailing value', () => {
-  it('is the time when nothing is going on', () => {
-    renderBody(makeItem());
-    expect(status()).toHaveAttribute('data-status', 'idle');
-    expect(screen.getByTestId('sessions-row-relative-time')).toHaveTextContent('31m');
-  });
-
-  it('is a spinner while running, in the time’s place', () => {
-    renderBody(makeItem({ displayStatus: 'working' }));
-    expect(status()).toHaveAttribute('data-status', 'running');
-    expect(status()).toHaveTextContent('Running');
-    expect(status().querySelector('svg')).toBeTruthy();
-    expect(screen.queryByTestId('sessions-row-relative-time')).toBeNull();
-  });
-
-  it('is "needs you" over a running turn, without a spinner', () => {
-    renderBody(makeItem({ displayStatus: 'working', delegatedWaiting: true }));
-    expect(status()).toHaveAttribute('data-status', 'needs-you');
-    expect(status()).toHaveTextContent('needs you');
-    expect(status().querySelector('svg')).toBeNull();
-  });
-});
-
-describe('RowBody — the rest of the row', () => {
-  it('draws no tag, PR, worktree, pin, temporary or provider mark', () => {
-    const { container } = renderBody(makeItem());
-    expect(container.querySelector('svg')).toBeNull();
-  });
-
-  it('reads as title, project and status', () => {
-    renderBody(makeItem({ hasPending: true }));
-    expect(screen.getByRole('button')).toHaveAccessibleName(/Fix the login race.*mainframe-ui.*needs you/);
-  });
-
-  it('says in the name that the worktree or the transcript is missing', () => {
-    const { unmount } = renderBody(makeItem({ worktreeMissing: true, transcriptMissing: true }));
-    expect(screen.getByRole('button')).toHaveAccessibleName(/worktree missing.*transcript missing/);
-    unmount();
-
-    renderBody(makeItem({ worktreeMissing: false }));
-    expect(screen.getByRole('button')).not.toHaveAccessibleName(/missing/);
-  });
-
-  it('marks an unread response on the title and in the name', () => {
-    renderBody(makeItem(), { unread: true });
-    expect(screen.getByTestId('sessions-row-title')).toHaveAttribute('data-unread', 'true');
-    expect(screen.getByRole('button')).toHaveAccessibleName(/unread/);
-  });
+  const trailing = screen.getByTestId('sessions-row-status');
+  expect(trailing).toHaveAttribute('data-status', status);
+  expect(trailing.textContent).toBe(value);
+  expect(trailing.querySelectorAll('svg')).toHaveLength(status === 'running' ? 1 : 0);
+  expect(screen.getByRole('button').textContent).toBe(`${letter}Fix the login race, ${says},${value}`);
 });

@@ -6,6 +6,7 @@ impl ClaudeSession {
         sink: Option<Arc<dyn SessionSink>>,
     ) -> Result<AdapterProcess, AdapterError> {
         let active_sink = sink.unwrap_or_else(|| Arc::new(NullSink));
+        self.record_chosen_model(options.model.as_deref());
         let (options, proxy_env) = self.endpoint_options(options).await?;
         let (options, executable, resume_target, include_partial) =
             self.probe_spawn_options(options).await?;
@@ -105,14 +106,20 @@ impl ClaudeSession {
         }
         Ok((options, executable, resume_target, include_partial))
     }
-    fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
+    pub(super) fn apply_spawn_tuning(&self, options: &SessionSpawnOptions) {
+        *self.applied_effort.lock_recover() = None;
         if let Some(tuning) = &options.tuning {
             let settings = tuning_to_flag_settings(tuning);
-            if !settings.is_empty() {
-                self.send_control(
+            if !settings.is_empty()
+                && let Err(error) = self.control.send_with_callback(
                     self.stdin_clone().as_ref(),
                     &json!({ "subtype": "apply_flag_settings", "settings": settings }),
-                );
+                    Box::new(is_terminal_ctrl),
+                    self.effort_recorder(tuning.effort),
+                )
+            {
+                tracing::warn!(session_id = %self.id, %error, "spawn tuning not written");
+                *self.applied_effort.lock_recover() = Some(None);
             }
         }
 

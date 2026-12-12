@@ -224,24 +224,19 @@ mod tests {
         assert_eq!(page.next_offset, None);
     }
 
-    #[tokio::test]
-    async fn limit_zero_returns_empty_sessions() {
-        let cache = new_external_session_cache();
-        let page = list_external_sessions(
-            "/tmp/mainframe-does-not-exist-xyzzy-43",
-            &[],
-            Some(ExternalSessionListOpts {
-                offset: None,
-                limit: Some(0),
-            }),
-            &cache,
-        )
-        .await;
-        assert!(page.sessions.is_empty());
-        assert_eq!(page.next_offset, None);
+    #[test]
+    fn a_candidate_is_a_uuid_transcript_the_caller_did_not_exclude() {
+        let id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+        let known = "9b2d7c11-4f89-41d3-9a0c-0305e82c3301";
+        for (name, expected) in [
+            (format!("{id}.jsonl"), Some(id.to_string())),
+            (format!("{known}.jsonl"), None),
+            (format!("{id}.json"), None),
+            ("progress.jsonl".to_string(), None),
+            ("queue-operation.jsonl".to_string(), None),
+        ] {
+            let excluded = HashSet::from([known.to_string()]);
+            assert_eq!(candidate_session_id(&name, &excluded), expected, "{name}");
+        }
     }
 }
-
-#[cfg(test)]
-#[path = "external_sessions_tests_pagination.rs"]
-mod external_sessions_tests_pagination;

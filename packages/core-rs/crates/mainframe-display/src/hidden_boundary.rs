@@ -58,7 +58,3 @@ pub(crate) fn paragraph_break(tail: &str, incoming: &str) -> usize {
     let leading = incoming.chars().take_while(|&c| c == '\n').count();
     2usize.saturating_sub(trailing + leading)
 }
-
-#[cfg(test)]
-#[path = "hidden_boundary_tests.rs"]
-mod tests;

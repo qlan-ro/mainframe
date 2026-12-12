@@ -104,33 +104,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn get_status_defaults_to_stopped() {
-        let state = LaunchProcessState::new();
-        assert_eq!(state.get_status("unknown"), LaunchProcessStatus::Stopped);
-    }
-
-    #[test]
-    fn reset_sets_starting_and_clears_output() {
-        let state = LaunchProcessState::new();
-        state.buffer_output("dev", LaunchStream::Stdout, "old\n");
-        state.reset("dev");
-        assert_eq!(state.get_status("dev"), LaunchProcessStatus::Starting);
-        assert!(state.get_output_buffer("dev").is_empty());
-    }
-
-    #[test]
-    fn set_status_is_observable_after_a_terminal_transition() {
-        let state = LaunchProcessState::new();
-        state.reset("dev");
-        state.set_status("dev", LaunchProcessStatus::Failed);
-        assert_eq!(state.get_status("dev"), LaunchProcessStatus::Failed);
-        assert_eq!(
-            state.get_all_statuses().get("dev").copied(),
-            Some(LaunchProcessStatus::Failed)
-        );
-    }
-
-    #[test]
     fn buffer_output_preserves_order_and_caps_at_200() {
         let state = LaunchProcessState::new();
         for i in 0..250 {

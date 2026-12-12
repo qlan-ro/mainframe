@@ -1,145 +1,96 @@
 import { expect, it, vi } from 'vitest';
-import { subscribeSelectedChat } from '../selected-chat-activation';
-import { chatControllerRegistry } from '../chat-controller-registry';
 import { resetBootPrewarm, startBootChatPrewarm } from '../boot-chat-prewarm';
+import { chatControllerRegistry } from '../chat-controller-registry';
+import { subscribeSelectedChat } from '../selected-chat-activation';
 
 function fixture() {
   let mainThreadId = 'first';
+  const calls: string[] = [];
   const listeners = new Set<() => void>();
-  const source = {
-    getState: () => ({ mainThreadId }),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+  const controller = (id: string, remote = true) => ({
+    hasRemoteId: () => remote,
+    subscribeLive: vi.fn(() => (calls.push(`${id}:live`), () => calls.push(`${id}:unlive`))),
+    holdActive: vi.fn(() => (calls.push(`${id}:hold`), () => calls.push(`${id}:release`))),
+  });
+  const first = controller('first');
+  const controllers: Record<string, ReturnType<typeof controller>> = {
+    first,
+    'first-alias': first,
+    second: controller('second'),
+    local: controller('local', false),
   };
   return {
-    source,
+    first,
     listeners,
-    select(id: string) {
+    subscribe: () =>
+      subscribeSelectedChat(
+        {
+          getState: () => ({ mainThreadId }),
+          subscribe: (listener) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        },
+        (id) => controllers[id],
+      ),
+    select: (id: string) => {
       mainThreadId = id;
       listeners.forEach((listener) => listener());
     },
+    /** What happened since the last look. */
+    take: () => calls.splice(0),
   };
 }
 
-function controller(id: string, order: string[], remote = true) {
-  const live = vi.fn(() => {
-    order.push(`${id}:subscribe`);
-    return () => order.push(`${id}:unsubscribe`);
-  });
-  const hold = vi.fn(() => {
-    order.push(`${id}:hold`);
-    return () => order.push(`${id}:release`);
-  });
-  return { hasRemoteId: () => remote, subscribeLive: live, holdActive: hold };
-}
+const HOLD = ['first:live', 'first:hold'];
+const RELEASE = ['first:unlive', 'first:release'];
 
-it('starts the current controller immediately and switches synchronously before the next render', () => {
-  const state = fixture();
-  const order: string[] = [];
-  const first = controller('first', order);
-  const second = controller('second', order);
-  const stop = subscribeSelectedChat(state.source, (id) => (id === 'first' ? first : second));
-  expect(order).toEqual(['first:subscribe', 'first:hold']);
-  state.select('second');
-  expect(order.slice(2)).toEqual(['first:unsubscribe', 'first:release', 'second:subscribe', 'second:hold']);
+it('holds the selected session at once, and swaps it in the same tick', () => {
+  const { subscribe, select, take, listeners } = fixture();
+  const stop = subscribe();
+  expect(take()).toEqual(HOLD);
+  select('first-alias');
+  select('first-alias');
+  expect(take()).toEqual([]);
+  select('second');
+  expect(take()).toEqual([...RELEASE, 'second:live', 'second:hold']);
+  // A draft without a daemon chat, or no controller yet: the thread's own runtime activates it.
+  select('local');
+  expect(take()).toEqual(['second:unlive', 'second:release']);
+  select('missing');
+  expect(take()).toEqual([]);
+
+  select('first');
+  expect(take()).toEqual(HOLD);
   stop();
-  expect(order.slice(-2)).toEqual(['second:unsubscribe', 'second:release']);
-  expect(state.listeners.size).toBe(0);
-});
-
-it('keeps one hold when aliases or metadata notifications resolve to the same controller', () => {
-  const state = fixture();
-  const selected = controller('shared', []);
-  const stop = subscribeSelectedChat(state.source, () => selected);
-  state.select('remote-alias');
-  state.select('remote-alias');
-  expect(selected.subscribeLive).toHaveBeenCalledTimes(1);
-  expect(selected.holdActive).toHaveBeenCalledTimes(1);
   stop();
+  expect(take()).toEqual(RELEASE);
+  expect(listeners.size).toBe(0);
+  subscribe()();
+  expect(take()).toEqual([...HOLD, ...RELEASE]);
 });
 
-it('leaves missing and local-only controllers to runtime activation', () => {
-  const state = fixture();
-  const local = controller('local', [], false);
-  const find = vi.fn((id: string) => (id === 'local' ? local : undefined));
-  const stop = subscribeSelectedChat(state.source, find);
-  state.select('local');
-  expect(local.subscribeLive).not.toHaveBeenCalled();
-  expect(local.holdActive).not.toHaveBeenCalled();
-  stop();
-  expect(state.listeners.size).toBe(0);
-});
-
-it('balances setup cleanup setup and tolerates repeated cleanup', () => {
-  const state = fixture();
-  const order: string[] = [];
-  const selected = controller('current', order);
-  const firstStop = subscribeSelectedChat(state.source, () => selected);
-  firstStop();
-  firstStop();
-  const secondStop = subscribeSelectedChat(state.source, () => selected);
-  secondStop();
-  expect(order).toEqual([
-    'current:subscribe',
-    'current:hold',
-    'current:unsubscribe',
-    'current:release',
-    'current:subscribe',
-    'current:hold',
-    'current:unsubscribe',
-    'current:release',
-  ]);
-  expect(state.listeners.size).toBe(0);
-});
-
-it('releases both controllers when selection changes during acquisition', () => {
-  const state = fixture();
-  const order: string[] = [];
-  const first = controller('first', order);
-  const second = controller('second', order);
+it('releases both controllers when the selection changes during acquisition', () => {
+  const { first, subscribe, select, take } = fixture();
+  const hold = first.holdActive.getMockImplementation()!;
   first.holdActive.mockImplementationOnce(() => {
-    order.push('first:hold');
-    state.select('second');
-    return () => order.push('first:release');
+    select('second');
+    return hold();
   });
-  const stop = subscribeSelectedChat(state.source, (id) => (id === 'first' ? first : second));
-  stop();
-  expect(order.filter((entry) => entry.endsWith(':release')).sort()).toEqual(['first:release', 'second:release']);
-  expect(order.filter((entry) => entry.endsWith(':unsubscribe')).sort()).toEqual([
-    'first:unsubscribe',
-    'second:unsubscribe',
-  ]);
+  subscribe()();
+  expect(take().sort()).toEqual(
+    [...HOLD, ...RELEASE, 'second:hold', 'second:live', 'second:release', 'second:unlive'].sort(),
+  );
 });
 
 it('releases the boot guess only after the selection holds the same chat', () => {
-  const state = fixture();
-  const order: string[] = [];
-  const first = controller('first', order);
-  const spy = vi.spyOn(chatControllerRegistry, 'getOrCreate').mockReturnValue(first as never);
+  const { first, subscribe, take } = fixture();
+  const getOrCreate = vi.spyOn(chatControllerRegistry, 'getOrCreate').mockReturnValue(first as never);
   startBootChatPrewarm(1, 'first');
-  expect(order).toEqual(['first:subscribe', 'first:hold']);
-  order.length = 0;
-  const stop = subscribeSelectedChat(state.source, () => first);
-  // Two acquisitions: the selection's own, then the guess steps aside.
-  expect(order).toEqual(['first:subscribe', 'first:hold', 'first:unsubscribe', 'first:release']);
+  expect(take()).toEqual(HOLD);
+  const stop = subscribe();
+  expect(take()).toEqual([...HOLD, ...RELEASE]);
   stop();
-  spy.mockRestore();
-  resetBootPrewarm();
-});
-
-it('leaves the boot guess alone while a different chat is selected', () => {
-  const state = fixture();
-  const order: string[] = [];
-  const guessed = controller('guessed', order);
-  const other = controller('other', order);
-  const spy = vi.spyOn(chatControllerRegistry, 'getOrCreate').mockReturnValue(guessed as never);
-  startBootChatPrewarm(1, 'guessed');
-  order.length = 0;
-  const stop = subscribeSelectedChat(state.source, () => other);
-  expect(order).toEqual(['other:subscribe', 'other:hold']);
-  stop();
-  spy.mockRestore();
+  getOrCreate.mockRestore();
   resetBootPrewarm();
 });

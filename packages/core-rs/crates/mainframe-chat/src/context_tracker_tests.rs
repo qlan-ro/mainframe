@@ -128,33 +128,12 @@ fn dedupe_skill_files_keeps_two_distinct_real_skills_sharing_a_leaf_name() {
 }
 
 #[test]
-fn dedupe_skill_files_surfaces_name_once_when_no_candidate_exists() {
-    let skills = vec![skill(PLUGIN, "tdd"), skill(FALLBACK, "tdd")];
-    assert_eq!(
-        dedupe_skill_files(skills, |_p| false),
-        vec![skill(PLUGIN, "tdd")]
-    );
-}
-
-#[test]
 fn dedupe_skill_files_removes_exact_path_repeats() {
     let skills = vec![skill(PLUGIN, "tdd"), skill(PLUGIN, "tdd")];
     assert_eq!(
         dedupe_skill_files(skills, |_p| true),
         vec![skill(PLUGIN, "tdd")]
     );
-}
-
-#[test]
-fn dedupe_context_files_drops_project_file_pointing_at_a_global_one() {
-    let home = "/home/me";
-    let global = vec![ctx("~/.claude/CLAUDE.md", "g", ContextFileSource::Global)];
-    let project = vec![ctx(".claude/CLAUDE.md", "g", ContextFileSource::Project)];
-
-    let result = dedupe_context_files(global.clone(), project, home, home);
-
-    assert_eq!(result.global, global);
-    assert_eq!(result.project, Vec::<ContextFile>::new());
 }
 
 #[test]

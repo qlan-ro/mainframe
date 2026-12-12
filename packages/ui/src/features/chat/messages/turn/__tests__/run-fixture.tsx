@@ -5,6 +5,7 @@
  */
 import { act, render } from '@testing-library/react';
 import { useMemo, type ReactNode } from 'react';
+import { expect } from 'vitest';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
@@ -12,7 +13,6 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import {
@@ -148,19 +148,31 @@ export class Session {
 const headers = () =>
   Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="chat-work-toggle-"], [data-running-turn]'));
 const isRunning = (header: HTMLElement) => header.dataset.runningTurn !== undefined;
-export const names = () =>
-  headers().map((header) => (isRunning(header) ? 'Running' : header.getAttribute('aria-label')!.split(/[:,]/)[0]));
-export const opened = () =>
-  headers().map((header) => isRunning(header) || header.getAttribute('aria-expanded') === 'true');
+const opened = () => headers().map((header) => isRunning(header) || header.getAttribute('aria-expanded') === 'true');
 export const states = () =>
   headers().map((header) =>
     isRunning(header) ? 'running' : header.closest<HTMLElement>('[data-work-state]')!.dataset.workState,
   );
 
+/** How each turn with work stands, in order, with a "+" after a finished turn whose record is open. */
+export const standing = () =>
+  headers()
+    .map((header, index) => `${states()[index]}${!isRunning(header) && opened()[index] ? '+' : ''}`)
+    .join(' ');
+
+export type Step = [events: ChatStateEvent[], stands: string];
+/** Applies each step's events, and reads how the turns stand after it. */
+export async function play(session: Session, steps: readonly Step[]): Promise<void> {
+  for (const [index, [events, stands]] of steps.entries()) {
+    await session.apply(...events);
+    expect([index, standing()]).toEqual([index, stands]);
+  }
+}
+
 /** What each provider says about a part of a turn that goes on. */
-export const PROVIDERS: [string, Partial<TranscriptPresentation> | undefined][] = [
-  ['codex', { provider: 'codex', turnId: 't1', state: 'running' }],
+export const PROVIDERS: [string, 'running' | 'invalid' | undefined][] = [
+  ['Codex', 'running'],
   // A message in the middle of Claude's turn makes its presentation invalid, for the rest of the turn.
-  ['claude', { provider: 'claude', turnId: 't1', state: 'invalid' }],
+  ['Claude', 'invalid'],
   ['a provider that says nothing', undefined],
 ];

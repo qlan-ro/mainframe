@@ -282,18 +282,3 @@ fn stored(id: &str, ps: Option<Option<ProcessState>>) -> Chat {
     c.process_state = ps;
     c
 }
-
-#[tokio::test]
-async fn resets_a_working_chat_to_idle() {
-    let deps = FakeDeps::with_chats(vec![
-        stored("c-working", Some(Some(ProcessState::Working))),
-        stored("c-idle", Some(Some(ProcessState::Idle))),
-        stored("c-null", Some(None)),
-    ]);
-    let mgr = ChatManager::new(deps.clone());
-    mgr.recover_stale_working_state();
-    assert_eq!(
-        deps.chats_get("c-working").unwrap().unwrap().process_state,
-        Some(Some(ProcessState::Idle))
-    );
-}

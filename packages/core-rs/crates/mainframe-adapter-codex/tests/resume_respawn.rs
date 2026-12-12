@@ -2,7 +2,7 @@
 //! (an idle exit, a daemon restart) must report only the resumed thread's
 //! real id — never the spawn-time placeholder `self.id` mints for every
 //! session. A placeholder reported here would make
-//! `mainframe_db::chat_segments::record_native_id` see a differing id on a
+//! `SegmentsRepository::record_native_id` see a differing id on a
 //! segment that has already run a turn and open a spurious `context_reset`
 //! segment plus a false "context reset" divider on every respawn.
 #![cfg(unix)]
@@ -44,6 +44,7 @@ async fn resuming_a_finished_chat_reports_only_the_real_thread_id() {
     // has a stored native thread id and no fork source.
     let session = CodexSession::new(
         mainframe_types::adapter::SessionOptions {
+            codex_home: None,
             project_path: project_dir.path().to_str().unwrap().to_string(),
             ..options(Some("thread-1"), None)
         },

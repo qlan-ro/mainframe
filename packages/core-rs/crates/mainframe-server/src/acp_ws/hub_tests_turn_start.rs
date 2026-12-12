@@ -30,25 +30,6 @@ async fn a_live_running_frame_carries_the_recorded_start() {
 }
 
 #[tokio::test]
-async fn every_attached_connection_receives_the_identical_start() {
-    let hub = hub();
-    let (_a, first, mut rx_first) = hub.register("mock-cli".to_string());
-    let (_b, second, mut rx_second) = hub.register("mock-cli".to_string());
-    hub.attach(&first, "chat-1");
-    hub.attach(&second, "chat-1");
-
-    hub.on_chat_surface_event(turn_started(Some(STARTED_AT)));
-
-    let first_frames = drain(&mut rx_first);
-    let second_frames = drain(&mut rx_second);
-    assert_eq!(first_frames, second_frames);
-    assert_eq!(
-        first_frames[0]["params"]["update"]["_meta"]["_mainframe.dev"]["startedAtMs"],
-        json!(STARTED_AT)
-    );
-}
-
-#[tokio::test]
 async fn an_unknown_start_omits_meta_entirely() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());

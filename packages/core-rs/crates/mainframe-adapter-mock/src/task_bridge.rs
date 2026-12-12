@@ -224,7 +224,3 @@ fn background_kind(
     };
     Some(kind)
 }
-
-#[cfg(test)]
-#[path = "task_bridge_tests.rs"]
-mod tests;

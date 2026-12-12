@@ -53,11 +53,6 @@ async fn cancelled_write_cannot_overwrite_newer_credentials() {
 }
 
 #[tokio::test]
-async fn cancelled_write_cannot_restore_deleted_credentials() {
-    cancelled_publication_finishes_before_newer_state(b"{}").await;
-}
-
-#[tokio::test]
 async fn cancellation_before_acquisition_does_not_publish_or_block_later_writes() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("data");

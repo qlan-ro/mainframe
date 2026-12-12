@@ -1,153 +1,109 @@
+/** The chat column keeps its chat's turns across a switch (todo #491), while they are still what it would draw. */
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { afterEach, describe, expect, it } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { act, render, renderHook } from '@testing-library/react';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
-import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { buildChatExtras } from '../../../runtime/chat-extras';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { assistant, bash, scope, text, user } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 import type { TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { releaseTranscriptViewModels, transcriptViewModels, useTranscriptTurns } from '../use-transcript-turns';
+import { TurnFixture, prompt } from './fixtures';
+
+vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
+vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: vi.fn().mockResolvedValue([]) }));
+
+const windowAt = (floorItemId: string) =>
+  ({ historyWindow: { hasMore: true, loading: false, floorItemId } }) as Partial<ChatThreadState>;
 
 /** Just what the cache reads of a controller: its window, and a way to hear it change. */
-function fakeController(floorItemId: string) {
-  let state = {
-    historyWindow: { hasMore: true, loading: false, floorItemId },
-    windowMessages: null,
-  } as unknown as ChatThreadState;
+function fakeController() {
+  let state = { ...windowAt('u5'), windowMessages: null } as ChatThreadState;
   const listeners = new Set<() => void>();
-  const controller = {
-    getState: () => state,
-    subscribeState: (listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+  const subscribeState = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
   };
+  const controller = { getState: () => state, subscribeState } as unknown as AcpChatController;
   const set = (next: Partial<ChatThreadState>) => {
     state = { ...state, ...next };
     listeners.forEach((listener) => listener());
   };
-  return { controller: controller as unknown as AcpChatController, set, listeners };
+  return { controller, set, listeners };
 }
 
-const column = ({ children }: { children: ReactNode }) => (
-  <PanelColumnContext.Provider value="main">{children}</PanelColumnContext.Provider>
-);
 const ROOT = scope({ rootThreadId: 'chat-1' });
-const tail = (): TranscriptMessage[] => [user('u5', 'latest'), assistant('a5', [text('Latest reply')])];
+const TAIL: TranscriptMessage[] = [user('u5', 'latest'), assistant('a5', [bash('ls'), text('Latest reply')])];
+const OLDER = [user('u4', 'older'), assistant('a4', [text('Older reply')]), ...TAIL];
 
-function mount(controller: AcpChatController, messages: readonly TranscriptMessage[]) {
-  return renderHook(({ list }) => useTranscriptTurns(list, ROOT, () => controller), {
-    initialProps: { list: messages },
-    wrapper: column,
+let fake: ReturnType<typeof fakeController>;
+const mount = (scoped: TurnScope = ROOT) =>
+  renderHook(({ list, scoped }) => useTranscriptTurns(list, scoped, () => fake.controller), {
+    initialProps: { list: TAIL, scoped },
+    wrapper: ({ children }) => <PanelColumnContext.Provider value="main">{children}</PanelColumnContext.Provider>,
   });
-}
 
-afterEach(() => {
+beforeEach(() => {
+  fake = fakeController();
   useUiPrefs.setState({ finishedWork: 'fold' });
 });
+afterEach(() => releaseTranscriptViewModels(fake.controller));
 
-describe('the chat column keeps its turns across a switch', () => {
-  it('reuses the model when the chat comes back unchanged', () => {
-    const { controller } = fakeController('u5');
-    const messages = tail();
-    const first = mount(controller, messages);
-    const model = first.result.current;
-    first.unmount();
-    const again = mount(controller, [...messages]);
-    expect(again.result.current).toBe(model);
-    again.unmount();
-    releaseTranscriptViewModels(controller);
-  });
-
-  it.each([
-    ['an older page landed', { historyWindow: { hasMore: true, loading: false, floorItemId: 'u4' } }],
-    ['the window was trimmed', { historyWindow: { hasMore: true, loading: false, floorItemId: 'u6' } }],
-    ['a jump window opened', { windowMessages: [] }],
-  ] as const)('drops the kept model of a chat off screen when %s', (_, change) => {
-    const { controller, set, listeners } = fakeController('u5');
-    const first = mount(controller, tail());
-    first.unmount();
-    expect(transcriptViewModels.size).toBe(1);
-    act(() => set(change as Partial<ChatThreadState>));
-    expect(transcriptViewModels.size).toBe(0);
-    expect(listeners.size).toBe(0);
-    // Back on screen, the rows are built from the window the chat has now.
-    const older = [user('u4', 'older'), assistant('a4', [text('Older reply')]), ...tail()];
-    const again = mount(controller, older);
-    expect([...again.result.current.slices.keys()]).toEqual(['a4', 'a5']);
-    again.unmount();
-    releaseTranscriptViewModels(controller);
-  });
-
-  it('keeps the model through a switch that leaves the window as it was', () => {
-    const { controller, set } = fakeController('u5');
-    const messages = tail();
-    const first = mount(controller, messages);
-    const model = first.result.current;
-    first.unmount();
-    // A resume on the way back hands over the same window in a new history object.
-    act(() => set({ historyWindow: { hasMore: true, loading: false, floorItemId: 'u5' } }));
-    const again = mount(controller, messages);
-    expect(again.result.current).toBe(model);
-    again.unmount();
-    releaseTranscriptViewModels(controller);
-  });
-
-  it('rebuilds after a display setting changes', () => {
-    const { controller } = fakeController('u5');
-    const messages = tail();
-    const first = mount(controller, messages);
-    const model = first.result.current;
-    first.unmount();
-    act(() => useUiPrefs.setState({ finishedWork: 'open' }));
-    expect(transcriptViewModels.size).toBe(0);
-    const again = mount(controller, messages);
-    expect(again.result.current).not.toBe(model);
-    again.unmount();
-    releaseTranscriptViewModels(controller);
-  });
-
-  it('keeps nothing for a view outside the chat column', () => {
-    const { controller } = fakeController('u5');
-    const { unmount } = renderHook(() => useTranscriptTurns(tail(), ROOT, () => controller));
-    expect(transcriptViewModels.size).toBe(0);
-    unmount();
-  });
+it.each<[string, boolean, () => void]>([
+  ['nothing happened', true, () => {}],
+  // A resume on the way back hands over the same window in a new history object.
+  ['it resumed with the same window', true, () => fake.set(windowAt('u5'))],
+  ['an older page landed', false, () => fake.set(windowAt('u4'))],
+  ['the window was trimmed', false, () => fake.set(windowAt('u6'))],
+  ['a jump window opened', false, () => fake.set({ windowMessages: [] })],
+  ['a display setting changed', false, () => useUiPrefs.setState({ finishedWork: 'open' })],
+])('when %s while the chat was off screen, its model is kept: %s', (_what, kept, happen) => {
+  const first = mount();
+  const model = first.result.current;
+  first.unmount();
+  expect([transcriptViewModels.size, fake.listeners.size]).toEqual([1, 1]);
+  act(happen);
+  expect([transcriptViewModels.size, fake.listeners.size]).toEqual(kept ? [1, 1] : [0, 0]);
+  const again = mount();
+  expect(again.result.current === model).toBe(kept);
+  // The rows are built from the messages the chat has now.
+  again.rerender({ list: OLDER, scoped: ROOT });
+  expect([...again.result.current.slices.keys()]).toEqual(['a4', 'a5']);
+  again.unmount();
 });
 
-describe('the same window under another scope', () => {
-  const messages = [user('u1', 'run it'), assistant('a1', [bash('ls'), text('Listed')])];
-  function mountScoped(controller: AcpChatController, initial: TurnScope) {
-    return renderHook(({ scoped }) => useTranscriptTurns(messages, scoped, () => controller), {
-      initialProps: { scoped: initial },
-      wrapper: column,
-    });
-  }
+const pending = (...ids: string[]) => ({ pendingToolIds: new Set(ids) });
+it.each<[string, boolean, Partial<TurnScope>, Partial<TurnScope>]>([
+  ['a pending permission', false, {}, pending('ls-call')],
+  ['the run it began after', false, {}, { runAfter: 'u5' }],
+  ['whether its work can still be going', false, {}, { live: false }],
+  ['whether the chat runs', false, {}, { isRunning: true }],
+  ['the order of the same pending calls', true, pending('b', 'a'), pending('a', 'b')],
+])('on a change of %s, the model of the same window is kept: %s', (_what, kept, from, to) => {
+  const view = mount({ ...ROOT, ...from });
+  const model = view.result.current;
+  view.rerender({ list: TAIL, scoped: { ...ROOT, ...to } });
+  expect(view.result.current === model).toBe(kept);
+  view.unmount();
+});
 
-  it.each([
-    ['a pending permission', { pendingToolIds: new Set(['ls-call']) }],
-    ['the run it began after', { runAfter: 'u1' }],
-    ['whether its work can still be going', { live: false }],
-    ['whether the chat runs', { isRunning: true }],
-  ] as const)('rebuilds for %s', (_, change) => {
-    const { controller } = fakeController('u1');
-    const view = mountScoped(controller, ROOT);
-    const model = view.result.current;
-    view.rerender({ scoped: { ...ROOT, ...change } });
-    expect(view.result.current).not.toBe(model);
-    view.unmount();
-    releaseTranscriptViewModels(controller);
-  });
-
-  it('reuses the model for the same pending set in another order', () => {
-    const { controller } = fakeController('u1');
-    const view = mountScoped(controller, { ...ROOT, pendingToolIds: new Set(['b', 'a']) });
-    const model = view.result.current;
-    view.rerender({ scoped: { ...ROOT, pendingToolIds: new Set(['a', 'b']) } });
-    expect(view.result.current).toBe(model);
-    view.unmount();
-    releaseTranscriptViewModels(controller);
-  });
+it.each([
+  ['kept from the chat column', 'main', 1],
+  ['not kept from a view beside it', null, 0],
+] as const)('the transcript’s turns are %s', (_where, column, kept) => {
+  vi.spyOn(chatControllerRegistry, 'get').mockImplementation((id) => (id === 'chat-1' ? fake.controller : undefined));
+  onTestFinished(() => void vi.restoreAllMocks());
+  const extras = buildChatExtras(fake.controller, 31415, createChatThreadState('chat-1'));
+  render(
+    <PanelColumnContext.Provider value={column}>
+      <TurnFixture rootId={`cache-${column}`} messages={[prompt('Hi')]} extras={extras} />
+    </PanelColumnContext.Provider>,
+  ).unmount();
+  expect(transcriptViewModels.size).toBe(kept);
 });

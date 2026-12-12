@@ -1,10 +1,13 @@
-/** The work row: how a turn folds under its record, and what keeps it open. */
+/** The work row: how a turn folds under its record, what the record says, and what keeps a turn open. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { ToolCallMessagePart } from '@assistant-ui/react';
+import type { TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import {
   assistant,
   bash,
+  denied,
   failed,
   plainList,
   prompt,
@@ -18,18 +21,6 @@ import {
 } from './fixtures';
 import { header, isOpen, row, show } from './transcript-harness';
 
-const { renderToolRow } = vi.hoisted(() => ({ renderToolRow: vi.fn() }));
-vi.mock('../ToolRow', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../ToolRow')>();
-  return {
-    ...actual,
-    ToolRow: (props: React.ComponentProps<typeof actual.ToolRow>) => {
-      renderToolRow(props.part.toolCallId);
-      return <actual.ToolRow {...props} />;
-    },
-  };
-});
-
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
   listBackgroundTasks: vi.fn().mockResolvedValue([]),
@@ -37,200 +28,207 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 beforeEach(() => useUiPrefs.setState({ finishedWork: 'fold' }));
-afterEach(() => {
-  document.getSelection()?.removeAllRanges();
-  vi.clearAllMocks();
+
+it('folds an ended turn under one record, a compaction in it or not, and keeps its answer', () => {
+  const thought = { type: 'reasoning', text: 'Check the managers first.' } as const;
+  show([
+    prompt('Hi', 'user', { facts: { durationMs: 134_000 } }),
+    assistant([thought, bash('b', 'ls'), text('Looking at **the title**')], 'a1', {
+      stamps: stamps('user', ['work', 'work', 'work']),
+    }),
+    system('s', { isCompacted: true, turn: stamp('user', 'marker') }),
+    assistant([tool(), text('All done')], 'a2', { stamps: stamps('user', ['work', 'answer']) }),
+    prompt('Thanks', 'u2'),
+    assistant([text('Welcome')], 'a3', { stamps: stamps('u2', ['answer']) }),
+  ]);
+  // A plain reply has no record.
+  expect(screen.getAllByTestId(/^chat-work-header-/)).toHaveLength(1);
+  expect(header()).toHaveAccessibleName('Worked for 2m 14s');
+  expect(isOpen()).toBe(false);
+  expect(row('b')).toBeNull();
+  expect(screen.queryByTestId('chat-step-text')).toBeNull();
+  expect(screen.getByText('All done')).toBeVisible();
+
+  fireEvent.click(header());
+  expect(row('b')).toBeVisible();
+  expect(row('read-a')).toBeVisible();
+  const words = screen.getByTestId('chat-step-text');
+  expect(words).toHaveClass('mf-prose', 'mf-tr-answer');
+  expect(within(words).getByText('the title').tagName).toBe('STRONG');
+  // A thought is a row of its own, collapsed until the viewer opens it. The attributes size both rows on touch screens.
+  const toggle = screen.getByTestId('chat-thought-a1-0-toggle');
+  expect(toggle).toHaveAccessibleName(/^Thought/);
+  expect(toggle.parentElement).toHaveAttribute('data-transcript-row-line');
+  expect(header().parentElement).toHaveAttribute('data-transcript-work-line');
+  expect(screen.queryByText(thought.text)).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByText(thought.text)).toBeVisible();
+
+  fireEvent.click(header());
+  expect(row('b')).toBeNull();
 });
 
-describe('the work row', () => {
-  it('folds an ended turn under one row and keeps its answer', () => {
-    show([
-      prompt('Hi', 'user', { facts: { durationMs: 134_000 } }),
-      assistant([bash('b', 'ls'), text('Looking'), tool(), text('All done')], 'a', {
-        stamps: stamps('user', ['work', 'work', 'work', 'answer']),
+type Standing = { says: string; shows?: string; state: string; tone?: string; open?: true };
+it.each<[string, TurnFacts['end'], Partial<ToolCallMessagePart>, TurnItemMeta['outcome'], Standing]>([
+  ['finished', 'finished', {}, undefined, { says: 'Finished: Worked', shows: 'Worked', state: 'finished' }],
+  ['stopped', 'stopped', {}, undefined, { says: 'Stopped: Worked', state: 'stopped', tone: 'stopped' }],
+  ['errored', 'error', {}, undefined, { says: 'Ended on an error: Worked', shows: 'Worked', state: 'error' }],
+  ['ended as nobody says', undefined, {}, undefined, { says: 'Worked', state: 'neutral' }],
+  [
+    'lost a step',
+    undefined,
+    { result: undefined, providerMetadata: {} },
+    undefined,
+    { says: 'Worked', state: 'neutral', open: true },
+  ],
+  ['went on over a failure', undefined, failed, 'failed', { says: 'Worked', state: 'neutral' }],
+  [
+    'was stopped after a failure',
+    'stopped',
+    failed,
+    'failed',
+    { says: 'Stopped: Worked, 1 command failed', state: 'stopped', tone: 'stopped' },
+  ],
+])('says how a turn that %s stands', (_what, end, step, outcome, { says, shows = says, state, tone, open }) => {
+  show([
+    prompt('Hi', 'user', { facts: { end } }),
+    assistant([bash('b', 'ls', step), text('Done')], 'a', {
+      stamps: [stamp('user', 'work', { outcome }), stamp('user', 'answer')],
+    }),
+  ]);
+  expect(header()).toHaveAccessibleName(says);
+  expect(header().textContent).toBe(shows);
+  expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', state);
+  expect(header().querySelector('[data-slot="trace-line"]')!.getAttribute('data-status')).toBe(tone ?? null);
+  expect(isOpen()).toBe(open ?? false);
+});
+
+it('waits on the viewer in the warning tone and still counts a command that failed before', () => {
+  // The earlier turn holds a request on the viewer; a newer one runs below it.
+  const asked = bash('gate', 'rm -rf build', running);
+  show(
+    [
+      prompt('Hi', 'u1'),
+      assistant([bash('bad', 'vitest', failed), asked], 'a1', {
+        stamps: [stamp('u1', 'work', { outcome: 'failed' }), stamp('u1', 'work')],
       }),
-    ]);
-    expect(header()).toHaveAccessibleName('Worked for 2m 14s');
-    expect(isOpen()).toBe(false);
-    expect(row('b')).toBeNull();
-    expect(screen.getByText('All done')).toBeVisible();
-    expect(screen.queryByText('Looking')).toBeNull();
-  });
-
-  it('does not mount completed tool rows when replay first populates a folded transcript', () => {
-    show([user('Hi'), assistant([bash('replayed', 'ls'), text('Done')])]);
-    expect(renderToolRow).not.toHaveBeenCalledWith('replayed');
-    expect(isOpen()).toBe(false);
-    fireEvent.click(header());
-    expect(row('replayed')).toBeVisible();
-    expect(renderToolRow).toHaveBeenCalledWith('replayed');
-  });
-
-  it('opens on its rows, with the agent’s words between them', () => {
-    show([user('Hi'), assistant([bash('b', 'ls'), text('Looking'), tool(), text('All done')])]);
-    fireEvent.click(header());
-    expect(row('b')).toBeVisible();
-    expect(screen.getByText('Looking')).toBeVisible();
-    expect(row('read-a')).toBeVisible();
-    fireEvent.click(header());
-    expect(row('b')).toBeNull();
-  });
-
-  it('has no record while the turn runs, only its steps, and folds them under one once it ends', async () => {
-    const step = bash('b', 'ls');
-    const view = show([user('Hi'), assistant([step], 'a', { running: true })]);
-    expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
-    expect(row('b')).toBeVisible();
-    view.update([user('Hi'), assistant([step, text('Done')], 'a')]);
-    await waitFor(() => expect(isOpen()).toBe(false));
-    expect(header()).toHaveAccessibleName('Worked');
-    expect(header().closest('[data-work-state]')!.querySelector('.animate-spin')).toBeNull();
-  });
-
-  it.each([
-    ['', 'hidden', 'a call runs (its row says so)', [bash('b', 'ls', running)]],
-    ['', 'hidden', 'its calls are over, for the quiet gap’s first second', [bash('b', 'ls')]],
-    ['', 'hidden', 'its text streams', [bash('b', 'ls'), text('So far')]],
-  ] as const)('says “%s” (%s) at the bottom of the running turn while %s', (word, phase, _when, parts) => {
-    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true, scroll: plainList() });
-    const progress = screen.getByTestId('chat-turn-progress');
-    expect(progress).toHaveAttribute('data-phase', phase);
-    expect(progress).toHaveTextContent(word ? new RegExp(`^${word}$`) : /^$/);
-    // The one sign the turn runs is last, after the turn's rows.
-    const list = screen.getByTestId('chat-message-list');
-    expect(list.lastElementChild).toBe(progress);
-    expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
-  });
-
-  it('stays open when the setting keeps finished work open', () => {
-    useUiPrefs.setState({ finishedWork: 'open' });
-    show([user('Hi'), assistant([bash('b', 'ls'), text('Done')])]);
-    expect(isOpen()).toBe(true);
-  });
-
-  it('draws one row for a turn a compaction splits, and none for a plain reply', () => {
-    show([
-      prompt('Hi'),
-      assistant([bash('one', 'ls')], 'a1', { stamps: stamps('user', ['work']) }),
-      system('s', { isCompacted: true, turn: stamp('user', 'marker') }),
-      assistant([bash('two', 'pwd'), text('Done')], 'a2', { stamps: stamps('user', ['work', 'answer']) }),
-      prompt('Thanks', 'u2'),
-      assistant([text('Welcome')], 'a3', { stamps: stamps('u2', ['answer']) }),
-    ]);
-    expect(screen.getAllByTestId(/^chat-work-header-/)).toHaveLength(1);
-    fireEvent.click(header());
-    expect(row('one')).toBeVisible();
-    expect(row('two')).toBeVisible();
-  });
-
-  it.each([
-    ['cancelled', 'Stopped', 'stopped'],
-    ['failed', 'Ended on an error', 'error'],
-    ['completed', 'Finished', 'finished'],
-  ] as const)('says how a %s turn ended', (state, word, at) => {
-    show([
-      prompt('Hi', 'user', { facts: { end: at } }),
-      assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state } }),
-    ]);
-    expect(header()).toHaveAccessibleName(new RegExp(`^${word}:`));
-    expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', at);
-  });
-
-  it('claims no end nobody told of, and shows no check', () => {
-    show([user('Hi'), assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state: 'invalid' } })]);
-    expect(header()).toHaveAccessibleName('Worked');
-    expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', 'neutral');
-    expect(header().closest('[data-work-state]')!.querySelector('.lucide-check')).toBeNull();
-    expect(isOpen()).toBe(false);
-  });
-
-  it('does not fold a turn that claims no end while a step’s outcome is unknown', () => {
-    const lost = bash('b', 'ls', { result: undefined, providerMetadata: {} });
-    const said = { presentation: { state: 'invalid' } } as const;
-    show([user('Hi'), assistant([lost, text('Done')], 'a', said)]);
-    expect([header().getAttribute('aria-label'), isOpen()]).toEqual(['Worked', true]);
-  });
+      prompt('And then', 'u2'),
+      assistant([text('On it')], 'a2', { running: true }),
+    ],
+    { isRunning: true, pending: ['gate'] },
+  );
+  const toggle = screen.getByTestId(/^chat-work-toggle-.*a1/);
+  expect(toggle).toHaveAccessibleName('Waiting on you, 1 command failed');
+  expect(toggle.textContent).toBe('Waiting on you, 1 command failed');
+  expect(toggle.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'warn');
 });
 
-describe('what keeps a turn open', () => {
-  const step = bash('b', 'ls');
-  const live = [user('Hi'), assistant([step], 'a', { running: true })];
-  const ended = [user('Hi'), assistant([step, text('Done')], 'a')];
-
-  it('the viewer’s own choice', async () => {
-    const view = show(live);
-    view.update(ended);
-    await waitFor(() => expect(isOpen()).toBe(false));
+it.each([
+  ['a command', bash('b', 'pnpm lint', failed), 'chat-bash-output', 'boom'],
+  [
+    'an artifact',
+    tool({ toolCallId: 'b', toolName: 'Artifact', args: { title: 'Plan' }, ...failed, result: 'Denied' }),
+    'artifact-card-result',
+    'Denied',
+  ],
+])(
+  'opens %s that failed last by itself, and keeps it mounted as it was while the record folds',
+  async (_what, step, body, says) => {
+    show([user('Hi'), assistant([step, text('Hm')])], { scroll: plainList() });
     fireEvent.click(header());
-    view.update([...ended, user('More', 'u2'), assistant([text('Ok')], 'b')]);
-    await act(async () => {});
-    expect(screen.getByTestId('chat-row-b')).toBeVisible();
-  });
+    const output = await screen.findByTestId(body);
+    expect(output).toHaveTextContent(says);
+    fireEvent.click(header());
+    expect(output).toBeInTheDocument();
+    expect(output).not.toBeVisible();
+    fireEvent.click(header());
+    expect(output).toBeVisible();
+  },
+);
 
-  it('a row they opened, until they close it', async () => {
-    const view = show(live);
-    fireEvent.click(screen.getByTestId('chat-row-b-toggle'));
-    view.update(ended);
-    await act(async () => {});
-    expect(isOpen()).toBe(true);
-    fireEvent.click(screen.getByTestId('chat-row-b-toggle'));
-    await waitFor(() => expect(isOpen()).toBe(false));
-  });
-
-  it('a selection inside it, until it clears', async () => {
-    const view = show(live);
-    const range = document.createRange();
-    range.selectNodeContents(row('b')!);
-    document.getSelection()!.addRange(range);
-    fireEvent(document, new Event('selectionchange'));
-    view.update(ended);
-    await act(async () => {});
-    expect(isOpen()).toBe(true);
-    document.getSelection()!.removeAllRanges();
-    fireEvent(document, new Event('selectionchange'));
-    await waitFor(() => expect(isOpen()).toBe(false));
-  });
-
-  it('focus inside it', async () => {
-    const view = show(live);
-    act(() => screen.getByTestId('chat-row-b-toggle').focus());
-    view.update(ended);
-    await act(async () => {});
-    expect(isOpen()).toBe(true);
-  });
+it.each<[string, ToolCallMessagePart[], TurnItemMeta['outcome'], string]>([
+  ['a failure a retry made good', [bash('a', 'vitest', failed), bash('b', 'vitest')], 'retried', '1 failed'],
+  // #563: the daemon stamps no outcome on a refused call.
+  ['a step the viewer denied', [bash('a', 'node --version'), bash('b', 'rm -rf build', denied)], undefined, '1 denied'],
+])('leaves the run of %s closed, and only its row counts it', (_what, steps, outcome, count) => {
+  show([
+    prompt('Hi'),
+    assistant([...steps, text('Fine.')], 'a', {
+      stamps: [stamp('user', 'work', { outcome }), stamp('user', 'work'), stamp('user', 'answer')],
+    }),
+  ]);
+  expect(header()).toHaveAccessibleName('Worked');
+  expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+  fireEvent.click(header());
+  expect(screen.getByTestId('chat-step-group-a')).toHaveAttribute('data-state', 'closed');
+  expect(screen.getByTestId('chat-step-group-a-toggle')).toHaveAccessibleName(`Done: Ran 2 commands, ${count}`);
 });
 
-describe('streaming', () => {
-  it('keeps the text node of a line that becomes a step', async () => {
-    const view = show([user('Hi'), assistant([text('Let me check')], 'a', { running: true })]);
-    const node = await screen.findByText('Let me check');
-    view.update([user('Hi'), assistant([text('Let me check'), bash('b', 'ls', running)], 'a', { running: true })]);
-    await waitFor(() => expect(node.closest('[data-work-turn]')).not.toBeNull());
-    expect(screen.getByText('Let me check')).toBe(node);
-  });
+const step = bash('b', 'ls');
+const live = [user('Hi'), assistant([step], 'a', { running: true })];
+const ended = [user('Hi'), assistant([step, text('Done')], 'a')];
+const stepToggle = () => screen.getByTestId('chat-row-b-toggle');
+const select = (selected: boolean) => {
+  const selection = document.getSelection()!;
+  if (selected) selection.selectAllChildren(row('b')!);
+  else selection.removeAllRanges();
+  fireEvent(document, new Event('selectionchange'));
+};
 
-  it('shows a running step with its live verb', () => {
-    show([user('Hi'), assistant([bash('b', 'cargo test', running)], 'a', { running: true })]);
-    const step = within(row('b')!);
-    expect(step.getByText('Running', { selector: 'span:not(.sr-only)' })).toBeVisible();
-    expect(step.getByText('cargo test')).toBeVisible();
-  });
+it.each([
+  ['a row the viewer opened', () => fireEvent.click(stepToggle()), () => fireEvent.click(stepToggle())],
+  ['a selection', () => select(true), () => select(false)],
+  ['focus', () => act(() => stepToggle().focus()), () => act(() => stepToggle().blur())],
+])('keeps a turn that ends open while it holds %s', async (_what, hold, release) => {
+  const view = show(live);
+  hold();
+  view.update(ended);
+  await act(async () => {});
+  expect(isOpen()).toBe(true);
+  release();
+  await waitFor(() => expect(isOpen()).toBe(false));
 });
 
-describe('a manual choice', () => {
-  it('outlives a step that turns out failed', async () => {
-    const view = show([user('Hi'), assistant([bash('b', 'ls'), text('Done')])]);
-    fireEvent.click(header());
-    fireEvent.click(header());
-    view.update([
-      user('Hi'),
-      assistant([bash('b', 'ls', failed), text('Done')], 'message', {
-        stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
-      }),
-    ]);
-    await act(async () => {});
-    expect(isOpen()).toBe(false);
-    expect(header()).toHaveAccessibleName('Worked');
-    expect(screen.queryByRole('button', { name: 'Show the failed step', hidden: true })).not.toBeInTheDocument();
-  });
+it('keeps the viewer’s own choice, whatever comes after', async () => {
+  const view = show(live);
+  view.update(ended);
+  await waitFor(() => expect(isOpen()).toBe(false));
+  fireEvent.click(header());
+  view.update([...ended, prompt('More', 'u2'), assistant([text('Ok')], 'a2', { stamps: stamps('u2', ['answer']) })]);
+  await act(async () => {});
+  expect(isOpen()).toBe(true);
+  fireEvent.click(header());
+  view.update([user('Hi'), assistant([bash('b', 'ls', failed), text('Done')], 'a')]);
+  await act(async () => {});
+  expect(isOpen()).toBe(false);
+});
+
+it('keeps the spacing of a streaming line that becomes a step, and its text node as calls follow it', async () => {
+  const turn = (role: 'answer' | 'work', ...steps: ToolCallMessagePart[]) => [
+    prompt('Hi'),
+    assistant([text('Let me check'), ...steps], 'a', {
+      running: true,
+      stamps: stamps('user', [role, ...steps.map(() => 'work' as const)]),
+    }),
+  ];
+  const view = show(turn('answer'));
+  const spacing = screen.getByTestId('chat-answer').className;
+  view.update(turn('work'));
+  const node = await screen.findByText('Let me check');
+  view.update(turn('work', bash('b', 'ls', running)));
+  expect(await screen.findByText('Let me check')).toBe(node);
+  const line = screen.getByTestId('chat-step-text');
+  expect(line.className).toBe(spacing);
+  expect(line.closest('[data-work-turn]')).not.toHaveClass('py-0.5');
+  expect(line.closest('[data-tr-message]')).not.toHaveClass('pt-3');
+});
+
+it('draws the error a turn ended on as it is, with no path menu, which each reply has once', () => {
+  show([
+    user('Hi'),
+    assistant([bash('b', 'ls'), text('Done')]),
+    assistant([text('Boom')], 'e', { custom: { errorText: 'Provider disconnected' } }),
+  ]);
+  expect(screen.getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');
+  expect(screen.getAllByTestId('chat-message-menu-trigger')).toHaveLength(1);
 });

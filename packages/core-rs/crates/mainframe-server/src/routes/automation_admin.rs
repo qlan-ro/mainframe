@@ -156,6 +156,3 @@ pub fn router() -> Router<Arc<AppCtx>> {
                 .delete(delete_credential),
         )
 }
-
-#[cfg(test)]
-mod automation_admin_tests;

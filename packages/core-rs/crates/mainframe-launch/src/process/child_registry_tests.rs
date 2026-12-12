@@ -1,10 +1,6 @@
 use super::*;
 
 fn tunnel_entry(pid: i64) -> ManagedChildEntry {
-    tunnel_entry_labeled(pid, format!("preview:{pid}"))
-}
-
-fn tunnel_entry_labeled(pid: i64, label: String) -> ManagedChildEntry {
     ManagedChildEntry {
         pid,
         kind: ManagedChildKind::Tunnel,
@@ -12,7 +8,7 @@ fn tunnel_entry_labeled(pid: i64, label: String) -> ManagedChildEntry {
         args: vec![],
         cwd: None,
         group: false,
-        label,
+        label: format!("preview:{pid}"),
         spawned_at: 1_000,
     }
 }
@@ -41,48 +37,21 @@ fn temp_file() -> (tempfile::TempDir, String) {
 }
 
 #[tokio::test]
-async fn list_returns_empty_when_the_file_does_not_exist() {
-    let (_dir, file) = temp_file();
-    let registry = FileChildRegistry::new(file);
-    assert_eq!(registry.list().await, vec![]);
-}
-
-#[tokio::test]
-async fn persists_entries_of_both_kinds_across_instances() {
+async fn persists_both_kinds_replaces_by_pid_and_removes_only_the_matching_pid() {
     let (_dir, file) = temp_file();
     let registry = FileChildRegistry::new(file.clone());
     registry.add(tunnel_entry(111)).await;
     registry.add(launch_entry(222)).await;
+    let renamed = launch_entry_named(222, "second".to_string());
+    registry.add(renamed.clone()).await;
+
     let reopened = FileChildRegistry::new(file);
     assert_eq!(
         reopened.list().await,
-        vec![tunnel_entry(111), launch_entry(222)]
+        vec![tunnel_entry(111), renamed.clone()]
     );
-}
-
-#[tokio::test]
-async fn remove_drops_only_the_matching_pid() {
-    let (_dir, file) = temp_file();
-    let registry = FileChildRegistry::new(file);
-    registry.add(tunnel_entry(111)).await;
-    registry.add(launch_entry(222)).await;
-    registry.remove(111).await;
-    assert_eq!(registry.list().await, vec![launch_entry(222)]);
-}
-
-#[tokio::test]
-async fn replaces_an_existing_entry_with_the_same_pid_rather_than_duplicating() {
-    let (_dir, file) = temp_file();
-    let registry = FileChildRegistry::new(file);
-    registry
-        .add(launch_entry_named(111, "first".to_string()))
-        .await;
-    registry
-        .add(launch_entry_named(111, "second".to_string()))
-        .await;
-    let list = registry.list().await;
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0].label, "proj:second");
+    reopened.remove(111).await;
+    assert_eq!(reopened.list().await, vec![renamed]);
 }
 
 #[tokio::test]
@@ -105,61 +74,28 @@ async fn does_not_lose_entries_under_concurrent_adds() {
 }
 
 #[tokio::test]
-async fn tolerates_a_corrupt_registry_file_and_treats_it_as_empty() {
-    let (_dir, file) = temp_file();
-    tokio::fs::write(&file, "not json{{{").await.unwrap();
-    let registry = FileChildRegistry::new(file);
-    assert_eq!(registry.list().await, vec![]);
-    registry.add(tunnel_entry(111)).await;
-    assert_eq!(registry.list().await, vec![tunnel_entry(111)]);
-}
-
-#[tokio::test]
-async fn tolerates_a_stale_old_format_cloudflared_registry_file() {
-    // The pre-generalization format was { pid, label, binPath, spawnedAt } —
-    // no kind/command/args/cwd/group. Such entries must be dropped, not crash.
-    let (_dir, file) = temp_file();
+async fn reads_a_corrupt_or_old_format_file_as_its_valid_entries() {
+    // The pre-generalization format was { pid, label, binPath, spawnedAt }.
     let stale = serde_json::json!([
         { "pid": 999, "label": "daemon", "binPath": "/x/cloudflared", "spawnedAt": 1 },
         launch_entry(5),
     ]);
-    tokio::fs::write(&file, serde_json::to_string(&stale).unwrap())
-        .await
-        .unwrap();
-    let registry = FileChildRegistry::new(file);
-    assert_eq!(registry.list().await, vec![launch_entry(5)]);
-}
-
-#[tokio::test]
-async fn drops_malformed_entries_when_reading() {
-    let (_dir, file) = temp_file();
-    let mixed = serde_json::json!([
-        tunnel_entry(111),
-        { "pid": "nope" },
-        { "kind": "launch" },
-        null,
-    ]);
-    tokio::fs::write(&file, serde_json::to_string(&mixed).unwrap())
-        .await
-        .unwrap();
-    let registry = FileChildRegistry::new(file);
-    assert_eq!(registry.list().await, vec![tunnel_entry(111)]);
-}
-
-#[tokio::test]
-async fn writes_atomically_without_leaving_a_tmp_file_behind() {
-    let (_dir, file) = temp_file();
-    let registry = FileChildRegistry::new(file.clone());
-    registry.add(tunnel_entry(111)).await;
-    let contents = tokio::fs::read_to_string(&file).await.unwrap();
-    let parsed: Vec<ManagedChildEntry> = serde_json::from_str(&contents).unwrap();
-    assert_eq!(parsed, vec![tunnel_entry(111)]);
-}
-
-#[tokio::test]
-async fn noop_registry_is_inert() {
-    let registry = NoopChildRegistry;
-    registry.add(tunnel_entry(1)).await;
-    registry.remove(1).await;
-    assert_eq!(registry.list().await, vec![]);
+    let cases = [
+        ("corrupt", "not json{{{".to_string(), vec![]),
+        (
+            "old format",
+            serde_json::to_string(&stale).unwrap(),
+            vec![launch_entry(5)],
+        ),
+    ];
+    for (name, contents, valid) in cases {
+        let (_dir, file) = temp_file();
+        tokio::fs::write(&file, contents).await.unwrap();
+        let registry = FileChildRegistry::new(file);
+        assert_eq!(registry.list().await, valid, "{name}");
+        registry.add(tunnel_entry(111)).await;
+        let mut expected = valid;
+        expected.push(tunnel_entry(111));
+        assert_eq!(registry.list().await, expected, "{name} after add");
+    }
 }

@@ -78,14 +78,6 @@ async fn set_model_throws_when_not_spawned() {
 }
 
 #[tokio::test]
-async fn set_plan_mode_true_sends_plan() {
-    let s = session();
-    let mut rx = spawned_with_stdin(&s);
-    s.set_plan_mode(true).await.unwrap();
-    assert_eq!(read_json(&mut rx)["request"]["mode"], "plan");
-}
-
-#[tokio::test]
 async fn set_model_sends_control_request_and_awaits_success() {
     let s = session();
     let mut rx = spawned_with_stdin(&s);
@@ -105,6 +97,76 @@ async fn set_model_sends_control_request_and_awaits_success() {
         Some(json!({ "request_id": request_id, "subtype": "success" }))
     ));
     pending.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn the_applied_effort_is_the_last_one_the_cli_accepted() {
+    use AdapterError::{NotSpawned, StdinFull};
+    use mainframe_types::adapter::EffortLevel::{High, Low};
+    for (case, at_spawn, live, expected) in [
+        (
+            "accepted",
+            ["success", "success"],
+            Low,
+            [Some(High), Some(Low)],
+        ),
+        (
+            "refused live",
+            ["success", "error"],
+            Low,
+            [Some(High), Some(High)],
+        ),
+        (
+            "refused at spawn",
+            ["error", "success"],
+            Low,
+            [None, Some(Low)],
+        ),
+    ] {
+        let s = session();
+        let mut rx = spawned_with_stdin(&s);
+        let mut options = spawn_opts(None);
+        options.tuning = Some(tuning(High));
+        s.apply_spawn_tuning(&options);
+        assert_eq!(s.effort().applied, None, "{case}: before any answer");
+        let [spawned, changed] = at_spawn;
+        answer(&s, &read_json(&mut rx), spawned);
+        assert_eq!(s.effort().applied, Some(expected[0]), "{case}: at spawn");
+
+        let s2 = s.clone();
+        let change = tokio::spawn(async move { s2.apply_tuning(tuning(live)).await });
+        let request = rx.recv().await.unwrap();
+        answer(&s, &serde_json::from_slice(&request).unwrap(), changed);
+        let accepted = change.await.unwrap().is_ok();
+        assert_eq!(accepted, changed == "success", "{case}");
+        assert_eq!(s.effort().applied, Some(expected[1]), "{case}: live");
+
+        let (full, _unread) = StdinTx::channel(1);
+        full.try_write(vec![b'x']).unwrap();
+        s.set_stdin_for_test(None);
+        let missing = s.apply_tuning(tuning(High)).await;
+        s.set_stdin_for_test(Some(full));
+        let errors = (missing, s.apply_tuning(tuning(High)).await);
+        let distinct = matches!(errors, (Err(NotSpawned(_)), Err(StdinFull(_))));
+        assert!(distinct, "{case}: {errors:?}");
+        let _held_around_sink_calls = s.state();
+        assert_eq!(s.effort().next, Some(expected[1]), "{case}: unsent");
+    }
+}
+
+fn tuning(effort: mainframe_types::adapter::EffortLevel) -> ResolvedTuning {
+    ResolvedTuning {
+        effort: Some(effort),
+        fast: false,
+        ultracode: false,
+        adaptive_thinking: false,
+    }
+}
+
+fn answer(s: &ClaudeSession, request: &Value, subtype: &str) {
+    assert_eq!(request["request"]["subtype"], "apply_flag_settings");
+    let id = request["request_id"].as_str().unwrap();
+    assert!(s.control.resolve(id, Some(json!({ "subtype": subtype }))));
 }
 
 #[tokio::test]

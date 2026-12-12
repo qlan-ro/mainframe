@@ -5,7 +5,7 @@ import { SessionsHome, type SessionsHomeProps } from '../SessionsHome';
 
 const renderSession = vi.hoisted(() => vi.fn());
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('lucide-react-native', () => {
   const Icon = () => null;
   return {

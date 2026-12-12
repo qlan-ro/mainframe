@@ -23,9 +23,20 @@ pub use mainframe_runtime::process::StdinWriteError;
 
 /// When provided, `resolve` fulfills only on a response the predicate accepts —
 /// intermediate acks are ignored.
-type TerminalPred = Box<dyn Fn(&Raw) -> bool + Send + Sync>;
+pub(crate) type TerminalPred = Box<dyn Fn(&Raw) -> bool + Send + Sync>;
 
-type ResponseCallback = Box<dyn FnOnce(&Raw) + Send>;
+pub(crate) type ResponseCallback = Box<dyn FnOnce(&Raw) + Send>;
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
+// The CLI settles the switch before it answers set_model; its changelog cites up to 15 s.
+const SET_MODEL_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn default_timeout(request: &Value) -> Duration {
+    match request.get("subtype").and_then(Value::as_str) {
+        Some("set_model") => SET_MODEL_TIMEOUT,
+        _ => DEFAULT_TIMEOUT,
+    }
+}
 
 struct Pending {
     on_response: Option<ResponseCallback>,
@@ -80,6 +91,28 @@ impl ControlRequestChannel {
         Ok(request_id)
     }
 
+    /// Queue a `control_request` whose answer, whenever it comes, goes to `on_response`.
+    pub(crate) fn send_with_callback(
+        &self,
+        stdin: Option<&StdinTx>,
+        request: &Value,
+        is_terminal: TerminalPred,
+        on_response: ResponseCallback,
+    ) -> Result<(), StdinWriteError> {
+        let request_id = nanoid!();
+        let entry = Pending {
+            on_response: Some(on_response),
+            is_terminal: Some(is_terminal),
+            done: oneshot::channel().0,
+        };
+        self.pending
+            .lock_recover()
+            .insert(request_id.clone(), entry);
+        Self::write(stdin, request, &request_id).inspect_err(|_| {
+            self.pending.lock_recover().remove(&request_id);
+        })
+    }
+
     fn write(
         stdin: Option<&StdinTx>,
         request: &Value,
@@ -104,16 +137,19 @@ impl ControlRequestChannel {
         request: &Value,
         opts: SendAwaitingOpts,
     ) -> Raw {
-        self.send_observed(stdin, request, opts, None).await
+        self.send_observed(stdin, request, opts, None)
+            .await
+            .unwrap_or_default()
     }
 
+    /// `Err` when the request never reached the CLI; `Ok(None)` when its answer is unknown.
     pub(crate) async fn send_observed(
         &self,
         stdin: Option<&StdinTx>,
         request: &Value,
         opts: SendAwaitingOpts,
         on_response: Option<ResponseCallback>,
-    ) -> Raw {
+    ) -> Result<Raw, StdinWriteError> {
         let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
@@ -136,11 +172,13 @@ impl ControlRequestChannel {
                 "{} control_request not written",
                 opts.label
             );
-            return None;
+            return Err(error);
         }
 
-        let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(5_000));
-        match tokio::time::timeout(timeout, rx).await {
+        let timeout = opts
+            .timeout_ms
+            .map_or_else(|| default_timeout(request), Duration::from_millis);
+        Ok(match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(raw)) => raw,
             Ok(Err(_)) => None,
             Err(_) => {
@@ -153,7 +191,7 @@ impl ControlRequestChannel {
                 );
                 None
             }
-        }
+        })
     }
 
     /// Route a control_response to its awaiting caller. Returns false when unmatched

@@ -1,7 +1,7 @@
 use crate::DbError;
 use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState, TodoItem};
+use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState};
 use mainframe_types::settings::ExecutionMode;
 use serde::de::DeserializeOwned;
 
@@ -118,14 +118,14 @@ impl ChatRow {
             last_context_tokens_input: self.last_context_tokens_input,
             last_context_total_tokens: self.last_context_total_tokens.map(|n| n as u64),
             last_context_max_tokens: self.last_context_max_tokens.map(|n| n as u64),
-            mentions: Some(parse_json_array(self.mentions)),
-            modified_files: Some(parse_json_array(self.modified_files)),
+            mentions: Some(parse_json_array("mentions", self.mentions)),
+            modified_files: Some(parse_json_array("modified_files", self.modified_files)),
             worktree_path: self.worktree_path.filter(|s| !s.is_empty()),
             branch_name: self.branch_name.filter(|s| !s.is_empty()),
             base_branch: self.base_branch,
             process_state: Some(parse_process_state(self.process_state)),
             transcript_missing: Some(self.transcript_missing.is_some_and(|n| n != 0)),
-            todos: parse_todos(self.todos),
+            todos: JsonCol::or_default("todos", self.todos, None),
             pinned: Some(self.pinned.is_some_and(|n| n != 0)),
             tuning: mainframe_types::chat::SessionTuning {
                 effort: parse_effort(self.effort).map(Some),
@@ -133,12 +133,13 @@ impl ChatRow {
                 ultracode: parse_nullable_bool(self.ultracode),
                 adaptive_thinking: parse_nullable_bool(self.adaptive_thinking),
             },
-            detected_prs: Some(parse_json_array(self.detected_prs)),
+            detected_prs: Some(parse_json_array("detected_prs", self.detected_prs)),
             automation_run_id: self.automation_run_id,
             temporary: self.temporary != 0,
             no_project,
             context_lost_at: self.context_lost_at,
             effective_permission_mode: None,
+            session_effort: None,
             vendor_session_ephemeral: self.vendor_session_ephemeral.is_some_and(|n| n != 0),
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
@@ -147,7 +148,7 @@ impl ChatRow {
     }
 }
 
-fn parse_effort(value: Option<String>) -> Option<EffortLevel> {
+pub(crate) fn parse_effort(value: Option<String>) -> Option<EffortLevel> {
     SqlEnum::or_default(value, None)
 }
 
@@ -167,14 +168,9 @@ fn parse_chat_status(value: String) -> ChatStatus {
     SqlEnum::or_default(Some(value), ChatStatus::Active)
 }
 
-fn parse_json_column<T: DeserializeOwned>(value: Option<String>, fallback: T) -> T {
-    JsonCol::or_default(value, fallback)
-}
-
-pub(super) fn parse_json_array<T: DeserializeOwned>(value: Option<String>) -> Vec<T> {
-    parse_json_column(value, Vec::new())
-}
-
-fn parse_todos(value: Option<String>) -> Option<Vec<TodoItem>> {
-    parse_json_column(value, None)
+pub(super) fn parse_json_array<T: DeserializeOwned>(
+    column: &'static str,
+    value: Option<String>,
+) -> Vec<T> {
+    JsonCol::or_default(column, value, Vec::new())
 }

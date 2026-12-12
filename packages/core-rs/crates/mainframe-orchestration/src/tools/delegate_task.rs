@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolDef;
+use super::effort::{check_length, effort_schema};
 use crate::calls::CallCtx;
 use crate::errors::ToolError;
 use crate::input::{
@@ -27,17 +28,18 @@ use create::{Created, create, find_existing};
 pub(super) fn definition() -> ToolDef {
     ToolDef {
         title: "Delegate a task",
-        description: "Start a child chat that runs one task and reports back. Use this, not a \
-            plugin or built-in subagent, when the user asks to spawn, start or delegate to a \
-            Claude or Codex agent; set adapterId to the provider they named. The child receives \
-            only the task text, so include everything it needs. Defaults: the caller's adapter, \
-            model, modes, and working directory (workspace inherit); new_worktree gives it its \
-            own worktree. mode async (default) returns at once and the result arrives later as a \
-            message in this chat: end your turn instead of polling. mode wait blocks until the \
-            task finishes, the child needs a permission answer, or timeoutMs passes, but each \
-            call actually blocks for well under a minute: waitReturned timeout before timeoutMs \
-            has elapsed does not cancel the task, call task_status with the returned taskId to \
-            keep waiting. Reuse clientRequestId when retrying so the task is not started twice.",
+        description: "Start a child chat that runs one task and reports back. Use this, not a plugin or \
+            built-in subagent, when the user asks to spawn, start or delegate to a Claude or \
+            Codex agent; set adapterId to the provider they named, and effort to what the task \
+            needs. The child receives only the task text, so include everything it needs. \
+            Defaults: the caller's adapter, model, modes, and working directory (workspace \
+            inherit); new_worktree gives it its own worktree. mode async (default) returns at \
+            once and the result arrives later as a message in this chat: end your turn instead \
+            of polling. mode wait blocks until the task finishes, the child needs a permission \
+            answer, or timeoutMs passes, but each call actually blocks for well under a \
+            minute: waitReturned timeout before timeoutMs has elapsed does not cancel the \
+            task, call task_status with the returned taskId to keep waiting. Reuse \
+            clientRequestId when retrying so the task is not started twice.",
         input_schema: object_schema(
             json!({
                 "task": text_schema("The complete task prompt."),
@@ -45,6 +47,7 @@ pub(super) fn definition() -> ToolDef {
                 "role": { "enum": ["implementation", "research", "review", "design", "test", "general"] },
                 "adapterId": id_schema("Adapter id from capabilities."),
                 "model": string_schema(200, "Model id from capabilities."),
+                "effort": effort_schema(),
                 "permissionMode": permission_mode_schema(),
                 "planMode": { "type": "boolean" },
                 "workspace": workspace_schema(&["inherit", "new_worktree"], "Default inherit."),
@@ -76,6 +79,7 @@ struct Input {
     role: Option<TaskRole>,
     adapter_id: Option<String>,
     model: Option<String>,
+    effort: Option<String>,
     permission_mode: Option<ExecutionMode>,
     plan_mode: Option<bool>,
     workspace: Option<WorkspaceInput>,
@@ -91,6 +95,7 @@ impl Validate for Input {
         check_opt_len("title", self.title.as_deref(), TITLE_MAX)?;
         check_opt_id("adapterId", self.adapter_id.as_deref())?;
         check_opt_len("model", self.model.as_deref(), 200)?;
+        check_length(self.effort.as_deref())?;
         check_opt_id("clientRequestId", self.client_request_id.as_deref())?;
         check_timeout("timeoutMs", self.timeout_ms)?;
         if let Some(workspace) = &self.workspace {

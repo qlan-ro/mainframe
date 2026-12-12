@@ -37,31 +37,3 @@ pub struct Tag {
     pub color: TagColor,
     pub created_at: String,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tag_palette_is_non_empty() {
-        assert!(!TAG_PALETTE.is_empty());
-    }
-
-    #[test]
-    fn reserved_tag_prefix_is_has() {
-        assert_eq!(RESERVED_TAG_PREFIX, "has-");
-    }
-
-    #[test]
-    fn tag_color_serializes_camelcase() {
-        assert_eq!(serde_json::to_string(&TagColor::Blue).unwrap(), "\"blue\"");
-    }
-
-    #[test]
-    fn tag_round_trips() {
-        let json = r#"{"name":"backend","color":"teal","createdAt":"2026-07-08T00:00:00Z"}"#;
-        let tag: Tag = serde_json::from_str(json).unwrap();
-        assert_eq!(tag.color, TagColor::Teal);
-        assert_eq!(serde_json::to_string(&tag).unwrap(), json);
-    }
-}

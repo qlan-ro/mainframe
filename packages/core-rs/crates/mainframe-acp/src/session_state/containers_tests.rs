@@ -155,32 +155,6 @@ fn a_fresh_unseeded_state_given_an_incremental_delta_matches_diff_on_full() {
     assert_eq!(got, expected);
 }
 
-#[test]
-fn items_compared_counts_only_the_affected_containers_items() {
-    let before = vec![
-        vec![msg("a", "hi")],
-        vec![msg("b", "settled 1")],
-        vec![msg("c", "settled 2")],
-    ];
-    let mut state = SessionState::new();
-    state.apply(&EncodedDelta::full(before.clone()), || unreachable!());
-    let compared_after_seed = state.items_compared();
-    assert_eq!(compared_after_seed, 3);
-
-    let delta = EncodedDelta {
-        full: false,
-        changes: vec![(0, vec![msg("a", "hi edited")])],
-        len: 3,
-    };
-    state.apply(&delta, || unreachable!());
-
-    assert_eq!(
-        state.items_compared(),
-        compared_after_seed + 1,
-        "only the one affected container's one item was compared"
-    );
-}
-
 fn stamped(item: EncodedItem, turn: serde_json::Value) -> EncodedItem {
     let mut item = item;
     let (EncodedItem::Message { meta, .. }

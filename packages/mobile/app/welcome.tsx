@@ -2,7 +2,7 @@ import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-clie
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
-import { colorScheme } from 'nativewind';
+import { Uniwind } from 'uniwind';
 import { setAuthToken, setDaemonUrl, setDeviceId } from '../lib/auth';
 import { daemonClient } from '../lib/daemon-client';
 import { getDeviceUuid } from '../lib/device-id';
@@ -15,8 +15,8 @@ type Step = 'url' | 'code';
 /** Onboarding is a fixed warm-paper light card regardless of the device/app appearance setting. */
 function useForceLightScheme() {
   useEffect(() => {
-    colorScheme.set('light');
-    return () => colorScheme.set(useSettingsStore.getState().appearance);
+    Uniwind.setTheme('light');
+    return () => Uniwind.setTheme(useSettingsStore.getState().appearance);
   }, []);
 }
 

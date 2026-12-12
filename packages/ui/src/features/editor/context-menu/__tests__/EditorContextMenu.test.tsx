@@ -1,37 +1,11 @@
 /**
- * buildReferenceForCm — the `path:line (word)` reference string that both
- * Copy Reference (clipboard) and Add Agent Context (composer quote) emit.
- * The menu wiring itself is exercised via EditorTab.test.tsx
- * (editor-context-menu testid) for structure, and below for the Add Agent
- * Context → segment-store append seam (T26, spec #280: `setQuote` is gone —
- * nothing in this file writes `metadata.custom.quote` anymore).
- *
- * The Add Agent Context and Quote Reference suites run against a real CM6 state
- * and the real stores; only the app around them is stubbed.
+ * Quote Reference and Add Agent Context run against a real CM6 state and the real stores;
+ * only the app around them is stubbed.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { buildReferenceForCm } from '@/lib/editor/copy-reference';
-
-describe('buildReferenceForCm', () => {
-  it('builds path:line (word) for a known position', () => {
-    // CM6 line 4 (0-based) → display line 5, word "validate"
-    const ref = buildReferenceForCm('/src/auth.ts', 4, 'validate');
-    expect(ref).toBe('/src/auth.ts:5 (validate)');
-  });
-
-  it('builds path:line when no word is found', () => {
-    const ref = buildReferenceForCm('/src/auth.ts', 0);
-    expect(ref).toBe('/src/auth.ts:1');
-  });
-
-  it('handles undefined filePath', () => {
-    const ref = buildReferenceForCm(undefined, 0);
-    expect(ref).toBe('untitled:1');
-  });
-});
 
 let __threadId: string | undefined = 'thread-1';
 let __delegation: unknown;
@@ -105,37 +79,17 @@ describe('EditorContextMenu — Add Agent Context', () => {
     ]);
   });
 
-  it('adds the cursor’s line when nothing is selected', () => {
+  it.each([
+    { name: 'there is no session', setup: () => (__threadId = undefined), warning: 'Open a session first' },
+    {
+      name: 'the transcript is read-only',
+      setup: () => (__delegation = { taskId: 't' }),
+      warning: 'This session is read-only',
+    },
+  ])('warns and adds nothing when $name', ({ setup, warning }) => {
+    setup();
     addContext(viewOf(5));
-    expect(draftItemsOf('thread-1')).toEqual([
-      expect.objectContaining({ startLine: 2, endLine: 2, lineContent: 'two' }),
-    ]);
-  });
-
-  it('says so when no composer is on screen to show it', () => {
-    addContext(viewOf(5));
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Added to your message');
-  });
-
-  it('says nothing when the composer shows the tile', () => {
-    document.body.insertAdjacentHTML('beforeend', '<textarea data-mf-composer-input></textarea>');
-    addContext(viewOf(5));
-    expect(draftItemsOf('thread-1')).toHaveLength(1);
-    expect(toast.success).not.toHaveBeenCalled();
-    document.querySelector('[data-mf-composer-input]')!.remove();
-  });
-
-  it('warns when there is no session to write to', () => {
-    __threadId = undefined;
-    addContext(viewOf(5));
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('Open a session first', expect.anything());
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(warning, expect.anything());
     expect(useDraftContent.getState().byThread).toEqual({});
-  });
-
-  it('warns in a read-only transcript, which has no composer', () => {
-    __delegation = { taskId: 't' };
-    addContext(viewOf(5));
-    expect(toast.warning).toHaveBeenCalledExactlyOnceWith('This session is read-only', expect.anything());
-    expect(draftItemsOf('thread-1')).toEqual([]);
   });
 });

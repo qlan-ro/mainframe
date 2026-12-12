@@ -204,7 +204,7 @@ The manual Mobile release workflow uses the repository's Expo token. The local T
 ## Theme palette
 
 The mobile shell draws its light and dark palette from the desktop CSS in
-`packages/ui/src/styles`. Metro regenerates the React Native and NativeWind
+`packages/ui/src/styles`. Metro regenerates the React Native and Uniwind
 palettes when it starts. After editing a mapped desktop token, run
 `pnpm --filter @qlan-ro/mainframe-mobile generate:theme` and commit both generated
 files. The mobile token test checks that they match the desktop source.

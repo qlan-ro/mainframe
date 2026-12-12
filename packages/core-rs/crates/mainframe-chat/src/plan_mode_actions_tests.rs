@@ -30,26 +30,6 @@ impl PlanHost for FakeHost {
     }
 }
 
-fn ctx_with(
-    chat_id: &str,
-    request_id: &str,
-    chat: mainframe_types::chat::Chat,
-) -> ChatPlanActionCtx {
-    let deps = FakeDeps::with_chats(vec![chat.clone()]);
-    let shared = ChatShared::new(deps);
-    shared.active_chats.insert(
-        chat_id.to_string(),
-        Arc::new(Mutex::new(ActiveChat::new(chat, None))),
-    );
-    ChatPlanActionCtx {
-        chat_id: chat_id.to_string(),
-        request_id: request_id.to_string(),
-        continues_turn: false,
-        shared,
-        host: Arc::new(FakeHost::default()),
-    }
-}
-
 fn request(request_id: &str) -> ControlRequest {
     ControlRequest {
         request_id: request_id.to_string(),
@@ -77,155 +57,65 @@ fn text_message(text: &str) -> ChatMessage {
 }
 
 #[test]
-fn permissions_shift_pops_only_the_matching_front_request() {
-    let ctx = ctx_with("c1", "r2", test_chat("c1"));
-    ctx.shared
-        .permissions
-        .lock()
-        .unwrap()
-        .enqueue("c1", request("r1"));
-    ctx.shared
-        .permissions
-        .lock()
-        .unwrap()
-        .enqueue("c1", request("r2"));
+fn approval_actions_touch_only_their_own_request_and_chat() {
+    for (answered, clear_session, front, session) in [
+        ("r2", false, "r1", Some("sess-1")),
+        ("r1", true, "r2", None),
+    ] {
+        let mut chat = test_chat("c1");
+        chat.vendor_session_id = Some("sess-1".to_string());
+        let deps = FakeDeps::with_chats(vec![chat.clone()]);
+        let shared = ChatShared::new(deps.clone());
+        let active = Arc::new(Mutex::new(ActiveChat::new(chat, None)));
+        shared.active_chats.insert("c1".into(), active.clone());
+        let ctx = ChatPlanActionCtx {
+            chat_id: "c1".to_string(),
+            request_id: answered.to_string(),
+            continues_turn: false,
+            shared: shared.clone(),
+            host: Arc::new(FakeHost::default()),
+        };
 
-    ctx.permissions_shift();
-    assert_eq!(
-        ctx.shared
+        for id in ["r1", "r2"] {
+            shared
+                .permissions
+                .lock()
+                .unwrap()
+                .enqueue("c1", request(id));
+        }
+        ctx.permissions_shift();
+        let pending = shared
             .permissions
             .lock()
             .unwrap()
             .get_pending("c1")
-            .unwrap()
-            .request_id,
-        "r1"
-    );
+            .cloned();
+        assert_eq!(pending, Some(request(front)));
 
-    let ctx = ctx_with("c1", "r1", test_chat("c1"));
-    ctx.shared
-        .permissions
-        .lock()
-        .unwrap()
-        .enqueue("c1", request("r1"));
-    ctx.shared
-        .permissions
-        .lock()
-        .unwrap()
-        .enqueue("c1", request("r2"));
+        ctx.update_chat(PlanChatUpdate {
+            plan_mode: Some(false),
+            permission_mode: None,
+            clear_vendor_session_id: clear_session,
+        })
+        .unwrap();
+        let stored = deps.store.chats.lock().unwrap()["c1"].clone();
+        assert_eq!(stored.vendor_session_id.as_deref(), session);
+        let live = active.lock().unwrap().chat.clone();
+        assert_eq!(live.vendor_session_id.as_deref(), session);
 
-    ctx.permissions_shift();
-    assert_eq!(
-        ctx.shared
-            .permissions
-            .lock()
-            .unwrap()
-            .get_pending("c1")
-            .unwrap()
-            .request_id,
-        "r2"
-    );
-}
-
-#[test]
-fn update_chat_with_clear_vendor_session_id_calls_chats_clear_session_and_nulls_the_in_memory_id() {
-    let mut chat = test_chat("c1");
-    chat.vendor_session_id = Some("sess-1".to_string());
-    let ctx = ctx_with("c1", "r1", chat);
-
-    ctx.update_chat(PlanChatUpdate {
-        plan_mode: Some(false),
-        permission_mode: None,
-        clear_vendor_session_id: true,
-    })
-    .unwrap();
-
-    assert_eq!(
-        ctx.shared
-            .deps
-            .chats_get("c1")
-            .unwrap()
-            .unwrap()
-            .vendor_session_id,
-        None
-    );
-    assert_eq!(
-        ctx.active().unwrap().lock().unwrap().chat.vendor_session_id,
-        None
-    );
-}
-
-#[test]
-fn update_chat_without_it_never_calls_chats_clear_session() {
-    let mut chat = test_chat("c1");
-    chat.vendor_session_id = Some("sess-1".to_string());
-    let ctx = ctx_with("c1", "r1", chat);
-
-    ctx.update_chat(PlanChatUpdate {
-        plan_mode: Some(false),
-        permission_mode: None,
-        clear_vendor_session_id: false,
-    })
-    .unwrap();
-
-    assert_eq!(
-        ctx.shared
-            .deps
-            .chats_get("c1")
-            .unwrap()
-            .unwrap()
-            .vendor_session_id,
-        Some("sess-1".to_string())
-    );
-    assert_eq!(
-        ctx.active().unwrap().lock().unwrap().chat.vendor_session_id,
-        Some("sess-1".to_string())
-    );
-}
-
-#[test]
-fn recover_latest_plan_file_reads_the_cached_messages() {
-    let ctx = ctx_with("c1", "r1", test_chat("c1"));
-    assert_eq!(ctx.recover_latest_plan_file(), None);
-
-    ctx.shared.messages.lock().unwrap().set(
-        "c1",
-        vec![
-            text_message("Your plan has been saved to: /tmp/old.md"),
-            text_message("Your plan has been saved to: /tmp/new.md"),
-        ],
-    );
-    assert_eq!(
-        ctx.recover_latest_plan_file(),
-        Some("/tmp/new.md".to_string())
-    );
-}
-
-#[test]
-fn clear_messages_empties_the_cache_for_that_chat_only() {
-    let ctx = ctx_with("c1", "r1", test_chat("c1"));
-    let untouched = vec![text_message("bye")];
-    ctx.shared
-        .messages
-        .lock()
-        .unwrap()
-        .set("c1", vec![text_message("hi")]);
-    ctx.shared
-        .messages
-        .lock()
-        .unwrap()
-        .set("c2", untouched.clone());
-
-    ctx.clear_messages();
-
-    assert_eq!(
-        ctx.shared.messages.lock().unwrap().get("c1"),
-        Some(&Vec::new())
-    );
-    assert_eq!(
-        ctx.shared.messages.lock().unwrap().get("c2"),
-        Some(&untouched)
-    );
+        assert_eq!(ctx.recover_latest_plan_file(), None);
+        let plans = ["old", "new"]
+            .map(|plan| text_message(&format!("Your plan has been saved to: /tmp/{plan}.md")));
+        for chat_id in ["c1", "c2"] {
+            shared.messages.lock().unwrap().set(chat_id, plans.to_vec());
+        }
+        let latest = ctx.recover_latest_plan_file();
+        assert_eq!(latest.as_deref(), Some("/tmp/new.md"));
+        ctx.clear_messages();
+        let messages = shared.messages.lock().unwrap();
+        assert_eq!(messages.get("c1"), Some(&Vec::new()));
+        assert_eq!(messages.get("c2"), Some(&plans.to_vec()));
+    }
 }
 
 #[test]

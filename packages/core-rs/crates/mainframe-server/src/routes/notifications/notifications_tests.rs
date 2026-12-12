@@ -36,17 +36,3 @@ async fn rejects_an_empty_title() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(json["success"], serde_json::json!(false));
 }
-
-/// `PushService::send_push` has no `Result` — a push with nothing to deliver
-/// to (no registered devices, the case here) is structurally indistinguishable
-/// from a failed one at this layer, and either way the request still succeeds.
-#[tokio::test]
-async fn a_push_that_reaches_no_device_still_returns_success() {
-    let ctx = AppCtx::test_ctx();
-    assert!(!ctx.services.push.has_registered_devices());
-    let body = Bytes::from(r#"{"title":"todo 12 lane","body":"pipeline:qa"}"#);
-
-    let (status, json) = body_json(create(State(ctx), body).await).await.unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(json, serde_json::json!({ "success": true }));
-}

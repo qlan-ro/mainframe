@@ -1,24 +1,28 @@
 /**
  * tunnel-consumers — what leaving a port tells the daemon (#438 criterion 3).
  *
- * The daemon counts consumers across clients, so a tab that leaves releases
- * its own consumer whether or not it started the tunnel, and never stops the
- * tunnel itself: a second client may still be showing it. Only against a
- * daemon that predates consumers (release answers 404) does the client fall
- * back to stopping a port its own departing owner held alone.
+ * The daemon counts consumers across clients, so a tab that leaves releases its own consumer and
+ * never stops the tunnel: a second client may still be showing it. Only a daemon that predates
+ * consumers (release answers 404) makes the client stop a port that its own departing owner held
+ * alone.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
 import { releasePortTunnel, stopPortTunnel } from '@/lib/api/tunnel-ports';
 import { clearUrlTunnelConsumers, registerUrlTunnelConsumer, releaseUrlTunnelConsumers } from '../tunnel-consumers';
 import { tunnelConsumerId } from '../tunnel-consumer-id';
+import { addConsumer, emptyConsumerState, releaseConsumers } from '../url-tunnel-ownership';
 
-vi.mock('@/lib/api/tunnel-ports', () => ({
-  releasePortTunnel: vi.fn(),
-  stopPortTunnel: vi.fn(),
-}));
+vi.mock('@/lib/api/tunnel-ports', () => ({ releasePortTunnel: vi.fn(), stopPortTunnel: vi.fn() }));
+
+type Registration = [tabId: string, port: number, started: boolean];
+const owner: Registration = ['owner', 5173, true];
+const adopter: Registration = ['adopter', 5173, false];
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const register = (...[tabId, port, started]: Registration) =>
+  registerUrlTunnelConsumer(tabId, { port, started, daemonHttpPort: 31415 });
+const released = () => vi.mocked(releasePortTunnel).mock.calls;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -27,75 +31,59 @@ beforeEach(() => {
   vi.mocked(releasePortTunnel).mockResolvedValue({ released: true, stopped: false });
 });
 
-describe('releasing a URL tab’s tunnel consumer', () => {
-  it('closing the tab that started the tunnel releases it and does not stop it under another client', async () => {
-    registerUrlTunnelConsumer('tab-1', { port: 5173, started: true, daemonHttpPort: 31415 });
+it('releases each tab’s own consumer when it closes or retargets, and stops nothing', async () => {
+  const [ownerId, adopterId] = [tunnelConsumerId('owner'), tunnelConsumerId('adopter')];
+  expect(ownerId).toMatch(/^.+:owner$/);
+  expect(adopterId).toMatch(/^.+:adopter$/);
+  register(...owner);
+  register(...adopter);
 
-    releaseUrlTunnelConsumers(['tab-1']);
-    await flush();
+  releaseUrlTunnelConsumers(['owner']);
+  expect(released()).toEqual([[31415, 5173, ownerId]]);
+  register('adopter', 4000, false);
+  expect(released().slice(1)).toEqual([[31415, 5173, adopterId]]);
+  releaseUrlTunnelConsumers(['adopter']);
+  expect(released().slice(2)).toEqual([[31415, 4000, adopterId]]);
 
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, tunnelConsumerId('tab-1'));
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it('a tab that only adopted the tunnel still releases its consumer', async () => {
-    registerUrlTunnelConsumer('tab-2', { port: 5173, started: false, daemonHttpPort: 31415 });
-
-    releaseUrlTunnelConsumers(['tab-2']);
-    await flush();
-
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, tunnelConsumerId('tab-2'));
-  });
-
-  it('a retarget releases the old port’s consumer', async () => {
-    registerUrlTunnelConsumer('tab-1', { port: 5173, started: true, daemonHttpPort: 31415 });
-    registerUrlTunnelConsumer('tab-1', { port: 4000, started: false, daemonHttpPort: 31415 });
-    await flush();
-
-    expect(releasePortTunnel).toHaveBeenCalledTimes(1);
-    expect(releasePortTunnel).toHaveBeenCalledWith(31415, 5173, tunnelConsumerId('tab-1'));
-  });
-
-  it('consumer ids are per tab and stable for a client', () => {
-    expect(tunnelConsumerId('tab-1')).toMatch(/^.+:tab-1$/);
-    expect(tunnelConsumerId('tab-1')).toBe(tunnelConsumerId('tab-1'));
-    expect(tunnelConsumerId('tab-1')).not.toBe(tunnelConsumerId('tab-2'));
-  });
+  await flush();
+  expect(stopPortTunnel).not.toHaveBeenCalled();
 });
 
-describe('a daemon that predates consumers', () => {
-  beforeEach(() => {
-    vi.mocked(releasePortTunnel).mockRejectedValue(new ApiRequestError('Not found', [], 404));
-  });
+it.each<[rule: string, tabs: Registration[], closing: string[], stops: number[]]>([
+  ['stops a port its owner held alone', [owner], ['owner'], [5173]],
+  ['leaves a port another local tab still shows', [owner, adopter], ['owner'], []],
+  ['forgets an ownership the tab has since lost', [owner, ['owner', 5173, false]], ['owner'], []],
+  ['leaves a shared port its owner retargets from', [owner, adopter, ['owner', 8080, true]], [], []],
+  ['leaves an adopted port the tab retargets from', [adopter, ['adopter', 8080, false]], [], []],
+])('on a daemon that predates consumers, %s', async (_rule, tabs, closing, stops) => {
+  vi.mocked(releasePortTunnel).mockRejectedValue(new ApiRequestError('Not found', [], 404));
+  for (const tab of tabs) register(...tab);
+  releaseUrlTunnelConsumers(closing);
+  await flush();
 
-  it('falls back to stopping a port the departing owner held alone', async () => {
-    registerUrlTunnelConsumer('tab-1', { port: 5173, started: true, daemonHttpPort: 31415 });
+  expect(releasePortTunnel).toHaveBeenCalled();
+  expect(vi.mocked(stopPortTunnel).mock.calls).toEqual(stops.map((port) => [31415, port]));
+});
 
-    releaseUrlTunnelConsumers(['tab-1']);
-    await flush();
+// Asserted on the reducer: the client repeats this stop for every tab whose release answers 404.
+it('names a port to stop once when its tabs close together', () => {
+  const state = [owner, adopter].reduce(
+    (held, [tabId, port, started]) => addConsumer(held, tabId, { port, started, daemonHttpPort: 31415 }).next,
+    emptyConsumerState,
+  );
+  const { next, stop } = releaseConsumers(state, ['owner', 'adopter']);
+  expect(stop).toEqual([{ port: 5173, daemonHttpPort: 31415 }]);
+  expect(next.byTab).toEqual({});
+});
 
-    expect(stopPortTunnel).toHaveBeenCalledWith(31415, 5173);
-  });
+it('reports any other release failure and stops nothing', async () => {
+  vi.mocked(releasePortTunnel).mockRejectedValue(new ApiRequestError('Server error', [], 500));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  register(...owner);
+  releaseUrlTunnelConsumers(['owner']);
+  await flush();
 
-  it('never stops a port this client only adopted', async () => {
-    registerUrlTunnelConsumer('tab-2', { port: 5173, started: false, daemonHttpPort: 31415 });
-
-    releaseUrlTunnelConsumers(['tab-2']);
-    await flush();
-
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-  });
-
-  it('does not fall back on any other release failure', async () => {
-    vi.mocked(releasePortTunnel).mockRejectedValue(new ApiRequestError('Server error', [], 500));
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    registerUrlTunnelConsumer('tab-1', { port: 5173, started: true, daemonHttpPort: 31415 });
-
-    releaseUrlTunnelConsumers(['tab-1']);
-    await flush();
-
-    expect(stopPortTunnel).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
-  });
+  expect(stopPortTunnel).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('port 5173'), 'Server error');
+  warn.mockRestore();
 });

@@ -4,7 +4,7 @@ import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
 import { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { Play, Square, RotateCcw } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { useSandboxStore, filterByProject } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
@@ -33,7 +33,7 @@ function ChromeBtn({
   onPress?: () => void;
   testID: string;
 }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Pressable
@@ -67,7 +67,7 @@ export function LaunchConfigSheet({
 }: LaunchConfigSheetProps) {
   const allStatuses = useSandboxStore((s) => s.processStatuses);
   const processStatuses = useMemo(() => filterByProject(allStatuses, projectId), [allStatuses, projectId]);
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const renderItem = useCallback(

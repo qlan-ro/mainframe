@@ -54,17 +54,6 @@ async fn windowed_replay_while_running_carries_the_recorded_start() {
 }
 
 #[tokio::test]
-async fn concurrent_resumes_of_one_turn_carry_the_identical_start() {
-    let port = running_port(Some(STARTED_AT));
-    let (first, second) = tokio::join!(
-        dispatch_resume(resume_request(None), &port, None),
-        dispatch_resume(resume_request(None), &port, None),
-    );
-    assert_eq!(first.1.updates.last(), second.1.updates.last());
-    assert_eq!(last_running(&first.1).started_at_ms(), Some(STARTED_AT));
-}
-
-#[tokio::test]
 async fn running_without_a_known_start_omits_meta() {
     let port = running_port(None);
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;

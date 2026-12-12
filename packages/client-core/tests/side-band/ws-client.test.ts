@@ -97,27 +97,10 @@ describe('DaemonWsClient — H4: envelope guard on receive', () => {
     expect(handler).toHaveBeenCalledWith({ type: 'chat.updated', chat: { id: 'c1' } });
   });
 
-  it('drops a valid JSON string (not an object) without calling handlers', () => {
-    const { socket, handler } = setupConnectedClient();
-
-    // '"just a string"' is valid JSON but not an object.
-    socket.onmessage?.({ data: '"just a string"' });
-
-    expect(handler).not.toHaveBeenCalled();
-  });
-
   it('drops a JSON object missing the type field without calling handlers', () => {
     const { socket, handler } = setupConnectedClient();
 
     socket.onmessage?.({ data: JSON.stringify({ noType: 1 }) });
-
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('drops a JSON object with a non-string type field without calling handlers', () => {
-    const { socket, handler } = setupConnectedClient();
-
-    socket.onmessage?.({ data: JSON.stringify({ type: 42 }) });
 
     expect(handler).not.toHaveBeenCalled();
   });

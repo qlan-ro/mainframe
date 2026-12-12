@@ -3,7 +3,7 @@ import { fireEvent, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { SessionListControls } from '../SessionListControls';
 
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 vi.mock('../../ui/sheet', () => ({
   Sheet: ({ visible, children }: { visible: boolean; children: ReactNode }) => (visible ? children : null),

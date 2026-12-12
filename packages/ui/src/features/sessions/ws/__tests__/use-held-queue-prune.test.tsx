@@ -3,14 +3,14 @@
  * once it is connected again, what it held for a session that is gone goes too.
  */
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const { ws, chatExists } = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
     chatExists: vi.fn(),
     ws: {
-      connected: false,
+      connected: true,
       listeners,
       subscribeConnection: (listener: () => void) => {
         listeners.add(listener);
@@ -29,6 +29,7 @@ import { useHeldQueuePrune } from '../use-held-queue-prune';
 
 const LOCAL = getActiveDaemon();
 const PAIRED = { ...LOCAL, id: 'paired', kind: 'remote' as const };
+const ANOTHER = { ...PAIRED, id: 'another' };
 const hold = (chatId: string) =>
   useHeldQueue
     .getState()
@@ -41,95 +42,46 @@ async function connect(connected: boolean) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
   setActiveDaemon(PAIRED);
-  ws.connected = false;
-  ws.listeners.clear();
-  chatExists.mockImplementation(async (chatId: string) => chatId !== 'gone');
+  ws.connected = true;
+  chatExists.mockImplementation(async (chatId: string) => !chatId.startsWith('gone'));
 });
 
-describe('held rows of a session that is gone', () => {
-  it('go when the client reconnects, and other sessions keep theirs', async () => {
-    renderHook(() => useHeldQueuePrune());
-    hold('gone');
-    hold('here');
-    expect(chatExists).not.toHaveBeenCalled();
+it('drops the held rows of gone sessions, on opening and on every reconnect, and keeps the others', async () => {
+  hold('gone');
+  hold('here');
+  renderHook(() => useHeldQueuePrune());
+  await act(async () => {});
+  expect(heldChats()).toEqual(['here']);
 
-    await connect(true);
+  hold('gone-later');
+  await connect(false);
+  expect(chatExists.mock.calls).toEqual([['gone'], ['here']]);
+  await connect(true);
+  expect(heldChats()).toEqual(['here']);
+  expect(localStorage.getItem('mf:held-queue')).toContain('m-here');
+  expect(localStorage.getItem('mf:held-queue')).not.toContain('m-gone');
+});
 
-    expect(heldChats()).toEqual(['here']);
-    expect(localStorage.getItem('mf:held-queue')).not.toContain('m-gone');
-    expect(chatExists.mock.calls).toEqual([['gone'], ['here']]);
-  });
-
-  it('go when the app opens on a connected daemon', async () => {
-    hold('gone');
-    ws.connected = true;
-
-    renderHook(() => useHeldQueuePrune());
-    await act(async () => {});
-
-    expect(heldChats()).toEqual([]);
-  });
-
-  it('a disconnect asks nothing', async () => {
-    hold('gone');
-    renderHook(() => useHeldQueuePrune());
-
-    await connect(false);
-
-    expect(chatExists).not.toHaveBeenCalled();
-    expect(heldChats()).toEqual(['gone']);
-  });
-
-  it.each([
-    ['an unreachable daemon', new TypeError('Failed to fetch')],
-    ['a daemon that failed', new ApiRequestError('boom', [], 500)],
-  ])('stay after %s: nobody said the session is gone', async (_what, error) => {
-    chatExists.mockRejectedValue(error);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    hold('gone');
-    renderHook(() => useHeldQueuePrune());
-
-    await connect(true);
-
-    expect(heldChats()).toEqual(['gone']);
-  });
-
-  it('another daemon’s rows are not this one’s to judge', async () => {
-    setActiveDaemon({ ...PAIRED, id: 'another' });
-    hold('gone');
-    setActiveDaemon(PAIRED);
-    renderHook(() => useHeldQueuePrune());
-
-    await connect(true);
-
-    expect(chatExists).not.toHaveBeenCalled();
-    expect(heldChats()).toEqual(['gone']);
-  });
-
-  it('an answer that arrives after a switch to another daemon changes nothing', async () => {
-    let answer = (_exists: boolean) => {};
-    chatExists.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    hold('gone');
-    renderHook(() => useHeldQueuePrune());
-    await connect(true);
-
-    setActiveDaemon({ ...PAIRED, id: 'another' });
-    await act(async () => answer(false));
-
-    expect(heldChats()).toEqual(['gone']);
-  });
-
-  it('stay where the daemon is on this machine: another data directory answers as the same one', async () => {
-    setActiveDaemon(LOCAL);
-    hold('gone');
-    renderHook(() => useHeldQueuePrune());
-
-    await connect(true);
-
-    expect(chatExists).not.toHaveBeenCalled();
-    expect(heldChats()).toEqual(['gone']);
-  });
+it.each<[why: string, asked: boolean, arrange: () => void]>([
+  ['the daemon is unreachable', true, () => chatExists.mockRejectedValue(new TypeError('Failed to fetch'))],
+  ['the daemon failed', true, () => chatExists.mockRejectedValue(new ApiRequestError('boom', [], 500))],
+  // Another data directory on this machine answers as the same daemon.
+  ['the daemon is on this machine', false, () => (setActiveDaemon(LOCAL), hold('gone-local'))],
+  ['another daemon holds them', false, () => setActiveDaemon(ANOTHER)],
+  [
+    'the daemon was switched before the answer',
+    true,
+    () => chatExists.mockImplementation(async () => (setActiveDaemon(ANOTHER), false)),
+  ],
+])('keeps held rows when %s', async (_why, asked, arrange) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  hold('gone');
+  arrange();
+  const held = heldChats();
+  renderHook(() => useHeldQueuePrune());
+  await act(async () => {});
+  expect(chatExists).toHaveBeenCalledTimes(asked ? 1 : 0);
+  expect(heldChats()).toEqual(held);
 });

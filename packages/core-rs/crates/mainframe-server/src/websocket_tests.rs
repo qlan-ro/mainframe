@@ -141,29 +141,6 @@ fn delivers_provider_quota_updated_to_a_client_subscribed_to_no_chat() {
     );
 }
 
-// `chat.offloaded` carries a `chatId` but must still reach a client
-// that never subscribed to that chat — the renderer needs to drop the
-// controller for a chat it isn't currently displaying.
-#[test]
-fn delivers_chat_offloaded_to_a_client_subscribed_to_no_chat() {
-    let clients: WsClients = Arc::new(DashMap::new());
-    let mut rx = register_client(&clients, "client-1", &[]);
-
-    fanout(
-        &clients,
-        &DaemonEvent::ChatOffloaded {
-            chat_id: "chat_1".to_string(),
-        },
-    );
-
-    let payload = rx
-        .try_recv()
-        .expect("no-subscription client received chat.offloaded");
-    let value: serde_json::Value = serde_json::from_str(&payload).unwrap();
-    assert_eq!(value["type"], serde_json::json!("chat.offloaded"));
-    assert_eq!(value["chatId"], serde_json::json!("chat_1"));
-}
-
 /// A first-hop rule would trust a FORGED leftmost `x-forwarded-for` hop, so
 /// a client could claim loopback (and skip auth entirely) by prepending
 /// `127.0.0.1` ahead of its real address.

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { ChevronLeft, Server, Shield } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useServersStore } from '../../store/servers';
 import { setToken } from '../../lib/auth';
@@ -29,7 +29,7 @@ interface AddServerSheetProps {
 
 /** URL-verify step feeding into the pairing-code step; on success registers the server and switches to it. */
 export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }: AddServerSheetProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   const [step, setStep] = useState<Step>('url');

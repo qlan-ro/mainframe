@@ -1,284 +1,153 @@
 use super::*;
 use mainframe_types::transcript_presentation::TURN_GROUP_KEY;
-use serde_json::json;
+use serde_json::{Value, json};
 
-fn msg(id: &str, t: ChatMessageType, content: Vec<MessageContent>) -> ChatMessage {
-    ChatMessage {
-        id: id.to_string(),
-        chat_id: "c".to_string(),
-        r#type: t,
-        content,
-        timestamp: "t".to_string(),
-        metadata: None,
-    }
+fn msg(id: &str, kind: &str, content: Vec<Value>, metadata: Value) -> ChatMessage {
+    serde_json::from_value(
+        json!({ "id": id, "chatId": "c", "type": kind, "content": content,
+        "timestamp": "t", "metadata": metadata }),
+    )
+    .unwrap()
 }
 
-fn tool_use(id: &str) -> MessageContent {
-    MessageContent::Node(MessageContentNode::ToolUse {
-        timing: None,
-        command_execution: None,
-        id: id.to_string(),
-        name: "Bash".to_string(),
-        input: HashMap::new(),
-        parent_tool_use_id: None,
-    })
+fn text(t: &str) -> Value {
+    json!({ "type": "text", "text": t })
 }
 
-fn tool_result(tool_use_id: &str) -> MessageContent {
-    MessageContent::Node(MessageContentNode::ToolResult {
-        denied: false,
-        interrupted: false,
-        tool_use_id: tool_use_id.to_string(),
-        content: "R".to_string(),
-        is_error: false,
-        structured_patch: None,
-        original_file: None,
-        modified_file: None,
-        images: Vec::new(),
-        parent_tool_use_id: None,
-    })
+fn tool_use(id: &str) -> Value {
+    json!({ "type": "tool_use", "id": id, "name": "Bash", "input": {} })
 }
 
-#[test]
-fn merges_consecutive_assistant_tool_use_turns() {
-    let out = group_messages(vec![
-        msg("a1", ChatMessageType::Assistant, vec![tool_use("tu_1")]),
-        msg("a2", ChatMessageType::ToolUse, vec![tool_use("tu_2")]),
-    ]);
-    assert_eq!(out.len(), 1);
-    assert_eq!(out[0].base.content.len(), 2);
+fn results(ids: &[&str]) -> ChatMessage {
+    let content = ids
+        .iter()
+        .map(|id| json!({ "type": "tool_result", "toolUseId": id, "content": "R", "isError": false }))
+        .collect();
+    msg("r", "tool_result", content, Value::Null)
 }
 
-#[test]
-fn attaches_tool_results_to_preceding_turn() {
-    let out = group_messages(vec![
-        msg("a1", ChatMessageType::Assistant, vec![tool_use("tu_1")]),
-        msg("r1", ChatMessageType::ToolResult, vec![tool_result("tu_1")]),
-    ]);
-    assert_eq!(out.len(), 1);
-    assert!(out[0].tool_results.contains_key("tu_1"));
+/// An assistant record in prompt group `key` (`None` = unknown provenance).
+fn keyed(id: &str, key: Option<&str>, content: Vec<Value>) -> ChatMessage {
+    let metadata = key.map_or(Value::Null, |key| json!({ TURN_GROUP_KEY: key }));
+    msg(id, "assistant", content, metadata)
 }
 
-#[test]
-fn dedupes_tool_use_by_id() {
-    let out = group_messages(vec![msg(
-        "a1",
-        ChatMessageType::Assistant,
-        vec![tool_use("tu_1"), tool_use("tu_1")],
-    )]);
-    assert_eq!(out[0].base.content.len(), 1);
-}
-
-#[test]
-fn attaches_turn_duration_to_last_assistant_turn() {
-    let mut sys = msg("s1", ChatMessageType::System, vec![]);
-    let mut meta = HashMap::new();
-    meta.insert("turnDurationMs".to_string(), json!(1234));
-    sys.metadata = Some(meta);
-    let out = group_messages(vec![
-        msg("a1", ChatMessageType::Assistant, vec![tool_use("tu_1")]),
-        sys,
-    ]);
-    assert_eq!(out.len(), 1);
-    assert_eq!(
-        out[0].base.metadata.as_ref().unwrap().get("turnDurationMs"),
-        Some(&json!(1234))
-    );
-}
-
-fn keyed(mut m: ChatMessage, key: &str) -> ChatMessage {
-    m.metadata
-        .get_or_insert_default()
-        .insert(TURN_GROUP_KEY.to_string(), json!(key));
-    m
-}
-
-fn text(t: &str) -> MessageContent {
-    MessageContent::Leaf(mainframe_types::content::LeafContent::Text {
-        text: t.to_string(),
-        parent_tool_use_id: None,
-    })
-}
-
-fn codex_turn(mut m: ChatMessage, turn: &str, parent: Option<&str>) -> ChatMessage {
-    let mut context = json!({
-        "version": 1, "provider": "codex", "turnId": turn,
-        "state": "completed", "finalEligible": false,
-    });
+fn provider_turn(id: &str, provider: &str, turn: &str, parent: Option<&str>) -> ChatMessage {
+    let mut context = json!({ "version": 1, "provider": provider, "turnId": turn,
+        "state": "completed", "finalEligible": false });
     if let Some(parent) = parent {
         context["parentToolUseId"] = json!(parent);
     }
-    m.metadata
-        .get_or_insert_default()
-        .insert("transcriptPresentation".to_string(), context);
-    m
+    msg(
+        id,
+        "assistant",
+        vec![text(id)],
+        json!({ "transcriptPresentation": context }),
+    )
 }
 
-fn texts(group: &GroupedMessage) -> Vec<String> {
-    group
-        .base
-        .content
-        .iter()
-        .filter_map(|block| match block {
-            MessageContent::Leaf(mainframe_types::content::LeafContent::Text { text, .. }) => {
-                Some(text.clone())
-            }
-            _ => None,
+/// Per group: its texts and its sorted tool-result ids.
+fn shape(groups: Vec<GroupedMessage>) -> Vec<(Vec<String>, Vec<String>)> {
+    groups
+        .into_iter()
+        .map(|group| {
+            let content = serde_json::to_value(&group.base.content).unwrap();
+            let texts = content.as_array().unwrap().iter();
+            let texts = texts.filter_map(|block| block["text"].as_str().map(str::to_owned));
+            let mut ids: Vec<String> = group.tool_results.into_keys().collect();
+            ids.sort();
+            (texts.collect(), ids)
         })
         .collect()
 }
 
 #[test]
-fn known_distinct_turn_groups_never_merge() {
+fn groups_split_on_known_turn_boundaries() {
     let limit = "You've hit your session limit · resets 4:20pm";
-    let out = group_messages(vec![
-        keyed(
-            msg("a1", ChatMessageType::Assistant, vec![text(limit)]),
-            "p1",
+    let g = |texts: &[&str], ids: &[&str]| -> (Vec<String>, Vec<String>) {
+        let owned = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        (owned(texts), owned(ids))
+    };
+    let cases = [
+        (
+            "distinct prompt groups never merge, even with identical text",
+            vec![
+                keyed("a1", Some("p1"), vec![text(limit)]),
+                keyed("a2", Some("p2"), vec![text(limit)]),
+                keyed("a3", Some("p3"), vec![text(limit)]),
+            ],
+            vec![g(&[limit], &[]), g(&[limit], &[]), g(&[limit], &[])],
         ),
-        keyed(
-            msg("a2", ChatMessageType::Assistant, vec![text(limit)]),
-            "p2",
+        (
+            "one prompt group keeps its tool cycle together",
+            vec![
+                keyed("a1", Some("p1"), vec![tool_use("tu_1")]),
+                results(&["tu_1"]),
+                keyed("a2", Some("p1"), vec![text("done")]),
+                keyed("a3", Some("p2"), vec![text("next")]),
+            ],
+            vec![g(&["done"], &["tu_1"]), g(&["next"], &[])],
         ),
-        keyed(
-            msg("a3", ChatMessageType::Assistant, vec![text(limit)]),
-            "p3",
+        (
+            "unknown provenance joins its neighbours but not a new known group",
+            vec![
+                keyed("a1", Some("p1"), vec![text("one")]),
+                keyed("a2", None, vec![text("two")]),
+                keyed("a3", Some("p1"), vec![text("three")]),
+                keyed("a4", None, vec![text("four")]),
+                keyed("a5", Some("p2"), vec![text("five")]),
+            ],
+            vec![g(&["one", "two", "three", "four"], &[]), g(&["five"], &[])],
         ),
-    ]);
-    assert_eq!(out.len(), 3);
-    for group in &out {
-        assert_eq!(texts(group), [limit]);
+        (
+            "codex turn ids split groups but child contexts do not",
+            vec![
+                provider_turn("t1", "codex", "[\"th\",\"turn-1\"]", None),
+                provider_turn("child", "codex", "[\"child\",\"turn-9\"]", Some("tu_agent")),
+                provider_turn("t1b", "codex", "[\"th\",\"turn-1\"]", None),
+                provider_turn("t2", "codex", "[\"th\",\"turn-2\"]", None),
+            ],
+            vec![g(&["t1", "child", "t1b"], &[]), g(&["t2"], &[])],
+        ),
+        (
+            "claude epochs split groups",
+            vec![
+                provider_turn("c1", "claude", "[\"s\",\"epoch-1\"]", None),
+                provider_turn("c2", "claude", "[\"s\",\"epoch-2\"]", None),
+            ],
+            vec![g(&["c1"], &[]), g(&["c2"], &[])],
+        ),
+        (
+            "late parallel results follow their tool owners; orphans go to the last",
+            vec![
+                keyed("a1", Some("p1"), vec![tool_use("t1")]),
+                keyed("a2", Some("p2"), vec![tool_use("t2")]),
+                results(&["t1", "t2", "orphan"]),
+            ],
+            vec![g(&[], &["t1"]), g(&[], &["orphan", "t2"])],
+        ),
+        (
+            "a duplicate tool id keeps its first owner; unowned results stand alone",
+            vec![
+                ChatMessage {
+                    id: "orphan".into(),
+                    ..results(&["missing"])
+                },
+                keyed("first", Some("p1"), vec![tool_use("t")]),
+                keyed("duplicate", Some("p2"), vec![tool_use("t")]),
+                msg("user", "user", vec![text("next")], Value::Null),
+                results(&["t", "missing"]),
+            ],
+            vec![
+                g(&[], &[]),
+                g(&[], &["t"]),
+                g(&[], &[]),
+                g(&["next"], &[]),
+                g(&[], &[]),
+            ],
+        ),
+    ];
+    for (name, messages, expected) in cases {
+        assert_eq!(shape(group_messages(messages)), expected, "{name}");
     }
-}
-
-#[test]
-fn one_turn_group_keeps_its_tool_cycle_together() {
-    let out = group_messages(vec![
-        keyed(
-            msg("a1", ChatMessageType::Assistant, vec![tool_use("tu_1")]),
-            "p1",
-        ),
-        msg("r1", ChatMessageType::ToolResult, vec![tool_result("tu_1")]),
-        keyed(
-            msg("a2", ChatMessageType::Assistant, vec![text("done")]),
-            "p1",
-        ),
-        keyed(
-            msg("a3", ChatMessageType::Assistant, vec![text("next")]),
-            "p2",
-        ),
-    ]);
-    assert_eq!(out.len(), 2);
-    assert!(out[0].tool_results.contains_key("tu_1"));
-    assert_eq!(texts(&out[0]), ["done"]);
-    assert_eq!(texts(&out[1]), ["next"]);
-}
-
-#[test]
-fn unknown_turn_groups_join_their_neighbours_but_not_a_new_known_group() {
-    let out = group_messages(vec![
-        keyed(
-            msg("a1", ChatMessageType::Assistant, vec![text("one")]),
-            "p1",
-        ),
-        msg("a2", ChatMessageType::Assistant, vec![text("two")]),
-        keyed(
-            msg("a3", ChatMessageType::Assistant, vec![text("three")]),
-            "p1",
-        ),
-        msg("a4", ChatMessageType::Assistant, vec![text("four")]),
-        keyed(
-            msg("a5", ChatMessageType::Assistant, vec![text("five")]),
-            "p2",
-        ),
-    ]);
-    assert_eq!(out.len(), 2);
-    assert_eq!(texts(&out[0]), ["one", "two", "three", "four"]);
-    assert_eq!(texts(&out[1]), ["five"]);
-}
-
-#[test]
-fn provider_turn_ids_split_groups_but_child_contexts_do_not() {
-    let a = |id: &str| msg(id, ChatMessageType::Assistant, vec![text(id)]);
-    let out = group_messages(vec![
-        codex_turn(a("t1"), "[\"th\",\"turn-1\"]", None),
-        codex_turn(a("child"), "[\"child\",\"turn-9\"]", Some("tu_agent")),
-        codex_turn(a("t1b"), "[\"th\",\"turn-1\"]", None),
-        codex_turn(a("t2"), "[\"th\",\"turn-2\"]", None),
-    ]);
-    assert_eq!(out.len(), 2);
-    assert_eq!(texts(&out[0]), ["t1", "child", "t1b"]);
-    assert_eq!(texts(&out[1]), ["t2"]);
-
-    let mut claude = codex_turn(a("c2"), "[\"s\",\"epoch-2\"]", None);
-    claude
-        .metadata
-        .as_mut()
-        .unwrap()
-        .get_mut("transcriptPresentation")
-        .unwrap()["provider"] = json!("claude");
-    let mut first = codex_turn(a("c1"), "[\"s\",\"epoch-1\"]", None);
-    first
-        .metadata
-        .as_mut()
-        .unwrap()
-        .get_mut("transcriptPresentation")
-        .unwrap()["provider"] = json!("claude");
-    let out = group_messages(vec![first, claude]);
-    assert_eq!(texts(&out[0]), ["c1"]);
-    assert_eq!(texts(&out[1]), ["c2"]);
-}
-
-#[test]
-fn late_parallel_results_follow_their_tool_owners() {
-    let out = group_messages(vec![
-        keyed(
-            msg("a1", ChatMessageType::Assistant, vec![tool_use("t1")]),
-            "p1",
-        ),
-        keyed(
-            msg("a2", ChatMessageType::Assistant, vec![tool_use("t2")]),
-            "p2",
-        ),
-        msg(
-            "r",
-            ChatMessageType::ToolResult,
-            vec![tool_result("t1"), tool_result("t2"), tool_result("orphan")],
-        ),
-    ]);
-    assert_eq!(out.len(), 2);
-    assert!(out[0].tool_results.contains_key("t1"));
-    assert!(!out[1].tool_results.contains_key("t1"));
-    assert!(out[1].tool_results.contains_key("t2"));
-    assert!(out[1].tool_results.contains_key("orphan"));
-}
-
-#[test]
-fn late_results_keep_first_tool_owner_and_orphan_grouping() {
-    let out = group_messages(vec![
-        msg(
-            "orphan",
-            ChatMessageType::ToolResult,
-            vec![tool_result("missing")],
-        ),
-        keyed(
-            msg("first", ChatMessageType::Assistant, vec![tool_use("t")]),
-            "p1",
-        ),
-        keyed(
-            msg("duplicate", ChatMessageType::Assistant, vec![tool_use("t")]),
-            "p2",
-        ),
-        msg("user", ChatMessageType::User, vec![text("next")]),
-        msg(
-            "result",
-            ChatMessageType::ToolResult,
-            vec![tool_result("t"), tool_result("missing")],
-        ),
-    ]);
-    assert_eq!(out.len(), 5);
-    assert!(out[1].tool_results.contains_key("t"));
-    assert!(out[2].base.content.is_empty());
-    assert!(out[2].tool_results.is_empty());
-    assert_eq!(out[4].base.content, vec![tool_result("missing")]);
 }

@@ -9,15 +9,17 @@ const exceptions = new Set([
   'theme/desktop-palette.generated.ts',
   'scripts/generate-theme.cjs',
   'scripts/check-tokens.mjs',
-  'tailwind.config.ts', // Converts token channels into NativeWind utilities.
 ]);
 
 const literal = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|hwb|lab|lch)\(/i;
 const propertyColor = /\b(?:\w*[Cc]olor|fill|stroke|background)\s*[:=]\s*['"]([a-z]+)['"]/gi;
-const utilityPrefix = 'bg|text|border|ring(?:-offset)?|fill|stroke|shadow|from|via|to|placeholder|divide|outline|caret|decoration';
-const utilityPalette = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+const utilityPrefix =
+  'bg|text|border|ring(?:-offset)?|fill|stroke|shadow|from|via|to|placeholder|divide|outline|caret|decoration';
+const utilityPalette =
+  'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 const utility = new RegExp(`\\b(?:${utilityPrefix})-(?:black|white|(?:${utilityPalette})-\\d+)\\b`);
-const cssNames = new Set(`
+const cssNames = new Set(
+  `
   aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown
   burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
   darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
@@ -33,7 +35,10 @@ const cssNames = new Set(`
   rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver
   skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet
   wheat white whitesmoke yellow yellowgreen
-`.trim().split(/\s+/));
+`
+    .trim()
+    .split(/\s+/),
+);
 const toneFiles = new Set([
   'components/chat/ChatQuotaPill.tsx',
   'components/chat/composer/config-data.ts',
@@ -82,13 +87,16 @@ function checkTokens() {
     const name = relative(root, file);
     if (exceptions.has(name)) continue;
     const source = readFileSync(file, 'utf8');
-    const checked = name === 'theme/tokens.ts'
-      ? source.replace(nativeExports, (declaration) => declaration.replace(/[^\n]/g, ' '))
-      : source;
+    const checked =
+      name === 'theme/tokens.ts'
+        ? source.replace(nativeExports, (declaration) => declaration.replace(/[^\n]/g, ' '))
+        : source;
     for (const [index, line] of checked.split('\n').entries()) {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) continue;
       if (hasRawColour(line, name)) {
-        console.error(`${name}:${index + 1} Use a theme token for this colour. Non-colour tone names must be allowlisted.`);
+        console.error(
+          `${name}:${index + 1} Use a theme token for this colour. Non-colour tone names must be allowlisted.`,
+        );
         failures++;
       }
     }

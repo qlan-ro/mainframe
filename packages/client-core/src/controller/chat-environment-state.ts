@@ -93,6 +93,7 @@ function sameComposerConfig(a: Chat | null, b: Chat): boolean {
     a.effectivePermissionMode === b.effectivePermissionMode &&
     a.planMode === b.planMode &&
     a.effort === b.effort &&
+    a.sessionEffort === b.sessionEffort &&
     a.fast === b.fast &&
     a.ultracode === b.ultracode &&
     a.adaptiveThinking === b.adaptiveThinking &&

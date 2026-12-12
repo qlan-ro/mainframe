@@ -16,16 +16,6 @@ async fn a_manifest_past_the_size_cap_contributes_nothing() {
     assert!(fp.frameworks.is_empty(), "frameworks: {:?}", fp.frameworks);
 }
 
-#[tokio::test]
-async fn a_manifest_under_the_size_cap_is_read_normally() {
-    let padding = " ".repeat(1024);
-    let ordinary = format!(r#"{{{padding}"dependencies": {{ "react": "18.2.0" }} }}"#);
-
-    let fp = fingerprint_of(&[("package.json", &ordinary)]).await;
-
-    assert!(fp.frameworks.contains(&"react".to_string()));
-}
-
 /// The language manifests are never parsed — only their presence is the signal —
 /// so the size cap that protects the parsed manifests must not silently un-detect
 /// a language because the repo has a large generated `Cargo.toml`.

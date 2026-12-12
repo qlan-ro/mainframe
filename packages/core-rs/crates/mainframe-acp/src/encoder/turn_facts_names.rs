@@ -82,17 +82,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn display_text_reads_as_the_desktop_does() {
-        assert_eq!(display_text("  \u{1b}[1mreview\u{1b}[0m \n "), "review");
-        assert_eq!(display_text("a\tb\u{feff}\u{3000}c"), "a b c");
-        assert_eq!(display_text("\u{85}x"), "x");
-    }
-
-    #[test]
-    fn bare_drops_the_prefix_on_the_first_line_only() {
-        assert_eq!(bare("/plugin:review"), "review");
-        assert_eq!(bare("a:b:c"), "c");
-        assert_eq!(bare("plain"), "plain");
-        assert_eq!(bare("one\ntwo:three"), "one\ntwo:three");
+    fn names_read_as_the_desktops_regexes_read_them() {
+        for (text, shown) in [
+            ("  \u{1b}[1mreview\u{1b}[0m \n ", "review"),
+            ("a\tb\u{feff}\u{3000}c", "a b c"),
+            ("\u{85}x", "x"),
+        ] {
+            assert_eq!(display_text(text), shown, "{text:?}");
+        }
+        for (name, skill) in [
+            ("/plugin:review", "review"),
+            ("a:b:c", "c"),
+            ("plain", "plain"),
+            ("one\ntwo:three", "one\ntwo:three"),
+        ] {
+            assert_eq!(bare(name), skill, "{name:?}");
+        }
     }
 }

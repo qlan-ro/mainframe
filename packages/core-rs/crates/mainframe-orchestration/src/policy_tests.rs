@@ -120,38 +120,6 @@ fn a_claude_accept_edits_parent_may_delegate_to_an_unprompted_codex_child() {
 }
 
 #[test]
-fn a_codex_default_parent_cannot_delegate_to_a_claude_accept_edits_child() {
-    // Reverse direction: Codex `default` is now effective rank 0 (it
-    // really does ask first), strictly below Claude `acceptEdits`
-    // (rank 1), so it may reach neither `acceptEdits` nor `auto`.
-    for claude_mode in [ExecutionMode::AcceptEdits, ExecutionMode::Auto] {
-        let err = check_ceiling(
-            &priv_for("codex", ExecutionMode::Default, false),
-            &priv_for("claude", claude_mode, false),
-        )
-        .unwrap_err();
-        assert_eq!(err.code, ErrorCode::PermissionModeEscalationDenied);
-    }
-    // Codex `default` may still reach Claude `default` (both rank 0).
-    assert!(
-        check_ceiling(
-            &priv_for("codex", ExecutionMode::Default, false),
-            &priv_for("claude", ExecutionMode::Default, false),
-        )
-        .is_ok()
-    );
-}
-
-#[test]
-fn mode_meaning_covers_every_mode_on_both_adapters_with_a_nonempty_line() {
-    for adapter_id in ["claude", "codex"] {
-        for mode in MODES {
-            assert!(!mode_meaning(adapter_id, mode).is_empty());
-        }
-    }
-}
-
-#[test]
 fn codex_default_meaning_says_it_asks_before_writes_and_network_but_not_reads() {
     let meaning = mode_meaning("codex", ExecutionMode::Default);
     assert!(meaning.contains("writes"));

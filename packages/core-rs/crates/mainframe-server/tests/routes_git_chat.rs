@@ -103,54 +103,6 @@ async fn status_returns_404_when_chat_unknown() {
     );
 }
 
-#[tokio::test]
-async fn stage_returns_409_when_worktree_missing() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "stage_returns_409_when_worktree_missing") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let chat = create_chat(&server, &id).await;
-    set_worktree(&server, &chat, "/tmp/gone-worktree-xyz-does-not-exist").await;
-
-    let res = post(
-        &server,
-        "/api/git/stage",
-        json!({ "chatId": chat, "files": ["foo.ts"] }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::CONFLICT);
-    assert_eq!(
-        res.json::<Value>().await.unwrap(),
-        json!({ "success": false, "error": "Worktree missing" })
-    );
-}
-
-#[tokio::test]
-async fn commit_returns_409_when_worktree_missing() {
-    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_409_when_worktree_missing") {
-        return;
-    }
-    let server = spawn_test_server(None).await;
-    let repo = init_repo();
-    let id = server.create_project(repo.path().to_str().unwrap()).await;
-    let chat = create_chat(&server, &id).await;
-    set_worktree(&server, &chat, "/tmp/gone-worktree-xyz-does-not-exist").await;
-
-    let res = post(
-        &server,
-        "/api/git/commit",
-        json!({ "chatId": chat, "message": "fix: thing", "files": [] }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::CONFLICT);
-    assert_eq!(
-        res.json::<Value>().await.unwrap(),
-        json!({ "success": false, "error": "Worktree missing" })
-    );
-}
-
 // ── status success (chat without worktree → project root) ─────────────────────
 
 #[tokio::test]

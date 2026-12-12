@@ -63,6 +63,7 @@ impl SessionSink for RecordingSink {
 pub(super) fn session() -> session::ClaudeSession {
     session::ClaudeSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: "/tmp".into(),
             chat_id: None,
             mainframe_chat_id: "chat".into(),

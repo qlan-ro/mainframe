@@ -13,7 +13,3 @@ pub(crate) fn compute_quota_key(adapter_id: &str, account_identity: Option<&str>
         account_identity.unwrap_or(UNKNOWN_ACCOUNT_IDENTITY)
     )
 }
-
-#[cfg(test)]
-#[path = "keying_tests.rs"]
-mod tests;

@@ -1,7 +1,7 @@
 /** ⌘\\ — closing the chat tab in front must not strand a keyboard that was in it. */
 import type { AssistantClient } from '@assistant-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 vi.mock('@/features/shortcuts/platform', () => ({ isMacPlatform: () => true }));
 
@@ -49,73 +49,51 @@ function App() {
   );
 }
 
-function show(top: ('chat' | 'workspace')[], tabs: RunTab[]) {
-  useLayoutStore.setState({
-    activeSessionId: 'main',
-    layout: { top, topFlex: {} },
-    run: { dir: 'v', flex: [1], panes: [{ id: 'p', tabs, active: tabs[tabs.length - 1]!.id }] },
-  });
-  render(<App />);
-}
 const close = () =>
   act(() => void fireEvent.keyDown(document.activeElement!, { code: 'Backslash', key: '\\', metaKey: true }));
 
-beforeEach(() => useLayoutStore.setState({ sessions: new Map() }));
-afterEach(() => vi.restoreAllMocks());
-
-it.each(['composer', 'button'])('goes from its %s to the conversation’s composer', (from) => {
-  show(['chat', 'workspace'], [chat('fork')]);
-  (from === 'composer' ? screen.getByLabelText('fork') : screen.getByText('Open fork')).focus();
-  close();
-  expect(useLayoutStore.getState().run).toBeNull();
-  expect(screen.getByLabelText('column')).toHaveFocus();
-});
-
-it('goes to the composer of the chat tab that comes in front', () => {
-  show(['chat', 'workspace'], [chat('task'), chat('fork')]);
-  screen.getByLabelText('fork').focus();
-  close();
-  expect(screen.getByLabelText('task')).toHaveFocus();
-});
-
-it('goes to the tab that comes in front when no chat is on screen', () => {
-  show(['workspace'], [file, chat('fork')]);
-  screen.getByLabelText('fork').focus();
-  close();
-  expect(screen.getByRole('tab', { name: 'a.ts' })).toHaveFocus();
-});
-
-it('leaves the keyboard alone when it was elsewhere', () => {
-  show(['chat', 'workspace'], [file, chat('fork')]);
-  screen.getByText('Workspace').focus();
-  close();
-  expect(screen.getByText('Workspace')).toHaveFocus();
-});
-
-it('leaves a keyboard that was nowhere alone', () => {
-  show(['chat', 'workspace'], [chat('fork')]);
-  expect(document.body).toHaveFocus();
-  close();
-  expect(useLayoutStore.getState().run).toBeNull();
-  expect(document.body).toHaveFocus();
-});
-
-it('leaves the keyboard in another pane’s chat', () => {
-  show(['chat', 'workspace'], [chat('fork')]);
-  act(() =>
-    useLayoutStore.setState({
-      run: {
-        dir: 'v',
-        flex: [1, 1],
-        panes: [
-          { id: 'p', tabs: [chat('fork')], active: 'chat-fork' },
-          { id: 'q', tabs: [chat('task')], active: 'chat-task' },
-        ],
-      },
-    }),
-  );
-  screen.getByText('Open task').focus();
+const column = () => screen.getByLabelText('column');
+it.each<[string, (RunTab[] | RunTab)[], from: () => HTMLElement, to: () => HTMLElement, alone?: boolean]>([
+  ['a composer to the conversation’s', [chat('fork')], () => screen.getByLabelText('fork'), column],
+  ['a button to the conversation’s composer', [chat('fork')], () => screen.getByText('Open fork'), column],
+  [
+    'a composer to that of the chat that comes in front',
+    [[chat('task'), chat('fork')]],
+    () => screen.getByLabelText('fork'),
+    () => screen.getByLabelText('task'),
+  ],
+  [
+    'a composer to the tab that comes in front, with no chat on screen',
+    [[file, chat('fork')]],
+    () => screen.getByLabelText('fork'),
+    () => screen.getByRole('tab', { name: 'a.ts' }),
+    true,
+  ],
+  ...(
+    [
+      ['elsewhere', [[file, chat('fork')]], () => screen.getByText('Workspace')],
+      ['nowhere', [chat('fork')], () => document.body],
+      ['another pane’s chat', [chat('fork'), chat('task')], () => screen.getByText('Open task')],
+    ] as const
+  ).map(([name, panes, at]) => [`${name} nowhere else`, panes, at, at] as never),
+])('⌘\\ closes the chat tab in front, and the keyboard goes from %s', (_, panes, from, to, alone) => {
+  useLayoutStore.setState({
+    sessions: new Map(),
+    activeSessionId: 'main',
+    layout: { top: alone ? ['workspace'] : ['chat', 'workspace'], topFlex: {} },
+    run: {
+      dir: 'v',
+      flex: panes.map(() => 1),
+      panes: panes.map((pane, index) => {
+        const tabs = [pane].flat();
+        return { id: `p${index}`, tabs, active: tabs[tabs.length - 1]!.id };
+      }),
+    },
+  });
+  render(<App />);
+  act(() => from().focus());
+  expect(from()).toHaveFocus();
   close();
   expect(screen.queryByLabelText('fork')).toBeNull();
-  expect(screen.getByText('Open task')).toHaveFocus();
+  expect(to()).toHaveFocus();
 });

@@ -1,5 +1,5 @@
 use super::*;
-use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuePause, QueuedInput};
 use mainframe_types::orchestration::OutboxDelivery;
 use mainframe_types::sync::LockExt as _;
 
@@ -30,12 +30,13 @@ impl ChatShared {
     }
 
     pub(crate) fn enrich_with(&self, chat: &mut Chat, cache: &mut EnrichCache) {
-        chat.effective_permission_mode = self.active(&chat.id).and_then(|cell| {
-            cell.lock_recover()
-                .session
-                .as_ref()
-                .and_then(|session| session.effective_permission_mode())
-        });
+        let session = self
+            .active(&chat.id)
+            .and_then(|cell| cell.lock_recover().session.clone());
+        chat.effective_permission_mode = session
+            .as_ref()
+            .and_then(|session| session.effective_permission_mode());
+        chat.session_effort = session.and_then(|session| session.effort().next);
         let has_pending = self.has_pending(&chat.id);
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(|id| self.has_pending(id));
@@ -73,12 +74,14 @@ impl ChatShared {
         });
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
         if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
+            let stored = self.stored_pause(&chat.id, &queue);
             outbox.extend(queue.into_iter().filter_map(|input| {
                 let title = input.task_result_title()?.to_owned();
+                let from = input.result_tasks().into_iter().next();
                 Some(mainframe_types::orchestration::AgentOutboxEntry {
-                    delivery: self.task_result_delivery(&chat.id, &input),
+                    delivery: self.task_result_delivery(&chat.id, &input, stored.as_ref()),
                     entry_id: input.uuid,
-                    from_chat_id: String::new(),
+                    from_chat_id: from.map(|result| result.child_chat_id).unwrap_or_default(),
                     preview: title,
                     system_originated: true,
                 })
@@ -87,9 +90,28 @@ impl ChatShared {
         lineage.agent_outbox = (!outbox.is_empty()).then_some(outbox);
     }
 
-    fn task_result_delivery(&self, chat_id: &str, input: &QueuedInput) -> Option<OutboxDelivery> {
+    /// A chat listed before its history restores knows its pause only in the
+    /// store, read once and only when a waiting result could be held by it.
+    fn stored_pause(&self, chat_id: &str, queue: &[QueuedInput]) -> Option<QueuePause> {
+        let waiting = queue.iter().any(|input| {
+            input.delivery == DeliveryState::Pending && input.task_result_title().is_some()
+        });
+        if !waiting || self.queue_pauses.contains_key(chat_id) {
+            return None;
+        }
+        self.deps.idle_queue_pause(chat_id).ok().flatten()
+    }
+
+    fn task_result_delivery(
+        &self,
+        chat_id: &str,
+        input: &QueuedInput,
+        stored: Option<&QueuePause>,
+    ) -> Option<OutboxDelivery> {
+        let held = self.queue_input_paused(chat_id, Some(&input.uuid))
+            || stored.is_some_and(|pause| self.stored_pause_holds(chat_id, pause, &input.uuid));
         match input.delivery {
-            DeliveryState::Pending if !self.queue_input_paused(chat_id, true) => None,
+            DeliveryState::Pending if !held => None,
             DeliveryState::Unconfirmed if self.awaiting_queue_echo(chat_id, input) => {
                 Some(OutboxDelivery::Delivering)
             }

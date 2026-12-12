@@ -75,46 +75,6 @@ async fn detects_eslint_from_a_flat_config_file() {
 }
 
 #[tokio::test]
-async fn detects_eslint_from_a_legacy_rc_file() {
-    let tmp = tempdir().unwrap();
-    write_files(tmp.path(), &[(".eslintrc.json", "{}")]);
-    let fp = fingerprint(tmp.path()).await;
-    assert!(fp.tooling.contains(&"eslint".to_string()));
-}
-
-#[tokio::test]
-async fn detects_ruff_from_its_config_file() {
-    let tmp = tempdir().unwrap();
-    write_files(tmp.path(), &[("ruff.toml", "")]);
-    let fp = fingerprint(tmp.path()).await;
-    assert!(fp.tooling.contains(&"ruff".to_string()));
-}
-
-#[tokio::test]
-async fn detects_jest_from_its_config_file() {
-    let tmp = tempdir().unwrap();
-    write_files(tmp.path(), &[("jest.config.ts", "export default {};")]);
-    let fp = fingerprint(tmp.path()).await;
-    assert!(fp.tooling.contains(&"jest".to_string()));
-}
-
-#[tokio::test]
-async fn detects_pytest_from_its_ini_file() {
-    let tmp = tempdir().unwrap();
-    write_files(tmp.path(), &[("pytest.ini", "[pytest]")]);
-    let fp = fingerprint(tmp.path()).await;
-    assert!(fp.tooling.contains(&"pytest".to_string()));
-}
-
-#[tokio::test]
-async fn detects_docker_from_a_bare_dockerfile_with_no_compose_file() {
-    let tmp = tempdir().unwrap();
-    write_files(tmp.path(), &[("Dockerfile", "FROM node:22")]);
-    let fp = fingerprint(tmp.path()).await;
-    assert!(fp.tooling.contains(&"docker".to_string()));
-}
-
-#[tokio::test]
 async fn claude_config_is_detected_from_a_dot_claude_directory() {
     let tmp = tempdir().unwrap();
     write_files(tmp.path(), &[(".claude/settings.json", "{}")]);

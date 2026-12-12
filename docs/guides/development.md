@@ -1,6 +1,6 @@
 # Development reference
 
-Use the relevant section when changing code, running checks, or preparing a PR. Package scripts and Cargo manifests define the available commands.
+Use the relevant section when changing code, running checks, or preparing a PR. Package scripts and Cargo manifests define the available commands. Agents also follow the [agent rules](agent-rules.md), which limit what to run locally.
 
 ## Commands and validation
 
@@ -19,7 +19,7 @@ Run pnpm commands from the repository root unless a directory is specified. The 
 | Run daemon tests for a crate | `cargo test --manifest-path packages/core-rs/Cargo.toml -p <crate> <test-filter>` |
 | Check the daemon gate (forbidden patterns, file-length ratchet) | `bash packages/core-rs/tools/verify-gate.sh` |
 | Start desktop app | `pnpm tauri:dev` in `packages/app-tauri` |
-| Mock-adapter Playwright suite | `pnpm test:e2e` |
+| Mock-adapter Playwright suite (agents run it on GitHub only: [agent rules](agent-rules.md#end-to-end-tests-run-on-github)) | `pnpm test:e2e` |
 
 The server, Codex adapter, and database crates register their shared integration tests in
 `tests/integration.rs`. Add new test modules there. Declare shared helpers once in the target

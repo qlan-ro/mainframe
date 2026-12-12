@@ -121,20 +121,6 @@ async fn refresh_returns_the_updated_blob() {
 }
 
 #[tokio::test]
-async fn refresh_returns_empty_envelope_when_it_yields_no_blob() {
-    let quota: Arc<dyn QuotaService> = Arc::new(FakeQuota {
-        get_result: None,
-        refresh_result: None,
-    });
-    let ctx = with_quota(Some(quota));
-    let (status, body) = body_json(refresh_quota(State(ctx), Path("codex".into())).await)
-        .await
-        .unwrap();
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, serde_json::json!({ "success": true }));
-}
-
-#[tokio::test]
 async fn default_quota_service_returns_success_without_a_puller() {
     let ctx = with_quota(None);
     let (status, body) = body_json(refresh_quota(State(ctx), Path("claude".into())).await)

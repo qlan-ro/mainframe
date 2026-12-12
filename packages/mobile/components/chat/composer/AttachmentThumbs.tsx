@@ -1,7 +1,7 @@
 import { View, Image, Pressable, ScrollView } from 'react-native';
 import { Text } from '../../ui/text';
 import { X } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import type { SelectedImage } from '../Composer';
 
@@ -14,7 +14,7 @@ interface AttachmentThumbsProps {
 
 /** Horizontal strip of image attachment thumbnails inside the composer card. */
 export function AttachmentThumbs({ images, onPreview, onRemove, testID = 'composer-thumbs' }: AttachmentThumbsProps) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
   return (

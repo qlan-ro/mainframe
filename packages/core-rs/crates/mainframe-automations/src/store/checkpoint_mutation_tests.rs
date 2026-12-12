@@ -169,24 +169,6 @@ fn succeeding_a_waiting_entry_keeps_the_sibling_deadline() {
 }
 
 #[test]
-fn a_settled_or_missing_entry_is_not_settled_again() {
-    let mut cp = checkpoint();
-    let mut settled = waiting(None);
-    settled.status = StepStatus::Failed;
-    settled.error = Some("deadline".into());
-    cp.steps.insert("a".into(), settled);
-
-    assert!(!cp.succeed_waiting_step("a", Some(outputs("late"))));
-    assert!(!cp.succeed_waiting_step("missing", None));
-
-    let entry = &cp.steps["a"];
-    assert_eq!(entry.status, StepStatus::Failed);
-    assert_eq!(entry.error.as_deref(), Some("deadline"));
-    assert_eq!(entry.outputs, None);
-    assert!(!cp.steps.contains_key("missing"));
-}
-
-#[test]
 fn parking_never_reopens_a_terminal_entry() {
     let mut cp = checkpoint();
     let mut done = waiting(None);

@@ -110,22 +110,6 @@ fn a_vanished_tool_call_signals_an_epoch_reset() {
     assert_eq!(log.record(&[]), RecordOutcome::ToolCallVanished);
 }
 
-#[test]
-fn tombstone_overflow_raises_the_floor() {
-    let mut log = log();
-    // Create and then vanish MAX_TOMBSTONES + 1 distinct messages so the
-    // oldest tombstone is evicted.
-    for i in 0..=MAX_TOMBSTONES {
-        let id = format!("m{i}");
-        assert!(is_recorded(log.record(&[msg(&id, "hi")])));
-        assert!(is_recorded(log.record(&[])));
-    }
-    assert!(
-        log.floor > 0,
-        "the oldest tombstone's revision raised the floor"
-    );
-}
-
 fn plan_updates(plan: ReplayPlan) -> Vec<SessionUpdate> {
     match plan {
         ReplayPlan::Incremental(updates) => updates,

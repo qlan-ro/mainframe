@@ -1,5 +1,5 @@
-//! Boot-time recovery: rebuild tracker entries for bash tasks whose spool
-//! files outlived a daemon restart.
+//! Boot-time recovery: rebuild tracker entries for shell tasks whose
+//! spool files outlived a daemon restart.
 
 use std::collections::HashMap;
 use std::fs::Metadata;
@@ -9,17 +9,16 @@ use mainframe_types::background_task::{
     BackgroundTask, BackgroundTaskStatus, BackgroundTaskToolName, BackgroundWorkKind,
 };
 use mainframe_types::chat::{Chat, ChatStatus};
+use mainframe_types::paths::encode_claude_project_path;
 
-use crate::encoding::encode_cwd_segment;
-use crate::lsof::lsof_writers;
 use crate::spool_root::{is_task_output_under, spool_root};
 use crate::spool_walker::{SpoolTaskEntry, walk_spool_tasks};
 use crate::tracker::BackgroundTaskTracker;
 
-#[path = "recovery_transcript.rs"]
-mod recovery_transcript;
-pub use recovery_transcript::background_launch;
-use recovery_transcript::{BashCall, read_tasks};
+mod transcript;
+
+pub use transcript::background_launch;
+use transcript::{BashCall, read_tasks};
 
 /// The database state reconcile reads.
 pub struct ReconcileSnapshot {
@@ -28,8 +27,10 @@ pub struct ReconcileSnapshot {
     pub project_paths: HashMap<String, String>,
 }
 
-/// Adopt every spooled task that belongs to a non-archived chat: running if a
-/// process still writes its spool file, stopped otherwise.
+/// Adopt every spooled shell task that belongs to a non-archived chat:
+/// running if a process still writes its spool file, stopped otherwise. A
+/// workflow's file holds only its final result, so it says nothing about
+/// whether the workflow runs or how it ended.
 pub async fn reconcile_background_tasks(
     tracker: &BackgroundTaskTracker,
     snapshot: ReconcileSnapshot,
@@ -51,35 +52,36 @@ async fn reconcile_under(
         return;
     }
 
-    let mut tasks_by_session = HashMap::new();
+    let mut outputs = Vec::new();
     for entry in walk_spool_tasks(root, None).await {
-        let Some(chat) = chat_by_session.get(&entry.sess) else {
-            continue;
-        };
-        let Some(metadata) = validated_output(chat, &project_paths, root, &entry).await else {
-            continue;
-        };
-        let Ok(writers) = lsof_writers(&tracker.process, &entry.fp).await else {
-            continue;
-        };
-        if !tasks_by_session.contains_key(&entry.sess) {
-            let tasks = read_tasks(chat.session_file_path.as_deref(), &entry.sess).await;
-            tasks_by_session.insert(entry.sess.clone(), tasks);
+        if !entry.is_workflow()
+            && let Some(chat) = chat_by_session.get(&entry.sess)
+            && let Some(metadata) = validated_output(chat, &project_paths, root, &entry).await
+        {
+            outputs.push((chat, entry, metadata));
         }
-        let call = tasks_by_session[&entry.sess].get(&entry.task_id);
-        tracker.adopt(
-            &chat.id,
-            recovered_task(
-                &entry.task_id,
-                &entry.fp,
-                &metadata,
-                !writers.is_empty(),
-                call,
-            ),
-        );
-        if let Some(&pid) = writers.first() {
-            tracker.track_writer(&chat.id, &entry.task_id, pid).await;
+    }
+    let files = outputs.iter().map(|(_, entry, _)| entry.fp.clone());
+    let writers = match tracker.processes().writers(files.collect()).await {
+        Ok(writers) => writers,
+        Err(error) => {
+            tracing::warn!(%error, "background task recovery could not probe spool files");
+            return;
         }
+    };
+
+    let mut calls_by_session = HashMap::new();
+    for (chat, entry, metadata) in outputs {
+        let Some(pids) = writers.get(&entry.fp) else {
+            continue;
+        };
+        if !calls_by_session.contains_key(&entry.sess) {
+            let calls = read_tasks(chat.session_file_path.as_deref(), &entry.sess).await;
+            calls_by_session.insert(entry.sess.clone(), calls);
+        }
+        let call = calls_by_session[&entry.sess].get(&entry.task_id);
+        let task = recovered_task(entry, &metadata, !pids.is_empty(), call);
+        tracker.adopt(&chat.id, task);
     }
 }
 
@@ -94,7 +96,7 @@ async fn validated_output(
         .as_ref()
         .or_else(|| project_paths.get(&chat.project_id))?;
     let workspace = tokio::fs::canonicalize(effective_path).await.ok()?;
-    if encode_cwd_segment(&workspace.to_string_lossy()) != entry.cwd_seg
+    if encode_claude_project_path(&workspace.to_string_lossy()) != entry.cwd_seg
         || !is_task_output_under(root, Path::new(&entry.fp), &entry.task_id).await
     {
         return None;
@@ -113,15 +115,13 @@ fn chats_by_session(chats: Vec<Chat>) -> HashMap<String, Chat> {
 }
 
 fn recovered_task(
-    task_id: &str,
-    fp: &str,
+    entry: SpoolTaskEntry,
     metadata: &Metadata,
     running: bool,
     call: Option<&BashCall>,
 ) -> BackgroundTask {
     BackgroundTask {
-        id: task_id.to_string(),
-        // Only bash tasks spool to disk, so only they can be recovered.
+        id: entry.task_id,
         kind: BackgroundWorkKind::Bash,
         tool_name: BackgroundTaskToolName::Bash,
         tool_use_id: call.map(|call| call.id.clone()).unwrap_or_default(),
@@ -132,7 +132,7 @@ fn recovered_task(
         description: call
             .map(|call| call.description.clone())
             .unwrap_or_default(),
-        output_path: Some(fp.to_string()),
+        output_path: Some(entry.fp),
         started_at: time_ms(metadata.created()).unwrap_or_else(|| mtime_ms(metadata)),
         ended_at: (!running).then(|| mtime_ms(metadata)),
         status: if running {

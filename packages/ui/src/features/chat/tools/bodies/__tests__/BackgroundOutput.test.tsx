@@ -27,6 +27,7 @@ it('reads on after a read that failed, and drops the error', async () => {
   show();
   await wait(0);
   expect(output()).toHaveTextContent('one');
+  expect(screen.queryByTestId('chat-background-output-truncated')).toBeNull();
   await wait(2000);
   expect(screen.getByTestId('chat-background-output-error')).toHaveTextContent('offline');
   expect(output()).toHaveTextContent('one');
@@ -40,25 +41,20 @@ it('reads on after a read that failed, and drops the error', async () => {
   expect(screen.queryByTestId('chat-background-output-error')).toBeNull();
 });
 
-it('stops once the task has ended, and once its row is closed', async () => {
+it('stops once the task has ended, saying when the start was left out, and once its row is closed', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue(task('completed'));
-  vi.mocked(readBackgroundTaskOutput).mockResolvedValue({ text: 'done', truncated: false });
-  show();
+  vi.mocked(readBackgroundTaskOutput).mockResolvedValue({ text: 'tail', truncated: true });
+  const ended = show();
   await wait(60_000);
   expect(readBackgroundTaskOutput).toHaveBeenCalledTimes(1);
-
-  vi.mocked(listBackgroundTasks).mockRejectedValue(new Error('offline'));
-  const view = show();
-  await wait(0);
-  const calls = vi.mocked(listBackgroundTasks).mock.calls.length;
-  view.unmount();
-  await wait(60_000);
-  expect(listBackgroundTasks).toHaveBeenCalledTimes(calls);
-});
-
-it('says when the start of the output is left out', async () => {
-  vi.mocked(readBackgroundTaskOutput).mockResolvedValue({ text: 'tail', truncated: true });
-  show();
-  await wait(0);
+  expect(output()).toHaveTextContent('tail');
   expect(screen.getByTestId('chat-background-output-truncated')).toHaveTextContent('last 1 MB');
+  ended.unmount();
+
+  vi.mocked(listBackgroundTasks).mockReset().mockRejectedValue(new Error('offline'));
+  const closed = show();
+  await wait(0);
+  closed.unmount();
+  await wait(60_000);
+  expect(listBackgroundTasks).toHaveBeenCalledTimes(1);
 });

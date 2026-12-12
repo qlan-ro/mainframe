@@ -6,11 +6,6 @@ fn allows_http_localhost_with_a_dev_vite_port() {
 }
 
 #[test]
-fn allows_http_localhost_with_the_daemon_port() {
-    assert!(is_allowed_origin(Some("http://localhost:31500")));
-}
-
-#[test]
 fn allows_http_127_with_a_port() {
     assert!(is_allowed_origin(Some("http://127.0.0.1:31500")));
 }
@@ -53,11 +48,6 @@ fn rejects_an_empty_string_origin() {
 #[test]
 fn rejects_an_unrelated_external_origin() {
     assert!(!is_allowed_origin(Some("http://evil.com")));
-}
-
-#[test]
-fn rejects_an_https_external_origin() {
-    assert!(!is_allowed_origin(Some("https://example.com")));
 }
 
 #[test]

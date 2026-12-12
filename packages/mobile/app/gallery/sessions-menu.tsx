@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { FileText, PlayCircle, Archive } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { NavBar } from '../../components/ui/nav-bar';
 import { Menu } from '../../components/ui/menu';
@@ -11,10 +12,10 @@ import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 export default function GallerySessionsMenu() {
   useForceColorScheme('light');
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const active = MV_SESSIONS_VM.slice(0, 2);
-  const pinnedRef = useRef<View>(null);
+  const pinnedRef = useRef<ViewInstance>(null);
   const [anchorPageY, setAnchorPageY] = useState(0);
   const measurePinned = useCallback(() => {
     pinnedRef.current?.measureInWindow((_x, y) => setAnchorPageY(y));

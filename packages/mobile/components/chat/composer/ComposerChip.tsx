@@ -3,7 +3,7 @@ import { View, Pressable } from 'react-native';
 import { Text } from '../../ui/text';
 import { ChevronDown } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 
 interface ComposerChipProps {
@@ -55,7 +55,7 @@ export function ComposerChip(props: ComposerChipProps) {
     onPress,
     testID,
   } = props;
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const iconOnly = hideLabel || !label;
   const prefix = testID === 'composer-chip-permission' && hideLabel ? 'Permission mode:' : undefined;

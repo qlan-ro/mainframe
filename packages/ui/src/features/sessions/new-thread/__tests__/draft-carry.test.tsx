@@ -33,20 +33,14 @@ vi.stubGlobal('fetch', network);
 vi.stubGlobal('WebSocket', network);
 vi.mock('@/lib/lsp', () => ({ rebindLspToActiveDaemon: vi.fn(async () => undefined) }));
 vi.mock('@/lib/daemon/dispose-daemon-session', () => ({ disposeDaemonSession: vi.fn() }));
-vi.mock('../../../../lib/daemon/ws-client', () => ({
-  daemonWs: {
-    setPort: vi.fn(),
-    connect: vi.fn(),
-    disconnect: vi.fn(),
-    connected: true,
-    send: vi.fn(),
-    subscribe: vi.fn(),
-    unsubscribe: vi.fn(),
-    onEvent: vi.fn(() => () => {}),
-    subscribeConnection: vi.fn(() => () => {}),
-  },
-  DaemonWsClient: class {},
-}));
+vi.mock('../../../../lib/daemon/ws-client', () => {
+  const [call, listen] = [vi.fn(), vi.fn(() => () => {})];
+  const daemonWs = { connected: true, setPort: call, connect: call, disconnect: call, send: call };
+  return {
+    daemonWs: { ...daemonWs, subscribe: call, unsubscribe: call, onEvent: listen, subscribeConnection: listen },
+    DaemonWsClient: class {},
+  };
+});
 
 import { createChat } from '@/lib/api/chats';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -117,6 +111,7 @@ const go = async (target: DaemonTarget) => {
   await act(async () => switchTo(target));
   await flush();
 };
+/** Presses the last toast's Undo. */
 const undo = async () => {
   const [, { action }] = toast.info.mock.lastCall as [string, { action: { onClick: () => void } }];
   await act(async () => action.onClick());
@@ -127,6 +122,18 @@ const prose = () => ({
   files: client.composer.getState().attachments.map(({ name }) => name),
   quote: useComposerSegments.getState().byThread[main()]?.liveQuote?.text,
 });
+/** Everything an Undo must leave alone when it is refused. */
+const state = () => ({
+  daemon: getActiveDaemon().id,
+  main: main(),
+  config: getDraftConfig(main()),
+  prose: prose(),
+  items: draftItemsOf(main()).map(({ note }) => note),
+});
+const NO_PROSE = { text: '', files: [], quote: undefined };
+const PROSE = { text: 'compare @Prior', files: ['notes.txt'], quote: 'quoted' };
+const codeNote = (note: string) =>
+  ({ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note }) as const;
 
 async function openDraft(): Promise<string> {
   mount();
@@ -136,14 +143,16 @@ async function openDraft(): Promise<string> {
   act(() => setDraftConfig(main(), SETUP));
   return main();
 }
+const openSession = async () => {
+  await act(async () => void (await client.threads.switchToThread('chat-9')));
+  await flush();
+};
 
 async function fill() {
   const id = main();
   act(() => {
     useComposerSegments.getState().append(id, { quote: 'quoted', liveText: '' });
-    useDraftContent
-      .getState()
-      .add(id, [{ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' }]);
+    useDraftContent.getState().add(id, [codeNote('n')]);
     useSessionReferences.getState().record(id, 'Prior', '/logs/prior.jsonl');
     useSandboxStore.getState().addCapture({ type: 'screenshot', imageDataUrl: 'data:image/png;base64,A' });
   });
@@ -155,24 +164,25 @@ async function fill() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  listChats.mockResolvedValue([]);
+  // Each daemon has a last session, which it would otherwise open.
+  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   setActiveDaemon(LOCAL);
   useUnsentMessages.setState({ entries: [] });
+  useSandboxStore.setState({ captures: [] });
 });
 afterEach(() => {
   setActiveDaemon(LOCAL);
   expect(network).not.toHaveBeenCalled();
 });
 
-it('takes prose, quotes and files along, and says what it left', async () => {
+it('takes prose, quotes and files along, says what it left, and Undo brings it all back', async () => {
   const before = await openDraft();
   await fill();
   await go(REMOTE);
+  expect(main()).toMatch(/^__LOCALID_/);
   expect(main()).not.toBe(before);
-  expect(prose()).toEqual({ text: 'compare @Prior', files: ['notes.txt'], quote: 'quoted' });
-  expect(draftItemsOf(main())).toEqual([]);
+  expect(state()).toMatchObject({ daemon: REMOTE.id, config: undefined, prose: PROSE, items: [] });
   expect(sessionReferencesFor(main()).size).toBe(0);
-  expect(getDraftConfig(main())).toBeUndefined();
   expect(toast.info).toHaveBeenCalledExactlyOnceWith(
     'Draft changed',
     expect.objectContaining({
@@ -180,140 +190,71 @@ it('takes prose, quotes and files along, and says what it left', async () => {
       action: expect.objectContaining({ label: 'Undo' }),
     }),
   );
+
+  // What was written since comes back too.
+  await act(async () => client.composer.setText('compare @Prior, carefully'));
+  await undo();
+  expect(state()).toMatchObject({
+    daemon: LOCAL.id,
+    config: SETUP,
+    prose: { ...PROSE, text: 'compare @Prior, carefully' },
+    items: ['n'],
+  });
+  expect(Object.fromEntries(sessionReferencesFor(main()))).toEqual({ Prior: '/logs/prior.jsonl' });
+  expect(useSandboxStore.getState().captures).toHaveLength(1);
+  expect(useNewThreadReady.getState().isReady(main())).toBe(true);
 });
 
 it('offers Undo when only checkout-bound content was left behind', async () => {
   const id = await openDraft();
-  act(() =>
-    useDraftContent
-      .getState()
-      .add(id, [{ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note: 'bound only' }]),
-  );
+  act(() => useDraftContent.getState().add(id, [codeNote('bound only')]));
   await go(REMOTE);
-  expect(prose().text).toBe('');
-  expect(draftItemsOf(main())).toEqual([]);
+  expect(state()).toMatchObject({ prose: NO_PROSE, items: [] });
   expect(toast.info).toHaveBeenCalledWith(
     'Draft changed',
-    expect.objectContaining({
-      description: 'Removed 1 code note',
-    }),
+    expect.objectContaining({ description: 'Removed 1 code note' }),
   );
   await undo();
-  expect(getActiveDaemon().id).toBe(LOCAL.id);
-  expect(draftItemsOf(main()).map(({ note }) => note)).toEqual(['bound only']);
+  expect(state()).toMatchObject({ daemon: LOCAL.id, items: ['bound only'] });
 });
 
-it('Undo goes back to the daemon, the project and everything in the draft, with what was written since', async () => {
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  await act(async () => client.composer.setText('compare @Prior, carefully'));
-  await undo();
-  expect(prose()).toEqual({ text: 'compare @Prior, carefully', files: ['notes.txt'], quote: 'quoted' });
-  expect(draftItemsOf(main()).map(({ note }) => note)).toEqual(['n']);
-  expect(Object.fromEntries(sessionReferencesFor(main()))).toEqual({ Prior: '/logs/prior.jsonl' });
-  expect(useSandboxStore.getState().captures).toHaveLength(1);
-  expect(getDraftConfig(main())).toEqual(SETUP);
-  expect(useNewThreadReady.getState().isReady(main())).toBe(true);
-});
+const TUNING = { permissionMode: 'default', planMode: false, effort: null, fast: false, ultracode: false } as const;
+const REMOTE_SETUP: DraftCfg = { ...SETUP, ...TUNING, projectId: 'remote-project', adaptiveThinking: false };
 
-it.each(['creating', 'created'])('keeps the daemon when Undo finds the carried draft is %s', async (state) => {
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  const id = main();
-  const config: DraftCfg = {
-    ...SETUP,
-    projectId: 'remote-project',
-    permissionMode: 'default',
-    planMode: false,
-    effort: null,
-    fast: false,
-    ultracode: false,
-    adaptiveThinking: false,
-  };
-  act(() => setDraftConfig(id, config));
-  if (state === 'created') chatControllerRegistry.getOrCreate(id, 1).setRemoteId('created-chat');
-  let failCreate: (() => void) | undefined;
-  let creating: Promise<unknown> | undefined;
-  if (state === 'creating') {
-    vi.mocked(createChat).mockImplementationOnce(
-      () => new Promise((_resolve, reject) => (failCreate = () => reject(new Error('test cleanup')))),
-    );
-    creating = createForLocal(id, 1).catch(() => undefined);
-    expect(isCreatePending(id)).toBe(true);
-  }
-  try {
-    await undo();
-    expect(getActiveDaemon().id).toBe(REMOTE.id);
-    expect(getDraftConfig(id)).toEqual(config);
-    expect(toast.info).toHaveBeenLastCalledWith('Nothing to undo', expect.anything());
-  } finally {
-    failCreate?.();
-    await creating;
-    chatControllerRegistry.dispose(id);
-  }
-});
-
-it('Undo does nothing after another session was opened', async () => {
-  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  await act(async () => void (await client.threads.switchToThread('chat-9')));
-  await flush();
-  expect(main()).toBe('chat-9');
-  await undo();
-  expect(getActiveDaemon().id).toBe(REMOTE.id);
-  expect(main()).toBe('chat-9');
-});
-
-it('ignores an Undo for the previous draft in the same slot', async () => {
+it.each<[string, (id: string) => unknown]>([
+  [
+    'is being sent',
+    (id) => {
+      vi.mocked(createChat).mockReturnValueOnce(new Promise(() => {}));
+      void createForLocal(id, 1);
+      expect(isCreatePending(id)).toBe(true);
+    },
+  ],
+  ['became a session', (id) => chatControllerRegistry.getOrCreate(id, 1).setRemoteId('created-chat')],
+  ['was left for another session', openSession],
+  ['was replaced in its slot', (id) => act(() => startDraftGeneration(id))],
+  [
+    'went back to its daemon by hand',
+    async () => {
+      await go(LOCAL);
+      act(() => setDraftConfig(main(), { ...SETUP, projectId: 'p2' }));
+    },
+  ],
+])('refuses an Undo once the carried draft %s', async (_what, then) => {
   await openDraft();
   await fill();
   await go(REMOTE);
   const id = main();
-  act(() => startDraftGeneration(id));
+  act(() => setDraftConfig(id, REMOTE_SETUP));
+  await then(id);
+  const before = state();
   await undo();
-  expect(main()).toBe(id);
-  expect(getActiveDaemon().id).toBe(REMOTE.id);
-});
-
-it('Undo from the first switch expires after switching back', async () => {
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  await go(LOCAL);
-  expect(draftItemsOf(main())).toEqual([]);
-  await undo();
-  expect(draftItemsOf(main())).toEqual([]);
+  expect(state()).toEqual(before);
   expect(toast.info).toHaveBeenLastCalledWith('Nothing to undo', expect.anything());
-});
-
-it('Undo once already back leaves a draft for another project alone', async () => {
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  await go(LOCAL);
-  act(() => setDraftConfig(main(), { ...SETUP, projectId: 'p2' }));
-  const undoToast = toast.info.mock.lastCall;
-  await undo();
-  expect(undoToast).toBeDefined();
-  expect(draftItemsOf(main())).toEqual([]);
-  expect(toast.info).toHaveBeenLastCalledWith('Nothing to undo', expect.anything());
-});
-
-it('keeps the draft it brought on screen, rather than the last session', async () => {
-  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
-  await openDraft();
-  await fill();
-  await go(REMOTE);
-  expect(main()).toMatch(/^__LOCALID_/);
-  expect(prose().text).toBe('compare @Prior');
+  chatControllerRegistry.dispose(id);
 });
 
 it('opens the last session as ever when there was nothing to bring', async () => {
-  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   await openDraft();
   await go(REMOTE);
   expect(main()).toBe('chat-9');
@@ -321,16 +262,10 @@ it('opens the last session as ever when there was nothing to bring', async () =>
 });
 
 it('brings nothing from a session', async () => {
-  listChats.mockResolvedValue([{ id: 'chat-9', title: 'Other', projectId: 'p9' } as Chat]);
   await openDraft();
-  await act(async () => void (await client.threads.switchToThread('chat-9')));
-  await flush();
+  await openSession();
   await act(async () => client.composer.setText('to the session'));
-  act(() =>
-    useDraftContent
-      .getState()
-      .add('chat-9', [{ kind: 'code', filePath: 'a', startLine: 1, endLine: 1, lineContent: 'a', note: 'n' }]),
-  );
+  act(() => useDraftContent.getState().add('chat-9', [codeNote('n')]));
   listChats.mockResolvedValue([]);
   await go(REMOTE);
   expect(prose().text).toBe('');
@@ -342,11 +277,12 @@ it('leaves a draft alone when its own daemon is chosen again', async () => {
   await fill();
   await go(LOCAL);
   expect(main()).toBe(id);
-  expect(prose()).toMatchObject({ text: 'compare @Prior', files: ['notes.txt'] });
+  expect(state()).toMatchObject({ config: SETUP, prose: PROSE, items: ['n'] });
   expect(toast.info).not.toHaveBeenCalled();
 });
 
 it('leaves an unsent message on its daemon, for the draft opened on return', async () => {
+  listChats.mockResolvedValue([]);
   const id = await openDraft();
   act(() => {
     const entry = { threadId: id, draft: { text: 'unsent', items: [], attachments: [], references: {} }, sent: [] };

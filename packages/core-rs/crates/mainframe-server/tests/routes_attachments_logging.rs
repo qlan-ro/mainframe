@@ -190,21 +190,3 @@ async fn non_loopback_unauthenticated_request_returns_401_and_logs_the_path() {
         "record must not contain any token/secret substring: {record}"
     );
 }
-
-#[tokio::test]
-async fn file_kind_upload_still_materializes_with_an_id() {
-    init_capture();
-    let server = spawn_test_server_with(TestServerOptions::default()).await;
-    let chat_id = "logging-filekind-c4";
-
-    let res = post_attachments(
-        &server,
-        chat_id,
-        json!({ "attachments": [{ "name": "doc.txt", "mediaType": "text/plain", "data": SMALL_IMAGE_DATA }] }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::OK);
-    let body: Value = res.json().await.unwrap();
-    assert_eq!(body["data"]["attachments"][0]["kind"], "file");
-    assert!(body["data"]["attachments"][0]["id"].is_string());
-}

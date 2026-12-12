@@ -24,7 +24,7 @@ vi.mock('react-native', async (original) => ({
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
   useWindowDimensions: () => ({ fontScale: state.fontScale, width: 402, height: 874 }),
 }));
-vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: state.colorScheme }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: state.colorScheme }) }));
 vi.mock('../../../store/servers', () => ({
   useServersStore: (select: (value: object) => unknown) =>
     select({ activeId: 'paired', servers: [{ id: 'paired', host: 'https://daemon.example' }] }),

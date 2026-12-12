@@ -1,0 +1,129 @@
+/** The transcript's dividers: idle and ordinary compaction, and a provider switch. */
+import type { ReactNode } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { AdapterInfo, ProviderSwitchMarker } from '@qlan-ro/mainframe-types';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { useAdaptersStore } from '@/store/adapters';
+import { convertAcpItems } from '../../view-model/convert-acp-item';
+import { SystemMessage } from '../SystemMessage';
+
+const state = vi.hoisted(() => ({ meta: {} }));
+vi.mock('@assistant-ui/react', () => ({
+  useAuiState: (selector: (value: unknown) => unknown) => selector({ message: { id: 'm' } }),
+  MessagePrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div>, Parts: () => null },
+}));
+vi.mock('../../view-model/message-data', async (original) => ({
+  ...(await original<object>()),
+  useMainframeMeta: () => state.meta,
+}));
+
+function show(meta: MainframeMessageMeta) {
+  state.meta = meta;
+  render(
+    <TooltipProvider delayDuration={0}>
+      <SystemMessage />
+    </TooltipProvider>,
+  );
+}
+const idle = (tokens: { beforeTokens?: number; afterTokens?: number }): MainframeMessageMeta => ({
+  isCompacted: true,
+  compaction: { origin: 'idle', requestId: 'request-1', sessionGeneration: 'generation-1', ...tokens },
+});
+
+/** The switch's meta as it reaches the system message, through the converter. */
+function switched(overrides: Partial<ProviderSwitchMarker> = {}): MainframeMessageMeta {
+  const providerSwitch: ProviderSwitchMarker = {
+    segmentId: 'seg_1',
+    kind: 'provider_switch',
+    fromAdapterId: 'claude',
+    toAdapterId: 'codex',
+    fromAdapterName: 'Claude',
+    toAdapterName: 'Codex',
+    toModel: 'codex-pro',
+    resumed: false,
+    previous: {
+      adapterId: 'claude',
+      model: 'model-a',
+      turnCount: 3,
+      totalCost: 0.5,
+      totalTokensInput: 12000,
+      totalTokensOutput: 800,
+    },
+    handoff: null,
+    ...overrides,
+  };
+  const [container] = convertAcpItems(
+    [
+      {
+        kind: 'message',
+        id: 'segdiv-seg_1',
+        role: 'agent',
+        content: [{ type: 'text', text: 'Switched to Codex' }],
+        meta: { '_mainframe.dev': { kind: 'system', providerSwitch } },
+      },
+    ],
+    () => new Date(0),
+  );
+  expect(container!.role).toBe('system');
+  return (container!.metadata!.custom as { mainframe: MainframeMessageMeta }).mainframe;
+}
+const handoff = (itemCount: number, omittedCount: number, fellBackToFresh = false) =>
+  ({ id: 'ho_1', strategy: 'full', status: 'delivered', itemCount, omittedCount, fellBackToFresh }) as const;
+
+beforeEach(() =>
+  useAdaptersStore.setState({
+    byId: { codex: { id: 'codex', name: 'Codex', models: [{ id: 'codex-pro', label: 'Codex Pro' }] } as AdapterInfo },
+  }),
+);
+
+it.each([
+  [{ beforeTokens: 197000, afterTokens: 19000 }, 'Compacted while idle · 197k → 19k tokens'],
+  [{ beforeTokens: 197000 }, 'Compacted while idle'],
+  [{ afterTokens: 19000 }, 'Compacted while idle'],
+])('marks an idle compaction with its complete token counts only: %o', (tokens, label) => {
+  show(idle(tokens));
+  const marker = screen.getByTestId('idle-compaction-m');
+  expect(marker.textContent).toBe(label);
+  expect(screen.getByRole('separator')).toBe(marker);
+  expect(marker).toHaveAttribute('data-variant', 'separator');
+  expect(marker.querySelector('[data-slot="marker-icon"] svg')).not.toBeNull();
+  expect(screen.queryByTestId('chat-compaction-pill')).toBeNull();
+});
+
+it('keeps the ordinary compaction’s own label', () => {
+  show({ isCompacted: true });
+  expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(screen.getByTestId('chat-compaction-pill'));
+  expect(screen.queryByText('Compacted while idle')).toBeNull();
+});
+
+it.each<[Partial<ProviderSwitchMarker>, string]>([
+  [{}, 'Switched to Codex · context hands off with your next message'],
+  [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],
+  [{ resumed: true }, 'Back to Codex · resumes its earlier session with your next message'],
+  [{ resumed: true, handoff: handoff(1, 0) }, 'Back to Codex · resumed earlier session · caught up (1 item)'],
+  [{ handoff: handoff(4, 0, true) }, 'Back to Codex · new session · context handed off (4 items)'],
+  [{ kind: 'context_reset', toAdapterName: 'Claude' }, 'New Claude session · earlier context cleared'],
+])('marks a provider switch %o as “%s”', (overrides, label) => {
+  show(switched(overrides));
+  expect(screen.getByTestId('chat-provider-switch-marker-seg_1').textContent).toBe(label);
+  expect(screen.getByTestId('chat-provider-switch-logo-seg_1')).toBeInTheDocument();
+});
+
+it('explains a divider on hover', async () => {
+  const hint = async (meta: MainframeMessageMeta) => {
+    show(meta);
+    await userEvent.hover(screen.getByRole('separator'));
+    const { textContent } = await screen.findByRole('tooltip');
+    cleanup();
+    return textContent;
+  };
+  const previous = 'Claude: 3 turns · 12,000 tokens in';
+  expect(await hint(idle({}))).toBe('Compacted before the prompt cache expired, so returning to this chat is cheaper.');
+  expect(await hint(switched())).toBe(`Codex · Codex Pro${previous}`);
+  expect(await hint(switched({ toModel: null, handoff: handoff(1, 0, true) }))).toBe(
+    `Codex${previous}Codex's earlier session was too full to catch up, so a new one started.`,
+  );
+});

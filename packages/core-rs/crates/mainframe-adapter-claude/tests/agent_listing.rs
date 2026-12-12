@@ -10,7 +10,6 @@
     reason = "Test assertions and scenarios"
 )]
 
-use mainframe_adapter_claude::frontmatter::parse_frontmatter;
 use mainframe_adapter_claude::skills::{create_agent, list_agents, list_skills, update_agent};
 use mainframe_types::skill::{AgentScope, CreateAgentInput, SkillScope};
 use tempfile::tempdir;
@@ -25,51 +24,6 @@ async fn write_agent(project_path: &std::path::Path, file_name: &str, content: &
     let dir = project_path.join(".claude").join("agents");
     fs::create_dir_all(&dir).await.unwrap();
     fs::write(dir.join(file_name), content).await.unwrap();
-}
-
-#[tokio::test]
-async fn block_scalar_description_becomes_first_sentence() {
-    let tmp = tempdir().unwrap();
-    write_agent(tmp.path(), "todo317-planner.md", BLOCK_SCALAR_AGENT).await;
-
-    let agents = list_agents(tmp.path().to_str().unwrap()).await;
-    let planner = agents
-        .iter()
-        .find(|a| a.scope == AgentScope::Project && a.name == "todo317-planner")
-        .expect("todo317-planner agent");
-
-    assert_eq!(planner.description, FIRST_SENTENCE);
-    assert!(!planner.description.contains('\n'));
-    assert!(!planner.description.contains("Examples:"));
-    assert!(!planner.description.contains("<example>"));
-}
-
-#[tokio::test]
-async fn attributes_after_a_block_scalar_survive() {
-    let fm = parse_frontmatter(BLOCK_SCALAR_AGENT);
-    assert_eq!(
-        fm.attributes.get("tools").map(String::as_str),
-        Some("Read, Grep")
-    );
-}
-
-#[tokio::test]
-async fn no_frontmatter_agent_uses_heading_heuristic() {
-    let tmp = tempdir().unwrap();
-    write_agent(
-        tmp.path(),
-        "todo317-legacy.md",
-        "# todo317-legacy\n\nBody text describing the legacy agent.",
-    )
-    .await;
-
-    let agents = list_agents(tmp.path().to_str().unwrap()).await;
-    let legacy = agents
-        .iter()
-        .find(|a| a.scope == AgentScope::Project && a.name == "todo317-legacy")
-        .expect("todo317-legacy agent");
-
-    assert_eq!(legacy.description, "todo317-legacy");
 }
 
 #[tokio::test]

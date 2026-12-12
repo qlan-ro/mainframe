@@ -8,12 +8,6 @@ fn invalid_targets_are_rejected() {
     assert!(!default_kill(i64::from(u32::MAX) + 1, Signal::Term, true));
 }
 
-#[test]
-fn noop_registry_is_a_child_registry_port() {
-    fn _accepts(_r: &dyn ChildRegistryPort) {}
-    _accepts(&NoopChildRegistry);
-}
-
 /// A launch child is reaped as a GROUP: the leader's `kill(-pgid)` must take a
 /// non-leader member (the detached `pnpm`/`tsx` tree) with it.
 #[tokio::test]

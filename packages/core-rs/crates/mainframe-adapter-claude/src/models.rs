@@ -70,6 +70,27 @@ pub(crate) fn merge_older_models(probed: Vec<AdapterModel>) -> Vec<AdapterModel>
     merged
 }
 
+/// The CLI can still report `/fast` for a model whose fast mode the API has
+/// retired, so a catalog entry without `fast` wins over the probe.
+pub(crate) fn clamp_fast_to_catalog(mut probed: Vec<AdapterModel>) -> Vec<AdapterModel> {
+    let no_fast: HashSet<&str> = CURRENT_MODELS
+        .iter()
+        .chain(OLDER_MODELS)
+        .filter(|spec| !spec.fast)
+        .map(|spec| spec.id)
+        .collect();
+    for model in &mut probed {
+        let ids = std::iter::once(&model.id).chain(model.resolved_model.as_ref());
+        if ids
+            .map(|id| base_id(id))
+            .any(|id| no_fast.contains(id.as_str()))
+        {
+            model.supports_fast = None;
+        }
+    }
+    probed
+}
+
 /// `claude-opus-5[1m]` and `claude-opus-5` are the same model to the picker.
 fn base_id(id: &str) -> String {
     let lower = id.to_lowercase();

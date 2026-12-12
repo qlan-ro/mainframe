@@ -45,13 +45,15 @@ describe('subscribeToTerminalIntents', () => {
     resetHostForTesting();
   });
 
-  it('resolves cwd to homedir when no project is active and adds a terminal RunTab', async () => {
+  it('opens a focused terminal in the homedir when no project is active', async () => {
     const addSpy = vi.spyOn(useLayoutStore.getState(), 'addRunTab').mockReturnValue(true);
+    emitSurfaceIntent({ type: 'open-file-picker' });
     emitSurfaceIntent({ type: 'new-terminal' });
-    await vi.waitFor(() => expect(createSessionSpy).toHaveBeenCalled());
+    await vi.waitFor(() => expect(createSessionSpy).toHaveBeenCalledTimes(1));
     expect(createSessionSpy).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/me' }));
     await vi.waitFor(() => expect(addSpy).toHaveBeenCalled());
     expect(addSpy).toHaveBeenCalledWith({ id: 'term-1', kind: 'terminal', title: 'Terminal' }, undefined);
+    await vi.waitFor(() => expect(requestFocusSpy).toHaveBeenCalledWith('term-1'));
     expect(disposeSpy).not.toHaveBeenCalled();
   });
 
@@ -68,32 +70,11 @@ describe('subscribeToTerminalIntents', () => {
     );
   });
 
-  // M6: the target pane was closed during the async createTerminalSession gap,
-  // so addRunTab returns false. The subscriber must dispose the just-created
-  // terminal (kills the PTY) rather than stranding it.
+  // M6: the pane closed while the terminal was being created, so the new PTY must not be stranded.
   it('disposes the orphaned terminal when the target pane vanished during create', async () => {
     vi.spyOn(useLayoutStore.getState(), 'addRunTab').mockReturnValue(false);
     emitSurfaceIntent({ type: 'new-terminal', paneId: 'pane-gone' });
     await vi.waitFor(() => expect(createSessionSpy).toHaveBeenCalled());
-    await vi.waitFor(() => expect(disposeSpy).toHaveBeenCalledWith('term-1'));
-  });
-
-  it('ignores non-terminal intents', () => {
-    emitSurfaceIntent({ type: 'open-file-picker' });
-    expect(createSessionSpy).not.toHaveBeenCalled();
-  });
-
-  it('requests terminal focus when addRunTab succeeds', async () => {
-    vi.spyOn(useLayoutStore.getState(), 'addRunTab').mockReturnValue(true);
-    emitSurfaceIntent({ type: 'new-terminal' });
-    await vi.waitFor(() => expect(requestFocusSpy).toHaveBeenCalledWith('term-1'));
-  });
-
-  // M6 dispose path: the target pane vanished during the async create, so the
-  // terminal is disposed rather than shown — it must never steal focus.
-  it('does not request terminal focus when addRunTab returns false', async () => {
-    vi.spyOn(useLayoutStore.getState(), 'addRunTab').mockReturnValue(false);
-    emitSurfaceIntent({ type: 'new-terminal', paneId: 'pane-gone' });
     await vi.waitFor(() => expect(disposeSpy).toHaveBeenCalledWith('term-1'));
     expect(requestFocusSpy).not.toHaveBeenCalled();
   });

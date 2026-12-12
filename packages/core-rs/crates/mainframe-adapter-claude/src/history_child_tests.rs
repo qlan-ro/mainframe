@@ -2,178 +2,138 @@
 //! them by path.
 
 use super::*;
+use serde_json::json;
 use std::io::Write;
 
+fn receipt(call: &str, agent: &str) -> String {
+    let result = json!({"type": "tool_result", "tool_use_id": call, "content": "done"});
+    let record = json!({"type": "user", "uuid": format!("receipt-{call}"), "message": {"content": [result]},
+        "toolUseResult": {"agentId": agent, "status": "completed"}});
+    format!("{record}\n")
+}
+
+fn step(uuid: &str, block: Value) -> String {
+    let record = json!({"type": "assistant", "uuid": uuid, "message": {"content": [block]}});
+    format!("{record}\n")
+}
+
+fn launch(call: &str) -> Value {
+    json!({"type": "tool_use", "id": call, "name": "Agent", "input": {}})
+}
+
+/// A session that launched `outer`, which launched `inner`, and `gone`, whose
+/// transcript is missing.
+struct Session(tempfile::TempDir);
+
+impl Session {
+    fn new() -> Self {
+        let session = Self(tempfile::tempdir().unwrap());
+        let answer = json!({"type": "text", "text": "Nested answer"});
+        for (file, text) in [
+            (
+                "session.jsonl",
+                step("launch", launch("call"))
+                    + &receipt("call", "outer")
+                    + &receipt("lost-call", "gone"),
+            ),
+            (
+                "session/subagents/agent-outer.jsonl",
+                step("outer-step", launch("nested-call")) + &receipt("nested-call", "inner"),
+            ),
+            (
+                "session/subagents/agent-inner.jsonl",
+                step("inner-step", answer),
+            ),
+            ("session/subagents/agent-unrelated.jsonl", "{}".into()),
+        ] {
+            let path = session.path(file);
+            std::fs::create_dir_all(Path::new(&path).parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        reader::take_opened_paths();
+        session
+    }
+
+    fn path(&self, file: &str) -> String {
+        self.0.path().join(file).to_string_lossy().into_owned()
+    }
+
+    async fn discover(&self) -> DiscoveredFiles {
+        discover_session_jsonl_files_in_dir("session", &self.path("")).await
+    }
+
+    /// The first row's id, or `None` when the child is unavailable.
+    async fn load(&self, id: &str) -> Option<String> {
+        match load(self.discover().await, id) {
+            Ok(rows) => Some(rows[0].id.clone()),
+            Err(AdapterError::Unavailable(_)) => None,
+            Err(error) => panic!("{id}: {error}"),
+        }
+    }
+}
+
 #[tokio::test]
-async fn saved_child_exposes_nested_call_facts_and_resolves_its_tool_id() {
-    let root = tempfile::tempdir().unwrap();
-    let children = root.path().join("session/subagents");
-    std::fs::create_dir_all(&children).unwrap();
-    std::fs::write(root.path().join("session.jsonl"), "{}").unwrap();
-    std::fs::write(children.join("agent-outer.jsonl"), concat!(
-        r#"{"type":"assistant","uuid":"outer-step","message":{"content":[{"type":"tool_use","id":"nested-call","name":"Agent","input":{}}]}}"#,
-        "\n",
-        r#"{"type":"user","uuid":"receipt","toolUseResult":{"agentId":"inner","status":"completed"},"message":{"content":[{"type":"tool_result","tool_use_id":"nested-call","content":"done"}]}}"#,
-    )).unwrap();
-    std::fs::write(children.join("agent-inner.jsonl"),
-        r#"{"type":"assistant","uuid":"inner-step","message":{"content":[{"type":"text","text":"Nested answer"}]}}"#,
-    ).unwrap();
-    let discover = || discover_session_jsonl_files_in_dir("session", root.path().to_str().unwrap());
-    std::fs::write(children.join("agent-unrelated.jsonl"), "{}").unwrap();
+async fn facts_name_each_nested_child_and_opening_one_reads_only_its_file() {
+    let session = Session::new();
+    let files = session.discover().await;
+    let (parent, _) = load_discovered_history("session", &files, &session.path(""), true)
+        .await
+        .unwrap();
+    let facts = |rows: &[ChatMessage]| rows[0].metadata.as_ref().unwrap()["subagentFacts"].clone();
+    assert_eq!(facts(&parent)["call"]["nativeAgentId"], "outer");
     reader::take_opened_paths();
-    let outer = load(discover().await, "outer").unwrap();
-    assert_eq!(
-        outer[0].metadata.as_ref().unwrap()["subagentFacts"]["nested-call"]["status"],
-        "completed"
-    );
-    let discovered = discover().await;
-    let facts = &outer[0].metadata.as_ref().unwrap()["subagentFacts"]["nested-call"];
-    let nested = load(discovered, facts["nativeAgentId"].as_str().unwrap()).unwrap();
-    let opened = reader::take_opened_paths();
-    assert_eq!(
-        opened,
-        ["agent-outer.jsonl", "agent-inner.jsonl"].map(|name| children
-            .join(name)
-            .to_str()
-            .unwrap()
-            .to_owned())
-    );
-    assert!(matches!(
-        load(discover().await, ""),
-        Err(AdapterError::Unavailable(_))
-    ));
-    assert!(matches!(
-        load(discover().await, "nested-call"),
-        Err(AdapterError::Unavailable(_))
-    ));
-    assert_eq!(
-        reader::take_opened_paths(),
-        [root.path().join("session.jsonl").to_str().unwrap()]
-    );
-    assert_eq!(nested[0].id, "inner-step");
+
+    let outer = load(files, "outer").unwrap();
+    let nested = &facts(&outer)["nested-call"];
+    assert_eq!(nested["status"], "completed");
+    assert_eq!(nested["nativeAgentId"], "inner");
+    assert_eq!(session.load("inner").await.unwrap(), "inner-step");
+    assert_eq!(session.load("").await, None);
+    let opened = ["outer", "inner"]
+        .map(|agent| session.path(&format!("session/subagents/agent-{agent}.jsonl")));
+    assert_eq!(reader::take_opened_paths(), opened);
+}
+
+#[tokio::test]
+async fn a_tool_call_id_scans_the_parent_once_per_version() {
+    let session = Session::new();
+    let parent = session.path("session.jsonl");
+    assert_eq!(session.load("call").await.unwrap(), "outer-step");
+    assert!(reader::take_opened_paths().contains(&parent));
+    for (id, expected) in [
+        ("call", Some("outer-step")),
+        ("gone", None),
+        ("lost-call", None),
+        ("nested-call", None),
+    ] {
+        assert_eq!(session.load(id).await.as_deref(), expected, "{id}");
+    }
+    assert!(reader::take_opened_paths().is_empty());
+
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&parent)
+        .unwrap();
+    file.write_all(receipt("later-call", "other").as_bytes())
+        .unwrap();
+    for _ in 0..2 {
+        assert_eq!(session.load("call").await.unwrap(), "outer-step");
+    }
+    assert_eq!(reader::take_opened_paths(), [parent]);
 }
 
 #[tokio::test]
 async fn a_workflow_agent_transcript_loads_by_its_path_and_a_missing_one_is_an_error() {
-    let root = tempfile::tempdir().unwrap();
-    let run = root.path().join("session/subagents/workflows/wf_run-1");
-    std::fs::create_dir_all(&run).unwrap();
-    let path = run.join("agent-abc123.jsonl");
-    std::fs::write(&path, concat!(
-        r#"{"type":"user","uuid":"prompt","isSidechain":true,"message":{"role":"user","content":"Do the review"}}"#,
-        "\n",
-        r#"{"type":"assistant","uuid":"step","message":{"role":"assistant","content":[{"type":"text","text":"Reviewed"}]}}"#,
-    )).unwrap();
+    let run = tempfile::tempdir().unwrap();
+    let path = run.path().join("agent-abc123.jsonl");
+    let prompt = json!({"type": "user", "uuid": "prompt", "isSidechain": true, "message": {"role": "user", "content": "Do the review"}});
+    let reviewed = step("step", json!({"type": "text", "text": "Reviewed"}));
+    std::fs::write(&path, format!("{prompt}\n{reviewed}")).unwrap();
     let rows = crate::history::load_workflow_agent(path).await.unwrap();
     assert_eq!(
         rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
         ["prompt", "step"]
     );
-    assert!(
-        crate::history::load_workflow_agent(run.join("agent-gone.jsonl"))
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test]
-async fn page_after_a_parent_read_opens_only_the_child_file() {
-    let root = tempfile::tempdir().unwrap();
-    let children = root.path().join("session/subagents");
-    std::fs::create_dir_all(&children).unwrap();
-    std::fs::write(root.path().join("session.jsonl"), concat!(
-        r#"{"type":"assistant","uuid":"call-step","message":{"content":[{"type":"tool_use","id":"agent-call","name":"Agent","input":{}}]}}"#,
-        "\n",
-        r#"{"type":"user","uuid":"receipt","toolUseResult":{"agentId":"worker","status":"completed"},"message":{"content":[{"type":"tool_result","tool_use_id":"agent-call","content":"done"}]}}"#,
-    )).unwrap();
-    let child = children.join("agent-worker.jsonl");
-    std::fs::write(&child,
-        r#"{"type":"assistant","uuid":"worker-step","message":{"content":[{"type":"text","text":"Child answer"}]}}"#,
-    ).unwrap();
-    let base = root.path().to_str().unwrap();
-    let discovered = discover_session_jsonl_files_in_dir("session", base).await;
-    let (parent, _) = load_discovered_history("session", &discovered, base, true)
-        .await
-        .unwrap();
-    let facts = &parent[0].metadata.as_ref().unwrap()["subagentFacts"]["agent-call"];
-    assert_eq!(facts["nativeAgentId"], "worker");
-    reader::take_opened_paths();
-    let rows = load(discovered, facts["nativeAgentId"].as_str().unwrap()).unwrap();
-    assert_eq!(rows[0].id, "worker-step");
-    assert_eq!(
-        reader::take_opened_paths(),
-        [child.to_str().unwrap().to_owned()]
-    );
-}
-
-#[tokio::test]
-async fn a_tool_call_id_scans_the_parent_once_per_version() {
-    let root = tempfile::tempdir().unwrap();
-    let children = root.path().join("session/subagents");
-    std::fs::create_dir_all(&children).unwrap();
-    let parent = root.path().join("session.jsonl");
-    let receipt = |call: &str, agent: &str| {
-        serde_json::json!({"type":"user","uuid":format!("receipt-{call}"),
-            "toolUseResult":{"agentId":agent,"status":"completed"},
-            "message":{"content":[{"type":"tool_result","tool_use_id":call,"content":"done"}]}})
-        .to_string()
-    };
-    std::fs::write(
-        &parent,
-        format!(
-            "{}\n{}\n",
-            receipt("call-a", "worker"),
-            receipt("call-b", "gone")
-        ),
-    )
-    .unwrap();
-    std::fs::write(children.join("agent-worker.jsonl"),
-        r#"{"type":"assistant","uuid":"worker-step","message":{"content":[{"type":"text","text":"Child answer"}]}}"#,
-    ).unwrap();
-    let discover = || discover_session_jsonl_files_in_dir("session", root.path().to_str().unwrap());
-    let parent_path = parent.to_str().unwrap().to_owned();
-    reader::take_opened_paths();
-    assert_eq!(
-        load(discover().await, "call-a").unwrap()[0].id,
-        "worker-step"
-    );
-    assert!(reader::take_opened_paths().contains(&parent_path));
-    // Later images and expands: the memo answers, the child comes from the cache.
-    load(discover().await, "call-a").unwrap();
-    // An agent the parent names but whose file is gone, and its call: no scan.
-    for id in ["gone", "call-b"] {
-        assert!(matches!(
-            load(discover().await, id),
-            Err(AdapterError::Unavailable(_))
-        ));
-    }
-    assert!(reader::take_opened_paths().is_empty());
-    // The parent grew: its mapping is read again, once.
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(&parent)
-        .unwrap();
-    writeln!(file, "{}", receipt("call-c", "other")).unwrap();
-    load(discover().await, "call-a").unwrap();
-    load(discover().await, "call-a").unwrap();
-    assert_eq!(reader::take_opened_paths(), [parent_path]);
-}
-
-#[test]
-fn child_cache_reuses_parsed_messages_and_invalidates_on_append() {
-    fn line(id: &str) -> String {
-        serde_json::json!({"type":"assistant","uuid":id,"message":
-            {"id":id,"content":[{"type":"text","text":"Synthetic child message"}]}})
-        .to_string()
-    }
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    writeln!(file, "{}", line("one")).unwrap();
-    let path = file.path().to_str().unwrap().to_owned();
-    let first = read(path.clone()).unwrap();
-    assert_eq!(first.len(), 1);
-    assert!(Arc::ptr_eq(&first, &read(path.clone()).unwrap()));
-    writeln!(file, "{}", line("two")).unwrap();
-    let second = read(path).unwrap();
-    assert_eq!(second.len(), 2);
-    assert!(!Arc::ptr_eq(&first, &second));
+    let missing = run.path().join("agent-gone.jsonl");
+    assert!(crate::history::load_workflow_agent(missing).await.is_err());
 }

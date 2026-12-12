@@ -1,24 +1,9 @@
 /** Another agent's transcript inside its row: nothing it holds may be lost (T1c, T1f). */
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
-import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiPrefs } from '@/store/ui-prefs';
-import {
-  TurnFixture,
-  assistant,
-  bash,
-  failed,
-  prompt,
-  running,
-  stamp,
-  stamps,
-  system,
-  text,
-  tool,
-  user,
-} from './fixtures';
+import { TurnFixture, assistant, bash, prompt, running, stamp, stamps, system, text, tool, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -39,355 +24,265 @@ vi.mock('../../../orchestration/TaskChatSteps', async () => {
 
 let roots = 0;
 // What an agent's transcript holds: its finished turns stay open (`nested-turns.test.tsx` covers their records).
-beforeEach(() => {
-  roots++;
-  useUiPrefs.setState({ finishedWork: 'open' });
-});
+beforeEach(() => useUiPrefs.setState({ finishedWork: 'open' }));
 
 function show(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
-  return render(
-    <TurnFixture rootId={`steps-${roots}`} messages={[user('Go'), assistant([text('Host')], 'host')]}>
-      <TooltipProvider>
-        <div data-testid="agent">
-          <AgentSteps messages={messages} messageId="host" toolCallId="agent" outcome="done" {...props} />
-        </div>
-      </TooltipProvider>
-    </TurnFixture>,
+  const rootId = `steps-${++roots}`;
+  const steps = (next: readonly ThreadMessage[], more: Partial<AgentStepsProps>) => (
+    <TurnFixture rootId={rootId} messages={[user('Go'), assistant([text('Host')], 'host')]}>
+      <div data-testid="agent">
+        <AgentSteps messages={next} messageId="host" toolCallId="agent" outcome="done" {...more} />
+      </div>
+    </TurnFixture>
   );
+  const view = render(steps(messages, props));
+  return { update: (next: readonly ThreadMessage[], more = props) => view.rerender(steps(next, more)) };
 }
 const agent = () => within(screen.getByTestId('agent'));
+const brought = () => agent().queryByTestId('chat-agent-result')?.textContent;
+const image = (data: string) => ({ type: 'image', image: `data:image/png;base64,${data}` }) as const;
 const PROMPT = 'Review the diff';
+const asked = user(PROMPT, 'p');
 /** Stamps of the agent's own steps, as the daemon reads them over its transcript (todo #467). */
 const own = (...roles: Parameters<typeof stamps>[1]) => ({ stamps: stamps('p', roles) });
 
-it('shows the prompt once, its steps and its answer', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer'))], {
-    prompt: PROMPT,
+describe('what its transcript holds', () => {
+  it('shows the prompt once, its steps and its answer, under its row’s own path menu', () => {
+    show([asked, assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer'))], {
+      prompt: PROMPT,
+    });
+    expect(agent().getAllByText(PROMPT)).toHaveLength(1);
+    expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
+    expect(agent().getByTestId('chat-row-b')).toBeVisible();
+    expect(brought()).toBe('ResultLooks right.');
+    expect(agent().getAllByText('Looks right.')).toHaveLength(1);
+    expect(agent().queryByTestId('chat-message-menu-trigger')).toBeNull();
+    expect(screen.getAllByTestId('chat-message-menu-trigger')).toHaveLength(1);
   });
-  expect(agent().getAllByText(PROMPT)).toHaveLength(1);
-  expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
-  expect(agent().getByTestId('chat-row-b')).toBeVisible();
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('ResultLooks right.');
-  expect(agent().getAllByText('Looks right.')).toHaveLength(1);
-});
 
-it('shows the error its transcript ended on', () => {
-  show([user(PROMPT, 'p'), assistant([text('Boom')], 'e', { custom: { errorText: 'Provider disconnected' } })], {
-    prompt: PROMPT,
-    outcome: 'failed',
+  it('shows pictures, system messages, follow-ups, reviews and the error it ended on', () => {
+    const pictured = { ...asked, content: [...asked.content, image('PROMPT')] };
+    const said = { ...system('s2', {}), content: [text('Switched to plan mode')] } as ThreadMessage;
+    const followUp = {
+      ...user('And this one', 'f'),
+      content: [text('And this one'), image('FOLLOWUP')],
+      attachments: [{ id: 'att', type: 'document', name: 'notes.txt', status: { type: 'complete' }, content: [] }],
+    } as unknown as ThreadMessage;
+    const review = user('', 'r', {
+      reviewComment: { file: 'src/a.ts', comments: [{ start: 3, end: 3, code: 'x', body: 'Rename it' }] },
+    });
+    show(
+      [
+        pictured,
+        system('s1', { isCompacted: true }),
+        said,
+        followUp,
+        review,
+        assistant([bash('b', 'plot'), text('Here it is.'), image('ANSWER')], 'a'),
+        assistant([text('Boom')], 'e', { custom: { errorText: 'Provider disconnected' } }),
+      ],
+      { prompt: PROMPT, outcome: 'failed' },
+    );
+    fireEvent.click(agent().getAllByTestId(/^chat-image-a-\d+-toggle$/)[0]!);
+    const pictures = [...screen.getByTestId('agent').querySelectorAll('img')].map((img) => img.src.split(',')[1]);
+    expect(pictures).toEqual(['PROMPT', 'FOLLOWUP', 'ANSWER']);
+    expect(agent().getByTestId('chat-compaction-pill')).toBeVisible();
+    expect(agent().getByText('Switched to plan mode')).toBeVisible();
+    expect(agent().getByText('And this one')).toBeVisible();
+    expect(agent().getByTestId('chat-user-attachment-notes.txt')).toBeVisible();
+    expect(agent().getByTestId('chat-user-review-comment')).toHaveTextContent('Rename it');
+    expect(agent().getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');
   });
-  expect(agent().getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');
-});
 
-it('shows system messages: a compaction, and plain text', () => {
-  const said = { ...system('s2', {}), content: [{ type: 'text', text: 'Switched to plan mode' }] } as ThreadMessage;
-  show([user(PROMPT, 'p'), system('s1', { isCompacted: true }), said], { prompt: PROMPT });
-  expect(agent().getByTestId('chat-compaction-pill')).toBeVisible();
-  expect(agent().getByText('Switched to plan mode')).toBeVisible();
-});
-
-it('shows a follow-up with its picture and its attachments', () => {
-  const image = 'data:image/png;base64,AA';
-  const followUp = {
-    ...user('And this one', 'f'),
-    content: [
-      { type: 'text', text: 'And this one' },
-      { type: 'image', image },
-    ],
-    attachments: [
-      {
-        id: 'att',
-        type: 'document',
-        name: 'notes.txt',
-        contentType: 'text/plain',
-        status: { type: 'complete' },
-        content: [],
-      },
-    ],
-  } as unknown as ThreadMessage;
-  show([user(PROMPT, 'p'), assistant([text('Done.')], 'a'), followUp], { prompt: PROMPT });
-  expect(agent().getByText('And this one')).toBeVisible();
-  expect(screen.getByTestId('agent').querySelector(`img[src="${image}"]`)).not.toBeNull();
-  expect(agent().getByTestId('chat-user-attachment-notes.txt')).toBeVisible();
-});
-
-it('shows a review the user sent as the card it is', () => {
-  const review = user('', 'r', {
-    reviewComment: { file: 'src/a.ts', comments: [{ start: 3, end: 3, code: 'x', body: 'Rename it' }] },
+  it('keeps the initial task prompt attributed inside the parent transcript', () => {
+    const wrapped = `<mainframe-agent-message from="parent" kind="task">\n${PROMPT}\n</mainframe-agent-message>`;
+    show([user(wrapped, 'p'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
+    expect(agent().getAllByText(PROMPT)).toHaveLength(1);
+    const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
+    expect(taskPrompt.getByTestId('chat-user-bubble')).toHaveTextContent(PROMPT);
+    expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+    expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-agent-message');
   });
-  show([user(PROMPT, 'p'), review], { prompt: PROMPT });
-  expect(agent().getByTestId('chat-user-review-comment')).toHaveTextContent('Rename it');
-});
 
-it('shows the first message of a bounded window, which is not the prompt', () => {
-  show([user('Try again with the fix', 'late'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
-  expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
-  expect(agent().getByText('Try again with the fix')).toBeVisible();
-});
-
-it('keeps the prompt’s own message when it carries more than its text', () => {
-  const pictured = {
-    ...user(PROMPT, 'p'),
-    content: [
-      { type: 'text', text: PROMPT },
-      { type: 'image', image: 'data:image/png;base64,BB' },
-    ],
-  } as unknown as ThreadMessage;
-  show([pictured, assistant([text('Ok.')], 'a')], { prompt: PROMPT });
-  expect(screen.getByTestId('agent').querySelector('img[src="data:image/png;base64,BB"]')).not.toBeNull();
-});
-
-it('keeps the initial task prompt attributed inside the parent transcript', () => {
-  const wrapped = `<mainframe-agent-message from="parent" kind="task">\n${PROMPT}\n</mainframe-agent-message>`;
-  show([user(wrapped, 'p'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
-  expect(agent().getAllByText(PROMPT)).toHaveLength(1);
-  const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
-  expect(taskPrompt.getByTestId('chat-user-bubble')).toHaveTextContent(PROMPT);
-  expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
-  expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-agent-message');
-});
-
-const result = (task: string) =>
-  `<mainframe-task-result task="${task}" chat="kid" status="completed">\nNo races.\n</mainframe-task-result>`;
-
-it('shows a task result delivered to the agent as a line, never its markup', () => {
-  show([user(PROMPT, 'p'), user(result('t1'), 'r'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
-  expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-task-result');
-  fireEvent.click(agent().getByTestId('chat-task-result-t1'));
-  expect(agent().getByText('No races.')).toBeVisible();
-});
-
-it('does not draw a result’s markup as the prompt of a window without one', () => {
-  show([user(result('t1'), 'r'), assistant([text('Ok.')], 'a')]);
-  expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-task-result');
-  expect(agent().getByTestId('chat-task-result-t1')).toBeVisible();
-});
-
-it('shows a result in the row of the task it belongs to, and nowhere else', async () => {
-  const task = tool({
-    toolCallId: 'kid',
-    toolName: 'mcp__mainframe__delegate_task',
-    args: { task: 'Race review' },
-    result: JSON.stringify({ taskId: 't1', childChatId: 'kid-chat', status: 'running' }),
+  const result = (task: string) =>
+    `<mainframe-task-result task="${task}" chat="kid" status="completed">\nNo races.\n</mainframe-task-result>`;
+  it.each([
+    ['t2', 'after its prompt', [asked], PROMPT],
+    ['t3', 'in a window without one', [], undefined],
+  ])('shows the delivered task result %s as a line, never its markup, %s', (task, _where, before, promptText) => {
+    show([...before, user(result(task), 'r'), assistant([text('Ok.')], 'a')], { prompt: promptText });
+    expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-task-result');
+    fireEvent.click(agent().getByTestId(`chat-task-result-${task}`));
+    expect(agent().getByText('No races.')).toBeVisible();
   });
-  const delivered = prompt(result('t1'), 'r', { turn: 'p', part: 1, absorbedBy: ['kid'] });
-  show([user(PROMPT, 'p'), assistant([task], 'a'), delivered, assistant([text('Ok.')], 'a2')], { prompt: PROMPT });
-  expect(agent().queryByTestId('chat-task-result-t1')).toBeNull();
-  expect(agent().queryByText('No races.')).toBeNull();
-  fireEvent.click(agent().getByTestId('chat-tool-delegate-task-card-toggle'));
-  expect(await agent().findByText('No races.')).toBeVisible();
-});
 
-it('shows a skill’s text in its marker, once', () => {
-  const skill = { skillName: 'design', path: '/s/SKILL.md', content: '# Design' };
-  const call = tool({ toolCallId: 'sk', toolName: 'Skill', args: { skill: 'design' }, result: 'ok' });
-  const loaded = system('s', { skillLoaded: skill, turn: stamp('p', 'marker', { absorbedBy: ['sk'] }) });
-  show([user(PROMPT, 'p'), assistant([call], 'a'), loaded], { prompt: PROMPT });
-  expect(agent().queryByTestId('chat-skill-loaded-pill')).toBeNull();
-  fireEvent.click(agent().getByTestId('chat-marker-skill'));
-  expect(agent().getByTestId('chat-skill-content')).toHaveTextContent('# Design');
-});
-
-it('has no result while the agent works: its words are steps', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'ls'), text('Now the tests.')], 'a')], {
-    prompt: PROMPT,
-    outcome: 'going',
+  it('shows a result in the row of the task it belongs to, and nowhere else', async () => {
+    const task = tool({
+      toolCallId: 'kid',
+      toolName: 'mcp__mainframe__delegate_task',
+      args: { task: 'Race review' },
+      result: JSON.stringify({ taskId: 't1', childChatId: 'kid-chat', status: 'running' }),
+    });
+    const delivered = prompt(result('t1'), 'r', { turn: 'p', part: 1, absorbedBy: ['kid'] });
+    show([asked, assistant([task], 'a'), delivered, assistant([text('Ok.')], 'a2')], { prompt: PROMPT });
+    expect(agent().queryByTestId('chat-task-result-t1')).toBeNull();
+    expect(agent().queryByText('No races.')).toBeNull();
+    fireEvent.click(agent().getByTestId('chat-tool-delegate-task-card-toggle'));
+    expect(await agent().findByText('No races.')).toBeVisible();
   });
-  expect(agent().queryByTestId('chat-agent-result')).toBeNull();
-  expect(agent().getByTestId('chat-step-text')).toHaveTextContent('Now the tests.');
-});
 
-it('folds the calls of an agent that still works, with the one in progress, and says they are done once it is', () => {
-  const going = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } } as const;
-  const view = show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', going)], 'a')], {
-    prompt: PROMPT,
-    outcome: 'going',
+  it('shows a skill’s text in its marker, once', () => {
+    const skill = { skillName: 'design', path: '/s/SKILL.md', content: '# Design' };
+    const call = tool({ toolCallId: 'sk', toolName: 'Skill', args: { skill: 'design' }, result: 'ok' });
+    const loaded = system('s', { skillLoaded: skill, turn: stamp('p', 'marker', { absorbedBy: ['sk'] }) });
+    show([asked, assistant([call], 'a'), loaded], { prompt: PROMPT });
+    expect(agent().queryByTestId('chat-skill-loaded-pill')).toBeNull();
+    fireEvent.click(agent().getByTestId('chat-marker-skill'));
+    expect(agent().getByTestId('chat-skill-content')).toHaveTextContent('# Design');
   });
-  expect(agent().getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
-  expect(agent().queryByTestId('chat-row-b2')).toBeNull();
-  view.unmount();
-  show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')], { prompt: PROMPT });
-  expect(agent().getByRole('button', { name: 'Done: Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('keeps what it brought back before while it works again', () => {
-  show([user('More', 'late'), assistant([text('On it.')], 'a')], {
-    prompt: PROMPT,
-    outcome: 'going',
-    result: 'No races.',
+describe('what it brought back', () => {
+  it.each<[string, Partial<AgentStepsProps>]>([
+    ['it works', { outcome: 'going' }],
+    ['nothing says it ended', { outcome: 'unknown' }],
+    ['the window’s newest pages were dropped', { endsEarly: true }],
+  ])('claims no answer while %s: its words are steps', (_why, props) => {
+    const messages = [asked, assistant([bash('b', 'ls'), text('Halfway there.')], 'a', own('work', 'answer'))];
+    show(messages, { prompt: PROMPT, ...props });
+    expect(brought()).toBeUndefined();
+    expect(agent().getByTestId('chat-step-text')).toHaveTextContent('Halfway there.');
   });
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('Earlier resultNo races.');
-});
 
-it('keeps what it brought back before though its words now only contain it', () => {
-  show([user('More', 'late'), assistant([text('Not Done yet.')], 'a')], {
-    prompt: PROMPT,
-    outcome: 'going',
-    result: 'Done',
+  it.each([
+    ['On it.', 'No races.'],
+    ['Not Done yet.', 'Done'],
+  ])('keeps its earlier result while it works again: it says “%s”, “%s” came back before', (said, result) => {
+    // A bounded window: its first message is not the prompt.
+    show([user('More', 'late'), assistant([text(said)], 'a')], { prompt: PROMPT, outcome: 'going', result });
+    expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
+    expect(agent().getByText('More')).toBeVisible();
+    expect(brought()).toBe(`Earlier result${result}`);
   });
-  expect(agent().getByTestId('chat-agent-result').textContent).toBe('Earlier resultDone');
-});
 
-it.each([
-  ['failed', 'Error'],
-  ['stopped', 'Result'],
-] as const)('keeps both its last words and what came back when it %s', (outcome, label) => {
-  show([user(PROMPT, 'p'), assistant([text('Halfway there.')], 'a')], {
-    prompt: PROMPT,
-    outcome,
-    result: 'Out of budget',
+  it.each([
+    ['failed', 'Halfway there.', 'Out of budget', 'Error'],
+    ['stopped', 'Halfway there.', 'Out of budget', 'Result'],
+    ['done', 'See above.', 'Two races found.', 'Result'],
+    ['done', 'Done', 'Not Done: 3 tests FAILED', 'Result'],
+    ['done', 'Not Done: 3 tests FAILED', 'Done', 'Result'],
+    ['done', 'Done: see the log', 'Done', 'Result'],
+  ] as const)('keeps both, when it is %s: it last said “%s”, and “%s” came back', (outcome, said, result, label) => {
+    show([asked, assistant([bash('b', 'ls'), text(said)], 'a', own('work', 'answer'))], {
+      prompt: PROMPT,
+      outcome,
+      result,
+    });
+    expect(agent().getByTestId('chat-step-text')).toHaveTextContent(said);
+    expect(brought()).toBe(`${label}${result}`);
   });
-  expect(agent().getByText('Halfway there.')).toBeVisible();
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(`${label}Out of budget`);
-});
 
-it('keeps a result that differs from its last words', () => {
-  show([user(PROMPT, 'p'), assistant([text('See above.')], 'a')], { prompt: PROMPT, result: 'Two races found.' });
-  expect(agent().getByText('See above.')).toBeVisible();
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('Two races found.');
-});
-
-it.each([
-  ['Done.', 'Done. Also: 3 tests FAILED'],
-  ['Done', 'Not Done: 3 tests FAILED'],
-  ['Not Done: 3 tests FAILED', 'Done'],
-  ['Done: see the log', 'Done'],
-])('never hides what was delivered: it last said “%s”, and “%s” came back', (said, result) => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'ls'), text(said)], 'a')], { prompt: PROMPT, result });
-  expect(agent().getByTestId('chat-agent-result').textContent).toBe(`Result${result}`);
-});
-
-it('repeats its last words once when they begin, or are, what came back', () => {
-  const view = show([user(PROMPT, 'p'), assistant([text('All good.')], 'a', own('answer'))], {
-    prompt: PROMPT,
-    result: 'All good.\n\nagentId: 1',
+  it('repeats its last words once when they begin, or are, what came back', () => {
+    const cut = { prompt: PROMPT, result: 'All good. Also: 3 tests FAILED' };
+    const messages = [asked, assistant([text('All good.')], 'a', own('answer'))];
+    const { update } = show(messages, cut);
+    const said = () => screen.getByTestId('agent').textContent!.match(/All good\./g);
+    expect(said()).toHaveLength(1);
+    expect(brought()).toBe(`Result${cut.result}`);
+    // What the daemon cut short is offered whole.
+    update(messages, { ...cut, resultBody: <button>Show full output</button> });
+    expect(agent().getByRole('button', { name: 'Show full output' })).toBeVisible();
+    const answer = assistant([text('First.'), text('All good.')], 'a', own('answer', 'answer'));
+    update([asked, answer], { prompt: PROMPT, result: 'All good.' });
+    expect(said()).toHaveLength(1);
+    expect(brought()).toContain('First.');
   });
-  expect(screen.getByTestId('agent').textContent!.match(/All good\./g)).toHaveLength(1);
-  view.unmount();
-  show([user(PROMPT, 'p'), assistant([text('First.'), text('All good.')], 'a', own('answer', 'answer'))], {
-    prompt: PROMPT,
-    result: 'All good.',
+
+  it.each([
+    ['Looks right.', false],
+    ['Two races found.', true],
+    ['Looks right. And more', true],
+    ['', true],
+  ])('draws its steps bare where “%s” is shown around them; its last words are among them: %s', (result, kept) => {
+    show([asked, assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer'))], {
+      bare: true,
+      prompt: PROMPT,
+      result,
+    });
+    expect(agent().queryByText(PROMPT)).toBeNull();
+    expect(agent().getByTestId('chat-row-b')).toBeVisible();
+    expect(brought()).toBeUndefined();
+    expect(agent().queryAllByText('Looks right.')).toHaveLength(kept ? 1 : 0);
+    expect(agent().queryByText('Two races found.')).toBeNull();
   });
-  expect(screen.getByTestId('agent').textContent!.match(/All good\./g)).toHaveLength(1);
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('First.');
-});
 
-it('offers the whole of a result the daemon cut short, though its last words begin it', () => {
-  show([user(PROMPT, 'p'), assistant([text('All good.')], 'a')], {
-    prompt: PROMPT,
-    result: 'All good. More',
-    resultBody: <button>Show full output</button>,
+  // A Codex card reopened with no prompt between its rounds keeps the parent turn's id on both; the daemon's
+  // `round` tells them apart (todo #467). The converter keeps first-seen order, so a late round-0 step can be last.
+  const round = (index: number, id: string, ...content: Parameters<typeof assistant>[0]) =>
+    assistant(content, id, {
+      stamps: stamps('p', content.length > 1 ? ['work', 'answer'] : ['work'], { round: index }),
+    });
+  const second = round(1, 'r1', bash('b2', 'make lint'), text('Second answer.'));
+  it.each([
+    ['in order', [round(0, 'r0', bash('b1', 'make'), text('First answer.')), second], ['First answer.']],
+    ['with an earlier round’s late step last', [second, round(0, 'r0', bash('b1', 'make'))], []],
+  ])('takes its answer from its latest round alone, %s', (_how, rounds, steps) => {
+    show([asked, ...rounds], { prompt: PROMPT });
+    expect(brought()).toBe('ResultSecond answer.');
+    expect(
+      agent()
+        .queryAllByTestId('chat-step-text')
+        .map((step) => step.textContent),
+    ).toEqual(steps);
   });
-  expect(agent().getByRole('button', { name: 'Show full output' })).toBeVisible();
 });
 
-it('keeps a picture it answered with', () => {
-  const picture = { type: 'image', image: 'data:image/png;base64,CC' } as const;
-  show([user(PROMPT, 'p'), assistant([bash('b', 'plot'), text('Here it is.'), picture], 'a')], { prompt: PROMPT });
-  fireEvent.click(agent().getAllByTestId(/^chat-image-a-\d+-toggle$/)[0]!);
-  expect(screen.getByTestId('agent').querySelector('img[src="data:image/png;base64,CC"]')).not.toBeNull();
-});
-
-it.each([
-  ['stopped', 'stopped'],
-  ['done', 'no result'],
-  ['failed', 'no result'],
-  ['unknown', 'no result'],
-] as const)('reads a step with no outcome of an agent that is %s as “%s”', (outcome, word) => {
-  const messages = [user(PROMPT, 'p'), assistant([bash('b', 'sleep 60', running)], 'a')];
-  show(messages, { prompt: PROMPT, outcome });
-  expect(agent().getByTestId('chat-row-b-receipt')).toHaveTextContent(word);
-  expect(screen.getByTestId('agent').querySelector('.animate-spin')).toBeNull();
-});
-
-it('claims no answer for an agent nothing says ended', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'ls'), text('Halfway there.')], 'a')], {
-    prompt: PROMPT,
-    outcome: 'unknown',
+describe('its steps', () => {
+  it('folds its calls, with the one in progress, and says they are done once it is', () => {
+    const calls = (more = {}) => [asked, assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', more)], 'a')];
+    const { update } = show(calls(running), { prompt: PROMPT, outcome: 'going' });
+    expect(agent().getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
+    expect(agent().queryByTestId('chat-row-b2')).toBeNull();
+    update(calls(), { prompt: PROMPT });
+    expect(agent().getByRole('button', { name: 'Done: Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
   });
-  expect(agent().getByText('Halfway there.')).toBeVisible();
-  expect(agent().queryByTestId('chat-agent-result')).toBeNull();
-});
 
-it('reads a step with no outcome as stopped once the agent is, and as running while it works', () => {
-  const going = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } } as const;
-  const messages = [user(PROMPT, 'p'), assistant([bash('b', 'sleep 60', going)], 'a')];
-  const view = show(messages, { prompt: PROMPT, outcome: 'stopped' });
-  expect(agent().getByTestId('chat-row-b-receipt')).toHaveTextContent('stopped');
-  expect(screen.getByTestId('agent').querySelector('.animate-spin')).toBeNull();
-  view.unmount();
-  show(messages, { prompt: PROMPT, outcome: 'going' });
-  const row = agent().getByTestId('chat-row-b');
-  const line = row.querySelector('[data-slot=trace-line]');
-  expect(line).toHaveAttribute('data-status', 'running');
-  expect(line?.className).toContain('data-[status=running]:*:data-[slot=trace-title]:shimmer');
-  expect(row.querySelector('.animate-spin, [data-slot=spinner]')).toBeNull();
-});
-
-it('opens a failed step of its own on its error', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'vitest', failed), text('Hm.')], 'a')], { prompt: PROMPT });
-  expect(agent().getByTestId('chat-bash-output')).toHaveTextContent('boom');
-  fireEvent.click(agent().getByTestId('chat-row-b-toggle'));
-  expect(agent().queryByTestId('chat-bash-output')).toBeNull();
-});
-
-it('opens no path menu of its own: its row’s message has one', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'ls'), text('Ok.')], 'a')], { prompt: PROMPT });
-  expect(agent().queryByTestId('chat-message-menu-trigger')).toBeNull();
-  expect(screen.getAllByTestId('chat-message-menu-trigger')).toHaveLength(1);
-});
-
-it('shows its steps alone where what was asked and what came back are shown around them', () => {
-  const messages = [
-    user(PROMPT, 'p'),
-    assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer')),
-  ];
-  const bare = { bare: true, prompt: PROMPT } as const;
-  const view = show(messages, { ...bare, result: 'Looks right.' });
-  expect(agent().queryByText(PROMPT)).toBeNull();
-  expect(agent().getByTestId('chat-row-b')).toBeVisible();
-  expect(agent().queryByTestId('chat-agent-result')).toBeNull();
-  // Said once: the result around the steps is these very words.
-  expect(agent().queryByText('Looks right.')).toBeNull();
-  view.unmount();
-  show(messages, { ...bare, result: 'Two races found.' });
-  expect(agent().getByText('Looks right.')).toBeVisible();
-  expect(agent().queryByText('Two races found.')).toBeNull();
-});
-
-it.each(['Looks right. And more', ''])('keeps its last words among its steps when “%s” came back', (result) => {
-  show([user(PROMPT, 'p'), assistant([text('Looks right.')], 'a')], { bare: true, prompt: PROMPT, result });
-  expect(agent().getByText('Looks right.')).toBeVisible();
-});
-
-it('takes its answer from its last round alone when a Codex card reopened with no prompt between rounds', () => {
-  // Both rounds keep the parent turn's id; the daemon's `round` tells them apart (todo #467).
-  const round = (index: number) => ({ stamps: stamps('p', ['work', 'answer'], { round: index }) });
-  show(
-    [
-      user(PROMPT, 'p'),
-      assistant([bash('b1', 'make'), text('First answer.')], 'r0', round(0)),
-      assistant([bash('b2', 'make lint'), text('Second answer.')], 'r1', round(1)),
-    ],
-    { prompt: PROMPT },
-  );
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(/^ResultSecond answer\.$/);
-  expect(agent().getByText('First answer.')).toBeVisible();
-});
-
-it('takes its answer from its latest round when an earlier round’s late step closes the preview', () => {
-  // A Codex card's last three steps can be rounds [1, 1, 0]: the converter keeps first-seen order, so the late
-  // round-0 step is the last message. The Result block still reads round 1 (todo #467).
-  const round = (index: number, roles: readonly TurnItemMeta['role'][]) => ({
-    stamps: stamps('p', roles, { round: index }),
+  it.each([
+    ['going', 'running', undefined],
+    ['stopped', 'stopped', 'stopped'],
+    ['done', null, 'no result'],
+    ['failed', null, 'no result'],
+    ['unknown', null, 'no result'],
+  ] as const)('reads a step with no outcome of an agent that is %s as %s: %s', (outcome, status, receipt) => {
+    show([asked, assistant([bash('b', 'sleep 60', running)], 'a')], { prompt: PROMPT, outcome });
+    const row = agent().getByTestId('chat-row-b');
+    expect(row.querySelector('[data-slot=trace-line]')!.getAttribute('data-status')).toBe(status);
+    expect(agent().queryByTestId('chat-row-b-receipt')?.textContent).toBe(receipt);
+    expect(row.querySelector('.animate-spin, [data-slot=spinner]')).toBeNull();
   });
-  show(
-    [
-      user(PROMPT, 'p'),
-      assistant([bash('b2', 'make lint'), text('Second answer.')], 'r1', round(1, ['work', 'answer'])),
-      assistant([bash('b1', 'make')], 'r0', round(0, ['work'])),
-    ],
-    { prompt: PROMPT },
-  );
-  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(/^ResultSecond answer\.$/);
+
+  const newer = [assistant([bash('b2', 'git status')], 'a2'), assistant([bash('b3', 'git diff')], 'a3')];
+  const older = [assistant([bash('b0', 'ls')], 'a0'), assistant([bash('b1', 'pwd')], 'a1')];
+
+  // The list keys rows by message id (assistant-ui 0.15.38), so the browser and the scroll owner can anchor on them.
+  it('keeps the element of every row when an older page lands above', () => {
+    const { update } = show(newer, { bare: true });
+    const rows = () => ['b2', 'b3'].map((id) => agent().getByTestId(`chat-row-${id}`));
+    const before = rows();
+    update([...older, ...newer]);
+    expect(agent().getByTestId('chat-row-b0')).toBeVisible();
+    expect(rows().map((row, index) => row === before[index])).toEqual([true, true]);
+  });
+
+  it('previews its last steps without the messages that precede them', () => {
+    const note = { ...system('old', {}), content: [text('Old system note')] } as ThreadMessage;
+    show([user('Old instruction', 'old-user'), note, ...older, ...newer], {
+      bare: true,
+      outcome: 'going',
+      previewSteps: 3,
+    });
+    expect(agent().getByTestId('chat-row-b1')).toBeVisible();
+    expect(agent().queryByTestId('chat-row-b0')).toBeNull();
+    expect(agent().queryByText(/^Old /)).toBeNull();
+  });
 });

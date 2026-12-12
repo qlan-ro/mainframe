@@ -5,11 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-#[cfg(test)]
-use serde_json::json;
 
-#[cfg(test)]
-use super::manifest::ActionOutputType;
 use super::manifest::{ActionAuth, ActionField, ActionGroup, ActionManifest, ActionOutput};
 use super::{Action, ActionAvailability, ActionError};
 
@@ -71,27 +67,6 @@ impl ActionCatalogEntry {
                 ActionAvailability::Unavailable(reason) => Some(reason.clone()),
             },
             idempotent: manifest.idempotent,
-        }
-    }
-
-    /// The reserved shape a live MCP tool would occupy post-launch (R5):
-    /// `mcp:<server>:<tool>`, output `{result: text}`. No field
-    /// schema — MCP tool schemas aren't known until discovery ships.
-    #[cfg(test)]
-    pub(crate) fn mcp_seam(server: &str, tool: &str) -> Self {
-        Self {
-            id: format!("mcp:{server}:{tool}"),
-            title: format!("{server}: {tool}"),
-            group: ActionGroup::Mcp,
-            auth: ActionAuth::None,
-            credential_label_hint: None,
-            params_schema: json!({"type": "object", "additionalProperties": true}),
-            fields: Vec::new(),
-            has_output_as: false,
-            outputs: vec![ActionOutput::new("result", ActionOutputType::Text)],
-            available: true,
-            unavailable_reason: None,
-            idempotent: false,
         }
     }
 }

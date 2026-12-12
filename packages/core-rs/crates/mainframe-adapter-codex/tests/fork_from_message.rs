@@ -51,6 +51,7 @@ fn adapter_with(fake: &std::path::Path) -> CodexAdapter {
 
 fn cut_request(cwd: &str, dest: &str, vendor_message_id: &str) -> ForkPinRequest {
     ForkPinRequest {
+        codex_home: None,
         source_session_id: "parent-1".to_string(),
         cwd: cwd.to_string(),
         session_file_path: None,
@@ -79,6 +80,7 @@ async fn the_pin_sends_the_earlier_turn_and_the_first_spawn_forks_through_it() {
 
     let session = CodexSession::new(
         SessionOptions {
+            codex_home: None,
             project_path: cwd.to_string(),
             ..options(None, Some(pinned))
         },

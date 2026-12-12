@@ -83,49 +83,31 @@ pub fn router() -> Router<Arc<AppCtx>> {
 mod tests {
     use super::*;
 
-    fn point(body: &str) -> Option<ForkPoint> {
-        fork_point(&Bytes::from(body.to_string()))
-    }
-
     #[test]
-    fn no_body_and_an_empty_object_fork_the_whole_chat() {
-        assert_eq!(point(""), Some(ForkPoint::Current));
-        assert_eq!(point("{}"), Some(ForkPoint::Current));
-    }
-
-    #[test]
-    fn a_null_from_message_id_forks_the_whole_chat() {
-        assert_eq!(point(r#"{"fromMessageId":null}"#), Some(ForkPoint::Current));
-    }
-
-    #[test]
-    fn a_valid_from_message_id_forks_before_that_message() {
-        assert_eq!(
-            point(r#"{"fromMessageId":"V1StGXR8_Z5jdHi6B-myT"}"#),
-            Some(ForkPoint::BeforeMessage(
-                "V1StGXR8_Z5jdHi6B-myT".to_string()
-            ))
+    fn a_body_names_a_fork_point_or_is_rejected() {
+        let message = "V1StGXR8_Z5jdHi6B-myT";
+        let too_long = format!(
+            r#"{{"fromMessageId":"{}"}}"#,
+            "a".repeat(MAX_MESSAGE_ID_LEN + 1)
         );
-    }
-
-    #[test]
-    fn an_empty_id_is_rejected() {
-        assert_eq!(point(r#"{"fromMessageId":""}"#), None);
-    }
-
-    #[test]
-    fn an_id_outside_the_pattern_is_rejected() {
-        assert_eq!(point(r#"{"fromMessageId":"../etc"}"#), None);
-        assert_eq!(point(r#"{"fromMessageId":"a b"}"#), None);
-        let long = "a".repeat(MAX_MESSAGE_ID_LEN + 1);
-        assert_eq!(point(&format!(r#"{{"fromMessageId":"{long}"}}"#)), None);
-    }
-
-    #[test]
-    fn an_unknown_field_or_malformed_body_is_rejected() {
-        assert_eq!(point(r#"{"from_message_id":"m1"}"#), None);
-        assert_eq!(point(r#"{"other":1}"#), None);
-        assert_eq!(point("not json"), None);
-        assert_eq!(point(r#"{"fromMessageId":42}"#), None);
+        for (body, expected) in [
+            ("", Some(ForkPoint::Current)),
+            ("{}", Some(ForkPoint::Current)),
+            (r#"{"fromMessageId":null}"#, Some(ForkPoint::Current)),
+            (
+                r#"{"fromMessageId":"V1StGXR8_Z5jdHi6B-myT"}"#,
+                Some(ForkPoint::BeforeMessage(message.into())),
+            ),
+            (r#"{"fromMessageId":"../etc"}"#, None),
+            (r#"{"fromMessageId":"a b"}"#, None),
+            (&too_long, None),
+            (r#"{"fromMessageId":42}"#, None),
+            (r#"{"from_message_id":"m1"}"#, None),
+            (r#"{"other":1}"#, None),
+            ("not json", None),
+        ] {
+            let point = fork_point(&Bytes::from(body.to_string()));
+            assert_eq!(point, expected, "{body}");
+        }
     }
 }

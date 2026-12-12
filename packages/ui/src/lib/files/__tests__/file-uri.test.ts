@@ -1,34 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import { expect, it } from 'vitest';
 import { fileUriToPath, pathToFileUri } from '../file-uri';
 
-describe('pathToFileUri', () => {
-  it('percent-encodes spaces, # and ? per segment', () => {
-    expect(pathToFileUri('/Users/me/My Project/C# notes/a?.ts')).toBe(
-      'file:///Users/me/My%20Project/C%23%20notes/a%3F.ts',
-    );
-  });
+it('round-trips spaces, # and ? through the encoded URI', () => {
+  const path = '/Users/me/My Project/C# notes/a?.ts';
+  const uri = 'file:///Users/me/My%20Project/C%23%20notes/a%3F.ts';
+  expect(pathToFileUri(path)).toBe(uri);
+  expect(fileUriToPath(uri)).toBe(path);
 });
 
-describe('fileUriToPath', () => {
-  it('decodes an encoded URI back to the original path', () => {
-    expect(fileUriToPath('file:///Users/me/My%20Project/C%23%20notes/a%3F.ts')).toBe(
-      '/Users/me/My Project/C# notes/a?.ts',
-    );
-  });
-
-  it('keeps a literal # in the path instead of treating it as a fragment', () => {
-    expect(fileUriToPath('file:///x/C#/a.cs')).toBe('/x/C#/a.cs');
-  });
-
-  it('keeps a malformed percent-escape as written instead of throwing', () => {
-    expect(fileUriToPath('file:///x/100%/a.ts')).toBe('/x/100%/a.ts');
-  });
-
-  it('strips a localhost authority', () => {
-    expect(fileUriToPath('file://localhost/x/a.ts')).toBe('/x/a.ts');
-  });
-
-  it('passes a non-URI path through unchanged', () => {
-    expect(fileUriToPath('/x/my file.ts')).toBe('/x/my file.ts');
-  });
+it.each([
+  ['a literal # in the path', 'file:///x/C#/a.cs', '/x/C#/a.cs'],
+  ['a malformed percent-escape', 'file:///x/100%/a.ts', '/x/100%/a.ts'],
+  ['a localhost authority', 'file://localhost/x/a.ts', '/x/a.ts'],
+  ['a plain path', '/x/my file.ts', '/x/my file.ts'],
+])('reads %s', (_name, uri, path) => {
+  expect(fileUriToPath(uri)).toBe(path);
 });

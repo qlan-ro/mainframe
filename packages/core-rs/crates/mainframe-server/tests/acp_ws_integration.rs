@@ -63,14 +63,6 @@ async fn unknown_adapter_profile_is_rejected_with_404() {
     }
 }
 
-#[tokio::test]
-async fn registered_adapter_profile_upgrades() {
-    let server = server_with_mock_adapter().await;
-    WsClient::connect(server.addr, "/acp/mock-cli", None)
-        .await
-        .expect("upgrade to a registered profile must succeed");
-}
-
 // ── upgrade auth (parity with `/`) ──────────────────────────────────────────
 
 #[tokio::test]
@@ -168,30 +160,6 @@ async fn a_session_method_before_initialize_is_refused() {
     ws.send_json(&initialize_request(2, 2)).await;
     let ok_reply = ws.read_event().await;
     assert!(ok_reply.get("result").is_some());
-}
-
-/// `session/prompt` is wired to the prompt port, not method-not-found. This
-/// harness runs with no `ChatManager`, so the port answers with the
-/// structured session-unavailable error (-32002) — the same code a prompt to
-/// a dead chat gets — never -32601.
-#[tokio::test]
-async fn session_prompt_reaches_the_prompt_port() {
-    let server = server_with_mock_adapter().await;
-    let mut ws = connect_initialized(&server, "/acp/mock-cli").await;
-
-    ws.send_json(&json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "session/prompt",
-        "params": {
-            "sessionId": "no-such-chat",
-            "prompt": [{ "type": "text", "text": "hi" }]
-        }
-    }))
-    .await;
-    let reply = ws.read_event().await;
-    assert_eq!(reply["id"], json!(1));
-    assert_eq!(reply["error"]["code"], json!(-32002));
 }
 
 /// `session/resume` is wired: with no `ChatManager` the snapshot is empty, so

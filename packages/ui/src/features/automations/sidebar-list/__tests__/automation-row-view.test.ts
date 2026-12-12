@@ -1,18 +1,12 @@
-/**
- * automation-row-view — unit tests.
- *
- * D23: one row per definition, with its trigger kind, status (needs-you >
- * running > idle > disabled) and compact last-run time; sorted needs-you
- * first.
- */
-import { describe, expect, it } from 'vitest';
-import type { AutomationRunSummary, AutomationSummary } from '../../contract';
+/** automation-row-view — the sidebar's derived rows: trigger kind, status, last run, and their order. */
+import { expect, it } from 'vitest';
+import type { AutomationInteractionSummary, AutomationRunSummary, AutomationSummary } from '../../contract';
 import { deriveAutomationRows, formatLastRun } from '../automation-row-view';
 
 function definition(id: string, over: Partial<AutomationSummary> = {}): AutomationSummary {
   return {
     id,
-    name: id,
+    name: `The ${id} one`,
     scope: 'global',
     projectId: null,
     enabled: true,
@@ -23,9 +17,9 @@ function definition(id: string, over: Partial<AutomationSummary> = {}): Automati
   };
 }
 
-function run(id: string, automationId: string, over: Partial<AutomationRunSummary> = {}): AutomationRunSummary {
+function run(automationId: string, over: Partial<AutomationRunSummary> = {}): AutomationRunSummary {
   return {
-    id,
+    id: `run-${automationId}`,
     automationId,
     status: 'succeeded',
     trigger: { kind: 'manual' },
@@ -36,125 +30,74 @@ function run(id: string, automationId: string, over: Partial<AutomationRunSummar
   };
 }
 
-describe('deriveAutomationRows — trigger kind', () => {
-  it("reads the first trigger's kind", () => {
-    const rows = deriveAutomationRows(
-      [
-        definition('a', {
-          definition: {
-            triggers: [{ id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' }],
-            steps: [],
-          },
-        }),
-      ],
-      [],
-      [],
-    );
-    expect(rows[0]).toMatchObject({ trigger: 'schedule' });
-  });
+function interaction(runId: string, status: AutomationInteractionSummary['status']): AutomationInteractionSummary {
+  return {
+    id: `i-${runId}`,
+    runId,
+    stepRef: 's1',
+    title: 'Approve?',
+    fields: [],
+    status,
+    createdAt: 1,
+    resolvedAt: null,
+  };
+}
 
-  it('falls back to manual when there are no triggers', () => {
-    const rows = deriveAutomationRows([definition('a', { definition: { triggers: [], steps: [] } })], [], []);
-    expect(rows[0]).toMatchObject({ trigger: 'manual' });
+it("reads the first trigger's kind and the latest of the automation's own runs", () => {
+  const scheduled = definition('scheduled', {
+    definition: {
+      triggers: [{ id: 't1', kind: 'schedule', schedule: { type: 'daily', at: '09:00' }, onMissed: 'skip' }],
+      steps: [],
+    },
   });
+  const runs = [
+    run('scheduled'),
+    run('scheduled', { startedAt: 5000 }),
+    run('scheduled'),
+    run('b', { startedAt: 9000 }),
+  ];
+  expect(deriveAutomationRows([scheduled, definition('never-ran')], runs, [])).toEqual([
+    { id: 'scheduled', name: 'The scheduled one', trigger: 'schedule', status: 'idle', lastRunAt: 5000 },
+    { id: 'never-ran', name: 'The never-ran one', trigger: 'manual', status: 'idle', lastRunAt: null },
+  ]);
 });
 
-describe('deriveAutomationRows — status', () => {
-  it('is needs-you when a run is waiting', () => {
-    const rows = deriveAutomationRows([definition('a')], [run('r1', 'a', { status: 'waiting' })], []);
-    expect(rows[0]).toMatchObject({ status: 'needs-you' });
-  });
-
-  it('is needs-you when a run has a pending interaction, even if the run itself is "running"', () => {
-    const rows = deriveAutomationRows(
-      [definition('a')],
-      [run('r1', 'a', { status: 'running' })],
-      [
-        {
-          id: 'i1',
-          runId: 'r1',
-          stepRef: 's1',
-          title: 'Approve?',
-          fields: [],
-          status: 'pending',
-          createdAt: 1,
-          resolvedAt: null,
-        },
-      ],
-    );
-    expect(rows[0]).toMatchObject({ status: 'needs-you' });
-  });
-
-  it('is running when a run is running with no pending interaction', () => {
-    const rows = deriveAutomationRows([definition('a')], [run('r1', 'a', { status: 'running' })], []);
-    expect(rows[0]).toMatchObject({ status: 'running' });
-  });
-
-  it('is disabled when the definition is disabled and nothing is live', () => {
-    const rows = deriveAutomationRows([definition('a', { enabled: false })], [], []);
-    expect(rows[0]).toMatchObject({ status: 'disabled' });
-  });
-
-  it('is idle when enabled with no live run', () => {
-    const rows = deriveAutomationRows([definition('a')], [], []);
-    expect(rows[0]).toMatchObject({ status: 'idle' });
-  });
+it('sorts needs-you, running, idle, then disabled, keeping the library order within a status', () => {
+  const rows = deriveAutomationRows(
+    [
+      definition('off', { enabled: false }),
+      definition('idle-b'),
+      definition('idle-a'),
+      definition('answered'),
+      definition('asking'),
+      definition('waiting'),
+    ],
+    [
+      run('answered', { status: 'running' }),
+      run('asking', { status: 'running' }),
+      run('waiting', { status: 'waiting' }),
+    ],
+    [interaction('run-answered', 'answered'), interaction('run-asking', 'pending')],
+  );
+  expect(rows.map((row) => [row.id, row.status])).toEqual([
+    ['asking', 'needs-you'],
+    ['waiting', 'needs-you'],
+    ['answered', 'running'],
+    ['idle-b', 'idle'],
+    ['idle-a', 'idle'],
+    ['off', 'disabled'],
+  ]);
 });
 
-describe('deriveAutomationRows — sort order', () => {
-  it('sorts needs-you first, then running, then idle, then disabled', () => {
-    const rows = deriveAutomationRows(
-      [definition('disabled', { enabled: false }), definition('idle'), definition('running'), definition('needs-you')],
-      [run('r1', 'running', { status: 'running' }), run('r2', 'needs-you', { status: 'waiting' })],
-      [],
-    );
-    expect(rows.map((r) => r.id)).toEqual(['needs-you', 'running', 'idle', 'disabled']);
-  });
-
-  it('keeps the library order within a tie', () => {
-    const rows = deriveAutomationRows([definition('b'), definition('a')], [], []);
-    expect(rows.map((r) => r.id)).toEqual(['b', 'a']);
-  });
-});
-
-describe('deriveAutomationRows — last run', () => {
-  it('reports the most recent run’s startedAt among the automation’s own runs', () => {
-    const rows = deriveAutomationRows(
-      [definition('a')],
-      [run('r1', 'a', { startedAt: 1000 }), run('r2', 'a', { startedAt: 5000 }), run('r3', 'b', { startedAt: 9000 })],
-      [],
-    );
-    expect(rows[0]).toMatchObject({ lastRunAt: 5000 });
-  });
-
-  it('is null when the automation never ran', () => {
-    const rows = deriveAutomationRows([definition('a')], [], []);
-    expect(rows[0]).toMatchObject({ lastRunAt: null });
-  });
-});
-
-describe('formatLastRun', () => {
-  const MIN = 60_000;
-  const HOUR = 60 * MIN;
-  const DAY = 24 * HOUR;
-
-  it('is null when it never ran', () => {
-    expect(formatLastRun(null, Date.now())).toBeNull();
-  });
-
-  it('reads "now" under a minute', () => {
-    expect(formatLastRun(1000, 1000 + 30_000)).toBe('now');
-  });
-
-  it('reads minutes under an hour', () => {
-    expect(formatLastRun(0, 5 * MIN)).toBe('5m');
-  });
-
-  it('reads hours under a day', () => {
-    expect(formatLastRun(0, 3 * HOUR)).toBe('3h');
-  });
-
-  it('reads days past a day', () => {
-    expect(formatLastRun(0, 2 * DAY)).toBe('2d');
-  });
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+it.each([
+  [MIN - 1, 'now'],
+  [MIN, '1m'],
+  [HOUR - 1, '59m'],
+  [HOUR, '1h'],
+  [24 * HOUR - 1, '23h'],
+  [49 * HOUR, '2d'],
+])('a run %i ms ago reads %s', (ago, text) => {
+  expect(formatLastRun(1000, 1000 + ago)).toBe(text);
 });

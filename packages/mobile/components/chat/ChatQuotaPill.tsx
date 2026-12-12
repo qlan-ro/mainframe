@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { useColorScheme } from 'nativewind';
+import { useUniwind } from 'uniwind';
 import { Text } from '../ui/text';
 import { MV_ADAPTERS, MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
 import { useNow } from '../../hooks/useNow';
@@ -12,7 +12,7 @@ import { useQuotaStore } from '../../store/quota';
  * Settings → Usage. Never intercepts touches.
  */
 export function ChatQuotaPill({ adapterId }: { adapterId: string | undefined }) {
-  const { colorScheme } = useColorScheme();
+  const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const quota = useQuotaStore((s) => (adapterId ? s.byId[adapterId] : undefined));
   const now = useNow();

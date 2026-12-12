@@ -3,11 +3,13 @@ mod fork_input;
 mod fork_insert;
 mod json_columns;
 mod query;
-mod row;
+pub(crate) mod row;
+mod vendor_store;
 
 pub use branch_base::ClearedWorktreeBase;
 pub use fork_input::ForkCreateInput;
 pub use query::ChatListFilters;
+pub use vendor_store::VendorStore;
 
 use std::rc::Rc;
 
@@ -105,6 +107,14 @@ impl ChatsRepository {
     /// Nothing is created on disk here — the directory is created lazily on
     /// first spawn (rule 6).
     pub fn create(&self, new_chat: &NewChat) -> Result<Chat, DbError> {
+        self.create_with_store(new_chat, VendorStore::Pending)
+    }
+
+    pub fn create_imported(&self, new_chat: &NewChat) -> Result<Chat, DbError> {
+        self.create_with_store(new_chat, VendorStore::Owner)
+    }
+
+    fn create_with_store(&self, new_chat: &NewChat, store: VendorStore) -> Result<Chat, DbError> {
         let id = nanoid::nanoid!();
         let now = now_iso8601();
         // `model || null` / `permissionMode || null` — empty string binds NULL.
@@ -128,8 +138,8 @@ impl ChatsRepository {
 
         let tx = self.db.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, vendor_store) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
@@ -141,6 +151,7 @@ impl ChatsRepository {
                 automation_run_id_bind,
                 i64::from(new_chat.temporary),
                 scratch_path,
+                store.as_str(),
             ],
         )?;
         chat_segments::ensure_seeded(&tx, &id)?;

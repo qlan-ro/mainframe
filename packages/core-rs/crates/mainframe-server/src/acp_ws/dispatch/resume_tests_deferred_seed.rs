@@ -126,38 +126,6 @@ async fn settle_seed(ctx: &AppCtx) {
 }
 
 #[tokio::test]
-async fn the_reply_goes_out_before_the_log_is_seeded_and_the_seed_follows() {
-    let ctx = AppCtx::test_ctx();
-    let (connection, mut rx) = windowed_connection(&ctx).await;
-    let port = TwoStatePort::same(transcript("hello"));
-
-    start_resume(
-        windowed_request(1, json!({"type":"start"}), None),
-        &ctx,
-        &connection,
-        port.clone(),
-    );
-
-    let frames = drain(&mut rx).await;
-    let reply = frames
-        .iter()
-        .find(|f| f["id"] == json!(1))
-        .expect("the reply");
-    assert_eq!(
-        reply["result"]["_meta"]["_mainframe.dev"]["cursor"]["revision"],
-        json!(0)
-    );
-
-    settle_seed(&ctx).await;
-    assert!(!ctx.chat.facade_hub.history_seed_pending("chat-1"));
-    assert_eq!(
-        port.reads.load(SeqCst),
-        1,
-        "the seed reuses the reply's own snapshot, with no second read"
-    );
-}
-
-#[tokio::test]
 async fn the_seed_describes_what_the_reply_sent_not_a_later_transcript() {
     let ctx = AppCtx::test_ctx();
     let (connection, mut rx) = windowed_connection(&ctx).await;

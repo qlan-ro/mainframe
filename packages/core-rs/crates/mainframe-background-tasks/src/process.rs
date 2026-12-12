@@ -1,58 +1,109 @@
-use crate::identity::{InspectProcess, Inspection, InspectionError, ProcessIdentity};
-use mainframe_types::sync::LockExt;
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+//! The operating-system facts and signals this crate needs: who writes a
+//! file, which process a pid names, what it spawned, and stopping it.
+
+use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_runtime::ResolvedPath;
+use mainframe_runtime::process::{Signal, inspect};
+use mainframe_types::BoxFuture;
 
-/// The OS probes and signals a tracker uses, each swappable in tests.
-pub(crate) struct ProcessDeps {
-    pub(crate) lsof: Mutex<crate::lsof::LsofFn>,
-    /// Set after the first "lsof not installed" warning, so liveness ticks
-    /// don't repeat it every minute.
-    pub(crate) lsof_missing_warned: AtomicBool,
-    pub(crate) inspect: Mutex<InspectProcess>,
-    pub(crate) kill: Mutex<crate::kill::KillSeam>,
+#[cfg(test)]
+pub(crate) mod fake;
+mod identity;
+mod lsof;
+mod signal;
+mod start_time;
+
+pub(crate) use identity::{Inspection, InspectionError, ProcessIdentity};
+pub use lsof::LsofError;
+pub(crate) use lsof::Writers;
+
+pub(crate) trait ProcessOps: Send + Sync {
+    /// The pids holding each of `files` open for writing. A file that no
+    /// longer exists or could not be probed is left out; `Err` means that no
+    /// file got an answer.
+    fn writers(&self, files: Vec<String>) -> BoxFuture<'_, Result<Writers, LsofError>>;
+
+    fn inspect(&self, pid: u32) -> Inspection;
+
+    fn children(&self, pid: u32) -> BoxFuture<'_, io::Result<Vec<u32>>>;
+
+    /// Signal exactly the process `identity` names. `Ok(false)` means it has
+    /// exited, even if another process has its pid now.
+    fn signal(&self, identity: ProcessIdentity, signal: Signal) -> io::Result<bool>;
+
+    fn command_name(&self, pid: u32) -> BoxFuture<'_, String>;
+
+    /// The resolved working directory of `pid`.
+    fn cwd(&self, pid: u32) -> BoxFuture<'_, Option<String>>;
+
+    fn is_running(&self, identity: ProcessIdentity) -> Result<bool, InspectionError> {
+        let found = self.inspect(identity.pid)?;
+        Ok(found.is_some_and(|process| process.identity == identity))
+    }
 }
 
-impl ProcessDeps {
+/// The pids holding `file` open for writing.
+pub(crate) async fn file_writers(
+    processes: &dyn ProcessOps,
+    file: &str,
+) -> Result<Vec<u32>, LsofError> {
+    let mut writers = processes.writers(vec![file.to_owned()]).await?;
+    writers.remove(file).ok_or(LsofError::FileMissing)
+}
+
+pub(crate) struct OsProcesses {
+    path: ResolvedPath,
+    lsof_missing_warned: AtomicBool,
+}
+
+impl OsProcesses {
     pub(crate) fn new(path: ResolvedPath) -> Self {
-        let inspect_path = path.clone();
         Self {
-            inspect: Mutex::new(Arc::new(move |pid| {
-                Box::pin(crate::identity::inspect(pid, inspect_path.clone()))
-            })),
-            lsof: Mutex::new(crate::lsof::real_lsof(path.clone())),
+            path,
             lsof_missing_warned: AtomicBool::new(false),
-            kill: crate::kill::new_seam(path),
         }
-    }
-    pub(crate) async fn matches(
-        &self,
-        identity: &ProcessIdentity,
-    ) -> Result<bool, InspectionError> {
-        match self.inspect(identity.pid).await? {
-            Some(info) => identity.verify(&info.identity),
-            None => Ok(false),
-        }
-    }
-
-    pub(crate) async fn inspect(&self, pid: u32) -> Inspection {
-        let inspect = self.inspect.lock_recover().clone();
-        inspect(pid).await
     }
 }
 
-impl Default for ProcessDeps {
-    fn default() -> Self {
-        Self::new(ResolvedPath::from_value(
-            std::env::var("PATH").unwrap_or_default(),
-        ))
+impl ProcessOps for OsProcesses {
+    fn writers(&self, files: Vec<String>) -> BoxFuture<'_, Result<Writers, LsofError>> {
+        Box::pin(async move {
+            let writers = lsof::writers(&self.path, files).await;
+            if matches!(writers, Err(LsofError::NotInstalled))
+                && !self.lsof_missing_warned.swap(true, Ordering::Relaxed)
+            {
+                tracing::warn!(
+                    reason = "lsof_missing",
+                    "lsof binary not found; background-task OS fallbacks disabled"
+                );
+            }
+            writers
+        })
     }
-}
 
-impl std::fmt::Debug for ProcessDeps {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProcessDeps").finish_non_exhaustive()
+    fn inspect(&self, pid: u32) -> Inspection {
+        start_time::inspect(pid)
+    }
+
+    fn children(&self, pid: u32) -> BoxFuture<'_, io::Result<Vec<u32>>> {
+        Box::pin(inspect::children(pid, Some(&self.path)))
+    }
+
+    fn signal(&self, identity: ProcessIdentity, signal: Signal) -> io::Result<bool> {
+        signal::send(self, identity, signal)
+    }
+
+    fn command_name(&self, pid: u32) -> BoxFuture<'_, String> {
+        Box::pin(async move {
+            inspect::command_name(pid, Some(&self.path))
+                .await
+                .unwrap_or_else(|| "unknown".to_owned())
+        })
+    }
+
+    fn cwd(&self, pid: u32) -> BoxFuture<'_, Option<String>> {
+        Box::pin(inspect::cwd(pid, Some(&self.path)))
     }
 }

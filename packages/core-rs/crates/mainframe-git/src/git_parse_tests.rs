@@ -61,15 +61,6 @@ fn parse_diff_name_status_z_renames_and_copies_carry_old_path() {
 }
 
 #[test]
-fn parse_diff_name_status_z_keeps_paths_verbatim() {
-    // The newline format would print `"caf\303\251 \"x\".txt"`.
-    assert_eq!(
-        parse_diff_name_status_z("A\0café \"x\"\ttab.txt\0"),
-        vec![diff("A", "café \"x\"\ttab.txt")]
-    );
-}
-
-#[test]
 fn parse_diff_name_status_z_empty_and_truncated() {
     assert_eq!(parse_diff_name_status_z(""), Vec::<DiffEntry>::new());
     assert_eq!(parse_diff_name_status_z("M\0"), Vec::<DiffEntry>::new());

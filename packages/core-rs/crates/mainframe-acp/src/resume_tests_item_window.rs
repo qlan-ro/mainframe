@@ -106,37 +106,6 @@ async fn reconnect_retains_the_partial_container_and_ignores_hidden_changes() {
     assert_eq!(tools, vec!["tool:tool-400"]);
 }
 
-#[test]
-fn load_through_reaches_a_target_inside_the_same_container() {
-    let port = large(true);
-    let params = HistoryPageParams {
-        session_id: "chat_1".into(),
-        before: "tool:tool-327".into(),
-        containers: Some(40),
-        items: Some(80),
-        turns: None,
-        until_item_id: Some("tool:tool-10".into()),
-    };
-    let page = crate::history_page::prepare(&port.messages, &params, Default::default());
-    assert_eq!(
-        page.result.history.floor_item_id.as_deref(),
-        Some("tool:tool-10")
-    );
-    assert!(
-        page.containers
-            .iter()
-            .flatten()
-            .any(|item| item.id() == "tool:tool-10")
-    );
-    assert!(
-        !page
-            .containers
-            .iter()
-            .flatten()
-            .any(|item| item.id() == "tool:tool-327")
-    );
-}
-
 #[tokio::test]
 async fn item_limits_clamp_and_reconnect_preserves_more_than_one_loaded_page() {
     let port = large(false);

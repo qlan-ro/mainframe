@@ -1,6 +1,5 @@
-//! Discovery is allowed to fail silently, so these tests pin the *shape* of every
-//! failure as tightly as the happy path. Config parsing has its own tests in
-//! `cliproxy/config.rs`; naming and ordering in `label.rs` and `order.rs`.
+//! A missing proxy is the common case, so discovery fails silently, but a chat
+//! pinned to a proxy model must be told why it cannot start.
 
 use super::*;
 
@@ -9,66 +8,86 @@ use tokio::net::TcpListener;
 
 #[test]
 fn split_endpoint_round_trips_and_leaves_native_ids_alone() {
-    assert_eq!(
-        split_endpoint(&namespaced("gpt-5.6-sol")),
-        (Some("cliproxy"), "gpt-5.6-sol")
-    );
-    assert_eq!(split_endpoint("claude-opus-5"), (None, "claude-opus-5"));
-    assert_eq!(split_endpoint("default"), (None, "default"));
-    // A bare prefix names no model, so it stays native rather than becoming an
-    // endpoint session with an empty --model.
-    assert_eq!(split_endpoint("cliproxy/"), (None, "cliproxy/"));
-    // Some other provider's slash-id is not ours.
-    assert_eq!(
-        split_endpoint("openrouter/gpt-4"),
-        (None, "openrouter/gpt-4")
-    );
+    let namespaced = namespaced("gpt-5.6-sol");
+    for (id, expected) in [
+        (namespaced.as_str(), (Some("cliproxy"), "gpt-5.6-sol")),
+        ("claude-opus-5", (None, "claude-opus-5")),
+        ("default", (None, "default")),
+        ("cliproxy/", (None, "cliproxy/")),
+        ("openrouter/gpt-4", (None, "openrouter/gpt-4")),
+    ] {
+        assert_eq!(split_endpoint(id), expected);
+    }
+}
+
+fn model(id: &str, owner: Option<&str>) -> ProxyModel {
+    ProxyModel {
+        id: id.to_string(),
+        owned_by: owner.map(str::to_string),
+    }
 }
 
 #[test]
 fn small_fast_model_prefers_the_override_then_the_list_then_the_selection() {
-    let catalog = vec![
-        model("kimi-k2.7-code-highspeed"),
-        model("gpt-5.3-codex-spark"),
+    let served = [
+        model("kimi-k2.7-code-highspeed", None),
+        model("gpt-5.3-codex-spark", None),
     ];
-    assert_eq!(
-        pick_small_fast_model(&catalog, Some("my-own-model"), "gpt-5.6-sol"),
-        "my-own-model"
-    );
-    // Preference order wins over catalog order.
-    assert_eq!(
-        pick_small_fast_model(&catalog, None, "gpt-5.6-sol"),
-        "gpt-5.3-codex-spark"
-    );
-    assert_eq!(
-        pick_small_fast_model(&[model("kimi-k3")], None, "kimi-k3"),
-        "kimi-k3"
-    );
-    // A blank setting is not a choice.
-    assert_eq!(
-        pick_small_fast_model(&catalog, Some("  "), "gpt-5.6-sol"),
-        "gpt-5.3-codex-spark"
-    );
+    for (catalog, setting, expected) in [
+        (&served[..], Some("my-own-model"), "my-own-model"),
+        (&served, None, "gpt-5.3-codex-spark"),
+        (&served, Some("  "), "gpt-5.3-codex-spark"),
+        (&[], None, "selected"),
+    ] {
+        let picked = pick_small_fast_model(catalog, setting, "selected");
+        assert_eq!(picked, expected, "{setting:?}");
+    }
 }
 
+/// Rows are in picker order: provider, version, cut of the model, codename.
 #[test]
-fn adapter_models_are_namespaced_grouped_and_carry_no_claude_capabilities() {
-    let models = to_adapter_models(&[ProxyModel {
-        id: "gpt-5.6-sol".to_string(),
-        owned_by: Some("openai".to_string()),
-    }]);
-
-    let entry = models.first().expect("one model");
-    assert_eq!(entry.id, "cliproxy/gpt-5.6-sol");
-    // Only the id is contractual here; the two display lines are `label.rs`'s job.
-    assert_eq!(entry.label, "OpenAI - GPT 5.6 Sol");
-    assert_eq!(
-        entry.description.as_deref(),
-        Some("GPT 5.6 Sol · Runs on your OpenAI account")
-    );
-    assert_eq!(entry.group.as_deref(), Some("CLIProxyAPI"));
-    // Effort/fast/thinking are Claude flags the proxy's models do not honour, and
-    // is_default must never move the picker's default off the native catalog.
+fn the_picker_names_and_ranks_every_model_the_proxy_serves() {
+    #[rustfmt::skip]
+    let rows = [
+        ("gpt-5.6-sol", Some("openai"), "OpenAI - ", "GPT 5.6 Sol", "Runs on your OpenAI account"),
+        ("gpt-5.6-terra", Some("openai"), "OpenAI - ", "GPT 5.6 Terra", "Runs on your OpenAI account"),
+        ("gpt-5.6-luna", Some("openai"), "OpenAI - ", "GPT 5.6 Luna", "Runs on your OpenAI account"),
+        ("gpt-5.6-nanotech", Some("openai"), "OpenAI - ", "GPT 5.6 Nanotech", "Runs on your OpenAI account"),
+        ("gpt-5.5", Some("OPENAI"), "OpenAI - ", "GPT 5.5", "Runs on your OpenAI account"),
+        ("gpt-5.4", Some("openai"), "OpenAI - ", "GPT 5.4", "Runs on your OpenAI account"),
+        ("gpt-5.4-mini", Some("openai"), "OpenAI - ", "GPT 5.4 Mini", "Faster and lighter, on your OpenAI account"),
+        ("gpt-5.3-codex-spark", Some("openai"), "OpenAI - ", "GPT 5.3 Codex Spark", "Faster and lighter, on your OpenAI account"),
+        ("codex-auto-review", Some("openai"), "OpenAI - ", "Codex Auto Review", "Tuned for coding, on your OpenAI account"),
+        ("kimi-k3", Some("moonshot"), "Moonshot - ", "Kimi K3", "Runs on your Moonshot account"),
+        ("kimi-k2.10", Some("moonshot"), "Moonshot - ", "Kimi K2.10", "Runs on your Moonshot account"),
+        ("kimi-k2.9", Some("moonshot"), "Moonshot - ", "Kimi K2.9", "Runs on your Moonshot account"),
+        ("kimi-k2.7-code", Some("moonshot"), "Moonshot - ", "Kimi K2.7 Code", "Tuned for coding, on your Moonshot account"),
+        ("kimi-k2.7-code-highspeed", Some("moonshot"), "Moonshot - ", "Kimi K2.7 Code Highspeed", "Faster and lighter, on your Moonshot account"),
+        ("kimi-k2-thinking", Some("moonshot"), "Moonshot - ", "Kimi K2 Thinking", "Extended reasoning, on your Moonshot account"),
+        ("kimi-k2", Some("moonshot"), "Moonshot - ", "Kimi K2", "Runs on your Moonshot account"),
+        ("kimi-k3", None, "", "Kimi K3", "Runs through your local CLIProxyAPI"),
+        ("kimi-k2.7-code-highspeed", None, "", "Kimi K2.7 Code Highspeed", "Faster and lighter, through your local CLIProxyAPI"),
+        ("", None, "", "", "Runs through your local CLIProxyAPI"),
+        ("---", None, "", "---", "Runs through your local CLIProxyAPI"),
+        ("-kimi-", None, "", "Kimi", "Runs through your local CLIProxyAPI"),
+        ("kimi-k3", Some("   "), "", "Kimi K3", "Runs through your local CLIProxyAPI"),
+        ("qwen-4", Some("alibaba"), "Alibaba - ", "Qwen 4", "Runs on your Alibaba account"),
+        ("grok-5", Some("xai"), "xAI - ", "Grok 5", "Runs on your xAI account"),
+        ("glm-4.6", Some("z.ai"), "Z.ai - ", "GLM 4.6", "Runs on your Z.ai account"),
+    ];
+    let served = rows.iter().rev().map(|(id, owner, ..)| model(id, *owner));
+    let picker = to_adapter_models(&served.collect::<Vec<_>>());
+    assert_eq!(picker.len(), rows.len());
+    for (entry, (id, _, provider, name, caption)) in picker.iter().zip(rows) {
+        assert_eq!(entry.id, format!("cliproxy/{id}"));
+        assert_eq!(entry.label, format!("{provider}{name}"));
+        let description = format!("{name} · {caption}");
+        assert_eq!(entry.description.as_deref(), Some(&*description));
+        assert_eq!(entry.group.as_deref(), Some("CLIProxyAPI"));
+    }
+    // Claude flags the proxy's models do not honour, and a default that would
+    // move the picker off the native catalog.
+    let entry = &picker[0];
     assert_eq!(entry.supported_efforts, None);
     assert_eq!(entry.supports_fast, None);
     assert_eq!(entry.supports_adaptive_thinking, None);
@@ -77,47 +96,24 @@ fn adapter_models_are_namespaced_grouped_and_carry_no_claude_capabilities() {
     assert_eq!(entry.is_older, None);
 }
 
-fn model(id: &str) -> ProxyModel {
-    ProxyModel {
-        id: id.to_string(),
-        owned_by: None,
-    }
-}
-
-/// Minimal one-shot HTTP server: reads the request headers, replies, exits.
-/// Returns the base url and the `Authorization` header the client sent.
-async fn stub_server(
-    status_line: &'static str,
-    body: &'static str,
-) -> (String, tokio::task::JoinHandle<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    let handle = tokio::spawn(async move {
-        let (mut socket, _) = listener.accept().await.expect("accept");
+/// Answers one request and returns what the client sent.
+async fn serve(status: &str, body: &str) -> (u16, tokio::task::JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let length = body.len();
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+    );
+    let request = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
         let mut request = Vec::new();
-        let mut buf = [0u8; 1024];
-        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-            match socket.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => request.extend_from_slice(&buf[..n]),
-            }
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(socket.read_u8().await.unwrap());
         }
-        let response = format!(
-            "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        let _ = socket.write_all(response.as_bytes()).await;
-        let _ = socket.flush().await;
-        String::from_utf8_lossy(&request).to_string()
+        socket.write_all(response.as_bytes()).await.unwrap();
+        String::from_utf8(request).unwrap()
     });
-    (format!("http://127.0.0.1:{port}"), handle)
-}
-
-fn config_for(base_url: String) -> CliProxyConfig {
-    CliProxyConfig {
-        base_url,
-        auth_token: "test-token".to_string(),
-    }
+    (port, request)
 }
 
 #[tokio::test]
@@ -128,60 +124,46 @@ async fn fetch_models_returns_chat_models_and_drops_image_models() {
         {"id":"gpt-image-2","object":"model","owned_by":"openai"},
         {"id":"kimi-k3","object":"model","owned_by":"moonshot"}
     ]}"#;
-    let (base_url, server) = stub_server("HTTP/1.1 200 OK", body).await;
-
-    let models = fetch_models(&config_for(base_url)).await.expect("models");
-
-    assert_eq!(
-        models,
-        vec![
-            ProxyModel {
-                id: "gpt-5.6-sol".to_string(),
-                owned_by: Some("openai".to_string())
-            },
-            ProxyModel {
-                id: "kimi-k3".to_string(),
-                owned_by: Some("moonshot".to_string())
-            },
-        ]
-    );
-    let request = server.await.expect("server");
+    let (port, request) = serve("200 OK", body).await;
+    let config = CliProxyConfig {
+        base_url: format!("http://127.0.0.1:{port}"),
+        auth_token: "test-token".to_string(),
+    };
+    let expected = vec![
+        model("gpt-5.6-sol", Some("openai")),
+        model("kimi-k3", Some("moonshot")),
+    ];
+    assert_eq!(fetch_models(&config).await, Some(expected));
+    let request = request.await.unwrap();
     assert!(request.starts_with("GET /v1/models "), "{request}");
-    assert!(
-        request.contains("authorization: Bearer test-token"),
-        "{request}"
-    );
+    let key = "authorization: Bearer test-token";
+    assert!(request.contains(key), "{request}");
 }
 
 #[tokio::test]
-async fn fetch_models_returns_none_when_the_proxy_rejects_the_key() {
-    let (base_url, server) = stub_server(
-        "HTTP/1.1 401 Unauthorized",
-        r#"{"error":{"message":"invalid key"}}"#,
-    )
-    .await;
-    assert!(fetch_models(&config_for(base_url)).await.is_none());
-    let _ = server.await;
-}
-
-#[tokio::test]
-async fn fetch_models_returns_none_when_nothing_is_listening() {
-    // Bind then drop, so the port is almost certainly free and definitely unbound.
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    drop(listener);
-
-    let config = config_for(format!("http://127.0.0.1:{port}"));
-    assert!(fetch_models(&config).await.is_none());
-}
-
-#[tokio::test]
-async fn resolve_env_fails_loudly_with_an_actionable_message() {
-    let error = resolve_env(Some("/nonexistent/cliproxyapi.conf"), None, "gpt-5.6-sol")
-        .await
-        .expect_err("no proxy");
-    assert_eq!(
-        error.to_string(),
-        "CLIProxyAPI is not reachable — start it with `brew services start cliproxyapi`, or pick a Claude model."
-    );
+async fn resolve_env_fails_loudly_whenever_the_proxy_cannot_answer() {
+    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let unbound = free.local_addr().unwrap().port();
+    drop(free);
+    let (rejecting, _request) = serve("401 Unauthorized", r#"{"data":[]}"#).await;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cliproxyapi.conf");
+    for (case, port) in [
+        ("no config", None),
+        ("nothing listening", Some(unbound)),
+        ("key rejected", Some(rejecting)),
+    ] {
+        if let Some(port) = port {
+            let config = format!("port: {port}\napi-keys:\n  - test-token\n");
+            std::fs::write(&path, config).unwrap();
+        }
+        let Err(error) = resolve_env(path.to_str(), None, "gpt-5.6-sol").await else {
+            panic!("{case}: resolved");
+        };
+        assert_eq!(
+            error.to_string(),
+            "CLIProxyAPI is not reachable — start it with `brew services start cliproxyapi`, or pick a Claude model.",
+            "{case}"
+        );
+    }
 }

@@ -169,47 +169,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn is_terminal_matches_completed_failed_stopped_unavailable() {
-        for status in [
-            ClaudeWorkflowRunStatus::Completed,
-            ClaudeWorkflowRunStatus::Failed,
-            ClaudeWorkflowRunStatus::Stopped,
-            ClaudeWorkflowRunStatus::Unavailable,
+    fn only_finished_runs_are_terminal() {
+        use ClaudeWorkflowRunStatus as S;
+        for (status, terminal) in [
+            (S::Completed, true),
+            (S::Failed, true),
+            (S::Stopped, true),
+            (S::Unavailable, true),
+            (S::Running, false),
+            (S::Paused, false),
         ] {
-            assert!(status.is_terminal());
+            assert_eq!(status.is_terminal(), terminal, "{status:?}");
         }
-    }
-
-    #[test]
-    fn is_terminal_excludes_running_and_paused() {
-        assert!(!ClaudeWorkflowRunStatus::Running.is_terminal());
-        assert!(!ClaudeWorkflowRunStatus::Paused.is_terminal());
-    }
-
-    #[test]
-    fn new_seed_produces_a_running_launch_sourced_run() {
-        let run = ClaudeWorkflowRun::new_seed("task_1", Some("deploy".to_string()));
-        assert_eq!(run.task_id, "task_1");
-        assert_eq!(run.run_id, None);
-        assert_eq!(run.workflow_name, Some("deploy".to_string()));
-        assert_eq!(run.status, ClaudeWorkflowRunStatus::Running);
-        assert_eq!(run.source, ClaudeWorkflowRunSource::Launch);
-        assert_eq!(run.total_tokens, 0);
-        assert_eq!(run.duration_ms, 0);
-        assert_eq!(run.structure_revision, None);
-        assert_eq!(run.terminal_at, None);
-        assert!(run.phases.is_empty());
-        assert!(run.agents.is_empty());
-    }
-
-    #[test]
-    fn run_status_round_trips_through_json_as_camel_case() {
-        let run = ClaudeWorkflowRun::new_seed("task_1", None);
-        let json = serde_json::to_value(&run).unwrap();
-        assert_eq!(json["taskId"], "task_1");
-        assert_eq!(json["status"], "running");
-        assert_eq!(json["source"], "launch");
-        assert!(json.get("runId").is_none());
-        assert!(json.get("workflowName").is_none());
     }
 }

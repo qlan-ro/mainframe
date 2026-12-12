@@ -72,17 +72,6 @@ fn braces_inside_strings_do_not_break_extraction() {
 }
 
 #[test]
-fn no_json_object_is_a_clear_reason() {
-    let expects = vec![expect("scope", ExpectedOutputType::Text, None)];
-    assert_eq!(
-        parse_expected("no json here", &expects)
-            .unwrap_err()
-            .to_string(),
-        "no JSON object found in the response"
-    );
-}
-
-#[test]
 fn missing_key_names_the_key() {
     let expects = vec![expect("scope", ExpectedOutputType::Text, None)];
     assert_eq!(

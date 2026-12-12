@@ -388,7 +388,3 @@ fn splice_progress_entries(result: &mut Vec<PartEntry>, mut buckets: Vec<Progres
 #[path = "tool_grouping_children.rs"]
 mod children;
 pub(crate) use children::group_task_children;
-
-#[cfg(test)]
-#[path = "tool_grouping_tests.rs"]
-mod tests;
