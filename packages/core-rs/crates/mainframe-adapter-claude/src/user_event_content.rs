@@ -1,25 +1,4 @@
 use super::*;
-pub(super) struct SkillBlock {
-    pub(super) skill_name: String,
-    pub(super) path: String,
-    pub(super) content: String,
-    pub(super) parent_tool_use_id: Option<String>,
-}
-
-impl SkillBlock {
-    pub(super) fn to_value(&self) -> Value {
-        let mut v = json!({
-            "type": "skill_loaded",
-            "skillName": self.skill_name,
-            "path": self.path,
-            "content": self.content,
-        });
-        if let Some(p) = &self.parent_tool_use_id {
-            v["parentToolUseId"] = Value::String(p.clone());
-        }
-        v
-    }
-}
 
 pub(super) fn event_bool(event: &Value, keys: &[&str]) -> bool {
     keys.iter()
@@ -40,13 +19,13 @@ pub(super) fn command_name(text: &str) -> Option<String> {
         Some(inner.to_string())
     }
 }
-pub(super) fn base_dir(text: &str) -> Option<String> {
+pub(super) fn base_dir(text: &str) -> Option<&str> {
     const PREFIX: &str = "Base directory for this skill:";
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix(PREFIX) {
             let v = rest.trim();
             if !v.is_empty() {
-                return Some(v.to_string());
+                return Some(v);
             }
         }
     }
@@ -96,36 +75,18 @@ pub(super) fn strip_base_dir_line(text: &str) -> String {
 const SKILL_FORMAT: &str = "<skill-format>true</skill-format>";
 
 pub(super) fn is_skill_wrapper(text: &str) -> bool {
-    text.trim_start().starts_with('<')
-        && text.contains(SKILL_FORMAT)
-        && command_name(text).is_some()
+    base_dir(text).is_some()
+        || (text.trim_start().starts_with('<')
+            && text.contains(SKILL_FORMAT)
+            && command_name(text).is_some())
 }
 
-pub(super) fn extract_skill_block(
-    text: &str,
-    project_path: &str,
-    cache: &mut HashMap<String, String>,
-    parent_tool_use_id: Option<&str>,
-) -> Option<SkillBlock> {
-    let has_skill_format = text.contains(SKILL_FORMAT);
-    let base_dir_match = base_dir(text);
-    if !has_skill_format && base_dir_match.is_none() {
+pub(super) fn extract_skill_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    let base = base_dir(text);
+    if !text.contains(SKILL_FORMAT) && base.is_none() {
         return None;
     }
-
-    let raw_dir = base_dir_match.unwrap_or_default();
-    let skill_name = skill_name(text, &raw_dir);
-    if skill_name.is_empty() {
-        return None;
-    }
-
-    let final_path = if raw_dir.is_empty() {
-        resolve_skill_path(Some(project_path), &skill_name, Some(cache))?
-    } else {
-        let path = crate::skill_path::skill_file_path(&raw_dir);
-        cache.insert(skill_name.clone(), path.clone());
-        path
-    };
+    let (skill_name, final_path) = skills.injection(command_name(text), base)?;
 
     let content = strip_tag(text, "command-message");
     let content = strip_tag(&content, "command-name");
@@ -133,27 +94,27 @@ pub(super) fn extract_skill_block(
     let content = strip_base_dir_line(&content);
     let content = content.trim().to_string();
 
-    Some(SkillBlock {
+    Some(LoadedSkill {
         skill_name,
         path: final_path,
         content,
-        parent_tool_use_id: parent_tool_use_id.map(str::to_string),
     })
 }
 
-fn skill_name(text: &str, raw_dir: &str) -> String {
-    let name_from_tag = command_name(text);
-    match name_from_tag {
-        Some(n) => n,
-        None => {
-            if raw_dir.is_empty() {
-                String::new()
-            } else {
-                std::path::Path::new(&raw_dir)
-                    .file_name()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_default()
-            }
-        }
+pub(super) fn command_block(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    if is_skill_wrapper(text) {
+        return extract_skill_block(text, skills);
     }
+    let skill_name = command_name(text)?;
+    let (path, content) = skills.command(&skill_name)?;
+    Some(LoadedSkill {
+        skill_name,
+        path,
+        content,
+    })
+}
+
+pub(crate) fn history_skill(text: &str, skills: &SkillLookup) -> Option<LoadedSkill> {
+    base_dir(text)?;
+    extract_skill_block(text, skills)
 }

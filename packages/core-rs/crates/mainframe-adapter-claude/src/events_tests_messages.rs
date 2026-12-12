@@ -7,7 +7,20 @@ const PARENT: &str = "toolu_parent_agent";
 /// The CLI's own note after a `Read` of an image. It carries `isSynthetic`,
 /// not `isMeta`, and must never show as CLI feedback.
 const COORDINATE_NOTE: &str = "[Image: original 1206x2622, displayed at 920x2000. Multiply coordinates by 1.31 to map to original image.]";
-const SKILL_LOAD: &str = "<command-name>brainstorming</command-name>\n<skill-format>true</skill-format>\nBase directory for this skill: /home/user/.claude/skills/brainstorming\n# brainstorming\n\nThink broadly.";
+fn skill_load() -> (String, String) {
+    let dir = crate::skills::home_dir().join(".claude/skills/brainstorming");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("SKILL.md");
+    std::fs::write(&path, "Think broadly.").unwrap();
+    let raw = format!(
+        "<command-name>brainstorming</command-name>\n<skill-format>true</skill-format>\nBase directory for this skill: {}\n# brainstorming\n\nThink broadly.",
+        dir.display()
+    );
+    (
+        raw,
+        path.canonicalize().unwrap().to_str().unwrap().to_owned(),
+    )
+}
 
 fn user(content: Value, fields: Value) -> Value {
     with(
@@ -36,7 +49,16 @@ fn top_level_user_events_reach_only_their_callbacks() {
     let quoting = format!("Explain {compacted} in the transcript.");
     let caveat = "<local-command-caveat>skill content</local-command-caveat>";
     let preamble = "This session is being continued from a previous conversation that ran out of context. Summary: ...";
-    let typed_skill = "Base directory for this skill: /Users/me/.claude/plugins/cache/marketplace/work-logger/2.0.0/skills/slack-status-writer\n\n# Slack Status Writer\n\nBody.";
+    let (load, path) = skill_load();
+    let plugin = crate::skills::home_dir()
+        .join(".claude/plugins/cache/marketplace/work-logger/2.0.0/skills/slack-status-writer");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(plugin.join("SKILL.md"), "Body.").unwrap();
+    let typed_skill = format!(
+        "Base directory for this skill: {}\n\n# Slack Status Writer\n\nBody.",
+        plugin.display()
+    );
+    let plugin_path = plugin.canonicalize().unwrap().join("SKILL.md");
     let feedback = |text: &str| vec![("on_cli_message", json!(text))];
     let skill = |name: &str, path: &str, content: &str| {
         let loaded = json!({"skillName": name, "path": path, "content": content});
@@ -61,9 +83,9 @@ fn top_level_user_events_reach_only_their_callbacks() {
             vec![("on_queued_processed", json!("mid-turn"))]),
         ("tool result", tool_result("done", false), json!({"uuid": "entry-uuid"}),
             vec![("on_tool_result", json!({"id": "entry-uuid", "content": [{"type": "tool_result", "toolUseId": "tu_1", "content": "done", "isError": false}]}))]),
-        ("skill load", text(SKILL_LOAD), no_fields, skill("brainstorming", "/home/user/.claude/skills/brainstorming/SKILL.md", "# brainstorming\n\nThink broadly.")),
-        ("skill load without its tag", text(typed_skill), json!({"isMeta": true}),
-            skill("slack-status-writer", "/Users/me/.claude/plugins/cache/marketplace/work-logger/2.0.0/skills/slack-status-writer/SKILL.md", "# Slack Status Writer\n\nBody.")),
+        ("skill load", text(&load), no_fields, skill("brainstorming", &path, "# brainstorming\n\nThink broadly.")),
+        ("skill load without its tag", text(&typed_skill), json!({"isMeta": true}),
+            skill("slack-status-writer", plugin_path.to_str().unwrap(), "# Slack Status Writer\n\nBody.")),
     ];
     for (case, content, fields, expected) in cases {
         assert_eq!(reached(user(content, fields)), expected, "{case}");
@@ -72,6 +94,7 @@ fn top_level_user_events_reach_only_their_callbacks() {
 
 #[test]
 fn child_user_events_reach_only_their_parents_call() {
+    let (load, path) = skill_load();
     let prompt = "Run `echo hi` via Bash and report the output.";
     let prompt_block = json!({"type": "text", "text": prompt, "parentToolUseId": PARENT});
     #[rustfmt::skip]
@@ -80,8 +103,8 @@ fn child_user_events_reach_only_their_parents_call() {
         ("prompt block", text(prompt), prompt_block),
         ("tool result", tool_result("hi", false),
             json!({"type": "tool_result", "toolUseId": "tu_1", "content": "hi", "isError": false, "parentToolUseId": PARENT})),
-        ("skill load", text(SKILL_LOAD),
-            json!({"type": "skill_loaded", "skillName": "brainstorming", "path": "/home/user/.claude/skills/brainstorming/SKILL.md", "content": "# brainstorming\n\nThink broadly.", "parentToolUseId": PARENT})),
+        ("skill load", text(&load),
+            json!({"type": "skill_loaded", "skillName": "brainstorming", "path": &path, "content": "# brainstorming\n\nThink broadly.", "parentToolUseId": PARENT})),
     ];
     for (case, content, block) in cases {
         let expected = json!({"parent": PARENT, "blocks": [block]});
@@ -229,20 +252,22 @@ fn remote_skills_do_not_point_to_an_unrelated_local_file() {
 
 #[test]
 fn unresolved_skill_instructions_stay_out_of_parent_and_child_messages() {
-    let raw = "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nPrivate instructions";
-    for body in [text(raw), json!(raw)] {
-        let event = user(body, json!({}));
-        assert_eq!(reached(event.clone()), []);
-        assert_eq!(reached(child(event)), []);
+    let root = crate::skill_path::versioned_plugin("/another-project");
+    let base = format!(
+        "Base directory for this skill: {}\nPrivate instructions",
+        root.display()
+    );
+    for raw in [
+        "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nPrivate instructions",
+        base.as_str(),
+    ] {
+        for body in [text(raw), json!(raw)] {
+            let event = user(body, json!({}));
+            assert_eq!(reached(event.clone()), []);
+            assert_eq!(reached(child(event)), []);
+        }
     }
 }
 
-#[test]
-fn versioned_plugin_root_links_to_its_skill_file() {
-    let raw = "<command-name>tools:pdf</command-name>\nBase directory for this skill: /cache/market/tools/1.2.3\nRead PDFs";
-    let sink = run([user(text(raw), json!({}))]);
-    assert_eq!(
-        sink.all("on_skill_file"),
-        [json!({"path":"/cache/market/tools/1.2.3/SKILL.md","displayName":"tools:pdf"})]
-    );
-}
+#[path = "events_tests_skills.rs"]
+mod skills;

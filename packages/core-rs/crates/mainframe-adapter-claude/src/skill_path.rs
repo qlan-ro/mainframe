@@ -78,7 +78,9 @@ fn resolve_plugin(
         if let Some(path) = plugin_skill(&root, leaf, prefix.map(|_| name)) {
             return Some(path);
         }
-        if let Some(path) = plugin_root_skill(plugin, &root, leaf) {
+        if let Some((name, path)) = plugin_root_skill(plugin, &root)
+            && name == leaf
+        {
             return Some(path);
         }
     }
@@ -101,13 +103,13 @@ fn plugin_skill(root: &Path, leaf: &str, invocation: Option<&str>) -> Option<Pat
     })
 }
 
-fn plugin_root_skill(plugin: &Plugin, root: &Path, leaf: &str) -> Option<PathBuf> {
+fn plugin_root_skill(plugin: &Plugin, root: &Path) -> Option<(String, PathBuf)> {
     let path = confined_file(root, &root.join("SKILL.md"))?;
     let manifest = confined_file(root, &root.join(".claude-plugin/plugin.json"))?;
     let raw = read_header(&path)?;
     let manifest = fs::read(manifest).ok()?;
     let name = plugin.root_skill_name(&raw, &manifest, root.join("skills").is_dir())?;
-    (name == leaf).then_some(path)
+    Some((name, path))
 }
 
 fn scoped_skill(project: &Path, scope: &str, leaf: &str) -> Option<PathBuf> {
@@ -200,22 +202,11 @@ fn legacy_plugin_path(
     })
 }
 
-pub(crate) fn skill_file_path(base: &str) -> String {
-    let path = Path::new(base);
-    if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-    {
-        base.to_owned()
-    } else {
-        path.join("SKILL.md").to_string_lossy().into_owned()
-    }
-}
-
-pub(crate) fn read_skill_content(skill_path: &str) -> Option<String> {
-    let raw = fs::read_to_string(skill_path).ok()?;
-    Some(strip_leading_frontmatter(&raw))
-}
+#[path = "skill_base.rs"]
+mod base;
+pub(crate) use base::SkillLookup;
+#[cfg(test)]
+pub(crate) use base::versioned_plugin;
 
 fn strip_leading_frontmatter(raw: &str) -> String {
     parse_frontmatter(raw).body.trim().to_owned()

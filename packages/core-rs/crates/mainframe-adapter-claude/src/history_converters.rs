@@ -1,5 +1,5 @@
+use crate::skill_path::SkillLookup;
 use std::collections::HashMap;
-use std::path::Path;
 
 use mainframe_types::adapter::MessageUsage;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
@@ -115,6 +115,7 @@ fn command_name(name: &str) -> Option<&str> {
 pub(crate) fn synthesize_skill_loaded_from_user_entry(
     entry: &Value,
     chat_id: &str,
+    skills: &SkillLookup,
 ) -> Option<ChatMessage> {
     let content = entry.get("message").and_then(|m| m.get("content"))?;
     let arr = content.as_array()?;
@@ -126,23 +127,16 @@ pub(crate) fn synthesize_skill_loaded_from_user_entry(
         return None;
     }
     let text = first.get("text").and_then(Value::as_str)?;
-    let base_dir = match_base_dir(text)?;
-    let base_dir = base_dir.trim();
-    let skill_name = Path::new(base_dir)
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let skill_path = crate::skill_path::skill_file_path(base_dir);
-    let skill_content = strip_base_dir_line(text).trim().to_string();
+    let skill = crate::user_event::history_skill(text, skills)?;
     let uuid = uuid_or_nanoid_nullish(entry);
     Some(ChatMessage {
         id: format!("skill-loaded-{uuid}"),
         chat_id: chat_id.to_string(),
         r#type: ChatMessageType::System,
         content: vec![MessageContent::Leaf(LeafContent::SkillLoaded {
-            skill_name,
-            path: skill_path,
-            content: skill_content,
+            skill_name: skill.skill_name,
+            path: skill.path,
+            content: skill.content,
             parent_tool_use_id: None,
         })],
         timestamp: timestamp_or_now_nullish(entry),

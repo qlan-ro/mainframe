@@ -91,26 +91,44 @@ async fn synthetic_task_result_remains_available_for_receipt_recovery() {
     ));
 }
 
-#[test]
-fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
-    for base in [
-        "/cache/market/tools/1.2.3",
-        "/cache/market/tools/1.2.3/SKILL.md",
-    ] {
-        let mut history = HistoryLoad::default();
-        let text = format!("Base directory for this skill: {base}\nRead PDFs");
-        history.entry(
-            &json!({"type":"user","uuid":"skill","isMeta":true,
-            "message":{"role":"user","content":[{"type":"text","text":text}]}}),
-            "chat",
-            false,
+#[tokio::test]
+async fn reopened_skills_link_to_files_even_in_versioned_plugin_roots() {
+    let root = crate::skill_path::versioned_plugin("/project");
+    let dir = tempfile::tempdir().unwrap();
+    let transcript = dir.path().join("session.jsonl");
+    for base in [root.clone(), root.join("SKILL.md")] {
+        let text = format!(
+            "Base directory for this skill: {}\nRead PDFs",
+            base.display()
         );
-        let messages = history.finish();
+        let entry = json!({"type":"user","uuid":"skill","isMeta":true,
+            "message":{"role":"user","content":[{"type":"text","text":text}]}});
+        std::fs::write(&transcript, entry.to_string()).unwrap();
+        let messages = load_history("session", "/project", transcript.to_str())
+            .await
+            .unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(
             json!(messages[0].content)[0]["path"],
-            "/cache/market/tools/1.2.3/SKILL.md",
-            "{base}"
+            json!(root.canonicalize().unwrap().join("SKILL.md")),
+            "{base:?}"
         );
     }
+}
+
+#[test]
+fn reopened_skills_ignore_plugin_bases_owned_by_another_project() {
+    let root = crate::skill_path::versioned_plugin("/other-project");
+    let mut history = HistoryLoad::default();
+    let text = format!(
+        "Base directory for this skill: {}\nRead PDFs",
+        root.display()
+    );
+    history.entry(
+        &json!({"type":"user","uuid":"skill","isMeta":true,"cwd":"/other-project",
+        "message":{"role":"user","content":[{"type":"text","text":text}]}}),
+        "chat",
+        false,
+    );
+    assert!(history.finish().is_empty());
 }

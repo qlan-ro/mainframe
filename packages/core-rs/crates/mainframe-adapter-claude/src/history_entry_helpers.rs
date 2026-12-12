@@ -61,21 +61,6 @@ pub(crate) fn match_base_dir(text: &str) -> Option<String> {
         Some(captured)
     }
 }
-pub(super) fn strip_base_dir_line(text: &str) -> String {
-    const LIT: &str = "Base directory for this skill:";
-    let Some(start) = base_dir_line_start(text) else {
-        return text.to_string();
-    };
-    let after = start + LIT.len();
-    let line_end = text[after..]
-        .find('\n')
-        .map(|k| after + k + 1) // consume the newline (\n?)
-        .unwrap_or(text.len());
-    let mut out = String::with_capacity(text.len());
-    out.push_str(&text[..start]);
-    out.push_str(&text[line_end..]);
-    out
-}
 pub(super) fn text_block(text: String) -> MessageContent {
     MessageContent::Leaf(LeafContent::Text {
         text,
