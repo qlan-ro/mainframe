@@ -17,7 +17,7 @@
  *
  * Behaviour mirrored from 04-engine.jsx openTargetWS:
  *  - open-file: openFileTab(path, intent.mode ?? 'preview') in the workspace's
- *    first pane (`openFileTab` lights the surface itself). `mode: 'permanent'`
+ *    first visible pane (`openFileTab` lights the surface itself). `mode: 'permanent'`
  *    is how the file-tree's commit gestures (double-click, accelerator-click,
  *    middle-click, "Keep open") request a pinned tab instead of the default
  *    preview. When the intent carries a `line`/`character` position, also
@@ -27,11 +27,12 @@
  *    useFilesStore.revealTarget; FileTree auto-expands ancestors and scrolls.
  */
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
-import { toFileRef } from '@/lib/files/file-ref';
+import { toFileRef, type FileBases } from '@/lib/files/file-ref';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope } from './surface-intents';
 import { useLayoutStore } from './layout';
+import { filterRunByScope } from './run-scope-filter';
 import { useUiPrefs } from './ui-prefs';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from './workspace-files-panel';
 import { useEditorStore } from './editor';
@@ -53,13 +54,18 @@ function showInFileTree(path: string): void {
   useFilesStore.getState().setRevealTarget(path);
 }
 
+function scopedFileRef(rawPath: string, bases: FileBases) {
+  // The daemon resolves every relative read against the chat's worktree when it has one.
+  return toFileRef(rawPath, { worktreePath: bases.worktreePath ?? bases.projectPath });
+}
+
 async function revealScopedFile(rawPath: string, scope: FileRevealScope, isLatest: () => boolean): Promise<void> {
   const active = useActiveBasesStore.getState();
   const { tree, bases, scopeKey } = active;
   if (!tree || scopeKey !== scope.scopeKey || tree.daemonId !== scope.daemonId) return;
   const isCurrent = () =>
     isLatest() && useActiveBasesStore.getState().tree === tree && getActiveDaemon().id === tree.daemonId;
-  const ref = toFileRef(rawPath, { worktreePath: bases.worktreePath ?? bases.projectPath });
+  const ref = scopedFileRef(rawPath, bases);
   const segments = ref.relative.split('/');
   if (ref.isExternal || segments.some((piece) => !piece || piece === '.' || piece === '..')) return;
 
@@ -108,17 +114,13 @@ export function subscribeToFileIntents(): () => void {
     if (intent.type === 'open-file') {
       const { path: rawPath, line, character } = intent;
 
-      // Normalize to canonical base-relative path (F1 fix).
-      const bases = useActiveBasesStore.getState().bases;
-      const ref = toFileRef(rawPath, bases);
-      const path = ref.relative;
-
+      const { bases, scopeKey } = useActiveBasesStore.getState();
+      const path = scopedFileRef(rawPath, bases).relative;
       const title = path.split('/').pop() ?? path;
       const kind = kindForPath(path);
-
-      useLayoutStore
-        .getState()
-        .openFileTab({ kind, path, title, scopeKey: activeScopeKey() }, intent.mode ?? 'preview');
+      const layout = useLayoutStore.getState();
+      const pane = filterRunByScope(layout.run, scopeKey)?.panes[0];
+      layout.openFileTab({ kind, path, title, scopeKey: scopeKey ?? undefined }, intent.mode ?? 'preview', pane?.id);
 
       // Stash a reveal target if both line and character are provided.
       if (typeof line === 'number' && typeof character === 'number') {

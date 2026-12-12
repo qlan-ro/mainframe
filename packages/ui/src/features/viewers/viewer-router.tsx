@@ -17,6 +17,7 @@
  */
 import { type ReactNode, useEffect, useState } from 'react';
 import { getFileForView } from '@/lib/api/files';
+import { reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { ImageViewer } from './ImageViewer';
@@ -83,7 +84,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         // fallback. Under a remote daemon the file lives on the server, so a
         // path with no active project context cannot be read here.
         if (!projectId) {
-          setState({ status: 'error', message: 'No project context for this file' });
+          setState(reportFileLoadError(path, 'No project context for this file'));
           return;
         }
 
@@ -98,7 +99,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         if (cancelled) return;
 
         if (raw == null) {
-          setState({ status: 'error', message: 'File not found or unreadable' });
+          setState(reportFileLoadError(path));
           return;
         }
 
@@ -114,7 +115,7 @@ export function ViewerRouter({ path, renderCode }: ViewerRouterProps) {
         if (!cancelled) {
           const message = err instanceof Error ? err.message : String(err);
           console.warn('[ViewerRouter] failed to load file', path, message);
-          setState({ status: 'error', message });
+          setState(reportFileLoadError(path, message));
         }
       }
     }

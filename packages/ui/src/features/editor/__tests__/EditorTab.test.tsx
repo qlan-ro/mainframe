@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import { Toaster } from '@/components/ui/sonner';
 import type { ComponentProps } from 'react';
 
 vi.mock('@/lib/api/files', () => ({
@@ -132,6 +133,15 @@ beforeEach(() => {
   vi.mocked(getFileForView).mockResolvedValue({ content: 'content', external: false });
 });
 afterEach(() => resetHostForTesting());
+
+it('names the failed file and explains the error in a toast as well as the tab', async () => {
+  vi.mocked(getFileForView).mockRejectedValueOnce(new Error('Access denied'));
+  render(<Toaster />);
+  render(<EditorTab tabId="t" path="/r/docs/a.md" />);
+  await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'));
+  expect(await screen.findByText(/\/r\/docs\/a\.md/)).toBeVisible();
+  expect(screen.getByTestId('toast-description')).toHaveTextContent('Access denied');
+});
 
 describe('EditorTab — read-only', () => {
   it('saves an editable project file, then blocks saves and shows the banner once readOnly turns on', async () => {

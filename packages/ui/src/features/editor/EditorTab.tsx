@@ -15,6 +15,7 @@ import { ViewerShell } from '@/features/viewers/ViewerShell';
 import type { EditorView } from '@codemirror/view';
 import { useHost } from '@/lib/host';
 import { getFileForView, saveProjectFile } from '@/lib/api/files';
+import { reportFileLoadError } from '@/lib/files/file-load-error';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { inferLanguage } from '@/lib/editor/file-types';
@@ -128,7 +129,7 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
       .then(({ content, external }) => {
         if (cancelled) return;
         if (content == null) {
-          setLoadState({ status: 'error', message: 'File not found or unreadable' });
+          setLoadState(reportFileLoadError(path));
           return;
         }
         setIsExternal(external);
@@ -142,7 +143,7 @@ export function EditorTab({ tabId, path, readOnly = false }: EditorTabProps) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
         console.warn('[EditorTab] failed to load file', path, message);
-        setLoadState({ status: 'error', message });
+        setLoadState(reportFileLoadError(path, message));
       });
 
     return () => {

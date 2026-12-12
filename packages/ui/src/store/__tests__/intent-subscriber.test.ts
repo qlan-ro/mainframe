@@ -62,6 +62,21 @@ describe('open-file', () => {
     expect(tabs()[0]).toMatchObject({ id: previewId, mode: 'permanent' });
   });
 
+  it('keeps main checkout links distinct from the same path in a nested worktree', () => {
+    const worktreePath = '/r/.worktrees/x';
+    useActiveBasesStore.setState({ bases: { projectPath: '/r', worktreePath }, scopeKey: 'p:' + worktreePath });
+    const main = '/r/docs/a.md';
+    emit({ type: 'open-file', path: 'docs/a.md', mode: 'permanent' });
+    emit({ type: 'open-file', path: main, mode: 'permanent' });
+    expect(tabs().map((tab) => tab.path)).toEqual(['docs/a.md', main]);
+    const mainId = activeTabId();
+    emit({ type: 'open-file', path: worktreePath + '/docs/a.md' });
+    expect(activeTabId()).toBe(tabs()[0]!.id);
+    emit({ type: 'open-file', path: 'file://' + main });
+    expect(activeTabId()).toBe(mainId);
+    expect(tabs()).toHaveLength(2);
+  });
+
   it('stashes a reveal target when the intent carries a position', () => {
     emit({ type: 'open-file', path: '/src/lib.ts', line: 42, character: 7 });
     expect(useEditorStore.getState().getRevealTarget('/src/lib.ts')).toEqual({ line: 42, character: 7 });
