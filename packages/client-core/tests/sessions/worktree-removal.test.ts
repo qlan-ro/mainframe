@@ -11,7 +11,7 @@ it('names why a worktree was kept', () => {
     title: 'Worktree kept',
     body: 'It has uncommitted changes. Delete it from the branch menu when nothing in it is needed.',
   });
-  expect(worktreeRemovalNotice('in_use')?.body).toContain('Another open session still uses it.');
+  expect(worktreeRemovalNotice('in_use')?.body).toContain('A session still runs in it.');
   expect(worktreeRemovalNotice('unpushed_commits')?.body).toContain('no branch, tag or remote holds');
   expect(worktreeRemovalNotice('refused')?.body).toContain('could not confirm');
 });

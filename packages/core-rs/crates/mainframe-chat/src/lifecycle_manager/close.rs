@@ -29,10 +29,12 @@ impl ChatLifecycleManager {
             .kill_tasks_for_chat(chat_id, sweep_path, session.clone())
             .await;
 
+        let mut stopped = true;
         if let Some(session) = &session
             && let Err(err) = session.kill().await
         {
             warn!(error = ?err, chat_id, "session.kill failed on archive");
+            stopped = false;
         }
         self.shared.orchestration.revoke(chat_id);
 
@@ -51,7 +53,7 @@ impl ChatLifecycleManager {
         {
             let branch = chat.branch_name.as_deref();
             // Asked again: another chat can attach to the worktree while this one tears down.
-            removal = Some(if shared {
+            removal = Some(if shared || !stopped {
                 WorktreeRemoval::InUse
             } else {
                 self.shared
@@ -64,22 +66,33 @@ impl ChatLifecycleManager {
         removal
     }
 
-    /// Stop a running session without ending the chat.
+    /// Stop a running session without ending the chat, dropping its handle even when it would not stop.
     pub(crate) async fn stop_chat(&self, chat_id: &str) {
+        if let Err(err) = self.try_stop_chat(chat_id).await {
+            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
+            self.shared.orchestration.revoke(chat_id);
+            if let Some(cell) = self.get_active(chat_id) {
+                cell.lock_recover().session = None;
+            }
+        }
+    }
+
+    /// Stop a running session without ending the chat. A session that would
+    /// not stop keeps its handle, so it still counts as running.
+    pub(crate) async fn try_stop_chat(&self, chat_id: &str) -> Result<(), AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
-            return;
+            return Ok(());
         };
         let session = cell.lock_recover().session.clone();
         let Some(session) = session else {
-            return;
+            return Ok(());
         };
-        if session.is_spawned()
-            && let Err(err) = crate::types::kill_expected(&cell, session.as_ref(), false).await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
+        if session.is_spawned() {
+            crate::types::kill_expected(&cell, session.as_ref(), false).await?;
         }
         self.shared.orchestration.revoke(chat_id);
         cell.lock_recover().session = None;
+        Ok(())
     }
 
     /// Stops the chat's session and marks it ended. The in-memory per-chat

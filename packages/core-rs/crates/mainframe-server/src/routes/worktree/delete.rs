@@ -42,7 +42,9 @@ pub(super) async fn validate_and_delete_worktree(
 
     kill_worktree_tasks(ctx, &first.users).await;
     let cm = &ctx.chat.chat_manager;
-    cm.stop_sessions_of(&first.users).await;
+    if !cm.stop_sessions_of(&first.users).await.is_empty() {
+        return Err(ApiError::new(StatusCode::CONFLICT, STILL_RUNNING).into());
+    }
     cm.stop_services_of(&first.users).await;
     let aliases = [worktree_path, found.listed_path.as_str()];
     let same_project = cm

@@ -169,8 +169,7 @@ it.each<[string, 'removed' | 'in_use' | null, unknown[][]]>([
       [
         'Worktree kept',
         {
-          description:
-            'Another open session still uses it. Delete it from the branch menu when nothing in it is needed.',
+          description: 'A session still runs in it. Delete it from the branch menu when nothing in it is needed.',
         },
       ],
     ],

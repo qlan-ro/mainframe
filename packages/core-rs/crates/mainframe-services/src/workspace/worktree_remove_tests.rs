@@ -88,10 +88,10 @@ async fn keeps_paths_that_are_not_linked_worktrees() {
 }
 
 /// A forced delete reviewed one branch commit. A branch that moved since, or
-/// that another checkout has, outlives the worktree and the result says so.
+/// that another checkout has, is rebasing or is bisecting, outlives the worktree.
 #[tokio::test]
-async fn a_forced_delete_keeps_a_branch_that_moved_or_is_checked_out_elsewhere() {
-    for case in ["moved", "checked out elsewhere"] {
+async fn a_forced_delete_keeps_a_branch_that_moved_or_another_checkout_holds() {
+    for case in ["moved", "checked out", "rebasing", "bisecting"] {
         let dir = repo_with_commit().await;
         let repo = dir.path().to_str().unwrap();
         let wt = dir.path().join("wt");
@@ -99,25 +99,13 @@ async fn a_forced_delete_keeps_a_branch_that_moved_or_is_checked_out_elsewhere()
         let reviewed = tip(repo, "feat/m").await;
         let path = wt.to_str().unwrap();
         if case == "moved" {
-            run_git(
-                path,
-                &["commit", "-q", "--allow-empty", "-m", "after review"],
-            )
-            .await;
-        }
-
-        let removal = if case == "moved" {
-            remove_worktree(repo, path, at("feat/m", &reviewed), false).await
+            run_git(path, &["commit", "-q", "--allow-empty", "-m", "late"]).await;
         } else {
             run_git(path, &["switch", "-q", "--detach"]).await;
-            let other = dir.path().join("other");
-            run_git(
-                repo,
-                &["worktree", "add", "-q", other.to_str().unwrap(), "feat/m"],
-            )
-            .await;
-            remove_worktree(repo, path, at("feat/m", &reviewed), false).await
-        };
+            hold_elsewhere(dir.path(), case).await;
+        }
+
+        let removal = remove_worktree(repo, path, at("feat/m", &reviewed), false).await;
 
         assert_eq!(removal.unwrap(), WorktreeRemoval::BranchKept, "{case}");
         assert!(!wt.exists(), "{case}");
@@ -126,6 +114,68 @@ async fn a_forced_delete_keeps_a_branch_that_moved_or_is_checked_out_elsewhere()
             "{case}: branch deleted"
         );
     }
+}
+
+/// Checks `feat/m` out in a second worktree, then leaves it detached mid-rebase or mid-bisect.
+async fn hold_elsewhere(root: &Path, how: &str) {
+    let other = root.join("other");
+    let (repo, other_path) = (root.to_str().unwrap(), other.to_str().unwrap());
+    run_git(repo, &["worktree", "add", "-q", other_path, "feat/m"]).await;
+    if how == "checked out" {
+        return;
+    }
+    if how == "bisecting" {
+        run_git(other_path, &["bisect", "start"]).await;
+        run_git(other_path, &["switch", "-q", "--detach"]).await;
+    } else if how == "rebasing" {
+        let editor = root.join("pause.sh");
+        let script =
+            "#!/bin/sh\nprintf 'break\\n' | cat - \"$1\" > \"$1.t\" && mv \"$1.t\" \"$1\"\n";
+        std::fs::write(&editor, script).unwrap();
+        let rebase = tokio::process::Command::new("sh")
+            .args(["-c", "GIT_SEQUENCE_EDITOR=\"sh $0\" git rebase -i HEAD"])
+            .arg(&editor)
+            .current_dir(&other)
+            .output()
+            .await
+            .unwrap();
+        assert!(rebase.status.success(), "{rebase:?}");
+    }
+    let on_branch = tokio::process::Command::new("git")
+        .args(["symbolic-ref", "-q", "HEAD"])
+        .current_dir(&other)
+        .status()
+        .await
+        .unwrap();
+    assert!(
+        !on_branch.success(),
+        "{how}: the other checkout is not detached"
+    );
+}
+
+/// A branch swapped for a symbolic ref to another branch at the reviewed
+/// commit is deleted as that ref, never through it.
+#[tokio::test]
+async fn a_forced_delete_never_deletes_the_branch_a_symbolic_ref_points_at() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let wt = dir.path().join("wt");
+    add_linked(repo, &wt, "feat/s").await;
+    let reviewed = tip(repo, "feat/s").await;
+    let path = wt.to_str().unwrap();
+    run_git(path, &["switch", "-q", "--detach"]).await;
+    run_git(
+        repo,
+        &["symbolic-ref", "refs/heads/feat/s", "refs/heads/main"],
+    )
+    .await;
+
+    let _ = remove_worktree(repo, path, at("feat/s", &reviewed), false).await;
+
+    assert!(
+        branch_exists(repo, "main").await,
+        "main was deleted through feat/s"
+    );
 }
 
 fn project(id: &str, path: &str, parent: Option<&str>) -> Project {

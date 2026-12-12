@@ -25,8 +25,8 @@ pub(super) const STATUS_ARGS: [&str; 6] = [
     "--ignore-submodules=none",
 ];
 
-/// What `git status` reports, with repositories inside ignored folders, which
-/// `git worktree remove` deletes without asking. `None` when git could not tell.
+/// What `git status` reports, with the repositories inside untracked or ignored
+/// folders, whose own history and edits `git status` cannot see. `None` when git could not tell.
 pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss>> {
     let listing = match run_worktree_git(&STATUS_ARGS, worktree_path, GitTimeout::Default).await {
         Ok(listing) => listing,
@@ -40,14 +40,16 @@ pub(super) async fn status_losses(worktree_path: &str) -> Option<Vec<RemovalLoss
     let mut entries = listing.split('\0').filter(|entry| !entry.is_empty());
     while let Some(entry) = entries.next() {
         let (code, path) = entry.split_at_checked(3)?;
+        // With every untracked and ignored file listed, only a repository git stops at ends in `/`.
+        if matches!(code, "!! " | "?? ")
+            && let Some(repository) = path.strip_suffix('/')
+        {
+            let inside = Path::new(worktree_path).join(repository);
+            found.push(RemovalLoss::NestedRepository(
+                inside.to_string_lossy().into_owned(),
+            ));
+        }
         if code == "!! " {
-            // With every ignored file listed, only a repository git stops at ends in `/`.
-            if let Some(repository) = path.strip_suffix('/') {
-                let inside = Path::new(worktree_path).join(repository);
-                found.push(RemovalLoss::NestedRepository(
-                    inside.to_string_lossy().into_owned(),
-                ));
-            }
             continue;
         }
         changes += 1;

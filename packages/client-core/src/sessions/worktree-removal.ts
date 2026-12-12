@@ -6,7 +6,7 @@ export interface WorktreeRemovalNotice {
 }
 
 const KEPT: Record<Exclude<WorktreeRemoval, 'removed' | 'branch_kept'>, string> = {
-  in_use: 'Another open session still uses it.',
+  in_use: 'A session still runs in it.',
   uncommitted_changes: 'It has uncommitted changes.',
   unpushed_commits: 'Its HEAD has commits that no branch, tag or remote holds.',
   refused: 'Git refused to remove it, or could not confirm that it is clean.',

@@ -30,11 +30,17 @@ impl ChatManager {
         }
     }
 
-    /// Stops each user's running session without ending its chat.
-    pub async fn stop_sessions_of(&self, users: &[crate::WorktreeUser]) {
+    /// Stops each user's running session without ending its chat. Returns the
+    /// users whose session would not stop, which keep running.
+    pub async fn stop_sessions_of<'a>(&self, users: &'a [crate::WorktreeUser]) -> Vec<&'a str> {
+        let mut running = Vec::new();
         for user in users {
-            self.lifecycle.stop_chat(&user.chat_id).await;
+            if let Err(error) = self.lifecycle.try_stop_chat(&user.chat_id).await {
+                tracing::warn!(%error, chat_id = %user.chat_id, "session would not stop; keeping its worktree");
+                running.push(user.chat_id.as_str());
+            }
         }
+        running
     }
 
     /// The users whose session is still running.

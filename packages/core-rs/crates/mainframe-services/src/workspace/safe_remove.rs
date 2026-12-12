@@ -13,7 +13,7 @@ pub enum WorktreeRemoval {
     Removed,
     /// The worktree is gone; its branch holds commits no other ref has.
     BranchKept,
-    /// Another open chat is bound to the worktree.
+    /// Another open chat is bound to the worktree, or a session in it would not stop.
     InUse,
     UncommittedChanges,
     /// HEAD holds commits no branch, tag or remote has.
@@ -36,7 +36,7 @@ pub enum RemovalLoss {
     BranchCommits(u64),
     /// Another worktree's directory is inside this one.
     NestedWorktree(String),
-    /// A repository, or another repository's worktree, inside an ignored folder.
+    /// A repository, or another repository's worktree, inside an untracked or ignored folder.
     NestedRepository(String),
     /// Submodule directories with content, which `git status` does not look into.
     Submodules,

@@ -170,3 +170,39 @@ async fn disabling_a_draft_chats_worktree_keeps_one_another_chat_uses() {
     assert_eq!(mgr.get_chat(&draft.id).unwrap().worktree_path, None);
     assert!(removed(&deps).is_empty());
 }
+
+fn seeded_unkillable(wt: &str) -> (ChatManager, Arc<FakeDeps>) {
+    let chat = worktree_chat("solo", wt);
+    let deps = FakeDeps::with_chats(vec![chat.clone()]);
+    let mgr = ChatManager::new(deps.clone());
+    let session = crate::test_support::FakeSession {
+        spawned: true,
+        ..Default::default()
+    };
+    session.fail_kill.store(true, Ordering::SeqCst);
+    seed_active(&mgr, "solo", chat, Arc::new(session));
+    (mgr, deps)
+}
+
+/// A session that would not stop still runs in the worktree, so archiving keeps it.
+#[tokio::test]
+async fn archiving_keeps_the_worktree_when_its_session_will_not_stop() {
+    let (_dir, wt) = fake_worktree();
+    let (mgr, deps) = seeded_unkillable(&wt);
+
+    let removal = mgr.archive_chat("solo", true).await;
+
+    assert_eq!(removal, Some(WorktreeRemoval::InUse));
+    assert!(removed(&deps).is_empty());
+}
+
+/// A delete stops each session first; one that would not stop is named and stays running.
+#[tokio::test]
+async fn stopping_a_worktrees_sessions_names_one_that_will_not_stop() {
+    let (_dir, wt) = fake_worktree();
+    let (mgr, _deps) = seeded_unkillable(&wt);
+    let users = mgr.worktree_users(&wt).await.unwrap();
+
+    assert_eq!(mgr.stop_sessions_of(&users).await, ["solo"]);
+    assert_eq!(mgr.live_sessions_of(&users), ["solo"]);
+}

@@ -167,8 +167,8 @@ async fn a_forced_delete_only_deletes_a_branch_stored_under_the_given_name() {
 }
 
 #[tokio::test]
-async fn keeps_a_repository_inside_an_ignored_folder() {
-    for nested in ["vendor/clone", "vendor/deep/other-worktree"] {
+async fn keeps_a_repository_inside_an_ignored_or_untracked_folder() {
+    for nested in ["vendor/clone", "vendor/deep/other-worktree", "loose/clone"] {
         let (_dir, root) = real_tempdir();
         let repo = init_repo(&root);
         std::fs::write(repo.join(".gitignore"), "vendor/\n").unwrap();

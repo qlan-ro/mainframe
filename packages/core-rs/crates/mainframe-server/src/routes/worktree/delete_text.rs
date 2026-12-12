@@ -44,7 +44,7 @@ pub(super) fn describe(work: &RemovalLoss, branch: &str) -> String {
             format!("worktree {path} is inside it and would be deleted with everything in it")
         }
         RemovalLoss::NestedRepository(path) => format!(
-            "repository {path} is inside it, in a folder git ignores, and would be deleted with everything in it"
+            "repository {path} is inside it, where git does not track its history or edits, and would be deleted with everything in it"
         ),
         RemovalLoss::Submodules => {
             "it contains submodule directories, and work inside them is not checked".to_string()
