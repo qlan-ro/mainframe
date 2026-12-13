@@ -128,6 +128,31 @@ The session stops being active at once, so later prompts for it are refused. The
 
 `_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
 
+## Session settings
+
+The chat's model, effort, speed and permission settings are standard ACP config options. Every `session/new` and `session/resume` reply carries `configOptions`, which replaces the list the client held. Change one value with `session/set_config_option`:
+
+```json
+{ "jsonrpc": "2.0", "id": 5, "method": "session/set_config_option",
+  "params": { "sessionId": "chat_9f2a3b1c", "configId": "effort", "type": "id", "value": "high" } }
+```
+
+The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every connection where the session is active gets the same list in a `config_option_update`, and the caller gets its copy before the reply. Changes made elsewhere reach active connections the same way: the desktop's REST controls, a catalog refresh, or the CLI reporting the mode it actually runs in.
+
+| `configId` | Type | Category | Values |
+|---|---|---|---|
+| `model` | select | `model` | `default` first: the provider's model, named in its label when Mainframe knows it. Then the adapter's catalog, grouped as `current`, `group-…` and `older` when the catalog groups models. A stored model the catalog no longer lists stays as a value. |
+| `effort` | select | `thought_level` | The running model's efforts, lowest first. `default` when Mainframe does not know the effort. Only `xhigh` while Ultracode is on. Absent when the model has no effort control. |
+| `fast` | boolean | `speed` | Only for a model that supports it. |
+| `ultracode` | boolean | `model_config` | Only for a model that supports it. On forces `xhigh`. |
+| `adaptive_thinking` | boolean | `model_config` | Only for a model that supports it. |
+| `mode` | select | `mode` | `default`, `acceptEdits`, `auto` (only when the adapter supports it) and `yolo`. `currentValue` is the mode the CLI reports. While it differs from the requested mode, `_meta["_mainframe.dev"].requested` holds the request. |
+| `plan` | boolean | `mode` | Only when the adapter has a plan mode. |
+
+The options come in this order. One change can move other values: a model without the current effort falls back to its default effort, and a model with no efforts drops `effort`.
+
+`-32602` means nothing changed, and `message` says why. That covers an unknown `configId`, a value the session does not list right now (a stale list included), a mismatched or unsupported `type`, and a change the chat refuses. The chat refuses a model switch that needs a restart while a turn or permission request is open, one with queued messages, one that would lose a temporary chat's context, and a model the CLI rejects. `-32002` means the session is not active on this connection.
+
 ## Send a prompt
 
 ```json

@@ -60,14 +60,6 @@ pub(super) fn drain_into(
 }
 
 impl FacadeHub {
-    pub(super) fn attached_connections(&self, chat_id: &str) -> Vec<Arc<FacadeConnection>> {
-        self.connections
-            .iter()
-            .filter(|entry| entry.value().is_attached(chat_id))
-            .map(|entry| Arc::clone(entry.value()))
-            .collect()
-    }
-
     /// Apply one op to every attached session: through the seeded stream when
     /// there is one, or into the resume buffer when the snapshot is still in
     /// flight, for [`FacadeHub::reset_session`] to drain behind the replay.

@@ -15,6 +15,12 @@ mod claude_scenarios;
 mod codex_history;
 #[path = "../src/test_support/git_fixture.rs"]
 mod git_fixture;
+#[expect(
+    dead_code,
+    reason = "This target uses a subset of the fixture's helpers"
+)]
+#[path = "support/model_session.rs"]
+mod model_session;
 #[path = "turn_parity/support.rs"]
 mod parity_support;
 #[path = "support/presentation.rs"]
@@ -30,6 +36,10 @@ mod acp_ws_binary_history;
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
 mod acp_ws_negotiation_gate;
+#[path = "acp_ws_session_config.rs"]
+mod acp_ws_session_config;
+#[path = "acp_ws_session_config_refusal.rs"]
+mod acp_ws_session_config_refusal;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
 #[path = "acp_ws_session_lifecycle.rs"]

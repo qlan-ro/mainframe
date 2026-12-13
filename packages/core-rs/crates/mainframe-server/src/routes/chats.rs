@@ -270,31 +270,20 @@ fn tuning_update(obj: &serde_json::Map<String, serde_json::Value>) -> Result<Cha
     Ok(update)
 }
 
-/// Persist the RAW tuning partial (tri-state), fetch the chat, then run the facade
-/// follow-ups — `sync_chat_fields` (mirror the cache), then fire-and-forget
-/// `apply_tuning` (live re-apply, no-op without a session, and the broadcast).
+/// Persist the RAW tuning partial (tri-state), fetch the chat, then
+/// fire-and-forget `apply_tuning` (live re-apply, no-op without a session, and
+/// the broadcast).
 async fn apply_and_return(
     ctx: &Arc<AppCtx>,
     id: String,
     update: ChatPatch,
 ) -> Result<Response, ApiError> {
-    let partial = update.clone();
-    let cid = id.clone();
-    if let Err(err) = ctx
-        .core
-        .db
-        .call(move |db| db.chats.update(&cid, &update))
+    crate::chat_tuning::persist(ctx, &id, update)
         .await
-    {
-        return Err(ApiError::internal("update tuning", err));
-    }
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    {
-        let cm = ctx.chat.chat_manager.clone();
-        cm.sync_chat_fields(&id, partial);
-        tokio::spawn(async move { cm.apply_tuning(&id).await });
-    }
+        .map_err(|err| ApiError::internal("update tuning", err))?;
+    let chat = ctx.require_chat(&id).await?;
+    let cm = ctx.chat.chat_manager.clone();
+    tokio::spawn(async move { cm.apply_tuning(&id).await });
     Ok(ok(chat))
 }
 

@@ -28,7 +28,12 @@ impl FacadeConnection {
 
     /// Whether the session was active.
     pub(crate) fn deactivate(&self, chat_id: &str) -> bool {
+        self.config.forget(chat_id);
         self.active.lock_recover().remove(chat_id)
+    }
+
+    pub(crate) fn active_chats(&self) -> Vec<String> {
+        self.active.lock_recover().iter().cloned().collect()
     }
 
     pub(crate) fn is_active(&self, chat_id: &str) -> bool {

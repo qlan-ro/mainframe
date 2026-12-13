@@ -36,6 +36,7 @@ mod replay_previews;
 pub mod resume;
 pub mod revision_log;
 pub mod rpc;
+pub mod session_config;
 pub mod session_setup;
 pub mod session_state;
 pub mod stream;

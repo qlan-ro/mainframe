@@ -29,6 +29,7 @@ mod compaction;
 mod fanout;
 mod handlers;
 mod live_turns;
+mod peers;
 mod revisions;
 mod row_states;
 pub(crate) use history::PageRebase;
