@@ -1,8 +1,7 @@
-import { AcpFacadeClient, acpSocketUrl, type ClientSocket } from '@qlan-ro/mainframe-client-core';
 import { MAINFRAME_META_NAMESPACE, type Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
-import { getActiveBaseUrl, getToken } from './auth';
+import { activateSession, connectFacade } from './acp-session';
 import { extractMentions } from './mention-token';
 
 export async function sendDraftPrompt(
@@ -13,32 +12,9 @@ export async function sendDraftPrompt(
   images: SelectedImage[],
   metadata?: { command?: { name: string; source: string; args?: string } },
 ) {
-  const base = await getActiveBaseUrl();
-  assertActiveServer();
-  if (!base) throw new Error('Pairing required');
-  const token = await getToken(serverId);
-  assertActiveServer();
-  const url = acpSocketUrl(base, chat.adapterId, token);
-  const client = new AcpFacadeClient(
-    {
-      url: () => url,
-      createSocket: (address) => new WebSocket(address) as unknown as ClientSocket,
-      clientInfo: { name: 'mainframe-mobile', version: '1' },
-    },
-    {
-      schedule(callback, delay) {
-        const timer = setTimeout(callback, delay);
-        return () => clearTimeout(timer);
-      },
-      socketErrorMessage: () => 'Could not connect to the paired server',
-      decodeBase64: (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0)),
-      warn: (message) => console.warn(message),
-      reportListenerFailure: (message) => console.warn(message),
-    },
-  );
+  const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
   try {
-    await client.ensureConnected();
-    assertActiveServer();
+    await activateSession(client, chat, assertActiveServer);
     const attachments = images.length
       ? await uploadAttachments(
           chat.id,

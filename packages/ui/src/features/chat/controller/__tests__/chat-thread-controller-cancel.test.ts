@@ -157,7 +157,7 @@ it('asks the daemon before settling a Codex Stop when a replay told it more abou
   chatReads({ adapterId: 'codex' }, { adapterId: 'codex', isRunning: false });
   const response = deferred<Awaited<ReturnType<typeof interruptCodex>>>();
   vi.mocked(interruptCodex).mockReturnValueOnce(response.promise);
-  const rig = makeController(CHAT_ID, { active: false, capabilities: { replayComplete: true } });
+  const rig = makeController(CHAT_ID, { active: false, holdReplay: true });
   await rig.ctrl.load();
   rig.ctrl.subscribeLive();
   rig.ws.pushEvent({ type: 'chat.updated', chat: makeChat({ adapterId: 'codex', isRunning: true }) });

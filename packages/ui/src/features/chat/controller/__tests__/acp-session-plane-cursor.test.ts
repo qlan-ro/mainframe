@@ -1,9 +1,9 @@
-/** Where a resume asks to replay from, what an empty reply may erase, and the turn rows a replay carries. */
+/** Where a resume asks to replay from, where a cursor replay lands, what an empty reply may erase, and the turn rows a replay carries. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import type { MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import type { ReplayCursor } from '../../../../lib/daemon/acp-client';
-import { attachedRig, chunk, planeRig, STAGED, type PlaneRig } from './acp-plane-kit';
+import { attachedRig, chunk, overlapping, planeRig, STAGED, type PlaneRig } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks, type FakeAcpClient } from './acp-test-kit';
 
 const START: ReplayCursor = { type: 'start' };
@@ -13,17 +13,18 @@ const REVISED = { capabilities: { ...STAGED, revisionCursors: true }, cursor: re
 beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
 afterEach(() => void vi.restoreAllMocks());
 
-/** One replay: what asks for it, what the reply says, and what arrives before its marker. */
+/** One replay: what asks for it, what arrives before its reply, and whether the daemon refuses it. */
 async function replay(
   rig: PlaneRig,
   ask: (client: FakeAcpClient) => void,
-  opts: { reply?: FakeAcpClient['nextResumeMeta']; during?: () => void; aborted?: boolean } = {},
+  opts: { reply?: FakeAcpClient['nextResumeMeta']; during?: () => void; refused?: boolean } = {},
 ): Promise<void> {
   rig.client.nextResumeMeta = opts.reply;
   ask(rig.client);
   await flushMicrotasks();
   opts.during?.();
-  rig.complete(opts.aborted);
+  if (opts.refused) rig.client.refuseResume(CHAT_ID);
+  else rig.complete();
   await flushMicrotasks();
   rig.client.nextResumeMeta = undefined;
 }
@@ -38,12 +39,17 @@ const turnFrames = (rig: PlaneRig, state: 'running' | 'idle') => () => {
 
 it.each<[string, Parameters<typeof attachedRig>[0], (rig: PlaneRig) => unknown, ReplayCursor]>([
   ['the start, with no turn over', { capabilities: null }, () => {}, START],
-  ['a live turn’s last item', { capabilities: null }, (rig) => rig.turn('idle'), { type: 'item', itemId: 'base' }],
+  [
+    'a live turn’s last item',
+    { capabilities: null },
+    (rig) => rig.turn('idle'),
+    { type: '_mainframe.dev/item', itemId: 'base' },
+  ],
   [
     'the last item a replay of an idle chat published',
     {},
     (rig) => replay(rig, resync, { reply: FULL, during: turnFrames(rig, 'idle') }),
-    { type: 'item', itemId: 'new' },
+    { type: '_mainframe.dev/item', itemId: 'new' },
   ],
   [
     'the start, when the replay was of a running turn',
@@ -51,12 +57,12 @@ it.each<[string, Parameters<typeof attachedRig>[0], (rig: PlaneRig) => unknown, 
     (rig) => replay(rig, resync, { reply: FULL, during: turnFrames(rig, 'running') }),
     START,
   ],
-  ['the revision the daemon gave', REVISED, () => {}, { type: 'revision', ...revision(1) }],
+  ['the revision the daemon gave', REVISED, () => {}, { type: '_mainframe.dev/revision', ...revision(1) }],
   [
     'the revision it announced since',
     REVISED,
     (rig) => rig.client.emitCursor(CHAT_ID, revision(4)),
-    { type: 'revision', ...revision(4) },
+    { type: '_mainframe.dev/revision', ...revision(4) },
   ],
   [
     'the reply’s revision, not one announced during its replay',
@@ -66,18 +72,18 @@ it.each<[string, Parameters<typeof attachedRig>[0], (rig: PlaneRig) => unknown, 
         reply: { cursor: revision(2) },
         during: () => rig.client.emitCursor(CHAT_ID, revision(9)),
       }),
-    { type: 'revision', ...revision(2) },
+    { type: '_mainframe.dev/revision', ...revision(2) },
   ],
   [
-    'the old revision after an aborted replay',
+    'the old revision after a refused replay',
     REVISED,
-    (rig) => replay(rig, gap, { reply: { cursor: revision(50) }, aborted: true }),
-    { type: 'revision', ...revision(1) },
+    (rig) => replay(rig, gap, { reply: { cursor: revision(50) }, refused: true }),
+    { type: '_mainframe.dev/revision', ...revision(1) },
   ],
   [
-    'the start after an aborted resync',
+    'the start after a refused resync',
     REVISED,
-    (rig) => replay(rig, resync, { reply: { ...FULL, cursor: revision(99) }, aborted: true }),
+    (rig) => replay(rig, resync, { reply: { ...FULL, cursor: revision(99) }, refused: true }),
     START,
   ],
   [
@@ -194,10 +200,46 @@ it('publishes a replay’s turn rows with its items, updates them live, and forg
 
   const heard = rig.events.filter((event) => 'turnRows' in event).length;
   const during = () => row({ turnId: 'turn:lost', origin: 'prompt', state: running });
-  await replay(rig, gap, { reply: FULL, during, aborted: true });
+  await replay(rig, gap, { reply: FULL, during, refused: true });
   expect(rig.events.filter((event) => 'turnRows' in event)).toHaveLength(heard);
 
   rig.client.emitTranscriptCleared(CHAT_ID);
   row({ turnId: 'turn:c', state: running });
   expect(turnRows()).toEqual({ 'turn:c': { turnId: 'turn:c', state: running } });
+});
+
+it('applies a cursor replay onto the visible transcript at its reply, ahead of a full one that stays staged', async () => {
+  const rig = await attachedRig({ settled: true });
+  const answers = await overlapping(rig);
+
+  rig.say('tail');
+  rig.complete();
+  expect(rig.published()).toEqual([]);
+  await answers[0]!();
+  expect(rig.published()).toEqual([['base', 'tail']]);
+  expect(rig.part('tail').status).toEqual({ type: 'complete' });
+  rig.say('whole');
+  rig.complete();
+  expect(rig.published()).toHaveLength(1);
+
+  await answers[1]!(FULL);
+  expect(rig.published().slice(1)).toEqual([['whole']]);
+});
+
+it('applies a cursor replay onto the full one published before it', async () => {
+  const rig = await attachedRig({ settled: true });
+  const answers = await overlapping(rig);
+
+  rig.say('whole');
+  rig.complete();
+  expect(rig.published()).toEqual([]);
+  await answers[0]!(FULL);
+  rig.say('tail');
+  rig.complete();
+  await answers[1]!();
+  expect(rig.published()).toEqual([['whole'], ['whole', 'tail']]);
+  expect(rig.part('tail').status).toEqual({ type: 'complete' });
+
+  rig.say('live');
+  expect(rig.part('live').status).toBeUndefined();
 });

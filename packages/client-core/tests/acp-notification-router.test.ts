@@ -16,7 +16,6 @@ const SUBSCRIBE: Record<
   '_mainframe.dev/retry_status': (router, listener) => router.onRetryStatus(listener),
   '_mainframe.dev/gate_resolved': (router, listener) => router.onGateResolved(listener),
   '_mainframe.dev/resync': (router, listener) => router.onResync(listener),
-  '_mainframe.dev/replay_complete': (router, listener) => router.onReplayComplete(listener),
   '_mainframe.dev/cursor': (router, listener) => router.onCursor(listener),
   '_mainframe.dev/turn_update': (router, listener) => router.onTurnRow(listener),
 };
@@ -66,8 +65,11 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   ['_mainframe.dev/retry_status', { sessionId: 'c', attempt: 0 }, ['c', { attempt: 0 }]],
   ['_mainframe.dev/gate_resolved', { sessionId: 'c', requestId: 'gate-1' }, ['c', 'gate-1']],
   ['_mainframe.dev/resync', { sessionId: 'c' }, ['c']],
-  ['_mainframe.dev/replay_complete', { sessionId: 'c' }, ['c', false]],
-  ['_mainframe.dev/replay_complete', { sessionId: 'c', aborted: true }, ['c', true]],
+  [
+    'session/update',
+    { sessionId: 'c', update: { sessionUpdate: 'replay_complete' } },
+    ['c', { sessionUpdate: 'replay_complete' }],
+  ],
   ['_mainframe.dev/cursor', { sessionId: 'c', epoch: 'e', revision: 4 }, ['c', { epoch: 'e', revision: 4 }]],
   [
     '_mainframe.dev/turn_update',
@@ -178,6 +180,21 @@ describe('turn_rows', () => {
       ['session/update', 'c', item('a2')],
       ['_mainframe.dev/turn_update', 'c', next],
       ['session/update', 'c', item('a3')],
+    ]);
+  });
+
+  it('marks a replacing message as a snapshot start before its first row, and a continuation as none', () => {
+    const { router, notify, deliveries } = rig();
+    router.onSnapshotStart((sessionId) => void deliveries.push(['snapshot start', sessionId]));
+    notify(METHOD, { sessionId: 'c', replace: true, rows: rows.slice(0, 1) });
+    notify(METHOD, { sessionId: 'c', replace: false, rows: rows.slice(1) });
+    expect(deliveries.map(([kind]) => kind)).toEqual([
+      'snapshot start',
+      '_mainframe.dev/turn_update',
+      'session/update',
+      'session/update',
+      '_mainframe.dev/turn_update',
+      'session/update',
     ]);
   });
 

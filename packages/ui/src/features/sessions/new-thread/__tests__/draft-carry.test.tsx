@@ -6,8 +6,11 @@ import { AssistantRuntimeProvider, useAui, type AssistantClient } from '@assista
 import type { Chat, DaemonTarget } from '@qlan-ro/mainframe-types';
 
 const listChats = vi.hoisted(() => vi.fn(async (): Promise<Chat[]> => []));
+vi.mock('../../../../lib/daemon/acp-sessions', () => ({
+  createAcpSession: vi.fn(),
+  resolveChatCwd: async () => '/projects/p1',
+}));
 vi.mock('../../../../lib/api/chats', () => ({
-  createChat: vi.fn(),
   getChat: vi.fn(async (_port: number, id: string) => ({ id, projectId: 'p1' }) as Chat),
   listChats,
   getChatWorkflowRuns: vi.fn(async () => []),
@@ -42,7 +45,7 @@ vi.mock('../../../../lib/daemon/ws-client', () => {
   };
 });
 
-import { createChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
@@ -225,7 +228,7 @@ it.each<[string, (id: string) => unknown]>([
   [
     'is being sent',
     (id) => {
-      vi.mocked(createChat).mockReturnValueOnce(new Promise(() => {}));
+      vi.mocked(createAcpSession).mockReturnValueOnce(new Promise(() => {}));
       void createForLocal(id, 1);
       expect(isCreatePending(id)).toBe(true);
     },

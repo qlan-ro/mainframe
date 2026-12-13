@@ -86,14 +86,16 @@ class FakeSocket extends EventTarget {
       reply({
         protocolVersion: 2,
         info: { name: 'parity', version: '0' },
-        _meta: {
-          '_mainframe.dev': {
-            richPermissionAnswers: true,
-            queuedPrompts: true,
-            heartbeatIntervalMs: 600_000,
-            itemCreationMarkers: true,
-            replayComplete: true,
-            windowedHistory: Boolean(scenario.windowTranscript),
+        capabilities: {
+          session: { _meta: { '_mainframe.dev': { scratchRoot: '/Users/dev/.mainframe/scratch' } } },
+          _meta: {
+            '_mainframe.dev': {
+              richPermissionAnswers: true,
+              queuedPrompts: true,
+              heartbeatIntervalMs: 600_000,
+              itemCreationMarkers: true,
+              windowedHistory: Boolean(scenario.windowTranscript),
+            },
           },
         },
       });
@@ -102,14 +104,14 @@ class FakeSocket extends EventTarget {
     } else if (frame.method === 'session/resume') {
       const sessionId = String(frame.params?.sessionId);
       const state = sessionState(sessionId);
-      reply(
-        sessionId === 's1' && scenario.windowTranscript
-          ? { _meta: { '_mainframe.dev': { fullReplay: true, history: { hasMore: true, floorItemId: 'w1' } } } }
-          : {},
-      );
       const replay = () => {
         for (const update of state.updates) note('session/update', { sessionId, update });
-        note('_mainframe.dev/replay_complete', { sessionId });
+        note('session/update', { sessionId, update: { sessionUpdate: 'replay_complete' } });
+        reply(
+          sessionId === 's1' && scenario.windowTranscript
+            ? { _meta: { '_mainframe.dev': { fullReplay: true, history: { hasMore: true, floorItemId: 'w1' } } } }
+            : {},
+        );
         if (state.queue.length > 0) note('_mainframe.dev/queue_state', { sessionId, refs: state.queue });
         state.permissions.forEach((params, i) =>
           this.push({

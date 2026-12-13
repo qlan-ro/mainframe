@@ -1,10 +1,11 @@
 /**
- * Replays over the plane: a full one is staged off screen and published at its marker, a cursor one
- * applies as it arrives, and windows close oldest first whatever else happens meanwhile.
+ * Replays over the plane, in the order ACP sends them: history, `replay_complete`, then the reply.
+ * A full replay is staged off screen and published at its reply, and windows close oldest first
+ * whatever else happens meanwhile.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
-import { attachedRig, chunk, holdReplies, planeRig, type PlaneRig } from './acp-plane-kit';
+import { attachedRig, chunk, holdReplies, overlapping, planeRig, type PlaneRig } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks } from './acp-test-kit';
 
 const FULL = { fullReplay: true };
@@ -73,9 +74,10 @@ it('wipes at once, even during a replay, and replays what is left once', async (
   rig.client.emitTranscriptCleared(CHAT_ID);
   await flushMicrotasks();
   expect(rig.events).toContainEqual({ type: 'transcript.cleared' });
-  expect(rig.client.resumeCalls).toHaveLength(1);
+  // The wipe's own replay goes out at once, queued behind the overtaken one.
+  expect(rig.client.resumeCalls).toHaveLength(2);
 
-  // The overtaken replay ends: the wipe's own can start, and a resync adds none to it.
+  // The overtaken replay ends and publishes nothing; a resync adds no third.
   rig.complete();
   await flushMicrotasks();
   rig.client.emitResync(CHAT_ID);
@@ -99,8 +101,9 @@ it('does not bring wiped items back for a chat left before the wipe could replay
   await answers[0]!(FULL);
 
   const back = rig.plane.reactivate(rig.client);
-  await answers[1]!(FULL);
+  await flushMicrotasks();
   rig.complete();
+  await answers[1]!(FULL);
   await back;
   expect(rig.cursors()).toEqual([START, START]);
   expect(rig.published().slice(-1)).toEqual([[]]);
@@ -145,21 +148,27 @@ it.each<[string, (rig: PlaneRig) => void]>([
   rig.complete();
   expect(rig.published()).toEqual([['resent']]);
 
+  // A stray marker afterwards changes nothing.
   rig.complete();
   expect(rig.published()).toHaveLength(1);
-  expect(warn).toHaveBeenCalledWith(expect.stringContaining('no open window'));
 });
 
-it('shows a turn sent over a new connection at once, not inside the dead one’s replay', async () => {
-  const rig = await attachedRig();
+it('prompts over a new connection only once its catch-up made the session active, then shows the turn live', async () => {
+  const rig = await attachedRig({ settled: true });
   await resync(rig);
   rig.client.bumpConnectionGenerationSilently();
+  rig.client.nextResumeMeta = undefined;
 
-  await rig.plane.sendPrompt('hello', {});
-  rig.say('answer');
+  const sent = rig.plane.sendPrompt('hello', {});
+  await flushMicrotasks();
+  expect(rig.client.promptCalls).toEqual([]);
+  expect(rig.cursors().slice(-1)).toEqual([{ type: '_mainframe.dev/item', itemId: 'base' }]);
   rig.complete();
+  await sent;
+  expect(rig.client.promptCalls.map(({ text }) => text)).toEqual(['hello']);
+  rig.say('answer');
 
-  expect(rig.published()).toEqual([['base', 'answer']]);
+  expect(rig.published().slice(-1)).toEqual([['base', 'answer']]);
 });
 
 it.each(['detach', 'dispose'] as const)('hears no marker after %s', async (leave) => {
@@ -174,98 +183,57 @@ it.each(['detach', 'dispose'] as const)('hears no marker after %s', async (leave
   expect(warn).not.toHaveBeenCalled();
 });
 
-/** Two gap resumes in flight together, answered in order. */
-async function overlapping(rig: PlaneRig, first: object | undefined, second: object | undefined): Promise<void> {
-  const answers = holdReplies(rig);
-  rig.client.emitGap();
-  rig.client.emitGap();
-  await answers[0]!(first);
-  await answers[1]!(second);
-}
-
 it('keeps two overlapping full replays apart: items, run state and cursor', async () => {
   const rig = await attachedRig({ ids: [] });
-  await overlapping(rig, undefined, undefined);
+  const answers = await overlapping(rig);
 
   rig.say('a-1');
   rig.say('a-2');
   rig.turn('idle');
   rig.complete();
+  await answers[0]!();
   rig.say('b-1');
   rig.turn('running');
   rig.complete();
-  await flushMicrotasks();
+  await answers[1]!();
 
   expect(rig.published()).toEqual([['a-1', 'a-2'], ['b-1']]);
   expect(rig.events).toContainEqual({ type: 'run.started', replayed: true });
   // Only the first said the turn was over.
   rig.client.emitGap();
   await flushMicrotasks();
-  expect(rig.cursors().slice(-1)).toEqual([{ type: 'item', itemId: 'a-2' }]);
+  expect(rig.cursors().slice(-1)).toEqual([{ type: '_mainframe.dev/item', itemId: 'a-2' }]);
 });
 
-it('publishes the second of two overlapping replays when the first is aborted', async () => {
+it('publishes the second of two overlapping replays when the first is refused', async () => {
   const rig = await attachedRig({ ids: [] });
-  await overlapping(rig, undefined, undefined);
+  const answers = await overlapping(rig);
 
   rig.say('a-1');
-  rig.complete(true);
+  await answers[0]!(new Error('refused'));
   expect(rig.published()).toEqual([]);
   rig.say('b-1');
   rig.complete();
+  await answers[1]!();
 
   expect(rig.published()).toEqual([['b-1']]);
 });
 
-it('applies a cursor replay as it arrives, ahead of a full one that stays staged', async () => {
-  const rig = await attachedRig({ settled: true });
-  await overlapping(rig, undefined, FULL);
-
-  rig.say('tail');
-  expect(rig.published()).toEqual([['base', 'tail']]);
-  expect(rig.part('tail').status).toEqual({ type: 'complete' });
-  rig.complete();
-  rig.say('whole');
-  expect(rig.published()).toHaveLength(1);
-
-  rig.complete();
-  expect(rig.published().slice(1)).toEqual([['whole']]);
-});
-
-it('applies a cursor replay onto the full one published before it', async () => {
-  const rig = await attachedRig({ settled: true });
-  await overlapping(rig, FULL, undefined);
-
-  rig.say('whole');
-  expect(rig.published()).toEqual([]);
-  rig.complete();
-  rig.say('tail');
-  expect(rig.published()).toEqual([['whole'], ['whole', 'tail']]);
-  expect(rig.part('tail').status).toEqual({ type: 'complete' });
-
-  rig.complete();
-  rig.say('live');
-  expect(rig.part('live').status).toBeUndefined();
-});
-
 it('stays unattached, and asks for no repair, until every resume in flight has closed', async () => {
   const rig = await attachedRig({ settled: true });
-  const answers = holdReplies(rig);
-  rig.client.emitGap();
-  rig.client.emitGap();
-  await answers[0]!();
+  const answers = await overlapping(rig);
   rig.complete();
-  await flushMicrotasks();
+  await answers[0]!();
 
   rig.client.emitUpdate(CHAT_ID, chunk('never-created'));
   await flushMicrotasks();
   expect(rig.client.resumeCalls).toHaveLength(2);
   expect(rig.plane.isAttached).toBe(false);
 
-  await answers[1]!();
   rig.complete();
-  await flushMicrotasks();
+  await answers[1]!();
   expect(rig.plane.isAttached).toBe(true);
+  expect(rig.client.resumeCalls).toHaveLength(2);
 });
 
 it('does not start a run the dead connection reported once the new one is confirmed', async () => {

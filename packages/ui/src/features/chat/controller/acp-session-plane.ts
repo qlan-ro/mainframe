@@ -28,6 +28,8 @@ function asReconcilable(text: string): ReconcilableUserMessage {
 
 export interface AcpSessionPlaneHost {
   getChatId: () => string;
+  /** The session's absolute working directory on the daemon's machine. */
+  resolveSessionCwd: (client: AcpSessionClientPort) => Promise<string>;
   dispatch: (event: ChatStateEvent) => void;
   isDisposed: () => boolean;
   sendRevision?: () => number;
@@ -65,6 +67,7 @@ export class AcpSessionPlane {
     });
     this.attachment = new AcpSessionAttachment({
       getChatId: () => this.host.getChatId(),
+      resolveSessionCwd: (client) => this.host.resolveSessionCwd(client),
       dispatch: (event) => this.host.dispatch(event),
       isDisposed: () => this.host.isDisposed(),
       nextReplayFrom: (capabilities) => this.cursorTracker.nextReplayFrom(capabilities),
@@ -84,6 +87,7 @@ export class AcpSessionPlane {
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
       onResumeStarted: () => this.runState.reset(),
       onSubscriptionConfirmed: () => this.runState.confirm(),
+      sendRevision: () => this.host.sendRevision?.(),
       onSessionUpdate: (update) => this.handleUpdate(update),
       onTurnRow: (info) => this.handleTurnRow(info),
       onPermissionRequest: (rpcId, request) => this.gates.handleGate(rpcId, request),
@@ -122,8 +126,8 @@ export class AcpSessionPlane {
 
   async sendPrompt(text: string, sendMeta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }> {
     const client = this.attachment.requireClient();
-    // The daemon attaches THIS connection on the prompt path with a fresh stream even if a reconnect elsewhere beat this attachment's own gap (re-review LOW) — reconcile first, or the live turn this send starts routes into a stale window's staging and stays invisible until the late gap catches up.
-    this.attachment.syncConnectionGeneration();
+    // A prompt reaches only a session active on this connection; after a reconnect that is the catch-up resume.
+    await this.attachment.ensureActive();
     const meta = Object.keys(sendMeta).length > 0 ? { _meta: { [MAINFRAME_META_NAMESPACE]: sendMeta } } : {};
     const chatId = this.host.getChatId();
     const response = await client.prompt(chatId, text, meta);
@@ -199,7 +203,7 @@ export class AcpSessionPlane {
   }
 
   private handleUpdate(update: SessionUpdate): void {
-    const stage = this.attachment.currentReplayStage();
+    const { stage, sendRevision } = this.attachment.currentReplay();
     const outcome = this.store.apply(update, stage);
     this.attachment.recordApplyOutcome(outcome);
     if (outcome.kind === 'needs-replay') {
@@ -207,11 +211,13 @@ export class AcpSessionPlane {
       return;
     }
     if (stage?.full) {
-      if (update.sessionUpdate === 'state_update') stage.pendingState = this.runState.capture(update, true);
+      if (update.sessionUpdate === 'state_update')
+        stage.pendingState = this.runState.capture(update, true, sendRevision);
       return;
     }
     if (update.sessionUpdate === 'state_update') {
-      this.applyStateUpdate(this.runState.capture(update, stage !== null), this.store.accumulator.itemsInOrder);
+      const snapshot = this.runState.capture(update, stage !== null, sendRevision);
+      this.applyStateUpdate(snapshot, this.store.accumulator.itemsInOrder);
       return;
     }
     if (update.sessionUpdate === 'usage_update') {
@@ -222,7 +228,7 @@ export class AcpSessionPlane {
   }
 
   private handleTurnRow(info: TurnRowInfo): void {
-    const stage = this.attachment.currentReplayStage();
+    const { stage } = this.attachment.currentReplay();
     this.store.applyTurnRow(info, stage);
     if (!stage?.full) this.host.dispatch({ type: 'turns.updated', turnRows: this.store.turnRows });
   }

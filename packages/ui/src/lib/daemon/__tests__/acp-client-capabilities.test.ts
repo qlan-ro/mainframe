@@ -39,15 +39,17 @@ it('negotiates the pinned version and installs capabilities before back-to-back 
   });
 
   const { socket, done } = await dial();
-  const extensions = { revisionCursors: true, replayResultPreviews: true, compressedReplay: true };
+  const extensions = { revisionCursors: true, replayResultPreviews: true, compressedReplay: true, heartbeat: true };
   expect(socket.sent[0]).toMatchObject({
     method: 'initialize',
-    params: { protocolVersion: 2, _meta: { '_mainframe.dev': extensions } },
+    params: { protocolVersion: 2, capabilities: { _meta: { '_mainframe.dev': extensions } } },
   });
+  expect(socket.sent[0]).not.toHaveProperty('params._meta');
   const completed = done.then(() => events.push('resolved'));
-  const accepted = { ...STREAMING, revisionCursors: true, replayComplete: true };
-  socket.reply({ result: initializeResult(accepted) });
+  const accepted = { ...STREAMING, revisionCursors: true };
+  socket.reply({ result: initializeResult(accepted, 2, { scratchRoot: '/data/scratch' }) });
   expect(client.mainframeCapabilities).toEqual(accepted);
+  expect(client.sessionCapabilities).toEqual({ scratchRoot: '/data/scratch' });
   socket.receive(RUNNING);
   socket.receive({ method: '_mainframe.dev/cursor', params: { sessionId: 'chat', epoch: 'e1', revision: 1 } });
   expect(events).toEqual(['capabilities.updated', 'session', 'cursor']);
@@ -61,7 +63,7 @@ it.each([
   {},
   { authoritativeItemStreaming: false },
   { authoritativeItemStreaming: 'true' },
-  { replayComplete: true, itemCreationMarkers: true },
+  { itemCreationMarkers: true },
 ])('keeps streaming support over a dropped socket, and loses it when the next daemon answers %j', async (flags) => {
   const { client, dial } = setupClient();
   const seen: unknown[] = [];
@@ -104,6 +106,11 @@ it('publishes a reconnect another chat started, before this chat receives its de
 
 it.each([
   ['an error reply', { error: { code: -32001, message: 'unsupported' } }, { code: -32001 }],
+  [
+    'the daemon refusing the pinned version',
+    { error: { code: -32022, message: 'unsupported version' } },
+    { code: -32022 },
+  ],
   [
     'an unsupported protocol version',
     { result: initializeResult({}, 99) },

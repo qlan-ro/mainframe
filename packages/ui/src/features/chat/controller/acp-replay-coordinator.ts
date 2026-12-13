@@ -1,47 +1,61 @@
 /**
- * Owns the window FIFO plus the post-reply continuation that used to live
- * inline in `AcpSessionAttachment.resume()` — split out once that file
- * crossed 300 lines (D4, plan task U2). `AcpSessionAttachment` still owns
- * the client/subscription/generation and the raw `resume()` RPC call; this
- * class decides what a reply means once it arrives. The window/FIFO data
- * structures themselves live in `acp-replay-window.ts`.
+ * Decides what each `session/resume` window's buffered frames mean once its
+ * reply arrives, and routes frames while a request is in flight. ACP sends a
+ * resume's history, `replay_complete` and current state before the reply, so
+ * every frame the session receives meanwhile is held by the oldest window
+ * (`acp-replay-window.ts`) and applied in one pass when that window's reply
+ * settles it: a full replay into its own off-screen stage, a cursor catch-up
+ * onto the visible transcript, and a state-only resume or a refused empty
+ * replay as live frames.
  */
-import type { RevisionCursor } from '@qlan-ro/mainframe-types';
+import type { ReplayCursor, SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import {
   ReplayCancelledError,
   ReplayWindow,
   ReplayWindowFifo,
-  type ReplayWindowKind,
+  type ReplayFrame,
 } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
+import type { ResumeOptions, ResumeReplyMeta } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
-/** What `ReplayWindowCoordinator` needs from `AcpSessionAttachmentHost` — a view, not the whole interface, so the coordinator stays independent of the attachment's own state. */
-/** The two generations a window is tagged with at open time — the attachment's own subscription generation, and the client's connection generation (finding 1 of the independent review). */
+/** The two generations a window is tagged with when its request goes out. */
 export interface WindowIdentity {
   generation: number;
   connectionGeneration: number;
 }
 
+/** Where the frame being applied goes, and the send count when it arrived; a live frame has neither. */
+export interface ReplayFlush {
+  readonly stage: ReplayStage | null;
+  readonly sendRevision?: number;
+}
+
 export interface ReplayCoordinatorHost {
   getChatId(): string;
+  sendRevision(): number | undefined;
   dispatch(event: ChatStateEvent): void;
   hasAccumulatedItems(): boolean;
-  resetAccumulator(): void;
   beginReplay(opts: { full: boolean }): ReplayStage;
   completeReplay(stage: ReplayStage): void;
   discardReplay(stage: ReplayStage): void;
-  /** True from the moment a `resume()` request is sent until its window settles (attachment-owned; the coordinator only reads it). */
+  /** One frame, applied wherever `currentFlush()` routes it. */
+  applyUpdate(update: SessionUpdate): void;
+  applyTurnRow(info: TurnRowInfo): void;
+  /** True from the moment a `resume()` starts until its window settles (attachment-owned). */
   isResumePending(): boolean;
 }
 
 export class ReplayWindowCoordinator {
   private readonly fifo = new ReplayWindowFifo();
   private hasAttachedOnce = false;
+  /** The stage a settling window's frames apply through, how many items they created, and the current frame's send count. */
+  private flushing: { stage: ReplayStage | null; created: number; sendRevision?: number } | null = null;
 
   constructor(private readonly host: ReplayCoordinatorHost) {}
 
-  /** A first-ever attach needs the full-replay `attach()` path; a genuine switch-back resumes from the settled cursor instead (D2). */
+  /** A first-ever attach needs a full replay; a switch-back resumes from the settled cursor instead. */
   get hasAttached(): boolean {
     return this.hasAttachedOnce;
   }
@@ -50,12 +64,73 @@ export class ReplayWindowCoordinator {
     return this.fifo.front()?.status === 'open';
   }
 
-  /** The FIFO-front window's own stage — where a routed frame applies (todo #385). `null` while the FIFO is empty or its front window was refused. */
-  currentStage(): ReplayStage | null {
-    return this.fifo.front()?.stage ?? null;
+  /** Where a frame applies right now: the settling window's stage, else nowhere special (live). */
+  currentFlush(): ReplayFlush {
+    return this.flushing ?? { stage: null };
   }
 
-  /** A resync superseded the oldest still-open window (never this instance's own in-flight run — `FullReplayRetry` already dedupes that case). Its staging, if any, stays reachable until its own marker arrives. */
+  /** Called just before the request goes out, so its first frame already has a window. */
+  open(requested: ReplayCursor | undefined, ids: WindowIdentity): ReplayWindow {
+    this.cancelStaleConnection(ids.connectionGeneration);
+    this.fifo.dropExpired();
+    const window = new ReplayWindow(requested, ids.generation, ids.connectionGeneration);
+    this.fifo.push(window);
+    return window;
+  }
+
+  /** Holds `update` for the window receiving this session's frames; `false` means apply it live. */
+  bufferUpdate(update: SessionUpdate): boolean {
+    const window = this.fifo.front();
+    if (!window) return false;
+    if (update.sessionUpdate === 'replay_complete') {
+      window.historyComplete = true;
+      if (window.expired) this.fifo.remove(window);
+      return true;
+    }
+    window.frames.push({ update, sendRevision: this.host.sendRevision() });
+    return true;
+  }
+
+  bufferTurnRow(row: TurnRowInfo): boolean {
+    const window = this.fifo.front();
+    if (!window) return false;
+    window.frames.push({ row });
+    return true;
+  }
+
+  /** A `turn_rows` snapshot starts here: frames already buffered were in flight before the replay. */
+  markSnapshotStart(): void {
+    const window = this.fifo.front();
+    if (window) window.snapshotStart = window.frames.length;
+  }
+
+  /** The reply for `window`, in its own frame handler. A window already drained or aborted drops its frames. */
+  settle(window: ReplayWindow, meta: ResumeReplyMeta, opts: ResumeOptions): void {
+    if (!this.fifo.remove(window) || window.status === 'aborted') return;
+    try {
+      this.publish(window, meta, opts);
+      window.settleResolve();
+    } catch (error) {
+      window.settleReject(error);
+    }
+  }
+
+  /**
+   * The request failed. A client-side timeout on a still-live connection may
+   * leave the replay streaming, so that window absorbs until its
+   * `replay_complete` (or the next request); any other failure drops it now.
+   */
+  fail(window: ReplayWindow, error: unknown, stillStreaming: boolean): void {
+    window.settleReject(error);
+    if (stillStreaming && window.asksForHistory && !window.historyComplete) {
+      window.status = 'aborted';
+      window.expired = true;
+      return;
+    }
+    this.fifo.remove(window);
+  }
+
+  /** A resync superseded the oldest open window; it keeps absorbing its frames until its reply. */
   abortOpenWindow(): boolean {
     const front = this.fifo.front();
     if (!front || front.status !== 'open') return false;
@@ -63,64 +138,35 @@ export class ReplayWindowCoordinator {
     return true;
   }
 
-  /**
-   * A gap (silence, a sequence gap, or the socket closing — the facade
-   * client fires the same event for all three). Every open window is
-   * aborted but STAYS in the FIFO: its staging (if any) keeps absorbing and
-   * discarding frames until its own `replay_complete` arrives, because a
-   * live frame destined for it could already be in flight, and `target()`
-   * must never let it fall through to the visible accumulator.
-   */
-  abortOpenWindowsOnGap(): void {
+  /** A gap on the same socket, or a wipe: every open window is superseded but keeps absorbing until its reply. */
+  abortOpenWindows(cause: 'gap' | 'wipe'): void {
     for (const window of this.fifo.openWindows()) {
-      window.abort(new ReplayCancelledError(`[acp-session] a gap superseded a replay for ${this.host.getChatId()}`));
+      window.abort(
+        new ReplayCancelledError(`[acp-session] a ${cause} superseded a replay for ${this.host.getChatId()}`),
+      );
     }
   }
 
-  /**
-   * A detach, dispose, or client rebind: no marker can ever arrive again on
-   * this binding, so every window is drained outright rather than left
-   * waiting for a marker that will never come. A drained full window's
-   * staging is discarded immediately — otherwise it would silently keep
-   * absorbing (and `target()` would keep routing to) frames forever.
-   */
+  /** A detach, dispose or client rebind: no reply reaches this binding again. */
   cancelAll(): void {
     for (const window of this.fifo.drain()) {
       window.abort(new ReplayCancelledError(`[acp-session] replay for ${this.host.getChatId()} was cancelled`));
-      if (window.stage) this.host.discardReplay(window.stage);
     }
   }
 
-  /**
-   * A reconnect (a NEW underlying connection, not a live-socket gap):
-   * every window still queued was opened on the connection that just died,
-   * so its own `replay_complete` can never arrive — settle and discard it
-   * now, exactly like `cancelAll()`, rather than leaving it queued ahead of
-   * whatever the reconnect's own gap-resume opens next. A window already
-   * tagged with the NEW connection (there shouldn't be one yet, but
-   * defensively) is left untouched (finding 1 of the independent review:
-   * without this, a stale window sat in the FIFO forever, and the next
-   * resume's marker closed IT instead of the new one, discarding the new
-   * window's staging through the shared slot and leaving it settled on
-   * nothing).
-   */
+  /** A new socket: windows sent on the old one never get their reply. */
   cancelStaleConnection(currentConnectionGeneration: number): void {
     for (const window of this.fifo.drainStale(currentConnectionGeneration)) {
-      window.abort(
-        new ReplayCancelledError(
-          `[acp-session] the connection for ${this.host.getChatId()} reconnected, invalidating a queued replay`,
-        ),
-      );
-      if (window.stage) this.host.discardReplay(window.stage);
+      window.abort(new ReplayCancelledError(`[acp-session] the connection for ${this.host.getChatId()} reconnected`));
     }
   }
 
-  /** Tracks a frame's creation against the currently-open window, for the `itemCount` cross-check at publish (advisory only). */
+  /** Counts the items a settling window's frames create, for the `itemCount` cross-check (advisory only). */
   recordApplyOutcome(outcome: { created: boolean }): void {
-    this.fifo.front()?.recordApplyOutcome(outcome);
+    if (this.flushing && outcome.created) this.flushing.created += 1;
   }
 
-  /** D3 routing: an unknown-id frame with no creation marker. Redundant with an in-flight replay, which will resolve it on its own. */
+  /** An unknown-id frame with no creation marker. Redundant with an in-flight replay, which resolves it. */
   routeNeedsReplay(requestResync: () => void): void {
     if (this.host.isResumePending()) {
       console.warn(`[acp-session] needs-replay for ${this.host.getChatId()} while a resume is pending — ignoring`);
@@ -129,119 +175,57 @@ export class ReplayWindowCoordinator {
     requestResync();
   }
 
-  /**
-   * Runs one resume's post-reply continuation. Without the capability, this
-   * is the legacy reset-at-reply path, settled synchronously. With it, a
-   * window is pushed and this call stays pending until that window settles
-   * — its own `replay_complete`, or an earlier abort.
-   */
-  async continueResume(
-    staged: boolean,
-    isFullReplay: boolean,
-    itemCount: number | null,
-    replyCursor: RevisionCursor | null,
-    ids: WindowIdentity,
-    opts: { bypassGuard?: boolean },
-  ): Promise<void> {
-    if (!staged) {
-      this.legacyContinuation(isFullReplay, itemCount, opts);
+  private publish(window: ReplayWindow, meta: ResumeReplyMeta, opts: ResumeOptions): void {
+    const requested = window.requested;
+    if (requested === undefined) {
+      this.flush(window.frames, null);
       return;
     }
-    await this.openWindow(isFullReplay, itemCount, replyCursor, ids, opts);
+    const full = requested.type === 'start' || meta.fullReplay;
+    if (full && this.isRefused(meta.itemCount, opts)) {
+      this.dispatchRefused();
+      this.flush(window.frames, null);
+      return;
+    }
+    // After the guard: the first full replay stays un-refusable, and the guard reads this flag.
+    if (full) this.hasAttachedOnce = true;
+    const stage = this.host.beginReplay({ full });
+    stage.replyCursor = meta.cursor;
+    let created = 0;
+    try {
+      created = this.flush(full ? window.snapshotFrames : window.frames, stage);
+    } catch (error) {
+      this.host.discardReplay(stage);
+      throw error;
+    }
+    if (full) this.warnOnItemCountMismatch(meta.itemCount, created);
+    this.host.completeReplay(stage);
   }
 
-  /** Closes the FIFO's oldest window — regardless of its status, because replies and markers for one session pair up in FIFO order (spec Decision 38). */
-  handleReplayComplete(aborted: boolean): void {
-    const window = this.fifo.closeOldest();
-    if (!window) {
-      console.warn(`[acp-session] replay_complete for ${this.host.getChatId()} with no open window`);
-      return;
+  private flush(frames: readonly ReplayFrame[], stage: ReplayStage | null): number {
+    this.flushing = { stage, created: 0 };
+    try {
+      for (const frame of frames) {
+        if (!('update' in frame)) {
+          this.host.applyTurnRow(frame.row);
+          continue;
+        }
+        this.flushing.sendRevision = frame.sendRevision;
+        this.host.applyUpdate(frame.update);
+      }
+      return this.flushing.created;
+    } finally {
+      this.flushing = null;
     }
-    if (window.status === 'aborted') {
-      // Already settled client-side (gap/resync/detach) — this marker is
-      // pure bookkeeping: drop any staging THIS window was still holding
-      // onto, never another window's.
-      if (window.stage) this.host.discardReplay(window.stage);
-      return;
-    }
-    if (window.kind === 'refused') {
-      window.settleResolve();
-      return;
-    }
-    if (aborted) {
-      if (window.stage) this.host.discardReplay(window.stage);
-      window.settleReject(new Error(`[acp-session] resume for ${this.host.getChatId()} was aborted by the daemon`));
-      return;
-    }
-    this.warnOnItemCountMismatch(window);
-    if (window.stage) this.host.completeReplay(window.stage);
-    window.settleResolve();
   }
 
   /**
-   * Refuses an empty full replay of a transcript we already hold — the
-   * legacy `refusesEmptyRefresh` guard: "empty" from the daemon can mean
-   * "no history session for this chat yet", never trust it to blank a
-   * populated thread (the first attach is never refused, so a genuinely
-   * empty thread still renders as one). `bypassGuard: true` (a wipe) skips
-   * it — a server-initiated wipe must win regardless.
+   * An empty full replay of a transcript already held is refused: "empty" can
+   * mean "no history session yet", never a reason to blank a populated
+   * thread. A wipe (`bypassGuard`) always wins.
    */
-  private legacyContinuation(isFullReplay: boolean, itemCount: number | null, opts: { bypassGuard?: boolean }): void {
-    if (!isFullReplay) return;
-    if (this.isRefused(isFullReplay, itemCount, opts)) {
-      this.dispatchRefused();
-      return;
-    }
-    // After the guard, never before: the first full replay must stay
-    // un-refusable, and the guard reads this flag.
-    this.hasAttachedOnce = true;
-    this.host.resetAccumulator();
-  }
-
-  private async openWindow(
-    isFullReplay: boolean,
-    itemCount: number | null,
-    replyCursor: RevisionCursor | null,
-    ids: WindowIdentity,
-    opts: { bypassGuard?: boolean },
-  ): Promise<void> {
-    // A reconnect can beat THIS attachment's own gap signal to the punch —
-    // another caller's direct `ensureConnected()` can land a new connection
-    // (and this request can go out and come back on it) before the dead
-    // connection's scheduled-reconnect `notifyGap()` ever reaches us (it can
-    // lag up to its own backoff ceiling). Draining here, keyed off the
-    // connection THIS request just used, catches that race even when
-    // `resumeFromGap()`'s own drain never ran — remaining path of finding 1
-    // of the independent review. `cancelStaleConnection` is idempotent, so
-    // this is a no-op on the ordinary path where `resumeFromGap()` already
-    // drained everything.
-    this.cancelStaleConnection(ids.connectionGeneration);
-    const kind: ReplayWindowKind = this.isRefused(isFullReplay, itemCount, opts)
-      ? 'refused'
-      : isFullReplay
-        ? 'full'
-        : 'cursor';
-    const window = new ReplayWindow(kind, itemCount, ids.generation, ids.connectionGeneration);
-    this.fifo.push(window);
-
-    if (kind === 'refused') {
-      this.dispatchRefused();
-    } else if (kind === 'full') {
-      // After the guard, never before — same ordering reason as the legacy path.
-      this.hasAttachedOnce = true;
-      window.stage = this.host.beginReplay({ full: true });
-    } else {
-      window.stage = this.host.beginReplay({ full: false });
-    }
-    if (window.stage) window.stage.replyCursor = replyCursor;
-
-    await window.promise;
-  }
-
-  private isRefused(isFullReplay: boolean, itemCount: number | null, opts: { bypassGuard?: boolean }): boolean {
-    return (
-      isFullReplay && !opts.bypassGuard && itemCount === 0 && this.hasAttachedOnce && this.host.hasAccumulatedItems()
-    );
+  private isRefused(itemCount: number | null, opts: ResumeOptions): boolean {
+    return !opts.bypassGuard && itemCount === 0 && this.hasAttachedOnce && this.host.hasAccumulatedItems();
   }
 
   private dispatchRefused(): void {
@@ -249,11 +233,10 @@ export class ReplayWindowCoordinator {
     this.host.dispatch({ type: 'history.refresh.refused' });
   }
 
-  /** Full windows only: a cursor resume's `itemCount` is the whole snapshot but it creates just the items past the cursor. */
-  private warnOnItemCountMismatch(window: ReplayWindow): void {
-    if (window.kind === 'full' && window.itemCount !== null && window.itemCount !== window.createdCount) {
+  private warnOnItemCountMismatch(itemCount: number | null, created: number): void {
+    if (itemCount !== null && itemCount !== created) {
       console.warn(
-        `[acp-session] resume itemCount mismatch for ${this.host.getChatId()}: expected ${window.itemCount}, created ${window.createdCount}`,
+        `[acp-session] resume itemCount mismatch for ${this.host.getChatId()}: expected ${itemCount}, created ${created}`,
       );
     }
   }

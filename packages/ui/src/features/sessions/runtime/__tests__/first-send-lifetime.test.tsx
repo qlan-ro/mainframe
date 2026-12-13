@@ -23,14 +23,15 @@ import { expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { closeUnsentDrafts, dropUnsentOf, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
-import { archiveChat, createChat } from '@/lib/api/chats';
+import { archiveChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { getDraftConfig } from '../draft-config';
 
-const create = vi.mocked(createChat);
+const create = vi.mocked(createAcpSession);
 const MAYBE_SENT = 'Your message may not have been sent.';
 
 it('follows its own session, through a switch while it is still on its way', async () => {

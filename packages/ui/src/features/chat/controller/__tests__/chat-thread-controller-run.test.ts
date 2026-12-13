@@ -118,7 +118,7 @@ it.each<[string, (rig: Rig) => unknown, { state: string; run: unknown; toasts?: 
 });
 
 it('keeps a send made while a replay was reporting the turn before it idle', async () => {
-  const rig = controller({ capabilities: { replayComplete: true } });
+  const rig = controller({ holdReplay: true });
   const loading = rig.ctrl.load();
   await flushMicrotasks();
   rig.idle('end_turn');
@@ -190,7 +190,7 @@ it('fails the run a send began, but not the one a failed steer was meant for', a
 });
 
 it('does not guess where a run began that a load or a reconnect found under way', async () => {
-  const rig = controller({ capabilities: STAGED });
+  const rig = controller({ capabilities: STAGED, holdReplay: true });
   const loading = rig.ctrl.load();
   await flushMicrotasks();
   rig.asked('u1');
@@ -209,6 +209,6 @@ it('does not guess where a run began that a load or a reconnect found under way'
   rig.running();
   rig.acpClient.emitReplayComplete(CHAT_ID);
   await flushMicrotasks();
-  expect(rig.acpClient.resumeCalls[1]!.cursor).toEqual({ type: 'item', itemId: 'a1' });
+  expect(rig.acpClient.resumeCalls[1]!.cursor).toEqual({ type: '_mainframe.dev/item', itemId: 'a1' });
   expect(rig.run()).toEqual({ confirmed: true });
 });

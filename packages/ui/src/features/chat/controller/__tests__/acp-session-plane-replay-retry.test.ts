@@ -19,11 +19,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Every resume is refused until the returned function runs. */
+/** Every resume is refused at once, with no history, until the returned function runs. */
 function refuseResumes({ client }: PlaneRig): () => void {
   const { resume } = client;
-  client.resume = async (...args) => {
-    await resume(...args);
+  client.resume = async ({ sessionId, cwd, replayFrom }) => {
+    client.resumeCalls.push({ sessionId, cursor: replayFrom, cwd });
     throw new Error('resume failed');
   };
   return () => void (client.resume = resume);
@@ -38,17 +38,12 @@ async function expectReplayAfter({ client }: PlaneRig, ms: number): Promise<void
   expect(client.resumeCalls).toHaveLength(before + 1);
 }
 
-it.each<[string, (rig: PlaneRig) => void, (rig: PlaneRig) => () => void]>([
-  ['is refused', () => {}, refuseResumes],
-  ['the daemon aborts', ({ complete }) => complete(true), () => () => {}],
-])('retries a replay that %s after 1s, then 2s, and from 1s again once one succeeded', async (_name, abort, fail) => {
+it('retries a replay that is refused after 1s, then 2s, and from 1s again once one succeeded', async () => {
   const rig = await attachedRig();
-  let recover = fail(rig);
+  let recover = refuseResumes(rig);
   rig.client.emitResync(CHAT_ID);
   await advance(0);
-  abort(rig);
   await expectReplayAfter(rig, 1_000);
-  abort(rig);
   recover();
   await expectReplayAfter(rig, 2_000);
   expect(rig.published()).toEqual([]);
@@ -57,10 +52,9 @@ it.each<[string, (rig: PlaneRig) => void, (rig: PlaneRig) => () => void]>([
   await advance(0);
   expect(rig.published()).toEqual([['fresh']]);
 
-  recover = fail(rig);
+  recover = refuseResumes(rig);
   rig.client.emitResync(CHAT_ID);
   await advance(0);
-  abort(rig);
   await expectReplayAfter(rig, 1_000);
   recover();
 });
@@ -187,7 +181,7 @@ it('stops asking when every replay carries the same unreadable message, and keep
     rig.complete();
   }
 
-  expect(rig.cursors()).toEqual(Array(1 + SNAPSHOT_RETRY_LIMIT).fill({ type: 'revision', ...cursor }));
+  expect(rig.cursors()).toEqual(Array(1 + SNAPSHOT_RETRY_LIMIT).fill({ type: '_mainframe.dev/revision', ...cursor }));
   expect(warn.mock.calls.filter(([line]: unknown[]) => String(line).includes('gave up'))).toHaveLength(1);
   expect(rig.published()).toEqual([]);
   expect(rig.events).not.toContainEqual({ type: 'transcript.cleared' });

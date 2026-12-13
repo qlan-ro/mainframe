@@ -3,7 +3,7 @@ import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/c
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { assistantForkPoint } from '../../messages/assistant-fork-point';
 import { AcpSessionPlane } from '../acp-session-plane';
-import { CHAT_ID, makeFakeAcpClient, userMessageUpdate } from './acp-test-kit';
+import { CHAT_ID, makeFakeAcpClient, SESSION_CWD, userMessageUpdate } from './acp-test-kit';
 
 const compaction = {
   origin: 'idle',
@@ -27,6 +27,7 @@ it('shows an idle compaction as a system row, apart from an ordinary one and fro
   const client = makeFakeAcpClient();
   const plane = new AcpSessionPlane({
     getChatId: () => CHAT_ID,
+    resolveSessionCwd: async () => SESSION_CWD,
     dispatch: (event) => events.push(event),
     isDisposed: () => false,
   });

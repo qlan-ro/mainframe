@@ -37,12 +37,17 @@ vi.mock('@/lib/daemon/acp-clients', () => ({
   }),
   resetAcpFacadeClients: vi.fn(),
 }));
+vi.mock('@/lib/daemon/acp-sessions', () => ({
+  createAcpSession: vi.fn(),
+  resolveChatCwd: async () => '/projects/p1',
+}));
 // Nothing here may reach a daemon.
 const network = vi.fn(() => Promise.reject(new TypeError('no network in this test')));
 vi.stubGlobal('fetch', network);
 vi.stubGlobal('WebSocket', network);
 
 import * as chatsApi from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
@@ -253,7 +258,9 @@ beforeEach(() => {
   vi.mocked(chatsApi.archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(chatsApi.getChatWorkflowRuns).mockResolvedValue([]);
   vi.mocked(chatsApi.getChat).mockImplementation(async (_port, id) => ({ id, projectId: 'p1' }) as Chat);
-  vi.mocked(chatsApi.createChat).mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);
+  vi.mocked(createAcpSession)
+    .mockReset()
+    .mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);
   vi.mocked(uploadAttachments)
     .mockReset()
     .mockImplementation(async (_port, _chat, items) => items.map((_, i) => `up-${i}`));

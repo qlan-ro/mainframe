@@ -23,7 +23,13 @@
  * notification's epoch, which would adopt a boundary with no corresponding
  * seed replay behind it.
  */
-import type { MainframeCapabilities, RevisionCursor, ReplayCursor } from '@qlan-ro/mainframe-types';
+import {
+  ITEM_REPLAY_CURSOR,
+  REVISION_REPLAY_CURSOR,
+  type MainframeCapabilities,
+  type RevisionCursor,
+  type ReplayCursor,
+} from '@qlan-ro/mainframe-types';
 
 export class ResumeCursorTracker {
   private lastSettledItemId: string | null = null;
@@ -47,7 +53,7 @@ export class ResumeCursorTracker {
     return this.durableCursor;
   }
 
-  /** A completed replay window's own reply cursor (`ReplayStage.replyCursor`) — call only once that window's `replay_complete` arrived with no abort/discard. `null`/`undefined` (a legacy daemon, or a reply that carried no cursor meta) is a no-op — an interrupted replay must never advance past what it actually applied. */
+  /** A settled, never aborted window's reply cursor; none is a no-op, so an interrupted replay never advances past what it applied. */
   commitReplyCursor(cursor: RevisionCursor | null | undefined): void {
     if (!cursor) return;
     this.durableCursor = cursor;
@@ -77,25 +83,21 @@ export class ResumeCursorTracker {
 
   /**
    * The next `session/resume` cursor to send: a revision cursor when the
-   * daemon negotiates both `revisionCursors` and `replayComplete` (the
-   * reply-cursor commit path only ever runs through a staged replay window)
-   * and a durable cursor already exists; `start` for a revision-capable
-   * daemon with no durable cursor yet (first-ever attach, or one cleared by
-   * an epoch change — `advanceFromNotification`/`clearDurableCursor` — while
-   * `lastSettledItemId` survives). An item cursor only ever drops edits to
-   * the settled item and everything before it (the bug this todo exists to
-   * fix), so it is reserved for a daemon that never negotiated revision
-   * cursors at all: the legacy item cursor for a settled transcript there,
-   * `start` otherwise.
+   * connection negotiated `revisionCursors` and a durable cursor exists;
+   * `start` for such a connection with none yet (first-ever attach, or one
+   * cleared by an epoch change while `lastSettledItemId` survives). An item
+   * cursor drops edits to the settled item and everything before it, so it is
+   * reserved for a connection without revision cursors: the settled item
+   * there, `start` otherwise.
    */
   nextReplayFrom(capabilities: MainframeCapabilities | null | undefined): ReplayCursor {
-    if (capabilities?.revisionCursors === true && capabilities?.replayComplete === true) {
+    if (capabilities?.revisionCursors === true) {
       if (this.durableCursor) {
-        return { type: 'revision', epoch: this.durableCursor.epoch, revision: this.durableCursor.revision };
+        return { type: REVISION_REPLAY_CURSOR, epoch: this.durableCursor.epoch, revision: this.durableCursor.revision };
       }
       return { type: 'start' };
     }
-    if (this.lastSettledItemId) return { type: 'item', itemId: this.lastSettledItemId };
+    if (this.lastSettledItemId) return { type: ITEM_REPLAY_CURSOR, itemId: this.lastSettledItemId };
     return { type: 'start' };
   }
 }

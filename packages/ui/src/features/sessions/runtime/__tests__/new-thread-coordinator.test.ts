@@ -1,7 +1,8 @@
 /** A draft's first send: one daemon chat per draft, kept for a retry, cleaned up when the draft is abandoned. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { archiveChat, createChat, discardChat, setChatConfig, setChatTuning } from '../../../../lib/api/chats';
+import { archiveChat, discardChat, setChatConfig, setChatTuning } from '../../../../lib/api/chats';
+import { createAcpSession } from '../../../../lib/daemon/acp-sessions';
 import { enableWorktree } from '../../../../lib/api/git';
 import { mfToast } from '../../../../lib/toast';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
@@ -12,6 +13,7 @@ import { createForLocal, isCreateInFlight, isCreatePending, subscribeCreateLifec
 import { useNewThreadReady } from '../new-thread-ready-store';
 
 vi.mock('../../../../lib/api/chats');
+vi.mock('../../../../lib/daemon/acp-sessions');
 vi.mock('../../../../lib/api/git');
 vi.mock('../../../../lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
@@ -28,7 +30,7 @@ const SNAPSHOT: DraftCfg = {
   ultracode: false,
   adaptiveThinking: false,
 };
-const BODY = { projectId: 'p1', adapterId: 'claude', model: 'snapshot-model', permissionMode: 'default' };
+const DRAFT = { projectId: 'p1', model: 'snapshot-model', permissionMode: 'default' };
 const WORKTREE = { worktreePath: '/wt/feat', branchName: 'feat/x' };
 const PENDING_WORKTREE = { pendingWorktree: { baseBranch: 'main', branchName: 'feat/new' } };
 
@@ -55,38 +57,46 @@ let created: number;
 beforeEach(() => {
   vi.resetAllMocks();
   created = 0;
-  vi.mocked(createChat).mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);
+  vi.mocked(createAcpSession).mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);
   vi.mocked(archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(discardChat).mockResolvedValue(undefined);
   useDraftReturnTarget.getState().setReturnTarget('chat-T');
 });
 afterEach(() => resetNewThreadDraft(ID));
 
-it.each<[string, Partial<DraftCfg>, object, unknown[][]]>([
-  ['a project draft', {}, BODY, []],
+it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
+  ['a project draft', {}, ['claude', DRAFT], []],
   [
     'an existing worktree',
     { projectId: 'p2', adapterId: 'codex', model: 'gpt-5', permissionMode: 'plan', ...WORKTREE },
-    { projectId: 'p2', adapterId: 'codex', model: 'gpt-5', permissionMode: 'plan', ...WORKTREE },
+    [
+      'codex',
+      { projectId: 'p2', worktree: { path: '/wt/feat', branchName: 'feat/x' }, model: 'gpt-5', permissionMode: 'plan' },
+    ],
     [],
   ],
-  ['a new worktree, made once the chat exists', PENDING_WORKTREE, BODY, [[PORT, 'chat-1', 'main', 'feat/new']]],
+  [
+    'a new worktree, made once the chat exists',
+    PENDING_WORKTREE,
+    ['claude', DRAFT],
+    [[PORT, 'chat-1', 'main', 'feat/new']],
+  ],
   [
     'no project, whatever worktree it still holds',
     { projectId: null, ...WORKTREE, ...PENDING_WORKTREE },
-    { noProject: true, adapterId: 'claude', model: 'snapshot-model', permissionMode: 'default' },
+    ['claude', { model: 'snapshot-model', permissionMode: 'default' }],
     [],
   ],
   [
     'a temporary session, whatever worktree it still holds',
     { temporary: true, ...WORKTREE, ...PENDING_WORKTREE },
-    { ...BODY, temporary: true },
+    ['claude', { ...DRAFT, temporary: true }],
     [],
   ],
-])('creates the chat for %s and retires the draft', async (_what, cfg, body, worktrees) => {
+])('creates the chat for %s and retires the draft', async (_what, cfg, create, worktrees) => {
   stash(cfg);
   await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
-  expect(vi.mocked(createChat).mock.calls).toStrictEqual([[PORT, body]]);
+  expect(vi.mocked(createAcpSession).mock.calls).toStrictEqual([[PORT, ...create]]);
   expect(vi.mocked(enableWorktree).mock.calls).toEqual(worktrees);
   expect(draftState()).toEqual(COMMITTED);
 });
@@ -108,17 +118,17 @@ it.each<[string, DraftCfg | undefined, RegExp]>([
 ])('creates nothing for %s', async (_what, cfg, message) => {
   if (cfg) setDraftConfig(ID, cfg);
   await expect(send()).rejects.toThrow(message);
-  expect(createChat).not.toHaveBeenCalled();
+  expect(createAcpSession).not.toHaveBeenCalled();
 });
 
 describe('a stage that fails', () => {
   it('keeps the draft when the create itself fails, and a retry creates afresh', async () => {
-    vi.mocked(createChat).mockRejectedValueOnce(new Error('create failed'));
+    vi.mocked(createAcpSession).mockRejectedValueOnce(new Error('create failed'));
     stash();
     await expect(send()).rejects.toThrow('create failed');
     expect(draftState()).toEqual({ ...KEPT, inFlight: false });
     await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
-    expect(createChat).toHaveBeenCalledTimes(2);
+    expect(createAcpSession).toHaveBeenCalledTimes(2);
     expect(draftState()).toEqual(COMMITTED);
   });
 
@@ -139,7 +149,7 @@ describe('a stage that fails', () => {
       await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
       unsubscribe();
       expect(pending).toEqual([true, false, true, false]);
-      expect(createChat).toHaveBeenCalledTimes(1);
+      expect(createAcpSession).toHaveBeenCalledTimes(1);
       const tuning = { effort: 'high', fast: true, ultracode: false, adaptiveThinking: true };
       expect(vi.mocked(setChatTuning).mock.calls).toEqual(Array(2).fill([PORT, 'chat-1', tuning]));
       expect(vi.mocked(setChatConfig).mock.calls).toEqual(Array(2).fill([PORT, 'chat-1', { planMode: true }]));
@@ -151,7 +161,7 @@ describe('a stage that fails', () => {
 it('shares one workflow between concurrent callers, in flight until the last stage is done', async () => {
   const chat = deferred<Chat>();
   const tuned = deferred<Chat>();
-  vi.mocked(createChat).mockReturnValueOnce(chat.promise);
+  vi.mocked(createAcpSession).mockReturnValueOnce(chat.promise);
   vi.mocked(setChatTuning).mockReturnValueOnce(tuned.promise);
   stash();
   const first = send();
@@ -162,7 +172,7 @@ it('shares one workflow between concurrent callers, in flight until the last sta
   expect(draftState()).toMatchObject({ pending: true, inFlight: true });
   tuned.resolve({} as Chat);
   await expect(first).resolves.toEqual({ remoteId: 'chat-shared' });
-  expect(createChat).toHaveBeenCalledTimes(1);
+  expect(createAcpSession).toHaveBeenCalledTimes(1);
   expect(draftState()).toEqual(COMMITTED);
 });
 
@@ -181,7 +191,7 @@ describe('an abandoned draft', () => {
 
     stash({ projectId: 'fresh' });
     await expect(send()).resolves.toEqual({ remoteId: 'chat-2' });
-    expect(createChat).toHaveBeenLastCalledWith(PORT, { ...BODY, projectId: 'fresh' });
+    expect(createAcpSession).toHaveBeenLastCalledWith(PORT, 'claude', { ...DRAFT, projectId: 'fresh' });
     expect(vi.mocked(archiveChat).mock.calls).toEqual(archived);
     expect(vi.mocked(discardChat).mock.calls).toEqual(discarded);
     expect([...getDiscardedChatIds()]).toEqual(discarded.length ? ['chat-1'] : []);
@@ -191,7 +201,7 @@ describe('an abandoned draft', () => {
   it('whose create answers late archives that chat and leaves its replacement alone', async () => {
     const old = deferred<Chat>();
     const replacement = deferred<Chat>();
-    vi.mocked(createChat).mockReturnValueOnce(old.promise).mockReturnValueOnce(replacement.promise);
+    vi.mocked(createAcpSession).mockReturnValueOnce(old.promise).mockReturnValueOnce(replacement.promise);
     stash();
     const abandoned = send();
     resetNewThreadDraft(ID);

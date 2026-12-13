@@ -29,6 +29,7 @@ import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
 import { ChatLiveSubscription } from './chat-live-subscription';
+import { resolveChatCwd } from '../../../lib/daemon/acp-sessions';
 
 /** What the controller needs from a facade client: the plane's port plus the connect handshake. */
 export type AcpClientHandle = AcpSessionClientPort & { ensureConnected(): Promise<unknown> };
@@ -54,12 +55,14 @@ export class AcpChatController {
     private readonly port: number,
     private readonly ws: DaemonWsClient,
     private readonly resolveClient: (profile: string) => AcpClientHandle = getAcpFacadeClient,
+    private readonly resolveCwd: typeof resolveChatCwd = resolveChatCwd,
   ) {
     this.daemonId = chatId;
     this.threadId = chatId;
     this.state = createChatThreadState(chatId);
     this.plane = new AcpSessionPlane({
       getChatId: () => this.daemonId,
+      resolveSessionCwd: (client) => this.resolveCwd(this.port, this.state.chatConfig, client),
       dispatch: (event) => this.dispatchFromPlane(event),
       isDisposed: () => this.disposed,
       sendRevision: () => this.sendRevision,
@@ -149,10 +152,7 @@ export class AcpChatController {
     await this.plane.reactivate(client, retryHistory);
   }
   readonly subagentHistory = new SubagentHistoryClient(
-    async () => {
-      await this.load();
-      return this.loader.getClient();
-    },
+    () => this.load().then(() => this.loader.getClient()),
     () => this.daemonId,
   );
   searchHistory(query: string) {
@@ -176,9 +176,7 @@ export class AcpChatController {
   }
   public subscribeState(listener: () => void): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => void this.listeners.delete(listener);
   }
   // StrictMode can overlap observers, while the facade plane is gated by setActive.
   public subscribeLive(warmTranscript = true): () => void {

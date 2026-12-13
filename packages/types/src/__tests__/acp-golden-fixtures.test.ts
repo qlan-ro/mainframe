@@ -34,7 +34,6 @@ import {
   CompactionParamsSchema,
   QueueStateParamsSchema,
   ReplayBatchParamsSchema,
-  ReplayCompleteParamsSchema,
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   SessionDetachParamsSchema,
@@ -51,6 +50,10 @@ import {
   InitializeResponseSchema,
   NewSessionRequestSchema,
   NewSessionResponseSchema,
+  ListSessionsRequestSchema,
+  ListSessionsResponseSchema,
+  CloseSessionRequestSchema,
+  CloseSessionResponseSchema,
   PromptRequestSchema,
   PromptResponseSchema,
   ResumeSessionRequestSchema,
@@ -92,10 +95,8 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'session-detach.params.json') return SessionDetachParamsSchema;
   if (name === 'resync.notification.json') return JsonRpcNotificationSchema;
   if (name === 'resync.params.json') return ResyncParamsSchema;
-  if (name === 'replay-complete.notification.json') return JsonRpcNotificationSchema;
   if (name === 'replay-batch.notification.json') return JsonRpcNotificationSchema;
   if (name === 'replay-batch.params.json') return ReplayBatchParamsSchema;
-  if (name.startsWith('replay-complete.params')) return ReplayCompleteParamsSchema;
   if (name === 'compaction.notification.json') return JsonRpcNotificationSchema;
   if (name === 'compaction.params.json') return CompactionParamsSchema;
   if (name === 'retry-status.notification.json') return JsonRpcNotificationSchema;
@@ -124,6 +125,10 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('initialize.response')) return InitializeResponseSchema;
   if (name.startsWith('session-new.request')) return NewSessionRequestSchema;
   if (name.startsWith('session-new.response')) return NewSessionResponseSchema;
+  if (name.startsWith('session-list.request')) return ListSessionsRequestSchema;
+  if (name.startsWith('session-list.response')) return ListSessionsResponseSchema;
+  if (name.startsWith('session-close.request')) return CloseSessionRequestSchema;
+  if (name.startsWith('session-close.response')) return CloseSessionResponseSchema;
   if (name.startsWith('session-prompt.request')) return PromptRequestSchema;
   if (name.startsWith('session-prompt.response')) return PromptResponseSchema;
   if (name.startsWith('session-cancel.notification')) return CancelSessionNotificationSchema;

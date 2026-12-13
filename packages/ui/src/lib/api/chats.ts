@@ -2,7 +2,7 @@ import { browserQuery } from './browser-query';
 import { createChatQueueApi } from '@qlan-ro/mainframe-client-core/api/chat-queue';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import * as http from './http';
-export type { ChatConfigPatch, CreateChatBody } from '@qlan-ro/mainframe-client-core/api/chats';
+export type { ChatConfigPatch } from '@qlan-ro/mainframe-client-core/api/chats';
 
 export const {
   setChatConfig,
@@ -19,7 +19,6 @@ export const {
   trustWorkspace,
   getToolResultContent,
   listChats,
-  createChat,
   renameChat,
   pinChat,
   archiveChat,
