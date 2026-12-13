@@ -9,6 +9,7 @@ import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
+import { desktopPreviewHtml } from './workspace-html-styles';
 import { WorkspaceHtmlToolbar } from './WorkspaceHtmlToolbar';
 
 interface HtmlTabProps {
@@ -48,7 +49,11 @@ function useDocument(tab: RunTab, path: string) {
     void getWorkspaceHtmlPreview(target, controller.signal)
       .then((document) => {
         if (!current() || !useLayoutStore.getState().resolveHtmlTab(id, path, document)) return;
-        setResult({ attempt, state: { status: 'rendering', document, signal: controller.signal } });
+        const srcDoc = desktopPreviewHtml(document.srcDoc);
+        setResult({
+          attempt,
+          state: { status: 'rendering', document: { ...document, srcDoc }, signal: controller.signal },
+        });
       })
       .catch((error: unknown) => {
         if (!current()) return;
@@ -86,7 +91,7 @@ function HtmlDocument({ tab, path }: { tab: RunTab; path: string }) {
             referrerPolicy="no-referrer"
             srcDoc={state.document.srcDoc}
             onLoad={loaded}
-            className="size-full border-0 bg-background"
+            className="size-full border-0 scheme-light [background-color:Canvas]"
           />
         )}
         {state.status === 'error' ? (

@@ -252,3 +252,27 @@ it('uses HTML source permissions for a transcript excerpt without an external fa
     [local.baseUrl + '/api/workspace-html', { purpose: 'source', path, projectId: 'p', chatId: 'c' }],
   ]);
 });
+
+it('keeps saved styles and inline formatting inside the desktop sandbox', async () => {
+  const boot = document.createElement('style');
+  boot.nonce = 'desktop-style';
+  document.head.append(boot);
+  try {
+    setSaved(
+      '<!doctype html><html><head></head><style>p{color:red}</style><body><p style="color:green">Report</p></body></html>',
+    );
+    open();
+    render(show());
+    const frame = await screen.findByTestId('html-preview-frame');
+    expect(frame.getAttribute('sandbox')).toBe('');
+    const preview = new DOMParser().parseFromString(frame.getAttribute('srcdoc')!, 'text/html');
+    const sheets = Array.from(preview.querySelectorAll('style'));
+    expect(sheets.map((sheet) => sheet.nonce)).toEqual([boot.nonce, boot.nonce]);
+    expect(sheets[0]?.textContent).toContain('p{color:red}');
+    const [selector, declarations] = sheets[1]!.textContent!.split('{');
+    expect(preview.querySelector(selector!)).toBe(preview.querySelector('p'));
+    expect(declarations).toContain('color:green');
+  } finally {
+    boot.remove();
+  }
+});

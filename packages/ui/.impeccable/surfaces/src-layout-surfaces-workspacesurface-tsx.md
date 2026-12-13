@@ -31,7 +31,7 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 
 ## HTML files
 
-Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Load the saved document and its permitted local styles and images when the tab first appears.
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Give transparent pages a white background so default black text stays readable in dark mode. Load the saved document and its permitted local styles and images when the tab first appears.
 
 - Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
 - Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
