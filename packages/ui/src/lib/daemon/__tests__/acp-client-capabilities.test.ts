@@ -123,8 +123,9 @@ it.each([
   expect(await failure).toMatchObject(error);
   expect(failed.socket.closed).toBe(true);
   expect(client.connected).toBe(false);
-  await expect(client.prompt('chat', 'hi')).rejects.toThrow(/not connected/);
-  await expect(client.prompt('chat', 'hi')).rejects.toBeInstanceOf(NotSentError);
+  const prompt = () => client.prompts.start({ sessionId: 'chat', prompt: [{ type: 'text', text: 'hi' }] });
+  expect(prompt).toThrow(/not connected/);
+  expect(prompt).toThrow(NotSentError);
   expect(client.mainframeCapabilities).toEqual(STREAMING);
   expect(negotiated).not.toHaveBeenCalled();
   first.receive(RUNNING);

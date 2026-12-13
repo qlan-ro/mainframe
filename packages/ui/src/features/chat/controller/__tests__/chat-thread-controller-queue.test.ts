@@ -4,7 +4,7 @@
  * (`user-sent.ts`) for what the user sends, never for a prompt the daemon releases by itself.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { PromptResponse, QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
@@ -68,13 +68,12 @@ it('Send now on a held row re-pins once, as the row goes out, and not for a row 
   await ctrl.sendHeld('missing-row');
   expect(heard).not.toHaveBeenCalled();
 
-  let answer!: (response: PromptResponse) => void;
-  const prompt = vi.spyOn(acpClient, 'prompt').mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  const sent = ctrl.sendHeld('q1');
-  await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce());
-  expect(prompt).toHaveBeenCalledOnce();
-  answer({ stopReason: 'end_turn' } as PromptResponse);
-  await sent;
+  await ctrl.sendHeld('q1');
+  expect(heard).toHaveBeenCalledOnce();
+  expect(acpClient.promptCalls.map(({ text }) => text)).toEqual(['queued while running']);
+  acpClient.promptCalls[0]!.insert('message:0:top:q1');
+  await flushMicrotasks();
+  await ctrl.sendHeld('q1');
   expect(heard).toHaveBeenCalledOnce();
 });
 

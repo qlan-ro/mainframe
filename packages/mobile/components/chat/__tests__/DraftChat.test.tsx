@@ -22,14 +22,17 @@ const mocks = vi.hoisted(() => ({
   persistConfig: vi.fn(),
   send: vi.fn(),
   setParams: vi.fn(),
+  keys: 0,
   onSend: undefined as ComponentProps<typeof Composer>['onSend'] | undefined,
 }));
+/** The idempotency key each prompt went out under. */
+const sentKeys = () => mocks.send.mock.calls.map((call) => call[6]);
 
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
 vi.mock('../../../lib/api', () => ({ createChat: mocks.createChat }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));
 vi.mock('../../../store/chats', () => ({ useChatsStore: { getState: () => ({ addChat: mocks.addChat }) } }));
-vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => `key-${++mocks.keys}` }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(() => null), setItem: vi.fn() },
 }));
@@ -85,9 +88,24 @@ it('retries a failed first prompt on the created chat and adopts it after accept
     'Label the seedlings',
     [],
     undefined,
+    expect.any(String),
   );
+  expect(new Set(sentKeys()).size).toBe(1);
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();
+});
+
+it('sends a changed message, or the next one, under a new key', async () => {
+  mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+  render(<DraftChat />);
+
+  await expect(mocks.onSend?.('Label the seedlings', [])).rejects.toThrow('Offline');
+  await act(async () => {
+    await mocks.onSend?.('Label the seedlings by row', []);
+    await mocks.onSend?.('Label the seedlings by row', []);
+  });
+
+  expect(new Set(sentKeys()).size).toBe(3);
 });
 
 it.each([

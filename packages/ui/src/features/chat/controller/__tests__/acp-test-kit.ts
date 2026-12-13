@@ -7,7 +7,7 @@
  * so a shared mock here would not apply to the importing file) — only the
  * fixture builders and the fake ACP client/WS live here.
  */
-import { vi } from 'vitest';
+import { vi, type Mock } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type {
   Chat,
@@ -34,6 +34,7 @@ import type {
   SnapshotRejectedListener,
   TranscriptClearedListener,
   TurnRowListener,
+  PromptExtensions,
 } from '@qlan-ro/mainframe-client-core';
 import { makeFakeWs, type FakeWs } from './fake-chat-ws';
 export { makeFakeWs, type FakeWs } from './fake-chat-ws';
@@ -43,9 +44,29 @@ import { AcpChatController, type AcpClientHandle } from '../acp-chat-controller'
 export const CHAT_ID = 'chat-abc';
 export const PORT = 9999;
 
+/** One `session/prompt` attempt, waiting until the test answers it. */
+export interface FakePromptCall {
+  sessionId: string;
+  text: string;
+  extra?: Pick<PromptRequest, '_meta'>;
+  request: PromptRequest;
+  /** Answers it as inserted under `messageId`. */
+  insert(messageId: string): void;
+  /** Answers it with a JSON-RPC error, or drops its connection with `PromptConnectionLost`. */
+  refuse(error: unknown): void;
+}
+
+/** What a Mainframe daemon honors in a prompt. */
+export const MAINFRAME_PROMPTS: PromptExtensions = {
+  delivery: ['hold', 'steer', 'steer_only'],
+  attachmentIds: true,
+  command: true,
+};
+
 export interface FakeAcpClient extends AcpClientHandle {
   connected: boolean;
-  readonly promptCalls: Array<{ sessionId: string; text: string; extra?: Pick<PromptRequest, '_meta'> }>;
+  readonly prompts: { extensions: PromptExtensions; start: Mock<(request: PromptRequest) => Promise<PromptResponse>> };
+  readonly promptCalls: FakePromptCall[];
   readonly resumeCalls: Array<{ sessionId: string; cursor: ReplayCursor | undefined }>;
   readonly cancelCalls: string[];
   readonly respondCalls: Array<{ id: JsonRpcRequestId; response: RequestPermissionResponse }>;
@@ -88,7 +109,9 @@ function channel<Args extends unknown[]>() {
 }
 
 /** Defaults to no capabilities (a pre-D3/D4 daemon): a suite that doesn't opt in stays on the legacy path. */
-export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilities | null } = {}): FakeAcpClient {
+export function makeFakeAcpClient(
+  options: { capabilities?: MainframeCapabilities | null; promptExtensions?: PromptExtensions } = {},
+): FakeAcpClient {
   const update = channel<Parameters<SessionUpdateListener>>();
   const permission = channel<Parameters<PermissionRequestListener>>();
   const gateResolved = channel<Parameters<GateResolvedListener>>();
@@ -118,9 +141,22 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
     },
 
     ensureConnected: vi.fn().mockResolvedValue(undefined),
-    async prompt(sessionId, text, extra) {
-      client.promptCalls.push({ sessionId, text, extra });
-      return { _meta: {} } as PromptResponse;
+    prompts: {
+      extensions: options.promptExtensions ?? MAINFRAME_PROMPTS,
+      start: vi.fn((request: PromptRequest) => {
+        const { sessionId, prompt, _meta } = request;
+        const text = prompt.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+        return new Promise<PromptResponse>((resolve, reject) => {
+          client.promptCalls.push({
+            sessionId,
+            text,
+            ...(_meta && { extra: { _meta } }),
+            request,
+            insert: (messageId) => resolve({ messageId }),
+            refuse: reject,
+          });
+        });
+      }),
     },
     cancel: (sessionId) => void client.cancelCalls.push(sessionId),
     detach: (sessionId) => void client.detachCalls.push(sessionId),

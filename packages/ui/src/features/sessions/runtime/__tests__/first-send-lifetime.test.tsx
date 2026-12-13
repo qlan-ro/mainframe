@@ -14,7 +14,7 @@ import {
   SETUP,
   switchTo,
   text,
-  TIMEOUT,
+  UNCONFIRMED,
   type,
   unsent,
 } from './sessions-runtime-fixture';
@@ -64,7 +64,7 @@ it('shows in the tab of its chat only', async () => {
   const { showChat } = mount();
   const id = await openDraft();
   await type('unsent in the tab');
-  prompt.mockRejectedValueOnce(TIMEOUT);
+  prompt.mockRejectedValueOnce(UNCONFIRMED);
   await send();
   const chatId = chatControllerRegistry.get(id)!.getDaemonId();
   await openDraft();
@@ -129,7 +129,7 @@ it.each<[string, (chatId: string) => unknown]>([
   await send();
   await act(async () => end(unsent()[0]!.threadId));
   expect(unsent()).toEqual([]);
-  await act(async () => refuse(TIMEOUT));
+  await act(async () => refuse(UNCONFIRMED));
   await flush();
   expect(unsent()).toEqual([]);
 });

@@ -6,6 +6,7 @@ export * from './content.js';
 export * from './extensions.js';
 export * from './extensions-notifications.js';
 export * from './extensions-payload.js';
+export * from './extensions-prompt.js';
 export * from './jsonrpc.js';
 export * from './open-values.js';
 export * from './permission.js';

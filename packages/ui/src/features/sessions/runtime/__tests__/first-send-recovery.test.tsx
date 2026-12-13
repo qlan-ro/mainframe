@@ -14,7 +14,6 @@ import {
   send,
   SETUP,
   text,
-  TIMEOUT,
   toast,
   type,
   unsent,
@@ -77,13 +76,6 @@ it.each<[string, () => void, string, string]>([
     () => failPrompt({ code: -32602, message: 'invalid params' }),
     NOT_SENT,
     'The daemon could not read the message.',
-  ],
-  ['the prompt times out', () => failPrompt(TIMEOUT), MAYBE_SENT, 'The daemon did not answer in time.'],
-  [
-    'the connection is lost after writing',
-    () => failPrompt({ code: -32000, message: 'connection closed' }),
-    MAYBE_SENT,
-    'The connection to the daemon was lost.',
   ],
   ['the agent may have seen it', () => failPrompt(refusal('The turn failed', {})), MAYBE_SENT, 'The turn failed'],
 ])(

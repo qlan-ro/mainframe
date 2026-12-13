@@ -1,11 +1,6 @@
 /**
- * Optimistic-send reconcile helpers — pure functions the controller composes.
- *
- * Reconcile = count-aware + server-authoritative (judo-A): each confirmed
- * server user-message clears at most one optimistic pending, oldest-first, by a
- * normalized-text multiset. No time window, no empty-text wildcard, no
- * over-clearing of legitimate duplicate sends. Every facade transcript
- * refresh feeds the SAME matcher with the full confirmed user-message list.
+ * Optimistic sends: the pending bubble a send shows until its outcome. An inserted send leaves by the
+ * `messageId` its `session/prompt` answer names (`inserted-sends.ts`), never by its text.
  */
 import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState, PendingUserMessage } from './chat-thread-state';
@@ -16,30 +11,6 @@ let localIdCounter = 0;
 export function createLocalId(prefix: string): string {
   localIdCounter += 1;
   return `${prefix}_${Date.now().toString(36)}${localIdCounter.toString(36)}`;
-}
-
-export function normalizeText(value: string): string {
-  return value.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-// Sentinel key for attachment-only (no meaningful text) messages, so an empty
-// server text can never wildcard-match a text-bearing pending.
-const ATTACHMENT_KEY = '\0attachment';
-
-export function reconcileKey(text: string): string {
-  const fp = normalizeText(text);
-  return fp.length > 0 ? fp : ATTACHMENT_KEY;
-}
-
-/** Any part list with `{type:'text', text}` members — DisplayContent and aui parts both qualify. */
-export interface ReconcilableContent {
-  readonly type: string;
-  readonly text?: string;
-}
-
-export function contentKey(content: readonly ReconcilableContent[]): string {
-  const textBlock = content.find((c) => c.type === 'text' && typeof c.text === 'string');
-  return reconcileKey(textBlock?.text ?? '');
 }
 
 /**
@@ -64,30 +35,6 @@ export function buildPendingMessage(
   };
 }
 
-export function reconcilePendings(
-  pendings: Readonly<Record<string, PendingUserMessage>>,
-  serverMessages: readonly { content: readonly ReconcilableContent[] }[],
-): string[] {
-  const remaining = new Map<string, number>();
-  for (const m of serverMessages) {
-    const k = contentKey(m.content);
-    remaining.set(k, (remaining.get(k) ?? 0) + 1);
-  }
-  const matched: string[] = [];
-  const oldestFirst = Object.values(pendings)
-    .filter((p): p is PendingUserMessage => p.status === 'pending')
-    .sort((a, b) => a.createdAt - b.createdAt);
-  for (const p of oldestFirst) {
-    const k = reconcileKey(p.text);
-    const n = remaining.get(k) ?? 0;
-    if (n > 0) {
-      remaining.set(k, n - 1);
-      matched.push(p.clientId);
-    }
-  }
-  return matched;
-}
-
 // ---------------------------------------------------------------------------
 // Optimistic-pending reducer slice (delegated to by reduceChatThreadState)
 // ---------------------------------------------------------------------------
@@ -103,6 +50,8 @@ export type LocalMessageEvent =
       stage?: 'upload' | 'send';
       /** Fallback source when the pending was already removed from state (e.g. a race with a correct reconcile) — the failure indicator must still render (R3.3). */
       pending?: PendingUserMessage;
+      /** Failed after the composer moved on, so a Retry needs the attachments. */
+      retainAttachments?: boolean;
     }
   | { type: 'local.message.attachments_restored'; clientId: string }
   | { type: 'local.message.retrying'; clientId: string }
@@ -152,7 +101,7 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
           ...state.pendingUserMessages,
           [event.clientId]: {
             ...rest,
-            ...(current.retainAttachmentsForRetry && attachments ? { attachments } : {}),
+            ...((current.retainAttachmentsForRetry || event.retainAttachments) && attachments ? { attachments } : {}),
             status: 'failed',
             error: event.error,
             stage: event.stage,

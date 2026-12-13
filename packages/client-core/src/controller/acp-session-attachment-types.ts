@@ -7,8 +7,6 @@ import type {
   ReplayCursor,
   JsonRpcRequestId,
   MainframeCapabilities,
-  PromptRequest,
-  PromptResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
   ResumeSessionResponse,
@@ -32,6 +30,7 @@ import type {
 import type { TurnRowInfo } from '../acp-turn-rows';
 import type { CapabilitiesListener } from '../acp-capability-state';
 import type { AcpFacadeClient, GapListener } from '../acp-client';
+import type { AcpPrompts } from '../acp-prompt-client';
 import type { ReplayStage } from './acp-replay-stage';
 import type { ChatStateEvent } from './chat-thread-state';
 
@@ -60,7 +59,7 @@ export interface AcpSessionClientPort {
   /** A `turn_rows` snapshot message could not be read (todo #467) — absent on a client that never opts into turn rows. */
   onSnapshotRejected?(listener: SnapshotRejectedListener): () => void;
   onGap(listener: GapListener): () => void;
-  prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
+  readonly prompts: Pick<AcpPrompts, 'start' | 'extensions'>;
   cancel(sessionId: string): void;
   resume(
     sessionId: string,

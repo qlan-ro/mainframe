@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { ContentBlockSchema } from './content.js';
+import { JsonRpcRequestIdSchema } from './jsonrpc.js';
 
 export type SessionId = string;
 export type ProtocolVersion = number;
@@ -63,26 +64,42 @@ export const NewSessionResponseSchema = z
   .loose();
 export type NewSessionResponse = z.infer<typeof NewSessionResponseSchema>;
 
+/** The longest `idempotencyKey` the schema allows, in characters. */
+export const IDEMPOTENCY_KEY_MAX_CHARS = 255;
+
+/** One submission's key: the same on every attempt, never derived from its content. Omitted and `null` mean none. */
+export const IdempotencyKeySchema = z.string().refine((key) => {
+  const chars = [...key].length;
+  return chars >= 1 && chars <= IDEMPOTENCY_KEY_MAX_CHARS;
+}, 'idempotencyKey must be 1 to 255 characters');
+
 export const PromptRequestSchema = z
   .object({
     sessionId: z.string(),
     prompt: z.array(ContentBlockSchema),
+    idempotencyKey: IdempotencyKeySchema.nullish(),
     _meta: z.record(z.string(), z.unknown()).optional(),
   })
   .loose();
 export type PromptRequest = z.infer<typeof PromptRequestSchema>;
 
-/**
- * Acceptance of a prompt, distinct from turn completion (spec: "`session/
- * prompt` acceptance is separate from turn completion"). `_meta` carries the
- * Mainframe queued-state extension when the prompt was accepted mid-turn.
- */
+/** Sent only once the user message is inserted: `messageId` is the id its `user_message` update carries. */
 export const PromptResponseSchema = z
   .object({
+    messageId: z.string(),
     _meta: z.record(z.string(), z.unknown()).optional(),
   })
   .loose();
 export type PromptResponse = z.infer<typeof PromptResponseSchema>;
+
+/** `$/cancel_request`: the id of a request the sender issued, matched only against that sender's requests. */
+export const CancelRequestNotificationSchema = z
+  .object({
+    requestId: JsonRpcRequestIdSchema,
+    _meta: z.record(z.string(), z.unknown()).optional(),
+  })
+  .loose();
+export type CancelRequestNotification = z.infer<typeof CancelRequestNotificationSchema>;
 
 export const CancelSessionNotificationSchema = z
   .object({

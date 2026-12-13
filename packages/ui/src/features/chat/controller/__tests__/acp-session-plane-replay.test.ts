@@ -155,7 +155,7 @@ it('shows a turn sent over a new connection at once, not inside the dead one’s
   await resync(rig);
   rig.client.bumpConnectionGenerationSilently();
 
-  await rig.plane.sendPrompt('hello', {});
+  rig.plane.sendPrompt('hello', {}, 'key-1');
   rig.say('answer');
   rig.complete();
 

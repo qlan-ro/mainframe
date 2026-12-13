@@ -13,7 +13,6 @@ import {
   type ChatStateEvent,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane } from './acp-session-plane';
-import { reconcilePendings } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
@@ -60,7 +59,7 @@ export class AcpChatController {
     this.state = createChatThreadState(chatId);
     this.plane = new AcpSessionPlane({
       getChatId: () => this.daemonId,
-      dispatch: (event) => this.dispatchFromPlane(event),
+      dispatch: (event) => this.dispatch(event),
       isDisposed: () => this.disposed,
       sendRevision: () => this.sendRevision,
     });
@@ -70,7 +69,10 @@ export class AcpChatController {
       getState: () => this.state,
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
-      sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
+      sendPrompt: (text, meta, key) => this.plane.sendPrompt(text, meta, key),
+      promptExtensions: () => this.plane.promptExtensions,
+      showsQueue: () => this.plane.showsQueue,
+      sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),
       announceUserSend: () => this.announceUserSend(),
     };
     this.stop = new ChatStop(
@@ -272,15 +274,6 @@ export class AcpChatController {
   }
   public clearWorktreeSwitch(): void {
     this.dispatch({ type: 'worktree.switch.cleared' });
-  }
-  private dispatchFromPlane(event: ChatStateEvent): void {
-    if (event.type === 'transcript.updated') {
-      const raw = this.plane.takeUnreconciledUserMessages();
-      for (const clientId of reconcilePendings(this.state.pendingUserMessages, raw)) {
-        this.dispatch({ type: 'local.message.reconciled', clientId });
-      }
-    }
-    this.dispatch(event);
   }
   public reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
     return this.config.reconcile(chatId, request);

@@ -1,5 +1,7 @@
 /** `AcpChatController.retryMessage`: Retry on a "Failed to send" bubble. */
 import { beforeEach, expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
@@ -17,7 +19,15 @@ import { publishCommands } from '../../commands/command-registry';
 import { withSteer } from '../steer';
 import { TranscriptProjector } from '../transcript-projector';
 import { onUserSent } from '../user-sent';
-import { CHAT_ID, PORT, makeChat, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
+import {
+  CHAT_ID,
+  PORT,
+  flushMicrotasks,
+  makeChat,
+  makeCompleteAttachment,
+  makeController,
+  makeMsg,
+} from './acp-test-kit';
 
 /** A controller whose one send failed at its upload. */
 async function afterFailedUpload(text = 'retry me') {
@@ -43,7 +53,9 @@ it('prompts again with the text alone, and the message is pending once more', as
 
   await ctrl.retryMessage(clientId);
 
-  expect(acpClient.promptCalls).toEqual([{ sessionId: CHAT_ID, text: 'retry me', extra: {} }]);
+  expect(acpClient.promptCalls.map(({ request }) => request)).toEqual([
+    { sessionId: CHAT_ID, prompt: [{ type: 'text', text: 'retry me' }], idempotencyKey: expect.any(String) },
+  ]);
   expect(uploadAttachments).not.toHaveBeenCalled();
   expect(unarchiveNativeSession).not.toHaveBeenCalled();
   expect(pending()).toMatchObject({ status: 'pending' });
@@ -88,16 +100,23 @@ it('leaves the failed message alone while the working directory is missing, or f
   expect(acpClient.promptCalls).toHaveLength(1);
 });
 
-it('a retry that fails in its turn is at the send stage, and the next one is still the same command', async () => {
+it('a retry that cannot be written is at the send stage, and the next one is the same command under the same key', async () => {
   publishCommands([{ name: 'review', description: 'Review the diff', source: 'mainframe' }]);
   const { ctrl, acpClient, clientId, pending } = await afterFailedUpload('/review');
-  vi.spyOn(acpClient, 'prompt').mockRejectedValueOnce(new Error('socket closed'));
+  const lost = new NotSentError('connection closed');
+  acpClient.prompts.start.mockImplementationOnce(() => {
+    throw lost;
+  });
 
-  await expect(ctrl.retryMessage(clientId)).rejects.toThrow('socket closed');
+  await expect(ctrl.retryMessage(clientId)).rejects.toBe(lost);
   expect(pending()).toMatchObject({ status: 'failed', stage: 'send' });
 
   await ctrl.retryMessage(clientId);
-  expect(acpClient.prompt).toHaveBeenLastCalledWith(CHAT_ID, '/review', {
+  const [unsent, sent] = acpClient.prompts.start.mock.calls.map(([request]) => request);
+  expect(sent).toEqual({
+    sessionId: CHAT_ID,
+    prompt: [{ type: 'text', text: '/review' }],
+    idempotencyKey: unsent!.idempotencyKey,
     _meta: { '_mainframe.dev': { command: { name: 'review', source: 'mainframe' } } },
   });
 });
@@ -108,33 +127,34 @@ it('uploads a steered image again, and shows it once when its queue row comes be
   await ctrl.sendMessage(makeMsg('Start the review'));
   const shown = () => new TranscriptProjector().projectMessages(ctrl.getState()).map(({ id }) => id);
   const [starter] = shown();
-  const refusal = new Error('Prompt refused');
-  const shownBeforeTheAnswer: string[][] = [];
-  acpClient.prompt = vi
-    .fn()
-    .mockRejectedValueOnce(refusal)
-    .mockImplementationOnce(async () => {
-      const row = { chatId: CHAT_ID, content: 'Check the rain plan', timestamp: '2026-12-08T10:00:00.000Z' };
-      acpClient.emitQueueState(CHAT_ID, [
-        { ...row, messageId: 'steered', uuid: 'steered', steered: true, attachmentIds: ['retry-upload'] },
-      ]);
-      shownBeforeTheAnswer.push(shown());
-      return {};
-    });
-
   const steer = {
     ...makeMsg('Check the rain plan', [makeCompleteAttachment('rain.png')]),
     runConfig: withSteer(undefined),
   };
-  await expect(ctrl.sendMessage(steer, undefined, true)).rejects.toBe(refusal);
+  await ctrl.sendMessage(steer, undefined, true);
+  // Refused without ruling out that the agent got it: Retry, not a queued send.
+  const unconfirmed = 'Could not confirm that the agent received this message (timed out)';
+  acpClient.promptCalls[1]!.refuse({
+    code: PROMPT_REFUSED,
+    message: 'Prompt refused',
+    data: { '_mainframe.dev': { reason: unconfirmed } },
+  });
+  await flushMicrotasks();
   const failed = Object.values(ctrl.getState().pendingUserMessages).find(({ status }) => status === 'failed')!;
   expect(failed.steerAttachmentIds).toEqual(['first-upload']);
   await ctrl.retryMessage(failed.clientId);
+  const row = { chatId: CHAT_ID, content: 'Check the rain plan', timestamp: '2026-12-08T10:00:00.000Z' };
+  acpClient.emitQueueState(CHAT_ID, [
+    { ...row, messageId: 'steered', uuid: 'steered', steered: true, attachmentIds: ['retry-upload'] },
+  ]);
 
-  expect(shownBeforeTheAnswer).toEqual([['steered', starter]]);
+  expect(shown()).toEqual(['steered', starter]);
   const uploads = vi.mocked(uploadAttachments).mock.calls;
   expect(uploads).toEqual([uploads[0], uploads[0]]);
-  expect(acpClient.prompt).toHaveBeenLastCalledWith(CHAT_ID, 'Check the rain plan', {
-    _meta: { '_mainframe.dev': { attachmentIds: ['retry-upload'], steer: true } },
+  const [, first, retried] = acpClient.promptCalls.map(({ request }) => request);
+  expect(retried).toEqual({
+    ...first,
+    prompt: [{ type: 'text', text: 'Check the rain plan' }],
+    _meta: { '_mainframe.dev': { attachmentIds: ['retry-upload'], delivery: 'steer_only' } },
   });
 });

@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { CLAIM_MS, useHeldQueue } from '../held-queue-store';
-import { heldTimestamp, matchQueued, noteQueued } from '../sent-order';
 
 const KEY = 'mf:held-queue';
 const at = (second: number) => `2026-11-24T10:00:0${second}.000Z`;
@@ -75,7 +74,7 @@ describe('held queue store (C10)', () => {
     expect(Object.keys(store().byChat)).toEqual(['chat-3']);
   });
 
-  it('clears project and legacy rows from fresh storage and forgets sent-only chats', () => {
+  it('clears project and legacy rows from fresh storage', () => {
     const row = { messageId: 'm1', content: 'text', timestamp: 't' };
     storeElsewhere({
       tagged: [{ ...row, daemon: 'local', projectId: 'p' }],
@@ -84,12 +83,10 @@ describe('held queue store (C10)', () => {
       elsewhere: [{ ...row, daemon: 'other', projectId: 'p' }],
       unrelated: [{ ...row, daemon: 'local', projectId: 'other' }],
     });
-    for (const chatId of ['sent-only', 'tagged']) noteQueued(chatId, { queuedMessageId: 'q', timestamp: 't' });
 
-    store().clearProject('p', ['legacy', 'sent-only', 'unrelated']);
+    store().clearProject('p', ['legacy', 'unrelated']);
 
     expect(Object.keys(store().byChat)).toEqual(['unknown', 'elsewhere', 'unrelated']);
-    expect([heldTimestamp('tagged', 'q'), heldTimestamp('sent-only', 'q')]).toEqual([undefined, undefined]);
   });
 });
 
@@ -157,30 +154,5 @@ describe('a row being sent', () => {
     expect(stored()['chat-1'][0]).not.toHaveProperty('refused');
 
     expect([start('m1', 'p2'), start('m1', 'p2'), start('m2')]).toEqual([true, false, false]);
-  });
-});
-
-describe('where a row sent now stood before', () => {
-  const places = () => ['q1', 'q2', 'other'].map((id) => heldTimestamp('chat-1', id));
-  beforeEach(() => store().clearChat('chat-1'));
-
-  it('goes with its own id, whatever the text, the files or the order of the agent’s queue', () => {
-    noteQueued('chat-1', { queuedMessageId: 'q1', timestamp: 't1' });
-    matchQueued('chat-1', [ref('other', 1, 'again'), ref('q1', 2, 'again')]);
-    noteQueued('chat-1', { queuedMessageId: 'q2', timestamp: 't2' });
-    matchQueued('chat-1', [ref('q2', 3, 'again'), ref('q1', 2, 'reworded'), ref('other', 1, 'again', ['a2'])]);
-    expect(places()).toEqual(['t1', 't2', undefined]);
-  });
-
-  it('is kept until the row has been in the queue and left, or its chat ends', () => {
-    for (const id of ['q1', 'q2']) noteQueued('chat-1', { queuedMessageId: id, timestamp: 't' });
-    matchQueued('chat-1', []);
-    expect(places()).toEqual(['t', 't', undefined]);
-    matchQueued('chat-1', [ref('q1', 1)]);
-    matchQueued('chat-1', []);
-    expect(places()).toEqual([undefined, 't', undefined]);
-
-    store().clearChat('chat-1');
-    expect(places()).toEqual([undefined, undefined, undefined]);
   });
 });

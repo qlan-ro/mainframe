@@ -1,5 +1,5 @@
-import { AcpFacadeClient, acpSocketUrl, type ClientSocket } from '@qlan-ro/mainframe-client-core';
-import { MAINFRAME_META_NAMESPACE, type Chat } from '@qlan-ro/mainframe-types';
+import { AcpFacadeClient, acpSocketUrl, promptRequest, type ClientSocket } from '@qlan-ro/mainframe-client-core';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SelectedImage } from '../components/chat/Composer';
 import { addMention, uploadAttachments } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
@@ -11,7 +11,9 @@ export async function sendDraftPrompt(
   chat: Chat,
   text: string,
   images: SelectedImage[],
-  metadata?: { command?: { name: string; source: string; args?: string } },
+  metadata: { command?: { name: string; source: string; args?: string } } | undefined,
+  /** The send's idempotency key: the same for a retry of the same message. */
+  key: string,
 ) {
   const base = await getActiveBaseUrl();
   assertActiveServer();
@@ -47,11 +49,8 @@ export async function sendDraftPrompt(
         )
       : [];
     assertActiveServer();
-    await client.prompt(chat.id, text, {
-      _meta: {
-        [MAINFRAME_META_NAMESPACE]: { attachmentIds: attachments.map(({ id }) => id), command: metadata?.command },
-      },
-    });
+    const meta = { attachmentIds: attachments.map(({ id }) => id), command: metadata?.command };
+    await client.prompts.start(promptRequest(chat.id, text, meta, client.prompts.extensions, key));
   } finally {
     client.disconnect();
   }
