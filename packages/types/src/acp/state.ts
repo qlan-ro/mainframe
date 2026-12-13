@@ -53,8 +53,9 @@ export const IdleStateUpdateSchema = z
   })
   .loose();
 export type IdleStateUpdate = z.infer<typeof IdleStateUpdateSchema>;
+/** The turn waits on the user; it keeps the start a `running` update carries, so one elapsed timer spans both. */
 export const RequiresActionStateSchema = z
-  .object({ state: z.literal('requires_action'), background, _meta: MetaSchema })
+  .object({ state: z.literal('requires_action'), background, _meta: RunningMetaSchema })
   .loose();
 export const UnknownStateSchema = z.object({ state: z.literal('unknown'), background, _meta: MetaSchema }).loose();
 
@@ -76,14 +77,18 @@ export const SessionStateSchema = z.union([
 ]);
 export type SessionState = z.infer<typeof SessionStateSchema>;
 export type RunningState = z.infer<typeof RunningStateSchema>;
+export type RequiresActionState = z.infer<typeof RequiresActionStateSchema>;
 export type KnownSessionState = Extract<SessionState, { state: (typeof KNOWN_SESSION_STATES)[number] }>;
 
 export function isKnownSessionState<S extends SessionState>(update: S): update is Extract<S, KnownSessionState> {
   return (KNOWN_SESSION_STATES as readonly string[]).includes(update.state);
 }
 
-export function isRunningState<S extends SessionState>(update: S): update is Extract<S, RunningState> {
-  return update.state === 'running';
+/** A turn in progress: running, or waiting on the user before it goes on. */
+export function isActiveTurnState<S extends SessionState>(
+  update: S,
+): update is Extract<S, RunningState | RequiresActionState> {
+  return update.state === 'running' || update.state === 'requires_action';
 }
 
 export function isIdleState<S extends SessionState>(update: S): update is Extract<S, IdleStateUpdate> {

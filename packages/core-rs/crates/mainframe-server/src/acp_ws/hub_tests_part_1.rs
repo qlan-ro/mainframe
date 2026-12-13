@@ -6,6 +6,8 @@ mod awaiting_seed_tests;
 mod delegated_stream_tests;
 #[path = "hub_tests_gate_tests.rs"]
 mod gate_tests;
+#[path = "hub_tests_interactions.rs"]
+mod interaction_tests;
 #[path = "hub_tests_notification_tests.rs"]
 mod notification_tests;
 #[path = "hub_tests_release_tests.rs"]

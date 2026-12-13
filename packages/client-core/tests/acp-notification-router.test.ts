@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { JsonRpcNotification, JsonRpcRequest } from '@qlan-ro/mainframe-types';
+import type { JsonRpcNotification } from '@qlan-ro/mainframe-types';
+import { AcpInboundRequests } from '../src/acp-inbound-requests';
 import { AcpNotificationRouter, type NotificationMethod } from '../src/acp-notification-router';
 import { runtime } from './runtime';
 import { base64Batch } from './synthetic-history';
@@ -14,7 +15,6 @@ const SUBSCRIBE: Record<
   '_mainframe.dev/transcript_cleared': (router, listener) => router.onTranscriptCleared(listener),
   '_mainframe.dev/compaction': (router, listener) => router.onCompaction(listener),
   '_mainframe.dev/retry_status': (router, listener) => router.onRetryStatus(listener),
-  '_mainframe.dev/gate_resolved': (router, listener) => router.onGateResolved(listener),
   '_mainframe.dev/resync': (router, listener) => router.onResync(listener),
   '_mainframe.dev/cursor': (router, listener) => router.onCursor(listener),
   '_mainframe.dev/turn_update': (router, listener) => router.onTurnRow(listener),
@@ -33,13 +33,13 @@ function rig() {
     (method: string) =>
     (...args: unknown[]) =>
       void deliveries.push([method, ...args]);
-  const onRequestError = vi.fn();
-  const router = new AcpNotificationRouter(runtime, logged('_mainframe.dev/heartbeat'), onRequestError);
+  const inbound = new AcpInboundRequests(runtime, { result: vi.fn(), error: vi.fn() }, false);
+  const router = new AcpNotificationRouter(runtime, logged('_mainframe.dev/heartbeat'), inbound);
   const unsubscribe = Object.entries(SUBSCRIBE).map(([method, on]) => on(router, logged(method)));
   unsubscribe.push(router.onUnknownSessionUpdate(logged('session/update#unknown')));
   const notify = (method: string, params: unknown) =>
     router.handleNotification({ jsonrpc: '2.0', method, params } as JsonRpcNotification);
-  return { router, deliveries, onRequestError, unsubscribe, notify };
+  return { router, deliveries, unsubscribe, notify };
 }
 
 const chunk = (id: string) => ({
@@ -63,7 +63,6 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
     ['c', { attempt: 2, maxAttempts: 5 }],
   ],
   ['_mainframe.dev/retry_status', { sessionId: 'c', attempt: 0 }, ['c', { attempt: 0 }]],
-  ['_mainframe.dev/gate_resolved', { sessionId: 'c', requestId: 'gate-1' }, ['c', 'gate-1']],
   ['_mainframe.dev/resync', { sessionId: 'c' }, ['c']],
   [
     'session/update',
@@ -98,24 +97,6 @@ it('drops an unknown method silently, and a malformed one naming the failing pat
   notify('_mainframe.dev/compaction', { sessionId: 'c', phase: 'not-a-phase' });
   expect(warn).toHaveBeenCalledWith('[acp-client] dropped malformed compaction at phase');
   expect(deliveries).toEqual([]);
-});
-
-it('dispatches a permission request, answers a malformed one with an error and ignores other requests', () => {
-  const { router, onRequestError } = rig();
-  const listener = vi.fn();
-  router.onPermissionRequest(listener);
-  const request = (id: string, method: string, params: unknown) =>
-    router.handleRequest({ jsonrpc: '2.0', id, method, params } as JsonRpcRequest);
-
-  request('other', 'session/cancel', {});
-  request('bad', 'session/request_permission', 'not-an-object');
-  expect(listener).not.toHaveBeenCalled();
-  expect(onRequestError).toHaveBeenCalledExactlyOnceWith('bad', -32602, expect.any(String));
-
-  const options = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' }];
-  request('good', 'session/request_permission', { sessionId: 'c', title: 'Run a command', options });
-  expect(listener).toHaveBeenCalledExactlyOnceWith('good', expect.objectContaining({ sessionId: 'c' }));
-  expect(onRequestError).toHaveBeenCalledTimes(1);
 });
 
 describe('replay_batch', () => {

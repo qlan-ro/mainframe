@@ -137,8 +137,8 @@ async fn an_open_gate_still_redelivers_alongside_a_streaming_snapshot() {
     };
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
 
-    let request = replay
-        .pending_permission_request
+    let gate = replay
+        .pending_gate
         .expect("open gate must be redelivered even with a streaming overlay present");
-    assert_eq!(request.method, "session/request_permission");
+    assert_eq!(gate.request_id, "req_1");
 }

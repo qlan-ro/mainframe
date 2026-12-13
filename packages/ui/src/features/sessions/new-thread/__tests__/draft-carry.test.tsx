@@ -24,13 +24,13 @@ vi.mock('../../../../lib/daemon/acp-clients', () => ({
     ensureConnected: vi.fn(async () => undefined),
     onSessionUpdate: vi.fn(() => () => {}),
     onPermissionRequest: vi.fn(() => () => {}),
-    onGateResolved: vi.fn(() => () => {}),
+    onElicitationRequest: vi.fn(() => () => {}),
+    onRequestCancelled: vi.fn(() => () => {}),
     onGap: vi.fn(() => () => {}),
     resume: vi.fn(async () => ({})),
   })),
   resetAcpFacadeClients: vi.fn(),
 }));
-// Nothing here may reach a daemon.
 const network = vi.hoisted(() => vi.fn(() => Promise.reject(new TypeError('no network in this test'))));
 vi.stubGlobal('fetch', network);
 vi.stubGlobal('WebSocket', network);

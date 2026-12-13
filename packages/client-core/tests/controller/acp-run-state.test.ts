@@ -31,7 +31,11 @@ it.each<[string, object, ChatStateEvent[]]>([
   ['idle with a future reason stops it', { state: 'idle', stopReason: 'budget_exhausted' }, [STOPPED]],
   ['idle after an error stops it', { state: 'idle', stopReason: 'error', error: { code: 1, message: 'x' } }, [STOPPED]],
   ['unknown confirms nothing', { state: 'unknown' }, []],
-  ['requires_action leaves the run as it is', { state: 'requires_action' }, []],
+  [
+    'requires_action keeps the run going at its daemon time',
+    { state: 'requires_action', _meta: { '_mainframe.dev': { startedAtMs: 5 } } },
+    [{ type: 'run.started', startedAtMs: 5 }],
+  ],
 ])('%s', (_name, fields, events) => {
   expect(dispatched(fields)).toEqual(events);
 });

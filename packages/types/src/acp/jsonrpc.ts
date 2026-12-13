@@ -75,3 +75,12 @@ export const JsonRpcResponseSchema = z
     message: 'A JSON-RPC response must contain exactly one of result and error',
   });
 export type JsonRpcResponse = z.infer<typeof JsonRpcResponseSchema>;
+
+/** `$/cancel_request`: the sender withdraws a request it sent; the receiver answers it once if still open, else ignores this. */
+export const CancelRequestParamsSchema = z
+  .object({
+    requestId: JsonRpcRequestIdSchema,
+    _meta: z.record(z.string(), z.unknown()).optional(),
+  })
+  .loose();
+export type CancelRequestParams = z.infer<typeof CancelRequestParamsSchema>;

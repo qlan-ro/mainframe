@@ -8,14 +8,12 @@ use mainframe_types::acp::session::{ResumeSessionRequest, ResumeSessionResponse}
 use mainframe_types::acp::update::{
     IdleStateUpdate, RunningStateUpdate, SessionState as WireSessionState, SessionUpdate,
 };
-use mainframe_types::adapter::ControlRequest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[cfg(test)]
 use crate::encoder;
 use crate::encoder::EncodedItem;
-use crate::gates;
 use crate::replay_previews;
 use crate::revision_log::RevisionLog;
 use crate::rpc;
@@ -148,12 +146,18 @@ fn parse_resume_params(request: JsonRpcRequest) -> Result<ResumeSessionRequest, 
 }
 
 /// The replay's closing `state_update`: `running` carries the daemon's
-/// recorded turn start (never a per-connection `now`), `idle` clears it.
-fn running_state(port: &dyn ResumePort, session_id: &str) -> SessionUpdate {
-    turn_state_update(
-        port.is_running(session_id)
-            .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id))),
-    )
+/// recorded turn start (never a per-connection `now`), `requires_action` the
+/// same while a gate holds the turn, `idle` clears it.
+fn running_state(port: &dyn ResumePort, session_id: &str, gated: bool) -> SessionUpdate {
+    let running = port
+        .is_running(session_id)
+        .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id)));
+    match running {
+        Some(running) if gated => {
+            SessionUpdate::StateUpdate(WireSessionState::RequiresAction(running))
+        }
+        running => turn_state_update(running),
+    }
 }
 
 fn turn_state_update(running: Option<RunningStateUpdate>) -> SessionUpdate {
@@ -165,14 +169,6 @@ fn turn_state_update(running: Option<RunningStateUpdate>) -> SessionUpdate {
             meta: None,
         })
     })
-}
-
-fn build_pending_permission_request(session_id: &str, request: &ControlRequest) -> JsonRpcRequest {
-    gates::build_request(
-        session_id,
-        gates::gate_request_id(&request.request_id),
-        request,
-    )
 }
 
 fn success_response(

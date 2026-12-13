@@ -1,4 +1,6 @@
 import type {
+  CreateElicitationResponse,
+  FormElicitationRequest,
   HistoryPageParams,
   HistoryPageResult,
   HistorySearchResult,
@@ -19,8 +21,6 @@ import type {
 import type {
   CompactionListener,
   CursorListener,
-  GateResolvedListener,
-  PermissionRequestListener,
   QueueStateListener,
   ResyncListener,
   RetryStatusListener,
@@ -30,6 +30,11 @@ import type {
   SnapshotStartListener,
   TurnRowListener,
 } from '../acp-notification-router';
+import type {
+  ElicitationRequestListener,
+  PermissionRequestListener,
+  RequestCancelledListener,
+} from '../acp-inbound-requests';
 import type { TurnRowInfo } from '../acp-turn-rows';
 import type { CapabilitiesListener } from '../acp-capability-state';
 import type { AcpFacadeClient, GapListener, ResumeArgs } from '../acp-client';
@@ -45,7 +50,8 @@ export interface AcpSessionClientPort {
   onCapabilitiesChanged?(listener: CapabilitiesListener): () => void;
   onSessionUpdate(listener: SessionUpdateListener): () => void;
   onPermissionRequest(listener: PermissionRequestListener): () => void;
-  onGateResolved(listener: GateResolvedListener): () => void;
+  onElicitationRequest(listener: ElicitationRequestListener): () => void;
+  onRequestCancelled(listener: RequestCancelledListener): () => void;
   onCompaction(listener: CompactionListener): () => void;
   /** The provider call is being retried (todo #406) — absent on a client or daemon that predates the notification. */
   onRetryStatus?(listener: RetryStatusListener): () => void;
@@ -69,6 +75,7 @@ export interface AcpSessionClientPort {
   subagentHistoryExport?(sessionId: string, agentId: string, workflowRunId?: string): Promise<string>;
   historySearch?(sessionId: string, query: string): Promise<HistorySearchResult>;
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void;
+  respondElicitation(id: JsonRpcRequestId, response: CreateElicitationResponse): void;
   /** Drop this session's live stream on the daemon (D2 dormancy) — `_mainframe.dev/session_detach`. Its work keeps running. */
   detach(sessionId: string): void;
   /** `session/close`: stop the session's work and end its membership here. Never used for a tab switch. */
@@ -108,7 +115,9 @@ export interface AcpSessionAttachmentHost {
   /** What the daemon says of a turn beside its items (todo #467), routed like the items: to the open full stage, else live. */
   onTurnRow(info: TurnRowInfo): void;
   onPermissionRequest(rpcId: JsonRpcRequestId, request: RequestPermissionRequest): void;
-  onGateResolvedForSession(requestId: string): void;
+  onElicitationRequest(rpcId: JsonRpcRequestId, request: FormElicitationRequest): void;
+  /** The daemon withdrew this session's request: answered elsewhere, or its turn ended. */
+  onRequestCancelled(rpcId: JsonRpcRequestId): void;
   /** A resume reply arrived: its window's own stage, an off-screen accumulator (full) or a marker that the visible accumulator is catching up (cursor). Its buffered frames apply through it next. */
   beginReplay(opts: { full: boolean }): ReplayStage;
   /** Every buffered frame of that window applied: publish (full) or finish (cursor) THAT stage, never another window's. */

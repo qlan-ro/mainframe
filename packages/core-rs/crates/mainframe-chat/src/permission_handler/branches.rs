@@ -24,7 +24,13 @@ impl ChatPermissionHandler {
         response: ControlResponse,
         active: Option<Arc<Mutex<ActiveChat>>>,
     ) -> Result<(), PermissionError> {
-        self.shared.permissions.lock_recover().clear(chat_id);
+        let settled = self.shared.permissions.lock_recover().end_session(chat_id);
+        for request_id in settled {
+            self.notify_surface(ChatSurfaceEvent::GateResolved {
+                chat_id: chat_id.to_string(),
+                request_id,
+            });
+        }
 
         if response.behavior == ControlBehavior::Allow
             && is_exit_plan_mode(&response)
@@ -119,6 +125,10 @@ impl ChatPermissionHandler {
             });
             self.shared
                 .permission_push(chat_id, &next_request.tool_name);
+        } else {
+            self.notify_surface(ChatSurfaceEvent::ForegroundResumed {
+                chat_id: chat_id.to_string(),
+            });
         }
 
         let chat = active.lock_recover().chat.clone();

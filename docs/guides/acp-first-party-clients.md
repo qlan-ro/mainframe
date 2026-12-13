@@ -55,6 +55,15 @@ A session takes prompts only while it is active on the connection. The desktop's
 
 Mobile opens a short-lived connection for each send, so `sendDraftPrompt` always sends a state-only resume (`activateSession`) before `session/prompt`. If that resume fails, no prompt goes out.
 
+## Gates
+
+The desktop advertises `capabilities.elicitation.form`, so the agent's questions reach it as forms; mobile's short-lived native connections advertise none and show no gates, because its chat thread is the embedded desktop UI. `client-core` tracks each request the daemon sends until it is answered:
+
+- A `$/cancel_request` for a request still open gets its cancelled result (`cancelled`, or `cancel` for a form) and removes its card. An answer the user gives after that, or to a request of an earlier connection, is dropped.
+- Any request the client cannot take gets `-32601`; a malformed permission request or form gets `-32602`, which the daemon reads as a deny.
+
+The question card renders a form from the `ControlRequest` in its `_meta`, as before, and answers with each picked choice's value in its field and typed text in the question's free-text field. A form without that `_meta` is cancelled. A card that answers without picking an option, such as the plan card, sends the offered one-time option of the same effect, and `cancelled` when none is offered.
+
 ## Leaving a session
 
 When the desktop stops showing a thread, for example because its tab closed, it sends `_mainframe.dev/session_detach`. The chat's turn keeps running. Neither client sends `session/close`: on the daemon it also stops the turn, child agents and background tasks. `closeSession` in `client-core` is available to a caller that means to stop the session.

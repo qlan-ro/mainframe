@@ -7,7 +7,6 @@ use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::stream::SessionStream;
 use mainframe_acp::{OptInNotification, ThrottledFrame};
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::adapter::ControlRequest;
 use serde::Serialize;
 use tracing::warn;
 
@@ -26,10 +25,10 @@ pub use seed::{AfterReply, ResumeSeed};
 ///
 /// Two buffered gate raises are dropped instead. The one `redelivered_gate`
 /// names, because the replay just sent that same request itself. And any
-/// raise the connection no longer holds as pending: only
-/// `handle_gate_resolved` removes a delivered gate, and it pushes
-/// `gate_resolved` immediately (criterion 8) — forwarding the raise behind
-/// that would leave the client a live gate the daemon has already closed.
+/// raise the connection no longer holds as pending: whatever removed it (an
+/// answer, `handle_gate_resolved`'s `$/cancel_request`, a withdrawal) has
+/// already settled it with the client, so forwarding the raise behind that
+/// would leave the client a live gate the daemon has already closed.
 pub(super) fn drain_into(
     stream: &mut SessionStream,
     buffered: SessionSlot,
@@ -144,33 +143,6 @@ impl FacadeHub {
         };
         self.apply_stream_op_where(chat_id, op, |connection| connection.options().wants(kind));
     }
-
-    /// Register and deliver a gate raise in one pass over one snapshot of
-    /// the attached connections. Two passes let a connection that attached in
-    /// between receive the request with no pending entry to correlate its
-    /// answer against — the answer would then be discarded. Registration
-    /// stays ahead of the send (it is unconditional and immediate; only the
-    /// send rides the throttle FIFO), just per connection now.
-    pub(super) fn raise_gate(&self, chat_id: &str, request: &ControlRequest, payload: String) {
-        let now = now_ms();
-        let rpc_id = super::rpc_id_string(&request.request_id);
-        for connection in self.attached_connections(chat_id) {
-            connection.register_gate(chat_id, request);
-            let opted_in = connection.is_revision_cursors_opted_in();
-            let mut sessions = connection.locked_sessions();
-            deliver_op(
-                &connection,
-                chat_id,
-                &mut sessions,
-                StreamOp::Raw {
-                    payload: payload.clone(),
-                    gate_rpc_id: Some(rpc_id.clone()),
-                },
-                now,
-                opted_in,
-            );
-        }
-    }
 }
 
 /// One op against one connection's slot: applied to a seeded stream, or
@@ -224,6 +196,7 @@ pub(super) fn run_op(
         StreamOp::Raw { payload, .. } | StreamOp::TurnRow(payload) => stream.push_raw(payload, now),
         StreamOp::TurnStarted { started_at_ms } => stream.on_turn_started(now, started_at_ms),
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
+        StreamOp::Blocked { started_at_ms } => stream.on_blocked(now, started_at_ms),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),
         StreamOp::Retry(marker) => {
             stream.on_retry(marker);

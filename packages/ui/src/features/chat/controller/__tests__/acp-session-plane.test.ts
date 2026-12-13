@@ -19,6 +19,7 @@ const gate = (sessionId: string, requestId?: string) => ({
   options: OPTIONS,
   ...(requestId && { _meta: { '_mainframe.dev': { controlRequest: control(requestId) } } }),
 });
+const DISMISSED = { outcome: { outcome: 'cancelled' } };
 const usage = { sessionUpdate: 'usage_update' as const, used: 50_000, size: 200_000 };
 const queued = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
 
@@ -115,9 +116,15 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     ],
   ],
   [
-    'a gate resolved elsewhere',
-    (client, id) => client.emitGateResolved(id, 'gate-req-5'),
-    [{ type: 'permission.resolved', requestId: 'req-5' }],
+    'a gate withdrawn, by the id it came under',
+    (client, id) => {
+      client.emitPermissionRequest('rpc-5', gate(id, 'req-5'));
+      client.emitRequestCancelled(id, 'rpc-5');
+    },
+    [
+      { type: 'permission.requested', requestId: 'req-5' },
+      { type: 'permission.resolved', requestId: 'req-5' },
+    ],
   ],
 ])('dispatches %s, for this chat only', async (_name, emit, expected) => {
   const { client, events } = await attachedRig({ ids: [], capabilities: null });
@@ -132,28 +139,57 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   expect(events).toMatchObject(expected);
 });
 
-it.each<[string, string | null, string | undefined, ControlResponse['behavior'], string | undefined, string, string]>([
-  ['under the rpc id the gate came on', 'rpc-42', 'req', 'allow', undefined, 'rpc-42', 'allow-once'],
-  ['with the option clicked, not one guessed', 'rpc-7', 'req', 'allow', 'allow-always', 'rpc-7', 'allow-always'],
-  ['to a gate without a request', 'gate-req', undefined, 'allow', 'allow-once', 'gate-req', 'allow-once'],
-  ['to a gate this plane never saw', null, undefined, 'deny', undefined, 'gate-req', 'reject-once'],
-])('answers %s', async (_name, arrivesOn, carried, behavior, clicked, rpcId, optionId) => {
+const selected = (optionId: string) => (controlResponse: ControlResponse) => ({
+  outcome: { outcome: 'selected', optionId },
+  _meta: { '_mainframe.dev': { controlResponse } },
+});
+it.each<
+  [string, string, string | undefined, ControlResponse['behavior'], string | undefined, (r: ControlResponse) => object]
+>([
+  ['under the rpc id the gate came on', 'rpc-42', 'req', 'allow', undefined, selected('allow-once')],
+  ['with the option clicked, not one guessed', 'rpc-7', 'req', 'allow', 'allow-always', selected('allow-always')],
+  ['to a gate without a request', 'gate-req', undefined, 'allow', 'allow-once', selected('allow-once')],
+  ['a deny the gate offers no option for as dismissed', 'rpc-9', 'req', 'deny', undefined, () => DISMISSED],
+])('answers %s', async (_name, arrivesOn, carried, behavior, clicked, expected) => {
   const { client, plane, events } = await attachedRig();
-  if (arrivesOn) client.emitPermissionRequest(arrivesOn, gate(CHAT_ID, carried));
+  client.emitPermissionRequest(arrivesOn, gate(CHAT_ID, carried));
   const response: ControlResponse = { requestId: 'req', toolUseId: 'tu-1', behavior };
 
   plane.replyToPermission(response, clicked);
 
-  expect(client.respondCalls).toEqual([
-    {
-      id: rpcId,
-      response: {
-        outcome: { outcome: 'selected', optionId },
-        _meta: { '_mainframe.dev': { controlResponse: response } },
-      },
-    },
-  ]);
+  expect(client.respondCalls).toEqual([{ id: arrivesOn, response: expected(response) }]);
   expect(events).toContainEqual({ type: 'permission.resolved', requestId: 'req' });
+});
+
+it('answers a gate with no clicked option by the offered choice of its effect', async () => {
+  const { client, plane } = await attachedRig();
+  const choices = [
+    { optionId: 'choice-0', name: 'Yes, implement this plan', kind: 'allow_once' as const },
+    { optionId: 'choice-1', name: 'No, keep planning', kind: 'reject_once' as const },
+  ];
+  client.emitPermissionRequest('rpc-1', { ...gate(CHAT_ID, 'go'), options: choices });
+  client.emitPermissionRequest('rpc-2', { ...gate(CHAT_ID, 'stay'), options: choices });
+
+  plane.replyToPermission({ requestId: 'go', toolUseId: 'tu-1', behavior: 'allow' });
+  plane.replyToPermission({ requestId: 'stay', toolUseId: 'tu-1', behavior: 'deny', message: 'Smaller steps' });
+
+  expect(client.respondCalls.map(({ id, response }) => [id, response.outcome])).toEqual([
+    ['rpc-1', { outcome: 'selected', optionId: 'choice-0' }],
+    ['rpc-2', { outcome: 'selected', optionId: 'choice-1' }],
+  ]);
+});
+
+it('sends no answer for a gate that was withdrawn, or never shown', async () => {
+  const { client, plane } = await attachedRig();
+  const response: ControlResponse = { requestId: 'req', toolUseId: 'tu-1', behavior: 'allow' };
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  plane.replyToPermission(response, 'allow-once');
+  client.emitPermissionRequest('rpc-1', gate(CHAT_ID, 'req'));
+  client.emitRequestCancelled(CHAT_ID, 'rpc-1');
+  plane.replyToPermission(response, 'allow-once');
+
+  expect(client.respondCalls).toEqual([]);
 });
 
 it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {

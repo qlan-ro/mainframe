@@ -15,7 +15,7 @@ pub struct PreparedHistoryTail {
 
 impl PreparedHistoryTail {
     pub fn capture(response: &JsonRpcResponse, replay: &ResumeReplay) -> Option<Self> {
-        if replay.pending_gate.is_some() || replay.pending_permission_request.is_some() {
+        if replay.pending_gate.is_some() {
             return None;
         }
         let JsonRpcOutcome::Result { result } = &response.outcome else {
@@ -84,7 +84,6 @@ impl PreparedHistoryTail {
                 containers: self.containers,
                 preview_ids: self.preview_ids,
                 pending_gate: None,
-                pending_permission_request: None,
                 seed_copy: None,
                 incremental: false,
                 oldest_cut: self.oldest_cut,

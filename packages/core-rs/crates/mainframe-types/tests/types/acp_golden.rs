@@ -4,14 +4,14 @@
 use serde_json::Value;
 
 use super::golden::{assert_no_failures, fixture_files, roundtrip_as};
+use mainframe_types::acp::elicitation::{CreateElicitationResponse, FormElicitationRequest};
 use mainframe_types::acp::extensions::{
-    CompactionParams, CursorParams, GateResolvedParams, HeartbeatParams, HistoryAroundParams,
-    HistoryAroundResult, HistoryPageParams, HistoryPageResult, HistorySearchParams,
-    HistorySearchResult, HistoryState, HistoryTrimParams, HistoryWindow, ItemMeta,
-    MainframeCapabilities, PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams,
-    ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer, SessionDetachParams,
-    StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams,
-    UsageMeta,
+    CompactionParams, CursorParams, HeartbeatParams, HistoryAroundParams, HistoryAroundResult,
+    HistoryPageParams, HistoryPageResult, HistorySearchParams, HistorySearchResult, HistoryState,
+    HistoryTrimParams, HistoryWindow, ItemMeta, MainframeCapabilities, PromptSendMeta,
+    QueueStateParams, QueuedPromptState, ReplayBatchParams, ResyncParams, RetryMarker,
+    RetryStatusParams, RichPermissionAnswer, SessionDetachParams, StructuredDiff,
+    TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams, UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
@@ -34,7 +34,6 @@ const NOTIFICATIONS: &[&str] = &[
     "compaction",
     "retry-status",
     "heartbeat",
-    "gate-resolved",
     "cursor",
 ];
 
@@ -60,10 +59,6 @@ const EXACT: &[(&str, Check)] = &[
         roundtrip_as::<RetryStatusParams>,
     ),
     ("heartbeat.params.json", roundtrip_as::<HeartbeatParams>),
-    (
-        "gate-resolved.params.json",
-        roundtrip_as::<GateResolvedParams>,
-    ),
     ("cursor.params.json", roundtrip_as::<CursorParams>),
     ("turn-rows.params.json", roundtrip_as::<TurnRowsParams>),
     ("turn-update.params.json", roundtrip_as::<TurnUpdateParams>),
@@ -165,6 +160,14 @@ const PREFIXES: &[(&str, Check)] = &[
     (
         "permission.response",
         roundtrip_as::<RequestPermissionResponse>,
+    ),
+    (
+        "elicitation.form-request",
+        roundtrip_as::<FormElicitationRequest>,
+    ),
+    (
+        "elicitation.response",
+        roundtrip_as::<CreateElicitationResponse>,
     ),
 ];
 

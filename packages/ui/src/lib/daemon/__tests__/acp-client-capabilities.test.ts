@@ -42,7 +42,10 @@ it('negotiates the pinned version and installs capabilities before back-to-back 
   const extensions = { revisionCursors: true, replayResultPreviews: true, compressedReplay: true, heartbeat: true };
   expect(socket.sent[0]).toMatchObject({
     method: 'initialize',
-    params: { protocolVersion: 2, capabilities: { _meta: { '_mainframe.dev': extensions } } },
+    params: {
+      protocolVersion: 2,
+      capabilities: { elicitation: { form: {} }, _meta: { '_mainframe.dev': extensions } },
+    },
   });
   expect(socket.sent[0]).not.toHaveProperty('params._meta');
   const completed = done.then(() => events.push('resolved'));

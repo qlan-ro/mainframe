@@ -129,8 +129,12 @@ async fn an_unseeded_log_is_seeded_from_the_resume_snapshot() {
         ..FakePort::default()
     };
     let start = Some(json!({ "type": "start" }));
-    let (response, replay) =
-        dispatch_resume(resume_request(start), &port, Some((&log, boundary_of(&log)))).await;
+    let (response, replay) = dispatch_resume(
+        resume_request(start),
+        &port,
+        Some((&log, boundary_of(&log))),
+    )
+    .await;
 
     assert_eq!(
         cursor_meta(&response),

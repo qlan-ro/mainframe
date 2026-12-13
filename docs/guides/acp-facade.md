@@ -55,6 +55,8 @@ Send `initialize` first. Before it, a request gets `-32600 initialize required` 
 
 `capabilities.session.title` and `capabilities.session.delete` advertise the standard `session/set_title` and `session/delete` (see [Rename](#rename) and [Delete](#delete)). `capabilities._meta["_mainframe.dev"]` lists the extensions this daemon has, and `capabilities.session._meta["_mainframe.dev"].scratchRoot` is where chats without a project live. A plain ACP client can ignore both of these.
 
+A client that renders forms puts the standard `elicitation: { form: {} }` in its `initialize` request's `capabilities`. The agent's questions then arrive as `elicitation/create` forms instead of permission requests (see [Questions](#questions)). The daemon sends no URL elicitation.
+
 An extension that changes what the daemon sends stays off until you opt in under `capabilities._meta["_mainframe.dev"]` in your `initialize` request. Each key is a boolean; any other value reads as off.
 
 | Key | Effect |
@@ -69,7 +71,6 @@ An extension that changes what the daemon sends stays off until you opt in under
 | `lazyToolImages` | Tool images as references to fetch. |
 | `queuedPrompts` | `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)). |
 | `retryMarkers` | `_mainframe.dev/retry_status` while a provider call is retried. The retry marker in item `_meta` needs no key. |
-| `gateResolved` | `_mainframe.dev/gate_resolved` in place of `$/cancel_request` for a gate resolved elsewhere. |
 | `compactionProgress` | `_mainframe.dev/compaction`. |
 | `resync` | `_mainframe.dev/resync`. |
 | `transcriptCleared` | `_mainframe.dev/transcript_cleared`. |
@@ -210,7 +211,7 @@ An immediate prompt returns `{}`. Your own prompt comes back as a `user_message`
 
 Prompt errors are `-32602` for malformed params, `-32002 session not found` with `data.sessionId` when the session is not active on this connection, and `-32002 session unavailable: ...` when the chat cannot run or its adapter refused the send.
 
-To stop a running turn, send the `session/cancel` notification. It has no reply; the turn ends with a `cancelled` stop reason and every open gate on the session is cancelled.
+To stop a running turn, send the `session/cancel` notification. It has no reply; the turn ends with a `cancelled` stop reason, and each connection holding an open gate of the session gets `$/cancel_request` for it once the turn has stopped. An answer that arrives while the stop is under way is not applied. If the turn does not stop, its gates stay open and answerable.
 
 ```json
 { "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "chat_9f2a3b1c" } }
@@ -265,7 +266,7 @@ Subagents are flat: a subagent's tool calls are ordinary tool-call items whose `
 
 ### Turn state
 
-`state_update` has four states in the schema. The daemon emits `running` when a turn starts and `idle` when it ends; `requires_action` and `unknown` are not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
+`state_update` has four states in the schema. The daemon emits `running` when a turn starts, `requires_action` while the turn waits for an answer to a gate, `running` again once it has one, and `idle` when the turn ends. `requires_action` carries the same `_meta["_mainframe.dev"].startedAtMs` as the turn's `running`. A `session/resume` reports `requires_action` when the session's turn is waiting on a gate. `unknown` is not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
 
 ### Display metadata
 
@@ -284,7 +285,7 @@ When the agent needs approval, the daemon sends you a request:
   "params": {
     "sessionId": "chat_9f2a3b1c",
     "title": "Allow Bash to run?",
-    "subject": { "type": "tool_call", "toolCall": { "toolCallId": "toolu_01A", "title": "Bash" } },
+    "subject": { "type": "tool_call", "toolCall": { "toolCallId": "tool:toolu_01A" } },
     "options": [
       { "optionId": "allow-once", "name": "Allow once", "kind": "allow_once" },
       { "optionId": "allow-always", "name": "Always allow", "kind": "allow_always" },
@@ -304,22 +305,52 @@ Updates keep streaming while the gate is open. Answer with a JSON-RPC response u
 
 Rules that matter:
 
+- The subject names the transcript tool call the gate is for, the same `toolCallId` its `tool_call_update` items carry. A gate that belongs to no tool call, such as a provider's own form, has no subject.
 - Render the options the daemon offers and send back one of their ids. Do not infer what an option does from its `kind` or `name`; the adapter owns the effect. `allow-always` is only offered when the adapter has something durable to save, which for Claude means at least one entry of `suggestions` that an answer may save (see below), as in the example above. The list can hold shapes you do not know; skip them.
-- A plain answer with an `optionId` the daemon did not offer is logged and ignored. The gate stays open and you receive nothing back, so validate against the offered list before sending.
-- An error response (`"error": {...}`) under the gate id denies the request.
-- `{ "outcome": { "outcome": "cancelled" } }` only withdraws the gate from your connection. It does not resolve it for the agent; send `session/cancel` for that.
+- Only an offered option can approve. An `optionId` the daemon did not offer, an error response under the gate id, and `{ "outcome": { "outcome": "cancelled" } }` each deny the request once. The agent goes on with the denial, and the turn keeps running; send `session/cancel` to stop it.
 - Unknown `kind` values may appear from a newer daemon. Render them neutrally and treat them as deny, never as approval.
 
-A Mainframe-aware client can attach a rich answer under `_meta["_mainframe.dev"].controlResponse`: the full `ControlResponse` (behavior, `updatedInput`, `updatedPermissions`, `executionMode`, `clearContext`). It must repeat the request's `requestId` and `toolUseId` or it is ignored in favor of the plain `optionId`. This is how the desktop app edits a command before allowing it, or answers plan-approval and question gates that have no clickable option. From `updatedPermissions` the daemon takes out a `setMode` wider than `acceptEdits` and any update it cannot read, whichever client sent it, and adds a line to the session saying what was not saved.
+A Mainframe-aware client can attach a rich answer under `_meta["_mainframe.dev"].controlResponse`: the full `ControlResponse` (behavior, `updatedInput`, `updatedPermissions`, `executionMode`, `clearContext`, `message`). It must repeat the request's `requestId` and `toolUseId` or it is ignored in favor of the plain `optionId`. It refines the option you selected and never replaces it: a behavior other than the option's denies the request, `updatedPermissions` count only with an `allow_always` option, and edited input cannot replace a provider's own choice. This is how the desktop app edits a command before allowing it, or sends a plan's execution mode or feedback with the option of the same effect. From `updatedPermissions` the daemon takes out a `setMode` wider than `acceptEdits` and any update it cannot read, whichever client sent it, and adds a line to the session saying what was not saved.
 
-Gates are shared. Every connection observing the session receives the same request under the same id; the first answer wins. When a gate resolves elsewhere (another client, or the CLI itself), everyone still holding it gets the standard `$/cancel_request` with the gate's id as `requestId`. A connection that opted into `gateResolved` gets this instead:
+Gates are shared. Every connection observing the session receives the same gate under the same id; the first answer wins. When a gate resolves elsewhere (another client, the CLI itself, a stop, a close or a delete), everyone still holding it gets the standard `$/cancel_request` with the gate's id as `requestId`:
 
 ```json
-{ "jsonrpc": "2.0", "method": "_mainframe.dev/gate_resolved",
-  "params": { "sessionId": "chat_9f2a3b1c", "requestId": "gate-req_001" } }
+{ "jsonrpc": "2.0", "method": "$/cancel_request", "params": { "requestId": "gate-req_001" } }
 ```
 
-A late answer to a resolved gate is dropped without a reply. An open gate is redelivered by `session/resume` under its original id.
+As the spec asks, answer a request you still hold with its cancelled result, and ignore the notification for one you already answered. The daemon drops any answer to a resolved gate without a reply. An open gate is redelivered by `session/resume` under its original id, after a `requires_action` state.
+
+Answer any request from the daemon that you do not support with `-32601`.
+
+### Questions
+
+When the agent asks the user something (Claude's `AskUserQuestion`, Codex's `requestUserInput`, an Antigravity form), a connection that advertised form support gets a form:
+
+```json
+{ "jsonrpc": "2.0", "id": "gate-req_002", "method": "elicitation/create",
+  "params": {
+    "mode": "form", "sessionId": "chat_9f2a3b1c", "toolCallId": "tool:toolu_01B",
+    "message": "Which database?",
+    "requestedSchema": { "type": "object", "properties": {
+      "q0": { "type": "string", "title": "Storage", "description": "Which database?",
+        "oneOf": [ { "const": "SQLite", "title": "SQLite" }, { "const": "Postgres", "title": "Postgres" } ] },
+      "q0_other": { "type": "string", "title": "Other answer",
+        "description": "Write your own answer if no choice fits." } } },
+    "_meta": { "_mainframe.dev": { "controlRequest": { "requestId": "req_002", "...": "..." },
+      "questionFields": [ { "field": "q0", "other": "q0_other" } ] } } } }
+```
+
+Each question is one field: the provider's question id when it is unique, else `q` and the question's position. A multiple-choice question is an `array` field whose `items.anyOf` lists the choices. A question that takes a typed answer beside its choices has a second string field for it, `<field>_other`. A provider's own field schema, such as an Antigravity number field, is sent as given. `_meta["_mainframe.dev"]` carries the `ControlRequest` for Mainframe's question card and each question's fields, in order.
+
+Answer under the same id:
+
+```json
+{ "jsonrpc": "2.0", "id": "gate-req_002", "result": { "action": "accept", "content": { "q0": "SQLite" } } }
+```
+
+`accept` answers the questions its `content` fills, and the agent reads the rest as skipped. Content that the schema does not allow denies the request. `decline` skips the whole request, as does an `accept` that answers nothing, and `cancel` dismisses it. Each reaches the agent as a denial.
+
+A connection without form support gets a permission request instead. It offers each choice of a lone question as a `choice-<n>` option, and `reject-once` to skip, and its `description` lists every question in Markdown. A request with several questions, or with none that has choices, offers only the skip: answer in the chat after it.
 
 ## Queued prompts
 
@@ -485,7 +516,7 @@ If you already have an ACP client, expect these deviations:
 - `session/new` needs a `cwd` that is a registered project's root, or the advertised scratch root with `noProject`. Client MCP servers and `systemPrompt` are refused.
 - There is no `session/load`. `session/resume` replays history when `replayFrom` asks for it, with stable ids.
 - The daemon never calls `fs/read_text_file`, `fs/write_text_file`, or `terminal/*` on the client. The agent CLIs do their own file and shell work.
-- `session/request_permission` subjects are always `tool_call`. The option list is adapter-supplied.
+- A `session/request_permission` subject is always `tool_call`, and absent for a gate that belongs to no tool call. The option list is adapter-supplied, except a question's, which the daemon builds from its choices.
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
 - A failed turn ends with stop reason `error` but carries no `error` object.
 - `session/delete` is soft: the deleted chat's record, worktree and provider transcript stay on disk.
@@ -546,7 +577,7 @@ ws.onopen = async () => {
 };
 ```
 
-To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and opts into the notifications it handles, such as `queuedPrompts`, `gateResolved` and `resync`.
+To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and opts into the notifications it handles, such as `queuedPrompts` and `resync`.
 
 ## What is not on this socket
 

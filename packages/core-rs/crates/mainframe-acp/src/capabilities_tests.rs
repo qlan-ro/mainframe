@@ -34,10 +34,6 @@ fn the_wire_shapes_match_their_pinned_fixtures() {
             heartbeat_notification(42),
             fixture!("heartbeat.notification"),
         ),
-        (
-            gate_resolved_notification("chat_1", "gate-req_1"),
-            fixture!("gate-resolved.notification"),
-        ),
     ] {
         assert_eq!(serde_json::to_value(&note).unwrap(), expected);
     }

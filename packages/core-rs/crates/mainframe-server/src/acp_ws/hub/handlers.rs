@@ -14,7 +14,7 @@ use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, Us
 use mainframe_types::acp::update::{StopReason, UsageUpdate};
 use mainframe_types::adapter::{ContextUsage, ControlRequest};
 use mainframe_types::display::StreamingLeafKind;
-use tracing::{debug, warn};
+use tracing::debug;
 
 use super::super::facade_conn::{LazyFullEncoding, StreamOp};
 use super::FacadeHub;
@@ -41,12 +41,13 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 
 impl FacadeHub {
     pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
-        self.apply_stream_op(chat_id, StreamOp::TurnStarted { started_at_ms });
+        self.foreground_started(chat_id, started_at_ms);
         self.rows_turn_started(chat_id);
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
         self.finish_compaction(chat_id);
+        self.end_foreground(chat_id);
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
         self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
@@ -112,40 +113,26 @@ impl FacadeHub {
     }
 
     pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
-        let frame = mainframe_acp::build_permission_request(
-            chat_id,
-            gate_request_id(&request.request_id),
-            &request,
-        );
-        let Ok(payload) = serde_json::to_string(&frame) else {
-            warn!(chat_id, "failed to serialize a gate request");
-            return;
-        };
         self.rows_gate_raised(chat_id, &request.request_id, || {
-            self.raise_gate(chat_id, &request, payload);
+            self.raise_gate(chat_id, &request);
         });
+        self.block_foreground(chat_id);
     }
 
+    /// A connection still holding the gate did not answer it (the answer path
+    /// removes its own entry first), so it is withdrawn there with the
+    /// standard `$/cancel_request`, and any later answer is dropped.
     pub(super) fn handle_gate_resolved(&self, chat_id: &str, request_id: &str) {
         self.locked_registry().mark_resolved(chat_id, request_id);
         self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
-        // A connection still holding the delivered gate did not answer it
-        // (the answer path removes its own entry first) — push the
-        // resolution so it clears now, not on its next resume.
-        let note = mainframe_acp::gate_resolved_notification(chat_id, &rpc_id);
         let withdrawal = rpc::cancel_request_notification(&gate_request_id(request_id));
         for entry in self.connections.iter() {
             let connection = entry.value();
-            if connection.remove_gate(&rpc_id).is_none() {
-                continue;
-            }
-            if connection.options().wants(OptInNotification::GateResolved) {
-                connection.send_json(&note);
-            } else {
+            if connection.remove_gate(&rpc_id).is_some() {
                 connection.send_json(&withdrawal);
+                debug!(chat_id, request_id, "pending gate withdrawn");
             }
-            debug!(chat_id, request_id, "pending gate resolved");
         }
     }
 
@@ -198,6 +185,7 @@ impl FacadeHub {
     /// revision log.
     pub(super) fn handle_chat_ended(&self, chat_id: &str) {
         self.compacting.remove(chat_id);
+        self.end_foreground(chat_id);
         self.locked_registry().forget_chat(chat_id);
         for entry in self.connections.iter() {
             entry.value().forget_chat(chat_id);
@@ -238,6 +226,7 @@ impl ChatSurface for FacadeHub {
                 chat_id,
                 request_id,
             } => self.handle_gate_resolved(&chat_id, &request_id),
+            ChatSurfaceEvent::ForegroundResumed { chat_id } => self.resume_foreground(&chat_id),
             ChatSurfaceEvent::Retry {
                 chat_id,
                 attempt,
@@ -258,11 +247,7 @@ impl ChatSurface for FacadeHub {
             ChatSurfaceEvent::TitleChanged { chat_id, title } => {
                 self.handle_title_changed(&chat_id, title);
             }
-            ChatSurfaceEvent::DisplayReleased { chat_id } => {
-                self.live_turns.forget(&chat_id);
-                self.row_states.unwatch_display(&chat_id);
-                self.handle_display_released(&chat_id);
-            }
+            ChatSurfaceEvent::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
         }
     }
 }

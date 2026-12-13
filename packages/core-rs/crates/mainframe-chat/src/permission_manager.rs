@@ -18,6 +18,8 @@ pub struct PermissionManager {
     pending_permissions: HashMap<String, VecDeque<ControlRequest>>,
     interrupted_chats: HashSet<String>,
     cancelled_requests: HashMap<String, VecDeque<String>>,
+    /// Requests a Stop in flight took: neither answerable nor settled yet.
+    stopping: HashMap<String, HashSet<String>>,
 }
 
 /// Result of `PermissionManager::cancel`.
@@ -25,7 +27,8 @@ pub struct PermissionManager {
 pub enum CancelOutcome {
     /// The active (front) request was removed; `next` is the promoted request.
     Front { next: Option<ControlRequest> },
-    /// A request behind the front was removed; the front is unchanged.
+    /// A request that was not the active one (queued behind it, or held by a
+    /// Stop in flight) was removed; the front is unchanged.
     Queued,
     /// No request with that id is pending on this chat.
     Unknown,
@@ -60,24 +63,15 @@ impl PermissionManager {
         self.interrupted_chats.remove(chat_id);
     }
 
-    pub(crate) fn end_session(&mut self, chat_id: &str) -> Vec<String> {
-        self.clear_interrupted(chat_id);
-        let requests = self.pending_permissions.remove(chat_id).unwrap_or_default();
-        let request_ids = requests
-            .into_iter()
-            .map(|request| request.request_id)
-            .collect::<Vec<_>>();
-        for id in &request_ids {
-            self.remember_cancelled(chat_id, id);
-        }
-        request_ids
-    }
-
     /// Remove a pending request by id (`control_cancel_request`). Never matches an
     /// empty id, so a `restore_pending_permission` placeholder can't be cancelled.
     pub fn cancel(&mut self, chat_id: &str, request_id: &str) -> CancelOutcome {
         if request_id.is_empty() {
             return CancelOutcome::Unknown;
+        }
+        if self.take_stopping(chat_id, request_id) {
+            self.remember_cancelled(chat_id, request_id);
+            return CancelOutcome::Queued;
         }
         let Some(queue) = self.pending_permissions.get_mut(chat_id) else {
             return CancelOutcome::Unknown;
@@ -128,6 +122,7 @@ impl PermissionManager {
     pub fn forget(&mut self, chat_id: &str) {
         self.clear(chat_id);
         self.cancelled_requests.remove(chat_id);
+        self.stopping.remove(chat_id);
     }
 
     /// Enqueue a request; returns true when it becomes the active (front) request.
@@ -227,6 +222,8 @@ impl PermissionManager {
         }
     }
 }
+
+mod stop;
 
 #[cfg(test)]
 mod cancel_tests;

@@ -7,11 +7,10 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use mainframe_acp::gates::OPTION_ALLOW_ONCE;
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
-use mainframe_types::acp::permission::{RequestPermissionOutcome, RequestPermissionResponse};
 use mainframe_types::adapter::{ControlBehavior, ControlRequest, ControlResponse};
+use serde_json::{Value, json};
 
 use super::super::super::facade_conn::rpc_id_string;
 use super::*;
@@ -28,13 +27,25 @@ fn control_request(request_id: &str) -> ControlRequest {
     }
 }
 
-fn allow_once_answer() -> RequestPermissionResponse {
-    RequestPermissionResponse {
-        outcome: RequestPermissionOutcome::Selected {
-            option_id: OPTION_ALLOW_ONCE.to_string(),
-        },
-        meta: None,
+fn reply(rpc_id: &str, result: Value) -> JsonRpcResponse {
+    JsonRpcResponse {
+        jsonrpc: "2.0".to_string(),
+        id: Some(RequestId::String(rpc_id.to_string())),
+        outcome: JsonRpcOutcome::Result { result },
     }
+}
+
+fn allow_once() -> Value {
+    json!({ "outcome": { "outcome": "selected", "optionId": "allow-once" } })
+}
+
+/// A hub with one connection holding the gate for `req-1` on `chat-1`.
+fn holding_a_gate() -> (FacadeHub, std::sync::Arc<FacadeConnection>, String) {
+    let hub = FacadeHub::new(100);
+    let (_client_id, connection, _rx) = hub.register("mock-cli".to_string());
+    let request = control_request("req-1");
+    connection.deliver_gate("chat-1", &request);
+    (hub, connection, rpc_id_string(&request.request_id))
 }
 
 /// Errs on its first call, then succeeds — a retried answer must reach it.
@@ -77,51 +88,17 @@ impl GatePort for FlakyPort {
 
 #[tokio::test]
 async fn a_failed_apply_leaves_the_gate_answerable() {
-    let hub = FacadeHub::new(100);
-    let (_client_id, connection, _rx) = hub.register("mock-cli".to_string());
-    let request = control_request("req-1");
-    let rpc_id = rpc_id_string(&request.request_id);
-    let frame = mainframe_acp::build_permission_request(
-        "chat-1",
-        mainframe_acp::gate_request_id(&request.request_id),
-        &request,
-    );
-    connection.deliver_gate("chat-1", &request, &frame);
-
+    let (hub, connection, rpc_id) = holding_a_gate();
     let ports = FlakyPort::new(1);
 
-    // First attempt fails: the gate must still be answerable afterward.
-    let pending = connection
-        .peek_gate(&rpc_id)
-        .expect("gate must be pending before the first attempt");
-    apply_gate_answer(
-        &rpc_id,
-        pending,
-        allow_once_answer(),
-        &hub,
-        &ports,
-        &connection,
-    )
-    .await;
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
     assert_eq!(ports.call_count(), 1);
     assert!(
         connection.peek_gate(&rpc_id).is_some(),
         "a failed apply must leave the gate answerable"
     );
 
-    // Retry with the SAME rpc_id reaches the port and succeeds.
-    let pending = connection
-        .peek_gate(&rpc_id)
-        .expect("gate must still be pending for the retry");
-    apply_gate_answer(
-        &rpc_id,
-        pending,
-        allow_once_answer(),
-        &hub,
-        &ports,
-        &connection,
-    )
-    .await;
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
     assert_eq!(ports.call_count(), 2);
     assert!(
         connection.peek_gate(&rpc_id).is_none(),
@@ -129,40 +106,48 @@ async fn a_failed_apply_leaves_the_gate_answerable() {
     );
 }
 
+/// Whatever approves nothing still answers the provider, once, with a deny:
+/// a dismissal, an option never offered, an unreadable result or an error.
 #[tokio::test]
-async fn an_error_reply_to_a_gate_denies_it() {
-    let hub = FacadeHub::new(100);
-    let (_client_id, connection, _rx) = hub.register("mock-cli".to_string());
-    let request = control_request("req-1");
-    let rpc_id = rpc_id_string(&request.request_id);
-    let frame = mainframe_acp::build_permission_request(
-        "chat-1",
-        mainframe_acp::gate_request_id(&request.request_id),
-        &request,
-    );
-    connection.deliver_gate("chat-1", &request, &frame);
-
-    let ports = FlakyPort::new(0);
-    let response = JsonRpcResponse {
-        jsonrpc: "2.0".to_string(),
-        id: Some(RequestId::String(rpc_id.clone())),
-        outcome: JsonRpcOutcome::Error {
-            error: JsonRpcErrorObject {
-                code: -32602,
-                message: "bad params".to_string(),
-                data: None,
-            },
+async fn an_answer_that_approves_nothing_denies_the_gate_once() {
+    let error = JsonRpcOutcome::Error {
+        error: JsonRpcErrorObject {
+            code: -32602,
+            message: "bad params".to_string(),
+            data: None,
         },
     };
+    let selected =
+        |option: &str| json!({ "outcome": { "outcome": "selected", "optionId": option } });
+    for (case, outcome) in [
+        (
+            "dismissed",
+            json!({ "outcome": { "outcome": "cancelled" } }),
+        ),
+        ("unknown option", selected("allow-everything")),
+        (
+            "unknown outcome",
+            json!({ "outcome": { "outcome": "_later" } }),
+        ),
+        ("malformed", json!({ "choice": 1 })),
+    ]
+    .into_iter()
+    .map(|(case, result)| (case, JsonRpcOutcome::Result { result }))
+    .chain([("error", error)])
+    {
+        let (hub, connection, rpc_id) = holding_a_gate();
+        let ports = FlakyPort::new(0);
+        let mut response = reply(&rpc_id, Value::Null);
+        response.outcome = outcome;
+        handle_gate_answer(response.clone(), &hub, &ports, &connection).await;
+        handle_gate_answer(response, &hub, &ports, &connection).await;
 
-    handle_gate_answer(response, &hub, &ports, &connection).await;
-
-    let calls = ports.calls.lock().unwrap();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].request_id, "req-1");
-    assert_eq!(calls[0].behavior, ControlBehavior::Deny);
-    assert!(
-        connection.peek_gate(&rpc_id).is_none(),
-        "a denied gate must not stay pending"
-    );
+        let calls = ports.calls.lock().unwrap();
+        let denies: Vec<_> = calls
+            .iter()
+            .map(|c| (c.request_id.as_str(), c.behavior))
+            .collect();
+        assert_eq!(denies, vec![("req-1", ControlBehavior::Deny)], "{case}");
+        assert!(connection.peek_gate(&rpc_id).is_none(), "{case}");
+    }
 }

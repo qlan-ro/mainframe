@@ -168,6 +168,17 @@ impl SessionStream {
         )
     }
 
+    /// The running turn now waits on the user: `requires_action`, stamped
+    /// with the same start as its `running`.
+    pub fn on_blocked(&mut self, now_ms: i64, started_at_ms: Option<i64>) -> Vec<ThrottledFrame> {
+        self.throttle.push(
+            now_ms,
+            SessionUpdate::StateUpdate(WireSessionState::RequiresAction(
+                RunningStateUpdate::started_at(started_at_ms),
+            )),
+        )
+    }
+
     pub fn on_turn_finished(
         &mut self,
         stop_reason: StopReason,

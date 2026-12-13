@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use mainframe_types::acp::jsonrpc::RequestId;
 use mainframe_types::acp::update::{SessionState as WireSessionState, SessionUpdate};
+use mainframe_types::adapter::ControlRequest;
 use mainframe_types::display::{
     DisplayContent, DisplayMessage, DisplayMessageType, StreamingLeafKind,
 };
@@ -222,7 +223,9 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
         ..FakePort::default()
     };
     let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({ "type": "_mainframe.dev/item", "itemId": "never-seen" }))),
+        resume_request(Some(
+            json!({ "type": "_mainframe.dev/item", "itemId": "never-seen" }),
+        )),
         &port,
         None,
     )
@@ -239,18 +242,27 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
     assert_eq!(result["_meta"]["_mainframe.dev"]["fullReplay"], json!(true));
 }
 
+/// The open gate rides the replay for redelivery, and the running turn it
+/// holds closes the replay as `requires_action` with the turn's own start.
 #[tokio::test]
-async fn an_open_gate_is_redelivered_as_a_request_permission_request() {
+async fn an_open_gate_is_carried_and_reports_the_turn_as_requiring_action() {
     let port = FakePort {
         pending: Some(control_request("req_1")),
+        running: true,
+        started_at_ms: Some(1_700_000_000_000),
         ..FakePort::default()
     };
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
 
-    let request = replay
-        .pending_permission_request
-        .expect("open gate must be redelivered");
-    assert_eq!(request.method, "session/request_permission");
-    let params = request.params.unwrap();
-    assert_eq!(params["sessionId"], json!("chat_1"));
+    let gate = replay.pending_gate.expect("open gate must be redelivered");
+    assert_eq!(gate.request_id, "req_1");
+    let Some(SessionUpdate::StateUpdate(WireSessionState::RequiresAction(state))) =
+        replay.updates.last()
+    else {
+        panic!(
+            "the replay closes with requires_action: {:?}",
+            replay.updates.last()
+        );
+    };
+    assert_eq!(state.started_at_ms(), Some(1_700_000_000_000));
 }

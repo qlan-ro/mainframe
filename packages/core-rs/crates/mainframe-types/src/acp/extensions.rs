@@ -14,9 +14,9 @@ use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
     BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPACTION_PROGRESS_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY,
-    CursorParams, GATE_RESOLVED_OPT_IN_KEY, HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY,
-    MainframeCapabilities, QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY,
-    RESYNC_OPT_IN_KEY, RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
+    CursorParams, HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MainframeCapabilities,
+    QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, RESYNC_OPT_IN_KEY,
+    RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
     TRANSCRIPT_CLEARED_OPT_IN_KEY,
 };
 pub use history::*;
@@ -267,19 +267,6 @@ pub enum CompactionWirePhase {
     Started,
     Reset,
     Done,
-}
-
-/// Params for the daemon's custom `_mainframe.dev/gate_resolved` notification:
-/// pushed to every attached connection still holding the
-/// gate when it resolves elsewhere — another facade client's answer, a
-/// legacy-surface answer, or the CLI cancelling it — so a pending gate clears
-/// immediately instead of on the next resume. `requestId` is the JSON-RPC id
-/// the gate's `session/request_permission` traveled under (`gate-{id}`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GateResolvedParams {
-    pub session_id: String,
-    pub request_id: String,
 }
 
 /// The marker a truncated tool-result text block carries in its own

@@ -5,10 +5,10 @@
 
 use mainframe_types::acp::extensions::{
     BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPACTION_PROGRESS_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY,
-    GATE_RESOLVED_OPT_IN_KEY, HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY,
-    MAINFRAME_META_NAMESPACE, QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY,
-    RESYNC_OPT_IN_KEY, RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
-    TRANSCRIPT_CLEARED_OPT_IN_KEY, TURN_ROWS_OPT_IN_KEY, WINDOWED_HISTORY_OPT_IN_KEY,
+    HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MAINFRAME_META_NAMESPACE,
+    QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, RESYNC_OPT_IN_KEY,
+    RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, TRANSCRIPT_CLEARED_OPT_IN_KEY,
+    TURN_ROWS_OPT_IN_KEY, WINDOWED_HISTORY_OPT_IN_KEY,
 };
 use serde_json::Value;
 
@@ -25,10 +25,12 @@ pub struct ClientOptions {
     pub heartbeat: bool,
     pub queued_prompts: bool,
     pub retry_markers: bool,
-    pub gate_resolved: bool,
     pub compaction_progress: bool,
     pub resync: bool,
     pub transcript_cleared: bool,
+    /// The standard `capabilities.elicitation.form`: questions go out as
+    /// `elicitation/create` forms instead of a permission request.
+    pub elicitation_form: bool,
 }
 
 /// A `_mainframe.dev/*` notification the daemon sends unasked, which only a
@@ -37,7 +39,6 @@ pub struct ClientOptions {
 pub enum OptInNotification {
     QueueState,
     RetryStatus,
-    GateResolved,
     Compaction,
     Resync,
     TranscriptCleared,
@@ -49,7 +50,6 @@ impl OptInNotification {
         match self {
             Self::QueueState => "queue_state",
             Self::RetryStatus => "retry_status",
-            Self::GateResolved => "gate_resolved",
             Self::Compaction => "compaction",
             Self::Resync => "resync",
             Self::TranscriptCleared => "transcript_cleared",
@@ -71,6 +71,9 @@ impl ClientOptions {
                 .unwrap_or(false)
         };
         let revision_cursors = on(REVISION_CURSORS_OPT_IN_KEY);
+        let elicitation_form = params
+            .pointer("/capabilities/elicitation/form")
+            .is_some_and(Value::is_object);
         Self {
             revision_cursors,
             replay_result_previews: on(REPLAY_RESULT_PREVIEWS_OPT_IN_KEY),
@@ -82,10 +85,10 @@ impl ClientOptions {
             heartbeat: on(HEARTBEAT_OPT_IN_KEY),
             queued_prompts: on(QUEUED_PROMPTS_OPT_IN_KEY),
             retry_markers: on(RETRY_MARKERS_OPT_IN_KEY),
-            gate_resolved: on(GATE_RESOLVED_OPT_IN_KEY),
             compaction_progress: on(COMPACTION_PROGRESS_OPT_IN_KEY),
             resync: on(RESYNC_OPT_IN_KEY),
             transcript_cleared: on(TRANSCRIPT_CLEARED_OPT_IN_KEY),
+            elicitation_form,
         }
     }
 
@@ -93,7 +96,6 @@ impl ClientOptions {
         match notification {
             OptInNotification::QueueState => self.queued_prompts,
             OptInNotification::RetryStatus => self.retry_markers,
-            OptInNotification::GateResolved => self.gate_resolved,
             OptInNotification::Compaction => self.compaction_progress,
             OptInNotification::Resync => self.resync,
             OptInNotification::TranscriptCleared => self.transcript_cleared,
@@ -122,11 +124,26 @@ mod tests {
     }
 
     #[test]
+    fn form_elicitation_is_the_standard_capability_and_only_as_an_object() {
+        for (capabilities, form) in [
+            (json!({"elicitation": {"form": {}}}), true),
+            (json!({"elicitation": {"form": null, "url": {}}}), false),
+            (json!({"elicitation": {}}), false),
+            (
+                json!({"_meta": {"_mainframe.dev": {"elicitation": {"form": {}}}}}),
+                false,
+            ),
+        ] {
+            let options = ClientOptions::from_initialize(&json!({ "capabilities": capabilities }));
+            assert_eq!(options.elicitation_form, form, "{capabilities}");
+        }
+    }
+
+    #[test]
     fn each_notification_needs_its_own_key() {
         let keys = [
             (OptInNotification::QueueState, "queuedPrompts"),
             (OptInNotification::RetryStatus, "retryMarkers"),
-            (OptInNotification::GateResolved, "gateResolved"),
             (OptInNotification::Compaction, "compactionProgress"),
             (OptInNotification::Resync, "resync"),
             (OptInNotification::TranscriptCleared, "transcriptCleared"),

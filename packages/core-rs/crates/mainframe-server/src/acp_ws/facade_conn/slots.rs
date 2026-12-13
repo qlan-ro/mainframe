@@ -6,6 +6,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use mainframe_acp::GateKind;
 use mainframe_acp::encoder::EncodedItem;
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::stream::SessionStream;
@@ -22,11 +23,13 @@ use mainframe_types::adapter::ControlRequest;
 pub(crate) type LazyFullEncoding = Arc<dyn Fn() -> Vec<Vec<EncodedItem>> + Send + Sync>;
 
 /// A gate delivered to a connection and not yet answered, keyed by the
-/// JSON-RPC id its `session/request_permission` traveled under.
+/// JSON-RPC id it traveled under. `kind` is how it went out, which decides how
+/// the answer parses.
 #[derive(Clone)]
 pub struct PendingGate {
     pub chat_id: String,
     pub request: ControlRequest,
+    pub kind: GateKind,
 }
 
 /// One thing that happens to a session's stream. Applied immediately on a
@@ -67,6 +70,10 @@ pub(crate) enum StreamOp {
         started_at_ms: Option<i64>,
     },
     TurnFinished(mainframe_types::acp::update::StopReason),
+    /// The running turn waits on the user: `requires_action` with its start.
+    Blocked {
+        started_at_ms: Option<i64>,
+    },
     Usage(mainframe_types::acp::update::UsageUpdate),
     Retry(mainframe_types::acp::extensions::RetryMarker),
     /// The full history's encoding, once it loads behind a first window read

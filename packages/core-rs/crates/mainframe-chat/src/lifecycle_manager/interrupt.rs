@@ -72,8 +72,9 @@ impl ChatLifecycleManager {
             (active.chat.clone(), update)
         };
         self.pause_interrupted_queue(chat_id, &chat.adapter_id);
-        self.shared.permissions.lock_recover().clear(chat_id);
+        let settled = self.shared.permissions.lock_recover().end_session(chat_id);
         update.emit(chat, None);
+        self.settle_gates(chat_id, settled);
         self.shared.clear_turn_running(chat_id);
         self.event_handler
             .notify_chat_surface(ChatSurfaceEvent::TurnFinished {
@@ -99,36 +100,71 @@ impl ChatLifecycleManager {
         let maintenance = self.shared.maintenance.active(chat_id)
             || !session.ready_for_input()
                 && cell.lock_recover().chat.process_state != Some(Some(ProcessState::Working));
-        {
+        // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
+        let withdrawn = {
             let mut perms = self.shared.permissions.lock_recover();
-            perms.clear(chat_id);
-            if !maintenance {
+            let withdrawn = perms.withdraw(chat_id);
+            if maintenance {
+                perms.clear_interrupted(chat_id);
+            } else {
                 perms.mark_interrupted(chat_id);
             }
-        }
+            withdrawn
+        };
 
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
-        let claim = self.guards.lock_recover().interrupting.claim(chat_id);
-        if let Ok(claim) = claim {
-            let cell_poll = cell.clone();
-            tokio::spawn(async move {
-                let _claim = claim;
-                let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
-                loop {
-                    let spawned = {
-                        let g = cell_poll.lock_recover();
-                        g.session.as_ref().is_some_and(|s| s.is_spawned())
-                    };
-                    if !spawned || tokio::time::Instant::now() >= deadline {
-                        return;
-                    }
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            });
-        }
+        self.track_interrupt_exit(chat_id, &cell);
+        let outcome = session.interrupt().await;
+        self.conclude_stop(chat_id, outcome, withdrawn);
+    }
 
-        if let Err(err) = session.interrupt().await {
-            warn!(error = ?err, chat_id, "interrupt failed");
+    fn track_interrupt_exit(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
+        let Ok(claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
+            return;
+        };
+        let cell_poll = cell.clone();
+        tokio::spawn(async move {
+            let _claim = claim;
+            let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
+            loop {
+                let spawned = {
+                    let g = cell_poll.lock_recover();
+                    g.session.as_ref().is_some_and(|s| s.is_spawned())
+                };
+                if !spawned || tokio::time::Instant::now() >= deadline {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+    }
+
+    /// A Stop that worked settles the gates it took; one that failed puts them back.
+    fn conclude_stop(
+        &self,
+        chat_id: &str,
+        outcome: Result<(), AdapterError>,
+        withdrawn: Vec<mainframe_types::adapter::ControlRequest>,
+    ) {
+        let permissions = &self.shared.permissions;
+        if let Err(err) = outcome {
+            warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
+            permissions.lock_recover().restore(chat_id, withdrawn);
+            return;
+        }
+        let settled = permissions.lock_recover().settle(chat_id, withdrawn);
+        self.settle_gates(chat_id, settled);
+    }
+
+    /// Gates the daemon stopped waiting on: every client still holding one is
+    /// told, and a late answer is dropped.
+    fn settle_gates(&self, chat_id: &str, request_ids: Vec<String>) {
+        for request_id in request_ids {
+            self.event_handler
+                .notify_chat_surface(ChatSurfaceEvent::GateResolved {
+                    chat_id: chat_id.to_owned(),
+                    request_id,
+                });
         }
     }
     fn pause_interrupted_queue(&self, chat_id: &str, adapter_id: &str) {

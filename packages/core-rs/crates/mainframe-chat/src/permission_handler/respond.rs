@@ -16,6 +16,14 @@ impl ChatPermissionHandler {
         chat_id: &str,
         mut response: ControlResponse,
     ) -> Result<(), PermissionError> {
+        if self
+            .shared
+            .permissions
+            .lock_recover()
+            .is_stopping(chat_id, &response.request_id)
+        {
+            return Err(PermissionError::Stopping(chat_id.to_owned()));
+        }
         if self.response_was_cancelled(chat_id, &response) {
             return Ok(());
         }

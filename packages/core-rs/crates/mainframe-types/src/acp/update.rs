@@ -94,16 +94,15 @@ impl RunningStateUpdate {
     }
 }
 
-/// Foreground-work state transition (schema `StateUpdate`). `Running` and
-/// `Idle` carry their own `_meta` (`Idle` also `stopReason`); `RequiresAction`
-/// is the one variant this vendored subset leaves without it, since nothing in
-/// the facade grammar needs it there.
+/// Foreground-work state transition (schema `StateUpdate`). `RequiresAction`
+/// carries the same turn-start `_meta` as `Running`, so a client keeps one
+/// elapsed timer while the turn waits on the user.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SessionState {
     Running(RunningStateUpdate),
     Idle(IdleStateUpdate),
-    RequiresAction,
+    RequiresAction(RunningStateUpdate),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -86,7 +86,7 @@ test.describe('§facade-protocol streaming', () => {
       'session/update',
       'session/request_permission',
       '_mainframe.dev/heartbeat',
-      '_mainframe.dev/gate_resolved',
+      '$/cancel_request',
       '_mainframe.dev/queue_state',
       '_mainframe.dev/compaction',
       '_mainframe.dev/transcript_cleared',

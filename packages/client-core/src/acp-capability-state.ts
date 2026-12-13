@@ -113,15 +113,23 @@ export class AcpCapabilityState {
   }
 }
 
-/** Opt-ins ride the client capabilities' `_meta`; the daemon reads nowhere else. */
+export interface ClientOptIns {
+  /** Large history responses as binary frames, only where the platform can inflate them. */
+  binaryHistoryFrames: boolean;
+  /** Standard `elicitation/create` forms, only on a client that renders them. */
+  forms: boolean;
+}
+
+/** Mainframe's opt-ins ride the client capabilities' `_meta`; the daemon reads nowhere else. */
 export function initializeRequest(
   info: { name: string; version: string },
-  binaryHistoryFrames: boolean,
+  { binaryHistoryFrames, forms }: ClientOptIns,
 ): InitializeRequest {
   return {
     protocolVersion: PINNED_PROTOCOL_VERSION,
     info,
     capabilities: {
+      ...(forms && { elicitation: { form: {} } }),
       _meta: {
         [MAINFRAME_META_NAMESPACE]: {
           [REVISION_CURSORS_OPT_IN_KEY]: true,
@@ -132,13 +140,11 @@ export function initializeRequest(
           [HEARTBEAT_OPT_IN_KEY]: true,
           queuedPrompts: true,
           retryMarkers: true,
-          gateResolved: true,
           compactionProgress: true,
           resync: true,
           transcriptCleared: true,
           // Replays and history as turn rows, each turn's state stamped by the daemon (todo #467).
           [TURN_ROWS_OPT_IN_KEY]: true,
-          // Large history responses as binary frames, only where the platform can inflate them.
           ...(binaryHistoryFrames && { [BINARY_HISTORY_FRAMES_OPT_IN_KEY]: true }),
         },
       },

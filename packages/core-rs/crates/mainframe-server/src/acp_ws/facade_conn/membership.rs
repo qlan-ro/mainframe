@@ -13,12 +13,14 @@ impl FacadeConnection {
     }
 
     /// Drop the session's stream state, gates, prompt lock and membership.
-    /// Pruning weak entries never replaces a lock held by a running prompt.
+    /// A gate the client still holds is withdrawn, since no answer from it
+    /// counts any more. Pruning weak entries never replaces a lock held by a
+    /// running prompt.
     pub fn forget_chat(&self, chat_id: &str) {
         self.deactivate(chat_id);
         self.locked_sessions().remove(chat_id);
-        self.locked_gates()
-            .retain(|_, gate| gate.chat_id != chat_id);
+        let gates = self.take_session_gates(chat_id);
+        self.withdraw_gates(gates);
         self.prompt_locks.prune();
     }
 

@@ -80,10 +80,8 @@ fn after_reply<'a>(
 ) -> AfterReply<'a> {
     Box::new(move |conn| {
         let hub = &ctx.chat.facade_hub;
-        if let (Some(frame), Some(control)) =
-            (&replay.pending_permission_request, &replay.pending_gate)
-        {
-            hub.redeliver_gate(conn, session_id, control, frame);
+        if let Some(control) = &replay.pending_gate {
+            hub.redeliver_gate(conn, session_id, control);
         }
         conn.send_opted_in(
             OptInNotification::Compaction,

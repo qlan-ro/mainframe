@@ -5,9 +5,9 @@
 //! `heartbeat.notification.json` — this module only assembles them.
 
 use mainframe_types::acp::extensions::{
-    CompactionParams, CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
-    MainframeCapabilities, QueueStateParams, ResyncParams, RetryStatusParams, RevisionCursor,
-    TranscriptClearedParams, attempt_fraction,
+    CompactionParams, CompactionWirePhase, CursorParams, HeartbeatParams, MainframeCapabilities,
+    QueueStateParams, ResyncParams, RetryStatusParams, RevisionCursor, TranscriptClearedParams,
+    attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::chat::QueuedMessageRef;
@@ -56,7 +56,6 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // Advertised only in the reply to an `initialize` that opted in
         // (`TURN_ROWS_OPT_IN_KEY`), so a client that did not ask never sees it.
         turn_rows: None,
-        gate_resolved: Some(true),
         compaction_progress: Some(true),
         resync: Some(true),
         transcript_cleared: Some(true),
@@ -84,21 +83,6 @@ pub fn cursor_notification(session_id: &str, cursor: &RevisionCursor) -> JsonRpc
 /// refetching.
 pub fn heartbeat_notification(sequence: u64) -> JsonRpcNotification {
     rpc::notification("_mainframe.dev/heartbeat", HeartbeatParams { sequence })
-}
-
-/// The `_mainframe.dev/gate_resolved` notification: sent to every attached
-/// connection still holding a pending gate when it resolves elsewhere, so the
-/// client clears it immediately instead of on its next resume. `rpc_id` is the
-/// string form of the gate's `session/request_permission` JSON-RPC id
-/// (`gate-{requestId}`) — exactly what the client keyed the pending gate under.
-pub fn gate_resolved_notification(session_id: &str, rpc_id: &str) -> JsonRpcNotification {
-    rpc::notification(
-        "_mainframe.dev/gate_resolved",
-        GateResolvedParams {
-            session_id: session_id.to_string(),
-            request_id: rpc_id.to_string(),
-        },
-    )
 }
 
 /// The `_mainframe.dev/compaction` notification: live compaction progress
