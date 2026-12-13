@@ -8,17 +8,14 @@ Mainframe follows ACP wherever ACP has a construct. Where it does not (queued pr
 
 ## Before you start
 
-You need a running daemon (see [Running the daemon](./running-the-daemon.md)) with at least one agent CLI installed, and a chat to drive. ACP sessions in Mainframe are chats, so create one over REST first:
+You need a running daemon (see [Running the daemon](./running-the-daemon.md)) with at least one agent CLI installed. ACP sessions in Mainframe are chats, and a chat lives in a registered project, so register the project over REST once:
 
 ```bash
-# register a project, then create a chat on it
 curl -s -X POST http://127.0.0.1:31415/api/projects -H 'content-type: application/json' \
   -d '{"path":"/path/to/repo"}'
-curl -s -X POST http://127.0.0.1:31415/api/chats -H 'content-type: application/json' \
-  -d '{"projectId":"<project id>","adapterId":"claude"}'
 ```
 
-The chat's `id` is your ACP `sessionId`. `GET /api/adapters` lists the adapter ids you can pass and whether each CLI is installed.
+Then create sessions on the socket with `session/new` (see [Sessions](#sessions)). Chats created over REST with `POST /api/chats` are sessions too. `GET /api/adapters` lists the adapter ids you can connect to and whether each CLI is installed.
 
 Authentication follows the daemon's usual rule. A loopback caller never needs a token. A remote caller (through a tunnel) needs a paired device token, passed as `?token=` on the upgrade URL because browser WebSocket clients cannot set headers. Pairing is described under [Authentication](../API-REFERENCE.md#authentication).
 
@@ -34,30 +31,94 @@ Every frame is one JSON-RPC 2.0 message in a WebSocket text frame. Requests carr
 
 ## Handshake
 
-Send `initialize` first. Anything else sent before it is refused with error `-32002 initialize required` (requests) or dropped silently (notifications).
+Send `initialize` first. Before it, a request gets `-32600 initialize required` and a notification is dropped. You may send `initialize` again until your first other request, and the latest successful one sets the connection's options. After that, `initialize` gets `-32600`.
 
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "initialize",
-  "params": { "protocolVersion": 2, "info": { "name": "my-client", "version": "0.1.0" } } }
+  "params": { "protocolVersion": 2, "info": { "name": "my-client", "version": "0.1.0" },
+              "capabilities": { "_meta": { "_mainframe.dev": { "heartbeat": true } } } } }
 ```
 
 ```json
 { "jsonrpc": "2.0", "id": 1, "result": {
     "protocolVersion": 2,
     "info": { "name": "mainframe-daemon", "version": "2.2.0" },
-    "capabilities": { "session": {} },
-    "_meta": { "_mainframe.dev": {
-      "richPermissionAnswers": true, "queuedPrompts": true,
-      "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } }
+    "capabilities": {
+      "session": { "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
+      "_meta": { "_mainframe.dev": {
+        "richPermissionAnswers": true, "queuedPrompts": true,
+        "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } } }
 ```
 
-Only protocol version 2 is accepted. Another version gets `-32001 unsupported protocol version` with `data.supported: [2]`, and the connection stays open so you can retry. `info.name` and `info.version` are required.
+`protocolVersion` must be an integer from 0 to 65535, or the request gets `-32602`. A version below 2 gets `-32022 Unsupported protocol version` with `data: { requested, supported: [2] }`, and the connection stays open so you can retry. A newer version is answered with 2; go on only if you speak version 2. `info.name` and `info.version` are required.
 
-The `_mainframe.dev` capabilities tell you which extensions this daemon has. Read `heartbeatIntervalMs`; you will need it below.
+`capabilities._meta["_mainframe.dev"]` lists the extensions this daemon has, and `capabilities.session._meta["_mainframe.dev"].scratchRoot` is where chats without a project live. A plain ACP client can ignore both.
 
-## Sessions are chats
+An extension that changes what the daemon sends stays off until you opt in under `capabilities._meta["_mainframe.dev"]` in your `initialize` request. Each key is a boolean; any other value reads as off.
 
-There is no `session/new` on this socket (it returns `-32601`). A session id is a chat id from `POST /api/chats`. A connection starts observing a session the moment it sends `session/prompt` or `session/resume` for it, and from then on receives that session's `session/update` stream and permission gates. One connection can observe any number of sessions. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
+| Key | Effect |
+|---|---|
+| `heartbeat` | `_mainframe.dev/heartbeat` every `heartbeatIntervalMs` (see [Stay in sync](#stay-in-sync)). |
+| `revisionCursors` | Revision resume cursors and `_mainframe.dev/cursor`. |
+| `replayResultPreviews` | Old tool results replayed as 2 KB previews. |
+| `compressedReplay` | Replayed items as `_mainframe.dev/replay_batch`. |
+| `windowedHistory` | Windowed resumes and `_mainframe.dev/history_page`; needs `revisionCursors`. |
+| `binaryHistoryFrames` | History pages as binary frames. |
+| `turnRows` | Turn rows in place of per-item replays. |
+| `lazyToolImages` | Tool images as references to fetch. |
+
+## Sessions
+
+A session is a Mainframe chat, and its id is the chat id. A connection drives a session only while the session is active on it: from a successful `session/new` or `session/resume` reply until `session/close`, `_mainframe.dev/session_detach` or the end of the connection. An active session streams its `session/update` frames and permission gates to the connection, and one connection can hold any number of them. A `session/prompt` for a session that is not active gets `-32002 session not found` with `data.sessionId`, and a `session/cancel` for one is ignored, so create or resume the session first. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
+
+### Create
+
+```json
+{ "jsonrpc": "2.0", "id": 2, "method": "session/new",
+  "params": { "cwd": "/path/to/repo", "mcpServers": [] } }
+```
+
+```json
+{ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "chat_9f2a3b1c",
+    "_meta": { "_mainframe.dev": { "projectId": "proj_1" } } } }
+```
+
+`cwd` must be absolute and the root of exactly one registered project, and the chat uses this connection's adapter. Mainframe takes no MCP servers or system prompt from the client: a non-empty `mcpServers` or any `systemPrompt` gets `-32602`, as does a `cwd` no project is registered at. `additionalDirectories` is ignored. The session is active when the reply arrives.
+
+A Mainframe-aware client can choose the chat's home with `_meta["_mainframe.dev"]` on the request:
+
+| Field | Meaning |
+|---|---|
+| `projectId` | The project, when several share `cwd`. `cwd` must still be its root, or `worktreePath` when given. |
+| `worktreePath`, `branchName` | An existing worktree of `projectId`. Send both or neither. |
+| `noProject: true` | A chat with no project. `cwd` must be the advertised `scratchRoot`; the chat runs in a new directory below it, returned as `cwd` in the reply's `_meta["_mainframe.dev"]`. |
+| `model`, `permissionMode`, `temporary` | As on `POST /api/chats`. |
+
+### List
+
+```json
+{ "jsonrpc": "2.0", "id": 3, "method": "session/list", "params": { "cwd": "/path/to/repo" } }
+```
+
+```json
+{ "jsonrpc": "2.0", "id": 3, "result": { "sessions": [
+    { "sessionId": "chat_9f2a3b1c", "cwd": "/path/to/repo", "title": "Fix the tests",
+      "updatedAt": "2026-12-13T10:15:30.000Z",
+      "_meta": { "_mainframe.dev": { "projectId": "proj_1" } } } ],
+  "nextCursor": "v1.7b22…" } }
+```
+
+The list holds this adapter's chats, newest activity first, 50 to a page. Archived, temporary and automation chats are left out. `cwd` is optional, must be absolute, and keeps only the sessions that run there. Send `nextCursor` back as `cursor` for the next page; it is opaque, and a cursor the daemon did not issue gets `-32602`. Each entry's `cwd` is the directory `session/resume` expects.
+
+### Close
+
+```json
+{ "jsonrpc": "2.0", "id": 4, "method": "session/close", "params": { "sessionId": "chat_9f2a3b1c" } }
+```
+
+The session stops being active at once, so later prompts for it are refused. The close then waits behind the session's earlier prompts and cancels, withdraws each permission request this connection still holds for it with `$/cancel_request { requestId }`, stops its turn, delegated children and background tasks, and replies `{}` after the turn's last updates. Nothing arrives for the session after the reply. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds.
+
+`_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
 
 ## Send a prompt
 
@@ -86,7 +147,7 @@ The reply means the prompt was accepted, not that the turn finished. If a turn i
 
 An immediate prompt returns `{}`. Your own prompt comes back as a `user_message` item before the reply, and the reply may also trail the `state_update: running` frame it caused, because prompts run off the socket loop so a slow agent start does not stall other sessions. Read run state from the stream, never from reply order.
 
-Prompt errors are `-32602` for malformed params and `-32002 session unavailable: ...` when the chat does not exist or its adapter refused the send.
+Prompt errors are `-32602` for malformed params, `-32002 session not found` with `data.sessionId` when the session is not active on this connection, and `-32002 session unavailable: ...` when the chat cannot run or its adapter refused the send.
 
 To stop a running turn, send the `session/cancel` notification. It has no reply; the turn ends with a `cancelled` stop reason and every open gate on the session is cancelled.
 
@@ -214,7 +275,7 @@ Replace your local queue with `refs` each time. A ref with `"steered": true` is 
 
 ## Stay in sync
 
-The daemon sends a heartbeat every `heartbeatIntervalMs`:
+A connection that opted into `heartbeat` gets one every `heartbeatIntervalMs`:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/heartbeat", "params": { "sequence": 42 } }
@@ -223,34 +284,33 @@ The daemon sends a heartbeat every `heartbeatIntervalMs`:
 `sequence` starts at 1 and increments by one. A jump larger than one means you missed frames. Do not guess what you missed; call `session/resume`. The protocol signal is the gap; the desktop client additionally treats two intervals of silence as a stalled connection and resumes then too, which is a sensible default for your own watchdog.
 
 ```json
-{ "jsonrpc": "2.0", "id": 3, "method": "session/resume",
+{ "jsonrpc": "2.0", "id": 5, "method": "session/resume",
   "params": { "sessionId": "chat_9f2a3b1c", "cwd": "/path/to/repo",
-              "replayFrom": { "type": "item", "itemId": "msg_agent_01" } } }
+              "replayFrom": { "type": "_mainframe.dev/item", "itemId": "msg_agent_01" } } }
 ```
 
-`cwd` is required by the ACP schema and ignored by the daemon. `replayFrom` is `{ "type": "start" }` for the whole transcript or `{ "type": "item", "itemId" }` to replay from after an item you already hold. An unknown item id (for example one compacted away) falls back to a full replay, and the reply says so:
+`cwd` must be the session's working directory, the `cwd` `session/list` reports for it: the project root, the worktree, or a scratch chat's own directory. Another directory gets `-32602`, and `mcpServers` and `systemPrompt` follow the `session/new` rules. A session the daemon does not know, or one that belongs to another adapter, gets `-32002 session not found`.
+
+`replayFrom` chooses the history:
+
+| `replayFrom` | Replay |
+|---|---|
+| absent or `null` | None. The session becomes active with its current state only, and `itemCount` is 0. |
+| `{ "type": "start" }` | The whole transcript. |
+| `{ "type": "_mainframe.dev/item", "itemId" }` | Everything after an item you already hold. |
+| `{ "type": "_mainframe.dev/revision", "epoch", "revision" }` | The changes since a revision; needs `revisionCursors`. |
+
+Any other value gets `-32602` and replays nothing. An unknown item id (for example one compacted away) falls back to a full replay, and the reply says so:
 
 ```json
-{ "jsonrpc": "2.0", "id": 3, "result": { "_meta": { "_mainframe.dev": { "itemCount": 57, "fullReplay": true } } } }
+{ "jsonrpc": "2.0", "id": 5, "result": { "_meta": { "_mainframe.dev": { "itemCount": 57, "fullReplay": true } } } }
 ```
 
-`itemCount` is the size of the daemon's full snapshot. If you hold items and get `itemCount: 0`, the daemon has no history for that chat yet; keep what you have rather than blanking. Resuming a chat id the daemon does not know is not an error; it replies with `itemCount: 0` and an `idle` state, and the mistake surfaces on the first prompt.
+`itemCount` is the size of the daemon's full snapshot. If you asked for history, hold items, and get `itemCount: 0`, the daemon has no history for that chat yet; keep what you have rather than blanking.
 
-The replay arrives in a fixed order after the reply: the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), then one `state_update` with the current state, then the open gate if there is one, then `queue_state`. The daemon buffers anything that happens live during the replay and delivers it afterwards, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
+Frames follow ACP's order. Before the reply come the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), one standard `session/update` with `sessionUpdate: "replay_complete"`, and a `state_update` with the current state. Without history only the `state_update` comes. After the reply come the open gate if there is one, `_mainframe.dev/compaction`, `_mainframe.dev/queue_state`, and then what happened live during the replay. The daemon holds those live changes back until then, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
 
-When the daemon advertises `replayComplete`, one more notification follows `queue_state`, before any of that buffered live catch-up:
-
-```json
-{ "jsonrpc": "2.0", "method": "_mainframe.dev/replay_complete", "params": { "sessionId": "chat_9f2a3b1c" } }
-```
-
-Every successful `session/resume` reply is followed by exactly one `replay_complete` for that session, and replies/markers for one session arrive in FIFO order, so you can pair each reply with its marker without tagging them yourself. That pairing is what lets you build the replay off-screen — apply the replayed item updates to a staging accumulator instead of your visible transcript — and publish it in one step on the marker, instead of letting the visible thread redraw frame by frame. If a resume delivery fails partway, the marker still arrives, but carries `aborted: true`:
-
-```json
-{ "jsonrpc": "2.0", "method": "_mainframe.dev/replay_complete", "params": { "sessionId": "chat_9f2a3b1c", "aborted": true } }
-```
-
-Discard the staged replay on `aborted: true` and keep what you had visible; a `_mainframe.dev/resync` for the same session typically follows, and you retry from there. A normal close never carries the `aborted` key at all — check for its presence, not for a `false` value that never ships.
+`replay_complete` closes the history of exactly one resume. Build the replay off-screen, in a staging accumulator instead of your visible transcript, and publish it in one step when `replay_complete` arrives, instead of letting the visible thread redraw frame by frame. If delivery fails before the reply, the reply is a `-32603` error and no `replay_complete` comes: discard the staged replay and keep what you had visible. A `_mainframe.dev/resync` for the same session usually follows, and you retry from there. A failure after the reply sends only the resync.
 
 ### Revision cursors (todo #377)
 
@@ -259,10 +319,10 @@ A plain item cursor resumes strictly after the named item, so a change to an ite
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "initialize",
   "params": { "protocolVersion": 2, "info": { "name": "my-client", "version": "1.0.0" },
-              "_meta": { "_mainframe.dev": { "revisionCursors": true } } } }
+              "capabilities": { "_meta": { "_mainframe.dev": { "revisionCursors": true } } } } }
 ```
 
-Only an opted-in connection gets anything new; otherwise the wire is byte-identical to the plain item-cursor behavior above, even if the daemon advertises `revisionCursors: true`. Once opted in, every `session/resume` reply carries a `cursor` boundary regardless of which `replayFrom` shape you sent — including your first-ever resume, which still sends `{ "type": "start" }`:
+A connection that did not opt in gets no cursor meta, and a revision cursor from it gets `-32602`. Once opted in, every `session/resume` reply carries a `cursor` boundary regardless of which `replayFrom` shape you sent — including your first resume, which sends `{ "type": "start" }`:
 
 ```json
 { "jsonrpc": "2.0", "id": 1, "result": { "_meta": { "_mainframe.dev": {
@@ -274,7 +334,7 @@ Store that `cursor` durably and resume with it next time instead of an item curs
 ```json
 { "jsonrpc": "2.0", "id": 2, "method": "session/resume",
   "params": { "sessionId": "chat_9f2a3b1c", "cwd": "/path/to/repo",
-              "replayFrom": { "type": "revision", "epoch": "ep_4b7f9c21", "revision": 18 } } }
+              "replayFrom": { "type": "_mainframe.dev/revision", "epoch": "ep_4b7f9c21", "revision": 18 } } }
 ```
 
 Within the same epoch and a revision the daemon has retained, the reply's replay is exactly the changes since then — edits, meta-only patches, and clears for anything deleted, not just creates for anything new — plus the new `cursor`. An unknown epoch or a revision outside the retained range falls back to a full replay with `fullReplay: true`, the same signal a stale item cursor gives you. Epochs rotate (a transcript clear, a resync, a finished compaction) and invalidate every cursor from the old one outright — do not try to reuse a stored cursor across an epoch change; resume from `start` instead and let the reply hand you a fresh one.
@@ -294,7 +354,7 @@ A long chat's full replay is mostly tool-result text (one 1958-item chat replaye
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "initialize",
   "params": { "protocolVersion": 2, "info": { "name": "my-client", "version": "1.0.0" },
-              "_meta": { "_mainframe.dev": { "replayResultPreviews": true } } } }
+              "capabilities": { "_meta": { "_mainframe.dev": { "replayResultPreviews": true } } } } }
 ```
 
 On every full replay (`start`, an unknown cursor, a revision fallback) an opted-in connection then receives each tool call older than the newest 20 containers with its text result cut to 2 KB and marked exactly like the daemon's own 32 KB truncation:
@@ -313,31 +373,31 @@ The replay is the only large transfer on this socket, and its JSON deflates five
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "initialize",
   "params": { "protocolVersion": 2, "info": { "name": "my-client", "version": "1.0.0" },
-              "_meta": { "_mainframe.dev": { "compressedReplay": true } } } }
+              "capabilities": { "_meta": { "_mainframe.dev": { "compressedReplay": true } } } } }
 ```
 
-An opted-in connection then receives each resume's replay updates (the item frames and the trailing `state_update`) as a few `_mainframe.dev/replay_batch` notifications instead of one `session/update` per item:
+An opted-in connection then receives each resume's replayed items as a few `_mainframe.dev/replay_batch` notifications instead of one `session/update` per item:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/replay_batch",
   "params": { "sessionId": "chat_9f2a3b1c", "encoding": "deflate+base64", "count": 256, "data": "eJy…" } }
 ```
 
-`data` is the standard base64 of a zlib-deflated JSON array of `count` `session/update` payloads in replay order; batches for one reply arrive in order, and all of them precede that reply's gate, `queue_state` and `replay_complete`. Inflate, parse, and apply each update exactly as you would a single `session/update`. Inflate synchronously, or otherwise make sure a batch is fully applied before you handle the frames behind it — `replay_complete` is next on the wire. A batch you cannot decode must be dropped whole, never applied in part. Live frames are never batched. Without the opt-in the wire is byte-identical to before.
+`data` is the standard base64 of a zlib-deflated JSON array of `count` `session/update` payloads in replay order; batches for one reply arrive in order, and all of them precede its `replay_complete`, which comes as an ordinary `session/update` like the `state_update` after it. Inflate, parse, and apply each update exactly as you would a single `session/update`. Inflate synchronously, or otherwise make sure a batch is fully applied before you handle the frames behind it — `replay_complete` is next on the wire. A batch you cannot decode must be dropped whole, never applied in part. Live frames are never batched. Without the opt-in the wire is byte-identical to before.
 
 Three more notifications ask you to resync:
 
 | Notification | Params | What to do |
 |---|---|---|
 | `_mainframe.dev/transcript_cleared` | `{ sessionId }` | The daemon wiped the transcript (plan mode's clear-context). Drop your local items and resume from start. |
-| `_mainframe.dev/resync` | `{ sessionId }` | The daemon's view of this chat diverged from what you hold (it rebuilt the chat's cache from the transcript with a different result, typically after an idle reload, or a resume delivery failed on the daemon's side). This is not cache retention — the daemon keeps a loaded chat's whole transcript, with no per-chat cap. Resume from start without wiping first; with `replayComplete` advertised, that resume is itself a staged replay, so your visible transcript stays put until it publishes. |
+| `_mainframe.dev/resync` | `{ sessionId }` | The daemon's view of this chat diverged from what you hold (it rebuilt the chat's cache from the transcript with a different result, typically after an idle reload, or a resume delivery failed on the daemon's side). This is not cache retention — the daemon keeps a loaded chat's whole transcript, with no per-chat cap. Resume from start without wiping first; that resume is itself a staged replay, so your visible transcript stays put until it publishes. |
 | `_mainframe.dev/compaction` | `{ sessionId, phase: "started" \| "done" }` | Show a compaction indicator. The durable marker is `isCompacted` on the item. |
 
 Back off between consecutive resync-driven resumes (the desktop client starts at one second and caps at thirty). A resume that fails repeatably on the daemon triggers a resync only once per failure streak, so a naive client does not loop, but a polite one still waits.
 
 ## Several sessions on one connection
 
-Nothing stops you from prompting or resuming many sessions on one socket; frames carry `sessionId`. If your client follows one active session at a time, tell the daemon when you leave one so it stops streaming it and drops that session's pending gates from your connection:
+One socket can hold many active sessions; frames carry `sessionId`. If your client follows one session at a time, detach the one you leave. The daemon stops streaming it, drops its pending gates from your connection, and treats it as no longer active there, while its turn keeps running:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/session_detach", "params": { "sessionId": "chat_1" } }
@@ -350,19 +410,19 @@ Coming back is a `session/resume`.
 | Code | Meaning |
 |---|---|
 | `-32700` | The frame was not JSON. |
-| `-32600` | The frame was JSON but not a JSON-RPC message. |
-| `-32601` | Unknown method (this includes `session/new`, `session/load`, and the `fs/*` and `terminal/*` client services). |
+| `-32600` | The frame was JSON but not a JSON-RPC message, a request came before `initialize`, or `initialize` came after another request. |
+| `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services). |
 | `-32602` | Params failed validation; `message` says which field. |
 | `-32603` | The daemon failed while handling the call. A `_mainframe.dev/resync` may follow. |
-| `-32001` | Unsupported `protocolVersion`; `data.supported` lists what works. |
-| `-32002` | `initialize required`, or `session unavailable: Chat <id> not running` (unknown chat, or the adapter refused the send). |
+| `-32022` | Unsupported `protocolVersion`; `data` has `requested` and `supported`. |
+| `-32002` | `session not found` with `data.sessionId`: the session is unknown, belongs to another adapter, or is not active on this connection. `session unavailable: ...`: the chat cannot run or its adapter refused the send. |
 
 ## Differences from stock ACP
 
 If you already have an ACP client, expect these deviations:
 
-- Sessions come from REST, not `session/new`. There is no `session/load`.
-- Resume takes a `replayFrom` cursor and replays with stable ids.
+- `session/new` needs a `cwd` that is a registered project's root, or the advertised scratch root with `noProject`. Client MCP servers and `systemPrompt` are refused.
+- There is no `session/load`. `session/resume` replays history when `replayFrom` asks for it, with stable ids.
 - The daemon never calls `fs/read_text_file`, `fs/write_text_file`, or `terminal/*` on the client. The agent CLIs do their own file and shell work.
 - `session/request_permission` subjects are always `tool_call`. The option list is adapter-supplied.
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
@@ -371,11 +431,11 @@ If you already have an ACP client, expect these deviations:
 
 ## A minimal client
 
-Node 22 or newer has a global `WebSocket`, so this needs no dependencies. It initializes, replays a chat, sends one prompt, prints agent text as it arrives (the first upsert, then any streamed chunks), approves every gate, and exits when the turn ends.
+Node 22 or newer has a global `WebSocket`, so this needs no dependencies. It initializes, creates a session in a registered project, sends one prompt, prints agent text as it arrives (the first upsert, then any streamed chunks), approves every gate, and exits when the turn ends.
 
 ```js
-// node client.mjs <chatId> "<prompt>"
-const [chatId, text] = process.argv.slice(2);
+// node client.mjs <project root> "<prompt>"
+const [cwd, text] = process.argv.slice(2);
 const ws = new WebSocket(`ws://127.0.0.1:31415/acp/claude`);
 let nextId = 1;
 const pending = new Map();
@@ -419,13 +479,13 @@ ws.onmessage = ({ data }) => {
 
 ws.onopen = async () => {
   await call('initialize', { protocolVersion: 2, info: { name: 'example', version: '0.0.1' } });
-  await call('session/resume', { sessionId: chatId, cwd: '/', replayFrom: { type: 'start' } });
-  await call('session/prompt', { sessionId: chatId, prompt: [{ type: 'text', text }] });
+  const { sessionId } = await call('session/new', { cwd, mcpServers: [] });
+  await call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
 };
 ```
 
-A real client also watches heartbeats and resumes on a gap, keeps an accumulator instead of printing, and handles `queue_state`, `gate_resolved`, and the resync notifications above.
+To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and handles `queue_state`, `gate_resolved`, and the resync notifications above.
 
 ## What is not on this socket
 
-The ACP socket carries the chat surface only. The list of chats, project and git state, launch configs, worktrees, automations, and everything else stays on REST and the side-band WebSocket at `/`, documented in the [API reference](../API-REFERENCE.md). Chat creation, archiving, renaming, and queued-prompt edits are REST too.
+The ACP socket carries the chat surface only. Project and git state, launch configs, worktrees, automations, and everything else stays on REST and the side-band WebSocket at `/`, documented in the [API reference](../API-REFERENCE.md). Project registration, archiving, renaming, and queued-prompt edits are REST too.

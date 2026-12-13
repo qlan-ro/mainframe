@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 /// Mainframe's agent-capabilities extension, advertised in `initialize`'s
-/// response under `_meta["_mainframe.dev"]`. Generic ACP clients see none of
-/// these keys and degrade gracefully (spec: "option-only gates, no
-/// queued-turn metadata").
+/// response under `capabilities._meta["_mainframe.dev"]`. Generic ACP clients
+/// see none of these keys and degrade gracefully.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MainframeCapabilities {
@@ -20,12 +19,6 @@ pub struct MainframeCapabilities {
     /// accumulator mode on this rather than assuming it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_creation_markers: Option<bool>,
-    /// Whether every successful `session/resume` reply is followed by
-    /// exactly one `_mainframe.dev/replay_complete` for that session — a
-    /// client stages a full replay off-screen only when
-    /// this is advertised.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replay_complete: Option<bool>,
     /// When true, item streaming markers describe top-level text/thinking overlays; an absent/false marker means no overlay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authoritative_item_streaming: Option<bool>,
@@ -70,32 +63,42 @@ pub struct MainframeCapabilities {
     pub turn_rows: Option<bool>,
 }
 
-/// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
 /// `true` to opt into revision-versioned resume cursors. Absent
 /// or `false` keeps the connection on item cursors only, even when
 /// [`MainframeCapabilities::revision_cursors`] advertises
 /// server support.
 pub const REVISION_CURSORS_OPT_IN_KEY: &str = "revisionCursors";
 
-/// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
 /// `true` to receive replay result previews. Absent or
 /// `false` keeps every replayed tool result full,
 /// even when [`MainframeCapabilities::replay_result_previews`] advertises
 /// server support.
 pub const REPLAY_RESULT_PREVIEWS_OPT_IN_KEY: &str = "replayResultPreviews";
 
-/// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
 /// `true` to receive resume replays as compressed batches.
 /// Absent or `false` keeps the per-update replay,
 /// even when [`MainframeCapabilities::compressed_replay`] advertises server
 /// support.
 pub const COMPRESSED_REPLAY_OPT_IN_KEY: &str = "compressedReplay";
 
-/// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
 /// `true` to receive history responses with their compressed batches as
 /// binary frames instead of base64 inside the JSON. Absent or `false` keeps
 /// the `batches` (or `updates`) form exactly as it was.
 pub const BINARY_HISTORY_FRAMES_OPT_IN_KEY: &str = "binaryHistoryFrames";
+
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a
+/// client sets to `true` to receive `_mainframe.dev/heartbeat` every
+/// [`MainframeCapabilities::heartbeat_interval_ms`]. Absent or `false` sends
+/// none, so a client must not arm a heartbeat watchdog without it.
+pub const HEARTBEAT_OPT_IN_KEY: &str = "heartbeat";
+
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a
+/// client sets to `true` to receive tool images by reference.
+pub const LAZY_TOOL_IMAGES_OPT_IN_KEY: &str = "lazyToolImages";
 
 /// The replay boundary a revision-cursor `session/resume` reply returns and
 /// the `_mainframe.dev/cursor` notification advances. `epoch`

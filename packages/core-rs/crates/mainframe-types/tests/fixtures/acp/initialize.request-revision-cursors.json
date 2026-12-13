@@ -6,10 +6,11 @@
     "title": "Mainframe",
     "version": "2.2.0"
   },
-  "capabilities": {},
-  "_meta": {
-    "_mainframe.dev": {
-      "revisionCursors": true
+  "capabilities": {
+    "_meta": {
+      "_mainframe.dev": {
+        "revisionCursors": true
+      }
     }
   }
 }

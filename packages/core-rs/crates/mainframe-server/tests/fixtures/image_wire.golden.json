@@ -44,8 +44,8 @@
     "sha256": "5c6031b76cab053ba2c9a2c6d982e86685347a9c1a5abf5cfe5aedfdb9b0b97f"
   },
   "resume_no_cursor": {
-    "bytes": 1306040,
-    "sha256": "91e9faa4a6f026e448633e21daeb8a45fe3fd6b3410c057de7ff55c134ca258a"
+    "bytes": 151,
+    "sha256": "5542fadc2a2c51e75dbf18a940fcc93f36d2e121f366da595ec375119182b4e0"
   },
   "resume_start": {
     "bytes": 1306040,

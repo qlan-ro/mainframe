@@ -10,7 +10,7 @@ use super::*;
 
 fn revision_cursor_request(epoch: &str, revision: u64) -> JsonRpcRequest {
     resume_request(Some(json!({
-        "type": "revision",
+        "type": "_mainframe.dev/revision",
         "epoch": epoch,
         "revision": revision,
     })))
@@ -128,8 +128,9 @@ async fn an_unseeded_log_is_seeded_from_the_resume_snapshot() {
         messages: vec![dmsg("dmsg_1", vec![text("hello")])],
         ..FakePort::default()
     };
+    let start = Some(json!({ "type": "start" }));
     let (response, replay) =
-        dispatch_resume(resume_request(None), &port, Some((&log, boundary_of(&log)))).await;
+        dispatch_resume(resume_request(start), &port, Some((&log, boundary_of(&log)))).await;
 
     assert_eq!(
         cursor_meta(&response),
@@ -199,7 +200,7 @@ async fn a_resume_never_acknowledges_a_revision_recorded_during_its_own_snapshot
 
     let (response, _replay) = dispatch_resume(
         resume_request(Some(
-            json!({ "type": "revision", "epoch": "ep_1", "revision": 1 }),
+            json!({ "type": "_mainframe.dev/revision", "epoch": "ep_1", "revision": 1 }),
         )),
         &port,
         Some((&log, captured_boundary.clone())),

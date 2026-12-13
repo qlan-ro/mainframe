@@ -153,8 +153,16 @@ async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: Str
     let daemon = DaemonInfo {
         version: ctx.core.version.clone(),
         heartbeat_interval_ms: ctx.chat.facade_heartbeat_interval_ms,
+        scratch_root: Some(
+            ctx.core
+                .data_dir
+                .join("scratch")
+                .to_string_lossy()
+                .into_owned(),
+        ),
     };
     let mut heartbeat = periodic(ctx.chat.facade_heartbeat_interval_ms).await;
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut flush = periodic(FACADE_THROTTLE_INTERVAL_MS as u64).await;
     let mut sequence: u64 = 0;
 
@@ -165,7 +173,7 @@ async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: Str
             }
             frame = outbound.recv() => handle_outbound(frame, &mut binary, &mut socket).await,
             frame = recv_binary(&mut binary) => handle_binary(frame, &mut socket).await,
-            _ = heartbeat.tick() => {
+            _ = heartbeat.tick(), if connection.is_heartbeat_opted_in() => {
                 sequence += 1;
                 handle_heartbeat_tick(sequence, &mut socket).await
             }

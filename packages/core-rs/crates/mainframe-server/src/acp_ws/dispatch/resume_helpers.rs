@@ -31,12 +31,9 @@ pub(super) struct ResumeFailure<'a> {
     pub(super) connection: &'a FacadeConnection,
     pub(super) request_id: Option<RequestId>,
     pub(super) session_id: Option<&'a str>,
-    /// Whether the success reply already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
+    /// Whether the reply already went out — `reset_session` sets it as it
+    /// sends, in whichever arm sends it.
     pub(super) replied: bool,
-    /// Whether `replay_complete` already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
-    pub(super) completed: bool,
     pub(super) cause: String,
 }
 
@@ -55,7 +52,6 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
         request_id,
         session_id,
         replied,
-        completed,
         cause,
     } = failure;
     if !replied {
@@ -68,16 +64,6 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
         error!(%cause, "resume delivery failed with no session to recover");
         return;
     };
-    // The reply reached the client, but the panic struck before
-    // `reset_session`'s own `replay_complete` send — this delivery still
-    // owes the client the closing marker for the reply it already has, with
-    // `aborted: true` so a staged client discards whatever partial replay it
-    // received.
-    if replied && !completed {
-        connection.send_json(&mainframe_acp::replay_complete_notification(
-            session_id, true,
-        ));
-    }
     let failures = connection.record_resume_failure(session_id);
     error!(
         %cause,

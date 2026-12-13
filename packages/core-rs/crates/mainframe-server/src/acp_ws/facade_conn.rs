@@ -3,12 +3,12 @@
 //! yet answered.
 
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use mainframe_acp::{ThrottledFrame, gate_request_id};
+use mainframe_acp::{ClientOptions, ThrottledFrame, gate_request_id};
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
 use mainframe_types::adapter::ControlRequest;
@@ -17,6 +17,7 @@ use tracing::warn;
 
 mod capabilities;
 mod delivery;
+mod membership;
 pub(super) use delivery::RowReplay;
 mod slots;
 pub(super) use slots::{LazyFullEncoding, SessionSlot, StreamOp};
@@ -31,29 +32,16 @@ pub struct FacadeConnection {
     binary_rx: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
     sessions: Mutex<HashMap<String, SessionSlot>>,
     pending_gates: Mutex<HashMap<String, PendingGate>>,
-    /// Set once a successful `initialize` negotiates the pinned protocol
-    /// version — read from the socket-loop task on every inbound frame, so an
-    /// `Atomic` rather than a `Mutex` (no critical section to hold, just a
-    /// flag).
+    /// Set by the first successful `initialize`.
     negotiated: AtomicBool,
-    /// Set once a successful `initialize` also opted into revision-versioned
-    /// resume cursors (`REVISION_CURSORS_OPT_IN_KEY`). Gates every `cursor`
-    /// reply meta, `_mainframe.dev/cursor` notification, and the hub's decision
-    /// to create this chat's `RevisionLog` on this connection's resume — a
-    /// connection that never sets this gets byte-identical legacy behavior.
-    revision_cursors_opted_in: AtomicBool,
-    /// Set once a successful `initialize` opted into replay result previews
-    /// (`REPLAY_RESULT_PREVIEWS_OPT_IN_KEY`): this
-    /// connection's full resume replays send old tool results as previews
-    /// and its seeded streams keep trimming those ids. Never set means every
-    /// replayed result stays full, byte-identical to before.
-    replay_result_previews_opted_in: AtomicBool,
-    compressed_replay_opted_in: AtomicBool,
-    windowed_history_opted_in: AtomicBool,
-    lazy_tool_images_opted_in: AtomicBool,
-    binary_history_frames_opted_in: AtomicBool,
-    /// Set once `initialize` opted into turn rows (`TURN_ROWS_OPT_IN_KEY`).
-    turn_rows_opted_in: AtomicBool,
+    /// Set by the first request after `initialize`; a later `initialize` is
+    /// then an invalid request.
+    sealed: AtomicBool,
+    /// The extensions the latest successful `initialize` opted into.
+    options: Mutex<ClientOptions>,
+    /// Sessions a `session/new` or `session/resume` reply made active here,
+    /// until `session/close`, a detach or the chat's end.
+    active: Mutex<HashSet<String>>,
     /// One `tokio::sync::Mutex` per session, held for the duration of a spawned
     /// `session/prompt`. Serializes concurrent prompts for the SAME session —
     /// queue position and the queue's tail ordering both depend on which of two
@@ -78,13 +66,9 @@ impl FacadeConnection {
             sessions: Mutex::new(HashMap::new()),
             pending_gates: Mutex::new(HashMap::new()),
             negotiated: AtomicBool::new(false),
-            revision_cursors_opted_in: AtomicBool::new(false),
-            replay_result_previews_opted_in: AtomicBool::new(false),
-            compressed_replay_opted_in: AtomicBool::new(false),
-            windowed_history_opted_in: AtomicBool::new(false),
-            lazy_tool_images_opted_in: AtomicBool::new(false),
-            binary_history_frames_opted_in: AtomicBool::new(false),
-            turn_rows_opted_in: AtomicBool::new(false),
+            sealed: AtomicBool::new(false),
+            options: Mutex::new(ClientOptions::default()),
+            active: Mutex::new(HashSet::new()),
             prompt_locks: mainframe_runtime::sync::KeyedMutex::default(),
             resume_failures: Mutex::new(HashMap::new()),
         }
@@ -174,24 +158,6 @@ impl FacadeConnection {
     /// has the request.
     pub(crate) fn restore_gate(&self, rpc_id: &str, pending: PendingGate) {
         self.locked_gates().insert(rpc_id.to_string(), pending);
-    }
-
-    /// Chat teardown (`ChatSurfaceEvent::ChatEnded`): drop the session's
-    /// stream state, any gates delivered for it, and its prompt lock —
-    /// otherwise all three outlive the chat for the connection's whole
-    /// lifetime.
-    ///
-    /// Pruning weak entries never replaces a lock held by an active prompt.
-    /// The chats this connection holds a session on.
-    pub(crate) fn attached_chats(&self) -> Vec<String> {
-        self.locked_sessions().keys().cloned().collect()
-    }
-
-    pub fn forget_chat(&self, chat_id: &str) {
-        self.locked_sessions().remove(chat_id);
-        self.locked_gates()
-            .retain(|_, gate| gate.chat_id != chat_id);
-        self.prompt_locks.prune();
     }
 
     fn send_frame(&self, payload: String) {

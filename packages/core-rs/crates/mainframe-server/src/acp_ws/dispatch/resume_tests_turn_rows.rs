@@ -139,6 +139,7 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
         .iter()
         .filter(|frame| frame["method"] == "session/update")
         .map(|frame| frame["params"]["update"].clone())
+        .filter(|update| update["sessionUpdate"] != "replay_complete")
         .collect();
     assert_eq!(
         Value::Array(sent.clone()),
@@ -151,20 +152,21 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
         "{item_frames:?}"
     );
 
-    // The rows client: one snapshot, then the closing state, gate and queue.
+    // The rows client: one snapshot, `replay_complete`, the state, the reply,
+    // then the gate and queue.
     assert_eq!(
         methods(&row_frames),
         [
-            "reply",
             "_mainframe.dev/turn_rows",
             "session/update",
+            "session/update",
+            "reply",
             "session/request_permission",
             "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
-            "_mainframe.dev/replay_complete",
         ]
     );
-    let params = &row_frames[1]["params"];
+    let params = &row_frames[0]["params"];
     assert_eq!(params["replace"], true);
     let snapshot = params["rows"].as_array().unwrap();
     assert_eq!(snapshot.len(), 2);
@@ -214,7 +216,11 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
         port(false, None),
     );
     let first = drain(&mut rx).await;
-    let cursor = first[0]["result"]["_meta"]["_mainframe.dev"]["cursor"].clone();
+    let reply = first
+        .iter()
+        .find(|frame| frame["id"] == 1)
+        .expect("the reply");
+    let cursor = reply["result"]["_meta"]["_mainframe.dev"]["cursor"].clone();
     assert!(cursor["epoch"].is_string(), "{first:?}");
 
     let mut later = transcript();
@@ -224,8 +230,7 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
         json!([{"type": "text", "text": "finished"}]),
     ));
     let mut request = resume_request(2, "chat-1");
-    request.params.as_mut().unwrap()["replayFrom"] =
-        json!({"type": "revision", "epoch": cursor["epoch"], "revision": cursor["revision"]});
+    request.params.as_mut().unwrap()["replayFrom"] = json!({"type": "_mainframe.dev/revision", "epoch": cursor["epoch"], "revision": cursor["revision"]});
     let changed = Arc::new(Port {
         messages: later.clone(),
         running: false,
@@ -236,29 +241,29 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
     assert_eq!(
         methods(&second),
         [
+            "session/update",
+            "_mainframe.dev/turn_update",
+            "_mainframe.dev/turn_update",
+            "session/update",
+            "session/update",
             "reply",
-            "session/update",
-            "session/update",
-            "_mainframe.dev/turn_update",
-            "_mainframe.dev/turn_update",
             "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
-            "_mainframe.dev/replay_complete",
         ],
         "{second:?}"
     );
     assert_eq!(
-        second[1]["params"]["update"]["messageId"],
+        second[0]["params"]["update"]["messageId"],
         "message:0:top:a3"
     );
     assert_eq!(
-        second[2]["params"]["update"]["sessionUpdate"],
+        second[4]["params"]["update"]["sessionUpdate"],
         "state_update"
     );
     // The turn before the changed one is re-stamped too.
-    assert_eq!(second[3]["params"]["turnId"], "turn:u1");
+    assert_eq!(second[1]["params"]["turnId"], "turn:u1");
     assert_eq!(
-        second[4]["params"],
+        second[2]["params"],
         json!({"sessionId": "chat-1", "turnId": "turn:u2",
             "state": {"phase": "ended", "needsYou": false}})
     );

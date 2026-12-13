@@ -19,7 +19,7 @@ use super::{FacadeHub, now_ms};
 mod buffer;
 #[path = "fanout_seed.rs"]
 mod seed;
-pub use seed::ResumeSeed;
+pub use seed::{AfterReply, ResumeSeed};
 
 /// Replay everything buffered while the snapshot was in flight through the
 /// freshly seeded `stream`, in arrival order, so each op emits the frames it

@@ -5,6 +5,7 @@ fn daemon() -> DaemonInfo {
     DaemonInfo {
         version: "1.0.0".into(),
         heartbeat_interval_ms: 15_000,
+        scratch_root: None,
     }
 }
 
@@ -42,7 +43,7 @@ async fn dispatch(text: &str, negotiated: bool) -> (bool, Option<serde_json::Val
 /// The socket shell reads off the outcome whether an `initialize` succeeded.
 #[tokio::test]
 async fn only_a_successful_initialize_negotiates() {
-    let unsupported = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":99,"info":{"name":"x","version":"1"}}}"#;
+    let unsupported = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"info":{"name":"x","version":"1"}}}"#;
     assert!(!dispatch(unsupported, false).await.0);
     let unknown = r#"{"jsonrpc":"2.0","id":1,"method":"definitely/not-a-method","params":{}}"#;
     assert!(!dispatch(unknown, true).await.0);
@@ -50,17 +51,16 @@ async fn only_a_successful_initialize_negotiates() {
     assert_eq!(dispatch(notification, true).await, (false, None));
 }
 
-/// `turnRows` is advertised only to a client that asked for it, so every
-/// other client's `initialize` reply is byte for byte what it was.
+/// Before a successful handshake every request but `initialize` is an
+/// invalid request, and a notification gets nothing back.
 #[tokio::test]
-async fn turn_rows_is_advertised_only_when_the_client_asks() {
-    let plain = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"}}}"#;
-    let asking = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"},"_meta":{"_mainframe.dev":{"turnRows":true}}}}"#;
-    for (text, advertised) in [(plain, None), (asking, Some(&true.into()))] {
-        let (_, reply) = dispatch(text, false).await;
-        let reply = reply.expect("a reply");
-        let capabilities = &reply["result"]["_meta"]["_mainframe.dev"];
-        assert_eq!(capabilities["queuedPrompts"], true, "{text}");
-        assert_eq!(capabilities.get("turnRows"), advertised, "{text}");
-    }
+async fn requests_before_initialize_are_invalid_requests() {
+    let prompt = r#"{"jsonrpc":"2.0","id":3,"method":"session/list","params":{}}"#;
+    let (negotiated, reply) = dispatch(prompt, false).await;
+    assert!(!negotiated);
+    let reply = reply.expect("a request gets a reply");
+    assert_eq!(reply["id"], 3);
+    assert_eq!(reply["error"]["code"], -32600);
+    let cancel = r#"{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"c"}}"#;
+    assert_eq!(dispatch(cancel, false).await, (false, None));
 }

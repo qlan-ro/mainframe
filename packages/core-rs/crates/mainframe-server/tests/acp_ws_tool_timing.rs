@@ -53,6 +53,7 @@ async fn setup() -> (FacadeServer, Arc<ToolTimingAdapter>, WsClient) {
     let adapter = Arc::new(ToolTimingAdapter::default());
     let facade = spawn_facade_server_with(adapter.clone(), 50).await;
     let mut ws = connect(&facade).await;
+    support::facade::activate(&mut ws, &facade, &facade.chat_id, 10).await;
     ws.send_json(&json!({"jsonrpc":"2.0","id":1,"method":"session/prompt",
         "params":{"sessionId":facade.chat_id,"prompt":[{"type":"text","text":"run tools"}]}}))
         .await;
@@ -102,7 +103,7 @@ async fn reconnect(
     drop(old);
     let mut ws = connect(facade).await;
     ws.send_json(&json!({"jsonrpc":"2.0","id":2,"method":"session/resume",
-        "params":{"sessionId":facade.chat_id,"cwd":"/tmp"}}))
+        "params":{"sessionId":facade.chat_id,"cwd":facade.cwd(),"replayFrom":{"type":"start"}}}))
         .await;
     let items = calls(&mut ws, 3).await;
     (ws, items)

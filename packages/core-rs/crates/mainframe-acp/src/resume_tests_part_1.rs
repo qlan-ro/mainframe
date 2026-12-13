@@ -191,16 +191,6 @@ async fn a_replay_create_carries_the_marker() {
 }
 
 #[tokio::test]
-async fn an_absent_cursor_behaves_like_start() {
-    let port = FakePort {
-        messages: vec![dmsg("dmsg_1", vec![text("hello")])],
-        ..FakePort::default()
-    };
-    let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
-    assert_eq!(replay.updates.len(), 2);
-}
-
-#[tokio::test]
 async fn a_known_cursor_replays_only_items_after_it() {
     let port = FakePort {
         messages: vec![
@@ -211,7 +201,7 @@ async fn a_known_cursor_replays_only_items_after_it() {
     };
     let (_response, replay) = dispatch_resume(
         resume_request(Some(
-            json!({ "type": "item", "itemId": "message:0:top:dmsg_1" }),
+            json!({ "type": "_mainframe.dev/item", "itemId": "message:0:top:dmsg_1" }),
         )),
         &port,
         None,
@@ -232,7 +222,7 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
         ..FakePort::default()
     };
     let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({ "type": "item", "itemId": "never-seen" }))),
+        resume_request(Some(json!({ "type": "_mainframe.dev/item", "itemId": "never-seen" }))),
         &port,
         None,
     )
@@ -247,26 +237,6 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
         panic!("expected a success response");
     };
     assert_eq!(result["_meta"]["_mainframe.dev"]["fullReplay"], json!(true));
-}
-
-#[tokio::test]
-async fn a_malformed_cursor_shape_is_treated_as_unknown_not_a_request_error() {
-    let port = FakePort {
-        messages: vec![dmsg("dmsg_1", vec![text("hello")])],
-        ..FakePort::default()
-    };
-    let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({ "type": "not-a-real-cursor-type" }))),
-        &port,
-        None,
-    )
-    .await;
-
-    assert!(matches!(
-        response.outcome,
-        mainframe_types::acp::jsonrpc::JsonRpcOutcome::Result { .. }
-    ));
-    assert_eq!(replay.updates.len(), 2, "still replays, just as a full one");
 }
 
 #[tokio::test]

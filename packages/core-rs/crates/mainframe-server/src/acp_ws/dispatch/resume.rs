@@ -73,10 +73,8 @@ struct DeliveryProgress {
     /// whether the client's promise has settled without asking the session
     /// map — which a concurrent detach or `ChatEnded` can empty.
     replied: Arc<AtomicBool>,
-    /// Set the moment `replay_complete` goes out (`reset_session`, both
-    /// arms) — `fail_resume` reads this alongside `replied` to know whether
-    /// IT still owes the client the closing marker.
-    completed: Arc<AtomicBool>,
+    /// `replayFrom` asked for history, so the replay ends in `replay_complete`.
+    replays_history: bool,
 }
 
 struct ResumeTask {
@@ -131,10 +129,9 @@ impl ResumeTask {
         let claimed = session_id.clone();
         let (task_ctx, task_conn) = (Arc::clone(&ctx), Arc::clone(&connection));
         let replied = Arc::new(AtomicBool::new(false));
-        let completed = Arc::new(AtomicBool::new(false));
         let task_progress = DeliveryProgress {
             replied: Arc::clone(&replied),
-            completed: Arc::clone(&completed),
+            replays_history: replays_history(&request),
         };
         // `reset_session` is the only exit from `AwaitingSeed`, so a panic on
         // the way to it would leave this session buffering every event for
@@ -161,7 +158,6 @@ impl ResumeTask {
                 request_id,
                 session_id: claimed.as_deref(),
                 replied: replied.load(Ordering::Relaxed),
-                completed: completed.load(Ordering::Relaxed),
                 cause: err.to_string(),
             });
         }
@@ -180,6 +176,14 @@ impl DeliveryLog {
     fn new(log: Option<Arc<Mutex<RevisionLog>>>, boundary: Option<RevisionCursor>) -> Self {
         Self { log, boundary }
     }
+}
+
+fn replays_history(request: &JsonRpcRequest) -> bool {
+    request
+        .params
+        .as_ref()
+        .and_then(|params| params.get("replayFrom"))
+        .is_some_and(|cursor| !cursor.is_null())
 }
 
 fn resume_options(connection: &FacadeConnection) -> ResumeOptions {

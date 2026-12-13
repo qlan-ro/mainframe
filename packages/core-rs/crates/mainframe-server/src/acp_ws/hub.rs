@@ -35,7 +35,7 @@ mod row_states;
 pub(crate) use history::PageRebase;
 pub(crate) use row_states::SnapshotRows;
 mod rows;
-pub use fanout::ResumeSeed;
+pub use fanout::{AfterReply, ResumeSeed};
 mod adapter_window;
 mod history;
 mod history_refresh;
@@ -57,6 +57,8 @@ pub struct FacadeHub {
     history_refresh: Arc<history_refresh::HistoryRefresher>,
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
+    /// The chat id of every finished turn, for a `session/close` waiting on one.
+    turn_finished: tokio::sync::broadcast::Sender<String>,
 }
 
 impl Default for FacadeHub {
@@ -77,7 +79,12 @@ impl FacadeHub {
             history_refresh: Arc::default(),
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
+            turn_finished: tokio::sync::broadcast::channel(64).0,
         }
+    }
+
+    pub(crate) fn subscribe_turn_finished(&self) -> tokio::sync::broadcast::Receiver<String> {
+        self.turn_finished.subscribe()
     }
 
     pub fn register(
@@ -177,22 +184,15 @@ impl FacadeHub {
     }
 
     /// Atomically replace the session's stream state with one seeded to
-    /// `items`, running `replay` in the same critical section — so a
-    /// concurrent live revision can neither interleave with the replay nor
-    /// diff against pre-replay state. Any revision buffered by
-    /// [`Self::begin_resume`] while the snapshot was in flight is diffed
-    /// against the freshly seeded state and sent as a catch-up frame AFTER
-    /// the replay, so it lands as a follow-up `session/update`, never folded
-    /// into the replay itself.
+    /// `seed`, sending `replay`, the reply and `seed.after_reply` in the same
+    /// critical section, so a concurrent live revision can neither interleave
+    /// with them nor diff against pre-replay state. Revisions buffered by
+    /// [`Self::begin_resume`] while the snapshot was in flight follow as
+    /// catch-up, after all of it. The reply makes the session active here.
     ///
-    /// The slot [`Self::begin_resume`] placed is the resume's claim on this
-    /// session: if a `session_detach` or `ChatEnded` dropped it while the
-    /// snapshot was in flight, the client is no longer listening, so nothing
-    /// is re-created and no replay is delivered. `reply` goes out either way
-    /// — the client's `session/resume` promise must settle even when its own
-    /// detach won the race.
-    ///
-    /// Both arms send one replay_complete before any buffered catch-up.
+    /// The slot [`Self::begin_resume`] placed is the resume's claim: if a
+    /// detach or `ChatEnded` dropped it while the snapshot was in flight,
+    /// nothing is re-created or replayed and the request gets `-32002`.
     pub fn reset_session(
         &self,
         connection: &FacadeConnection,
@@ -203,29 +203,22 @@ impl FacadeHub {
         let mut sessions = connection.locked_sessions();
         let Some(previous) = sessions.remove(chat_id) else {
             drop(sessions);
-            connection.send_json(seed.reply);
+            let gone = mainframe_acp::rpc::session_not_found(chat_id);
+            let reply = mainframe_acp::rpc::error_response(seed.reply.id.clone(), gone);
+            connection.send_json(&reply);
             seed.replied.store(true, Ordering::Relaxed);
-            connection.send_json(&mainframe_acp::replay_complete_notification(chat_id, false));
-            seed.completed.store(true, Ordering::Relaxed);
             return;
         };
-        let mut stream = SessionStream::new(self.throttle_interval_ms);
-        stream.set_previews(seed.preview_ids.clone());
-        stream.set_subagent_preview(seed.subagent_preview);
-        stream.seed_containers(seed.containers);
-        if connection.is_windowed_history_opted_in() {
-            stream.seed_window(chat_id, seed.containers, seed.partial_list);
-            if let Some(floor) = history::resume_floor(seed.reply) {
-                stream.set_history_floor(floor);
-            }
-        }
+        let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
         let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
+        replay(connection);
+        connection.activate(chat_id);
         connection.send_json(seed.reply);
         seed.replied.store(true, Ordering::Relaxed);
-        replay(connection);
-        connection.send_json(&mainframe_acp::replay_complete_notification(chat_id, false));
-        seed.completed.store(true, Ordering::Relaxed);
+        if let Some(after_reply) = seed.after_reply {
+            after_reply(connection);
+        }
         for frame in catch_up {
             connection.send_throttled(chat_id, frame);
         }

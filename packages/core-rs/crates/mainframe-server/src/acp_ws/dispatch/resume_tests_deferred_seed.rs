@@ -245,7 +245,7 @@ async fn a_reconnect_after_the_reply_carries_a_change_made_while_seeding() {
 
     let reconnect = windowed_request(
         2,
-        json!({"type":"revision","epoch":epoch,"revision":revision}),
+        json!({"type":"_mainframe.dev/revision","epoch":epoch,"revision":revision}),
         Some(&floor),
     );
     start_resume(reconnect, &ctx, &connection, TwoStatePort::same(edited));

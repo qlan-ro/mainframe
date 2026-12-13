@@ -81,6 +81,11 @@ impl ChatManager {
         }
     }
 
+    /// Stops the chat's background tasks without stopping its session.
+    pub async fn kill_background_tasks(&self, chat_id: &str) {
+        self.lifecycle.kill_tasks(chat_id).await;
+    }
+
     pub fn turn_is_stalled(&self, chat_id: &str) -> bool {
         if self.shared.permissions.lock_recover().has_pending(chat_id) {
             return false;

@@ -50,7 +50,7 @@ async fn resume(
 const FLOOR: &str = "message:0:top:m80";
 
 fn floor(request: &JsonRpcRequest) -> Option<&'static str> {
-    (request.params.as_ref()?["replayFrom"]["type"] == "revision").then_some(FLOOR)
+    (request.params.as_ref()?["replayFrom"]["type"] == "_mainframe.dev/revision").then_some(FLOOR)
 }
 
 fn new_log() -> Mutex<RevisionLog> {
@@ -62,7 +62,7 @@ fn seeded(log: &Mutex<RevisionLog>) -> bool {
 }
 
 fn revision(cursor: &Value) -> Value {
-    json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]})
+    json!({"type":"_mainframe.dev/revision","epoch":cursor["epoch"],"revision":cursor["revision"]})
 }
 
 fn change(port: &mut FakePort, log: &Mutex<RevisionLog>, index: usize, body: &str) {
@@ -112,7 +112,7 @@ async fn an_item_cursor_resume_is_not_windowed_and_seeds_as_before() {
     let log = new_log();
     resume(
         &port,
-        json!({"type":"item","itemId":"message:0:top:m5"}),
+        json!({"type":"_mainframe.dev/item","itemId":"message:0:top:m5"}),
         &log,
         true,
     )

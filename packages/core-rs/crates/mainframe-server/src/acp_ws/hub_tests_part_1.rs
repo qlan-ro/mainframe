@@ -108,7 +108,7 @@ fn seed_with_flag<'a>(
         containers,
         reply,
         replied,
-        completed: Arc::new(AtomicBool::new(false)),
+        after_reply: None,
         redelivered_gate: None,
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,

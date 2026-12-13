@@ -32,28 +32,24 @@ async fn failed_resume_then_retry_replays_and_caches_history() {
     let failed: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
         .filter_map(|frame| serde_json::from_str::<serde_json::Value>(&frame).ok())
         .collect();
-    assert!(
-        !failed
-            .iter()
-            .any(|frame| frame["method"] == "_mainframe.dev/replay_complete")
-    );
+    let replay_complete =
+        |frame: &serde_json::Value| frame["params"]["update"]["sessionUpdate"] == "replay_complete";
+    assert!(!failed.iter().any(replay_complete));
 
     fixture.history.fail.store(false, Ordering::SeqCst);
     request(2);
-    let replay = next_frame(&mut rx).await;
-    assert_eq!(replay["id"], 2);
-    assert!(replay.get("result").is_some());
     let retried = drain(&mut rx).await;
-    assert!(
-        std::iter::once(&replay)
-            .chain(&retried)
-            .any(|frame| frame.to_string().contains("message 59"))
-    );
+    let reply = retried
+        .iter()
+        .find(|frame| frame["id"] == 2)
+        .expect("the reply");
+    assert!(reply.get("result").is_some());
     assert!(
         retried
             .iter()
-            .any(|frame| frame["method"] == "_mainframe.dev/replay_complete")
+            .any(|frame| frame.to_string().contains("message 59"))
     );
+    assert!(retried.iter().any(replay_complete));
     assert!(tail_stored(&fixture).await);
     assert_eq!(fixture.history.loads(), 2);
 

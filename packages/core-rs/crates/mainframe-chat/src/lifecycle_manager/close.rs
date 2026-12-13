@@ -27,6 +27,12 @@ impl ChatLifecycleManager {
 
     /// Stops the chat's tasks while its session can still stop them itself, then the session.
     pub(crate) async fn stop_with_tasks(&self, chat_id: &str) -> Result<(), AdapterError> {
+        self.kill_tasks(chat_id).await;
+        self.try_stop_chat(chat_id).await
+    }
+
+    /// Stops the chat's background tasks, through its session while it has one.
+    pub(crate) async fn kill_tasks(&self, chat_id: &str) {
         let session = self
             .get_active(chat_id)
             .and_then(|cell| cell.lock_recover().session.clone());
@@ -34,7 +40,6 @@ impl ChatLifecycleManager {
             .deps
             .kill_tasks_for_chat(chat_id, None, session)
             .await;
-        self.try_stop_chat(chat_id).await
     }
 
     /// Marks the stopped chat archived. The in-memory per-chat state is dropped

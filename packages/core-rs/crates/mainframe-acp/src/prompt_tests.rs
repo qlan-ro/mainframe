@@ -220,6 +220,7 @@ fn daemon() -> DaemonInfo {
     DaemonInfo {
         version: "1.0.0".to_string(),
         heartbeat_interval_ms: 15_000,
+        scratch_root: None,
     }
 }
 

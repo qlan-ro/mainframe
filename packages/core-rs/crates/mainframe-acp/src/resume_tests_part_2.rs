@@ -196,7 +196,7 @@ async fn a_cursor_replay_previews_nothing_new() {
     };
 
     let (_response, replay) = dispatch_resume_with(
-        resume_request(Some(json!({ "type": "item", "itemId": "tool:old-tool" }))),
+        resume_request(Some(json!({ "type": "_mainframe.dev/item", "itemId": "tool:old-tool" }))),
         &port,
         None,
         ResumeOptions {
@@ -224,7 +224,7 @@ async fn a_legacy_tool_item_cursor_forces_full_replay_with_final_answer_and_idle
         ..FakePort::default()
     };
     let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({"type":"item","itemId":"exec"}))),
+        resume_request(Some(json!({"type":"_mainframe.dev/item","itemId":"exec"}))),
         &port,
         None,
     )

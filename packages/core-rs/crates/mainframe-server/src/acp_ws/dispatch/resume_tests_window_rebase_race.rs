@@ -31,7 +31,7 @@ async fn partial_attach(
             containers: &replay.containers,
             reply: &response,
             replied: Arc::default(),
-            completed: Arc::default(),
+            after_reply: None,
             redelivered_gate: None,
             preview_ids: &replay.preview_ids,
             subagent_preview: false,

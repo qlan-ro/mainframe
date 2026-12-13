@@ -1,74 +1,96 @@
 use super::FacadeConnection;
+use mainframe_acp::ClientOptions;
+use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::Ordering;
 
 impl FacadeConnection {
     pub(crate) fn is_negotiated(&self) -> bool {
-        self.negotiated.load(Ordering::Relaxed)
+        self.negotiated.load(Ordering::Acquire)
     }
 
-    pub(crate) fn mark_negotiated(&self) {
-        self.negotiated.store(true, Ordering::Relaxed);
+    /// A successful `initialize`: its opt-ins replace the previous ones whole.
+    pub(crate) fn negotiate(&self, options: ClientOptions) {
+        *self.options.lock_recover() = options;
+        self.negotiated.store(true, Ordering::Release);
+    }
+
+    /// Record that a request other than `initialize` arrived.
+    pub(crate) fn seal(&self) {
+        self.sealed.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_sealed(&self) -> bool {
+        self.sealed.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn options(&self) -> ClientOptions {
+        *self.options.lock_recover()
+    }
+
+    pub(crate) fn is_heartbeat_opted_in(&self) -> bool {
+        self.is_negotiated() && self.options().heartbeat
     }
 
     pub(crate) fn is_revision_cursors_opted_in(&self) -> bool {
-        self.revision_cursors_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub fn mark_revision_cursors_opted_in(&self) {
-        self.revision_cursors_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().revision_cursors
     }
 
     pub(crate) fn is_replay_result_previews_opted_in(&self) -> bool {
-        self.replay_result_previews_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_replay_result_previews_opted_in(&self) {
-        self.replay_result_previews_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().replay_result_previews
     }
 
     pub(crate) fn is_compressed_replay_opted_in(&self) -> bool {
-        self.compressed_replay_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_compressed_replay_opted_in(&self) {
-        self.compressed_replay_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().compressed_replay
     }
 
     pub(crate) fn is_windowed_history_opted_in(&self) -> bool {
-        self.windowed_history_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_windowed_history_opted_in(&self) {
-        self.windowed_history_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().windowed_history
     }
 
     pub(crate) fn is_lazy_tool_images_opted_in(&self) -> bool {
-        self.lazy_tool_images_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_lazy_tool_images_opted_in(&self) {
-        self.lazy_tool_images_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().lazy_tool_images
     }
 
     pub(crate) fn is_binary_history_frames_opted_in(&self) -> bool {
-        self.binary_history_frames_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_binary_history_frames_opted_in(&self) {
-        self.binary_history_frames_opted_in
-            .store(true, Ordering::Relaxed);
+        self.options().binary_history_frames
     }
 
     pub(crate) fn is_turn_rows_opted_in(&self) -> bool {
-        self.turn_rows_opted_in.load(Ordering::Relaxed)
+        self.options().turn_rows
+    }
+}
+
+#[cfg(test)]
+impl FacadeConnection {
+    fn opt_in(&self, set: impl FnOnce(&mut ClientOptions)) {
+        set(&mut self.options.lock_recover());
+    }
+
+    pub(crate) fn mark_negotiated(&self) {
+        self.negotiated.store(true, Ordering::Release);
+    }
+
+    pub fn mark_revision_cursors_opted_in(&self) {
+        self.opt_in(|options| options.revision_cursors = true);
+    }
+
+    pub(crate) fn mark_compressed_replay_opted_in(&self) {
+        self.opt_in(|options| options.compressed_replay = true);
+    }
+
+    pub(crate) fn mark_windowed_history_opted_in(&self) {
+        self.opt_in(|options| options.windowed_history = true);
+    }
+
+    pub(crate) fn mark_lazy_tool_images_opted_in(&self) {
+        self.opt_in(|options| options.lazy_tool_images = true);
+    }
+
+    pub(crate) fn mark_binary_history_frames_opted_in(&self) {
+        self.opt_in(|options| options.binary_history_frames = true);
     }
 
     pub(crate) fn mark_turn_rows_opted_in(&self) {
-        self.turn_rows_opted_in.store(true, Ordering::Relaxed);
+        self.opt_in(|options| options.turn_rows = true);
     }
 }

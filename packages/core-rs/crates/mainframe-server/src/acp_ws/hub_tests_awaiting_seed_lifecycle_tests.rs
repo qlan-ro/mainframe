@@ -58,13 +58,9 @@ async fn a_turn_that_starts_during_the_await_reaches_the_client_after_the_replay
     hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), |_c| {});
 
     let frames = drain(&mut rx);
-    assert_eq!(
-        frames.len(),
-        3,
-        "the reply, the closing marker, then the buffered start"
-    );
-    assert_eq!(frames[1]["method"], json!("_mainframe.dev/replay_complete"));
-    assert_eq!(frames[2]["params"]["update"]["state"], json!("running"));
+    assert_eq!(frames.len(), 2, "the reply, then the buffered start");
+    assert_eq!(frames[0]["id"], json!(1));
+    assert_eq!(frames[1]["params"]["update"]["state"], json!("running"));
 }
 
 #[tokio::test]

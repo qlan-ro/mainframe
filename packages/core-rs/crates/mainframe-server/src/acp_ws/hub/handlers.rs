@@ -51,6 +51,9 @@ impl FacadeHub {
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
         self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
+        // No receiver is the common case: nothing is closing.
+        /* expected */
+        let _ = self.turn_finished.send(chat_id.to_string());
     }
 
     /// Encode only when someone is listening OR the chat has a revision log

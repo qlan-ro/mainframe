@@ -185,9 +185,8 @@ pub(super) fn first_window(
         return None;
     }
     let resume: ResumeSessionRequest = serde_json::from_value(request.params.clone()?).ok()?;
-    if let Some(cursor) = resume.replay_from
-        && serde_json::from_value::<mainframe_acp::resume::ReplayCursor>(cursor).ok()
-            != Some(mainframe_acp::resume::ReplayCursor::Start)
+    if serde_json::from_value::<mainframe_acp::resume::ReplayCursor>(resume.replay_from?).ok()
+        != Some(mainframe_acp::resume::ReplayCursor::Start)
     {
         return None;
     }

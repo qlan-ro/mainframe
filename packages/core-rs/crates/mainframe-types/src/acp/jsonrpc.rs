@@ -56,9 +56,7 @@ pub struct JsonRpcNotification {
 
 /// The wire type of a JSON-RPC/ACP error `code` — a plain `i32` per the
 /// schema's `ErrorCode` (its "Other" arm permits any integer). Named
-/// constants below cover the schema's predefined codes plus the one Mainframe
-/// adds for unsupported-version negotiation (not an ACP-defined code — see
-/// decisions).
+/// constants below cover the schema's predefined codes.
 pub type ErrorCode = i32;
 
 pub mod error_codes {
@@ -72,10 +70,8 @@ pub mod error_codes {
     pub const REQUEST_CANCELLED: ErrorCode = -32800;
     pub const AUTHENTICATION_REQUIRED: ErrorCode = -32000;
     pub const RESOURCE_NOT_FOUND: ErrorCode = -32002;
-    /// Mainframe-specific: `initialize` requested a `protocolVersion` the
-    /// daemon does not support (spec acceptance criterion 1). Reserved-range
-    /// (`-32000..-32099`) per the schema's guidance for protocol-specific codes.
-    pub const UNSUPPORTED_PROTOCOL_VERSION: ErrorCode = -32001;
+    /// `initialize` named a version below every one the agent supports.
+    pub const UNSUPPORTED_PROTOCOL_VERSION: ErrorCode = -32022;
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

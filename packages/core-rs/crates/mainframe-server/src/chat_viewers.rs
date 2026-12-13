@@ -65,8 +65,7 @@ pub(crate) fn unsubscribe(ctx: &AppCtx, subscriptions: &Mutex<HashSet<String>>, 
     subscriptions.lock_recover().remove(chat_id);
 }
 
-/// A facade session method (`session/prompt` and the like) attaches the
-/// connection to its chat.
+/// A `session/new` attaches the connection to the chat it created.
 pub(crate) fn attach_facade(ctx: &AppCtx, connection: &FacadeConnection, chat_id: &str) {
     note_view(ctx, chat_id);
     ctx.chat.facade_hub.attach(connection, chat_id);

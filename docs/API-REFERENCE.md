@@ -836,8 +836,11 @@ facade: `session/prompt`/`session/cancel` run against the live `ChatManager`
 cursor and seeds the connection's diff state, gates raise/resolve through
 the chat-surface observer (`FacadeHub`, attached at boot), and attached
 connections stream `session/update` with server-side coalescing
-(`FACADE_THROTTLE_INTERVAL_MS`). A connection observes a session once it has
-prompted or resumed it; one connection multiplexes any number of sessions.
+(`FACADE_THROTTLE_INTERVAL_MS`). A connection observes a session while the
+session is active there: from a successful `session/new` or `session/resume`
+reply until `session/close`, `_mainframe.dev/session_detach` or the end of the
+connection. A prompt for an inactive session gets `-32002` and a cancel for one
+is ignored. One connection multiplexes any number of sessions.
 The desktop UI's chat controller speaks this protocol (`acp-client.ts` +
 `acp-session-plane.ts`). Integrators writing their own client should start
 with the [ACP guide](guides/acp-facade.md), which walks the contract with
@@ -848,31 +851,39 @@ registered adapter (`claude`, `codex`, `mock-cli`, …) — unregistered profile
 get `404`, matching the auth-then-existence check order the side-band `/`
 route uses. `?token=` works exactly as it does on `/`.
 
-**Handshake.** The client sends `initialize` with `protocolVersion: 2`
-(`PINNED_PROTOCOL_VERSION`); a mismatched version gets a structured
-`-32001` error (`data.supported: [2]`) and the connection stays open. The
-response's `_meta["_mainframe.dev"]` carries `MainframeCapabilities`
-(`richPermissionAnswers`, `queuedPrompts`, `retryMarkers`,
-`heartbeatIntervalMs`, `itemCreationMarkers`, `replayComplete`,
+**Handshake.** The client sends `initialize` first; before it a request gets
+`-32600` and a notification is dropped. `initialize` may repeat until the first
+other request (the latest success wins) and gets `-32600` after it.
+`protocolVersion` must be an integer from 0 to 65535 (`-32602` otherwise); a
+version below 2 (`PINNED_PROTOCOL_VERSION`) gets `-32022` with
+`data: {requested, supported: [2]}` and the connection stays open, and a newer
+one is answered with 2. The response's `capabilities._meta["_mainframe.dev"]`
+carries `MainframeCapabilities` (`richPermissionAnswers`, `queuedPrompts`,
+`retryMarkers`, `heartbeatIntervalMs`, `itemCreationMarkers`,
 `revisionCursors`, `replayResultPreviews`, `compressedReplay`,
-`binaryHistoryFrames`, …) — a generic ACP
-client that ignores this namespace gets a degraded but coherent experience
-(plain option-only gates, no queued-turn metadata, no staged replay, item
-cursors only, full uncompressed replays).
+`binaryHistoryFrames`, …) and `capabilities.session._meta["_mainframe.dev"]`
+carries `scratchRoot`, the `cwd` of a `noProject` `session/new`. The response
+has no top-level `_meta`. A client opts into extensions with booleans under its
+request's `capabilities._meta["_mainframe.dev"]` (`heartbeat`,
+`revisionCursors`, `replayResultPreviews`, `compressedReplay`,
+`windowedHistory`, `binaryHistoryFrames`, `turnRows`, `lazyToolImages`). A
+generic ACP client that ignores the namespace gets a degraded but coherent
+experience (plain option-only gates, no queued-turn metadata, no heartbeats,
+item cursors only, full uncompressed replays).
 
 **Revision cursors (todo #377).** A client opts into epoch/revision resume
-cursors with its own `initialize` request `_meta["_mainframe.dev"]`:
+cursors with its own `initialize` request's `capabilities._meta["_mainframe.dev"]`:
 `{revisionCursors: true}`. Only an opted-in connection gets `cursor` meta on
 `session/resume` replies and `_mainframe.dev/cursor` notifications; a
-connection that does not opt in keeps the item-cursor-only wire byte-for-byte,
-even against a daemon that advertises the capability. Opting in lets a
+connection that does not opt in gets neither, and its revision cursors are
+refused with `-32602`. Opting in lets a
 reconnect recover changes to items it already holds — a late edit, a
 meta-only patch (e.g. a turn duration attached after the turn ended), or a
 deletion — which a plain item cursor (resume strictly after a named item)
 cannot express.
 
 **Replay result previews (spec Decision 41).** A client opts in with its
-`initialize` request `_meta["_mainframe.dev"]`: `{replayResultPreviews: true}`.
+`initialize` request's `capabilities._meta["_mainframe.dev"]`: `{replayResultPreviews: true}`.
 On every full replay an opted-in connection receives each tool call older
 than the newest 20 containers with its text result cut to 2 KB and marked
 with the truncation marker (`_meta["_mainframe.dev"].truncated: true` plus
@@ -885,19 +896,20 @@ previews nothing new, and a connection that does not opt in is byte-identical
 to before.
 
 **Compressed replay batches (spec Decision 42).** A client opts in with its
-`initialize` request `_meta["_mainframe.dev"]`: `{compressedReplay: true}`.
-An opted-in connection's `session/resume` replay updates arrive as
+`initialize` request's `capabilities._meta["_mainframe.dev"]`: `{compressedReplay: true}`.
+An opted-in connection's `session/resume` replayed items arrive as
 `_mainframe.dev/replay_batch` notifications instead of one `session/update`
 per item: `{sessionId, encoding: "deflate+base64", count, data}`, with
 `data` the standard base64 of a zlib-deflated JSON array of up to 256
-`session/update` payloads in replay order. The gate, `queue_state`,
-`replay_complete` and the buffered catch-up follow exactly as before; live
-frames are never batched. The daemon's WebSocket stack has no
+`session/update` payloads in replay order. The standard `replay_complete`
+and the `state_update` follow as plain `session/update` frames, then the reply,
+the gate, `queue_state` and the buffered catch-up; live frames are never
+batched. The daemon's WebSocket stack has no
 permessage-deflate, so this is where the replay's five-to-tenfold
 compression lives.
 
 **Binary history frames (todo #489).** A client opts in with its
-`initialize` request `_meta["_mainframe.dev"]`: `{binaryHistoryFrames: true}`
+`initialize` request's `capabilities._meta["_mainframe.dev"]`: `{binaryHistoryFrames: true}`
 (the daemon advertises `binaryHistoryFrames: true`). It changes how
 `_mainframe.dev/history_page`, `history_around` and `subagent_history_page`
 carry their updates, and nothing else: `session/resume` replays and live
@@ -937,8 +949,8 @@ ignores the opt-in and answers with `batches`, so a client reads both forms.
 Request ids that do not fit the header (over 65535 bytes) get an error reply.
 Mobile keeps working unchanged: it never sets the key.
 
-**Turn rows (todo #467).** A client opts in with its `initialize` request
-`_meta["_mainframe.dev"]`: `{turnRows: true}`. The daemon answers that
+**Turn rows (todo #467).** A client opts in with its `initialize` request's
+`capabilities._meta["_mainframe.dev"]`: `{turnRows: true}`. The daemon answers that
 `initialize` with `turnRows: true` and never advertises it to a client that did
 not ask, so every other client's reply is unchanged. A turn is the span from one visible user prompt to the next
 (the windowed-history rule below); content before the first prompt is a leading
@@ -1030,8 +1042,8 @@ For an opted-in connection:
   with its cursor on `replay_complete`; it discards a partial snapshot if the
   connection drops before then. Previews and lazy image references apply to the items as
   before. The reply's `itemCount` counts the items this client is sent, cards cut.
-  The closing `state_update`, the redelivered gate, `queue_state` and
-  `replay_complete` follow as before. A windowed first window whose oldest turn
+  The standard `replay_complete`, the closing `state_update`, the reply, the
+  redelivered gate and `queue_state` follow as for an item replay. A windowed first window whose oldest turn
   starts above it marks that row with `itemsBefore`; the row keeps its turn's
   `origin` (`leading` for the span before the first prompt).
 - **Reconnect.** An incremental replay (a revision cursor in range, or an item
@@ -1070,10 +1082,13 @@ fields, no `turnId` on matches, and every sub-agent step.
 
 | Method / notification | Direction | Purpose |
 |---|---|---|
-| `initialize` | client → daemon | Version negotiation + capability advertisement. |
+| `initialize` | client → daemon | Version negotiation, capability advertisement and the client's extension opt-ins. |
+| `session/new` | client → daemon | `{cwd, mcpServers?, systemPrompt?, _meta?}` creates a chat for the connection's adapter and makes it active before the reply. `cwd` is absolute and the root of exactly one registered project; non-empty `mcpServers`, any `systemPrompt`, or an unregistered `cwd` get `-32602`. `_meta["_mainframe.dev"]` (`NewSessionMeta`) may name `projectId`, `worktreePath` with `branchName`, `noProject` (then `cwd` is the advertised `scratchRoot`), `model`, `permissionMode`, `temporary`. The reply is `{sessionId, _meta: {"_mainframe.dev": {projectId, cwd?}}}`, `cwd` being a scratch chat's own directory. |
+| `session/list` | client → daemon | `{cwd?, cursor?}` returns `{sessions: [{sessionId, cwd, title?, updatedAt?, _meta: {"_mainframe.dev": {projectId}}}], nextCursor?}`: the adapter's chats except archived, temporary and automation ones, newest activity first, 50 a page. A relative `cwd` or a cursor the daemon did not issue gets `-32602`. |
+| `session/close` | client → daemon | `{sessionId}` deactivates the session at once, then in the session's prompt order withdraws this connection's open gates with `$/cancel_request {requestId}`, stops the turn, delegated children and background tasks, and replies `{}` after the turn's last updates. Inactive or unknown sessions reply `{}`. `-32603` when the session would not stop within ten seconds. |
 | `session/prompt` | client → daemon | Send a turn; the request's `_meta["_mainframe.dev"]` may carry `PromptSendMeta` (`attachmentIds` from the upload REST route, the slash-`command` invocation, or `steer: true` with optional `attachmentIds` to join an active turn); response is acceptance (immediate or queued via `_meta`), never turn completion — no `queue.*` frame family. |
 | `session/cancel` | client → daemon (notification) | End the turn with a cancelled stop reason; cancels open gates. |
-| `session/resume` | client → daemon | Replay from an opaque `replayFrom` cursor (`{type:"start"}`, `{type:"item",itemId}`, or — for an opted-in connection, todo #377 — `{type:"revision",epoch,revision}`); the response's `_meta["_mainframe.dev"].itemCount` is the size of the server's full snapshot (a client holding items refuses an `itemCount: 0` blanking re-seed — the "no history session yet" degenerate read); an unknown/pre-compaction cursor, an unknown epoch, or a revision outside the retained range falls back to a full replay adding `fullReplay: true`. An opted-in connection's reply also carries `_meta["_mainframe.dev"].cursor: {epoch, revision}` regardless of which cursor shape the request used — the boundary the reply's updates converge the client to. |
+| `session/resume` | client → daemon | `cwd` must equal the session's working directory (project root, worktree or scratch directory, as `session/list` reports it), else `-32602`; an unknown session or another adapter's gets `-32002`. `replayFrom` absent or `null` replays no history (`itemCount: 0`); otherwise it is `{type:"start"}`, `{type:"_mainframe.dev/item",itemId}`, or — for a connection that opted into revision cursors, todo #377 — `{type:"_mainframe.dev/revision",epoch,revision}`, and any other value gets `-32602` with nothing replayed. Before the reply: the history, the standard `session/update` `replay_complete` (only when history was asked for) and the current `state_update`; after it: the open gate, `_mainframe.dev/compaction`, `_mainframe.dev/queue_state`, then the buffered live catch-up. The session is active from the reply. The response's `_meta["_mainframe.dev"].itemCount` is the size of the server's full snapshot (a client holding items refuses an `itemCount: 0` blanking re-seed — the "no history session yet" degenerate read); an unknown/pre-compaction cursor, an unknown epoch, or a revision outside the retained range falls back to a full replay adding `fullReplay: true`. An opted-in connection's reply also carries `_meta["_mainframe.dev"].cursor: {epoch, revision}` regardless of which cursor shape the request used — the boundary the reply's updates converge the client to. |
 | `_mainframe.dev/cursor` | daemon → client (notification) | `{sessionId, epoch, revision}` (todo #377) — sent only to a connection that opted into revision cursors, after the `session/update` frames of the display revision it describes (same per-session throttle FIFO, coalesced to the last cursor per flushed batch). Receiving it means the client now holds every change through `revision`; the client advances its durable cursor only then, never ahead of applied data. |
 | `_mainframe.dev/history_page` | client → daemon | On a `windowedHistory` connection: `{sessionId, before, containers?, items?, turns?, untilItemId?}` returns `{updates? , batches?, hasMore, floorItemId?, stale?}`. `before` must be the attached session's current floor. Counts default to 40 and clamp to 1..200; pages snap backward to a user prompt within eight containers. `turns` (todo #503) replaces `containers` and `items`: the page is the last `turns` whole turns before the floor (clamped to 1..200), starting at a turn start rather than snapping, with no item trim; the size rule below applies. `untilItemId` still wins over `turns`. `untilItemId` loads the whole gap through its container without a count limit, working on a copy of the list rather than holding the cache lock. An unknown floor or target returns `stale:true` without changing the window. Compressed connections receive `batches` using the `replay_batch` payload; with `binaryHistoryFrames` they receive `batchFrames` and binary frames instead. The page is seeded and replied before buffered live changes are delivered. |
 | `_mainframe.dev/history_around` | client → daemon | Advertised as `historyAround: true`. `{sessionId, itemId, before?, after?, includeDescendants?}` returns `{updates?, batches?, hasBefore, hasAfter, firstItemId?, lastItemId?, targetItemId?, contextItemIds?, hasMoreDescendants?, stale?}`: the items from `before` items ahead of the target through `after` items past it (counts default to 20 and clamp to 0..200, so one request never exceeds 401 items). `itemId` is an item id, a tool-use id, or a container id (which resolves to its first item). The window is cut by item, so it may start or end inside a container and may cross turn boundaries; when the cut separates a sub-agent's item from its parent tool call, the ancestors precede `firstItemId` and are listed in `contextItemIds`. The call is stateless: it does not read or move the connection's history floor, so `history_page` keeps working from the floor it had, and it needs no `windowedHistory` opt-in. `hasBefore` and `hasAfter` say whether more items exist outside the window. An unknown id returns `stale:true`. Previews, lazy images and compressed `batches` follow the connection's opt-ins, as for `history_page`. Served from the cached display list without copying it; a panic while serving returns an internal error and leaves the chat's live stream untouched. `includeDescendants: true` (advertised as `historyAroundDescendants: true`) also returns the target's descendants whatever `after` says: a sub-agent's steps are items of the target's container that name their parent by `parentToolCallId`, and the transitive chain is included (nested agents too), up to 400 items. `hasMoreDescendants: true` says the cap cut them short: the newest 400 are kept, and the window then starts at the oldest kept descendant, which replaces the `before` context (the target arrives as a `contextItemIds` ancestor). `hasAfter` still reports items beyond the last returned one. A client that cannot rely on the capability must not assume the steps came. A window is a snapshot, not a live range. The connection's stream drops changes that land below its history floor, so a client holding a window must re-fetch it on `resync`, compaction, or turn end. A running sub-agent's parent Task call can sit below the floor, so a sub-agent tab built from this call must re-fetch or its status freezes. Follow-up windows repeat the anchor, and `contextItemIds` items reappear in later windows, so merge by item id. `hasAfter` (and `hasBefore`) can be true when only queued containers, which have no items yet, remain beyond the window. A container id that exists but is queued is valid, not stale: it returns no items, `firstItemId` absent and `stale` absent. |
@@ -1082,22 +1097,22 @@ fields, no `turnId` on matches, and every sub-agent step.
 | `_mainframe.dev/subagent_history_search` | client → daemon | `{sessionId, agentId, query}` returns the same shape as `history_search`, scoped to the selected child. |
 | `_mainframe.dev/subagent_history_export` | client → daemon | `{sessionId, agentId}` returns `{markdown}` with the selected child's conversation prose. |
 | `_mainframe.dev/history_search` | client → daemon | `{sessionId, query}` returns `{total, matches:[{containerId,itemId,occurrence,turnId?}], truncated?}` (`turnId` only for a `turnRows` connection). Case-insensitive substring search over top-level user/assistant text, with overlapping occurrences and capture/reference blocks removed. Excludes reasoning, tools, subagents, system/error notices and provider dividers. Counts the whole transcript, retaining the newest 2,000 matches in transcript order. Available without windowing; loads cold history first. Scans a copy of the cached display list off the cache lock. |
-| `_mainframe.dev/session_detach` | client → daemon (notification) | `{sessionId}` — a connection that follows the active thread (D2) drops the session's stream and any pending gates on itself when the client navigates away; a no-op if the connection was never attached. Switching back re-attaches through the normal `session/prompt`/`session/resume` attach-on-send path. |
+| `_mainframe.dev/session_detach` | client → daemon (notification) | `{sessionId}` — a connection that follows the active thread (D2) drops the session's stream and any pending gates on itself when the client navigates away; the session is no longer active on the connection, and its turn keeps running. A no-op if the connection was never attached. Switching back is a `session/resume`. |
 | `session/request_permission` | daemon → client | Mid-turn blocking gate with an adapter-supplied ordered option list (`allow-once`/`allow-always`/`reject-once`); the request's `_meta["_mainframe.dev"].controlRequest` carries the raw `ControlRequest` (input, suggestions, decision reason) the rich desktop gate cards render. A plain `{outcome:"selected", optionId}` answer is always valid; a rich `_meta["_mainframe.dev"].controlResponse` answer carries today's `ControlResponse` semantics (input mutation, execution mode, clear-context) and is validated against the request it claims to resolve before being trusted. |
 | `session/update` | daemon → client (notification) | Item chunks/upserts/patches — `AgentMessage(Chunk)`, `UserMessage(Chunk)`, `AgentThought(Chunk)`, `ToolCallUpdate`, `ToolCallContentChunk`, `StateUpdate`, `UsageUpdate`. Diffed per session (`SessionState`) so no frame after an item's first repeats its full accumulated content. |
-| `_mainframe.dev/heartbeat` | daemon → client (notification) | Periodic `{sequence}` at `heartbeatIntervalMs`; a sequence gap larger than one is the client's signal to call `session/resume` instead of heuristically refetching (the sync contract this protocol formalizes). |
+| `_mainframe.dev/heartbeat` | daemon → client (notification) | Periodic `{sequence}` at `heartbeatIntervalMs`, only to a connection that opted into `heartbeat`; a sequence gap larger than one is the client's signal to call `session/resume` instead of heuristically refetching (the sync contract this protocol formalizes). |
 | `_mainframe.dev/gate_resolved` | daemon → client (notification) | `{sessionId, requestId}` pushed to every connection still holding a delivered gate when it resolves elsewhere (another facade client, or the CLI cancelling it); `requestId` is the gate's `session/request_permission` JSON-RPC id (`gate-{id}`). The answering connection gets its resolution through its own response exchange, not this frame. |
-| `_mainframe.dev/queue_state` | daemon → client (notification) | `{sessionId, refs: QueuedMessageRef[]}` — the session's FULL queued-prompt snapshot, pushed on every queue change (enqueue, dequeue, cancel, clear) and as part of every `session/resume` replay, ahead of that replay's `replay_complete` (even when empty, so a reconnect evicts stale queued turns). A snapshot, never a delta. Queued cancel/edit stay REST (`/queued/{messageId}`). |
+| `_mainframe.dev/queue_state` | daemon → client (notification) | `{sessionId, refs: QueuedMessageRef[]}` — the session's FULL queued-prompt snapshot, pushed on every queue change (enqueue, dequeue, cancel, clear) and after every `session/resume` reply (even when empty, so a reconnect evicts stale queued turns). A snapshot, never a delta. Queued cancel/edit stay REST (`/queued/{messageId}`). |
 | `_mainframe.dev/compaction` | daemon → client (notification) | `{sessionId, phase: "started" \| "done"}` — live compaction progress; the durable transcript marker is `ItemMeta.isCompacted`. |
 | `_mainframe.dev/transcript_cleared` | daemon → client (notification) | `{sessionId}` — the server wiped the session's transcript (plan-mode clear-context); the client re-resumes to converge. |
 | `_mainframe.dev/resync` | daemon → client (notification) | `{sessionId}` — the daemon's view of the chat diverged from what an attached client may hold: `do_load_chat` rebuilt the chat's cache from the transcript and the result changed (a #178 idle-offload reload), or a resume delivery failed after its reply. Cache retention alone never raises it — there is no per-chat cap (spec Decision 36). The client treats it as a staged full replay with no reducer wipe (spec Decision 38), rather than trusting the next delta. |
-| `_mainframe.dev/replay_complete` | daemon → client (notification) | `{sessionId, aborted?: true}` — closes exactly one `session/resume` replay (spec Decision 38), sent after `queue_state` and before any buffered live catch-up, in every arm that sent a successful reply (seeded, session-gone, and a delivery failure after the reply). `aborted` is present only on the failure arm; a normal close omits the key. Replies and markers for a session pair up in FIFO order, so a client can build a full replay off-screen and publish it on a marker with no `aborted`, discarding it otherwise. Advertised as `replayComplete`. |
-| `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that reply's gate, `queue_state` and `replay_complete`. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
+| `session/update` `replay_complete` | daemon → client (notification) | The standard ACP update `{sessionUpdate: "replay_complete"}` that ends one `session/resume`'s history, sent before that resume's `state_update` and reply and only when `replayFrom` asked for history. A delivery that fails before the reply sends no `replay_complete` and replies `-32603`; a failure after the reply sends a `_mainframe.dev/resync`. A client builds a full replay off-screen and publishes it on this update. |
+| `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that resume's `replay_complete` update. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
 | `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot in place of its per-item frames: bounded messages of rows (a row too large for one message continues in the next, marked `continued`), the first `replace: true`, the rest `replace: false` (append); staged until `replay_complete`. See **Turn rows** above. |
 | `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for every turn from the one before the oldest changed turn through the last. |
 
 If history fails to load, `session/resume` returns JSON-RPC error `-32603` with the load message.
-That request sends no `_mainframe.dev/replay_complete` marker. A user retry sends a new
+That request sends no `replay_complete`. A user retry sends a new
 `session/resume` with `_meta["_mainframe.dev"].historyRetry` set to `true` to bypass the
 transcript read backoff, or to the ID of a failed segment to reload just that segment.
 
@@ -1119,7 +1134,7 @@ comes from the `state_update` stream itself.
 
 Windowed history is advertised as `windowedHistory:true` and requires the client's
 `windowedHistory:true` and `revisionCursors:true` initialize opt-ins, plus the daemon's
-`replayComplete` and `itemCreationMarkers` capabilities. A start resume sends the newest
+`itemCreationMarkers` capability. A start resume sends the newest
 40 containers, extended backward by at most eight to a user prompt. Request metadata
 `_meta["_mainframe.dev"].window` accepts `containers` or, for revision resumes,
 `floorItemId`. Replies add `history:{hasMore,floorItemId?}` and count only replayed items
@@ -1152,17 +1167,16 @@ default 10), and `{floorItemId, turns: N}` on a revision resume. REST history
 and MCP `chat_read` still return the whole transcript. Search support is advertised
 separately as `historySearch:true`.
 
-**Resume replay order.** A `session/resume` reply is followed, in order, by:
-the replayed item updates (each an upsert carrying the `created` marker,
-below), ending with one `state_update` reporting the current state; the
-redelivered gate, if one is open; `queue_state`; and `_mainframe.dev/replay_complete`
-(`aborted` present only when the delivery failed partway). Everything the
-daemon buffered live during the replay is drained behind the marker, in
-arrival order. Every successful reply is followed by exactly one
-`replay_complete` for that session, and replies/markers for one session pair
-up in FIFO order — a client with `replayComplete` builds the replay off a
-staging accumulator and publishes it atomically on that marker, instead of
-rendering it frame by frame on the visible transcript.
+**Resume replay order.** A `session/resume` that asks for history sends, in
+order: the replayed item updates (each an upsert carrying the `created` marker,
+below); one standard `session/update` `replay_complete`; one `state_update`
+reporting the current state; the reply; the redelivered gate, if one is open;
+`_mainframe.dev/compaction`; and `queue_state`. Without history it sends the
+`state_update`, the reply and the same trailing frames. Everything the daemon
+buffered live during the replay is drained after them, in arrival order. A
+client builds the replay off a staging accumulator and publishes it atomically
+on `replay_complete`, instead of rendering it frame by frame on the visible
+transcript.
 
 **Item creation marker.** `session/update`'s message and tool-call upserts
 merge `{"created": true}` into `_meta["_mainframe.dev"]` on an item's

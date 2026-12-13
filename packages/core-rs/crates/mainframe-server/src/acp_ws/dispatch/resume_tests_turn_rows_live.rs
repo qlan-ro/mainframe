@@ -106,8 +106,8 @@ async fn a_compressed_rows_snapshot_carries_the_same_rows_in_batches() {
         port(false, None),
     );
     let packed_frames = drain(&mut packed_rx).await;
-    let rows = &plain_frames[1]["params"]["rows"];
-    let batches = packed_frames[1]["params"]["batches"].as_array().unwrap();
+    let rows = &plain_frames[0]["params"]["rows"];
+    let batches = packed_frames[0]["params"]["batches"].as_array().unwrap();
     let mut decoded = Vec::new();
     for batch in batches {
         decoded.extend(
@@ -118,7 +118,7 @@ async fn a_compressed_rows_snapshot_carries_the_same_rows_in_batches() {
         );
     }
     assert_eq!(&Value::Array(decoded), rows);
-    assert!(packed_frames[1]["params"]["rows"].is_null());
+    assert!(packed_frames[0]["params"]["rows"].is_null());
 }
 
 fn revision(messages: Vec<mainframe_types::display::DisplayMessage>) -> ChatSurfaceEvent {
@@ -239,7 +239,7 @@ async fn a_new_compaction_during_resume_survives_the_previous_boundary() {
     frames.extend(drain(&mut rx).await);
     let live = frames
         .iter()
-        .skip_while(|f| f["method"] != "_mainframe.dev/replay_complete");
+        .skip_while(|f| f["method"] != "_mainframe.dev/queue_state");
     let phases: Vec<_> = live
         .filter(|f| f["method"] == "_mainframe.dev/compaction")
         .map(|f| &f["params"]["phase"])

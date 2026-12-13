@@ -1,20 +1,16 @@
 //! Mainframe's `_mainframe.dev` capability advertisement, riding `initialize`'s
-//! response `_meta`, plus the `_mainframe.dev/heartbeat` notification builder.
+//! response `capabilities._meta`, plus the extension notification builders.
 //! Every value is fixture-pinned in `mainframe-types`'
 //! `extensions.capabilities.json` / `initialize.response.json` /
 //! `heartbeat.notification.json` — this module only assembles them.
 
 use mainframe_types::acp::extensions::{
-    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CompactionParams,
-    CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
-    MAINFRAME_META_NAMESPACE, MainframeCapabilities, QueueStateParams,
-    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, ReplayCompleteParams,
-    ResyncParams, RetryStatusParams, RevisionCursor, TURN_ROWS_OPT_IN_KEY, TranscriptClearedParams,
-    WINDOWED_HISTORY_OPT_IN_KEY, attempt_fraction,
+    CompactionParams, CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
+    MainframeCapabilities, QueueStateParams, ResyncParams, RetryStatusParams, RevisionCursor,
+    TranscriptClearedParams, attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::chat::QueuedMessageRef;
-use serde_json::Value;
 
 use crate::rpc;
 
@@ -35,7 +31,6 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         retry_markers: Some(true),
         heartbeat_interval_ms: Some(heartbeat_interval_ms as i64),
         item_creation_markers: Some(true),
-        replay_complete: Some(true),
         authoritative_item_streaming: Some(true),
         // A connection that opts in via `REVISION_CURSORS_OPT_IN_KEY` gets
         // cursor meta and `_mainframe.dev/cursor` notifications; one that does
@@ -59,63 +54,9 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // history responses with their batches as binary frames.
         binary_history_frames: Some(true),
         // Advertised only in the reply to an `initialize` that opted in
-        // (`TURN_ROWS_OPT_IN_KEY`, `handle_initialize`), so a client that did
-        // not ask gets the reply byte for byte as before.
+        // (`TURN_ROWS_OPT_IN_KEY`), so a client that did not ask never sees it.
         turn_rows: None,
     }
-}
-
-/// Whether an `initialize` request opts into revision-versioned resume cursors:
-/// `params._meta["_mainframe.dev"].revisionCursors == true`. Reads the raw
-/// request params directly, ahead of `InitializeRequest` deserialization
-/// succeeding or the handshake negotiating — `mainframe-server`'s
-/// `dispatch_fallback` calls this on the still-owned frame before handing it to
-/// `dispatch_with_prompt`, and only acts on the result once that call reports
-/// the handshake negotiated.
-pub fn client_opts_into_revision_cursors(params: Option<&Value>) -> bool {
-    client_opt_in(params, REVISION_CURSORS_OPT_IN_KEY)
-}
-
-/// Whether an `initialize` request opted into replay result previews:
-/// `params._meta["_mainframe.dev"].replayResultPreviews == true`.
-pub fn client_opts_into_replay_result_previews(params: Option<&Value>) -> bool {
-    client_opt_in(params, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY)
-}
-
-/// Whether an `initialize` request opted into compressed replay batches:
-/// `params._meta["_mainframe.dev"].compressedReplay == true`.
-pub fn client_opts_into_compressed_replay(params: Option<&Value>) -> bool {
-    client_opt_in(params, COMPRESSED_REPLAY_OPT_IN_KEY)
-}
-
-/// Whether an `initialize` request opted into binary history frames:
-/// `params._meta["_mainframe.dev"].binaryHistoryFrames == true`.
-pub fn client_opts_into_binary_history_frames(params: Option<&Value>) -> bool {
-    client_opt_in(params, BINARY_HISTORY_FRAMES_OPT_IN_KEY)
-}
-
-/// Whether an `initialize` request opted into turn-grouped rows:
-/// `params._meta["_mainframe.dev"].turnRows == true`.
-pub fn client_opts_into_turn_rows(params: Option<&Value>) -> bool {
-    client_opt_in(params, TURN_ROWS_OPT_IN_KEY)
-}
-
-/// Whether an `initialize` request opted into windowed history. Windowed
-/// history resumes against revision cursors, so it also needs that opt-in.
-pub fn client_opts_into_windowed_history(params: Option<&Value>) -> bool {
-    client_opt_in(params, WINDOWED_HISTORY_OPT_IN_KEY)
-        && client_opt_in(params, REVISION_CURSORS_OPT_IN_KEY)
-}
-
-/// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —
-/// absent, non-boolean, or `false` all read as not opted in.
-fn client_opt_in(params: Option<&Value>, key: &str) -> bool {
-    params
-        .and_then(|params| params.get("_meta"))
-        .and_then(|meta| meta.get(MAINFRAME_META_NAMESPACE))
-        .and_then(|ns| ns.get(key))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
 }
 
 /// The `_mainframe.dev/cursor` notification: the replay boundary a reconnecting
@@ -234,21 +175,6 @@ pub fn resync_notification(session_id: &str) -> JsonRpcNotification {
         "_mainframe.dev/resync",
         ResyncParams {
             session_id: session_id.to_string(),
-        },
-    )
-}
-
-/// The `_mainframe.dev/replay_complete` notification: closes exactly one
-/// `session/resume` replay, sent after `queue_state` and before the buffered
-/// catch-up in every arm that sent a successful reply. `aborted` carries `true`
-/// only when a resume delivery failed after its reply went out; a normal close
-/// omits the key entirely.
-pub fn replay_complete_notification(session_id: &str, aborted: bool) -> JsonRpcNotification {
-    rpc::notification(
-        "_mainframe.dev/replay_complete",
-        ReplayCompleteParams {
-            session_id: session_id.to_string(),
-            aborted: aborted.then_some(true),
         },
     )
 }

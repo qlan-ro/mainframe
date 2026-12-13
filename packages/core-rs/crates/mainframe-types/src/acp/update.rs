@@ -7,11 +7,9 @@
 //! `tool_call_update`).
 //!
 //! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
-//! usage) needs: message/thought chunks and upserts, tool-call
-//! updates/chunks, foreground-state transitions, and usage. `terminal_*`
-//! (declined, see tool_call.rs), `plan_update`, `available_commands_update`,
-//! `config_option_update`, and `session_info_update` are not modeled — the
-//! facade emits none of them.
+//! usage, replay) needs: message/thought chunks and upserts, tool-call
+//! updates/chunks, foreground-state transitions, usage, and the
+//! `replay_complete` marker that closes a `session/resume` replay.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -145,6 +143,15 @@ pub enum SessionUpdate {
     ToolCallContentChunk(ToolCallContentChunk),
     ToolCallUpdate(ToolCallUpdate),
     UsageUpdate(UsageUpdate),
+    ReplayComplete(ReplayComplete),
+}
+
+/// Ends the replay of one `session/resume` that asked for history: sent
+/// exactly once, after the last replayed update and before current state.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ReplayComplete {
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

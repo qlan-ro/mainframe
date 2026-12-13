@@ -43,8 +43,9 @@ async fn a_reconnect_restamps_a_turn_that_ended_while_the_client_was_gone() {
     });
     start_resume(resume_request(1, "chat-1"), &ctx, &first, port(true, None));
     let seen = drain(&mut first_rx).await;
-    let cursor = seen[0]["result"]["_meta"]["_mainframe.dev"]["cursor"].clone();
-    assert_eq!(seen[1]["params"]["rows"][1]["state"]["phase"], "running");
+    let reply = seen.iter().find(|frame| frame["id"] == 1).unwrap();
+    let cursor = reply["result"]["_meta"]["_mainframe.dev"]["cursor"].clone();
+    assert_eq!(seen[0]["params"]["rows"][1]["state"]["phase"], "running");
     hub.unregister(&first_id);
 
     hub.on_chat_surface_event(ChatSurfaceEvent::TurnFinished {
@@ -66,8 +67,7 @@ async fn a_reconnect_restamps_a_turn_that_ended_while_the_client_was_gone() {
     second.mark_turn_rows_opted_in();
     second.mark_revision_cursors_opted_in();
     let mut request = resume_request(2, "chat-1");
-    request.params.as_mut().unwrap()["replayFrom"] =
-        json!({"type": "revision", "epoch": cursor["epoch"], "revision": cursor["revision"]});
+    request.params.as_mut().unwrap()["replayFrom"] = json!({"type": "_mainframe.dev/revision", "epoch": cursor["epoch"], "revision": cursor["revision"]});
     let port = Arc::new(Port {
         messages: later,
         running: true,
@@ -103,14 +103,15 @@ async fn a_live_revision_keeps_the_card_cut_for_a_turn_rows_client() {
     );
     let snapshot = drain(&mut rx).await;
     // Finding 9: the reply counts what the client was sent.
-    let sent: usize = snapshot[1]["params"]["rows"]
+    let sent: usize = snapshot[0]["params"]["rows"]
         .as_array()
         .unwrap()
         .iter()
         .map(|row| row["items"].as_array().unwrap().len())
         .sum();
+    let reply = snapshot.iter().find(|frame| frame["id"] == 1).unwrap();
     assert_eq!(
-        snapshot[0]["result"]["_meta"]["_mainframe.dev"]["itemCount"],
+        reply["result"]["_meta"]["_mainframe.dev"]["itemCount"],
         sent
     );
 
@@ -185,7 +186,7 @@ async fn a_turn_that_ends_with_no_listener_keeps_its_end() {
     });
     start_resume(resume_request(2, "chat-1"), &ctx, &second, port);
     let frames = drain(&mut second_rx).await;
-    let rows = frames[1]["params"]["rows"].as_array().unwrap();
+    let rows = frames[0]["params"]["rows"].as_array().unwrap();
     let states: Vec<(&Value, &Value)> = rows
         .iter()
         .map(|row| (&row["turnId"], &row["state"]))

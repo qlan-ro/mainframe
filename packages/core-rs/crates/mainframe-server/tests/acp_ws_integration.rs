@@ -94,10 +94,13 @@ async fn initialize_at_the_pinned_version_returns_a_result_with_capabilities() {
     assert_eq!(reply["id"], json!(1));
     assert_eq!(reply["result"]["protocolVersion"], json!(2));
     assert_eq!(reply["result"]["info"]["name"], json!("mainframe-daemon"));
+    let capabilities = &reply["result"]["capabilities"];
+    assert!(capabilities["session"].is_object(), "{reply}");
     assert_eq!(
-        reply["result"]["_meta"]["_mainframe.dev"]["heartbeatIntervalMs"],
+        capabilities["_meta"]["_mainframe.dev"]["heartbeatIntervalMs"],
         json!(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)
     );
+    assert!(reply["result"].get("_meta").is_none(), "{reply}");
 }
 
 #[tokio::test]
@@ -107,16 +110,18 @@ async fn unsupported_version_gets_a_structured_error_and_the_connection_stays_op
         .await
         .unwrap();
 
-    ws.send_json(&initialize_request(1, 99)).await;
+    ws.send_json(&initialize_request(1, 1)).await;
     let error_reply = ws.read_event().await;
-    assert_eq!(error_reply["error"]["code"], json!(-32001));
-    assert_eq!(error_reply["error"]["data"]["supported"], json!([2]));
+    assert_eq!(error_reply["error"]["code"], json!(-32022));
+    assert_eq!(
+        error_reply["error"]["data"],
+        json!({ "requested": 1, "supported": [2] })
+    );
 
-    // The socket is still open: a follow-up frame on the SAME connection gets
-    // a proper reply rather than silence or a closed socket.
-    ws.send_json(&initialize_request(2, 2)).await;
+    // The socket is still open, and a newer requested version settles on 2.
+    ws.send_json(&initialize_request(2, 99)).await;
     let ok_reply = ws.read_event().await;
-    assert!(ok_reply.get("result").is_some());
+    assert_eq!(ok_reply["result"]["protocolVersion"], json!(2));
 }
 
 #[tokio::test]
@@ -153,7 +158,7 @@ async fn a_session_method_before_initialize_is_refused() {
     .await;
     let reply = ws.read_event().await;
     assert_eq!(reply["id"], json!(1));
-    assert_eq!(reply["error"]["code"], json!(-32002));
+    assert_eq!(reply["error"]["code"], json!(-32600));
     assert_eq!(reply["error"]["message"], json!("initialize required"));
 
     // The socket stays open: `initialize` on the same connection still works.
@@ -162,10 +167,10 @@ async fn a_session_method_before_initialize_is_refused() {
     assert!(ok_reply.get("result").is_some());
 }
 
-/// `session/resume` is wired: with no `ChatManager` the snapshot is empty, so
-/// the reply is a plain success (an empty replay), never -32601.
+/// A resume of a session the daemon does not hold is `-32002` naming it,
+/// with no replay and no `replay_complete`.
 #[tokio::test]
-async fn session_resume_reaches_the_resume_port() {
+async fn resuming_an_unknown_session_is_not_found() {
     let server = server_with_mock_adapter().await;
     let mut ws = connect_initialized(&server, "/acp/mock-cli").await;
 
@@ -173,44 +178,13 @@ async fn session_resume_reaches_the_resume_port() {
         "jsonrpc": "2.0",
         "id": 7,
         "method": "session/resume",
-        "params": { "sessionId": "no-such-chat", "cwd": "/tmp" }
+        "params": { "sessionId": "no-such-chat", "cwd": "/tmp", "replayFrom": { "type": "start" } }
     }))
     .await;
     let reply = ws.read_event().await;
     assert_eq!(reply["id"], json!(7));
-    assert!(
-        reply.get("result").is_some(),
-        "resume must succeed with an empty replay, got {reply}"
-    );
-
-    let state_update = ws.read_event().await;
-    assert_eq!(state_update["method"], json!("session/update"));
-    assert_eq!(
-        state_update["params"]["update"]["sessionUpdate"],
-        json!("state_update")
-    );
-    assert_eq!(state_update["params"]["update"]["state"], json!("idle"));
-
-    let progress = ws.read_event().await;
-    assert_eq!(progress["method"], json!("_mainframe.dev/compaction"));
-    assert_eq!(progress["params"]["phase"], json!("reset"));
-
-    // The replay closes with the queue snapshot — even empty, so a
-    // reconnecting client evicts stale queued turns.
-    let queue_state = ws.read_event().await;
-    assert_eq!(queue_state["method"], json!("_mainframe.dev/queue_state"));
-    assert_eq!(queue_state["params"]["sessionId"], json!("no-such-chat"));
-    assert_eq!(queue_state["params"]["refs"], json!([]));
-
-    // `_mainframe.dev/replay_complete` closes the replay, after `queue_state`
-    // and before any buffered catch-up (none here).
-    let marker = ws.read_event().await;
-    assert_eq!(marker["method"], json!("_mainframe.dev/replay_complete"));
-    assert_eq!(marker["params"]["sessionId"], json!("no-such-chat"));
-    assert!(
-        marker["params"].get("aborted").is_none(),
-        "a normal close carries no aborted key"
-    );
+    assert_eq!(reply["error"]["code"], json!(-32002), "{reply}");
+    assert_eq!(reply["error"]["data"]["sessionId"], json!("no-such-chat"));
 }
 
 #[tokio::test]
@@ -231,6 +205,8 @@ async fn malformed_frame_gets_a_parse_error_and_the_connection_stays_open() {
 
 // ── heartbeat ────────────────────────────────────────────────────────────────
 
+/// Heartbeats are a negotiated extension: they start once an `initialize`
+/// opts in, and a plain ACP peer never receives one.
 #[tokio::test]
 async fn heartbeat_arrives_periodically_at_the_configured_cadence() {
     let server = spawn_test_server_with(TestServerOptions {
@@ -246,6 +222,11 @@ async fn heartbeat_arrives_periodically_at_the_configured_cadence() {
     let mut ws = WsClient::connect(server.addr, "/acp/mock-cli", None)
         .await
         .unwrap();
+    let mut initialize = initialize_request(0, 2);
+    initialize["params"]["capabilities"] =
+        json!({ "_meta": { "_mainframe.dev": { "heartbeat": true } } });
+    ws.send_json(&initialize).await;
+    assert!(ws.read_event().await.get("result").is_some());
 
     let first = tokio::time::timeout(Duration::from_secs(2), ws.read_event())
         .await

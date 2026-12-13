@@ -6,26 +6,23 @@
 //! (`session/resume`, gate-answer responses), and routes every remaining frame
 //! through [`dispatch_with_prompt`].
 
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, MainframeCapabilities};
 use mainframe_types::acp::jsonrpc::{
-    JsonRpcErrorObject, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, RequestId, error_codes,
+    JsonRpcErrorObject, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, error_codes,
 };
-use mainframe_types::acp::session::{
-    Implementation, InitializeRequest, InitializeResponse, PINNED_PROTOCOL_VERSION,
-};
-use serde_json::{Value, json};
 
-use crate::capabilities::mainframe_capabilities;
 use crate::prompt::{self, PromptPort};
 use crate::rpc::{self, InboundFrame};
 
-/// The daemon identity and configured heartbeat cadence threaded in from
+/// The daemon identity, heartbeat cadence and scratch root threaded in from
 /// `AppCtx` — the only state `initialize`'s response needs. `Clone` so a
 /// spawned prompt task can own its copy.
 #[derive(Clone)]
 pub struct DaemonInfo {
     pub version: String,
     pub heartbeat_interval_ms: u64,
+    /// Where non-project chats get their directories; advertised so a
+    /// Mainframe-aware client can create one through `session/new`.
+    pub scratch_root: Option<String>,
 }
 
 /// What one dispatched frame produced: the JSON to write back (if any), and
@@ -82,9 +79,8 @@ pub(crate) async fn handle_frame_with_prompt(
 /// responses before falling through to this dispatcher, so it parses each
 /// frame once.
 ///
-/// `negotiated` gates every method but `initialize`: the handshake is
-/// load-bearing, not advisory — a peer that never negotiated (or negotiated an
-/// unsupported version) cannot prompt, resume, or cancel.
+/// `negotiated` gates every method but `initialize`: until a handshake
+/// succeeds, every other request gets `-32600` and notifications are ignored.
 pub async fn dispatch_with_prompt(
     frame: InboundFrame,
     daemon: &DaemonInfo,
@@ -134,75 +130,29 @@ fn refuse_before_initialize(frame: &InboundFrame) -> Option<String> {
     }
 }
 
-/// The structured refusal every method but `initialize` gets before the
-/// handshake completes — `mainframe-server` reuses it for `session/resume`,
-/// which it peels off before this dispatcher ever sees it.
+/// The refusal every request but `initialize` gets before the handshake
+/// completes.
 pub fn initialize_required() -> JsonRpcErrorObject {
     JsonRpcErrorObject {
-        code: error_codes::RESOURCE_NOT_FOUND,
+        code: error_codes::INVALID_REQUEST,
         message: "initialize required".into(),
+        data: None,
+    }
+}
+
+/// The refusal a repeated `initialize` gets once any other request arrived.
+pub fn initialize_too_late() -> JsonRpcErrorObject {
+    JsonRpcErrorObject {
+        code: error_codes::INVALID_REQUEST,
+        message: "initialize must precede every other request".into(),
         data: None,
     }
 }
 
 fn dispatch_request(request: JsonRpcRequest, daemon: &DaemonInfo) -> JsonRpcResponse {
     match request.method.as_str() {
-        "initialize" => handle_initialize(request.id, request.params, daemon),
+        "initialize" => crate::initialize::handle(request.id, request.params, daemon),
         other => rpc::error_response(request.id, rpc::method_not_found(other)),
-    }
-}
-
-/// Negotiate the pinned protocol version and advertise `_mainframe.dev`
-/// capabilities. An unsupported `protocolVersion` gets the structured
-/// `UNSUPPORTED_PROTOCOL_VERSION` error — the connection stays open; only the
-/// caller's socket loop decides whether to close, and this function never
-/// does.
-fn handle_initialize(
-    id: Option<RequestId>,
-    params: Option<Value>,
-    daemon: &DaemonInfo,
-) -> JsonRpcResponse {
-    let Some(params) = params else {
-        return rpc::error_response(id, rpc::invalid_params("initialize requires params"));
-    };
-    let turn_rows = crate::capabilities::client_opts_into_turn_rows(Some(&params));
-    let request: InitializeRequest = match serde_json::from_value(params) {
-        Ok(request) => request,
-        Err(err) => return rpc::error_response(id, rpc::invalid_params(&err.to_string())),
-    };
-    if request.protocol_version != PINNED_PROTOCOL_VERSION {
-        return rpc::error_response(id, unsupported_protocol_version());
-    }
-
-    let response = InitializeResponse {
-        protocol_version: PINNED_PROTOCOL_VERSION,
-        info: Implementation {
-            name: "mainframe-daemon".into(),
-            title: None,
-            version: daemon.version.clone(),
-        },
-        capabilities: Some(json!({ "session": {} })),
-        auth_methods: None,
-        meta: Some(json!({
-            MAINFRAME_META_NAMESPACE: MainframeCapabilities {
-                turn_rows: turn_rows.then_some(true),
-                ..mainframe_capabilities(daemon.heartbeat_interval_ms)
-            },
-        })),
-    };
-    let result = serde_json::to_value(response).unwrap_or(Value::Null);
-    rpc::success_response(id, result)
-}
-
-/// Mainframe-specific: not an ACP-defined code (see `error_codes` doc comment
-/// in `mainframe_types::acp::jsonrpc`), reserved-range per the schema's
-/// protocol-specific-code guidance. `data.supported` lists every protocol
-/// version this daemon negotiates — today, just the one pinned snapshot.
-fn unsupported_protocol_version() -> JsonRpcErrorObject {
-    JsonRpcErrorObject {
-        code: error_codes::UNSUPPORTED_PROTOCOL_VERSION,
-        message: "unsupported protocol version".into(),
-        data: Some(json!({ "supported": [PINNED_PROTOCOL_VERSION] })),
     }
 }
 

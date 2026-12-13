@@ -9,9 +9,9 @@ use mainframe_types::acp::extensions::{
     HistoryAroundResult, HistoryPageParams, HistoryPageResult, HistorySearchParams,
     HistorySearchResult, HistoryState, HistoryTrimParams, HistoryWindow, ItemMeta,
     MainframeCapabilities, PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams,
-    ReplayCompleteParams, ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer,
-    SessionDetachParams, StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams,
-    TurnUpdateParams, UsageMeta,
+    ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer, SessionDetachParams,
+    StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams,
+    UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
@@ -29,7 +29,6 @@ const NOTIFICATIONS: &[&str] = &[
     "transcript-cleared",
     "session-detach",
     "resync",
-    "replay-complete",
     "replay-batch",
     "compaction",
     "retry-status",
@@ -97,10 +96,6 @@ const EXACT: &[(&str, Check)] = &[
 ];
 
 const PREFIXES: &[(&str, Check)] = &[
-    (
-        "replay-complete.params",
-        roundtrip_as::<ReplayCompleteParams>,
-    ),
     ("history-page.", roundtrip_as::<HistoryPageResult>),
     ("history-around.", roundtrip_as::<HistoryAroundResult>),
     (

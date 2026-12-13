@@ -7,19 +7,21 @@ mod history;
 mod prompt;
 mod replay;
 mod retry;
+mod session_setup;
 mod turn;
 mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
     BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams,
-    MainframeCapabilities, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
-    RevisionCursor,
+    HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MainframeCapabilities,
+    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
 };
 pub use history::*;
 pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
+pub use session_setup::*;
 pub use turn::*;
 pub use turn_completion::*;
 
