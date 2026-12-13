@@ -18,8 +18,13 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) -> Result<(), SendError> {
-        self.steer_with(chat_id, content, attachment_ids, Delivery::Steer)
-            .await
+        self.steer_with(
+            chat_id,
+            content,
+            attachment_ids,
+            Delivery::Steer { id: None },
+        )
+        .await
     }
 
     /// Steers `content` as the provider input `input_id`, for a delivery that
@@ -65,7 +70,7 @@ impl ChatManager {
         self.shared.input_receipt(chat_id, input_id, alive)
     }
 
-    async fn steer_with(
+    pub(super) async fn steer_with(
         &self,
         chat_id: &str,
         content: &str,

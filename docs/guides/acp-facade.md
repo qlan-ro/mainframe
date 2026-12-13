@@ -45,10 +45,10 @@ Send `initialize` first. Anything else sent before it is refused with error `-32
 { "jsonrpc": "2.0", "id": 1, "result": {
     "protocolVersion": 2,
     "info": { "name": "mainframe-daemon", "version": "2.2.0" },
-    "capabilities": { "session": {} },
+    "capabilities": { "session": { "prompt": { "_meta": { "_mainframe.dev": {
+      "delivery": ["hold", "steer", "steer_only"], "attachmentIds": true, "command": true } } } } },
     "_meta": { "_mainframe.dev": {
-      "richPermissionAnswers": true, "queuedPrompts": true,
-      "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } }
+      "richPermissionAnswers": true, "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } }
 ```
 
 Only protocol version 2 is accepted. Another version gets `-32001 unsupported protocol version` with `data.supported: [2]`, and the connection stays open so you can retry. `info.name` and `info.version` are required.
@@ -66,32 +66,64 @@ There is no `session/new` on this socket (it returns `-32601`). A session id is 
   "params": { "sessionId": "chat_9f2a3b1c", "prompt": [ { "type": "text", "text": "Run the tests" } ] } }
 ```
 
-The daemon joins the text blocks with newlines. Image blocks in `prompt` are not read; attach files by uploading them to `POST /api/chats/{id}/attachments` first and naming the returned ids in the request's `_meta`:
+Prompts follow the ACP [prompt lifecycle](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle). The daemon replies once your message is in the conversation, and the reply names it:
+
+```json
+{ "jsonrpc": "2.0", "id": 2, "result": { "messageId": "message:0:top:dmsg_0004" } }
+```
+
+The `user_message` update for that message carries the same `messageId`, and either may arrive first. The reply does not mean the turn finished; read run state from `state_update`.
+
+While a turn runs, a new prompt waits in the chat's queue and its reply waits with it. Prompts are inserted in the order they arrived, however long that takes, so give `session/prompt` a long timeout or none. A waiting prompt is listed in `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)), not in the transcript. A Stop pauses the queue, and waiting prompts stay pending until it resumes.
+
+`idempotencyKey` (optional, 1 to 255 characters) makes a retry safe:
+
+```json
+"params": { "sessionId": "chat_9f2a3b1c", "idempotencyKey": "draft-7f3a-send-1",
+  "prompt": [ { "type": "text", "text": "Run the tests" } ] }
+```
+
+Send the same key after a lost reply or a reconnect. If the message was inserted, the reply names it at once. If it is still waiting, the retry waits with it and gets the same reply. An error leaves the key unused, so a retry after one runs again. Use a new key when the prompt changes. After a daemon restart, the daemon finds an inserted message by its key once it has loaded the chat's history. Keys are never sent back.
+
+The blocks become one text, in order. Adjacent `text` blocks join without a separator. A `resource_link` becomes a Markdown link, `[title](uri)` or `[name](uri)`, and is never fetched. `image`, `audio` and `resource` blocks get `-32602`, and nothing is stored. To attach files, upload them to `POST /api/chats/{id}/attachments` first and name the returned ids in the request's `_meta`:
 
 ```json
 "_meta": { "_mainframe.dev": {
   "attachmentIds": ["att_01HZY3A"],
-  "command": { "name": "review", "source": "project", "args": "HEAD~1" } } }
+  "command": { "name": "review", "source": "project", "args": "HEAD~1" },
+  "delivery": "hold" } }
 ```
 
 `command` records a slash-command invocation. `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty; `GET /api/commands` lists the built-ins.
 
-`"steer": true` asks the daemon to fold the prompt into the running turn instead of queueing it. Steering supports `attachmentIds` when the adapter can deliver those attachments. A prompt with `command` ignores `steer`. When the turn certainly cannot take the prompt (no turn is running, the adapter has no steer, the provider refused it, or maintenance owns the chat's input), the daemon sends it the ordinary way, so it queues or starts a turn with its attachments. When the daemon cannot tell whether the agent received it, the request fails instead, so the prompt is never delivered twice; tell the user to check before sending again. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+`delivery` says what happens while a turn runs:
 
-The reply means the prompt was accepted, not that the turn finished. If a turn is already running, the prompt is queued and the reply says where:
+- `hold`, the default, waits for the running turn to end and starts the next one.
+- `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
+- `steer_only` folds the prompt into the running turn or refuses it.
 
-```json
-{ "jsonrpc": "2.0", "id": 2, "result": { "_meta": { "_mainframe.dev": { "position": 2 } } } }
-```
+A prompt with `command` is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
 
-An immediate prompt returns `{}`. Your own prompt comes back as a `user_message` item before the reply, and the reply may also trail the `state_update: running` frame it caused, because prompts run off the socket loop so a slow agent start does not stall other sessions. Read run state from the stream, never from reply order.
+| Error | Meaning |
+|---|---|
+| `-32602` | Malformed params, a key outside 1 to 255 characters, a prompt with no text, unsupported content, or a malformed `_meta["_mainframe.dev"]`. |
+| `-32002` | The session does not exist; `data.sessionId` names it. |
+| `-32800` | The prompt was withdrawn before it was inserted. `data["_mainframe.dev"].withdrawn` says how: `session_cancel`, `request_cancel`, `removed` (taken out of the queue, from any device) or `closed` (the session or chat closed first). |
+| `-31001` | The agent refused the prompt. `data["_mainframe.dev"]` holds `reason`, an optional `remedy`, and `neverDelivered: true` when the agent certainly did not get it. Without that flag, check the conversation before sending again. |
+| `-32603` | The daemon failed. |
 
-Prompt errors are `-32602` for malformed params and `-32002 session unavailable: ...` when the chat does not exist or its adapter refused the send.
+No error leaves the message in the conversation, so on any of them restore the text as a draft.
 
-To stop a running turn, send the `session/cancel` notification. It has no reply; the turn ends with a `cancelled` stop reason and every open gate on the session is cancelled.
+To stop a running turn, send the `session/cancel` notification. It has no reply. The turn ends with a `cancelled` stop reason and every open gate on the session is cancelled. Each prompt this connection sent before the cancel that is still waiting gets `-32800`. Inserted prompts keep their reply, and prompts sent after the cancel or from other connections stay queued.
 
 ```json
 { "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "chat_9f2a3b1c" } }
+```
+
+To withdraw one waiting prompt, send `$/cancel_request` with its request id. Every attempt waiting on that prompt's key gets `-32800`. An inserted prompt or an unknown id is left alone. Closing the connection withdraws nothing: waiting prompts stay queued, and a retry with the same key picks up the wait.
+
+```json
+{ "jsonrpc": "2.0", "method": "$/cancel_request", "params": { "requestId": 2 } }
 ```
 
 ## Read the stream
@@ -201,7 +233,7 @@ A late answer to a resolved gate is dropped without a reply. An open gate is red
 
 ## Queued prompts
 
-Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are not transcript items; the daemon tells you about them with a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
+Prompts that wait for a running turn sit in a queue the daemon owns, whichever client sent them. Queued prompts are not transcript items; the daemon tells you about them with a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/queue_state",
@@ -210,7 +242,7 @@ Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are no
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`.
+Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. An edit keeps the message id, so a `session/prompt` waiting on it is answered when the edited message is inserted. A delete answers the waiting request with `-32800` and `withdrawn: "removed"`; its client restores the text as a draft.
 
 ## Stay in sync
 

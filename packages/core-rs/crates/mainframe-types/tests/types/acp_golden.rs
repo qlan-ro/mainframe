@@ -8,13 +8,14 @@ use mainframe_types::acp::extensions::{
     CompactionParams, CursorParams, GateResolvedParams, HeartbeatParams, HistoryAroundParams,
     HistoryAroundResult, HistoryPageParams, HistoryPageResult, HistorySearchParams,
     HistorySearchResult, HistoryState, HistoryTrimParams, HistoryWindow, ItemMeta,
-    MainframeCapabilities, PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams,
-    ReplayCompleteParams, ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer,
-    SessionDetachParams, StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams,
-    TurnUpdateParams, UsageMeta,
+    MainframeCapabilities, PromptCancelled, PromptCapabilitiesMeta, PromptSendMeta,
+    QueueStateParams, ReplayBatchParams, ReplayCompleteParams, ResyncParams, RetryMarker,
+    RetryStatusParams, RichPermissionAnswer, SessionDetachParams, StructuredDiff,
+    TranscriptClearedParams, TruncationMarker, TurnRowsParams, TurnUpdateParams, UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
+use mainframe_types::acp::prompt::CancelRequestNotification;
 use mainframe_types::acp::session::{
     CancelSessionNotification, InitializeRequest, InitializeResponse, NewSessionRequest,
     NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse,
@@ -114,7 +115,14 @@ const PREFIXES: &[(&str, Check)] = &[
         "extensions.prompt-send-meta",
         roundtrip_as::<PromptSendMeta>,
     ),
-    ("extensions.queued-state", roundtrip_as::<QueuedPromptState>),
+    (
+        "extensions.prompt-cancelled",
+        roundtrip_as::<PromptCancelled>,
+    ),
+    (
+        "extensions.prompt-capabilities",
+        roundtrip_as::<PromptCapabilitiesMeta>,
+    ),
     (
         "extensions.rich-permission-answer",
         roundtrip_as::<RichPermissionAnswer>,
@@ -136,6 +144,10 @@ const PREFIXES: &[(&str, Check)] = &[
     (
         "session-cancel.notification",
         roundtrip_as::<CancelSessionNotification>,
+    ),
+    (
+        "cancel-request.notification",
+        roundtrip_as::<CancelRequestNotification>,
     ),
     (
         "session-resume.request",

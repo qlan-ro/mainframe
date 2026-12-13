@@ -59,9 +59,28 @@ impl ChatManager {
             .lock_recover()
             .remove_by_id(chat_id, &r.message_id);
         self.event_handler.emit_display(chat_id);
+        self.resend_edited(chat_id, &r, content).await
+    }
 
-        self.send_message(chat_id, content, r.attachment_ids.as_deref(), None)
-            .await
+    /// Resent under the same id, so whoever waits on the message gets the edit.
+    async fn resend_edited(
+        &self,
+        chat_id: &str,
+        queued: &QueuedMessageRef,
+        content: &str,
+    ) -> Result<(), SendError> {
+        let attachments = queued.attachment_ids.as_deref();
+        let id = Some(queued.message_id.as_str());
+        let resent = self
+            .send_turn(chat_id, content, attachments, None, false, id)
+            .await;
+        if resent.is_err() {
+            self.shared
+                .messages
+                .lock_recover()
+                .drop_prompt(chat_id, &queued.message_id);
+        }
+        resent.map(|_| ())
     }
 
     /// Takes a queued message back. `false` when it could not be: see
@@ -118,7 +137,7 @@ impl ChatManager {
         self.shared
             .messages
             .lock_recover()
-            .remove_by_id(chat_id, &r.message_id);
+            .take_prompt(chat_id, &r.message_id);
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         info!(chat_id, uuid = r.uuid, "queued message cancelled in CLI");

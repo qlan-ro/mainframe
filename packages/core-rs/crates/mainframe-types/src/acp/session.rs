@@ -74,24 +74,7 @@ pub struct NewSessionResponse {
     pub meta: Option<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PromptRequest {
-    pub session_id: SessionId,
-    pub prompt: Vec<super::content::ContentBlock>,
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
-    pub meta: Option<Value>,
-}
-
-/// Acceptance of a prompt, distinct from turn completion (spec: "`session/
-/// prompt` acceptance is separate from turn completion"). `meta` carries the
-/// Mainframe queued-state extension (`extensions::QueuedPromptState`) when the
-/// prompt was accepted mid-turn.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PromptResponse {
-    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
-    pub meta: Option<Value>,
-}
+pub use super::prompt::{PromptRequest, PromptResponse};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

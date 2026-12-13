@@ -2,7 +2,7 @@
 //! documents: attach runs inline, ahead of the spawn, so a connection observes
 //! a session from the moment it sends a prompt rather than from whenever the
 //! spawned task gets scheduled. Moving `attach` below the spawn (or behind
-//! `dispatch_with_prompt`) must fail this test.
+//! `PromptDesk::prompt`) must fail this test.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -49,7 +49,7 @@ pub use capabilities::{
     mainframe_capabilities, queue_state_notification, replay_complete_notification,
     resync_notification, retry_status_notification, transcript_cleared_notification,
 };
-pub use connection::{DaemonInfo, DispatchOutcome, dispatch_with_prompt, initialize_required};
+pub use connection::{DaemonInfo, DispatchOutcome, dispatch_frame, initialize_required};
 pub use encoder::delta::EncodedDelta;
 pub use encoder::{EncodedItem, ItemRole, encode};
 pub use gate_registry::{AnswerOutcome, GateRegistry};
@@ -57,7 +57,6 @@ pub use gates::{
     GateAnswerError, build_request as build_permission_request, gate_request_id,
     parse_answer as parse_permission_answer,
 };
-pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};
 pub use replay_previews::{FULL_RESULT_CONTAINERS, PREVIEW_BYTES, preview_ids, preview_item};
 pub use resume::{

@@ -21,7 +21,7 @@ impl ChatManager {
         self.refuse_if_closing(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
         let outgoing = self.prepare_outgoing(chat_id, content, None).await;
-        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
+        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message
             .metadata
@@ -50,8 +50,9 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
         outgoing: Outgoing,
+        message_id: Option<&str>,
     ) -> QueuedInput {
-        let uuid = nanoid::nanoid!();
+        let uuid = message_id.map_or_else(|| nanoid::nanoid!(), str::to_owned);
         let metadata = metadata(&uuid, &outgoing.attachment_previews);
         let message = self
             .shared

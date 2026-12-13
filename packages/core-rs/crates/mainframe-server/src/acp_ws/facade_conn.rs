@@ -222,12 +222,6 @@ impl FacadeConnection {
         }
     }
 
-    /// A pre-serialized frame, sent unthrottled — a spawned `session/prompt`
-    /// reply, which belongs to no session's update FIFO.
-    pub(crate) fn send_raw(&self, payload: String) {
-        self.send_frame(payload);
-    }
-
     /// Dispatch one throttle-drained frame: an update through the normal
     /// `session/update` envelope, a raw frame as-is, or a revision-
     /// cursor boundary as `_mainframe.dev/cursor` — only for a
@@ -249,7 +243,7 @@ impl FacadeConnection {
 
     /// Remember a delivered `session/request_permission` for answer
     /// correlation, without sending anything — the send is a separate step
-    /// (`send_raw`/`send_throttled`) so the live raise path can throttle it
+    /// (`send_throttled`) so the live raise path can throttle it
     /// while registration itself stays unconditional and immediate.
     pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest) {
         self.locked_gates().insert(

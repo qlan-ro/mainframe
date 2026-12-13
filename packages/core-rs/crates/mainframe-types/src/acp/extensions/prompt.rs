@@ -1,9 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 /// A refused `session/prompt`'s error `data["_mainframe.dev"]`: the refusal in
-/// the user's words (the JSON-RPC `message` adds a "session unavailable:"
-/// prefix for generic clients) and, when there is one, an action the client
-/// can offer to fix it before retrying.
+/// the user's words (also the JSON-RPC `message`) and, when there is one, an
+/// action the client can offer to fix it before retrying.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PromptFailure {
@@ -35,9 +34,9 @@ pub struct MessageSendCommand {
     pub args: Option<String>,
 }
 
-/// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries
-/// (desktop-cutover pass): uploaded attachment ids, the slash-command
-/// invocation, and whether the prompt joins the running turn.
+/// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries:
+/// uploaded attachment ids, the slash-command invocation, and how the prompt
+/// meets running foreground work. A plain ACP peer sends none of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PromptSendMeta {
@@ -45,33 +44,73 @@ pub struct PromptSendMeta {
     pub attachment_ids: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<MessageSendCommand>,
-    /// Fold the prompt into the running turn instead of queueing it. The
-    /// daemon queues it anyway when the turn cannot be steered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steer: Option<bool>,
+    pub delivery: Option<PromptDelivery>,
 }
 
-impl PromptSendMeta {
-    /// Slash commands have their own delivery path.
-    pub fn wants_steer(&self) -> bool {
-        self.steer == Some(true) && self.command.is_none()
-    }
+/// How a prompt meets running foreground work. Absent means [`Self::Hold`].
+/// An idle session inserts it right away under every value but `steer_only`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptDelivery {
+    /// Held in arrival order until foreground work ends.
+    #[default]
+    Hold,
+    /// Folded into running work; held instead when the agent certainly did
+    /// not take it.
+    Steer,
+    /// Folded into running work, or refused. Never held.
+    SteerOnly,
+}
+
+/// `capabilities.session.prompt._meta["_mainframe.dev"]`: the parts of
+/// [`PromptSendMeta`] this daemon honors.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptCapabilitiesMeta {
+    pub delivery: Vec<PromptDelivery>,
+    pub attachment_ids: bool,
+    pub command: bool,
+}
+
+/// Why a `session/prompt` was answered with `-32800` before insertion: the
+/// error's `data["_mainframe.dev"]`. The client keeps the text as a draft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptCancelled {
+    pub withdrawn: PromptWithdrawal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptWithdrawal {
+    /// `session/cancel` covered it.
+    SessionCancel,
+    /// `$/cancel_request` named one of its attempts.
+    RequestCancel,
+    /// A queue control took it out of the queue, on any device.
+    Removed,
+    /// The session closed or ended first.
+    Closed,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::PromptSendMeta;
+    use super::{PromptDelivery, PromptSendMeta};
 
     #[test]
-    fn steering_accepts_attachments_but_not_commands() {
-        let steer = |value| serde_json::from_value::<PromptSendMeta>(value).unwrap();
-        assert!(steer(serde_json::json!({ "steer": true })).wants_steer());
-        assert!(steer(serde_json::json!({ "steer": true, "attachmentIds": [] })).wants_steer());
-        assert!(!steer(serde_json::json!({})).wants_steer());
-        assert!(steer(serde_json::json!({ "steer": true, "attachmentIds": ["a1"] })).wants_steer());
-        assert!(
-            !steer(serde_json::json!({ "steer": true, "command": { "name": "x", "source": "y" } }))
-                .wants_steer()
-        );
+    fn delivery_defaults_to_hold_and_rejects_unknown_values() {
+        let parse = |value| serde_json::from_value::<PromptSendMeta>(value);
+        assert_eq!(parse(serde_json::json!({})).unwrap().delivery, None);
+        for (wire, delivery) in [
+            ("hold", PromptDelivery::Hold),
+            ("steer", PromptDelivery::Steer),
+            ("steer_only", PromptDelivery::SteerOnly),
+        ] {
+            let meta = parse(serde_json::json!({ "delivery": wire })).unwrap();
+            assert_eq!(meta.delivery, Some(delivery));
+        }
+        assert!(parse(serde_json::json!({ "delivery": "later" })).is_err());
+        assert_eq!(PromptDelivery::default(), PromptDelivery::Hold);
     }
 }

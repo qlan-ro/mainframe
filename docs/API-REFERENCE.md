@@ -832,7 +832,7 @@ full grammar rationale and Decision 24 for the legacy dialect's retirement.
 
 **Status: live, sole chat surface.** `/acp/{profile}` serves the full
 facade: `session/prompt`/`session/cancel` run against the live `ChatManager`
-(`mainframe-server/src/acp_ws/ports.rs`), `session/resume` replays from the
+(`mainframe-server/src/acp_ws/prompts.rs`), `session/resume` replays from the
 cursor and seeds the connection's diff state, gates raise/resolve through
 the chat-surface observer (`FacadeHub`, attached at boot), and attached
 connections stream `session/update` with server-side coalescing
@@ -852,7 +852,7 @@ route uses. `?token=` works exactly as it does on `/`.
 (`PINNED_PROTOCOL_VERSION`); a mismatched version gets a structured
 `-32001` error (`data.supported: [2]`) and the connection stays open. The
 response's `_meta["_mainframe.dev"]` carries `MainframeCapabilities`
-(`richPermissionAnswers`, `queuedPrompts`, `retryMarkers`,
+(`richPermissionAnswers`, `retryMarkers`,
 `heartbeatIntervalMs`, `itemCreationMarkers`, `replayComplete`,
 `revisionCursors`, `replayResultPreviews`, `compressedReplay`,
 `binaryHistoryFrames`, …) — a generic ACP
@@ -1071,8 +1071,9 @@ fields, no `turnId` on matches, and every sub-agent step.
 | Method / notification | Direction | Purpose |
 |---|---|---|
 | `initialize` | client → daemon | Version negotiation + capability advertisement. |
-| `session/prompt` | client → daemon | Send a turn; the request's `_meta["_mainframe.dev"]` may carry `PromptSendMeta` (`attachmentIds` from the upload REST route, the slash-`command` invocation, or `steer: true` with optional `attachmentIds` to join an active turn); response is acceptance (immediate or queued via `_meta`), never turn completion — no `queue.*` frame family. |
-| `session/cancel` | client → daemon (notification) | End the turn with a cancelled stop reason; cancels open gates. |
+| `session/prompt` | client → daemon | ACP v2 prompt lifecycle. `{sessionId, prompt, idempotencyKey?, _meta?}` replies `{messageId}` once the user message is inserted, the id its `user_message` update carries; a prompt sent while a turn runs is held, in arrival order, until its turn. `text` and `resource_link` blocks only (`-32602` otherwise). `_meta["_mainframe.dev"]` (`PromptSendMeta`) may carry `attachmentIds` from the upload REST route, the slash-`command` invocation, and `delivery`: `hold` (default), `steer` (join the running turn, else hold) or `steer_only` (join it or refuse), advertised in `capabilities.session.prompt._meta["_mainframe.dev"]` (`PromptCapabilitiesMeta`). Attempts with one `idempotencyKey` (1–255 characters) insert once and share the answer; an error leaves the key unused. Errors: `-32602`, `-32002` (`data.sessionId`), `-32800` before insertion (`data["_mainframe.dev"].withdrawn`: `session_cancel`, `request_cancel`, `removed`, `closed`), `-31001` refused (`data["_mainframe.dev"]`: `PromptFailure`, `neverDelivered: true` when the agent certainly did not get it), `-32603`. No error leaves the message inserted. |
+| `session/cancel` | client → daemon (notification) | End the turn with a cancelled stop reason and cancel open gates. Prompts this connection sent earlier that are still held get `-32800`; inserted prompts, later ones and other connections' stay as they are. |
+| `$/cancel_request` | client → daemon (notification) | `{requestId}` withdraws one held `session/prompt` of this connection: every attempt on its key gets `-32800`. Inserted prompts and unknown ids are ignored. |
 | `session/resume` | client → daemon | Replay from an opaque `replayFrom` cursor (`{type:"start"}`, `{type:"item",itemId}`, or — for an opted-in connection, todo #377 — `{type:"revision",epoch,revision}`); the response's `_meta["_mainframe.dev"].itemCount` is the size of the server's full snapshot (a client holding items refuses an `itemCount: 0` blanking re-seed — the "no history session yet" degenerate read); an unknown/pre-compaction cursor, an unknown epoch, or a revision outside the retained range falls back to a full replay adding `fullReplay: true`. An opted-in connection's reply also carries `_meta["_mainframe.dev"].cursor: {epoch, revision}` regardless of which cursor shape the request used — the boundary the reply's updates converge the client to. |
 | `_mainframe.dev/cursor` | daemon → client (notification) | `{sessionId, epoch, revision}` (todo #377) — sent only to a connection that opted into revision cursors, after the `session/update` frames of the display revision it describes (same per-session throttle FIFO, coalesced to the last cursor per flushed batch). Receiving it means the client now holds every change through `revision`; the client advances its durable cursor only then, never ahead of applied data. |
 | `_mainframe.dev/history_page` | client → daemon | On a `windowedHistory` connection: `{sessionId, before, containers?, items?, turns?, untilItemId?}` returns `{updates? , batches?, hasMore, floorItemId?, stale?}`. `before` must be the attached session's current floor. Counts default to 40 and clamp to 1..200; pages snap backward to a user prompt within eight containers. `turns` (todo #503) replaces `containers` and `items`: the page is the last `turns` whole turns before the floor (clamped to 1..200), starting at a turn start rather than snapping, with no item trim; the size rule below applies. `untilItemId` still wins over `turns`. `untilItemId` loads the whole gap through its container without a count limit, working on a copy of the list rather than holding the cache lock. An unknown floor or target returns `stale:true` without changing the window. Compressed connections receive `batches` using the `replay_batch` payload; with `binaryHistoryFrames` they receive `batchFrames` and binary frames instead. The page is seeded and replied before buffered live changes are delivered. |
@@ -1101,21 +1102,16 @@ That request sends no `_mainframe.dev/replay_complete` marker. A user retry send
 `session/resume` with `_meta["_mainframe.dev"].historyRetry` set to `true` to bypass the
 transcript read backoff, or to the ID of a failed segment to reload just that segment.
 
-A steer that falls back to the ordinary queue returns a queued `messageId`.
-A successful Claude steer awaiting its replay acknowledgement may return a
-queue position without a `messageId`.
-
 Historical Claude Agent/Task rows can read `messageMeta.subagentFacts[toolUseId]` from the parent ACP item. The fact carries `status` and, when available, `source`, `summary`, `durationMs`, `tokens`, and `toolUseCount`. An unresolved historical row has `status: "unknown"`. Running agents continue to use live background-task state.
 
-**Reply ordering.** `session/prompt` is the one method dispatched off the
-socket-loop task (a cold-chat adapter spawn can take seconds, and inlining
-it would stall every other frame on the connection); its JSON-RPC reply may
-therefore trail a `session/update` carrying that same turn's
-`state_update: running`, unlike every other method's reply, which the
-socket loop writes inline before continuing. A client must not infer run
-state from reply ordering — `sendPrompt` reads only the reply's
-`_meta["_mainframe.dev"].position` (queued vs. immediate), and run state
-comes from the `state_update` stream itself.
+**Reply ordering.** `session/prompt` is answered off the socket-loop task: a
+cold-chat adapter spawn can take seconds, and a held prompt waits for its
+turn, so inlining it would stall every other frame on the connection. Its
+reply may arrive before or after the `user_message` update with the same
+`messageId`, and after the `state_update: running` of the turn it started. A
+connection's prompts, cancels and `$/cancel_request` notifications take effect
+in the order they arrived. A client must not infer run state from reply
+ordering; run state comes from the `state_update` stream itself.
 
 Windowed history is advertised as `windowedHistory:true` and requires the client's
 `windowedHistory:true` and `revisionCursors:true` initialize opt-ins, plus the daemon's

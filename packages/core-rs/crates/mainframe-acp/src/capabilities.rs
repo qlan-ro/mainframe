@@ -31,7 +31,6 @@ pub const DEFAULT_HEARTBEAT_INTERVAL_MS: u64 = 15_000;
 pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabilities {
     MainframeCapabilities {
         rich_permission_answers: Some(true),
-        queued_prompts: Some(true),
         retry_markers: Some(true),
         heartbeat_interval_ms: Some(heartbeat_interval_ms as i64),
         item_creation_markers: Some(true),
@@ -70,7 +69,7 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
 /// request params directly, ahead of `InitializeRequest` deserialization
 /// succeeding or the handshake negotiating — `mainframe-server`'s
 /// `dispatch_fallback` calls this on the still-owned frame before handing it to
-/// `dispatch_with_prompt`, and only acts on the result once that call reports
+/// `dispatch_frame`, and only acts on the result once that call reports
 /// the handshake negotiated.
 pub fn client_opts_into_revision_cursors(params: Option<&Value>) -> bool {
     client_opt_in(params, REVISION_CURSORS_OPT_IN_KEY)

@@ -23,7 +23,8 @@ impl ChatManager {
     /// without gating it on `is_queued`. Only the QUEUED bookkeeping (the
     /// `queued`/`uuid` transient-metadata flags `on_queued_processed` matches
     /// on, and `record_queued_ref`) stays conditional — an immediate send has
-    /// no queue entry to drain.
+    /// no queue entry to drain. It is `provisional` instead, hidden from ACP
+    /// clients until the adapter takes it (`reveal_send`).
     pub(super) fn queued_message_metadata(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
@@ -46,13 +47,27 @@ impl ChatManager {
             transient_metadata.insert("steered".to_string(), serde_json::json!(true));
         }
         let message_uuid = delivery
-            .input_id()
+            .message_id()
             .map_or_else(|| nanoid::nanoid!(), str::to_owned);
         if is_queued {
             transient_metadata.insert("queued".to_string(), serde_json::json!(true));
             transient_metadata.insert("uuid".to_string(), serde_json::json!(message_uuid));
+        } else {
+            transient_metadata.insert("provisional".to_string(), serde_json::json!(true));
         }
         (transient_metadata, message_uuid, is_queued)
+    }
+
+    /// The adapter took an immediate send, so clients may show it now.
+    pub(super) fn reveal_send(&self, chat_id: &str, message_id: &str) {
+        let revealed = self
+            .shared
+            .messages
+            .lock_recover()
+            .reveal_prompt(chat_id, message_id);
+        if revealed {
+            self.event_handler.emit_display(chat_id);
+        }
     }
 
     pub(super) fn record_queued_ref(
