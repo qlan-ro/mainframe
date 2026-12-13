@@ -22,4 +22,5 @@ export type {
   SnapshotRejectedListener,
   TranscriptClearedListener,
   TurnRowListener,
+  UnknownSessionUpdateListener,
 } from './acp-notification-router';

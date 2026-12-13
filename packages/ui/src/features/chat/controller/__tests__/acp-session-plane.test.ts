@@ -75,6 +75,20 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
   ],
   [
+    'usage sent in parts, once both halves are known',
+    (client, id) => {
+      client.emitUpdate(id, { sessionUpdate: 'usage_update', used: 50_000 });
+      client.emitUpdate(id, { sessionUpdate: 'usage_update', size: 200_000 });
+    },
+    [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
+  ],
+  [
+    'nothing for a plan, which is not transcript content',
+    (client, id) =>
+      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: { type: 'markdown', planId: 'p', content: '- a' } }),
+    [],
+  ],
+  [
     'a gate, with the carried request and the wire’s options',
     (client, id) => client.emitPermissionRequest('rpc-1', gate(id, 'req-1')),
     [

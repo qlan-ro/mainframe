@@ -13,8 +13,9 @@ import type { AcpReplayRuntime } from './acp-runtime';
 import { strFromU8, unzlibSync } from 'fflate';
 import { issuePaths } from './acp-schema-issues';
 import {
+  AnySessionUpdateSchema,
+  isKnownSessionUpdate,
   REPLAY_BATCH_ENCODING,
-  SessionUpdateSchema,
   type ReplayBatchParams,
   type SessionUpdate,
 } from '@qlan-ro/mainframe-types';
@@ -43,28 +44,38 @@ export function inflateReplayBatch(params: ReplayBatchParams, runtime: AcpReplay
 }
 
 /** The batch's updates in replay order, or `undefined` when the batch as a whole is unusable. */
-export function decodeReplayBatch(params: ReplayBatchParams, runtime: AcpReplayRuntime): SessionUpdate[] | undefined {
+export function decodeReplayBatch(params: ReplayBatchParams, runtime: AcpReplayRuntime): ValidatedBatch | undefined {
   const raw = inflateReplayBatch(params, runtime);
   return raw && validateBatchUpdates(raw, params.count, runtime);
 }
 
+/** `complete`: every one of the batch's `count` entries parsed, including future types left out of `updates`. */
+export interface ValidatedBatch {
+  updates: SessionUpdate[];
+  complete: boolean;
+}
+
 /**
- * Checks each entry against the tagged `SessionUpdateSchema`, dropping (and
- * logging) the malformed ones; the caller compares the length with `count`.
+ * Checks each entry like a single `session/update`, dropping (and logging) the malformed ones; a
+ * valid future update type counts as usable but is left out of `updates`.
  * Shared by the base64 batches and the binary frames, so both reject the same input.
  */
-export function validateBatchUpdates(raw: unknown[], count: number, runtime: AcpReplayRuntime): SessionUpdate[] {
+export function validateBatchUpdates(raw: unknown[], count: number, runtime: AcpReplayRuntime): ValidatedBatch {
   const updates: SessionUpdate[] = [];
+  let usable = 0;
   raw.forEach((entry, index) => {
-    const parsed = SessionUpdateSchema.safeParse(entry);
-    if (parsed.success) updates.push(parsed.data);
-    else
+    const parsed = AnySessionUpdateSchema.safeParse(entry);
+    if (!parsed.success) {
       runtime.warn(
         `[acp-client] dropped malformed update ${index} inside a replay batch at ${issuePaths(parsed.error.issues)}`,
       );
+      return;
+    }
+    usable += 1;
+    if (isKnownSessionUpdate(parsed.data)) updates.push(parsed.data);
   });
-  if (updates.length !== count) {
-    runtime.warn(`[acp-client] replay batch carried ${updates.length} usable updates, expected ${count}`);
+  if (usable !== count) {
+    runtime.warn(`[acp-client] replay batch carried ${usable} usable updates, expected ${count}`);
   }
-  return updates;
+  return { updates, complete: usable === count };
 }

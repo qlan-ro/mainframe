@@ -1,4 +1,4 @@
-import type { SessionUpdate } from '@qlan-ro/mainframe-types';
+import { isIdleState, isKnownSessionState, isRunningState, type SessionUpdate } from '@qlan-ro/mainframe-types';
 import { RunStopSettle, type RunStopSettleHost } from './acp-run-stop-settle';
 
 type StateUpdate = Extract<SessionUpdate, { sessionUpdate: 'state_update' }>;
@@ -42,15 +42,15 @@ export class AcpRunState {
   }
 
   private apply({ update, replayed, revision }: RunSnapshot): void {
-    if (update.state === 'running') {
+    if (isRunningState(update) || !isKnownSessionState(update)) {
       this.cancelStop();
-      const startedAtMs = update._meta?.['_mainframe.dev']?.startedAtMs;
+      const startedAtMs = isRunningState(update) ? update._meta?.['_mainframe.dev']?.startedAtMs : undefined;
       this.host.dispatch({
         type: 'run.started',
         ...(startedAtMs !== undefined && { startedAtMs }),
         ...(replayed && { replayed }),
       });
     }
-    if (update.state === 'idle' && revision === this.host.sendRevision?.()) this.stop.scheduleStop();
+    if (isIdleState(update) && revision === this.host.sendRevision?.()) this.stop.scheduleStop();
   }
 }

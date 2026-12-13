@@ -122,7 +122,6 @@ export class AcpFacadeClient {
     connection.onClose(() => this.handleClose(connection));
     try {
       await connection.open();
-
       const request = initializeRequest(this.deps.clientInfo, this.runtime.binary !== undefined);
       let response!: InitializeResponse;
       await connection.sendRequest('initialize', request, (result) => {
@@ -210,6 +209,8 @@ export class AcpFacadeClient {
   onSessionUpdate(listener: SessionUpdateListener): () => void {
     return this.router.onSessionUpdate(listener);
   }
+  onUnknownSessionUpdate: AcpNotificationRouter['onUnknownSessionUpdate'] = (l) =>
+    this.router.onUnknownSessionUpdate(l);
   onPermissionRequest(listener: PermissionRequestListener): () => void {
     return this.router.onPermissionRequest(listener);
   }

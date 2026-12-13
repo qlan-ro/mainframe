@@ -5,6 +5,7 @@ import {
   AcpItemAccumulator,
   type AccumulatedItem,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import { entityKey } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { normalizeMessage } from '../aui-bridge';
@@ -21,7 +22,10 @@ const turn = (role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): Tur
 const custom = (mainframe: object) => ({ metadata: { custom: { mainframe } } });
 
 it('folds the items of each container into one message, parts in item order', () => {
-  const stamps: Record<string, Date> = { m2: new Date(2), solo: new Date(3) };
+  const stamps: Record<string, Date> = {
+    [entityKey('agent_message', 'm2')]: new Date(2),
+    [entityKey('tool_call', 'solo')]: new Date(3),
+  };
   const items = [
     message('m1', 'first', { containerId: 'c1' }),
     call(
@@ -35,7 +39,7 @@ it('folds the items of each container into one message, parts in item order', ()
     thought('th1', 'thinking', { containerId: 'c1' }),
     call('solo'),
   ];
-  expect(convertAcpItems(items, (id) => stamps[id]!)).toEqual([
+  expect(convertAcpItems(items, (key) => stamps[key]!)).toEqual([
     {
       role: 'assistant',
       id: 'c1',
@@ -48,8 +52,8 @@ it('folds the items of each container into one message, parts in item order', ()
       ],
     },
     // No cost or duration: the daemon sums them over the whole turn (`turn.facts`, todo #467).
-    { role: 'assistant', id: 'c2', createdAt: stamps.m2, content: [textPart('m2', 'other'), callPart('t2')] },
-    { role: 'assistant', id: 'solo', createdAt: stamps.solo, content: [callPart('solo')] },
+    { role: 'assistant', id: 'c2', createdAt: new Date(2), content: [textPart('m2', 'other'), callPart('t2')] },
+    { role: 'assistant', id: 'solo', createdAt: new Date(3), content: [callPart('solo')] },
   ]);
 });
 
