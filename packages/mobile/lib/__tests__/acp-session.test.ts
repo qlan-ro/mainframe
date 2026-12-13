@@ -1,11 +1,12 @@
 /** Native ACP sessions: `session/new` for a draft's chat, and the state-only resume before its first prompt. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
 const facade = vi.hoisted(() => {
   const calls: Array<[string, ...unknown[]]> = [];
   const behaviour = {
     resume: async (_args: unknown): Promise<unknown> => ({}),
+    set: async (_configId: string, _value: unknown): Promise<unknown> => [],
   };
   class FakeAcpFacadeClient {
     readonly url: string;
@@ -23,6 +24,10 @@ const facade = vi.hoisted(() => {
     resume(args: unknown) {
       calls.push(['session/resume', args]);
       return behaviour.resume(args);
+    }
+    setConfigOption(sessionId: string, configId: string, value: unknown) {
+      calls.push(['session/set_config_option', sessionId, configId, value]);
+      return behaviour.set(configId, value);
     }
     async prompt(sessionId: string, text: string) {
       calls.push(['session/prompt', sessionId, text]);
@@ -53,10 +58,16 @@ vi.mock('../api', () => ({
 vi.mock('../../store/projects', () => ({
   useProjectsStore: { getState: () => ({ projects: projects.listed }) },
 }));
+vi.mock('../../store/servers', () => ({
+  useServersStore: { getState: () => ({ activeId: 'server-a' }) },
+  getActiveServerEpoch: () => 1,
+}));
 
 import { getChat, getProjects } from '../api';
 import { createSession } from '../acp-session';
 import { sendDraftPrompt } from '../send-draft-prompt';
+import { applyChatSettings, setChatOption } from '../acp-session-config';
+import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 
 const GARDEN = { id: 'garden', name: 'garden', path: '/garden', createdAt: '', lastOpenedAt: '' } as Project;
 const active = () => {};
@@ -65,6 +76,7 @@ const methods = () => facade.calls.map(([method]) => method);
 beforeEach(() => {
   facade.calls.length = 0;
   facade.behaviour.resume = async () => ({});
+  facade.behaviour.set = async () => [];
   projects.listed = [GARDEN];
   vi.clearAllMocks();
 });
@@ -109,4 +121,55 @@ it('sends no prompt when the daemon refuses to make the chat active', async () =
     code: -32602,
   });
   expect(methods()).toEqual(['connect', 'session/resume', 'disconnect']);
+});
+
+describe('settings', () => {
+  const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
+  const listed = [
+    {
+      configId: 'model',
+      name: 'Model',
+      type: 'select',
+      currentValue: 'default',
+      options: [{ value: 'default', name: 'Default' }],
+    },
+    {
+      configId: 'effort',
+      name: 'Effort',
+      type: 'select',
+      currentValue: 'low',
+      options: [
+        { value: 'low', name: 'Low' },
+        { value: 'high', name: 'High' },
+      ],
+    },
+    { configId: 'plan', name: 'Plan', type: 'boolean', currentValue: false },
+  ];
+
+  it('seeds a new chat with only the draft values that differ, on one state-only connection', async () => {
+    facade.behaviour.resume = async () => ({ configOptions: listed });
+    facade.behaviour.set = async () => listed;
+    const draft = { adapterId: 'codex', model: 'default', effort: 'high', fast: true, planMode: true } as const;
+    await applyChatSettings(chat, draftConfigValues(draft), active);
+
+    expect(facade.calls.slice(1)).toEqual([
+      ['session/resume', { sessionId: 'seedlings', cwd: '/garden' }],
+      ['session/set_config_option', 'seedlings', 'effort', 'high'],
+      ['session/set_config_option', 'seedlings', 'plan', true],
+      ['disconnect'],
+    ]);
+  });
+
+  it('opens no connection for a draft that chose nothing', async () => {
+    await applyChatSettings(chat, draftConfigValues({ effort: null }), active);
+    expect(facade.calls).toEqual([]);
+  });
+
+  it('passes a refused change on with its code and still closes the connection', async () => {
+    facade.behaviour.set = async () => {
+      throw Object.assign(new Error('Model unavailable'), { code: -32602 });
+    };
+    await expect(setChatOption(chat, 'model', 'fixture-deep')).rejects.toMatchObject({ code: -32602 });
+    expect(methods()).toEqual(['connect', 'session/resume', 'session/set_config_option', 'disconnect']);
+  });
 });

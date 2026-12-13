@@ -137,7 +137,7 @@ The chat's model, effort, speed and permission settings are standard ACP config 
   "params": { "sessionId": "chat_9f2a3b1c", "configId": "effort", "type": "id", "value": "high" } }
 ```
 
-The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every connection where the session is active gets the same list in a `config_option_update`, and the caller gets its copy before the reply. Changes made elsewhere reach active connections the same way: the desktop's REST controls, a catalog refresh, or the CLI reporting the mode it actually runs in.
+The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every connection where the session is active gets the same list in a `config_option_update`, and the caller gets its copy before the reply. Changes made elsewhere reach active connections the same way: the REST config and tuning routes, a catalog refresh, or the CLI reporting the mode it actually runs in. The desktop and mobile apps change these settings through `session/set_config_option` too; only moving a chat to another provider stays on REST, because a session lives on one provider's connection.
 
 | `configId` | Type | Category | Values |
 |---|---|---|---|

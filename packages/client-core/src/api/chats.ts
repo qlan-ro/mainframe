@@ -10,7 +10,6 @@ import type {
   ChatSegment,
   ClaudeWorkflowAgentFiles,
   ClaudeWorkflowRun,
-  SessionTuning,
   ExecutionMode,
   ForkChatRequest,
   SwitchProviderBody,
@@ -134,14 +133,6 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
 }
 
 function chatControls(http: ChatHttp) {
-  /**
-   * Persist a tuning patch (effort + fast/ultracode/adaptiveThinking — the only
-   * REST-settable config). Tri-state: undefined skips, null clears, value sets.
-   * Returns the updated chat.
-   */
-  const setChatTuning = (port: number, chatId: string, tuning: SessionTuning): Promise<Chat> =>
-    http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/tuning`, tuning);
-
   const resumeChat = (
     port: number,
     chatId: string,
@@ -174,7 +165,7 @@ function chatControls(http: ChatHttp) {
     return content;
   }
 
-  return { setChatTuning, resumeChat, trustWorkspace, getToolResultContent };
+  return { resumeChat, trustWorkspace, getToolResultContent };
 }
 
 function chatDetails(http: ChatHttp) {

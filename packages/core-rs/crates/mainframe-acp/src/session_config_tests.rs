@@ -276,61 +276,18 @@ fn choices_are_checked_against_the_advertised_options() {
     let t = tuning(Some(EffortLevel::High), false);
     let options = build_options(&inputs(&models, Some("fixture-deep"), &t));
     let id = |v: &str| ConfigValue::Id(v.into());
+    let on = ConfigValue::Boolean(true);
+    #[rustfmt::skip]
     let rows = [
-        (
-            "model",
-            ids::MODEL,
-            id("fixture-swift"),
-            Ok(ConfigChoice::Model("fixture-swift".into())),
-        ),
-        (
-            "effort",
-            ids::EFFORT,
-            id("max"),
-            Ok(ConfigChoice::Effort(Some(EffortLevel::Max))),
-        ),
-        (
-            "mode",
-            ids::MODE,
-            id("yolo"),
-            Ok(ConfigChoice::Mode(ExecutionMode::Yolo)),
-        ),
-        (
-            "plan",
-            ids::PLAN,
-            ConfigValue::Boolean(true),
-            Ok(ConfigChoice::Plan(true)),
-        ),
-        (
-            "fast",
-            ids::FAST,
-            ConfigValue::Boolean(true),
-            Ok(ConfigChoice::Feature(ConfigFeature::Fast, true)),
-        ),
-        (
-            "unadvertised auto",
-            ids::MODE,
-            id("auto"),
-            Err("auto is not a value of mode".into()),
-        ),
-        (
-            "boolean for a select",
-            ids::MODEL,
-            ConfigValue::Boolean(true),
-            Err("value type does not match model".into()),
-        ),
-        (
-            "id for a boolean",
-            ids::PLAN,
-            id("true"),
-            Err("value type does not match plan".into()),
-        ),
-        (
-            "unknown option",
-            "brave_mode",
-            ConfigValue::Boolean(true),
-            Err("unknown configId brave_mode".into()),
-        ),
+        ("model", ids::MODEL, id("fixture-swift"), Ok(ConfigChoice::Model("fixture-swift".into()))),
+        ("effort", ids::EFFORT, id("max"), Ok(ConfigChoice::Effort(Some(EffortLevel::Max)))),
+        ("mode", ids::MODE, id("yolo"), Ok(ConfigChoice::Mode(ExecutionMode::Yolo))),
+        ("plan", ids::PLAN, on.clone(), Ok(ConfigChoice::Plan(true))),
+        ("fast", ids::FAST, on.clone(), Ok(ConfigChoice::Feature(ConfigFeature::Fast, true))),
+        ("unadvertised auto", ids::MODE, id("auto"), Err("auto is not a value of mode".into())),
+        ("boolean for a select", ids::MODEL, on.clone(), Err("value type does not match model".into())),
+        ("id for a boolean", ids::PLAN, id("true"), Err("value type does not match plan".into())),
+        ("unknown option", "brave_mode", on, Err("unknown configId brave_mode".into())),
     ];
     for (name, config_id, value, expected) in rows {
         let resolved = resolve_choice(&options, config_id, &value).map_err(|e| e.to_string());

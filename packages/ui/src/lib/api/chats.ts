@@ -14,7 +14,6 @@ export const {
   continueChatInProjectRoot,
   getChat,
   chatExists,
-  setChatTuning,
   resumeChat,
   trustWorkspace,
   getToolResultContent,

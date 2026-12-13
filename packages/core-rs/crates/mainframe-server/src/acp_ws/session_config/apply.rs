@@ -8,7 +8,7 @@ use mainframe_acp::rpc;
 use mainframe_acp::session_config::{ConfigChoice, ConfigFeature};
 use mainframe_adapter_api::AdapterError;
 use mainframe_chat::config_manager::ConfigError;
-use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
+use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, error_codes};
 use mainframe_types::chat::SessionTuning;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::http_status::{HttpStatus as _, StatusKind};
@@ -88,14 +88,23 @@ fn refusal(chat_id: &str, error: &ConfigError) -> JsonRpcErrorObject {
         _ => None,
     };
     if let Some(reason) = cli_reason {
-        return rpc::invalid_params(reason);
+        return refused(reason);
     }
     match error.status_kind() {
-        StatusKind::BadRequest | StatusKind::Conflict => rpc::invalid_params(&error.to_string()),
+        StatusKind::BadRequest | StatusKind::Conflict => refused(&error.to_string()),
         StatusKind::NotFound => rpc::session_not_found(chat_id),
         _ => {
             tracing::warn!(%error, chat_id, "set_config_option failed");
             rpc::internal_error("the change could not be applied")
         }
+    }
+}
+
+/// A valid request the chat refused: `-32602` with the bare reason as the message a client shows.
+fn refused(reason: &str) -> JsonRpcErrorObject {
+    JsonRpcErrorObject {
+        code: error_codes::INVALID_PARAMS,
+        message: reason.to_owned(),
+        data: None,
     }
 }

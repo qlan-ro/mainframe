@@ -31,8 +31,7 @@ async fn a_model_the_cli_refuses_leaves_every_peer_on_the_old_choice() {
         json!({ "sessionId": chat_id, "configId": "model", "type": "id", "value": refused });
     let reply = request(&mut a, 2, "session/set_config_option", params).await;
     assert_eq!(reply["error"]["code"], -32602, "{reply}");
-    let reason = reply["error"]["message"].as_str().unwrap();
-    assert!(reason.ends_with("Model unavailable"), "{reason}");
+    assert_eq!(reply["error"]["message"], "Model unavailable", "{reply}");
     assert_eq!(fixture.saved_model().await, "default");
 
     // The next list either peer hears is the plan change, still on the old model.

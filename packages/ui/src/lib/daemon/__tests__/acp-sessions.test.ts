@@ -31,7 +31,9 @@ beforeEach(() => {
 });
 
 it('creates a project chat at the project root on the adapter’s connection, then reads its record', async () => {
-  const chat = await createAcpSession(PORT, 'codex', { projectId: 'garden', model: 'gpt-5', permissionMode: 'plan' });
+  const onSetup = vi.fn();
+  const draft = { projectId: 'garden', model: 'gpt-5', permissionMode: 'plan' } as const;
+  const chat = await createAcpSession(PORT, 'codex', draft, onSetup);
 
   expect(getAcpFacadeClient).toHaveBeenCalledWith('codex');
   expect(client.ensureConnected).toHaveBeenCalledBefore(client.newSession);
@@ -42,6 +44,7 @@ it('creates a project chat at the project root on the adapter’s connection, th
       _meta: { '_mainframe.dev': { projectId: 'garden', model: 'gpt-5', permissionMode: 'plan' } },
     },
   ]);
+  expect(onSetup).toHaveBeenCalledExactlyOnceWith({ sessionId: 'seedlings' });
   expect(getChat).toHaveBeenCalledWith(PORT, 'seedlings');
   expect(chat).toEqual({ id: 'seedlings' });
 });

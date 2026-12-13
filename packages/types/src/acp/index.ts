@@ -2,6 +2,7 @@
  * ACP v2 for the chat-surface facade, pinned to agent-client-protocol `6cfd016aa671` (December v2
  * beta.7, non-draft `schema/v2/schema.json` and `meta.json`). Mainframe extensions live in `extensions*`.
  */
+export * from './config.js';
 export * from './content.js';
 export * from './extensions.js';
 export * from './extensions-notifications.js';

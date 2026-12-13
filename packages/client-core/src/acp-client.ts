@@ -31,6 +31,7 @@ import {
 } from '@qlan-ro/mainframe-types';
 import * as sessions from './acp-session-requests';
 import type { ResumeArgs } from './acp-session-requests';
+import { setConfigOption, type ConfigValue } from './sessions/session-config';
 import {
   AcpCapabilityState,
   initializeRequest,
@@ -179,6 +180,9 @@ export class AcpFacadeClient {
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: ResumeArgs) {
     return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
+  }
+  setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
+    return setConfigOption(this.requireConnection(), sessionId, configId, value);
   }
   historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
     return requestHistoryPage(this.requireConnection(), params, apply);
