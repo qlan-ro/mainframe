@@ -48,8 +48,8 @@ export const ErrorCodes = {
   REQUEST_CANCELLED: -32800,
   AUTHENTICATION_REQUIRED: -32000,
   RESOURCE_NOT_FOUND: -32002,
-  /** Mainframe-specific: `initialize` requested an unsupported `protocolVersion` (acceptance criterion 1). */
-  UNSUPPORTED_PROTOCOL_VERSION: -32001,
+  /** `initialize` named a version below every one the agent supports; `data` carries `requested` and `supported`. */
+  UNSUPPORTED_PROTOCOL_VERSION: -32022,
 } as const;
 
 const JsonRpcResponseResultSchema = z

@@ -53,7 +53,7 @@ it.each([
   ['without markers', null],
   ['with staged replays', STAGED],
 ])('does not take the history for an echo, replayed or not (a daemon %s)', async (_name, capabilities) => {
-  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities });
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities, holdReplay: capabilities !== null });
   const pending = () => Object.values(ctrl.getState().pendingUserMessages).map(({ text, status }) => [text, status]);
   const replayHistory = async () => {
     await flushMicrotasks();

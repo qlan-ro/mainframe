@@ -1,10 +1,10 @@
 /**
  * Wires one `AcpSessionClientPort`'s notification listeners for
- * `AcpSessionAttachment` — split out once that file crossed 300 lines
- * fixing the independent review's findings. Pure wiring: every listener
- * forwards straight to the host, `fullReplay`, or `replay` the attachment
- * already owns: this module holds no state of its own.
+ * `AcpSessionAttachment`. Pure wiring: while a `session/resume` is in flight
+ * its window buffers the session's frames (the standard `replay_complete`
+ * included), otherwise they reach the host live.
  */
+import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { clearsRetryStatus } from '@qlan-ro/mainframe-client-core/controller/retry-status-events';
 import type {
   AcpSessionAttachmentHost,
@@ -12,6 +12,13 @@ import type {
 } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 import type { FullReplayRetry } from './acp-full-replay';
 import type { ReplayWindowCoordinator } from './acp-replay-coordinator';
+
+/** One session update reaching the host, live or from a settling window. */
+export function applyAttachedUpdate(host: AcpSessionAttachmentHost, update: SessionUpdate): void {
+  // The first streamed content ends a reconnect status; the host then sees the update.
+  if (clearsRetryStatus(update)) host.dispatch({ type: 'retry.cleared' });
+  host.onSessionUpdate(update);
+}
 
 export interface AcpSessionListenerDeps {
   getChatId: () => string;
@@ -26,12 +33,7 @@ export interface AcpSessionListenerDeps {
   recoverReplay: () => void;
 }
 
-/**
- * Registers every listener this session cares about on `client` and returns
- * their unsubscribe functions (including `onReplayComplete`'s, which is
- * optional on the port — a daemon that predates the capability simply never
- * calls back, so nothing is pushed for it).
- */
+/** Registers every listener this session cares about on `client` and returns their unsubscribe functions. */
 export function wireAcpSessionListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
   return [
     ...wireLiveListeners(client, deps),
@@ -42,23 +44,27 @@ export function wireAcpSessionListeners(client: AcpSessionClientPort, deps: AcpS
 
 /** The frame stream for this chat: session updates, permission gates and their resolution. */
 function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
-  const { getChatId: chatId, host, syncConnectionGeneration } = deps;
+  const { getChatId: chatId, host, replay, syncConnectionGeneration } = deps;
   const unsubscribeTurnRows = client.onTurnRow?.((sessionId, info) => {
     if (sessionId !== chatId()) return;
     syncConnectionGeneration();
-    host.onTurnRow(info);
+    if (!replay.bufferTurnRow(info)) host.onTurnRow(info);
+  });
+  const unsubscribeSnapshotStart = client.onSnapshotStart?.((sessionId) => {
+    if (sessionId === chatId()) replay.markSnapshotStart();
   });
   return [
     ...(unsubscribeTurnRows ? [unsubscribeTurnRows] : []),
+    ...(unsubscribeSnapshotStart ? [unsubscribeSnapshotStart] : []),
     client.onSessionUpdate((sessionId, update) => {
       if (sessionId !== chatId()) return;
-      // Reconcile a reconnect this attachment's own gap hasn't caught up to
-      // YET — before this frame can land on a stale window's staging
-      // (re-review LOW). A no-op once already reconciled.
+      // Reconcile a reconnect this attachment's own gap has not caught up to
+      // yet, before this frame can land in a stale window.
       syncConnectionGeneration();
-      // The first streamed content ends a reconnect status; the host then sees the update.
-      if (clearsRetryStatus(update)) host.dispatch({ type: 'retry.cleared' });
-      host.onSessionUpdate(update);
+      if (replay.bufferUpdate(update)) return;
+      // A `replay_complete` with no window to close carries nothing to apply.
+      if (update.sessionUpdate === 'replay_complete') return;
+      applyAttachedUpdate(host, update);
     }),
     client.onPermissionRequest((id, request) => {
       if (request.sessionId === chatId()) host.onPermissionRequest(id, request);
@@ -71,7 +77,7 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
 
 /** Notifications that change the transcript or the turn's transient status. */
 function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
-  const { getChatId: chatId, host, fullReplay } = deps;
+  const { getChatId: chatId, host, fullReplay, replay } = deps;
   const unsubscribe: Array<() => void> = [
     client.onCompaction((sessionId, phase) => {
       if (sessionId !== chatId()) return;
@@ -84,12 +90,13 @@ function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionL
       // cursor and accumulator go NOW, not in the deferred reattach — a
       // detach before that runs would swallow it, and a live update in the
       // meantime would re-render items the server has already dropped.
-      // Only the round-trip is deferred (and, once staged replay is
-      // supported, builds off-screen before it pops back in).
+      // Only the round-trip is deferred; a replay already in flight carries
+      // pre-wipe history, so its window absorbs it and publishes nothing.
       host.dispatch({ type: 'transcript.cleared' });
       host.resetSettledCursor();
       host.clearDurableCursor();
       host.resetAccumulator();
+      replay.abortOpenWindows('wipe');
       fullReplay.requestWipe();
     }),
     client.onQueueState((sessionId, refs) => {
@@ -118,7 +125,7 @@ function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionL
 
 /** Replay bookkeeping; every listener here is optional on the port. */
 function wireReplayListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
-  const { getChatId: chatId, host, replay, isResumeOrReplayPending, recoverReplay } = deps;
+  const { getChatId: chatId, host, isResumeOrReplayPending, recoverReplay } = deps;
   const unsubscribe: Array<() => void> = [];
   // A snapshot message that could not be read (todo #467): the incomplete
   // stage never publishes. One that named no session can only belong to a
@@ -127,10 +134,6 @@ function wireReplayListeners(client: AcpSessionClientPort, deps: AcpSessionListe
     if (sessionId === undefined ? isResumeOrReplayPending() : sessionId === chatId()) recoverReplay();
   });
   if (unsubscribeRejected) unsubscribe.push(unsubscribeRejected);
-  const unsubscribeReplayComplete = client.onReplayComplete?.((sessionId, aborted) => {
-    if (sessionId === chatId()) replay.handleReplayComplete(aborted);
-  });
-  if (unsubscribeReplayComplete) unsubscribe.push(unsubscribeReplayComplete);
 
   // `_mainframe.dev/cursor` (todo #377) — ignored while a replay window or
   // resume is in flight, so it never races a reply's own `commitReplyCursor`

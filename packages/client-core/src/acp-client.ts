@@ -15,26 +15,28 @@ import {
   type HistoryTrimParams,
   type HistoryPageParams,
   type HistoryPageResult,
-  type HistoryWindow,
   InitializeResponseSchema,
   type InitializeResponse,
   type JsonRpcRequestId,
-  MAINFRAME_META_NAMESPACE,
+  type ListSessionsRequest,
   type MainframeCapabilities,
+  type NewSessionRequest,
   PINNED_PROTOCOL_VERSION,
   type PromptRequest,
   type PromptResponse,
   PromptResponseSchema,
   type ReplayCursor,
   type RequestPermissionResponse,
-  type ResumeSessionRequest,
-  type ResumeSessionResponse,
-  ResumeSessionResponseSchema,
+  type SessionCapabilitiesMeta,
 } from '@qlan-ro/mainframe-types';
+import * as sessions from './acp-session-requests';
+import type { ResumeArgs } from './acp-session-requests';
 import {
   AcpCapabilityState,
   initializeRequest,
+  negotiatedHeartbeatMs,
   parseCapabilities,
+  parseSessionCapabilities,
   type CapabilitiesListener,
 } from './acp-capability-state';
 import { HeartbeatWatchdog } from './acp-heartbeat-watchdog';
@@ -45,17 +47,17 @@ import {
   type GateResolvedListener,
   type PermissionRequestListener,
   type QueueStateListener,
-  type ReplayCompleteListener,
   type ResyncListener,
   type RetryStatusListener,
   type SessionUpdateListener,
   type SnapshotRejectedListener,
+  type SnapshotStartListener,
   type TranscriptClearedListener,
   type TurnRowListener,
 } from './acp-notification-router';
 import { RpcConnection } from './acp-rpc-connection';
-const DEFAULTS = { heartbeatIntervalMs: 15_000, reconnectBaseDelayMs: 1_000, reconnectMaxDelayMs: 15_000 };
-export type { ReplayCursor };
+import { ReconnectBackoff } from './acp-reconnect-backoff';
+export type { ReplayCursor, ResumeArgs };
 export type GapListener = () => void;
 
 export interface AcpFacadeClientDeps {
@@ -70,16 +72,16 @@ export class AcpFacadeClient {
   private readonly capabilities = new AcpCapabilityState();
   private connectAttempt = 0;
   private connectPromise: Promise<InitializeResponse> | null = null;
-  private reconnectTimer: (() => void) | null = null;
-  private reconnectDelayMs = DEFAULTS.reconnectBaseDelayMs;
   private manuallyClosed = false;
   private generation = 0;
   private readonly router: AcpNotificationRouter;
   private readonly gapListeners = new Set<GapListener>();
+  private readonly backoff: ReconnectBackoff;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
   ) {
+    this.backoff = new ReconnectBackoff(runtime);
     this.router = new AcpNotificationRouter(
       runtime,
       (sequence) => this.watchdog?.observe(sequence),
@@ -88,6 +90,10 @@ export class AcpFacadeClient {
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
+  }
+  /** `capabilities.session._meta["_mainframe.dev"]` of the live negotiation: where a non-project session starts. */
+  get sessionCapabilities(): SessionCapabilitiesMeta | null {
+    return this.capabilities.session;
   }
   onCapabilitiesChanged(listener: CapabilitiesListener): () => void {
     return this.capabilities.subscribe(listener);
@@ -137,13 +143,9 @@ export class AcpFacadeClient {
   disconnect(): void {
     this.connectAttempt += 1;
     this.manuallyClosed = true;
-    if (this.reconnectTimer !== null) {
-      this.reconnectTimer();
-      this.reconnectTimer = null;
-    }
+    this.backoff.cancel();
     this.connectPromise = null;
-    this.watchdog?.stop();
-    this.watchdog = null;
+    this.stopWatchdog();
     this.connection?.close();
     this.connection = null;
   }
@@ -161,29 +163,22 @@ export class AcpFacadeClient {
     if (!this.connected) return;
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
-  async resume(
-    sessionId: string,
-    cwd: string,
-    replayFrom?: ReplayCursor,
-    window?: HistoryWindow,
-    historyRetry?: true | string,
-  ): Promise<ResumeSessionResponse> {
-    const request: ResumeSessionRequest = { sessionId, cwd, ...(replayFrom !== undefined ? { replayFrom } : {}) };
-    const windowed =
-      this.mainframeCapabilities?.windowedHistory &&
-      this.mainframeCapabilities.revisionCursors &&
-      this.mainframeCapabilities.replayComplete &&
-      this.mainframeCapabilities.itemCreationMarkers;
-    if (windowed || historyRetry !== undefined) {
-      request._meta = {
-        [MAINFRAME_META_NAMESPACE]: {
-          ...(windowed ? { window: window ?? { containers: 40 } } : {}),
-          ...(historyRetry !== undefined ? { historyRetry } : {}),
-        },
-      };
-    }
-    const result = await this.requireConnection().sendRequest('session/resume', request);
-    return ResumeSessionResponseSchema.parse(result);
+  newSession(request: NewSessionRequest) {
+    return sessions.newSession(this.requireConnection(), request);
+  }
+  listSessions(request?: ListSessionsRequest) {
+    return sessions.listSessions(this.requireConnection(), request);
+  }
+  listAllSessions(request?: Omit<ListSessionsRequest, 'cursor'>) {
+    return sessions.listAllSessions(this.requireConnection(), request);
+  }
+  /** Stops the session's work and ends its membership here, unlike `detach`. */
+  closeSession(sessionId: string): Promise<void> {
+    return sessions.closeSession(this.requireConnection(), sessionId);
+  }
+  /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
+  resume(args: ResumeArgs) {
+    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
   }
   historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
     return requestHistoryPage(this.requireConnection(), params, apply);
@@ -234,8 +229,9 @@ export class AcpFacadeClient {
   onResync(listener: ResyncListener): () => void {
     return this.router.onResync(listener);
   }
-  onReplayComplete(listener: ReplayCompleteListener): () => void {
-    return this.router.onReplayComplete(listener);
+  /** A `turn_rows` snapshot's first message: whatever reached the session before it is not part of the replay. */
+  onSnapshotStart(listener: SnapshotStartListener): () => void {
+    return this.router.onSnapshotStart(listener);
   }
   onCursor(listener: CursorListener): () => void {
     return this.router.onCursor(listener);
@@ -260,15 +256,20 @@ export class AcpFacadeClient {
     const capabilities = parseCapabilities(response);
     this.connection = connection;
     this.generation += 1;
-    this.reconnectDelayMs = DEFAULTS.reconnectBaseDelayMs;
-    this.watchdog?.stop();
-    this.armWatchdog(capabilities?.heartbeatIntervalMs ?? DEFAULTS.heartbeatIntervalMs);
-    this.capabilities.replace(capabilities);
+    this.backoff.reset();
+    this.stopWatchdog();
+    const heartbeatMs = negotiatedHeartbeatMs(capabilities);
+    if (heartbeatMs !== null) this.armWatchdog(heartbeatMs);
+    this.capabilities.replace(capabilities, parseSessionCapabilities(response));
     return response;
   }
   private requireConnection(): RpcConnection {
     if (!this.connection) throw new NotSentError('[acp-client] not connected — call connect() first');
     return this.connection;
+  }
+  private stopWatchdog(): void {
+    this.watchdog?.stop();
+    this.watchdog = null;
   }
   private armWatchdog(intervalMs: number): void {
     this.watchdog = new HeartbeatWatchdog(intervalMs, () => this.notifyGap(), this.runtime);
@@ -279,22 +280,17 @@ export class AcpFacadeClient {
   }
   private handleClose(connection: RpcConnection): void {
     if (this.connection !== connection) return;
-    this.watchdog?.stop();
-    this.watchdog = null;
+    this.stopWatchdog();
     this.connection = null;
     this.connectPromise = null;
     if (this.manuallyClosed) return;
     this.scheduleReconnect();
   }
   private scheduleReconnect(): void {
-    if (this.reconnectTimer !== null) return;
-    const delay = this.reconnectDelayMs;
-    this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 2, DEFAULTS.reconnectMaxDelayMs);
-    this.reconnectTimer = this.runtime.schedule(() => {
-      this.reconnectTimer = null;
+    this.backoff.schedule(() => {
       this.ensureConnected()
         .then(() => this.notifyGap())
         .catch(() => this.scheduleReconnect());
-    }, delay);
+    });
   }
 }

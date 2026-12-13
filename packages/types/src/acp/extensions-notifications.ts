@@ -106,21 +106,6 @@ export const ResyncParamsSchema = z
   .loose();
 export type ResyncParams = z.infer<typeof ResyncParamsSchema>;
 
-/**
- * `_mainframe.dev/replay_complete`'s params: closes exactly one
- * `session/resume` replay (spec Decision 38). Sent after `queue_state` and
- * before the buffered catch-up, in every arm that sent a successful reply.
- * `aborted` is present and `true` only when a resume delivery failed after
- * its reply went out; a normal close carries no `aborted` key at all.
- */
-export const ReplayCompleteParamsSchema = z
-  .object({
-    sessionId: z.string(),
-    aborted: z.boolean().optional(),
-  })
-  .loose();
-export type ReplayCompleteParams = z.infer<typeof ReplayCompleteParamsSchema>;
-
 /** The one `encoding` `ReplayBatchParams` ships today: standard base64 of a zlib-deflated JSON array of `SessionUpdate`s. */
 export const REPLAY_BATCH_ENCODING = 'deflate+base64';
 
@@ -129,9 +114,9 @@ export const REPLAY_BATCH_ENCODING = 'deflate+base64';
  * `session/resume` replay for a connection that opted in with
  * `COMPRESSED_REPLAY_OPT_IN_KEY`. `count` is the number of `session/update`
  * payloads inside `data`, in replay order; batches for one reply arrive in
- * order and all precede the reply's gate, `queue_state` and
- * `replay_complete`. A client that cannot decode `encoding` must treat the
- * replay as failed, never apply a partial batch.
+ * order and all precede the standard `replay_complete` update. A client that
+ * cannot decode `encoding` must treat the replay as failed, never apply a
+ * partial batch.
  */
 export const ReplayBatchParamsSchema = z
   .object({

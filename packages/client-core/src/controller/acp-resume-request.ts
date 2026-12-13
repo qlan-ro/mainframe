@@ -2,10 +2,11 @@ import {
   HistoryStateSchema,
   MAINFRAME_META_NAMESPACE,
   RevisionCursorSchema,
-  type ReplayCursor,
+  type HistoryState,
+  type ResumeSessionResponse,
+  type RevisionCursor,
 } from '@qlan-ro/mainframe-types';
 import { z } from 'zod';
-import type { AcpSessionClientPort } from './acp-session-attachment-types';
 
 const ResumeMetaSchema = z
   .object({
@@ -22,22 +23,19 @@ export interface ResumeOptions {
   historyRetry?: true | string;
 }
 
-export async function requestResume(
-  client: AcpSessionClientPort,
-  chatId: string,
-  cursor: ReplayCursor,
-  options: ResumeOptions,
-  window: Parameters<AcpSessionClientPort['resume']>[3],
-) {
-  const response =
-    options.historyRetry !== undefined
-      ? await client.resume(chatId, '', cursor, window, options.historyRetry)
-      : window
-        ? await client.resume(chatId, '', cursor, window)
-        : await client.resume(chatId, '', cursor);
+/** What a resume reply's `_meta["_mainframe.dev"]` says about the frames that preceded it. */
+export interface ResumeReplyMeta {
+  /** The daemon replayed everything, even for a cursor it could not honour. */
+  fullReplay: boolean;
+  itemCount: number | null;
+  cursor: RevisionCursor | null;
+  history: HistoryState | undefined;
+}
+
+export function readResumeMeta(response: ResumeSessionResponse): ResumeReplyMeta {
   const meta = ResumeMetaSchema.safeParse(response._meta?.[MAINFRAME_META_NAMESPACE]).data;
   return {
-    full: cursor.type === 'start' || meta?.fullReplay === true,
+    fullReplay: meta?.fullReplay === true,
     itemCount: meta?.itemCount ?? null,
     cursor: meta?.cursor ?? null,
     history: meta?.history,

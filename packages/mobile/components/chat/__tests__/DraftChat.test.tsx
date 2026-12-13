@@ -14,7 +14,7 @@ const draft = vi.hoisted(() => ({
 const setActiveServer = (activeId: string) => useServersStore.setState({ activeId });
 const mocks = vi.hoisted(() => ({
   addChat: vi.fn(),
-  createChat: vi.fn(async (projectId: string, adapterId: string) => ({
+  createSession: vi.fn(async (_serverId: string, projectId: string, adapterId: string) => ({
     id: 'seedlings',
     projectId,
     adapterId,
@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
-vi.mock('../../../lib/api', () => ({ createChat: mocks.createChat }));
+vi.mock('../../../lib/acp-session', () => ({ createSession: mocks.createSession }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));
 vi.mock('../../../store/chats', () => ({ useChatsStore: { getState: () => ({ addChat: mocks.addChat }) } }));
 vi.mock('expo-crypto', () => ({}));
@@ -77,7 +77,7 @@ it('retries a failed first prompt on the created chat and adopts it after accept
   await act(async () => {
     await mocks.onSend?.('Label the seedlings', []);
   });
-  expect(mocks.createChat).toHaveBeenCalledExactlyOnceWith('garden', 'codex', expect.any(Function));
+  expect(mocks.createSession).toHaveBeenCalledExactlyOnceWith('original', 'garden', 'codex', expect.any(Function));
   expect(mocks.send).toHaveBeenLastCalledWith(
     'original',
     expect.any(Function),
@@ -100,12 +100,12 @@ it.each([
   await expect(mocks.onSend?.('Label the seedlings', [])).rejects.toThrow('Offline');
   draft.projectId = projectId;
   draft.config.adapterId = adapterId;
-  mocks.createChat.mockResolvedValueOnce({ id: 'retry', projectId, adapterId });
+  mocks.createSession.mockResolvedValueOnce({ id: 'retry', projectId, adapterId });
 
   await act(async () => {
     await mocks.onSend?.('Label the seedlings', []);
   });
-  expect(mocks.createChat).toHaveBeenNthCalledWith(2, projectId, adapterId, expect.any(Function));
+  expect(mocks.createSession).toHaveBeenNthCalledWith(2, 'original', projectId, adapterId, expect.any(Function));
   expect(mocks.persistConfig).toHaveBeenLastCalledWith('retry', { adapterId }, expect.any(Function));
   expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });
 });
@@ -115,7 +115,7 @@ it.each(['create', 'config', 'prompt'])('preserves the draft when the server cha
     setActiveServer('replacement');
   };
   if (phase === 'create') {
-    mocks.createChat.mockImplementationOnce(async (projectId, adapterId) => {
+    mocks.createSession.mockImplementationOnce(async (_serverId, projectId, adapterId) => {
       changeServer();
       return { id: 'seedlings', projectId, adapterId };
     });
@@ -135,9 +135,9 @@ it.each(['create', 'config', 'prompt'])('preserves the draft when the server cha
   if (phase !== 'prompt') expect(mocks.send).not.toHaveBeenCalled();
   expect(error).toEqual(new Error('Active server changed'));
 
-  mocks.createChat.mockResolvedValueOnce({ id: 'replacement-chat', projectId: 'garden', adapterId: 'codex' });
+  mocks.createSession.mockResolvedValueOnce({ id: 'replacement-chat', projectId: 'garden', adapterId: 'codex' });
   await mocks.onSend?.('Label the seedlings', []);
-  expect(mocks.createChat).toHaveBeenCalledTimes(2);
+  expect(mocks.createSession).toHaveBeenCalledTimes(2);
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'replacement-chat' });
 });
 
@@ -172,5 +172,5 @@ it('preserves a new draft opened after switching away and back during the first 
   expect(useDraftSessionStore.getState().projectId).toBe('garden');
 
   await mocks.onSend?.('Start the new draft', []);
-  expect(mocks.createChat).toHaveBeenCalledTimes(2);
+  expect(mocks.createSession).toHaveBeenCalledTimes(2);
 });

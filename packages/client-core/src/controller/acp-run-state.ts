@@ -17,8 +17,9 @@ export class AcpRunState {
     this.stop = new RunStopSettle(host);
   }
 
-  capture(update: StateUpdate, replayed: boolean): RunSnapshot {
-    return { update, replayed, revision: this.host.sendRevision?.() };
+  /** `revision` defaults to now; a replayed state passes the send count from when it arrived. */
+  capture(update: StateUpdate, replayed: boolean, revision = this.host.sendRevision?.()): RunSnapshot {
+    return { update, replayed, revision };
   }
 
   reset(): void {

@@ -17,7 +17,6 @@ import {
   HeartbeatParamsSchema,
   MAINFRAME_META_NAMESPACE,
   QueueStateParamsSchema,
-  ReplayCompleteParamsSchema,
   RequestPermissionRequestSchema,
   ResyncParamsSchema,
   RetryStatusParamsSchema,
@@ -45,8 +44,8 @@ export type RetryStatusListener = (sessionId: string, status: { attempt: number;
 export type TranscriptClearedListener = (sessionId: string) => void;
 export type QueueStateListener = (sessionId: string, refs: QueuedMessageRef[]) => void;
 export type ResyncListener = (sessionId: string) => void;
-/** Closes one resume replay. An absent aborted flag is a normal close. */
-export type ReplayCompleteListener = (sessionId: string, aborted: boolean) => void;
+/** The first `turn_rows` message of a resume snapshot. */
+export type SnapshotStartListener = (sessionId: string) => void;
 /** Advances the durable revision cursor outside a resume round trip. */
 export type CursorListener = (sessionId: string, cursor: RevisionCursor) => void;
 export type TurnRowListener = (sessionId: string, row: TurnRowInfo) => void;
@@ -65,7 +64,6 @@ interface ListenerSignatures {
   '_mainframe.dev/retry_status': RetryStatusListener;
   '_mainframe.dev/gate_resolved': GateResolvedListener;
   '_mainframe.dev/resync': ResyncListener;
-  '_mainframe.dev/replay_complete': ReplayCompleteListener;
   '_mainframe.dev/cursor': CursorListener;
   '_mainframe.dev/turn_update': TurnRowListener;
 }
@@ -102,10 +100,6 @@ const NOTIFICATIONS: readonly NotificationEntry[] = [
   ]),
   defineNotification('_mainframe.dev/gate_resolved', GateResolvedParamsSchema, (p) => [p.sessionId, p.requestId]),
   defineNotification('_mainframe.dev/resync', ResyncParamsSchema, (p) => [p.sessionId]),
-  defineNotification('_mainframe.dev/replay_complete', ReplayCompleteParamsSchema, (p) => [
-    p.sessionId,
-    p.aborted === true,
-  ]),
   defineNotification('_mainframe.dev/cursor', CursorParamsSchema, (p) => [
     p.sessionId,
     { epoch: p.epoch, revision: p.revision },
@@ -133,11 +127,13 @@ const FAN_OUT = new Map<string, typeof fanOutSessionUpdate>([
 export class AcpNotificationRouter {
   private readonly listeners = new Map<ListenerMethod, Set<AnyListener>>();
   private readonly snapshotRejected = new Set<SnapshotRejectedListener>();
+  private readonly snapshotStart = new Set<SnapshotStartListener>();
   private readonly sinks: UpdateSinks = {
     update: (sessionId, update) => this.emit('session/update', sessionId, update),
     unknown: (sessionId, update) => this.emit('session/update#unknown', sessionId, update),
     turnRow: (sessionId, info) => this.emit('_mainframe.dev/turn_update', sessionId, info),
     snapshotRejected: (sessionId) => this.snapshotRejected.forEach((fn) => fn(sessionId)),
+    snapshotStart: (sessionId) => this.snapshotStart.forEach((fn) => fn(sessionId)),
   };
 
   constructor(
@@ -184,10 +180,6 @@ export class AcpNotificationRouter {
     return this.register('_mainframe.dev/resync', listener);
   }
 
-  onReplayComplete(listener: ReplayCompleteListener): () => void {
-    return this.register('_mainframe.dev/replay_complete', listener);
-  }
-
   onCursor(listener: CursorListener): () => void {
     return this.register('_mainframe.dev/cursor', listener);
   }
@@ -199,6 +191,11 @@ export class AcpNotificationRouter {
   onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
     this.snapshotRejected.add(listener);
     return () => void this.snapshotRejected.delete(listener);
+  }
+
+  onSnapshotStart(listener: SnapshotStartListener): () => void {
+    this.snapshotStart.add(listener);
+    return () => void this.snapshotStart.delete(listener);
   }
 
   handleNotification(notification: JsonRpcNotification): void {

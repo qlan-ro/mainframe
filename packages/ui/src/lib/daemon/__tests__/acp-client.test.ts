@@ -55,6 +55,15 @@ it.each([
   expect(listener).not.toHaveBeenCalled();
 });
 
+it('arms no silence watchdog when the daemon did not agree to send heartbeats', async () => {
+  const { client } = await connectedClient({});
+  const gaps = vi.fn();
+  client.onGap(gaps);
+
+  vi.advanceTimersByTime(120_000);
+  expect(gaps).not.toHaveBeenCalled();
+});
+
 it('signals a gap for a skipped heartbeat and for silence past twice the advertised interval', async () => {
   const { client, socket } = await connectedClient({ heartbeatIntervalMs: 4000 });
   const gaps = vi.fn();
@@ -84,7 +93,7 @@ it('prompts, resumes from a cursor, and cancels without waiting for a reply', as
   socket.reply({ result: accepted });
   await expect(prompt).resolves.toEqual(accepted);
 
-  const resume = client.resume('chat_1', '/repo', { type: 'start' });
+  const resume = client.resume({ sessionId: 'chat_1', cwd: '/repo', replayFrom: { type: 'start' } });
   expect(socket.sent[2]).toMatchObject({
     method: 'session/resume',
     params: { sessionId: 'chat_1', cwd: '/repo', replayFrom: { type: 'start' } },

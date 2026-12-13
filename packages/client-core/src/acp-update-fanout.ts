@@ -37,6 +37,8 @@ export interface UpdateSinks {
   unknown(sessionId: string, update: UnknownSessionUpdate): void;
   turnRow(sessionId: string, info: TurnRowInfo): void;
   snapshotRejected(sessionId: string | undefined): void;
+  /** A snapshot's first message: frames before it are not part of the replay. */
+  snapshotStart(sessionId: string): void;
 }
 
 /** A known update goes to `update`; a future type keeps its raw payload for `unknown`. */
@@ -56,17 +58,19 @@ export function fanOutReplayBatch(params: unknown, runtime: AcpReplayRuntime, si
 }
 
 /**
- * One message of a resume snapshot as rows: each row's info, then its items. `replace` needs no
- * handling: the snapshot's replay window stages into a store of its own from its first message,
- * and every later message appends. An unreadable message cancels the session's replay instead,
- * or `replay_complete` would publish without it.
+ * One message of a resume snapshot as rows: each row's info, then its items. The first message
+ * (`replace`) marks where the snapshot starts, so frames already in flight before it are not
+ * taken as history; every later message appends. An unreadable message cancels the session's
+ * replay instead, or the replay would publish without it.
  */
 export function fanOutTurnRows(params: unknown, runtime: AcpReplayRuntime, sinks: UpdateSinks): void {
-  const { sessionId, rows } = readTurnRows(params, runtime);
-  if (!rows) {
-    sinks.snapshotRejected(sessionId);
+  const read = readTurnRows(params, runtime);
+  if (!read.rows) {
+    sinks.snapshotRejected(read.sessionId);
     return;
   }
+  const { sessionId, rows } = read;
+  if (read.replace) sinks.snapshotStart(sessionId);
   for (const row of rows) {
     sinks.turnRow(sessionId, rowInfo(row));
     for (const update of row.items) sinks.update(sessionId, update);

@@ -8,7 +8,7 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 
 import { getChat, resumeChat } from '../../../../lib/api/chats';
-import { CHAT_ID, makeChat, makeController, PORT } from './acp-test-kit';
+import { CHAT_ID, makeChat, makeController, PORT, SESSION_CWD } from './acp-test-kit';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -35,6 +35,9 @@ it('captures a failed seed, retries it on the next load, and fetches again after
   expect(getChat).toHaveBeenCalledTimes(3);
 });
 
+const retried = (historyRetry: true | string) =>
+  expect.objectContaining({ sessionId: CHAT_ID, cwd: SESSION_CWD, replayFrom: { type: 'start' }, historyRetry });
+
 it('asks for the history again when its replay failed, and for one segment of it on request', async () => {
   const { ctrl, acpClient } = makeController();
   const resume = vi.spyOn(acpClient, 'resume');
@@ -44,11 +47,11 @@ it('asks for the history again when its replay failed, and for one segment of it
 
   await ctrl.refresh();
   expect(resume).toHaveBeenCalledTimes(2);
-  expect(resume).toHaveBeenLastCalledWith(CHAT_ID, '', { type: 'start' }, undefined, true);
+  expect(resume).toHaveBeenLastCalledWith(retried(true));
   expect(ctrl.getState().loadState.type).toBe('ready');
 
   await ctrl.retrySegmentHistory('segment-2');
-  expect(resume).toHaveBeenLastCalledWith(CHAT_ID, '', { type: 'start' }, undefined, 'segment-2');
+  expect(resume).toHaveBeenLastCalledWith(retried('segment-2'));
 });
 
 it('tells state listeners of a change until they leave, without opening a live subscription', async () => {

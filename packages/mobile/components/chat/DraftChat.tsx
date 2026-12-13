@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { createChat } from '../../lib/api';
+import { createSession } from '../../lib/acp-session';
 import { sendDraftPrompt } from '../../lib/send-draft-prompt';
 import { useChatsStore } from '../../store/chats';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
@@ -44,7 +44,7 @@ export function DraftChat() {
             previous.chat.projectId === draft.projectId &&
             previous.chat.adapterId === adapter
               ? previous.chat
-              : await createChat(draft.projectId, adapter, assertActiveServer);
+              : await createSession(serverId, draft.projectId, adapter, assertActiveServer);
           assertActiveServer();
           created.current = { serverEpoch, chat };
           useChatsStore.getState().addChat(chat);

@@ -9,7 +9,8 @@ import { abandonCreateForLocal, createForLocal } from '../../runtime/new-thread-
 import { isDraftDiscarded } from '../../new-thread/discarded-drafts';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
-import { archiveChat, createChat, discardChat, setChatTuning } from '../../../../lib/api/chats';
+import { archiveChat, discardChat, setChatTuning } from '../../../../lib/api/chats';
+import { createAcpSession } from '../../../../lib/daemon/acp-sessions';
 import { useDraftRow } from '../use-draft-row';
 
 const DRAFT = '__LOCALID_draft';
@@ -24,8 +25,8 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => aui.client,
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: aui.state }),
 }));
+vi.mock('../../../../lib/daemon/acp-sessions', () => ({ createAcpSession: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
-  createChat: vi.fn(),
   setChatTuning: vi.fn(),
   setChatConfig: vi.fn().mockResolvedValue(undefined),
   archiveChat: vi.fn().mockResolvedValue(undefined),
@@ -55,7 +56,7 @@ function configure(id: string, temporary = false) {
 function hold(stage: 'create' | 'tuning') {
   let settle!: { resolve: (chat: Chat) => void; reject: (error: Error) => void };
   const response = new Promise<Chat>((resolve, reject) => (settle = { resolve, reject }));
-  vi.mocked(stage === 'create' ? createChat : setChatTuning).mockReturnValueOnce(response);
+  vi.mocked(stage === 'create' ? createAcpSession : setChatTuning).mockReturnValueOnce(response);
   return settle;
 }
 async function send() {
@@ -83,7 +84,7 @@ const cleanups = () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(createChat).mockResolvedValue(CREATED);
+  vi.mocked(createAcpSession).mockResolvedValue(CREATED);
   vi.mocked(setChatTuning).mockResolvedValue(CREATED);
   aui.state = { mainThreadId: DRAFT, newThreadId: DRAFT };
   configure(DRAFT);
@@ -172,7 +173,7 @@ it('keeps an open draft whose send failed, and retries it on the same chat', asy
   await expect((await send()).sent).resolves.toBe('tuning failed');
   expect(getDraftConfig(DRAFT)).toBeDefined();
   await expect((await send()).sent).resolves.toEqual({ remoteId: 'chat-created' });
-  expect(createChat).toHaveBeenCalledTimes(1);
+  expect(createAcpSession).toHaveBeenCalledTimes(1);
   expect(resets()).toEqual([]);
 });
 

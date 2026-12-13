@@ -13,7 +13,6 @@ import type {
   SessionTuning,
   ExecutionMode,
   ForkChatRequest,
-  PermissionMode,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
@@ -26,27 +25,6 @@ export interface ChatConfigPatch {
   permissionMode?: ExecutionMode;
   planMode?: boolean;
 }
-export interface CreateChatBody {
-  /**
-   * Exactly one of `projectId` or `noProject: true` — the daemon rejects a
-   * body carrying both or neither (todo #346).
-   */
-  projectId?: string;
-  noProject?: boolean;
-  adapterId: string;
-  model?: string;
-  /**
-   * Draft permission mode. Accepts `'plan'` (the draft picker can select it);
-   * the daemon route maps it onto the new chat. Wider than {@link ExecutionMode}
-   * to carry the picker's full {@link PermissionMode} intent.
-   */
-  permissionMode?: PermissionMode;
-  worktreePath?: string;
-  branchName?: string;
-  /** Excluded from default listings, refuses pin/tag/archive/unarchive; removed via `discardChat` (todo #346). */
-  temporary?: boolean;
-}
-
 type ChatHttp = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
 
 export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
@@ -200,10 +178,6 @@ function chatControls(http: ChatHttp) {
 }
 
 function chatDetails(http: ChatHttp) {
-  /** Create a new daemon chat session. */
-  const createChat = (port: number, body: CreateChatBody): Promise<Chat> =>
-    http.request<Chat>('POST', `${http.apiBase(port)}/api/chats`, body);
-
   /** Rename a chat (PATCH /api/chats/:id/title). */
   const renameChat = (port: number, chatId: string, title: string): Promise<Chat> =>
     http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/title`, { title });
@@ -216,7 +190,7 @@ function chatDetails(http: ChatHttp) {
   const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
     http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
 
-  return { createChat, renameChat, pinChat, getChatSegments };
+  return { renameChat, pinChat, getChatSegments };
 }
 
 function chatArchiving(http: ChatHttp) {

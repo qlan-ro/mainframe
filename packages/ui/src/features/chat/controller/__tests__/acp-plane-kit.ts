@@ -7,9 +7,9 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane } from '../acp-session-plane';
-import { CHAT_ID, flushMicrotasks, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
+import { CHAT_ID, flushMicrotasks, makeFakeAcpClient, SESSION_CWD, type FakeAcpClient } from './acp-test-kit';
 
-export const STAGED: MainframeCapabilities = { itemCreationMarkers: true, replayComplete: true };
+export const STAGED: MainframeCapabilities = { itemCreationMarkers: true };
 
 export const chunk = (messageId: string, text = 'x'): SessionUpdate => ({
   sessionUpdate: 'agent_message_chunk',
@@ -23,26 +23,44 @@ export function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Holds every later `session/resume` open: `[n](meta)` answers the nth. */
+/** Holds every later `session/resume` open, even past its `replay_complete`: `[n](meta)` answers the nth, an error refuses it. */
 export function holdReplies({ client }: { client: FakeAcpClient }) {
-  const answers: Array<(meta?: FakeAcpClient['nextResumeMeta']) => Promise<void>> = [];
-  client.resume = (sessionId, _cwd, cursor) => {
-    const reply = deferred<ResumeSessionResponse>();
-    client.resumeCalls.push({ sessionId, cursor });
+  const answers: Array<(meta?: FakeAcpClient['nextResumeMeta'] | Error) => Promise<void>> = [];
+  client.resume = ({ sessionId, cwd, replayFrom, onReply }) => {
+    let settle!: { resolve: (response: ResumeSessionResponse) => void; reject: (error: Error) => void };
+    const reply = new Promise<ResumeSessionResponse>((resolve, reject) => (settle = { resolve, reject }));
+    client.resumeCalls.push({ sessionId, cursor: replayFrom, cwd });
     answers.push(async (meta) => {
-      reply.resolve((meta ? { _meta: { '_mainframe.dev': meta } } : {}) as ResumeSessionResponse);
+      if (meta instanceof Error) {
+        settle.reject(meta);
+      } else {
+        const response = (meta ? { _meta: { '_mainframe.dev': meta } } : {}) as ResumeSessionResponse;
+        onReply?.(response);
+        settle.resolve(response);
+      }
       await flushMicrotasks();
     });
-    return reply.promise;
+    return reply;
   };
   return answers;
 }
 
+/** Two gap resumes in flight together; the daemon answers each after its own history. */
+export async function overlapping(rig: { client: FakeAcpClient }) {
+  const answers = holdReplies(rig);
+  rig.client.emitGap();
+  rig.client.emitGap();
+  await flushMicrotasks();
+  return answers;
+}
+
+/** Every replaying resume is answered only after `complete()`, the order a v2 daemon sends. */
 export function planeRig(capabilities: MainframeCapabilities | null = STAGED) {
-  const client = makeFakeAcpClient({ capabilities });
+  const client = makeFakeAcpClient({ capabilities, holdReplay: true });
   const events: ChatStateEvent[] = [];
   const plane = new AcpSessionPlane({
     getChatId: () => CHAT_ID,
+    resolveSessionCwd: async () => SESSION_CWD,
     dispatch: (event) => void events.push(event),
     isDisposed: () => false,
   });
@@ -59,7 +77,7 @@ export function planeRig(capabilities: MainframeCapabilities | null = STAGED) {
         _meta: { '_mainframe.dev': { created: true, ...meta } },
       }),
     turn: (state: 'running' | 'idle') => client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state }),
-    complete: (aborted = false) => client.emitReplayComplete(CHAT_ID, aborted),
+    complete: () => client.emitReplayComplete(CHAT_ID),
     /** The item ids of every transcript dispatched, oldest first. */
     published: () => transcripts().map((messages) => messages.map((message) => message.id)),
     /** The first part of an item, as last dispatched. */
@@ -95,7 +113,7 @@ export async function attachedRig({
   await flushMicrotasks();
   for (const id of ids) rig.say(id);
   if (settled) rig.turn('idle');
-  if (capabilities?.replayComplete) rig.complete();
+  rig.complete();
   await attached;
   rig.client.nextResumeMeta = undefined;
   rig.client.resumeCalls.length = 0;

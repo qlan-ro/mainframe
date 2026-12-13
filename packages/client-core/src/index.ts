@@ -5,7 +5,7 @@ export { NotSentError } from './not-sent-error';
 export { RpcError } from './acp-rpc-error';
 export type { AcpRuntime } from './acp-runtime';
 export type { TurnRowInfo } from './acp-turn-rows';
-export type { ReplayCursor } from './acp-client';
+export type { ReplayCursor, ResumeArgs } from './acp-client';
 export type { GapListener } from './acp-client';
 export type { WithTurnRows } from './acp-history-client';
 export type { CapabilitiesListener } from './acp-capability-state';
@@ -15,11 +15,11 @@ export type {
   GateResolvedListener,
   PermissionRequestListener,
   QueueStateListener,
-  ReplayCompleteListener,
   ResyncListener,
   RetryStatusListener,
   SessionUpdateListener,
   SnapshotRejectedListener,
+  SnapshotStartListener,
   TranscriptClearedListener,
   TurnRowListener,
   UnknownSessionUpdateListener,

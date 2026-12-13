@@ -47,11 +47,8 @@ export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
 export const renameChat = (chatId: string, title: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).renameChat(0, chatId, title));
 
-export const createChat = (projectId: string, adapterId: string, assertActiveServer?: () => void) =>
-  withDaemon(
-    (http) => createChatsApi(http, createQuery, (url) => url).createChat(0, { projectId, adapterId }),
-    assertActiveServer,
-  );
+export const getChat = (chatId: string, assertActiveServer?: () => void) =>
+  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
 
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));

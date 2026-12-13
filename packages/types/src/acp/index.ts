@@ -10,6 +10,7 @@ export * from './jsonrpc.js';
 export * from './open-values.js';
 export * from './permission.js';
 export * from './session.js';
+export * from './session-setup.js';
 export * from './state.js';
 export * from './tool-call.js';
 export * from './update.js';

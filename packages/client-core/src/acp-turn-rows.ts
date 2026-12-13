@@ -76,16 +76,16 @@ export function decodeRowBatches(
 export function readTurnRows(
   params: unknown,
   runtime: AcpReplayRuntime,
-): { sessionId: string; rows: readonly TurnRow[] } | { sessionId?: string; rows?: undefined } {
+): { sessionId: string; replace: boolean; rows: readonly TurnRow[] } | { sessionId?: string; rows?: undefined } {
   const parsed = TurnRowsParamsSchema.safeParse(params);
   if (!parsed.success) {
     runtime.warn(`[acp-client] dropped malformed turn_rows at ${issuePaths(parsed.error.issues)}`);
     const named = (params as { sessionId?: unknown } | null | undefined)?.sessionId;
     return typeof named === 'string' ? { sessionId: named } : {};
   }
-  const { sessionId, batches, rows } = parsed.data;
+  const { sessionId, replace, batches, rows } = parsed.data;
   const read = batches ? decodeRowBatches(batches, sessionId, runtime) : (rows ?? []);
-  return read ? { sessionId, rows: read } : { sessionId };
+  return read ? { sessionId, replace, rows: read } : { sessionId };
 }
 
 export function rowInfo({ items: _items, ...info }: TurnRow): TurnRowInfo {

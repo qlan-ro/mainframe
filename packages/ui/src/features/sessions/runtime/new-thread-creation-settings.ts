@@ -1,5 +1,6 @@
 import type { Chat, SessionTuning } from '@qlan-ro/mainframe-types';
-import { createChat, setChatConfig, setChatTuning } from '../../../lib/api/chats';
+import { setChatConfig, setChatTuning } from '../../../lib/api/chats';
+import { createAcpSession } from '../../../lib/daemon/acp-sessions';
 import { enableWorktree } from '../../../lib/api/git';
 import { mfToast } from '../../../lib/toast';
 import type { DraftCfg } from './draft-config';
@@ -48,13 +49,12 @@ export async function applyPendingWorktree(port: number, chatId: string, cfg: Dr
 
 export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Chat> {
   const useWorktree = cfg.projectId != null && cfg.temporary !== true;
-  return createChat(port, {
-    ...(cfg.projectId != null ? { projectId: cfg.projectId } : { noProject: true }),
-    adapterId: cfg.adapterId,
+  const { worktreePath: path, branchName } = cfg;
+  return createAcpSession(port, cfg.adapterId, {
+    ...(cfg.projectId != null && { projectId: cfg.projectId }),
+    ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
     model: cfg.model,
     permissionMode: cfg.permissionMode,
-    ...(useWorktree && cfg.worktreePath !== undefined ? { worktreePath: cfg.worktreePath } : {}),
-    ...(useWorktree && cfg.branchName !== undefined ? { branchName: cfg.branchName } : {}),
-    ...(cfg.temporary === true ? { temporary: true } : {}),
+    ...(cfg.temporary === true && { temporary: true }),
   });
 }

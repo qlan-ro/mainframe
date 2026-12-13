@@ -217,7 +217,7 @@ it('starts over on another client, and hears nothing more from one replaced or d
   const { plane, events } = planeRig();
   plane.bindClient(first.client);
   // An older port: a snapshot only, and the flag absent.
-  plane.bindClient(makeFakeAcpClient({ capabilities: { replayComplete: true, itemCreationMarkers: true } }));
+  plane.bindClient(makeFakeAcpClient({ capabilities: { itemCreationMarkers: true } }));
   expect(events).toEqual([support(true), support(false)]);
   expect(first.listeners.size).toBe(0);
 
