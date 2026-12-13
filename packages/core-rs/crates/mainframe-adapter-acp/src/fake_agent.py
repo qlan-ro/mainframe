@@ -120,6 +120,10 @@ def handle(method, p):
     raise AssertionError(method)
 
 
+if sys.argv[1:] == ["--version"]:
+    print("1.5.5")
+    sys.exit(0)
+
 if sys.argv[1:] == ["models"]:
     for level in ("High", "XHigh", "Medium", "Low"):
         print(f"gemini-4-hydrogen-{level.lower()}\tGemini 4 Hydrogen ({level})")

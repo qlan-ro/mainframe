@@ -27,7 +27,7 @@ pub struct Session {
     target: SessionOptions,
     provider: Arc<Provider>,
     path: ResolvedPath,
-    executable: Arc<Mutex<String>>,
+    executable: Arc<Mutex<Option<String>>>,
     models: Arc<Mutex<Vec<AdapterModel>>>,
     live: Mutex<Option<Arc<Live>>>,
 }
@@ -61,10 +61,10 @@ impl Session {
         options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn SessionSink>>,
     ) -> Result<AdapterProcess> {
-        let exe = options
-            .as_ref()
-            .and_then(|s| s.executable_path.clone())
-            .unwrap_or_else(|| self.executable.lock_recover().clone());
+        let exe = match options.as_ref().and_then(|s| s.executable_path.clone()) {
+            Some(path) => path,
+            None => executable(&self.executable, self.adapter_id(), &self.path).await,
+        };
         let connection =
             Connection::start(&exe, &self.path, &self.provider, &self.target, sink.clone())?;
         let mut config = connection
@@ -114,7 +114,7 @@ impl Session {
         if target.chat_id.is_none() {
             return Ok(vec![]);
         }
-        let exe = self.executable.lock_recover().clone();
+        let exe = executable(&self.executable, self.adapter_id(), &self.path).await;
         let connection = Connection::start(&exe, &self.path, &self.provider, &target, None)?;
         connection.wire.open(&target, None, true).await?;
         connection.shutdown().await?;

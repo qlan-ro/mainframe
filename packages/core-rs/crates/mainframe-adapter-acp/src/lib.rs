@@ -44,7 +44,7 @@ pub struct Provider {
 pub struct AcpAdapter {
     provider: Arc<Provider>,
     path: ResolvedPath,
-    executable: Arc<Mutex<String>>,
+    executable: Arc<Mutex<Option<String>>>,
     models: Arc<Mutex<Vec<AdapterModel>>>,
     sessions: Mutex<Vec<Weak<session::Session>>>,
 }
@@ -52,13 +52,21 @@ pub struct AcpAdapter {
 impl AcpAdapter {
     pub fn new(provider: Provider, path: ResolvedPath) -> Self {
         Self {
-            executable: Arc::new(Mutex::new(provider.id.to_owned())),
+            executable: Arc::default(),
             provider: Arc::new(provider),
             path,
             models: Arc::default(),
             sessions: Mutex::default(),
         }
     }
+}
+
+async fn executable(selected: &Mutex<Option<String>>, id: &str, path: &ResolvedPath) -> String {
+    let current = selected.lock_recover().clone();
+    if let Some(exe) = current {
+        return exe;
+    }
+    mainframe_adapter_api::resolve_executable::default_executable(id, path).await
 }
 
 impl Adapter for AcpAdapter {
@@ -79,13 +87,14 @@ impl Adapter for AcpAdapter {
     }
     fn invalidate_catalog(&self) {
         self.models.lock_recover().clear();
+        *self.executable.lock_recover() = None;
     }
     fn is_installed(&self) -> Reply<'_, bool> {
         Box::pin(async { Ok(self.get_version().await?.is_some()) })
     }
     fn get_version(&self) -> Reply<'_, Option<String>> {
         Box::pin(async {
-            let exe = self.executable.lock_recover().clone();
+            let exe = executable(&self.executable, self.id(), &self.path).await;
             Ok(version_stdout(&exe, &self.path)
                 .await
                 .map(|s| s.trim().to_owned()))

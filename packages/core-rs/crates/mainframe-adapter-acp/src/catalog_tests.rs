@@ -62,3 +62,26 @@ async fn a_grouped_model_uses_its_wire_value_and_confirms_each_thinking_level() 
     );
     session.kill().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_detected_executable_outside_path_serves_models_chat_and_history() {
+    let fixture = Fixture::new();
+    let helper = fixture.root.path().join("Gemini.app/Contents/Helpers/agy");
+    std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+    std::fs::rename(fixture.root.path().join("agy"), &helper).unwrap();
+    let session = fixture.session(true);
+    let adapter = &fixture.adapter;
+    let models = adapter
+        .refresh_catalog(Some(helper.display().to_string()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(models[0].id, "gemini-4-hydrogen");
+    assert_eq!(
+        adapter.get_version().await.unwrap().as_deref(),
+        Some("1.5.5")
+    );
+    assert_eq!(session.load_history().await.unwrap().len(), 2);
+    start(session.as_ref()).await;
+    session.kill().await.unwrap();
+}

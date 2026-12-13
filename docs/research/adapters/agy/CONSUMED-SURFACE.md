@@ -1,9 +1,14 @@
 # Google Antigravity
 
-Install the [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) on the daemon host and sign in by running `agy` there. Mainframe detects `agy` on PATH. Select Google Antigravity and choose a model from your account. The agent checks your account's model access when the chat starts. Mainframe never substitutes a different model.
+On the daemon host, Mainframe uses the configured executable first, then a working `agy` on PATH. On macOS it also checks `/Applications` and `~/Applications`, in that order, for `Gemini.app/Contents/Helpers/agy`. Mainframe verifies the helper’s Google signature and checks its version before selecting it. Antigravity 2.40.0 for Mac did not include that CLI.
+
+Run the selected executable in Terminal to sign in. For example, run `/Applications/Gemini.app/Contents/Helpers/agy` if you use the system-wide Gemini app. If you have no compatible copy, install the [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) and run `agy`.
+
+Select Google Antigravity and choose a model from your account. The agent checks your account's model access when the chat starts. Mainframe never substitutes a different model.
 
 | ID | Surface | Upstream artifact | Mainframe consumer | Coverage | Verified | Breakage symptom |
 |---|---|---|---|---|---|---|
+| AGY-FILE-01 | macOS bundled CLI | `Gemini.app/Contents/Helpers/agy` | `packages/core-rs/crates/mainframe-adapter-api/src/resolve_executable/gemini.rs::bundled` | a_working_path_wins_but_a_missing_or_broken_agy_uses_gemini | Gemini 1.153.4.1690, agy 1.5.5 | Missing provider without a standalone CLI |
 | AGY-FLAG-01 | CLI detection and stdio | `agy --version`, `agy acp` | `src/google.rs::google` | isolated CLI handshake | 1.5.29 | Provider unavailable |
 | AGY-FLAG-02 | Account models and effort variants | `agy models` | `src/google.rs::models` | google_lists_the_account_models_and_groups_their_efforts | 1.5.29 | Missing or duplicated models |
 | AGY-RPC-01 | Negotiation, sign-in required | `initialize`, error -32000 | `src/setup.rs::open`, `src/connection.rs::response` | isolated CLI handshake | 1.5.29 | Cannot start a chat |

@@ -9,13 +9,10 @@ pub struct CatalogCommand {
 
 impl AcpAdapter {
     pub(crate) async fn discover(&self, path: Option<String>) -> Result<Option<Vec<AdapterModel>>> {
-        let exe = {
-            let mut active = self.executable.lock_recover();
-            if let Some(path) = path {
-                *active = path;
-            }
-            active.clone()
-        };
+        if let Some(path) = path {
+            *self.executable.lock_recover() = Some(path);
+        }
+        let exe = executable(&self.executable, self.id(), &self.path).await;
         let Some(discovery) = &self.provider.catalog else {
             return Ok(None);
         };
