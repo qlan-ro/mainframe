@@ -16,7 +16,7 @@ use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 use tokio::sync::OwnedMutexGuard;
 
-use super::catalog::{ChatScope, commands, skill_key};
+use super::catalog::{ChatScope, commands, entries, skill_key};
 use super::skills::{ScanClaim, SkillKey};
 use super::{Sent, watch};
 use crate::ctx::AppCtx;
@@ -39,7 +39,7 @@ pub(crate) async fn setup_commands(
     let lock = ctx.chat.commands.locks.acquire(chat_id).await;
     let list = match ctx.chat.chat_manager.get_chat(chat_id) {
         Some(chat) => current(ctx, &chat).await,
-        None => commands("", &[], &[]),
+        None => commands(entries(ctx, "", None, &[])),
     };
     (list, CommandsGuard { _lock: lock })
 }
@@ -90,7 +90,7 @@ async fn current(ctx: &Arc<AppCtx>, chat: &Chat) -> Vec<AvailableCommand> {
         skills
     });
     let provider = ctx.chat.chat_manager.get_provider_commands(&chat.id);
-    let list = commands(&chat.adapter_id, &provider, &skills);
+    let list = commands(entries(ctx, &chat.adapter_id, provider.as_deref(), &skills));
     let sent = Sent {
         print: fingerprint(&list),
         key,

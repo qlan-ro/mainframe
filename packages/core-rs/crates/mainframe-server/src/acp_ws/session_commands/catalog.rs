@@ -1,7 +1,7 @@
-//! One chat's list from its sources: the built-ins, its provider's commands
+//! One chat's list from its sources: the built-ins, its runtime's catalog
 //! and the cached skills of its adapter at its working directory.
 
-use mainframe_acp::commands::{CommandSources, effective_commands};
+use mainframe_acp::commands::{CatalogEntry, CommandSources, effective_catalog};
 use mainframe_services::commands::get_mainframe_commands;
 use mainframe_types::acp::commands::AvailableCommand;
 use mainframe_types::chat::Chat;
@@ -49,15 +49,29 @@ pub(super) async fn skill_key(ctx: &AppCtx, chat: &Chat) -> Option<SkillKey> {
     Some(SkillKey::new(&chat.adapter_id, cwd))
 }
 
-pub(super) fn commands(
+/// The chat's list and what runs each entry. `provider` is `None` until
+/// its runtime reports a catalog.
+pub(super) fn entries(
+    ctx: &AppCtx,
     adapter_id: &str,
-    provider: &[ProviderCommand],
+    provider: Option<&[ProviderCommand]>,
     skills: &[mainframe_types::skill::Skill],
-) -> Vec<AvailableCommand> {
-    effective_commands(&CommandSources {
+) -> Vec<CatalogEntry> {
+    let structured_skills = ctx
+        .core
+        .adapter_registry
+        .get(adapter_id)
+        .and_then(|adapter| adapter.skills())
+        .is_some_and(|skills| skills.structured_invocation());
+    effective_catalog(&CommandSources {
         adapter_id,
         builtins: &get_mainframe_commands(),
         provider,
         skills,
+        structured_skills,
     })
+}
+
+pub(super) fn commands(entries: Vec<CatalogEntry>) -> Vec<AvailableCommand> {
+    entries.into_iter().map(|entry| entry.command).collect()
 }

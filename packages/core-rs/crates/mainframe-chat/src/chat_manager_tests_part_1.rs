@@ -66,7 +66,6 @@ struct RecSession {
     supports_replay_ack: bool,
     cancel_result: bool,
     send_message_calls: Mutex<Vec<(String, Option<String>)>>,
-    send_command_calls: Mutex<Vec<(String, Option<String>)>>,
     cancel_calls: Mutex<Vec<String>>,
     order: Arc<Mutex<Vec<String>>>,
     kills: AtomicUsize,
@@ -95,7 +94,6 @@ impl RecSession {
             supports_replay_ack,
             cancel_result,
             send_message_calls: Mutex::new(Vec::new()),
-            send_command_calls: Mutex::new(Vec::new()),
             cancel_calls: Mutex::new(Vec::new()),
             order: Arc::new(Mutex::new(Vec::new())),
             kills: AtomicUsize::new(0),
@@ -115,7 +113,6 @@ impl RecSession {
             supports_replay_ack: false,
             cancel_result: true,
             send_message_calls: Mutex::new(Vec::new()),
-            send_command_calls: Mutex::new(Vec::new()),
             cancel_calls: Mutex::new(Vec::new()),
             order,
             kills: AtomicUsize::new(0),
@@ -222,17 +219,6 @@ impl AdapterSession for RecSession {
         ok()
     }
     fn set_plan_mode(&self, _on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
-        ok()
-    }
-    fn send_command(
-        &self,
-        command: String,
-        args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.send_command_calls
-            .lock()
-            .unwrap()
-            .push((command, args));
         ok()
     }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {

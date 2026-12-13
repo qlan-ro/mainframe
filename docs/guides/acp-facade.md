@@ -46,7 +46,7 @@ Send `initialize` first. Before it, a request gets `-32600 initialize required` 
     "capabilities": {
       "session": {
         "prompt": { "_meta": { "_mainframe.dev": {
-          "delivery": ["hold", "steer", "steer_only"], "attachmentIds": true, "command": true } } },
+          "delivery": ["hold", "steer", "steer_only"], "attachmentIds": true } } },
         "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
       "_meta": { "_mainframe.dev": {
         "richPermissionAnswers": true, "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } } }
@@ -156,15 +156,13 @@ The blocks become one text, in order. Adjacent `text` blocks join without a sepa
   "delivery": "hold" } }
 ```
 
-`command` is kept for older clients. It names a slash command outright (`{ "name": "review", "source": "project", "args": "HEAD~1" }`; `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty), and the daemon runs that command instead of reading the text. New clients leave it out and send the command as text (see [Slash commands](#slash-commands)).
-
 `delivery` says what happens while a turn runs:
 
 - `hold`, the default, waits for the running turn to end and starts the next one.
 - `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
 - `steer_only` folds the prompt into the running turn or refuses it.
 
-A prompt that runs a built-in command, or carries `command`, is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+A prompt that runs a built-in or selects a skill is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
 
 | Error | Meaning |
 |---|---|
@@ -207,14 +205,16 @@ The `session/new` and `session/resume` replies list the session's commands in `a
 The list draws on three sources, in this order:
 
 1. Mainframe's built-ins, the set `GET /api/commands` returns.
-2. Commands the agent advertises. Only ACP agents such as Gemini advertise any; Claude and Codex add none.
+2. Commands the running agent reports. Claude reports its slash commands each time a turn starts, and ACP agents such as Gemini send their own updates. Codex reports none.
 3. The skills the chat's adapter loads in the session's working directory, sorted by name, with a project skill before a user skill before a plugin's.
+
+Once the agent has reported a list, that list decides which skills appear: a skill it lacks is left out, and a reported name that matches a skill is listed as that skill. Before the first report, and for an agent that never reports, every loaded skill is listed. When the agent's process exits, its report is dropped, and the list falls back to built-ins and skills until the next process reports.
 
 Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. A plain client can ignore it.
 
 To run a command, start the prompt's first text block with `/name`, followed by whitespace or the end of the block. The rest of the prompt is the command's input: `/launch-config for the api package` runs `launch-config` with `for the api package`. `/launch-configx`, `run /launch-config` and any name the list lacks are ordinary prompts. The prompt follows the usual lifecycle: the reply names the inserted user message, which holds the text as typed, and a retry with the same `idempotencyKey` runs the command once.
 
-The daemon runs a built-in itself: the agent gets the built-in's prompt, then `The user added:` and the input. Agent commands and skills reach the agent as typed, and the agent runs them.
+The daemon runs a built-in itself: the agent gets the built-in's prompt, then `The user added:` and the input. Codex never reads `/name` in text, so a listed Codex skill goes out as the typed text plus a selection of the skill's file. Before sending, the daemon checks that Codex still has the skill enabled in the session's directory; if not, the prompt gets `-31001` with `neverDelivered: true`. Every other agent gets its commands and skills as typed and runs them itself. Only the text decides what runs: a prompt's `_meta` cannot name a command.
 
 Skills come from a cache. A skill created, edited or deleted through the REST skill routes or the skills CLI routes updates every active session's list. The daemon also rescans when a session is set up and its cache is more than 30 seconds old, which is how changes made outside Mainframe appear. A reply never waits for a scan, so the first reply may list no skills, and an update follows when the scan finds some.
 

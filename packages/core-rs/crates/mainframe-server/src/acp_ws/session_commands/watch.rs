@@ -1,6 +1,7 @@
-//! Changes that did not come through a setup: the provider advertising other
-//! commands, or a chat moving to another adapter, project or directory. One
-//! watcher per daemon refreshes the chats the facade tracks.
+//! Changes that did not come through a setup: the runtime reporting other
+//! commands, a new session starting, or a chat moving to another adapter,
+//! project or directory. One watcher per daemon refreshes the chats the
+//! facade tracks.
 
 use std::sync::{Arc, Weak};
 
@@ -34,6 +35,8 @@ async fn watch(
                     let Some(ctx) = ctx.upgrade() else { return };
                     Some(moved(&ctx, &chat).into_iter().collect())
                 }
+                // A new session has not reported the old one's catalog.
+                Ok(DaemonEvent::ProcessStarted { chat_id, .. }) => Some(vec![chat_id]),
                 Ok(_) => continue,
                 Err(RecvError::Lagged(_)) => None,
                 Err(RecvError::Closed) => return,

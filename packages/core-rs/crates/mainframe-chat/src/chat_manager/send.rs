@@ -144,9 +144,9 @@ impl ChatManager {
                 self.deliver_steer(post, session, pending).await?;
                 Ok(None)
             }
-            Delivery::Turn { handoff, .. } => {
+            Delivery::Turn { handoff, skill, .. } => {
                 pending.text = with_handoff(handoff, pending.text);
-                self.deliver_turn(post, session, pending).await
+                self.deliver_turn(post, session, pending, skill).await
             }
         }
     }
@@ -162,4 +162,4 @@ fn with_handoff(handoff: Option<&str>, text: String) -> String {
 mod delivery;
 use delivery::PendingMessage;
 
-mod command;
+pub(super) mod command;

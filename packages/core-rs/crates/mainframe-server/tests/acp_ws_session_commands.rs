@@ -1,6 +1,6 @@
 //! Slash commands as a plain ACP client sees them: listed in setup replies,
-//! then replaced in full on every connection where the session is active
-//! whenever a source changes.
+//! replaced in full on every connection where the session is active whenever
+//! a source changes, and run from the prompt's text alone.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -12,6 +12,7 @@ use crate::support;
 use std::sync::Arc;
 
 use mainframe_types::command::ProviderCommand;
+use mainframe_types::skill::SkillInvocation;
 use serde_json::{Value, json};
 use support::WsClient;
 use support::facade::{activate, connect, read_until, request, spawn_facade_server};
@@ -69,7 +70,7 @@ async fn setup_replies_list_the_commands_and_a_first_scan_adds_the_skills() {
 }
 
 #[tokio::test]
-async fn a_change_reaches_every_connection_where_the_session_is_active() {
+async fn every_connection_follows_each_change_and_the_runtime_catalog_ends_with_its_session() {
     let adapter = Arc::new(ToolTimingAdapter::default());
     let facade = spawn_facade_server(adapter.clone()).await;
     let chat = facade.chat_id.clone();
@@ -77,19 +78,6 @@ async fn a_change_reaches_every_connection_where_the_session_is_active() {
     let (mut desktop, _) = connect(&facade, json!({})).await;
     activate(&mut phone, &facade, &chat, 1).await;
     activate(&mut desktop, &facade, &chat, 1).await;
-    let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "hi" }] });
-    request(&mut phone, 2, "session/prompt", prompt).await;
-
-    adapter.sink().on_available_commands(vec![ProviderCommand {
-        name: "memory".into(),
-        description: "Manage memory".into(),
-        hint: Some("show | add".into()),
-    }]);
-    for ws in [&mut phone, &mut desktop] {
-        let list = next_list(ws).await;
-        assert_eq!(names(&list), ["launch-config", "memory"]);
-        assert_eq!(list[1]["input"]["hint"], "show | add");
-    }
 
     let created = reqwest::Client::new()
         .post(
@@ -103,9 +91,69 @@ async fn a_change_reaches_every_connection_where_the_session_is_active() {
         .unwrap();
     assert!(created.status().is_success());
     for ws in [&mut phone, &mut desktop] {
-        assert_eq!(
-            names(&next_list(ws).await),
-            ["launch-config", "memory", "deploy"]
-        );
+        assert_eq!(names(&next_list(ws).await), ["launch-config", "deploy"]);
     }
+
+    let prompt = json!({ "sessionId": chat, "prompt": [{ "type": "text", "text": "hi" }] });
+    request(&mut phone, 2, "session/prompt", prompt).await;
+    adapter.sink().on_available_commands(vec![ProviderCommand {
+        name: "memory".into(),
+        description: "Manage memory".into(),
+        hint: Some("show | add".into()),
+    }]);
+    for ws in [&mut phone, &mut desktop] {
+        let list = next_list(ws).await;
+        assert_eq!(
+            names(&list),
+            ["launch-config", "memory"],
+            "the runtime decides which skills it runs"
+        );
+        assert_eq!(list[1]["input"]["hint"], "show | add");
+    }
+
+    adapter.sink().on_exit(Some(0));
+    for ws in [&mut phone, &mut desktop] {
+        assert_eq!(names(&next_list(ws).await), ["launch-config", "deploy"]);
+    }
+}
+
+#[tokio::test]
+async fn a_listed_skill_reaches_the_agent_as_a_selection_beside_the_typed_text() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    adapter.shelf.put("review");
+    adapter.shelf.select_by_path();
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    let params = json!({ "cwd": facade.cwd(), "mcpServers": [] });
+    let created = request(&mut ws, 1, "session/new", params).await;
+    assert_eq!(
+        names(&next_list(&mut ws).await),
+        ["launch-config", "review"]
+    );
+
+    let session = created["result"]["sessionId"].as_str().unwrap().to_owned();
+    let text = "/review the diff";
+    let prompt = json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] });
+    let reply = request(&mut ws, 2, "session/prompt", prompt).await;
+    assert!(reply.get("result").is_some(), "prompt failed: {reply}");
+    let skill = SkillInvocation {
+        name: "review".into(),
+        path: "/skills/review/SKILL.md".into(),
+    };
+    assert_eq!(adapter.sent(), [(text.to_owned(), Some(skill))]);
+    assert_eq!(user_texts(&facade, &session).await, [text]);
+}
+
+async fn user_texts(facade: &support::facade::FacadeServer, chat: &str) -> Vec<String> {
+    let url = facade
+        .server
+        .http_url(&format!("/api/chats/{chat}/messages"));
+    let payload: Value = reqwest::get(url).await.unwrap().json().await.unwrap();
+    let messages = payload["data"]["messages"].as_array().unwrap();
+    messages
+        .iter()
+        .filter(|message| message["type"] == "user")
+        .flat_map(|message| message["content"].as_array().unwrap())
+        .filter_map(|block| block["text"].as_str().map(str::to_owned))
+        .collect()
 }

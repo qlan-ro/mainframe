@@ -127,14 +127,6 @@ impl AdapterSession for ReplaySession {
         Box::pin(async { Ok(()) })
     }
 
-    fn send_command(
-        &self,
-        _command: String,
-        _args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async { Ok(()) })
-    }
-
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin(async move { Ok(self.drop_queued_prompt(&uuid)) })
     }

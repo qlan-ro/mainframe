@@ -2,6 +2,7 @@ use crate::DbError;
 use mainframe_types::chat::{ChatMessage, MessageContent};
 use mainframe_types::content::LeafContent;
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::skill::SkillInvocation;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,9 @@ pub struct QueuedInput {
     pub images: Vec<QueuedImage>,
     pub attachment_ids: Option<Vec<String>>,
     pub command: Option<QueuedCommand>,
+    /// A skill the turn also runs (`AdapterSession::send_skill_message`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<SkillInvocation>,
     pub message: ChatMessage,
     /// The dispatch attempt that last marked the row Unconfirmed. A late
     /// update from that attempt applies only while the row still carries it
@@ -72,6 +76,13 @@ impl QueuedInput {
             (false, false) => format!("{}\n\n{content}", self.text_prefix),
         };
         self.content = content.to_owned();
+        if self
+            .skill
+            .as_ref()
+            .is_some_and(|skill| !skill.named_by(content))
+        {
+            self.skill = None;
+        }
     }
 
     pub fn task_result_title(&self) -> Option<&str> {

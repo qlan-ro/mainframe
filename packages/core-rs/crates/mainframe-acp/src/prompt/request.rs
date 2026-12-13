@@ -38,7 +38,6 @@ pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorO
         ));
     }
     let send = send_meta(request.meta.as_ref())?;
-    validate_command(&send)?;
     let text = super::content::render(&request.prompt)?;
     if text.trim().is_empty() && send.attachment_ids.as_ref().is_none_or(Vec::is_empty) {
         return Err(invalid_params("prompt has no text"));
@@ -76,19 +75,4 @@ fn send_meta(meta: Option<&Value>) -> Result<PromptSendMeta, JsonRpcErrorObject>
     };
     serde_json::from_value(context.clone())
         .map_err(|error| invalid_params(&format!("_meta[\"{MAINFRAME_META_NAMESPACE}\"]: {error}")))
-}
-
-/// A named command reaches the CLI as a slash invocation, so its name must
-/// stay a bare identifier.
-fn validate_command(send: &PromptSendMeta) -> Result<(), JsonRpcErrorObject> {
-    let Some(command) = &send.command else {
-        return Ok(());
-    };
-    if !mainframe_types::ids::is_safe_identifier(&command.name) {
-        return Err(invalid_params("command.name must match ^[a-zA-Z0-9_-]+$"));
-    }
-    if command.source.is_empty() {
-        return Err(invalid_params("command.source must be non-empty"));
-    }
-    Ok(())
 }

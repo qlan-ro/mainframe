@@ -50,27 +50,6 @@ fn cmd_manager() -> (ChatManager, Arc<RecSession>) {
 }
 
 #[tokio::test]
-async fn calls_send_command_with_args_when_provided() {
-    let (mgr, session) = cmd_manager();
-    mgr.send_message(
-        "chat-1",
-        "/init --scope project",
-        None,
-        Some(CommandMeta {
-            name: "init".to_string(),
-            source: "claude".to_string(),
-            args: Some("--scope project".to_string()),
-        }),
-    )
-    .await
-    .unwrap();
-    let cmds = session.send_command_calls.lock().unwrap();
-    assert_eq!(cmds.len(), 1);
-    assert_eq!(cmds[0].0, "init");
-    assert_eq!(cmds[0].1.as_deref(), Some("--scope project"));
-}
-
-#[tokio::test]
 async fn a_mainframe_command_sends_its_template_then_the_typed_input_wrapped() {
     let template = mainframe_services::commands::find_mainframe_command("launch-config")
         .and_then(|command| command.prompt_template)
@@ -102,7 +81,6 @@ async fn a_mainframe_command_sends_its_template_then_the_typed_input_wrapped() {
         let (mgr, session) = cmd_manager();
         let command = CommandMeta {
             name: name.to_string(),
-            source: "mainframe".to_string(),
             args: args.map(str::to_string),
         };
         mgr.send_message("chat-1", &format!("/{name}"), None, Some(command))
@@ -124,10 +102,6 @@ async fn a_mainframe_command_sends_its_template_then_the_typed_input_wrapped() {
                 "{case}: the input follows the template"
             );
         }
-        assert!(
-            session.send_command_calls.lock().unwrap().is_empty(),
-            "{case}"
-        );
     }
 }
 
@@ -140,7 +114,6 @@ async fn calls_plain_send_message_with_raw_content_when_no_metadata() {
     let calls = session.send_message_calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "Hello world");
-    assert!(session.send_command_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -152,7 +125,6 @@ async fn sends_unknown_slash_command_as_plain_text() {
     let calls = session.send_message_calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "/insights");
-    assert!(session.send_command_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -164,7 +136,6 @@ async fn sends_unknown_slash_command_with_args_as_plain_text() {
     let calls = session.send_message_calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "/branch feature/my-feature");
-    assert!(session.send_command_calls.lock().unwrap().is_empty());
 }
 
 // ── command-first title (#257) ───────────────────────────────────────────────

@@ -65,14 +65,17 @@ impl ChatManager {
             .and_then(|c| c.lock_recover().context_breakdown.clone())
     }
 
-    /// The slash commands the chat's runtime last advertised, while it is in memory.
+    /// The catalog the chat's current session reported, `None` until it
+    /// reports one; another session's is never returned.
     pub fn get_provider_commands(
         &self,
         chat_id: &str,
-    ) -> Vec<mainframe_types::command::ProviderCommand> {
-        self.get_active(chat_id)
-            .map(|c| c.lock_recover().provider_commands.clone())
-            .unwrap_or_default()
+    ) -> Option<Vec<mainframe_types::command::ProviderCommand>> {
+        let cell = self.get_active(chat_id)?;
+        let active = cell.lock_recover();
+        let session = active.session.as_ref()?.id();
+        let catalog = active.provider_commands.as_ref()?;
+        (catalog.session_id == session).then(|| catalog.commands.clone())
     }
 
     /// Return all queued refs for a chat, oldest-first (enqueue order) —

@@ -10,7 +10,7 @@ fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission 
     PromptSubmission {
         text: text.to_owned(),
         attachment_ids: None,
-        command: None,
+        invocation: None,
         route,
         message_id: id.map(str::to_owned),
     }
@@ -94,11 +94,10 @@ async fn a_refused_send_is_never_inserted() {
 async fn a_mainframe_command_reaches_the_agent_under_its_message_id() {
     let (manager, _deps, session) = fixture(IdleTestSession::new()).await;
     let mut submission = prompt("/review", PromptRoute::Steer, Some("m1"));
-    submission.command = Some(CommandMeta {
+    submission.invocation = Some(Invocation::Builtin(CommandMeta {
         name: "review".into(),
-        source: "mainframe".into(),
         args: Some("the diff".into()),
-    });
+    }));
     let admission = manager.submit_prompt("c", submission).await.unwrap();
     assert!(matches!(admission, PromptAdmission::Inserted(id) if id == "m1"));
     assert_eq!(session.sent.lock_recover()[0].1.as_deref(), Some("m1"));

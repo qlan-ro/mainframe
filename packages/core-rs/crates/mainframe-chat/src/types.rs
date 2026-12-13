@@ -41,8 +41,15 @@ pub struct ActiveChat {
     /// a reload or an offloaded cell shows totals without it.
     pub context_breakdown: Option<ContextBreakdown>,
     pub(crate) last_viewed_at: Option<i64>,
-    /// The slash commands the session's runtime last advertised.
-    pub provider_commands: Vec<ProviderCommand>,
+    /// The slash commands a session's runtime last reported.
+    pub provider_commands: Option<ProviderCatalog>,
+}
+
+/// A runtime's slash commands and the session that reported them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderCatalog {
+    pub session_id: String,
+    pub commands: Vec<ProviderCommand>,
 }
 
 impl ActiveChat {
@@ -61,7 +68,7 @@ impl ActiveChat {
             last_used_at: now_ms(),
             context_breakdown: None,
             last_viewed_at: None,
-            provider_commands: Vec::new(),
+            provider_commands: None,
         }
     }
 }

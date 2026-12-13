@@ -20,7 +20,9 @@ pub enum PromptRoute {
 pub struct PromptSubmission {
     pub text: String,
     pub attachment_ids: Option<Vec<String>>,
-    pub command: Option<CommandMeta>,
+    /// Always held: a built-in's text is replaced, and a runtime loads a
+    /// skill only when a turn starts.
+    pub invocation: Option<Invocation>,
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
     pub message_id: Option<String>,
@@ -105,7 +107,7 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         let text = submission.text.as_str();
         let attachments = submission.attachment_ids.as_deref();
-        if submission.command.is_none() && submission.route != PromptRoute::Hold {
+        if submission.invocation.is_none() && submission.route != PromptRoute::Hold {
             let delivery = Delivery::Steer { id: Some(id) };
             match self.steer_with(chat_id, text, attachments, delivery).await {
                 Ok(()) => return Ok(()),
@@ -118,8 +120,8 @@ impl ChatManager {
                 Err(_) => {}
             }
         }
-        let command = submission.command.clone();
-        self.send_turn(chat_id, text, attachments, command, false, Some(id))
+        let invocation = submission.invocation.clone();
+        self.send_turn(chat_id, text, attachments, invocation, false, Some(id))
             .await
             .map(|_| ())
     }

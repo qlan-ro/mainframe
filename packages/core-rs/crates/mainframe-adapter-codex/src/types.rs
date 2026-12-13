@@ -158,7 +158,7 @@ pub struct ModelListResult {
 
 // --- User input ---
 
-/// `UserInput = TextInput | LocalImageInput`, tagged on `type`.
+/// The `UserInput` variants Mainframe sends, tagged on `type`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum UserInput {
@@ -168,6 +168,11 @@ pub enum UserInput {
         text_elements: Option<Vec<Value>>,
     },
     LocalImage {
+        path: String,
+    },
+    /// Runs the enabled skill whose `SKILL.md` is `path`.
+    Skill {
+        name: String,
         path: String,
     },
 }

@@ -1,5 +1,6 @@
 //! Slash commands named at the start of a prompt: the daemon runs its
-//! built-ins and passes every other name to the agent as typed.
+//! built-ins and passes every other name to the agent as typed. Only the
+//! text decides; prompt metadata never names a command.
 
 use std::time::Duration;
 
@@ -77,6 +78,29 @@ async fn a_prompt_runs_the_built_in_its_first_word_names_and_nothing_else() {
             "{name}: the typed text is the user message"
         );
         assert_eq!(reply["result"], answered_with(&inserted[0]), "{name}");
+        assert_eq!(agent_got(&session), [expected], "{name}");
+    }
+}
+
+#[tokio::test]
+async fn command_metadata_an_older_client_sends_changes_nothing() {
+    let cases = [
+        ("plain text", "hello", "hello".to_owned()),
+        (
+            "a built-in's text",
+            "/launch-config only the api",
+            launch_config(Some("only the api")),
+        ),
+    ];
+    for (name, text, expected) in cases {
+        let session = Session::new().await;
+        let mut client = session.client();
+        let mut request = prompt(1, &session.chat, text);
+        request["params"]["_meta"] = serde_json::json!({ "_mainframe.dev": {
+            "command": { "name": "launch-config", "source": "mainframe", "args": "all" }
+        } });
+        session.send(&client, request).await;
+        assert!(client.reply(1).await.get("result").is_some(), "{name}");
         assert_eq!(agent_got(&session), [expected], "{name}");
     }
 }

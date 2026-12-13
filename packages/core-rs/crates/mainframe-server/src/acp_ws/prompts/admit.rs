@@ -9,7 +9,7 @@ use std::sync::Arc;
 use mainframe_acp::prompt::{ParsedPrompt, SubmissionId};
 use mainframe_acp::rpc;
 use mainframe_chat::chat_manager::{
-    CommandMeta, PromptAdmission, PromptRoute, PromptSubmission, SendError,
+    Invocation, PromptAdmission, PromptRoute, PromptSubmission, SendError,
 };
 use mainframe_chat::message_cache::PromptPhase;
 use mainframe_types::acp::extensions::{PromptDelivery, PromptWithdrawal};
@@ -18,8 +18,7 @@ use sha2::{Digest, Sha256};
 use tracing::error;
 
 use super::super::facade_conn::{FacadeConnection, SessionLockWait};
-use super::super::session_commands::builtin_invocation;
-use super::{Outcome, PromptDesk};
+use super::{Outcome, PromptDesk, SlashResolver};
 
 impl PromptDesk {
     pub(super) fn admit(
@@ -27,6 +26,7 @@ impl PromptDesk {
         id: SubmissionId,
         prompt: ParsedPrompt,
         connection: &Arc<FacadeConnection>,
+        resolver: Arc<dyn SlashResolver>,
     ) {
         // Queued here, on the socket loop, so arrival order is admission order.
         let turn = connection.enqueue_prompt_lock(&prompt.session_id);
@@ -36,7 +36,7 @@ impl PromptDesk {
             // Its own task, so a panic still answers every attempt waiting on it.
             let work = tokio::spawn({
                 let desk = Arc::clone(&desk);
-                async move { desk.run(id, prompt, turn).await }
+                async move { desk.run(id, prompt, turn, resolver).await }
             });
             if let Err(panic) = work.await {
                 error!(session_id = session, error = %panic, "session/prompt failed");
@@ -46,7 +46,13 @@ impl PromptDesk {
         });
     }
 
-    async fn run(&self, id: SubmissionId, prompt: ParsedPrompt, turn: SessionLockWait) {
+    async fn run(
+        &self,
+        id: SubmissionId,
+        prompt: ParsedPrompt,
+        turn: SessionLockWait,
+        resolver: Arc<dyn SlashResolver>,
+    ) {
         let session = prompt.session_id.as_str();
         let admission = {
             let _turn = turn.guard().await;
@@ -60,7 +66,11 @@ impl PromptDesk {
                 let missing = rpc::session_not_found(session);
                 return self.finish(session, id, Outcome::Failed(missing));
             }
-            let admission = self.enter(&prompt).await;
+            let invocation = match &prompt.slash {
+                Some(slash) => resolver.invocation(session, slash).await,
+                None => None,
+            };
+            let admission = self.enter(&prompt, invocation).await;
             if let Ok(PromptAdmission::Held(message_id, _)) = &admission {
                 let withdrawn = self.ledger.lock_recover().held(session, id, message_id);
                 if withdrawn.is_some() {
@@ -83,7 +93,11 @@ impl PromptDesk {
         self.finish(session, id, outcome);
     }
 
-    async fn enter(&self, prompt: &ParsedPrompt) -> Result<PromptAdmission, SendError> {
+    async fn enter(
+        &self,
+        prompt: &ParsedPrompt,
+        invocation: Option<Invocation>,
+    ) -> Result<PromptAdmission, SendError> {
         let session = prompt.session_id.as_str();
         let key = prompt.idempotency_key.as_deref();
         let message_id = key.map(|key| keyed_message_id(session, key));
@@ -93,25 +107,21 @@ impl PromptDesk {
             return Ok(admission);
         }
         self.port
-            .submit(session, submission(prompt, message_id))
+            .submit(session, submission(prompt, invocation, message_id))
             .await
     }
 }
 
-fn submission(prompt: &ParsedPrompt, message_id: Option<String>) -> PromptSubmission {
+fn submission(
+    prompt: &ParsedPrompt,
+    invocation: Option<Invocation>,
+    message_id: Option<String>,
+) -> PromptSubmission {
     let send = &prompt.send;
     PromptSubmission {
         text: prompt.text.clone(),
         attachment_ids: send.attachment_ids.clone(),
-        command: send
-            .command
-            .as_ref()
-            .map(|command| CommandMeta {
-                name: command.name.clone(),
-                source: command.source.clone(),
-                args: command.args.clone(),
-            })
-            .or_else(|| builtin_invocation(prompt.slash.as_ref())),
+        invocation,
         route: match send.delivery.unwrap_or_default() {
             PromptDelivery::Hold => PromptRoute::Hold,
             PromptDelivery::Steer => PromptRoute::Steer,

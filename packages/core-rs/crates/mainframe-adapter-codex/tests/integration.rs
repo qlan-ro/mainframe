@@ -89,6 +89,8 @@ mod rollout_reader_archived;
 mod rollout_unified_exec;
 #[path = "send_message_input.rs"]
 mod send_message_input;
+#[path = "skill_input.rs"]
+mod skill_input;
 #[path = "spawn_handshake.rs"]
 mod spawn_handshake;
 #[path = "turn_error.rs"]

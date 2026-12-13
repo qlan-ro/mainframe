@@ -28,6 +28,7 @@ impl SessionSinkImpl {
         {
             return;
         }
+        self.clear_provider_commands(cell.as_deref());
         let expected = cell
             .as_deref()
             .and_then(|cell| self.take_expected_exit(cell));

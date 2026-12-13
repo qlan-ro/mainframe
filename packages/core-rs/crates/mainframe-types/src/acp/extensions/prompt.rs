@@ -23,27 +23,14 @@ pub enum PromptRemedy {
     UnarchiveNativeSession,
 }
 
-/// A slash-command invocation riding [`PromptSendMeta`] (formerly the legacy
-/// `message.send` frame's `metadata.command`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MessageSendCommand {
-    pub name: String,
-    pub source: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<String>,
-}
-
 /// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries:
-/// uploaded attachment ids, the slash-command invocation, and how the prompt
-/// meets running foreground work. A plain ACP peer sends none of it.
+/// uploaded attachment ids and how the prompt meets running foreground work.
+/// A plain ACP peer sends none of it. A slash command is the prompt's text.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PromptSendMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachment_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<MessageSendCommand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<PromptDelivery>,
 }
@@ -70,7 +57,6 @@ pub enum PromptDelivery {
 pub struct PromptCapabilitiesMeta {
     pub delivery: Vec<PromptDelivery>,
     pub attachment_ids: bool,
-    pub command: bool,
 }
 
 /// Why a `session/prompt` was answered with `-32800` before insertion: the

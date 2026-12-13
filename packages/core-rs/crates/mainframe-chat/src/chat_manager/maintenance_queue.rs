@@ -40,7 +40,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<&CommandMeta>,
+        invocation: Option<&Invocation>,
         message_id: Option<&str>,
     ) -> Result<Option<String>, SendError> {
         self.shared.restore_queue_pause(chat_id)?;
@@ -65,7 +65,7 @@ impl ChatManager {
                 chat_id,
                 content,
                 attachment_ids,
-                command.cloned(),
+                invocation.cloned(),
                 message_id,
             )
             .await?;
@@ -86,9 +86,9 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
     ) -> Result<String, SendError> {
-        self.enqueue_input_as(chat_id, content, attachment_ids, command, None)
+        self.enqueue_input_as(chat_id, content, attachment_ids, invocation, None)
             .await
     }
 
@@ -97,7 +97,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
         message_id: Option<&str>,
     ) -> Result<String, SendError> {
         let outgoing = self
@@ -107,7 +107,7 @@ impl ChatManager {
             chat_id,
             content,
             attachment_ids,
-            command,
+            invocation,
             outgoing,
             message_id,
         );

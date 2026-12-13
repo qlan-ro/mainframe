@@ -2,35 +2,37 @@ use super::*;
 use crate::chat_manager::send_entry::LiveSession;
 
 impl ChatManager {
-    /// Command dispatch: store and emit the user's text, title the chat, hand the
-    /// command to the adapter (wrapped for mainframe-source commands), mark working.
+    /// A built-in's dispatch: store and emit the user's text and attachments,
+    /// title the chat, send the built-in's prompt under the stored message's
+    /// id, mark working.
     pub(in crate::chat_manager) async fn dispatch_command(
         &self,
         cmd: CommandMeta,
         (post, session): &LiveSession,
         chat_id: &str,
-        content: &str,
+        typed: Typed<'_>,
         handoff: Option<&str>,
-        message_id: Option<&str>,
     ) -> Result<(), SendError> {
         // A command dispatched while another turn is already running is not a
         // turn start — a turn is already in progress. Only a command sent to a
         // free chat opens one.
         let was_working =
             post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
+        let outgoing = self
+            .prepare_outgoing(chat_id, typed.content, typed.attachment_ids)
+            .await;
         let message = self.store_user_message(
             chat_id,
-            vec![MessageContent::Leaf(LeafContent::Text {
-                text: content.to_string(),
-                parent_tool_use_id: None,
-            })],
+            outgoing.message_content,
             HashMap::from([("provisional".to_owned(), serde_json::json!(true))]),
-            None,
-            message_id.map(str::to_owned),
+            typed.attachment_ids,
+            typed.message_id.map(str::to_owned),
         );
-        self.assign_initial_title(post, chat_id, content);
+        self.assign_initial_title(post, chat_id, typed.content);
 
-        if let Err(error) = hand_over(session, &cmd, handoff, &message.id).await {
+        let text = with_handoff(handoff, builtin_prompt(&cmd, &outgoing.prefix));
+        let sent = session.send_message(text, outgoing.images, Some(message.id.clone()));
+        if let Err(error) = sent.await {
             let error = SendError::from(error);
             if error.never_delivered() {
                 self.shared
@@ -59,28 +61,18 @@ impl ChatManager {
     }
 }
 
-/// Mainframe-source commands go out as a wrapped message under the stored
-/// message's id: the built-in's template, then any input the user typed
-/// after the name. The rest are the CLI's own commands.
-async fn hand_over(
-    session: &Arc<dyn AdapterSession>,
-    cmd: &CommandMeta,
-    handoff: Option<&str>,
-    message_id: &str,
-) -> Result<(), AdapterError> {
-    if cmd.source != "mainframe" {
-        return session
-            .send_command(cmd.name.clone(), cmd.args.clone())
-            .await;
-    }
+/// What the agent gets for a built-in: its template, then any input the user
+/// typed after the name, wrapped; the text of attached files goes first.
+pub(in crate::chat_manager) fn builtin_prompt(cmd: &CommandMeta, prefix: &str) -> String {
     let template = find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template);
     let body = match (template, cmd.args.as_deref()) {
         (Some(template), Some(input)) => Some(format!("{template}\n\nThe user added:\n{input}")),
         (template, input) => template.or_else(|| input.map(str::to_owned)),
     };
     let wrapped = wrap_mainframe_command(&cmd.name, body.as_deref());
-    let uuid = Some(message_id.to_owned());
-    session
-        .send_message(with_handoff(handoff, wrapped), Vec::new(), uuid)
-        .await
+    if prefix.is_empty() {
+        wrapped
+    } else {
+        format!("{prefix}\n\n{wrapped}")
+    }
 }

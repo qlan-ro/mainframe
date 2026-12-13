@@ -1,9 +1,14 @@
 use super::*;
+use crate::types::UserInput;
+use mainframe_types::skill::SkillInvocation;
 impl CodexSession {
+    /// A turn with `message` and `images`; with `skill`, one that also runs
+    /// that skill, sent after the text as the app-server's own clients do.
     pub(super) async fn send_message_inner(
         &self,
         message: String,
         images: Vec<ImageInput>,
+        skill: Option<SkillInvocation>,
         uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
@@ -12,9 +17,16 @@ impl CodexSession {
         };
 
         let crate::user_input::TurnInput {
-            input,
+            mut input,
             undeliverable,
         } = crate::user_input::build_turn_input(&message, &images);
+        if let Some(skill) = skill {
+            crate::skills::require_enabled(&client, &self.project_path, &skill).await?;
+            input.push(UserInput::Skill {
+                name: skill.name,
+                path: skill.path,
+            });
+        }
         let input = serde_json::to_value(&input).map_err(AdapterError::from)?;
 
         let cfg = self.config.lock_recover().clone();

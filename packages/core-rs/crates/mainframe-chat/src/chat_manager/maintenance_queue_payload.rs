@@ -48,7 +48,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
-        command: Option<CommandMeta>,
+        invocation: Option<Invocation>,
         outgoing: Outgoing,
         message_id: Option<&str>,
     ) -> QueuedInput {
@@ -65,20 +65,16 @@ impl ChatManager {
                 Some(metadata),
                 Some(uuid.clone()),
             );
+        let (command, skill) = match invocation {
+            Some(Invocation::Builtin(c)) => (Some(c), None),
+            Some(Invocation::Skill(skill)) => (None, Some(skill)),
+            None => (None, None),
+        };
         QueuedInput {
             delivery: Default::default(),
             uuid,
             content: content.to_owned(),
-            text_prefix: if content.is_empty() {
-                outgoing.text.clone()
-            } else {
-                outgoing
-                    .text
-                    .strip_suffix(content)
-                    .and_then(|p| p.strip_suffix("\n\n"))
-                    .unwrap_or_default()
-                    .to_owned()
-            },
+            text_prefix: text_prefix(content, &outgoing.text),
             prepared_text: outgoing.text,
             images: outgoing
                 .images
@@ -93,13 +89,26 @@ impl ChatManager {
             message,
             command: command.map(|c| QueuedCommand {
                 name: c.name,
-                source: c.source,
+                source: MAINFRAME_SOURCE.into(),
                 args: c.args,
             }),
+            skill,
             attempt: None,
             task_results: Vec::new(),
         }
     }
+}
+
+/// What attachments put before the typed text in the prepared text.
+fn text_prefix(content: &str, prepared: &str) -> String {
+    if content.is_empty() {
+        return prepared.to_owned();
+    }
+    prepared
+        .strip_suffix(content)
+        .and_then(|p| p.strip_suffix("\n\n"))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde_json::Value> {
@@ -140,36 +149,38 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
             path: image.path,
         })
         .collect();
-    match &input.command {
-        Some(cmd) if cmd.source != "mainframe" => {
+    let uuid = Some(input.uuid.clone());
+    match (&input.command, &input.skill) {
+        (Some(cmd), _) if cmd.source != MAINFRAME_SOURCE => {
+            Err(AdapterError::DeliveryRejected(format!(
+                "/{} is not a Mainframe command, so it was not sent.",
+                cmd.name
+            )))
+        }
+        (Some(cmd), _) => {
+            let cmd = CommandMeta {
+                name: cmd.name.clone(),
+                args: cmd.args.clone(),
+            };
+            let text = super::send::command::builtin_prompt(&cmd, &input.text_prefix);
+            session.send_message(text, images, uuid).await
+        }
+        (None, Some(skill)) => {
+            let text = input.prepared_text.clone();
             session
-                .send_queued_command(cmd.name.clone(), cmd.args.clone(), input.uuid.clone())
+                .send_skill_message(text, images, skill.clone(), uuid)
                 .await
         }
-        Some(cmd) => {
-            let args = cmd
-                .args
-                .clone()
-                .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
-            session
-                .send_message(
-                    wrap_mainframe_command(&cmd.name, args.as_deref()),
-                    images,
-                    Some(input.uuid.clone()),
-                )
-                .await
-        }
-        None => {
-            session
-                .send_message(
-                    input.prepared_text.clone(),
-                    images,
-                    Some(input.uuid.clone()),
-                )
-                .await
+        (None, None) => {
+            let text = input.prepared_text.clone();
+            session.send_message(text, images, uuid).await
         }
     }
 }
+
+/// The source a queued built-in is stored under; a row an older daemon
+/// stored for an agent command is refused rather than run as a built-in.
+const MAINFRAME_SOURCE: &str = "mainframe";
 
 #[cfg(test)]
 #[path = "task_result_queue_tests.rs"]

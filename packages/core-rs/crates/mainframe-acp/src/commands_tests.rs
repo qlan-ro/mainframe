@@ -40,14 +40,18 @@ fn names_and_descriptions(commands: &[AvailableCommand]) -> Vec<(&str, &str)> {
         .collect()
 }
 
+fn listed(provider: Option<&[ProviderCommand]>, skills: &[Skill]) -> Vec<AvailableCommand> {
+    effective_commands(&CommandSources {
+        adapter_id: "claude",
+        builtins: &[builtin("launch-config")],
+        provider,
+        skills,
+        structured_skills: false,
+    })
+}
+
 #[test]
-fn a_name_goes_to_the_first_source_that_has_it_in_a_stable_order() {
-    let builtins = [builtin("launch-config")];
-    let provider = [
-        provider("launch-config"),
-        provider("memory"),
-        provider("memory"),
-    ];
+fn before_the_runtime_reports_a_catalog_skills_follow_the_built_ins_in_a_stable_order() {
     let skills = [
         skill("review", SkillScope::Plugin, Some("tools:review")),
         skill("memory", SkillScope::Project, None),
@@ -55,27 +59,47 @@ fn a_name_goes_to_the_first_source_that_has_it_in_a_stable_order() {
         skill("triage", SkillScope::Project, None),
         skill("launch-config", SkillScope::Project, None),
     ];
-    let sources = |skills: &[Skill]| -> Vec<AvailableCommand> {
-        effective_commands(&CommandSources {
-            adapter_id: "claude",
-            builtins: &builtins,
-            provider: &provider,
-            skills,
-        })
-    };
-    let listed = sources(&skills);
+    let shown = listed(None, &skills);
     assert_eq!(
-        names_and_descriptions(&listed),
+        names_and_descriptions(&shown),
         [
             ("launch-config", "builtin launch-config"),
-            ("memory", "provider memory"),
+            ("memory", "Project memory"),
             ("tools:review", "Plugin review"),
             ("triage", "Project triage"),
         ]
     );
     let mut reversed = skills.to_vec();
     reversed.reverse();
-    assert_eq!(sources(&reversed), listed, "scan order does not matter");
+    assert_eq!(listed(None, &reversed), shown, "scan order does not matter");
+}
+
+#[test]
+fn the_runtime_catalog_decides_which_skills_a_prompt_can_run() {
+    let catalog = [
+        provider("launch-config"),
+        provider("memory"),
+        provider("memory"),
+        provider("compact"),
+    ];
+    let skills = [
+        skill("memory", SkillScope::Project, None),
+        skill("triage", SkillScope::Global, None),
+    ];
+    assert_eq!(
+        names_and_descriptions(&listed(Some(&catalog), &skills)),
+        [
+            ("launch-config", "builtin launch-config"),
+            ("memory", "Project memory"),
+            ("compact", "provider compact"),
+        ],
+        "a built-in wins its name, a skill the runtime lists keeps its label, one it lacks is gone"
+    );
+    assert_eq!(
+        names_and_descriptions(&listed(Some(&[]), &skills)),
+        [("launch-config", "builtin launch-config")],
+        "an empty catalog runs no skill"
+    );
 }
 
 #[test]
@@ -89,8 +113,9 @@ fn names_a_prompt_could_not_invoke_are_left_out() {
     let listed = effective_commands(&CommandSources {
         adapter_id: "agy",
         builtins: &[],
-        provider: &provider,
+        provider: Some(&provider),
         skills: &[],
+        structured_skills: false,
     });
     assert_eq!(names_and_descriptions(&listed), [("ok", "provider ok")]);
 }
@@ -104,8 +129,9 @@ fn each_entry_says_where_it_comes_from_and_takes_text_input() {
     let listed = effective_commands(&CommandSources {
         adapter_id: "agy",
         builtins: &[builtin("launch-config")],
-        provider: &[hinted, provider("plain")],
+        provider: Some(&[hinted, provider("plain"), provider("review")]),
         skills: &[skill("review", SkillScope::Global, None)],
+        structured_skills: false,
     });
     let wire = serde_json::to_value(&listed).unwrap();
     assert_eq!(
@@ -126,4 +152,43 @@ fn each_entry_says_where_it_comes_from_and_takes_text_input() {
               } } },
         ])
     );
+}
+
+#[test]
+fn a_prompt_resolves_the_listed_entry_its_exact_name_names() {
+    let codex_skill = Skill {
+        adapter_id: "codex".into(),
+        file_path: "/repo/.agents/skills/review/SKILL.md".into(),
+        ..skill("review", SkillScope::Project, None)
+    };
+    let catalog = |structured_skills| {
+        effective_catalog(&CommandSources {
+            adapter_id: "codex",
+            builtins: &[builtin("launch-config")],
+            provider: None,
+            skills: &[
+                codex_skill.clone(),
+                skill("launch-config", SkillScope::Project, None),
+            ],
+            structured_skills,
+        })
+    };
+    let target =
+        |catalog: &[CatalogEntry], name: &str| resolve(catalog, name).map(|e| e.target.clone());
+    let structured = catalog(true);
+    assert_eq!(
+        target(&structured, "launch-config"),
+        Some(CommandTarget::Builtin)
+    );
+    assert_eq!(
+        target(&structured, "review"),
+        Some(CommandTarget::Skill(SkillInvocation {
+            name: "review".into(),
+            path: "/repo/.agents/skills/review/SKILL.md".into(),
+        }))
+    );
+    for unlisted in ["revie", "reviewx", "Review"] {
+        assert_eq!(target(&structured, unlisted), None, "{unlisted}");
+    }
+    assert_eq!(target(&catalog(false), "review"), Some(CommandTarget::Text));
 }

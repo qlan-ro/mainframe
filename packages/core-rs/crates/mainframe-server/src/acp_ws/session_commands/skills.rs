@@ -59,6 +59,15 @@ impl SkillCache {
         (Arc::clone(&entry.skills), claim)
     }
 
+    /// The skills the last scan found, claiming no scan: what the chat's
+    /// list was built from.
+    pub(super) fn peek(&self, key: &SkillKey) -> Arc<[Skill]> {
+        let entries = self.0.lock_recover();
+        entries
+            .get(key)
+            .map_or_else(Arc::default, |entry| Arc::clone(&entry.skills))
+    }
+
     /// Record a scan's result, `None` when it failed. Returns whether the set
     /// changed and, when an edit makes another scan due, its claim.
     pub(super) fn finish(

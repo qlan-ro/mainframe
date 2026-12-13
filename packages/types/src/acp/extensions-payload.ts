@@ -176,15 +176,13 @@ export const ItemMetaSchema = z
 export type ItemMeta = z.infer<typeof ItemMetaSchema>;
 
 /**
- * The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries
- * (desktop-cutover pass): uploaded attachment ids and the slash-command
- * invocation — the two fields the legacy `message.send` frame carried that
- * the core ACP prompt has no construct for.
+ * The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries:
+ * uploaded attachment ids, which the core ACP prompt has no construct for.
+ * A slash command is the prompt's text, never metadata.
  */
 export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
-    command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
     /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
     steer: z.boolean().optional(),
   })

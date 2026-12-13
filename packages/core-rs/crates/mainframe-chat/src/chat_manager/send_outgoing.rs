@@ -7,6 +7,8 @@ pub(super) struct Outgoing {
     pub(super) attachment_previews: Vec<serde_json::Value>,
     pub(super) message_content: Vec<MessageContent>,
     pub(super) text: String,
+    /// The text of attached files, which `text` opens with.
+    pub(super) prefix: String,
 }
 
 impl ChatManager {
@@ -33,20 +35,20 @@ impl ChatManager {
                 parent_tool_use_id: None,
             }));
         }
-        let text = if !text_prefix.is_empty() {
-            if content.is_empty() {
-                text_prefix.join("\n")
-            } else {
-                format!("{}\n\n{}", text_prefix.join("\n"), content)
-            }
-        } else {
+        let prefix = text_prefix.join("\n");
+        let text = if prefix.is_empty() {
             content.to_string()
+        } else if content.is_empty() {
+            prefix.clone()
+        } else {
+            format!("{prefix}\n\n{content}")
         };
         Outgoing {
             images,
             attachment_previews,
             message_content,
             text,
+            prefix,
         }
     }
 }

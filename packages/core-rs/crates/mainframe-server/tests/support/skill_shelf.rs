@@ -1,6 +1,7 @@
 //! A writable skill set in memory that records where it was listed.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_adapter_api::{AdapterError, BoxFuture, SkillsProvider};
 use mainframe_types::skill::{CreateSkillInput, Skill, SkillScope};
@@ -9,11 +10,17 @@ use mainframe_types::skill::{CreateSkillInput, Skill, SkillScope};
 pub struct SkillShelf {
     skills: Mutex<Vec<Skill>>,
     listed_at: Mutex<Vec<String>>,
+    structured: AtomicBool,
 }
 
 impl SkillShelf {
     pub fn put(&self, name: &str) {
         self.skills.lock().unwrap().push(skill(name));
+    }
+
+    /// Lets a prompt select a listed skill, the way Codex takes one.
+    pub fn select_by_path(&self) {
+        self.structured.store(true, Ordering::Relaxed);
     }
 
     /// Every directory a scan asked for, oldest first.
@@ -31,7 +38,7 @@ fn skill(name: &str) -> Skill {
         description: format!("The {name} skill"),
         scope: SkillScope::Project,
         plugin_name: None,
-        file_path: String::new(),
+        file_path: format!("/skills/{name}/SKILL.md"),
         content: String::new(),
         invocation_name: None,
     }
@@ -40,6 +47,10 @@ fn skill(name: &str) -> Skill {
 impl SkillsProvider for SkillShelf {
     fn writable(&self) -> bool {
         true
+    }
+
+    fn structured_invocation(&self) -> bool {
+        self.structured.load(Ordering::Relaxed)
     }
 
     fn list_skills(&self, project: String) -> BoxFuture<'_, Result<Vec<Skill>, AdapterError>> {

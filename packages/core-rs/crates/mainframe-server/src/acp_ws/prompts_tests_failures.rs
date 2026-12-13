@@ -89,7 +89,7 @@ async fn a_panicked_admission_answers_every_attempt_waiting_on_it() {
     let (desk, connection, mut rx) = desk_on(Failing::new(2, true));
     for id in [1, 2] {
         let request = serde_json::from_value(keyed(id, "chat-1", "hello", "k")).unwrap();
-        desk.prompt(request, &connection);
+        desk.prompt(request, &connection, Arc::new(NoCommands));
     }
     let mut answered = Vec::new();
     for _ in 0..2 {
@@ -110,6 +110,7 @@ async fn a_cancel_during_a_failing_send_answers_cancelled() {
     desk.prompt(
         serde_json::from_value(prompt(1, "chat-1", "hello")).unwrap(),
         &connection,
+        Arc::new(NoCommands),
     );
     port.entered.notified().await;
 
