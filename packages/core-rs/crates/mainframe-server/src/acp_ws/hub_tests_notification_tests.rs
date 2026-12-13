@@ -138,10 +138,16 @@ async fn compaction_events_notify_attached_connections_with_the_phase() {
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
     hub.attach(&conn, "chat-1");
 
-    hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-        chat_id: "chat-1".to_string(),
-        phase: CompactionPhase::Started,
-    });
+    for phase in [
+        CompactionPhase::Started,
+        CompactionPhase::Reset,
+        CompactionPhase::Done,
+    ] {
+        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+            chat_id: "chat-1".to_string(),
+            phase,
+        });
+    }
     hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
         chat_id: "chat-2".to_string(),
         phase: CompactionPhase::Done,
@@ -150,12 +156,14 @@ async fn compaction_events_notify_attached_connections_with_the_phase() {
     let frames = drain(&mut rx);
     assert_eq!(
         frames.len(),
-        1,
+        3,
         "only the attached chat notifies: {frames:?}"
     );
-    assert_eq!(frames[0]["method"], json!("_mainframe.dev/compaction"));
-    assert_eq!(frames[0]["params"]["sessionId"], json!("chat-1"));
-    assert_eq!(frames[0]["params"]["phase"], json!("started"));
+    for (frame, phase) in frames.iter().zip(["started", "reset", "done"]) {
+        assert_eq!(frame["method"], json!("_mainframe.dev/compaction"));
+        assert_eq!(frame["params"]["sessionId"], json!("chat-1"));
+        assert_eq!(frame["params"]["phase"], json!(phase));
+    }
 }
 
 #[tokio::test]

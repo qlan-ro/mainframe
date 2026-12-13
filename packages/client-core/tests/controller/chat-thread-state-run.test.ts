@@ -81,6 +81,7 @@ describe('transient states of the run', () => {
   it.each<[ChatStateEvent, kept: { retry: boolean; compacting: boolean }]>([
     [START, { retry: true, compacting: true }],
     [{ type: 'retry.cleared' }, { retry: false, compacting: true }],
+    [{ type: 'compact.reset' }, { retry: true, compacting: false }],
     [{ type: 'compact.done' }, { retry: true, compacting: false }],
     [{ type: 'run.cancelling' }, { retry: false, compacting: true }],
     [{ type: 'transcript.cleared' }, { retry: false, compacting: true }],
@@ -103,7 +104,7 @@ describe('transient states of the run', () => {
 
   it('returns the same state for a signal that changes nothing', () => {
     expect(reduce([retry(2, 5), { type: 'compact.started' }], busy)).toBe(busy);
-    expect(reduce([{ type: 'retry.cleared' }, { type: 'compact.done' }])).toBe(ready);
+    expect(reduce([{ type: 'retry.cleared' }, { type: 'compact.reset' }])).toBe(ready);
   });
 
   const text = { type: 'text', text: 'hi' };

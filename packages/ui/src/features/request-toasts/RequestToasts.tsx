@@ -19,6 +19,7 @@ interface ObserveProps {
   port: number;
   busy: boolean;
   showGates: boolean;
+  showOffers: boolean;
   enabled: Partial<Record<GateKind, boolean>>;
   report: Report;
 }
@@ -99,7 +100,7 @@ function worktreeToasts(
 }
 
 function RequestProbe(props: ObserveProps) {
-  const { chatId, port, session, showGates, report, busy, enabled } = props;
+  const { chatId, port, session, showGates, showOffers, report, busy, enabled } = props;
   const registered = useSyncExternalStore(chatControllerRegistry.subscribe, () => chatControllerRegistry.get(chatId));
   const controller = registered ?? chatControllerRegistry.getOrCreate(chatId, port);
   const permissions = useSyncExternalStore(
@@ -108,7 +109,7 @@ function RequestProbe(props: ObserveProps) {
   );
   const offers = useSyncExternalStore(
     (listener) => controller.subscribeState(listener),
-    () => controller.getState().worktreeOffers,
+    () => (showOffers ? controller.getState().worktreeOffers : null),
   );
   const switching = useSyncExternalStore(
     (listener) => controller.subscribeState(listener),
@@ -133,11 +134,9 @@ function RequestProbe(props: ObserveProps) {
   }, [switching, controller, chatId]);
 
   useEffect(() => {
-    const reply: ReplyFn = async (response, optionId) => {
-      await controller.replyToPermission(response, optionId);
-    };
+    const reply: ReplyFn = (response, optionId) => controller.replyToPermission(response, optionId);
     const gates = showGates ? permissionToasts(Object.values(permissions), chatId, session, enabled, reply) : [];
-    const worktrees = worktreeToasts(offers, {
+    const worktrees = worktreeToasts(offers ?? {}, {
       chatId,
       session,
       busy,
@@ -239,6 +238,7 @@ export function RequestToasts({ port }: { port: number }) {
   const active = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id);
   const items = useSessionItems();
   const enabled = useRequestToastPreferences((s) => s.enabled);
+  const showOffers = useRequestToastPreferences((s) => s.worktreeOffers);
   const hasGateToasts = Object.values(enabled).some(Boolean);
   const [byChat, setByChat] = useState<Record<string, RequestToast[]>>({});
   const report: Report = useCallback((chatId, requests) => {
@@ -270,6 +270,7 @@ export function RequestToasts({ port }: { port: number }) {
           port={port}
           busy={item.custom.isRunning === true && !item.custom.hasPending}
           showGates={hasGateToasts && item.custom.hasPending && id !== active}
+          showOffers={showOffers}
           enabled={enabled}
           report={report}
         />

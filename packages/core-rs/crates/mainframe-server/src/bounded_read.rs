@@ -1,6 +1,7 @@
 use std::{io, path::Path};
 
-use tokio::io::AsyncReadExt as _;
+use std::fs::{File, Metadata};
+use std::io::Read;
 
 pub(crate) const MIB: u64 = 1024 * 1024;
 pub(crate) const TEXT_LIMIT: u64 = 2 * MIB;
@@ -16,22 +17,35 @@ pub(crate) enum ReadError {
 }
 
 pub(crate) async fn read(path: impl AsRef<Path>, limit: u64) -> Result<Vec<u8>, ReadError> {
-    let mut options = tokio::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32);
-    let file = options.open(path).await?;
-    let metadata = file.metadata().await?;
+    let path = path.as_ref().to_owned();
+    tokio::task::spawn_blocking(move || {
+        #[cfg(unix)]
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32);
+        read_open(options.open(path)?, limit)
+    })
+    .await
+    .map_err(io::Error::other)?
+}
+
+pub(crate) fn check(file: &File, limit: u64) -> Result<Metadata, ReadError> {
+    let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(ReadError::NotRegular);
     }
     if metadata.len() > limit {
         return Err(ReadError::TooLarge);
     }
+    Ok(metadata)
+}
+
+pub(crate) fn read_open(file: File, limit: u64) -> Result<Vec<u8>, ReadError> {
+    check(&file, limit)?;
     let mut bytes = Vec::new();
-    file.take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .await?;
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
         return Err(ReadError::TooLarge);
     }

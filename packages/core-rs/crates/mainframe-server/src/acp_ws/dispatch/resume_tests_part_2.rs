@@ -103,6 +103,7 @@ async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
         vec![
             "reply:7",
             "_mainframe.dev/replay_batch",
+            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
             "_mainframe.dev/replay_complete",
         ]
@@ -132,6 +133,7 @@ async fn a_connection_that_did_not_opt_in_keeps_the_per_update_replay() {
             "reply:7",
             "session/update",
             "session/update",
+            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
             "_mainframe.dev/replay_complete",
         ]

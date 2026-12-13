@@ -33,8 +33,8 @@
  *   file-tree-copy-path / file-tree-copy-relative-path — context-menu copy actions
  *   viewer-shell-reveal      — a viewer tab's "Reveal in file tree" button
  *   surface-rail-workspace     — MainToolbar toggle for the workspace surface
- *   workspace-picker-open-file — the empty-state card's "Open file…" row
- *   workspace-pane-open-file-<paneId> — the same action inside a pane's `+` menu
+ *   workspace-picker-search-files — project search on the empty card
+ *   workspace-pane-search-files-<paneId> — the same action inside a pane's `+` menu
  *   file-picker-dialog       — FilePickerDialog root
  *   file-picker-input        — search input
  *   file-picker-row-<path>   — a search result row

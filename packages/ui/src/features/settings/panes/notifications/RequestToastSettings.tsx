@@ -1,8 +1,9 @@
-import { gateKinds, type GateKind } from './request-model';
-import { useRequestToastPreferences } from './request-toast-preferences';
+import { gateKinds, type GateKind } from '@/features/request-toasts/request-model';
+import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
+import { ToggleRow } from '../shared/ToggleRow';
 
 export function RequestToastSettings() {
-  const { enabled, setEnabled } = useRequestToastPreferences();
+  const { enabled, setEnabled, worktreeOffers, setWorktreeOffers } = useRequestToastPreferences();
   return (
     <fieldset className="flex flex-col gap-2 rounded-md border p-3">
       <legend className="px-1 text-sm font-medium">In-app requests</legend>
@@ -20,10 +21,13 @@ export function RequestToastSettings() {
           </select>
         </label>
       ))}
-      <div className="flex flex-wrap justify-between gap-2 text-sm">
-        <span>Worktree Switch</span>
-        <span className="text-muted-foreground">Also as a toast</span>
-      </div>
+      <ToggleRow
+        label="Worktree offers"
+        description="Show a toast when you can switch a session to a new worktree."
+        checked={worktreeOffers}
+        onChange={setWorktreeOffers}
+        testId="settings-notify-worktree-offers-toggle"
+      />
     </fieldset>
   );
 }

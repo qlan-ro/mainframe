@@ -7,7 +7,7 @@
  * (useFileSearch), so cmdk runs with `shouldFilter={false}` and contributes
  * the input, listbox semantics and keyboard navigation.
  *
- * On selection, emits `emitSurfaceIntent({ type: 'open-file', path })` and
+ * On selection, emits the daemon's literal path in an open-file intent and
  * closes. Mounted once at the app root (AppShell).
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -50,7 +50,7 @@ function PickerBody({
 
   const handleSelect = useCallback(
     (path: string) => {
-      emitSurfaceIntent({ type: 'open-file', path });
+      emitSurfaceIntent({ type: 'open-file', path, resolved: true });
       onClose();
     },
     [onClose],
@@ -119,7 +119,7 @@ export function FilePickerDialog() {
         className="gap-0 overflow-hidden p-0 sm:max-w-xl"
         aria-describedby={undefined}
       >
-        <DialogTitle className="sr-only">Open file</DialogTitle>
+        <DialogTitle className="sr-only">Search project files</DialogTitle>
         {projectId != null ? (
           <PickerBody port={port} projectId={projectId} chatId={chatId} onClose={handleClose} />
         ) : (

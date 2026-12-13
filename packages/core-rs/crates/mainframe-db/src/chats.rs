@@ -3,12 +3,14 @@ mod fork_input;
 mod fork_insert;
 mod json_columns;
 mod query;
+mod result;
 pub(crate) mod row;
 mod vendor_store;
 
 pub use branch_base::ClearedWorktreeBase;
 pub use fork_input::ForkCreateInput;
 pub use query::ChatListFilters;
+pub use result::{PendingClaudeInit, ResultTotals, TurnResult};
 pub use vendor_store::VendorStore;
 
 use std::rc::Rc;
@@ -223,7 +225,6 @@ impl ChatsRepository {
                 updates.session_file_path.as_deref(),
             )?;
         }
-        chat_segments::absorb_chat_patch(&tx, id, &native_patch(updates))?;
         update_columns(&tx, id, updates)?;
         tx.commit()?;
         Ok(())
@@ -261,14 +262,14 @@ impl ChatsRepository {
     }
 }
 
-fn update_columns(db: &Connection, id: &str, updates: &ChatPatch) -> Result<(), DbError> {
+fn update_columns(db: &Connection, id: &str, updates: &ChatPatch) -> Result<usize, DbError> {
+    chat_segments::absorb_chat_patch(db, id, &native_patch(updates))?;
     let (columns, mut values) = assignments(updates)?;
     if columns.is_empty() {
-        return Ok(());
+        return Ok(0);
     }
     values.push(SqlValue::Text(id.to_string()));
     let sets: Vec<String> = columns.iter().map(|c| format!("{c} = ?")).collect();
     let sql = format!("UPDATE chats SET {} WHERE id = ?", sets.join(", "));
-    db.execute(&sql, rusqlite::params_from_iter(values))?;
-    Ok(())
+    Ok(db.execute(&sql, rusqlite::params_from_iter(values))?)
 }

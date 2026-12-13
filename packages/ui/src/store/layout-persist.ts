@@ -1,4 +1,6 @@
 import type { PersistOptions, PersistStorage, StorageValue } from 'zustand/middleware';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isHtmlFile } from '@/lib/files/file-ref';
 import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import {
   isRecord,
@@ -23,10 +25,20 @@ const SAFE_RUN_TAB_KINDS: ReadonlySet<RunTab['kind']> = new Set([
   'diff',
   'skill',
   'viewer',
+  'html',
   'url',
   'chat',
   'agent',
 ]);
+
+function stableTab(tab: RunTab): RunTab[] {
+  const { id, kind, path, scopeKey, title } = tab;
+  const daemonId = getActiveDaemon().id;
+  if (tab.daemonId && tab.daemonId !== daemonId) return [];
+  if (kind !== 'html' && !(kind === 'code' && typeof path === 'string' && isHtmlFile(path))) return [tab];
+  if (typeof path !== 'string' || !isHtmlFile(path)) return [];
+  return [{ id, kind, path, scopeKey, title, daemonId, mode: 'permanent' }];
+}
 
 /**
  * Keep only the tabs to keep; drop empty panes; null the run if nothing
@@ -36,7 +48,7 @@ function keepTabs(run: RunState | null, keep: (tab: RunTab) => boolean): RunStat
   if (!run) return null;
   const panes = run.panes
     .map((p) => {
-      const tabs = p.tabs.filter(keep);
+      const tabs = p.tabs.filter(keep).flatMap(stableTab);
       const active = tabs.some((t) => t.id === p.active) ? p.active : (tabs[0]?.id ?? null);
       return { ...p, tabs, active };
     })

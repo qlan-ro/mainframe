@@ -65,20 +65,14 @@ impl DaemonOrchestrationPort {
         }
     }
 
-    /// The transcript holds the input itself, or the result of one of
-    /// `task_ids` (a provider that records only the text).
     pub(super) async fn transcript_holds(
         &self,
         chat_id: &str,
         input_id: &str,
-        task_ids: &[String],
+        matches: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<bool, PortError> {
-        let markers: Vec<String> = task_ids
-            .iter()
-            .map(|task_id| format!("<mainframe-task-result task=\"{task_id}\""))
-            .collect();
         self.chats
-            .provider_received_input(chat_id, input_id, &markers)
+            .provider_received_matching(chat_id, input_id, matches)
             .await
             .map_err(|err| PortError::Internal(err.to_string()))
     }

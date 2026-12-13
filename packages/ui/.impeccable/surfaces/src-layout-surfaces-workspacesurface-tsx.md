@@ -13,13 +13,31 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Recolour scrollback on theme changes.
 
-## Transcript file links
+## Open files
+
+With an active project, offer "Open file…" in the + menu and empty Workspace. Start in the connected daemon's home folder. Keep "Search project files…" beside it for name matches in the active checkout.
+
+- Enable Select only for files. Leave the layout alone until confirmation.
+- Cancel browsing on a daemon, project or worktree change. Ignore late folder listings, even when the new picker shows the same path.
+- Clear the listing and selection when navigation starts. If the folder lookup fails, keep Select disabled and let the user enter another location.
+
+## File tabs
 
 When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
 
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
-- Keep absolute paths outside the active worktree intact. Open external files read-only when the daemon allows access.
+- Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
+
+## HTML files
+
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Load the saved document and its permitted local styles and images when the tab first appears.
+
+- Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
+- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
+- Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
+- When another path opens the same file, keep the tab and show the selected path and filename. Use that path for Open source and Reload.
+- Open in browser requires a loaded local file inside your home folder. Explain why the action is unavailable. If the browser fails to open, show the error in a toast.
 
 ## Agent tabs
 

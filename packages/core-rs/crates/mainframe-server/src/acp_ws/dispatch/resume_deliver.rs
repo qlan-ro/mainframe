@@ -52,6 +52,11 @@ pub(super) fn deliver_seed(
         {
             hub.redeliver_gate(conn, session_id, control, frame);
         }
+        // Read under the session lock so newer phases follow the replay in FIFO order.
+        conn.send_json(&mainframe_acp::compaction_notification(
+            session_id,
+            hub.compaction_progress(session_id),
+        ));
         // Queue snapshot LAST, and even when empty: resume is the
         // reconnecting client's only stale-queued-turn eviction.
         conn.send_json(&mainframe_acp::queue_state_notification(session_id, queued));

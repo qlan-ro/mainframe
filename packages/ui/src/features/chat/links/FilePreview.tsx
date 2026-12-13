@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
-import { getProjectFile } from '@/lib/api/files';
+import { getFileForView } from '@/lib/api/files';
+import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
+import { fileOpenPaths, isHtmlFile } from '@/lib/files/file-ref';
 import { languageOfPath } from '@/lib/highlighter';
 import { useHighlightedCode } from '@/lib/use-highlighted-code';
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
@@ -20,7 +22,10 @@ function readExcerpt(tree: ActiveFileTree, path: string, turn: string | undefine
   const key = JSON.stringify([tree.daemonId, tree.port, tree.projectId, tree.chatId, turn, path]);
   const cached = turn && cache.get(key);
   if (cached) return cached;
-  const request = getProjectFile(tree.port, tree.projectId, path, tree.chatId).then(previewExcerpt);
+  const file = isHtmlFile(path)
+    ? getWorkspaceHtmlSource({ projectId: tree.projectId, chatId: tree.chatId, path })
+    : getFileForView(tree.port, tree.projectId, path, tree.chatId);
+  const request = file.then(({ content }) => previewExcerpt(content));
   if (turn) {
     cache.set(key, request);
     if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
@@ -78,11 +83,12 @@ function ExcerptBlock({ text, language }: { text: string; language: string }) {
   );
 }
 
-export function FilePreview({ path }: { path: string }) {
+export function FilePreview({ path: rawPath }: { path: string }) {
   const ownTree = useContext(FilePreviewTree);
   const ownBases = useContext(ChatFileBasesContext);
   const activeTree = useActiveBasesStore((state) => state.tree);
   const bases = useFileBases();
+  const { key, path } = fileOpenPaths(rawPath, bases);
   const scope = useTranscriptScope();
   const messageId = useContext(FilePreviewMessage);
   const readModel = useTurnModelReader();
@@ -93,7 +99,7 @@ export function FilePreview({ path }: { path: string }) {
       : undefined
     : readModel?.();
   const turn = messageId ? model?.slices.get(messageId)?.turnKey : undefined;
-  const diff = turn ? findTurnDiff(model, turn, path, bases) : undefined;
+  const diff = turn ? findTurnDiff(model, turn, key, bases) : undefined;
   if (diff) return <PreviewCode text={previewExcerpt(diff)} language="diff" />;
   const tree = ownTree ?? (ownBases ? null : activeTree);
   if (!tree) return <PreviewCode text="Preview unavailable" plain />;

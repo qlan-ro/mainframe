@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emitSurfaceIntent } from '../surface-intents';
 import { useLayoutStore } from '../layout';
-import { useEditorStore } from '../editor';
+import { editorViewKey, useEditorStore } from '../editor';
 import { useFilesStore } from '../files';
 import { useActiveBasesStore } from '../active-bases-store';
 import { subscribeToFileIntents } from '../intent-subscriber';
@@ -38,11 +38,37 @@ beforeEach(() => {
 afterEach(() => unsub());
 
 describe('open-file', () => {
+  it.each(['report.HtMl', 'report.HTM'])('keeps saved %s beside its source in each root', (name) => {
+    useActiveBasesStore.setState({ bases: { worktreePath: WORKTREE, projectPath: PROJECT }, scopeKey: 'worktree' });
+    const main = PROJECT + '/' + name;
+    emit({ type: 'open-file', path: name });
+    const first = activeTabId();
+    emit({ type: 'open-file', path: main });
+    emit({ type: 'open-file', path: name, source: true });
+    const source = activeTabId();
+    emit({ type: 'open-file', path: main, line: 3, character: 2 });
+    emit({ type: 'open-file', path: WORKTREE + '/' + name, line: 0 });
+    expect(activeTabId()).toBe(source);
+    emit({ type: 'open-file', path: 'file://' + WORKTREE + '/' + name });
+    expect(activeTabId()).toBe(first);
+    expect(tabs().map((tab) => [tab.kind, tab.path, tab.mode])).toEqual([
+      ['html', name, 'permanent'],
+      ['html', main, 'permanent'],
+      ['code', name, 'permanent'],
+      ['code', main, 'permanent'],
+    ]);
+    emit({ type: 'open-diff', path: name });
+    expect(tabs().find((tab) => tab.id === activeTabId())?.kind).toBe('diff');
+    emit({ type: 'open-file', path: 'logo.svg' });
+    expect(tabs().find((tab) => tab.id === activeTabId())?.kind).toBe('viewer');
+    expect(isFilesPanelOpen()).toBe(false);
+  });
+
   it('opens a preview tab, reuses the preview slot, and promotes in place on a permanent open', () => {
     emit({ type: 'open-file', path: '/src/a.ts' });
     const first = tabs()[0]!;
     expect(first).toMatchObject({ path: '/src/a.ts', mode: 'preview', scopeKey: undefined });
-    expect(useEditorStore.getState().getRevealTarget('/src/a.ts')).toBeUndefined();
+    expect(useEditorStore.getState().getRevealTarget(editorViewKey('/src/a.ts', null))).toBeUndefined();
     expect(activeTabId()).toBe(first.id);
     expect(isWorkspaceActive()).toBe(true);
 
@@ -94,7 +120,10 @@ describe('open-file', () => {
 
   it('stashes a reveal target when the intent carries a position', () => {
     emit({ type: 'open-file', path: '/src/lib.ts', line: 42, character: 7 });
-    expect(useEditorStore.getState().getRevealTarget('/src/lib.ts')).toEqual({ line: 42, character: 7 });
+    expect(useEditorStore.getState().getRevealTarget(editorViewKey('/src/lib.ts', null))).toEqual({
+      line: 42,
+      character: 7,
+    });
   });
 
   it.each(['open-file', 'open-diff'] as const)('%s does not close the Files panel', (type) => {

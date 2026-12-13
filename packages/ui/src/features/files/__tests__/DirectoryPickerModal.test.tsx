@@ -73,6 +73,27 @@ it('accepts only a file in file mode, and leaves recent directories out of it', 
   await expect(picked).resolves.toBe(readme.path);
 });
 
+it('clears the previous file and listing as soon as navigation starts, even if it fails', async () => {
+  const file = { name: 'notes.txt', path: '/notes.txt', type: 'file' };
+  await open([file], 'file');
+  await click(get(`row-${file.path}`));
+  expect(get('confirm')).toBeEnabled();
+
+  let reject!: (error: Error) => void;
+  browse.mockReturnValueOnce(new Promise((_, fail) => (reject = fail)));
+  typePath('/denied');
+  await press('Enter');
+  expect(get('loading')).toBeVisible();
+  expect(get('confirm')).toBeDisabled();
+  expect(get('selected-path')).toHaveTextContent('/denied');
+  expect(rows()).toEqual([]);
+
+  await act(async () => reject(new Error('EACCES')));
+  expect(get('error')).toHaveTextContent('/denied');
+  expect(get('confirm')).toBeDisabled();
+  expect(rows()).toEqual([]);
+});
+
 it.each([
   ['Cancel', () => get('cancel')],
   ['the close button', () => document.querySelector('[data-slot="dialog-close"]')!],
@@ -116,7 +137,7 @@ it('browses any root typed into the path crumb and reports one it cannot open', 
   typePath('/nope/bad');
   await press('Enter');
   expect(get('error')).toHaveTextContent('/nope/bad');
-  expect(rows()).toEqual(['proj']);
+  expect(rows()).toEqual([]);
 
   browse.mockResolvedValueOnce([folder('/Users/me/other/thing')]);
   typePath(' /Users/me/other ');

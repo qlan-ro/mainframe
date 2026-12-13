@@ -104,12 +104,15 @@ it.each<[string, (rig: Rig) => unknown, { state: string; run: unknown; toasts?: 
   const rig = await loaded();
   rig.running();
   rig.says('a1');
+  rig.acpClient.emitCompaction(CHAT_ID, 'started');
+  rig.acpClient.emitCompaction(CHAT_ID, 'reset');
   rig.idle('end_turn');
 
   await meanwhile(rig);
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
   expect(rig.state()).toBe(state);
+  expect(rig.ctrl.getState().compacting).toBe(false);
   expect(rig.run()).toEqual(run);
   expect(vi.mocked(mfToast.error).mock.calls).toEqual(toasts);
 });

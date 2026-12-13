@@ -1,38 +1,82 @@
 use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
+use crate::respond::ApiError;
+
+pub(super) enum Source {
+    Project { contained: bool },
+    External,
+}
 
 pub(super) async fn read_file(
     path: impl AsRef<std::path::Path>,
     display_path: &str,
     is_base64: bool,
-    external: bool,
+    source: Source,
 ) -> Response {
-    let limit = if is_base64 { 10 * MIB } else { TEXT_LIMIT };
+    let external = matches!(source, Source::External);
+    let limit = if is_base64 || is_html(path.as_ref()) {
+        10 * MIB
+    } else {
+        TEXT_LIMIT
+    };
     let bytes = match bounded_read::read(path, limit).await {
         Ok(bytes) => bytes,
-        Err(ReadError::TooLarge) => {
-            return fail(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                format!("File too large (max {}MB)", limit / MIB),
-            );
-        }
-        Err(ReadError::NotRegular) if external => {
-            return fail(StatusCode::BAD_REQUEST, "Path is not a file");
-        }
-        Err(ReadError::Io(err)) if external && err.kind() != std::io::ErrorKind::NotFound => {
-            return crate::respond::fail_internal(
-                "Failed to read external file",
-                &err,
-                "Failed to read file",
-            );
-        }
-        Err(_) => return fail(StatusCode::NOT_FOUND, "File not found"),
+        Err(error) => return document_error(error, limit, external).into_response(),
     };
-    if is_base64 {
-        let content = mainframe_types::base64_data::encode(&bytes);
-        ok(serde_json::json!({ "path": display_path, "content": content, "encoding": "base64" }))
-    } else {
-        let content = String::from_utf8_lossy(&bytes);
-        ok(serde_json::json!({ "path": display_path, "content": content }))
+    let mut data = serde_json::json!({ "path": display_path });
+    if let Source::Project { contained } = source {
+        data["contained"] = contained.into();
     }
+    if is_base64 {
+        data["encoding"] = "base64".into();
+        data["content"] = mainframe_types::base64_data::encode(&bytes).into();
+    } else {
+        data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
+    }
+    ok(data)
+}
+
+pub(crate) fn is_html(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
+pub(crate) fn document_error(error: ReadError, limit: u64, external: bool) -> ApiError {
+    match error {
+        ReadError::TooLarge => ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!("File too large (max {}MB)", limit / MIB),
+        ),
+        ReadError::NotRegular if external => ApiError::BadRequest("Path is not a file".into()),
+        ReadError::Io(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+            ApiError::new(StatusCode::FORBIDDEN, "Access denied")
+        }
+        ReadError::Io(err) if external && err.kind() != std::io::ErrorKind::NotFound => {
+            ApiError::Internal {
+                context: "Failed to read external file".into(),
+                source: mainframe_types::seam_error::SeamError::msg(err.to_string()),
+                public_message: Some("Failed to read file".into()),
+            }
+        }
+        _ => ApiError::NotFound("File not found".into()),
+    }
+}
+
+const BLOCKED_PREFIXES: &[&str] = &["/etc/shadow", "/etc/master.passwd", "/etc/sudoers"];
+
+/// Minimal sensitive-path blocklist (the user opens these explicitly, so most
+/// paths are allowed): shadow/sudoers prefixes plus the private-secret patterns
+/// (SSH private keys, `.aws/credentials`, `.netrc`, `.gnupg/` keyrings).
+pub(crate) fn is_blocked_external(resolved: &str) -> bool {
+    if BLOCKED_PREFIXES
+        .iter()
+        .any(|p| resolved == *p || resolved.starts_with(&format!("{p}/")))
+    {
+        return true;
+    }
+    resolved.contains("/.ssh/id_")
+        || resolved.ends_with("/.aws/credentials")
+        || resolved.ends_with("/.netrc")
+        || resolved.contains("/.gnupg/")
 }

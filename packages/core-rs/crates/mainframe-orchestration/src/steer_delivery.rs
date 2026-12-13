@@ -22,17 +22,7 @@ use mainframe_types::orchestration::TaskDelivery;
 use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt, batch_body};
 use crate::ports::{ChatView, SteerOutcome, SteerReceipt};
 use crate::service::OrchestrationService;
-
-/// A provider input id no other message shares: what the provider's receipt,
-/// replay or transcript entry names.
-fn new_input_id() -> String {
-    use base64::Engine as _;
-    use rand::Rng as _;
-    let mut bytes = [0u8; 16];
-    rand::rng().fill_bytes(&mut bytes);
-    let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
-    format!("mf-steer-{id}")
-}
+use crate::steer_text::new_input_id;
 
 pub(crate) fn task_ids(entries: &[OutboxEntry]) -> Vec<String> {
     entries
@@ -52,7 +42,8 @@ impl OrchestrationService {
             return;
         }
         let tasks = task_ids(&entries);
-        let input_id = new_input_id();
+        let body = batch_body(&entries);
+        let input_id = new_input_id(&body);
         // Durable before the provider can see it: a daemon that dies after
         // the write still knows which input to look for.
         if let Err(err) = self.tasks.set_steer_attempt(&tasks, Some(&input_id)).await {
@@ -63,7 +54,7 @@ impl OrchestrationService {
         self.set_delivering(Some(&target.id));
         let outcome = self
             .port
-            .steer_task_result(&target.id, &batch_body(&entries), &input_id)
+            .steer_task_result(&target.id, &body, &input_id)
             .await;
         self.set_delivering(None);
         tracing::info!(
@@ -122,10 +113,9 @@ impl OrchestrationService {
     /// The provider's transcript decides a steer that lost its receipt. A
     /// read that fails leaves the steer stalled until its backoff runs out.
     async fn reconcile_attempt(&self, target: &str, input_id: &str) {
-        let tasks = self.outbox.attempt_tasks(target, input_id);
-        let received = self.port.provider_received(target, input_id, &tasks).await;
+        let received = self.verify_steer(target, input_id).await;
         if let Err(err) = &received {
-            tracing::warn!(chat_id = target, error = %err, "failed to read the provider transcript; keeping the steer unconfirmed");
+            tracing::warn!(chat_id = target, error = %err, "failed to verify the provider receipt; keeping the steer unconfirmed");
             self.steer_backoff.failed(target, input_id);
             return;
         }

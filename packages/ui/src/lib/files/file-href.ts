@@ -6,16 +6,11 @@
  * link) and `SmartLink` (so the anchor renders as a file reference instead of
  * a web link) call this same function — if the two disagreed, one would treat
  * an href as a live link that the other treats as plain text.
- *
- * `toFileRef` (file-ref.ts) stays the normaliser that turns an accepted path
- * into the absolute/relative strings the menu copies; it is not a predicate
- * (a bare hostname has no `file://` prefix and no leading `/`, so it falls
- * into `toFileRef`'s already-relative branch and comes back as a FileRef too).
  */
 
 export interface FileHrefTarget {
   /**
-   * The href with any trailing `:line[:col]` suffix removed. Percent-decoded,
+   * The href with any trailing position removed. Percent-decoded,
    * except for a `file://` target — `toFileRef` decodes those itself, so
    * decoding here too would double-decode.
    */
@@ -28,17 +23,24 @@ export interface FileHrefTarget {
 
 const SCHEME_RE = /^([A-Za-z][A-Za-z0-9+.-]*):/;
 const SUFFIX_RE = /:(\d+)(?::(\d+))?$/;
+const CODEX_SUFFIX_RE = /#L(\d+)(?:C(\d+))?$/;
+type FileHrefSource = 'explicit' | 'bare';
 
-function splitSuffix(href: string): { path: string; line?: number; character?: number } {
-  const match = SUFFIX_RE.exec(href);
+function splitSuffix(href: string, source: FileHrefSource): FileHrefTarget {
+  const match = SUFFIX_RE.exec(href) ?? (source === 'bare' && CODEX_SUFFIX_RE.exec(href));
   if (!match) return { path: href };
   const line = Math.max(0, Number(match[1]) - 1);
   const character = match[2] === undefined ? 0 : Math.max(0, Number(match[2]) - 1);
   return { path: href.slice(0, match.index), line, character };
 }
 
+export function startsWithRouteSegment(href: string): boolean {
+  return /^(?:\([\w-]+\)|\[(?:\.\.\.)?[\w-]+\]|\[\[\.\.\.[\w-]+\]\])\//.test(href);
+}
+
 /** A single-segment relative target with a dot and no leading `.` is a hostname (`example.com/page`), not a path. */
-function looksLikeHostname(href: string): boolean {
+function looksLikeHostname(href: string, source: FileHrefSource): boolean {
+  if (source === 'bare' && startsWithRouteSegment(href)) return false;
   const firstSlash = href.indexOf('/');
   if (firstSlash === -1) return false;
   const firstSegment = href.slice(0, firstSlash);
@@ -54,15 +56,15 @@ function safeDecode(value: string): string {
 }
 
 /** Classifies `href` as a file reference, or returns `null` for anything else (web links, anchors, queries). */
-export function parseFileHref(href: string): FileHrefTarget | null {
+export function parseFileHref(href: string, source: FileHrefSource = 'explicit'): FileHrefTarget | null {
   if (!href || href.startsWith('#') || href.startsWith('?')) return null;
 
   const scheme = SCHEME_RE.exec(href)?.[1];
   const isFileUri = scheme !== undefined && scheme.toLowerCase() === 'file';
   if (scheme !== undefined && !isFileUri) return null;
 
-  if (!isFileUri && !href.startsWith('/') && looksLikeHostname(href)) return null;
+  if (!isFileUri && !href.startsWith('/') && looksLikeHostname(href, source)) return null;
 
-  const { path, line, character } = splitSuffix(href);
+  const { path, line, character } = splitSuffix(href, source);
   return { path: isFileUri ? path : safeDecode(path), line, character };
 }

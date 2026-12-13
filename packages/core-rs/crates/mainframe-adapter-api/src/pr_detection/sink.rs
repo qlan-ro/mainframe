@@ -152,6 +152,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_compact(vendor_id);
     }
 
+    fn on_compact_reset(&self) {
+        self.inner.on_compact_reset();
+    }
+
     fn on_compact_start(&self) {
         self.inner.on_compact_start();
     }

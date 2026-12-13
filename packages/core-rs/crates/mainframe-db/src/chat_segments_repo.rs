@@ -67,6 +67,9 @@ impl SegmentsRepository {
     /// Worktree moves relocate every owned transcript, not only the active one.
     pub fn set_session_file_path(&self, native_ref: &str, path: &str) -> Result<(), DbError> {
         let tx = self.db.unchecked_transaction()?;
+        let Some(native) = natives::get(&tx, native_ref)? else {
+            return Ok(());
+        };
         natives::apply_patch(
             &tx,
             native_ref,
@@ -75,31 +78,14 @@ impl SegmentsRepository {
                 ..Default::default()
             },
         )?;
-        if let Some(native) = natives::get(&tx, native_ref)? {
-            natives::write_mirror(&tx, &native.chat_id)?;
-        }
+        natives::write_mirror(&tx, &native.chat_id)?;
         tx.commit()?;
         Ok(())
     }
 
     /// Adds one turn's deltas to the active segment.
     pub fn add_result(&self, chat_id: &str, delta: &SegmentResultDelta) -> Result<(), DbError> {
-        self.db.execute(
-            "UPDATE chat_segments SET turn_count = turn_count + 1, total_cost = total_cost + ?2,
-               total_tokens_input = total_tokens_input + ?3,
-               total_tokens_output = total_tokens_output + ?4,
-               first_message_id = COALESCE(first_message_id, ?5),
-               last_message_id = COALESCE(?6, last_message_id)
-             WHERE chat_id = ?1 AND closed_at IS NULL",
-            rusqlite::params![
-                chat_id,
-                delta.cost,
-                delta.tokens_input,
-                delta.tokens_output,
-                delta.first_message_id,
-                delta.last_message_id
-            ],
-        )?;
+        add_result(&self.db, chat_id, delta)?;
         Ok(())
     }
 
@@ -167,4 +153,27 @@ fn to_wire(layout: &SegmentLayout, segment: &SegmentRecord) -> ChatSegment {
         closed_at: segment.closed_at.clone(),
         handoff: layout.handoff_for(&segment.id).map(HandoffRecord::summary),
     }
+}
+
+pub(crate) fn add_result(
+    db: &Connection,
+    chat_id: &str,
+    delta: &SegmentResultDelta,
+) -> Result<usize, DbError> {
+    Ok(db.execute(
+        "UPDATE chat_segments SET turn_count = turn_count + 1, total_cost = total_cost + ?2,
+               total_tokens_input = total_tokens_input + ?3,
+               total_tokens_output = total_tokens_output + ?4,
+               first_message_id = COALESCE(first_message_id, ?5),
+               last_message_id = COALESCE(?6, last_message_id)
+             WHERE chat_id = ?1 AND closed_at IS NULL",
+        rusqlite::params![
+            chat_id,
+            delta.cost,
+            delta.tokens_input,
+            delta.tokens_output,
+            delta.first_message_id,
+            delta.last_message_id
+        ],
+    )?)
 }

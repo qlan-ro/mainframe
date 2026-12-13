@@ -102,7 +102,7 @@ it('a row acts on the first click with its hint closed or open, and the click cl
   await click('index.ts');
   await openHint('index.ts');
   await click('index.ts');
-  const opened = { type: 'open-file', path: 'index.ts' };
+  const opened = { type: 'open-file', resolved: true, mode: 'preview', path: 'index.ts' };
   expect(vi.mocked(emitSurfaceIntent).mock.calls).toEqual([[opened], [opened]]);
 });
 
@@ -118,5 +118,10 @@ it('rows, not their labels, are tab stops that Enter and Space activate', async 
   await user.tab();
   expect(screen.getByTestId('file-tree-row-index.ts')).toHaveFocus();
   await user.keyboard('{Enter}');
-  expect(emitSurfaceIntent).toHaveBeenCalledExactlyOnceWith({ type: 'open-file', path: 'index.ts' });
+  expect(emitSurfaceIntent).toHaveBeenCalledExactlyOnceWith({
+    type: 'open-file',
+    resolved: true,
+    mode: 'preview',
+    path: 'index.ts',
+  });
 });
