@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { WorkspaceReport } from '@qlan-ro/mainframe-types';
+import { useReportHost } from './use-report-host';
 
 interface Props {
   title: string;
@@ -9,7 +10,12 @@ interface Props {
   onFailure: () => void;
 }
 
-export function WorkspaceReportFrame({ title, hostUrl, report, onReady, onFailure }: Props) {
+export function WorkspaceReportFrame(props: Props) {
+  const hostUrl = useReportHost(props.hostUrl);
+  return hostUrl ? <ReportSandbox key={hostUrl} {...props} hostUrl={hostUrl} /> : null;
+}
+
+function ReportSandbox({ title, hostUrl, report, onReady, onFailure }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const callbacks = useRef({ onReady, onFailure });
   useLayoutEffect(() => {
