@@ -186,6 +186,7 @@ async fn resume_reports_current_compaction_even_after_missing_a_phase() {
     let ctx = AppCtx::test_ctx();
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
+    connection.mark_notifications_opted_in();
     let emit = |phase| {
         hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
             chat_id: "chat-1".into(),
@@ -222,6 +223,7 @@ async fn a_new_compaction_during_resume_survives_the_previous_boundary() {
     let ctx = AppCtx::test_ctx();
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
+    connection.mark_notifications_opted_in();
     start_resume(
         resume_request(1, "chat-1"),
         &ctx,

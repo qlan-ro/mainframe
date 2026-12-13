@@ -56,6 +56,10 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // Advertised only in the reply to an `initialize` that opted in
         // (`TURN_ROWS_OPT_IN_KEY`), so a client that did not ask never sees it.
         turn_rows: None,
+        gate_resolved: Some(true),
+        compaction_progress: Some(true),
+        resync: Some(true),
+        transcript_cleared: Some(true),
     }
 }
 

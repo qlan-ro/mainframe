@@ -61,6 +61,22 @@ pub struct MainframeCapabilities {
     /// (`_mainframe.dev/turn_rows`, `_mainframe.dev/turn_update`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_rows: Option<bool>,
+    /// Whether `_mainframe.dev/gate_resolved` is available, to a connection
+    /// that opts in with [`GATE_RESOLVED_OPT_IN_KEY`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_resolved: Option<bool>,
+    /// Whether `_mainframe.dev/compaction` is available, to a connection that
+    /// opts in with [`COMPACTION_PROGRESS_OPT_IN_KEY`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction_progress: Option<bool>,
+    /// Whether `_mainframe.dev/resync` is available, to a connection that opts
+    /// in with [`RESYNC_OPT_IN_KEY`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resync: Option<bool>,
+    /// Whether `_mainframe.dev/transcript_cleared` is available, to a
+    /// connection that opts in with [`TRANSCRIPT_CLEARED_OPT_IN_KEY`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_cleared: Option<bool>,
 }
 
 /// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a client sets to
@@ -99,6 +115,23 @@ pub const HEARTBEAT_OPT_IN_KEY: &str = "heartbeat";
 /// The `initialize` request `capabilities._meta["_mainframe.dev"]` key a
 /// client sets to `true` to receive tool images by reference.
 pub const LAZY_TOOL_IMAGES_OPT_IN_KEY: &str = "lazyToolImages";
+
+/// The `initialize` request `capabilities._meta["_mainframe.dev"]` keys for
+/// Mainframe's own notifications. Each notification reaches only a connection
+/// that set its key to `true`; a plain ACP client receives none of them.
+/// `_mainframe.dev/queue_state`.
+pub const QUEUED_PROMPTS_OPT_IN_KEY: &str = "queuedPrompts";
+/// `_mainframe.dev/retry_status`. The retry marker in item `_meta` needs no key.
+pub const RETRY_MARKERS_OPT_IN_KEY: &str = "retryMarkers";
+/// `_mainframe.dev/gate_resolved`. Without it, a gate resolved elsewhere is
+/// withdrawn with the standard `$/cancel_request`.
+pub const GATE_RESOLVED_OPT_IN_KEY: &str = "gateResolved";
+/// `_mainframe.dev/compaction`.
+pub const COMPACTION_PROGRESS_OPT_IN_KEY: &str = "compactionProgress";
+/// `_mainframe.dev/resync`.
+pub const RESYNC_OPT_IN_KEY: &str = "resync";
+/// `_mainframe.dev/transcript_cleared`.
+pub const TRANSCRIPT_CLEARED_OPT_IN_KEY: &str = "transcriptCleared";
 
 /// The replay boundary a revision-cursor `session/resume` reply returns and
 /// the `_mainframe.dev/cursor` notification advances. `epoch`

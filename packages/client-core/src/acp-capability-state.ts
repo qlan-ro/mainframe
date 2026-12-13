@@ -92,6 +92,12 @@ export function initializeRequest(
           [WINDOWED_HISTORY_OPT_IN_KEY]: true,
           [LAZY_TOOL_IMAGES_OPT_IN_KEY]: true,
           [HEARTBEAT_OPT_IN_KEY]: true,
+          queuedPrompts: true,
+          retryMarkers: true,
+          gateResolved: true,
+          compactionProgress: true,
+          resync: true,
+          transcriptCleared: true,
           // Replays and history as turn rows, each turn's state stamped by the daemon (todo #467).
           [TURN_ROWS_OPT_IN_KEY]: true,
           // Large history responses as binary frames, only where the platform can inflate them.

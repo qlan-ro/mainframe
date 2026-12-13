@@ -78,7 +78,7 @@ Prerequisites are `session/new` when a scenario only needs a session, and `sessi
 … smoke … --enhanced fixtures/enhancements.example.json
 ```
 
-The enhanced profile sends the file's `clientCapabilities` in `initialize`. It then allows `_` methods only in namespaces that the agent advertised under some `_meta` in its `initialize` result. The example file uses the namespace from today's facade guide as a placeholder; replace it with the negotiated contract. A baseline run must pass on its own. Enhancements never excuse a baseline failure.
+The enhanced profile sends the file's `clientCapabilities` in `initialize`. It then allows `_` methods only in namespaces that the agent advertised under some `_meta` in its `initialize` result. The example file holds the opt-ins from the facade guide that leave the standard frames readable: one key per `_mainframe.dev/*` notification, plus `heartbeat`, `revisionCursors`, `replayResultPreviews` and `lazyToolImages`. It leaves out `compressedReplay`, `turnRows`, `windowedHistory` and `binaryHistoryFrames`, which replace the standard replay frames with encodings this reader does not decode. A baseline run must pass on its own. Enhancements never excuse a baseline failure.
 
 ## Running against a daemon
 
@@ -147,7 +147,7 @@ The tests need no daemon and no network. `test/support/` holds a minimal RFC 645
 
 - At `0a572cd47`, 15 scenarios are blocked, so their own checks have run only against the self-test mock. Their first real run will be against a build with `session/new` and `session/list`.
 - The mock-cli fixture itself was checked against `0a572cd47` with a one-off probe, not with the plain client. The probe created a chat over REST and prompted it through the facade, which at that revision attaches by id. The fixture reply arrived 2518 ms and 2572 ms after two prompts with the default 2.5 s turn, without replay errors. While the daemon ran it held nothing open under the real home, and nothing outside the run root except system files.
-- The same probe saw the baseline facade send `_mainframe.dev/queue_state` to a client that negotiated nothing. Every scenario that reaches a session will flag that as unnegotiated extension traffic.
+- The same probe saw the baseline facade send `_mainframe.dev/queue_state` to a client that negotiated nothing. Every scenario that reaches a session flags that as unnegotiated extension traffic. Later builds send each notification only to a client that opted into it.
 - The stubs work only while the daemon puts `$HOME/.local/bin` first on its spawn `PATH`. If that order changes, the stub log stays empty and the real CLIs on the machine become reachable again. Check the `provider CLI stubs refused` line of each run.
 - Timing assumes a 2.5 s mock turn (`--turn-ms`), so "while busy" and "cancel" are reliable without being instant.
 - Permission requests, elicitation and child sessions have no scenarios. The driver answers permission requests with `cancelled` and any other agent request with `-32601`.

@@ -55,6 +55,12 @@ it('opts in through the client capabilities’ _meta, binary history only where 
     turnRows: true,
     compressedReplay: true,
     heartbeat: true,
+    queuedPrompts: true,
+    retryMarkers: true,
+    gateResolved: true,
+    compactionProgress: true,
+    resync: true,
+    transcriptCleared: true,
     binaryHistoryFrames: true,
   });
   expect(flags(false)).not.toHaveProperty('binaryHistoryFrames');

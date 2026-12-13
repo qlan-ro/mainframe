@@ -50,7 +50,7 @@ pub use capabilities::{
     queue_state_notification, resync_notification, retry_status_notification,
     transcript_cleared_notification,
 };
-pub use client_options::ClientOptions;
+pub use client_options::{ClientOptions, OptInNotification};
 pub use connection::{
     DaemonInfo, DispatchOutcome, dispatch_with_prompt, initialize_required, initialize_too_late,
 };

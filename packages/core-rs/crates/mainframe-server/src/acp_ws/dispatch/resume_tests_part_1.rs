@@ -96,6 +96,7 @@ async fn next_frame(rx: &mut mpsc::UnboundedReceiver<String>) -> Value {
 async fn a_panicked_resume_settles_the_promise_and_asks_for_a_resync() {
     let ctx = AppCtx::test_ctx();
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
 
     start_resume(
         resume_request(7, "chat-1"),
@@ -124,6 +125,7 @@ async fn a_panicked_resume_settles_the_promise_and_asks_for_a_resync() {
 async fn a_failure_after_the_reply_asks_for_a_resync_only() {
     let ctx = AppCtx::test_ctx();
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
     ctx.chat.facade_hub.attach(&connection, "chat-1");
 
     fail_resume(ResumeFailure {
@@ -160,9 +162,9 @@ fn frame_kind(frame: &Value) -> String {
 }
 
 /// ACP's resume order: history, one `replay_complete` only when `replayFrom`
-/// asked for history, the current state, then the reply; Mainframe's
-/// follow-ups come after the reply. Absent and null `replayFrom` send no
-/// history at all.
+/// asked for history, the current state, then the reply. Mainframe's
+/// follow-ups come after the reply, and only for a connection that opted into
+/// them. Absent and null `replayFrom` send no history at all.
 #[tokio::test]
 async fn a_resume_follows_acp_order_with_and_without_history() {
     let cases = [
@@ -171,25 +173,32 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
         (json!("absent"), false),
     ];
     for (cursor, history) in cases {
-        let ctx = AppCtx::test_ctx();
-        let (_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
-        let mut request = resume_request(1, "chat-1");
-        let params = request.params.as_mut().and_then(Value::as_object_mut).unwrap();
-        if cursor == json!("absent") {
-            params.remove("replayFrom");
-        } else {
-            params.insert("replayFrom".into(), cursor);
-        }
-        start_resume(request, &ctx, &connection, Arc::new(EmptyPort));
+        for opted_in in [false, true] {
+            let ctx = AppCtx::test_ctx();
+            let (_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+            if opted_in {
+                connection.mark_notifications_opted_in();
+            }
+            let mut request = resume_request(1, "chat-1");
+            let params = request.params.as_mut().and_then(Value::as_object_mut).unwrap();
+            if cursor == json!("absent") {
+                params.remove("replayFrom");
+            } else {
+                params.insert("replayFrom".into(), cursor.clone());
+            }
+            start_resume(request, &ctx, &connection, Arc::new(EmptyPort));
 
-        let kinds: Vec<String> = drain(&mut rx).await.iter().map(frame_kind).collect();
-        let mut expected = vec!["update:state_update", "reply"];
-        if history {
-            expected.insert(0, "update:replay_complete");
+            let kinds: Vec<String> = drain(&mut rx).await.iter().map(frame_kind).collect();
+            let mut expected = vec!["update:state_update", "reply"];
+            if history {
+                expected.insert(0, "update:replay_complete");
+            }
+            if opted_in {
+                expected.extend(["_mainframe.dev/compaction", "_mainframe.dev/queue_state"]);
+            }
+            assert_eq!(kinds, expected, "history: {history}, opted in: {opted_in}");
+            assert!(connection.is_active("chat-1"), "the reply makes the session active");
         }
-        expected.extend(["_mainframe.dev/compaction", "_mainframe.dev/queue_state"]);
-        assert_eq!(kinds, expected, "history: {history}");
-        assert!(connection.is_active("chat-1"), "the reply makes the session active");
     }
 }
 
@@ -216,6 +225,7 @@ async fn a_failure_before_the_reply_sends_no_replay_complete() {
 async fn a_repeatedly_failing_resume_asks_for_one_resync_only() {
     let ctx = AppCtx::test_ctx();
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
 
     for id in [1, 2] {
         start_resume(

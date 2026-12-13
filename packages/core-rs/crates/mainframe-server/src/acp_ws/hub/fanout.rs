@@ -3,16 +3,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mainframe_acp::ThrottledFrame;
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::stream::SessionStream;
+use mainframe_acp::{OptInNotification, ThrottledFrame};
 use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::adapter::ControlRequest;
 use serde::Serialize;
 use tracing::warn;
 
 use super::super::facade_conn::{FacadeConnection, LazyFullEncoding, SessionSlot, StreamOp};
-use super::raw_frame_kind::RawFrameKind;
 use super::{FacadeHub, now_ms};
 
 #[path = "fanout_buffer.rs"]
@@ -73,8 +72,21 @@ impl FacadeHub {
     /// there is one, or into the resume buffer when the snapshot is still in
     /// flight, for [`FacadeHub::reset_session`] to drain behind the replay.
     pub(super) fn apply_stream_op(&self, chat_id: &str, op: StreamOp) {
+        self.apply_stream_op_where(chat_id, op, |_| true);
+    }
+
+    /// [`Self::apply_stream_op`] for only the attached connections `wanted` accepts.
+    fn apply_stream_op_where(
+        &self,
+        chat_id: &str,
+        op: StreamOp,
+        wanted: impl Fn(&FacadeConnection) -> bool,
+    ) {
         let now = now_ms();
         for connection in self.attached_connections(chat_id) {
+            if !wanted(&connection) {
+                continue;
+            }
             let opted_in = connection.is_revision_cursors_opted_in();
             let mut sessions = connection.locked_sessions();
             deliver_op(
@@ -114,23 +126,31 @@ impl FacadeHub {
         );
     }
 
-    /// Serialize one out-of-band notification and fan it out. Serializing a
-    /// frame the daemon just built does not fail in practice, but dropping it
-    /// silently would leave no trace of why the client never saw it.
+    /// Serialize one of Mainframe's own notifications and fan it out to the
+    /// attached connections that opted into it. Serializing a frame the daemon
+    /// just built does not fail in practice, but dropping it silently would
+    /// leave no trace of why the client never saw it.
     pub(super) fn push_notification<T: Serialize>(
         &self,
         chat_id: &str,
         note: &T,
-        kind: RawFrameKind,
+        kind: OptInNotification,
     ) {
-        match serde_json::to_string(note) {
-            Ok(payload) => self.push_raw_to_attached(chat_id, payload),
-            Err(err) => warn!(error = %err,
-                chat_id,
-                kind = kind.label(),
-                "failed to serialize an out-of-band notification"
-            ),
-        }
+        let payload = match serde_json::to_string(note) {
+            Ok(payload) => payload,
+            Err(err) => {
+                warn!(error = %err, chat_id, kind = kind.label(),
+                    "failed to serialize an out-of-band notification");
+                return;
+            }
+        };
+        // The same per-session FIFO content updates ride, so it cannot arrive
+        // ahead of a still-buffered update it depends on.
+        let op = StreamOp::Raw {
+            payload,
+            gate_rpc_id: None,
+        };
+        self.apply_stream_op_where(chat_id, op, |connection| connection.options().wants(kind));
     }
 
     /// Register and deliver a gate raise in one pass over one snapshot of
@@ -158,21 +178,6 @@ impl FacadeHub {
                 opted_in,
             );
         }
-    }
-
-    /// A raw out-of-band notification (a gate raise, queue snapshot,
-    /// transcript clear, compaction phase) — through the SAME per-session
-    /// throttle FIFO content updates ride, so it cannot arrive ahead
-    /// of a still-buffered update it depends on. A gate raise goes through
-    /// [`Self::raise_gate`] instead, which registers in the same pass.
-    pub(super) fn push_raw_to_attached(&self, chat_id: &str, payload: String) {
-        self.apply_stream_op(
-            chat_id,
-            StreamOp::Raw {
-                payload,
-                gate_rpc_id: None,
-            },
-        );
     }
 }
 

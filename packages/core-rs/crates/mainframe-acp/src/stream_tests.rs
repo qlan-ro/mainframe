@@ -181,7 +181,9 @@ fn cancelled_and_error_stops_map_to_their_wire_reasons() {
     };
     assert_eq!(idle.stop_reason, Some(StopReason::Error));
     let wire = serde_json::to_value(as_update(&errored[0])).unwrap();
-    assert_eq!(wire["stopReason"], json!("_mainframe.dev/error"));
+    assert_eq!(wire["stopReason"], json!("error"));
+    let legacy: StopReason = serde_json::from_value(json!("_mainframe.dev/error")).unwrap();
+    assert_eq!(legacy, StopReason::Error, "the pre-v2 name still reads");
 }
 
 #[test]

@@ -15,5 +15,9 @@
   "historyAroundDescendants": true,
   "historyTrim": true,
   "lazyToolImages": true,
-  "binaryHistoryFrames": true
+  "binaryHistoryFrames": true,
+  "gateResolved": true,
+  "compactionProgress": true,
+  "resync": true,
+  "transcriptCleared": true
 }

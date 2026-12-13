@@ -2,7 +2,6 @@ use mainframe_chat::chat_surface::CompactionPhase;
 use mainframe_types::acp::extensions::CompactionWirePhase;
 
 use super::FacadeHub;
-use super::raw_frame_kind::RawFrameKind;
 
 impl FacadeHub {
     pub(crate) fn compaction_progress(&self, chat_id: &str) -> CompactionWirePhase {
@@ -40,6 +39,6 @@ impl FacadeHub {
 
     fn notify_compaction(&self, chat_id: &str, phase: CompactionWirePhase) {
         let note = mainframe_acp::compaction_notification(chat_id, phase);
-        self.push_notification(chat_id, &note, RawFrameKind::Compaction);
+        self.push_notification(chat_id, &note, mainframe_acp::OptInNotification::Compaction);
     }
 }

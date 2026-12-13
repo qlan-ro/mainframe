@@ -66,6 +66,14 @@ An extension that changes what the daemon sends stays off until you opt in under
 | `binaryHistoryFrames` | History pages as binary frames. |
 | `turnRows` | Turn rows in place of per-item replays. |
 | `lazyToolImages` | Tool images as references to fetch. |
+| `queuedPrompts` | `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)). |
+| `retryMarkers` | `_mainframe.dev/retry_status` while a provider call is retried. The retry marker in item `_meta` needs no key. |
+| `gateResolved` | `_mainframe.dev/gate_resolved` in place of `$/cancel_request` for a gate resolved elsewhere. |
+| `compactionProgress` | `_mainframe.dev/compaction`. |
+| `resync` | `_mainframe.dev/resync`. |
+| `transcriptCleared` | `_mainframe.dev/transcript_cleared`. |
+
+A client that sends none of these keys receives no `_mainframe.dev/*` notification.
 
 ## Sessions
 
@@ -182,7 +190,7 @@ Every message, thought, and tool call has a stable id. The same id identifies th
 
 ### Chunks, upserts, and the clear frame
 
-An item's first frame is always an upsert carrying its full content and `_meta`, and — when the daemon advertises `itemCreationMarkers` — `_meta["_mainframe.dev"].created: true`. Nothing else carries that marker: not a chunk, not a metadata-only patch, not a full-revision upsert, not the clear frame. If you hold `itemCreationMarkers`, create an item only from a frame carrying it; any other frame naming an id you do not hold is a sign your accumulator missed a creation, and you should fall back to the bounded resync `session/resume` gives you (see "Stay in sync") rather than fabricate an item from the patch. After the create, text that extends the last block arrives as chunks when the adapter streams tokens (Claude Code 1.0.109 or newer); an adapter without token streaming sends one frame per completed block instead. A frame with no `content` key is a metadata-only patch, which is how turn cost and duration land on a message after it ends. An upsert's `_meta` patches by top-level key: a key set to `null` is removed and `_meta: null` clears it all. A chunk's `_meta` describes that chunk only and never changes the item's stored metadata. A revision that rewrites earlier content (a provider retry, for example) arrives as a full upsert, and the retry is marked:
+An item's first frame is always an upsert carrying its full content and `_meta`, and — when the daemon advertises `itemCreationMarkers` — `_meta["_mainframe.dev"].created: true`. Nothing else carries that marker: not a chunk, not a metadata-only patch, not a full-revision upsert, not the clear frame. If you hold `itemCreationMarkers`, create an item only from a frame carrying it; any other frame naming an id you do not hold is a sign your accumulator missed a creation, and you should fall back to the bounded resync `session/resume` gives you (see "Stay in sync") rather than fabricate an item from the patch. After the create, text that extends the last block arrives as chunks when the adapter streams tokens (Claude Code 1.0.109 or newer); an adapter without token streaming sends one frame per completed block instead. A frame with no `content` key is a metadata-only patch, which is how turn cost and duration land on a message after it ends, and how changed metadata arrives ahead of the chunks that extend an item. An upsert's `_meta` patches by top-level key: a key set to `null` is removed and `_meta: null` clears it all. The daemon removes keys one at a time and sends `_meta: null` only in the clear frame below. A chunk's `_meta` describes that chunk only and never changes the item's stored metadata. A revision that rewrites earlier content (a provider retry, for example) arrives as a full upsert, and the retry is marked:
 
 ```json
 { "sessionUpdate": "agent_message", "messageId": "msg_agent_01",
@@ -196,7 +204,7 @@ Only `text` and `image` content blocks are used. Images carry base64 `data` and 
 
 ### Tool calls
 
-A tool call starts with a `tool_call_update` carrying `title`, `kind`, `status: "pending"`, `locations`, and `rawInput`, then patches follow. Patch fields use three states: a field omitted from the frame is unchanged, `null` clears it, a value replaces it. `content` on a `tool_call_update` replaces the whole list; `tool_call_content_chunk` appends one entry.
+A tool call starts with a `tool_call_update` carrying `title`, `kind`, `status: "pending"`, `locations`, and `rawInput`, then patches follow. Patch fields use three states: a field omitted from the frame is unchanged, `null` clears it, a value replaces it. `content` on a `tool_call_update` replaces the whole list; `tool_call_content_chunk` appends one entry. `_meta` patches by top-level key, as on messages; a patch that changes `content` restates every key, so the frame names the native result id.
 
 Results arrive as `content` entries. A plain result is `{ type: "content", content: { type: "text", ... } }`. An edit result adds a `diff` entry with the affected path in `changes` and a git patch in `patch`; its own `_meta["_mainframe.dev"]` carries the structured hunks and the full before/after file text if you want to render a richer diff than the patch. A truncated result's text block carries `_meta["_mainframe.dev"]: { truncated: true, fullBytes }`; the full output is at `GET /api/chats/{id}/tool-result/{toolUseId}`.
 
@@ -204,7 +212,7 @@ Subagents are flat: a subagent's tool calls are ordinary tool-call items whose `
 
 ### Turn state
 
-`state_update` has four states in the schema. The daemon emits `running` when a turn starts and `idle` when it ends; `requires_action` and `unknown` are not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `_mainframe.dev/error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
+`state_update` has four states in the schema. The daemon emits `running` when a turn starts and `idle` when it ends; `requires_action` and `unknown` are not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
 
 ### Display metadata
 
@@ -251,7 +259,7 @@ Rules that matter:
 
 A Mainframe-aware client can attach a rich answer under `_meta["_mainframe.dev"].controlResponse`: the full `ControlResponse` (behavior, `updatedInput`, `updatedPermissions`, `executionMode`, `clearContext`). It must repeat the request's `requestId` and `toolUseId` or it is ignored in favor of the plain `optionId`. This is how the desktop app edits a command before allowing it, or answers plan-approval and question gates that have no clickable option. From `updatedPermissions` the daemon takes out a `setMode` wider than `acceptEdits` and any update it cannot read, whichever client sent it, and adds a line to the session saying what was not saved.
 
-Gates are shared. Every connection observing the session receives the same request under the same id; the first answer wins. When a gate resolves elsewhere (another client, or the CLI itself), everyone still holding it gets:
+Gates are shared. Every connection observing the session receives the same request under the same id; the first answer wins. When a gate resolves elsewhere (another client, or the CLI itself), everyone still holding it gets the standard `$/cancel_request` with the gate's id as `requestId`. A connection that opted into `gateResolved` gets this instead:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/gate_resolved",
@@ -262,7 +270,7 @@ A late answer to a resolved gate is dropped without a reply. An open gate is red
 
 ## Queued prompts
 
-Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are not transcript items; the daemon tells you about them with a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
+Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are not transcript items; a connection that opted into `queuedPrompts` learns about them from a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/queue_state",
@@ -308,9 +316,9 @@ Any other value gets `-32602` and replays nothing. An unknown item id (for examp
 
 `itemCount` is the size of the daemon's full snapshot. If you asked for history, hold items, and get `itemCount: 0`, the daemon has no history for that chat yet; keep what you have rather than blanking.
 
-Frames follow ACP's order. Before the reply come the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), one standard `session/update` with `sessionUpdate: "replay_complete"`, and a `state_update` with the current state. Without history only the `state_update` comes. After the reply come the open gate if there is one, `_mainframe.dev/compaction`, `_mainframe.dev/queue_state`, and then what happened live during the replay. The daemon holds those live changes back until then, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
+Frames follow ACP's order. Before the reply come the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), one standard `session/update` with `sessionUpdate: "replay_complete"`, and a `state_update` with the current state. Without history only the `state_update` comes. After the reply come the open gate if there is one, `_mainframe.dev/compaction` and `_mainframe.dev/queue_state` if you opted into them, and then what happened live during the replay. The daemon holds those live changes back until then, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
 
-`replay_complete` closes the history of exactly one resume. Build the replay off-screen, in a staging accumulator instead of your visible transcript, and publish it in one step when `replay_complete` arrives, instead of letting the visible thread redraw frame by frame. If delivery fails before the reply, the reply is a `-32603` error and no `replay_complete` comes: discard the staged replay and keep what you had visible. A `_mainframe.dev/resync` for the same session usually follows, and you retry from there. A failure after the reply sends only the resync.
+`replay_complete` closes the history of exactly one resume. Build the replay off-screen, in a staging accumulator instead of your visible transcript, and publish it in one step when `replay_complete` arrives, instead of letting the visible thread redraw frame by frame. If delivery fails before the reply, the reply is a `-32603` error and no `replay_complete` comes: discard the staged replay and keep what you had visible. With the `resync` opt-in, a `_mainframe.dev/resync` for the same session usually follows, and you retry from there. A failure after the reply sends only the resync.
 
 ### Revision cursors (todo #377)
 
@@ -385,7 +393,7 @@ An opted-in connection then receives each resume's replayed items as a few `_mai
 
 `data` is the standard base64 of a zlib-deflated JSON array of `count` `session/update` payloads in replay order; batches for one reply arrive in order, and all of them precede its `replay_complete`, which comes as an ordinary `session/update` like the `state_update` after it. Inflate, parse, and apply each update exactly as you would a single `session/update`. Inflate synchronously, or otherwise make sure a batch is fully applied before you handle the frames behind it — `replay_complete` is next on the wire. A batch you cannot decode must be dropped whole, never applied in part. Live frames are never batched. Without the opt-in the wire is byte-identical to before.
 
-Three more notifications ask you to resync:
+Three more notifications ask you to resync or show progress. Each needs its opt-in key: `transcriptCleared`, `resync` and `compactionProgress`.
 
 | Notification | Params | What to do |
 |---|---|---|
@@ -413,7 +421,7 @@ Coming back is a `session/resume`.
 | `-32600` | The frame was JSON but not a JSON-RPC message, a request came before `initialize`, or `initialize` came after another request. |
 | `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services). |
 | `-32602` | Params failed validation; `message` says which field. |
-| `-32603` | The daemon failed while handling the call. A `_mainframe.dev/resync` may follow. |
+| `-32603` | The daemon failed while handling the call. With the `resync` opt-in, a `_mainframe.dev/resync` may follow. |
 | `-32022` | Unsupported `protocolVersion`; `data` has `requested` and `supported`. |
 | `-32002` | `session not found` with `data.sessionId`: the session is unknown, belongs to another adapter, or is not active on this connection. `session unavailable: ...`: the chat cannot run or its adapter refused the send. |
 
@@ -426,7 +434,7 @@ If you already have an ACP client, expect these deviations:
 - The daemon never calls `fs/read_text_file`, `fs/write_text_file`, or `terminal/*` on the client. The agent CLIs do their own file and shell work.
 - `session/request_permission` subjects are always `tool_call`. The option list is adapter-supplied.
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
-- `_mainframe.dev/error` is an added stop reason.
+- A failed turn ends with stop reason `error` but carries no `error` object.
 - Everything under `_meta["_mainframe.dev"]` and every `_mainframe.dev/*` method is additive. Ignore what you do not understand.
 
 ## A minimal client
@@ -484,7 +492,7 @@ ws.onopen = async () => {
 };
 ```
 
-To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and handles `queue_state`, `gate_resolved`, and the resync notifications above.
+To continue an existing chat instead, find it with `session/list` and `session/resume` it with the listed `cwd` and `replayFrom: { type: 'start' }`. A real client also opts into heartbeats and resumes on a gap, keeps an accumulator instead of printing, and opts into the notifications it handles, such as `queuedPrompts`, `gateResolved` and `resync`.
 
 ## What is not on this socket
 
