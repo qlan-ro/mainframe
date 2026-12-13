@@ -1,6 +1,4 @@
-//! The same-adapter respawn path (`PATCH /config` model changes that cross
-//! endpoints) shares two rules with a provider switch: a no-op model change
-//! never respawns, and a respawn never kills live background work.
+//! Model changes that need a new endpoint or context window must preserve live work.
 
 use crate::segments::switch_rules::{SwitchError, is_default_model};
 

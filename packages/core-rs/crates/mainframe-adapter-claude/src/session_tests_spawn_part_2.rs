@@ -1,3 +1,34 @@
+#[tokio::test]
+async fn proxy_spawn_uses_the_selected_models_window_or_the_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cliproxyapi.conf");
+    let body = r#"{"data":[{"id":"gpt-5.4-mini"},{"id":"gpt-6.2-sol"},{"id":"kimi-k3"}]}"#;
+    for (selected, window, fallback) in [
+        ("gpt-6.2-sol", Some("500000"), None),
+        ("kimi-k3", None, Some("1")),
+    ] {
+        let (port, request) = cliproxy::tests::serve("200 OK", body).await;
+        let config = format!("port: {port}\napi-keys:\n  - test-token\n");
+        std::fs::write(&path, config).unwrap();
+        let proxy = cliproxy::resolve_env(path.to_str(), None, selected)
+            .await
+            .unwrap();
+        request.await.unwrap();
+        let env = spawn_env(Some(&proxy));
+        let value = |key: &str| env.get(key).unwrap().as_deref();
+        assert_eq!(
+            value("CLAUDE_CODE_MAX_CONTEXT_TOKENS"),
+            window,
+            "{selected}"
+        );
+        assert_eq!(
+            value("CLAUDE_CODE_DISABLE_1M_CONTEXT"),
+            fallback,
+            "{selected}"
+        );
+    }
+}
+
 #[test]
 fn appends_the_orchestration_prompt_once_an_orchestration_mcp_launch_is_set() {
     let mut o = spawn_opts(None);

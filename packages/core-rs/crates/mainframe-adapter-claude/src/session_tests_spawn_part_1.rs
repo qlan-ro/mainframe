@@ -5,6 +5,7 @@ fn a_proxy_session_is_pointed_at_the_endpoint_and_stripped_of_the_real_api_key()
         base_url: "http://127.0.0.1:8317".to_string(),
         auth_token: "sk-proxy".to_string(),
         small_fast_model: "gpt-5.4-mini".to_string(),
+        context_window: None,
     }));
 
     assert_eq!(
@@ -29,11 +30,6 @@ fn a_proxy_session_is_pointed_at_the_endpoint_and_stripped_of_the_real_api_key()
         );
     }
     assert_eq!(env.get("ANTHROPIC_API_KEY"), Some(&None));
-    assert_eq!(
-        env.get("CLAUDE_CODE_DISABLE_1M_CONTEXT")
-            .and_then(Option::as_deref),
-        Some("1")
-    );
     assert!(!env.contains_key("CLAUDE_CODE_ENTRYPOINT"));
 }
 
@@ -99,6 +95,7 @@ fn a_native_session_carries_no_endpoint_env() {
     assert!(!env.contains_key("ANTHROPIC_API_KEY"));
     assert!(!env.contains_key("ANTHROPIC_DEFAULT_HAIKU_MODEL"));
     assert!(!env.contains_key("CLAUDE_CODE_DISABLE_1M_CONTEXT"));
+    assert!(!env.contains_key("CLAUDE_CODE_MAX_CONTEXT_TOKENS"));
 }
 
 #[test]

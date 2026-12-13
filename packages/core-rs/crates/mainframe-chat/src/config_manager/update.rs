@@ -1,10 +1,42 @@
 use super::*;
+use crate::segments::switch_rules::SwitchError;
+use mainframe_runtime::sync::FlightClaim;
+use mainframe_types::chat::Chat;
+
 type ConfigChanges = (
     Option<ConfigUpdate>,
     Option<Arc<dyn AdapterSession>>,
     String,
     bool,
 );
+
+#[derive(PartialEq)]
+enum ModelRestart {
+    Endpoint,
+    ContextWindow,
+}
+
+fn model_restart(
+    session: &dyn AdapterSession,
+    stored: Option<&str>,
+    requested: &str,
+) -> Option<ModelRestart> {
+    // An inherited model can run on a proxy even when the chat has no saved model.
+    let running = session.effort().model;
+    let current = running.as_deref().or(stored).and_then(model_endpoint);
+    let target = model_endpoint(requested);
+    if current != target {
+        return Some(ModelRestart::Endpoint);
+    }
+    if !session.model_requires_restart(requested) {
+        return None;
+    }
+    Some(if target.is_some() {
+        ModelRestart::ContextWindow
+    } else {
+        ModelRestart::Endpoint
+    })
+}
 
 impl ChatConfigManager {
     pub async fn update_chat_config(
@@ -38,24 +70,84 @@ impl ChatConfigManager {
         guard: &F,
     ) -> Result<(), ConfigError>
     where
-        F: Fn(&mainframe_types::chat::Chat) -> Result<(), ConfigError> + Send + Sync,
+        F: Fn(&Chat) -> Result<(), ConfigError> + Send + Sync,
     {
         let _change = self.changes.acquire(chat_id).await;
         let cell = self.require_active_chat(chat_id)?;
         let _claim = self
-            .lifecycle
-            .try_claim_offload(chat_id)
+            .try_claim_idle_config(chat_id, &cell)
             .ok_or(ConfigError::ChatBusy)?;
-        let current = cell.lock_recover().chat.clone();
-        if crate::chat_manager::shared::is_working(&current)
-            || self.shared.permissions.lock_recover().has_pending(chat_id)
-            || !self.shared.queued_for_chat(chat_id).is_empty()
-        {
+        if self.has_queued_messages(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
+        let current = cell.lock_recover().chat.clone();
         guard(&current)?;
         // Respawning waits for this claim; the next send starts the updated session.
         self.apply_changes(chat_id, &cell, changes, false).await
+    }
+
+    pub(super) fn claim_model_change(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+    ) -> Result<FlightClaim, ConfigError> {
+        self.try_claim_idle_config(chat_id, cell)
+            .ok_or_else(|| ConfigError::Refused(SwitchError::TurnInFlight.to_string()))
+    }
+
+    pub(super) fn check_model_restart(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+        requested: &str,
+    ) -> Result<(), ConfigError> {
+        // A start may have finished since config_changes read the session.
+        let (session, stored, ephemeral) = {
+            let active = cell.lock_recover();
+            (
+                active.session.clone(),
+                active.chat.model.clone(),
+                crate::no_persistence::has_ephemeral_context(&active.chat),
+            )
+        };
+        let Some(session) = session.filter(|s| s.is_spawned()) else {
+            return Ok(());
+        };
+        if ephemeral
+            && model_restart(session.as_ref(), stored.as_deref(), requested)
+                == Some(ModelRestart::ContextWindow)
+        {
+            return Err(ConfigError::Refused(
+                "Switching models would lose this temporary chat's context. Start a new chat to use that model.".into(),
+            ));
+        }
+        if self.has_queued_messages(chat_id) {
+            return Err(ConfigError::Refused(
+                "Send or cancel queued messages before switching models".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn has_queued_messages(&self, chat_id: &str) -> bool {
+        self.shared
+            .queued_refs
+            .lock_recover()
+            .iter()
+            .any(|message| message.chat_id == chat_id)
+    }
+
+    fn try_claim_idle_config(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<ActiveChat>,
+    ) -> Option<FlightClaim> {
+        let claim = self.lifecycle.try_claim_offload(chat_id)?;
+        let working = crate::chat_manager::shared::is_working(&cell.lock_recover().chat);
+        if working || self.shared.permissions.lock_recover().has_pending(chat_id) {
+            return None;
+        }
+        Some(claim)
     }
 
     async fn apply_changes(
@@ -65,13 +157,16 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        let (changes, session, cur_adapter, endpoint_changed) =
+        if changes.model.is_some() {
+            self.lifecycle.await_starting(chat_id).await;
+        }
+        let (changes, session, cur_adapter, model_requires_restart) =
             self.config_changes(chat_id, cell, changes)?;
         let Some(changes) = changes else {
             return Ok(());
         };
         let session_spawned = session.as_ref().is_some_and(|s| s.is_spawned());
-        if session_spawned && changes.adapter_id.is_none() && !endpoint_changed {
+        if session_spawned && changes.adapter_id.is_none() && !model_requires_restart {
             // `session_spawned` implies `Some`; the `if let` avoids an Option unwrap.
             if let Some(session) = session {
                 return self
@@ -133,17 +228,13 @@ impl ChatConfigManager {
             return Ok((None, session, current.adapter_id, false));
         }
 
-        // The endpoint a model runs against is fixed in the child's environment at
-        // spawn, so crossing endpoints needs a respawn even though the adapter is
-        // unchanged — `set_model` alone would leave the CLI pointed at the old one.
-        let endpoint_changed = model_changed
-            && (model.as_deref().and_then(model_endpoint)
-                != current.model.as_deref().and_then(model_endpoint)
-                || session.as_ref().is_some_and(|session| {
-                    model
-                        .as_deref()
-                        .is_some_and(|model| session.model_requires_restart(model))
-                }));
+        let model_requires_restart = model_changed
+            && session
+                .as_deref()
+                .zip(model.as_deref())
+                .is_some_and(|(session, model)| {
+                    model_restart(session, current.model.as_deref(), model).is_some()
+                });
 
         Ok((
             Some(ConfigUpdate {
@@ -154,13 +245,13 @@ impl ChatConfigManager {
             }),
             session,
             current.adapter_id,
-            endpoint_changed,
+            model_requires_restart,
         ))
     }
     fn validate_adapter_change(
         &self,
         chat_id: &str,
-        current: &mainframe_types::chat::Chat,
+        current: &Chat,
         adapter_id: Option<&str>,
     ) -> Result<(), ConfigError> {
         if let Some(new_adapter) = adapter_id
