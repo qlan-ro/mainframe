@@ -84,7 +84,6 @@ it('retries a failed first prompt on the created chat and adopts it after accept
     { id: 'seedlings', projectId: 'garden', adapterId: 'codex' },
     'Label the seedlings',
     [],
-    undefined,
   );
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();

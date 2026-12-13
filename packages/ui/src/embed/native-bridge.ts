@@ -10,6 +10,7 @@ import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { sessionCommandsFeed } from './session-commands-feed';
 
 declare global {
   interface Window {
@@ -64,14 +65,19 @@ function observe(controller: Controller): () => void {
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
+    commands.sync();
     const snapshot = JSON.stringify(event);
     if (lastState === snapshot) return;
     lastState = snapshot;
     post(event);
   };
+  const commands = sessionCommandsFeed(controller, post);
   const unsubscribe = controller.subscribeState(publish);
   publish();
-  return unsubscribe;
+  return () => {
+    unsubscribe();
+    commands.stop();
+  };
 }
 
 async function act(controller: Controller, command: EmbedComposerCommand) {
@@ -112,7 +118,6 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
         sourceId: null,
         runConfig: command.steer ? withSteer(undefined) : undefined,
       },
-      command.command,
       true,
     );
     return true;

@@ -126,6 +126,25 @@ impl SessionSinkImpl {
         self.shared.deps.on_provider_quota(adapter_id, quota);
     }
 
+    pub(super) fn handle_available_commands(
+        &self,
+        commands: Vec<mainframe_types::command::ProviderCommand>,
+    ) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        {
+            let mut active = cell.lock_recover();
+            if !self.matches_session(&active) || active.provider_commands == commands {
+                return;
+            }
+            active.provider_commands = commands;
+        }
+        self.notify_surface(ChatSurfaceEvent::CommandsChanged {
+            chat_id: self.chat_id.clone(),
+        });
+    }
+
     pub(super) fn handle_api_retry(&self, attempt: i64, reason: Option<String>) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;

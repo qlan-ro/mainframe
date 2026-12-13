@@ -57,7 +57,6 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
 export async function sendChatMessage(
   host: ChatActionHost,
   message: AppendMessage,
-  commandOverride?: PromptSendMeta['command'],
   retainAttachmentsForRetry = false,
 ): Promise<void> {
   const unsentId = unsentIdOf(message);
@@ -74,8 +73,8 @@ export async function sendChatMessage(
   const { text, uploadItems } = input;
   const sentIds = (message.attachments ?? []).map((attachment) => attachment.id);
 
-  const command = commandOverride ?? matchCommandInvocation(text);
-  const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
+  const command = matchCommandInvocation(text);
+  const sendMeta: PromptSendMeta = {};
   const running = host.getState().runState.type === 'running';
   if (running && wantsSteer(message) && !command) sendMeta.steer = true;
   const pending: PendingUserMessage = {

@@ -5,6 +5,7 @@
 )]
 
 mod catalog;
+mod commands;
 mod connection;
 mod forms;
 mod gates;

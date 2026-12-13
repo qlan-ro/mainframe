@@ -208,3 +208,7 @@ mod failure_tests;
 #[cfg(test)]
 #[path = "prompts_tests_close.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_commands.rs"]
+mod command_tests;

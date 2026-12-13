@@ -28,7 +28,7 @@ export function DraftChat() {
         projectId={projectId ?? undefined}
         projectPath={project?.path}
         adapterId={adapterId}
-        onSend={async (text, images, metadata) => {
+        onSend={async (text, images) => {
           const draft = useDraftSessionStore.getState();
           if (!draft.projectId) throw new Error('Choose a project before sending');
           const serverId = useServersStore.getState().activeId;
@@ -50,7 +50,7 @@ export function DraftChat() {
           useChatsStore.getState().addChat(chat);
           await persistDraftConfig(chat.id, draft.config, assertActiveServer);
           assertActiveServer();
-          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, metadata);
+          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images);
           assertActiveServer();
           draft.clear();
           assertActiveServer();

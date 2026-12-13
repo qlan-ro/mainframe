@@ -49,6 +49,13 @@ A session takes prompts only while it is active on the connection. The desktop's
 
 Mobile opens a short-lived connection for each send, so `sendDraftPrompt` always sends a state-only resume (`activateSession`) before `session/prompt`. If that resume fails, no prompt goes out.
 
+## Slash commands
+
+Each `AcpFacadeClient` keeps the commands of its sessions in `commands` (`SessionCommandStore` in `client-core/sessions/session-commands.ts`). The `session/new` and `session/resume` replies fill a session's list, and each `available_commands_update` replaces it. Both clients send a command as typed text and never set `_meta["_mainframe.dev"].command`.
+
+- **Desktop:** once a chat's session is set up, the `/` picker lists that session's commands. `slashListFromSession` in `client-core/sessions/slash-list.ts` maps them, and a skill the project's skills list also has keeps that richer record. A draft chat has no session yet, so its picker uses `GET /api/commands` and the skills route.
+- **Mobile:** the embedded transcript page holds the chat's facade connection, so it posts the list to the native composer as a `commands` bridge event (`embedSessionCommands` in `client-core/embed/bridge.ts`). The native picker uses that list for the open chat and falls back to the REST lists before the first event and in a draft.
+
 ## Leaving a session
 
 When the desktop stops showing a thread, for example because its tab closed, it sends `_mainframe.dev/session_detach`. The chat's turn keeps running. Neither client sends `session/close`: on the daemon it also stops the turn, child agents and background tasks. `closeSession` in `client-core` is available to a caller that means to stop the session.

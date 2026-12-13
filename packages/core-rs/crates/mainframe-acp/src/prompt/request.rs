@@ -19,6 +19,8 @@ pub struct ParsedPrompt {
     pub text: String,
     pub idempotency_key: Option<String>,
     pub send: PromptSendMeta,
+    /// The command the first text block names, listed or not.
+    pub slash: Option<super::slash::SlashInvocation>,
 }
 
 pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorObject> {
@@ -46,6 +48,7 @@ pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorO
         text,
         idempotency_key: request.idempotency_key,
         send,
+        slash: super::slash::invocation(&request.prompt),
     })
 }
 

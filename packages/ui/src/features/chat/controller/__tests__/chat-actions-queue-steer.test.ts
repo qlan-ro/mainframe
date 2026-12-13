@@ -28,7 +28,7 @@ const upload = vi.mocked(uploadAttachments);
 beforeEach(() => {
   vi.clearAllMocks();
   upload.mockResolvedValue(['att-1']);
-  publishCommands([{ name: 'compact', description: 'Compact', source: 'claude' }]);
+  publishCommands([{ name: 'launch-config', description: 'Generate launch.json', source: 'mainframe' }]);
   useDraftContent.setState({ byThread: {} });
 });
 
@@ -39,10 +39,10 @@ it.each([
   { name: 'a plain one mid-turn, which queues', message: makeMsg('later'), running: true, meta: {}, queueing: true },
   { name: 'a steered one with no turn to steer', message: steered(makeMsg('hello')), running: false, meta: {} },
   {
-    name: 'a slash command, never steered',
-    message: steered(makeMsg('/compact')),
+    name: 'a built-in command with input, never steered',
+    message: steered(makeMsg('/launch-config for the api')),
     running: true,
-    meta: { command: { name: 'compact', source: 'claude' } },
+    meta: {},
   },
 ])('sends $name, and pins the transcript to it', async ({ message, running, meta, queueing }) => {
   const { host, events, prompts, sendPrompt } = makeHost({ running });

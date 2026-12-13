@@ -15,6 +15,7 @@
 //! (capabilities, retry marker, queued-prompt state, rich permission answer,
 //! heartbeat) lives in `extensions.rs`.
 
+pub mod commands;
 pub mod content;
 pub mod diff_meta;
 pub mod extensions;

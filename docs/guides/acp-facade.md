@@ -153,11 +153,10 @@ The blocks become one text, in order. Adjacent `text` blocks join without a sepa
 ```json
 "_meta": { "_mainframe.dev": {
   "attachmentIds": ["att_01HZY3A"],
-  "command": { "name": "review", "source": "project", "args": "HEAD~1" },
   "delivery": "hold" } }
 ```
 
-`command` records a slash-command invocation. `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty; `GET /api/commands` lists the built-ins.
+`command` is kept for older clients. It names a slash command outright (`{ "name": "review", "source": "project", "args": "HEAD~1" }`; `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty), and the daemon runs that command instead of reading the text. New clients leave it out and send the command as text (see [Slash commands](#slash-commands)).
 
 `delivery` says what happens while a turn runs:
 
@@ -165,7 +164,7 @@ The blocks become one text, in order. Adjacent `text` blocks join without a sepa
 - `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
 - `steer_only` folds the prompt into the running turn or refuses it.
 
-A prompt with `command` is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+A prompt that runs a built-in command, or carries `command`, is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
 
 | Error | Meaning |
 |---|---|
@@ -188,6 +187,36 @@ To withdraw one waiting prompt, send `$/cancel_request` with its request id. Eve
 ```json
 { "jsonrpc": "2.0", "method": "$/cancel_request", "params": { "requestId": 2 } }
 ```
+
+## Slash commands
+
+The `session/new` and `session/resume` replies list the session's commands in `availableCommands`, as in ACP [slash commands](https://agentclientprotocol.com/protocol/v2/slash-commands). When the list changes, every connection where the session is active gets an `available_commands_update` with the complete new list, which replaces the old one:
+
+```json
+{ "jsonrpc": "2.0", "method": "session/update", "params": { "sessionId": "chat_9f2a3b1c",
+  "update": { "sessionUpdate": "available_commands_update", "availableCommands": [
+    { "type": "command", "name": "launch-config", "description": "Generate .mainframe/launch.json for this project",
+      "input": { "type": "text", "hint": "additional instructions (optional)" },
+      "_meta": { "_mainframe.dev": { "source": "mainframe" } } },
+    { "type": "command", "name": "review", "description": "Review the diff",
+      "input": { "type": "text", "hint": "arguments (optional)" },
+      "_meta": { "_mainframe.dev": { "source": "skill", "adapterId": "claude", "displayName": "Review", "scope": "project" } } }
+  ] } } }
+```
+
+The list draws on three sources, in this order:
+
+1. Mainframe's built-ins, the set `GET /api/commands` returns.
+2. Commands the agent advertises. Only ACP agents such as Gemini advertise any; Claude and Codex add none.
+3. The skills the chat's adapter loads in the session's working directory, sorted by name, with a project skill before a user skill before a plugin's.
+
+Each name appears once, from the first source that has it. A name that is empty or contains whitespace or `/` is left out. `_meta["_mainframe.dev"]` says where a command comes from: `source` (`mainframe`, `provider` or `skill`), `adapterId`, and for a skill its `displayName` and `scope`. A plain client can ignore it.
+
+To run a command, start the prompt's first text block with `/name`, followed by whitespace or the end of the block. The rest of the prompt is the command's input: `/launch-config for the api package` runs `launch-config` with `for the api package`. `/launch-configx`, `run /launch-config` and any name the list lacks are ordinary prompts. The prompt follows the usual lifecycle: the reply names the inserted user message, which holds the text as typed, and a retry with the same `idempotencyKey` runs the command once.
+
+The daemon runs a built-in itself: the agent gets the built-in's prompt, then `The user added:` and the input. Agent commands and skills reach the agent as typed, and the agent runs them.
+
+Skills come from a cache. A skill created, edited or deleted through the REST skill routes or the skills CLI routes updates every active session's list. The daemon also rescans when a session is set up and its cache is more than 30 seconds old, which is how changes made outside Mainframe appear. A reply never waits for a scan, so the first reply may list no skills, and an update follows when the scan finds some.
 
 ## Read the stream
 

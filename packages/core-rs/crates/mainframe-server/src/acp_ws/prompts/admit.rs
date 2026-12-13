@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use tracing::error;
 
 use super::super::facade_conn::{FacadeConnection, SessionLockWait};
+use super::super::session_commands::builtin_invocation;
 use super::{Outcome, PromptDesk};
 
 impl PromptDesk {
@@ -102,11 +103,15 @@ fn submission(prompt: &ParsedPrompt, message_id: Option<String>) -> PromptSubmis
     PromptSubmission {
         text: prompt.text.clone(),
         attachment_ids: send.attachment_ids.clone(),
-        command: send.command.as_ref().map(|command| CommandMeta {
-            name: command.name.clone(),
-            source: command.source.clone(),
-            args: command.args.clone(),
-        }),
+        command: send
+            .command
+            .as_ref()
+            .map(|command| CommandMeta {
+                name: command.name.clone(),
+                source: command.source.clone(),
+                args: command.args.clone(),
+            })
+            .or_else(|| builtin_invocation(prompt.slash.as_ref())),
         route: match send.delivery.unwrap_or_default() {
             PromptDelivery::Hold => PromptRoute::Hold,
             PromptDelivery::Steer => PromptRoute::Steer,

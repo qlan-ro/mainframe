@@ -1,6 +1,7 @@
 import { useNativeMessageActions } from './useNativeMessageActions';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { setComposerQuote } from '../../../store/composer-quote';
+import { setSessionCommands } from '../../../store/session-commands';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
@@ -140,6 +141,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     });
   }
   if (event.type === 'message-actions' && ready) showActions(event);
+  if (event.type === 'commands' && event.chatId === chatId) setSessionCommands(event.chatId, event.commands);
   if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
     if (event.targetChatId !== chatId)
       router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });

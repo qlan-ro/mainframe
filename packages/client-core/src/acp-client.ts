@@ -56,6 +56,7 @@ import {
   type TurnRowListener,
 } from './acp-notification-router';
 import { RpcConnection } from './acp-rpc-connection';
+import { SessionCommandStore } from './sessions/session-commands';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
 export type { ReplayCursor, ResumeArgs };
 export type GapListener = () => void;
@@ -77,6 +78,8 @@ export class AcpFacadeClient {
   private readonly router: AcpNotificationRouter;
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
+  /** The slash commands of each session set up on this client. */
+  readonly commands: SessionCommandStore;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
@@ -87,6 +90,7 @@ export class AcpFacadeClient {
       (sequence) => this.watchdog?.observe(sequence),
       (id, code, message) => this.connection?.respondError(id, code, message),
     );
+    this.commands = new SessionCommandStore((listener) => this.router.onSessionUpdate(listener));
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -164,7 +168,7 @@ export class AcpFacadeClient {
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
   newSession(request: NewSessionRequest) {
-    return sessions.newSession(this.requireConnection(), request);
+    return sessions.newSession(this.requireConnection(), request, this.commands);
   }
   listSessions(request?: ListSessionsRequest) {
     return sessions.listSessions(this.requireConnection(), request);
@@ -178,7 +182,7 @@ export class AcpFacadeClient {
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: ResumeArgs) {
-    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
+    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this.commands);
   }
   historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
     return requestHistoryPage(this.requireConnection(), params, apply);

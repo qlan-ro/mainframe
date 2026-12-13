@@ -12,9 +12,13 @@ use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::settings::ExecutionMode;
 
+#[path = "skill_shelf.rs"]
+pub mod skill_shelf;
+
 #[derive(Default)]
 pub struct ToolTimingAdapter {
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
+    pub shelf: Arc<skill_shelf::SkillShelf>,
 }
 
 impl ToolTimingAdapter {
@@ -55,6 +59,9 @@ impl Adapter for ToolTimingAdapter {
         })
     }
     fn kill_all(&self) {}
+    fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
+        Some(self.shelf.clone())
+    }
     fn get_tool_categories(&self) -> Option<mainframe_types::display::ToolCategories> {
         Some(mainframe_types::display::ToolCategories {
             subagent: std::collections::HashSet::from(["Task".into()]),

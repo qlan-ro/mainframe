@@ -22,6 +22,7 @@ import {
   type SessionInfo,
 } from '@qlan-ro/mainframe-types';
 import type { RpcConnection } from './acp-rpc-connection';
+import type { SessionCommandStore } from './sessions/session-commands';
 
 type Requester = Pick<RpcConnection, 'sendRequest'>;
 
@@ -37,8 +38,18 @@ export interface ResumeArgs {
   onReply?: (response: ResumeSessionResponse) => void;
 }
 
-export async function newSession(connection: Requester, request: NewSessionRequest): Promise<NewSessionResponse> {
-  return NewSessionResponseSchema.parse(await connection.sendRequest('session/new', request));
+/** `commands` takes the reply's list inside the reply's frame handler, before any update for the session. */
+export async function newSession(
+  connection: Requester,
+  request: NewSessionRequest,
+  commands?: SessionCommandStore,
+): Promise<NewSessionResponse> {
+  let parsed: NewSessionResponse | undefined;
+  const raw = await connection.sendRequest('session/new', request, (result) => {
+    parsed = NewSessionResponseSchema.parse(result);
+    commands?.replace(parsed.sessionId, parsed.availableCommands);
+  });
+  return parsed ?? NewSessionResponseSchema.parse(raw);
 }
 
 export async function listSessions(
@@ -95,10 +106,12 @@ export async function resumeSession(
   connection: Requester,
   args: ResumeArgs,
   capabilities: MainframeCapabilities | null,
+  commands?: SessionCommandStore,
 ): Promise<ResumeSessionResponse> {
   let parsed: ResumeSessionResponse | undefined;
   const raw = await connection.sendRequest('session/resume', resumeRequest(args, capabilities), (result) => {
     parsed = ResumeSessionResponseSchema.parse(result);
+    commands?.replace(args.sessionId, parsed.availableCommands);
     args.onReply?.(parsed);
   });
   return parsed ?? ResumeSessionResponseSchema.parse(raw);

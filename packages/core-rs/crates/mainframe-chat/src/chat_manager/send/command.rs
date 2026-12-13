@@ -60,7 +60,8 @@ impl ChatManager {
 }
 
 /// Mainframe-source commands go out as a wrapped message under the stored
-/// message's id; the rest are the CLI's own commands.
+/// message's id: the built-in's template, then any input the user typed
+/// after the name. The rest are the CLI's own commands.
 async fn hand_over(
     session: &Arc<dyn AdapterSession>,
     cmd: &CommandMeta,
@@ -72,11 +73,12 @@ async fn hand_over(
             .send_command(cmd.name.clone(), cmd.args.clone())
             .await;
     }
-    let resolved_args = cmd
-        .args
-        .clone()
-        .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
-    let wrapped = wrap_mainframe_command(&cmd.name, resolved_args.as_deref());
+    let template = find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template);
+    let body = match (template, cmd.args.as_deref()) {
+        (Some(template), Some(input)) => Some(format!("{template}\n\nThe user added:\n{input}")),
+        (template, input) => template.or_else(|| input.map(str::to_owned)),
+    };
+    let wrapped = wrap_mainframe_command(&cmd.name, body.as_deref());
     let uuid = Some(message_id.to_owned());
     session
         .send_message(with_handoff(handoff, wrapped), Vec::new(), uuid)

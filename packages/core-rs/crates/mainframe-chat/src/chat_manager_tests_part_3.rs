@@ -71,26 +71,64 @@ async fn calls_send_command_with_args_when_provided() {
 }
 
 #[tokio::test]
-async fn calls_send_message_with_wrapped_content_when_source_is_mainframe() {
-    let (mgr, session) = cmd_manager();
-    mgr.send_message(
-        "chat-1",
-        "/greet",
-        None,
-        Some(CommandMeta {
-            name: "greet".to_string(),
+async fn a_mainframe_command_sends_its_template_then_the_typed_input_wrapped() {
+    let template = mainframe_services::commands::find_mainframe_command("launch-config")
+        .and_then(|command| command.prompt_template)
+        .unwrap();
+    let cases = [
+        (
+            "template alone",
+            "launch-config",
+            None,
+            Some(template.as_str()),
+            None,
+        ),
+        (
+            "template then input",
+            "launch-config",
+            Some("only the api"),
+            Some(template.as_str()),
+            Some("The user added:\nonly the api"),
+        ),
+        (
+            "input without a template",
+            "greet",
+            Some("Say hello"),
+            None,
+            Some("Say hello"),
+        ),
+    ];
+    for (case, name, args, template, input) in cases {
+        let (mgr, session) = cmd_manager();
+        let command = CommandMeta {
+            name: name.to_string(),
             source: "mainframe".to_string(),
-            args: Some("Say hello".to_string()),
-        }),
-    )
-    .await
-    .unwrap();
-    let calls = session.send_message_calls.lock().unwrap();
-    assert_eq!(calls.len(), 1);
-    assert!(calls[0].0.contains("<mainframe-command name=\"greet\""));
-    assert!(calls[0].0.contains("Say hello"));
-    assert!(calls[0].0.contains("<mainframe-command-response"));
-    assert!(session.send_command_calls.lock().unwrap().is_empty());
+            args: args.map(str::to_string),
+        };
+        mgr.send_message("chat-1", &format!("/{name}"), None, Some(command))
+            .await
+            .unwrap();
+        let calls = session.send_message_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "{case}");
+        let sent = &calls[0].0;
+        assert!(
+            sent.contains(&format!("<mainframe-command name=\"{name}\"")),
+            "{case}"
+        );
+        assert!(sent.contains("<mainframe-command-response"), "{case}");
+        let body_at = |part: Option<&str>| part.map(|part| sent.find(part).expect(case));
+        let (template_at, input_at) = (body_at(template), body_at(input));
+        if let (Some(template_at), Some(input_at)) = (template_at, input_at) {
+            assert!(
+                template_at < input_at,
+                "{case}: the input follows the template"
+            );
+        }
+        assert!(
+            session.send_command_calls.lock().unwrap().is_empty(),
+            "{case}"
+        );
+    }
 }
 
 #[tokio::test]

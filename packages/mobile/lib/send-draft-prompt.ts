@@ -10,7 +10,6 @@ export async function sendDraftPrompt(
   chat: Chat,
   text: string,
   images: SelectedImage[],
-  metadata?: { command?: { name: string; source: string; args?: string } },
 ) {
   const client = await connectFacade(serverId, chat.adapterId, assertActiveServer);
   try {
@@ -25,7 +24,7 @@ export async function sendDraftPrompt(
     assertActiveServer();
     await client.prompt(chat.id, text, {
       _meta: {
-        [MAINFRAME_META_NAMESPACE]: { attachmentIds: attachments.map(({ id }) => id), command: metadata?.command },
+        [MAINFRAME_META_NAMESPACE]: { attachmentIds: attachments.map(({ id }) => id) },
       },
     });
   } finally {

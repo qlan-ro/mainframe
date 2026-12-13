@@ -91,3 +91,20 @@ it('accepts navigation only with valid source and destination chat IDs', () => {
   expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
 });
+
+it('accepts a session command list only with a chat ID and named commands', () => {
+  const event = { version: 1, type: 'commands', chatId: 'chat-1' };
+  const command = { name: 'review', description: 'Review', hint: 'arguments (optional)', origin: { source: 'skill' } };
+  expect(decodeEmbedEvent(JSON.stringify({ ...event, commands: [command] }))).toEqual({
+    ...event,
+    commands: [command],
+  });
+  for (const invalid of [
+    { ...event, chatId: undefined, commands: [] },
+    { ...event, commands: [{ ...command, name: '' }] },
+    { ...event, commands: [{ ...command, description: undefined }] },
+    { ...event, commands: 'review' },
+  ]) {
+    expect(decodeEmbedEvent(JSON.stringify(invalid))).toBeUndefined();
+  }
+});

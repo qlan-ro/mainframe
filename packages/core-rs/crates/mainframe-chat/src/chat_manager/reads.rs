@@ -65,6 +65,16 @@ impl ChatManager {
             .and_then(|c| c.lock_recover().context_breakdown.clone())
     }
 
+    /// The slash commands the chat's runtime last advertised, while it is in memory.
+    pub fn get_provider_commands(
+        &self,
+        chat_id: &str,
+    ) -> Vec<mainframe_types::command::ProviderCommand> {
+        self.get_active(chat_id)
+            .map(|c| c.lock_recover().provider_commands.clone())
+            .unwrap_or_default()
+    }
+
     /// Return all queued refs for a chat, oldest-first (enqueue order) —
     /// `queue_state` snapshots render in this order, so it is part of the wire
     /// contract, not a courtesy.

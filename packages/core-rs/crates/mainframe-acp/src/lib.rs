@@ -19,6 +19,7 @@
 pub mod binary_frame;
 mod capabilities;
 mod client_options;
+pub mod commands;
 mod connection;
 mod container_index;
 pub mod encoder;

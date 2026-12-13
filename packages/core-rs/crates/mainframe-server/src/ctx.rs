@@ -117,6 +117,7 @@ pub struct ChatCtx {
     pub prompts: Arc<PromptDesk>,
     pub facade_heartbeat_interval_ms: u64,
     pub orchestration: Arc<OrchestrationService>,
+    pub commands: Arc<crate::acp_ws::SessionCommands>,
 }
 
 impl ChatCtx {
@@ -135,6 +136,7 @@ impl ChatCtx {
             facade_hub,
             facade_heartbeat_interval_ms,
             orchestration,
+            commands: Arc::default(),
         }
     }
 }

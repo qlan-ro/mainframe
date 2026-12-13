@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::FacadeConnection;
+use super::super::session_commands::{CommandsGuard, inject, setup_commands};
 
 /// Runs off the socket loop: creating a chat writes the database and may
 /// read adapter defaults.
@@ -28,9 +29,9 @@ pub(super) fn start_new(
 ) {
     let (ctx, connection) = (Arc::clone(ctx), Arc::clone(connection));
     tokio::spawn(async move {
-        let response = match create(request.params, &ctx, &connection).await {
-            Ok(result) => rpc::success_response(request.id, result),
-            Err(error) => rpc::error_response(request.id, error),
+        let (response, _commands_lock) = match create(request.params, &ctx, &connection).await {
+            Ok((result, lock)) => (rpc::success_response(request.id, result), Some(lock)),
+            Err(error) => (rpc::error_response(request.id, error), None),
         };
         connection.send_json(&response);
     });
@@ -44,9 +45,9 @@ struct Home {
 
 async fn create(
     params: Option<Value>,
-    ctx: &AppCtx,
+    ctx: &Arc<AppCtx>,
     connection: &FacadeConnection,
-) -> Result<Value, JsonRpcErrorObject> {
+) -> Result<(Value, CommandsGuard), JsonRpcErrorObject> {
     let params = params.ok_or_else(|| invalid("session/new requires params"))?;
     let request: NewSessionRequest =
         serde_json::from_value(params).map_err(|err| invalid(&err.to_string()))?;
@@ -73,6 +74,7 @@ async fn create(
         .create_chat_with_defaults(new_chat, worktree_path.as_deref(), branch_name.as_deref())
         .await
         .map_err(|error| creation_error(&error))?;
+    let (commands, commands_lock) = setup_commands(ctx, &chat.id).await;
     crate::chat_viewers::attach_facade(ctx, connection, &chat.id);
     connection.activate(&chat.id);
     let setup = SessionSetupMeta {
@@ -85,7 +87,10 @@ async fn create(
         available_commands: None,
         meta: Some(json!({ MAINFRAME_META_NAMESPACE: setup })),
     };
-    serde_json::to_value(response).map_err(|_| rpc::internal_error("session/new reply"))
+    let mut reply =
+        serde_json::to_value(response).map_err(|_| rpc::internal_error("session/new reply"))?;
+    inject(&mut reply, &commands);
+    Ok((reply, commands_lock))
 }
 
 fn new_session_meta(meta: Option<&Value>) -> Result<NewSessionMeta, JsonRpcErrorObject> {

@@ -103,12 +103,11 @@ it('sends a repeated request once, with its images and steer', async () => {
         ],
         runConfig: { custom: { mainframeSteer: true } },
       }),
-      undefined,
       true,
     ],
   ]);
   await command({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
-  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), undefined, true);
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), true);
 });
 
 it('edits and removes a queued message of the open chat only, and says when it is gone', async () => {

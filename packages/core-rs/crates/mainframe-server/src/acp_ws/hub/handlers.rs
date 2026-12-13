@@ -254,6 +254,11 @@ impl ChatSurface for FacadeHub {
                 self.row_states.unwatch_display(&chat_id);
                 self.handle_display_released(&chat_id);
             }
+            ChatSurfaceEvent::CommandsChanged { chat_id } => {
+                // No receiver until a facade session has set up.
+                /* expected */
+                let _ = self.commands_changed.send(chat_id);
+            }
         }
     }
 }

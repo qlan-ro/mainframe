@@ -97,9 +97,7 @@ it('a retry that fails in its turn is at the send stage, and the next one is sti
   expect(pending()).toMatchObject({ status: 'failed', stage: 'send' });
 
   await ctrl.retryMessage(clientId);
-  expect(acpClient.prompt).toHaveBeenLastCalledWith(CHAT_ID, '/review', {
-    _meta: { '_mainframe.dev': { command: { name: 'review', source: 'mainframe' } } },
-  });
+  expect(acpClient.prompt).toHaveBeenLastCalledWith(CHAT_ID, '/review', {});
 });
 
 it('uploads a steered image again, and shows it once when its queue row comes before the answer', async () => {
@@ -126,7 +124,7 @@ it('uploads a steered image again, and shows it once when its queue row comes be
     ...makeMsg('Check the rain plan', [makeCompleteAttachment('rain.png')]),
     runConfig: withSteer(undefined),
   };
-  await expect(ctrl.sendMessage(steer, undefined, true)).rejects.toBe(refusal);
+  await expect(ctrl.sendMessage(steer, true)).rejects.toBe(refusal);
   const failed = Object.values(ctrl.getState().pendingUserMessages).find(({ status }) => status === 'failed')!;
   expect(failed.steerAttachmentIds).toEqual(['first-upload']);
   await ctrl.retryMessage(failed.clientId);
