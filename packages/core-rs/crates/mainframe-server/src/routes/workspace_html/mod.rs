@@ -26,6 +26,7 @@ mod assets;
 mod css;
 mod document;
 mod paths;
+mod report;
 mod tickets;
 
 const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
@@ -34,6 +35,7 @@ const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src dat
 #[serde(rename_all = "lowercase")]
 enum Purpose {
     Preview,
+    Report,
     Source,
 }
 
@@ -162,7 +164,7 @@ async fn select(
         let mut result = json!({"absolutePath":target.path, "access":target.access});
         match request.purpose {
             Purpose::Source => result["content"] = json!(target.read(file)?),
-            Purpose::Preview => {
+            Purpose::Preview | Purpose::Report => {
                 let (id, ticket) = service.grants.issue(caller, request, target)?;
                 result["documentId"] = json!(id);
                 result["ticket"] = json!(ticket);
@@ -192,7 +194,13 @@ async fn redeem(
         if target != expected {
             return Err(ApiError::Conflict("HTML file or workspace changed".into()));
         }
-        let html = document::build(&target, target.read(file)?)?;
+        let html = target.read(file)?;
+        if matches!(request.purpose, Purpose::Report)
+            && let Some(response) = report::build(&target, &html)?
+        {
+            return Ok(response);
+        }
+        let html = document::build(&target, html)?;
         Ok((
             [
                 (header::CONTENT_TYPE, "text/html; charset=utf-8".to_owned()),

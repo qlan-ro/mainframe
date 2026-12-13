@@ -65,18 +65,33 @@ export function createWorkspaceHtmlApi(endpoint: Endpoint, fetch: ClientFetch) {
     },
 
     async getWorkspaceHtmlPreview(target: WorkspaceHtmlTarget, signal?: ClientAbortSignal) {
+      const hostUrl = endpoint.getBaseUrl() + '/api/html-preview-document/workspace/host';
       const post = capture(endpoint, fetch, signal);
-      const request = WorkspaceHtmlRequestSchema.parse({ ...target, purpose: 'preview' });
+      const request = WorkspaceHtmlRequestSchema.parse({ ...target, purpose: 'report' });
       const grant = validated(WorkspaceHtmlGrantSchema, await unpack(await post(request), signal));
       const body = WorkspaceHtmlRedemptionSchema.parse({ ticket: grant.ticket });
       const response = await post(body, '/' + grant.documentId);
       const mime = response.headers.get('Content-Type');
-      if (!mime || !/^text\/html;\s*charset=utf-8$/i.test(mime)) throw new Error('Expected an HTML document.');
       if (Number(response.headers.get('Content-Length')) > MAX_WORKSPACE_HTML_BYTES)
         throw new Error('HTML preview exceeds 32 MiB.');
+      const location = { absolutePath: grant.absolutePath, access: grant.access };
+      if (mime === 'application/json') {
+        const raw = await response.text();
+        checkAbort(signal);
+        if (raw.length > MAX_WORKSPACE_HTML_BYTES || new TextEncoder().encode(raw).length > MAX_WORKSPACE_HTML_BYTES)
+          throw new Error('HTML preview exceeds 32 MiB.');
+        let report: unknown;
+        try {
+          report = JSON.parse(raw);
+        } catch {
+          throw new Error('Invalid HTML response.');
+        }
+        return validated(WorkspaceHtmlPreviewSchema, { ...location, hostUrl, report });
+      }
+      if (!mime || !/^text\/html;\s*charset=utf-8$/i.test(mime)) throw new Error('Expected an HTML document.');
       const srcDoc = await response.text();
       checkAbort(signal);
-      return validated(WorkspaceHtmlPreviewSchema, { absolutePath: grant.absolutePath, access: grant.access, srcDoc });
+      return validated(WorkspaceHtmlPreviewSchema, { ...location, srcDoc });
     },
   };
 }

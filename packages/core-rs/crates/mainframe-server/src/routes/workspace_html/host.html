@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; background: white; }
+</style>
+</head>
+<body>
+<script>
+  function embed(report) {
+    const doc = new DOMParser().parseFromString(report.html, 'text/html');
+    let budget = 32 * 1024 * 1024 - report.html.length;
+    function substitute(selector, attr, files, mime) {
+      for (const element of doc.querySelectorAll(selector)) {
+        const path = element.getAttribute(attr);
+        if (!Object.hasOwn(files, path)) continue;
+        const data = files[path];
+        const url = mime ? 'data:' + mime + ';charset=utf-8,' + encodeURIComponent(data) : data;
+        budget -= url.length;
+        if (budget < 0) throw new Error('Report too large');
+        element.setAttribute(attr, url);
+      }
+    }
+    substitute('script[src]', 'src', report.scripts, 'text/javascript');
+    substitute('link[rel~="stylesheet"][href]', 'href', report.styles, 'text/css');
+    substitute('img[src]', 'src', report.images);
+    return '<!doctype html>' + doc.documentElement.outerHTML;
+  }
+
+  function render(report, port) {
+    const frame = document.createElement('iframe');
+    frame.title = 'Interactive report';
+    frame.sandbox = 'allow-scripts';
+    frame.referrerPolicy = 'no-referrer';
+    frame.addEventListener('load', () => {
+      port.postMessage('ready');
+      port.close();
+    }, { once: true });
+    frame.srcdoc = embed(report);
+    document.body.append(frame);
+  }
+  function receive(event) {
+    if (event.source !== parent || event.data !== 'workspace-report' || !event.ports[0]) return;
+    removeEventListener('message', receive);
+    const port = event.ports[0];
+    port.onmessage = ({ data }) => {
+      port.onmessage = null;
+      try {
+        render(data, port);
+      } catch {
+        port.postMessage('failed');
+        port.close();
+      }
+    };
+    port.postMessage('connected');
+  }
+  addEventListener('message', receive);
+</script>
+</body>
+</html>
