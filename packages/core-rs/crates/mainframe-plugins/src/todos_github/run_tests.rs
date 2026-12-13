@@ -89,7 +89,7 @@ async fn an_error_about_github_itself_stops_the_run_and_keeps_what_was_synced() 
         ),
         (
             GitHubPortError::RateLimited {
-                wait: Some(Duration::from_secs(30)),
+                wait: Duration::from_secs(30),
             },
             "rate-limit",
             "rate limited, retry after 30s",

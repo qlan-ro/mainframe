@@ -16,6 +16,7 @@ use types::{RawIssue, TimelineEvent};
 
 pub use types::{
     CreateIssue, GitHubError, IssueFieldTimes, IssuePatch, IssueSnapshot, IssueState, RepoRef,
+    StateReason,
 };
 
 /// Pages one listing may follow (100 items each). Only a `Link` header that
@@ -51,7 +52,7 @@ impl GitHubIssuesClient {
         let http = client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|err| GitHubError::Network(err.to_string()))?;
+            .map_err(|err| GitHubError::Unavailable(format!("GitHub client: {err}")))?;
         Ok(Self {
             base,
             base_url: parsed,
@@ -211,14 +212,16 @@ async fn check_status(response: Response) -> Result<Response, GitHubError> {
     if status.is_redirection() {
         return Err(GitHubError::Moved);
     }
-    if status == StatusCode::NOT_FOUND {
+    // GitHub answers 410 for an issue deleted from a repo the token can read,
+    // and 404 for the same issue when it cannot.
+    if status == StatusCode::NOT_FOUND || status == StatusCode::GONE {
         return Err(GitHubError::NotFound);
     }
     let headers = response.headers().clone();
     let body = response.text().await.unwrap_or_default();
     if is_rate_limited(status, &headers, &body) {
         return Err(GitHubError::RateLimited {
-            wait: Some(rate_limit_wait(&headers)),
+            wait: rate_limit_wait(&headers),
         });
     }
     let message = snippet(&body);

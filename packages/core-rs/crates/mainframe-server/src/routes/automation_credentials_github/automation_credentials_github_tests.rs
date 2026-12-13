@@ -49,8 +49,12 @@ async fn an_unfinished_sign_in_reports_its_state_and_stores_nothing() {
             json!({ "status": "pending" }),
         ),
         (
-            json!({ "error": "slow_down", "interval": 5 }),
+            json!({ "error": "slow_down", "interval": 10 }),
             json!({ "status": "slow_down", "interval": 10 }),
+        ),
+        (
+            json!({ "error": "slow_down" }),
+            json!({ "status": "slow_down" }),
         ),
         (
             json!({ "error": "expired_token" }),

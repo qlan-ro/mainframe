@@ -43,14 +43,14 @@ async fn get_issue_error(response: ResponseTemplate, token: &str) -> GitHubError
         .unwrap_err()
 }
 
+/// GitHub answers 410 for an issue deleted from a repo the token can read.
 #[tokio::test]
-async fn not_found_maps_to_the_not_found_variant() {
-    let err = get_issue_error(
-        ResponseTemplate::new(404).set_body_string("Not Found"),
-        "tok",
-    )
-    .await;
-    assert_eq!(err, GitHubError::NotFound);
+async fn not_found_and_gone_map_to_the_not_found_variant() {
+    for (status, body) in [(404, "Not Found"), (410, "This issue was deleted")] {
+        let response = ResponseTemplate::new(status).set_body_string(body);
+        let err = get_issue_error(response, "tok").await;
+        assert_eq!(err, GitHubError::NotFound, "{status}");
+    }
 }
 
 #[tokio::test]
@@ -86,7 +86,7 @@ async fn forbidden_with_retry_after_maps_to_rate_limited() {
     assert_eq!(
         err,
         GitHubError::RateLimited {
-            wait: Some(Duration::from_secs(120))
+            wait: Duration::from_secs(120)
         }
     );
 }
@@ -109,10 +109,10 @@ async fn forbidden_primary_rate_limit_with_no_retry_after_maps_to_rate_limited()
     )
     .await;
     match err {
-        GitHubError::RateLimited { wait: Some(wait) } => {
+        GitHubError::RateLimited { wait } => {
             assert!(wait.as_secs() <= 300 && wait.as_secs() >= 295, "{wait:?}");
         }
-        other => panic!("expected RateLimited with a wait, got {other:?}"),
+        other => panic!("expected RateLimited, got {other:?}"),
     }
 }
 
@@ -144,10 +144,10 @@ async fn too_many_requests_with_a_spent_budget_waits_for_the_reset() {
     )
     .await;
     match err {
-        GitHubError::RateLimited { wait: Some(wait) } => {
+        GitHubError::RateLimited { wait } => {
             assert!(wait.as_secs() <= 300 && wait.as_secs() >= 295, "{wait:?}");
         }
-        other => panic!("expected RateLimited with a wait, got {other:?}"),
+        other => panic!("expected RateLimited, got {other:?}"),
     }
 }
 
@@ -168,7 +168,7 @@ async fn forbidden_secondary_rate_limit_without_retry_after_waits_a_minute() {
     assert_eq!(
         err,
         GitHubError::RateLimited {
-            wait: Some(Duration::from_secs(60))
+            wait: Duration::from_secs(60)
         }
     );
 }
@@ -185,7 +185,7 @@ async fn too_many_requests_honours_retry_after() {
     assert_eq!(
         err,
         GitHubError::RateLimited {
-            wait: Some(Duration::from_secs(30))
+            wait: Duration::from_secs(30)
         }
     );
 }
