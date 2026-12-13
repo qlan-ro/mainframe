@@ -141,21 +141,6 @@ export const HeartbeatParamsSchema = z
 export type HeartbeatParams = z.infer<typeof HeartbeatParamsSchema>;
 
 /**
- * Params for the daemon's custom `_mainframe.dev/gate_resolved` notification
- * (spec decision 19): pushed to every attached connection still holding the
- * gate when it resolves elsewhere, so a pending gate clears immediately
- * instead of on the next resume. `requestId` is the JSON-RPC id the gate's
- * `session/request_permission` traveled under (`gate-{id}`).
- */
-export const GateResolvedParamsSchema = z
-  .object({
-    sessionId: z.string(),
-    requestId: z.string(),
-  })
-  .loose();
-export type GateResolvedParams = z.infer<typeof GateResolvedParamsSchema>;
-
-/**
  * `_mainframe.dev/cursor`'s params (todo #377): the replay boundary a
  * reconnecting client now holds every change through. Rides the
  * per-session throttle FIFO after the frames of the display revision it

@@ -12,8 +12,6 @@ export type { CapabilitiesListener } from './acp-capability-state';
 export type {
   CompactionListener,
   CursorListener,
-  GateResolvedListener,
-  PermissionRequestListener,
   QueueStateListener,
   ResyncListener,
   RetryStatusListener,
@@ -24,3 +22,8 @@ export type {
   TurnRowListener,
   UnknownSessionUpdateListener,
 } from './acp-notification-router';
+export type {
+  ElicitationRequestListener,
+  PermissionRequestListener,
+  RequestCancelledListener,
+} from './acp-inbound-requests';

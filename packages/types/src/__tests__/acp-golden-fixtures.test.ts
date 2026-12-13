@@ -22,7 +22,6 @@ import {
   HistorySearchParamsSchema,
   HistorySearchResultSchema,
   CursorParamsSchema,
-  GateResolvedParamsSchema,
   HeartbeatParamsSchema,
   ItemMetaSchema,
   JsonRpcNotificationSchema,
@@ -64,6 +63,7 @@ import {
   SetSessionTitleResponseSchema,
 } from '../acp/session.js';
 import { RequestPermissionRequestSchema, RequestPermissionResponseSchema } from '../acp/permission.js';
+import { CreateElicitationResponseSchema, FormElicitationRequestSchema } from '../acp/elicitation.js';
 import { UpdateSessionNotificationSchema } from '../acp/update.js';
 import { TurnRowsParamsSchema, TurnUpdateParamsSchema } from '../acp/extensions-turns.js';
 
@@ -107,8 +107,6 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'retry-status.params.json') return RetryStatusParamsSchema;
   if (name === 'heartbeat.notification.json') return JsonRpcNotificationSchema;
   if (name === 'heartbeat.params.json') return HeartbeatParamsSchema;
-  if (name === 'gate-resolved.notification.json') return JsonRpcNotificationSchema;
-  if (name === 'gate-resolved.params.json') return GateResolvedParamsSchema;
   if (name === 'cursor.notification.json') return JsonRpcNotificationSchema;
   if (name === 'cursor.params.json') return CursorParamsSchema;
   if (name === 'turn-rows.params.json') return TurnRowsParamsSchema;
@@ -145,6 +143,8 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('session-update.')) return UpdateSessionNotificationSchema;
   if (name.startsWith('permission.request')) return RequestPermissionRequestSchema;
   if (name.startsWith('permission.response')) return RequestPermissionResponseSchema;
+  if (name.startsWith('elicitation.form-request')) return FormElicitationRequestSchema;
+  if (name.startsWith('elicitation.response')) return CreateElicitationResponseSchema;
   throw new Error(`${name}: no dispatch arm — add one in acp-golden-fixtures.test.ts`);
 }
 

@@ -67,7 +67,8 @@ it.each<[string, MainframeCapabilities | null, number | null]>([
 });
 
 it('opts in through the client capabilities’ _meta, binary history only where it can be inflated', () => {
-  const request = (binary: boolean) => initializeRequest({ name: 'x', version: '1' }, binary);
+  const request = (binary: boolean) =>
+    initializeRequest({ name: 'x', version: '1' }, { binaryHistoryFrames: binary, forms: false });
   const flags = (binary: boolean) =>
     (request(binary).capabilities as { _meta: Record<string, Record<string, unknown>> })._meta['_mainframe.dev'];
   expect(flags(true)).toMatchObject({
@@ -76,7 +77,6 @@ it('opts in through the client capabilities’ _meta, binary history only where 
     heartbeat: true,
     queuedPrompts: true,
     retryMarkers: true,
-    gateResolved: true,
     compactionProgress: true,
     resync: true,
     transcriptCleared: true,
@@ -84,4 +84,11 @@ it('opts in through the client capabilities’ _meta, binary history only where 
   });
   expect(flags(false)).not.toHaveProperty('binaryHistoryFrames');
   expect(request(true)).not.toHaveProperty('_meta');
+});
+
+it('advertises standard form elicitation only on a client that renders forms', () => {
+  const capabilities = (forms: boolean) =>
+    initializeRequest({ name: 'x', version: '1' }, { binaryHistoryFrames: false, forms }).capabilities;
+  expect(capabilities(true)).toMatchObject({ elicitation: { form: {} } });
+  expect(capabilities(false)).not.toHaveProperty('elicitation');
 });

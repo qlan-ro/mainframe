@@ -11,6 +11,7 @@ import {
 } from './acp-history-client';
 import {
   type CancelSessionNotification,
+  type CreateElicitationResponse,
   type HistoryAroundParams,
   type HistoryTrimParams,
   type HistoryPageParams,
@@ -37,21 +38,8 @@ import {
   type CapabilitiesListener,
 } from './acp-capability-state';
 import { HeartbeatWatchdog } from './acp-heartbeat-watchdog';
-import {
-  AcpNotificationRouter,
-  type CompactionListener,
-  type CursorListener,
-  type GateResolvedListener,
-  type PermissionRequestListener,
-  type QueueStateListener,
-  type ResyncListener,
-  type RetryStatusListener,
-  type SessionUpdateListener,
-  type SnapshotRejectedListener,
-  type SnapshotStartListener,
-  type TranscriptClearedListener,
-  type TurnRowListener,
-} from './acp-notification-router';
+import { AcpNotificationRouter } from './acp-notification-router';
+import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
 export type { ReplayCursor, ResumeArgs };
@@ -62,6 +50,8 @@ export interface AcpFacadeClientDeps {
   url: () => string;
   createSocket: ClientSocketFactory;
   clientInfo: { name: string; version: string };
+  /** Advertise `capabilities.elicitation.form`: only a client that renders `elicitation/create` forms. */
+  forms?: boolean;
 }
 export class AcpFacadeClient {
   private connection: RpcConnection | null = null;
@@ -72,6 +62,7 @@ export class AcpFacadeClient {
   private manuallyClosed = false;
   private generation = 0;
   private readonly router: AcpNotificationRouter;
+  private readonly inbound: AcpInboundRequests;
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
   constructor(
@@ -79,11 +70,15 @@ export class AcpFacadeClient {
     private readonly runtime: AcpRuntime,
   ) {
     this.backoff = new ReconnectBackoff(runtime);
-    this.router = new AcpNotificationRouter(
+    this.inbound = new AcpInboundRequests(
       runtime,
-      (sequence) => this.watchdog?.observe(sequence),
-      (id, code, message) => this.connection?.respondError(id, code, message),
+      {
+        result: (id, result) => this.connection?.respond(id, result),
+        error: (id, code, message) => this.connection?.respondError(id, code, message),
+      },
+      deps.forms === true,
     );
+    this.router = new AcpNotificationRouter(runtime, (sequence) => this.watchdog?.observe(sequence), this.inbound);
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -125,7 +120,10 @@ export class AcpFacadeClient {
     connection.onClose(() => this.handleClose(connection));
     try {
       await connection.open();
-      const request = initializeRequest(this.deps.clientInfo, this.runtime.binary !== undefined);
+      const request = initializeRequest(this.deps.clientInfo, {
+        binaryHistoryFrames: this.runtime.binary !== undefined,
+        forms: this.deps.forms === true,
+      });
       let response!: InitializeResponse;
       await connection.sendRequest('initialize', request, (result) => {
         if (attempt !== this.connectAttempt) throw new Error('[acp-client] initialization superseded');
@@ -145,6 +143,7 @@ export class AcpFacadeClient {
     this.stopWatchdog();
     this.connection?.close();
     this.connection = null;
+    this.inbound.reset();
   }
   async prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse> {
     const request: PromptRequest = { sessionId, prompt: [{ type: 'text', text }], ...extra };
@@ -203,51 +202,33 @@ export class AcpFacadeClient {
   subagentHistoryExport(sessionId: string, agentId: string, workflowRunId?: string) {
     return requestSubagentExport(this.requireConnection(), { sessionId, agentId, workflowRunId });
   }
+  /** A late answer, to a request already answered or withdrawn, is dropped. */
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void {
-    this.requireConnection().respond(id, response);
+    this.answer(id, 'session/request_permission', response);
   }
-  onSessionUpdate(listener: SessionUpdateListener): () => void {
-    return this.router.onSessionUpdate(listener);
+  respondElicitation(id: JsonRpcRequestId, response: CreateElicitationResponse): void {
+    this.answer(id, 'elicitation/create', response);
   }
+  onSessionUpdate: AcpNotificationRouter['onSessionUpdate'] = (l) => this.router.onSessionUpdate(l);
   onUnknownSessionUpdate: AcpNotificationRouter['onUnknownSessionUpdate'] = (l) =>
     this.router.onUnknownSessionUpdate(l);
-  onPermissionRequest(listener: PermissionRequestListener): () => void {
-    return this.router.onPermissionRequest(listener);
-  }
-  onGateResolved(listener: GateResolvedListener): () => void {
-    return this.router.onGateResolved(listener);
-  }
-  onCompaction(listener: CompactionListener): () => void {
-    return this.router.onCompaction(listener);
-  }
+  onPermissionRequest: AcpInboundRequests['onPermissionRequest'] = (l) => this.inbound.onPermissionRequest(l);
+  onElicitationRequest: AcpInboundRequests['onElicitationRequest'] = (l) => this.inbound.onElicitationRequest(l);
+  /** The daemon withdrew a request this client had not answered: another client answered it, or the turn ended. */
+  onRequestCancelled: AcpInboundRequests['onRequestCancelled'] = (l) => this.inbound.onRequestCancelled(l);
+  onCompaction: AcpNotificationRouter['onCompaction'] = (l) => this.router.onCompaction(l);
   /** Retry status is transient and never replayed. */
-  onRetryStatus(listener: RetryStatusListener): () => void {
-    return this.router.onRetryStatus(listener);
-  }
-  onTranscriptCleared(listener: TranscriptClearedListener): () => void {
-    return this.router.onTranscriptCleared(listener);
-  }
-  onQueueState(listener: QueueStateListener): () => void {
-    return this.router.onQueueState(listener);
-  }
+  onRetryStatus: AcpNotificationRouter['onRetryStatus'] = (l) => this.router.onRetryStatus(l);
+  onTranscriptCleared: AcpNotificationRouter['onTranscriptCleared'] = (l) => this.router.onTranscriptCleared(l);
+  onQueueState: AcpNotificationRouter['onQueueState'] = (l) => this.router.onQueueState(l);
   /** Front eviction requires replay while preserving the transcript already on screen. */
-  onResync(listener: ResyncListener): () => void {
-    return this.router.onResync(listener);
-  }
+  onResync: AcpNotificationRouter['onResync'] = (l) => this.router.onResync(l);
   /** A `turn_rows` snapshot's first message: whatever reached the session before it is not part of the replay. */
-  onSnapshotStart(listener: SnapshotStartListener): () => void {
-    return this.router.onSnapshotStart(listener);
-  }
-  onCursor(listener: CursorListener): () => void {
-    return this.router.onCursor(listener);
-  }
-  onTurnRow(listener: TurnRowListener): () => void {
-    return this.router.onTurnRow(listener);
-  }
+  onSnapshotStart: AcpNotificationRouter['onSnapshotStart'] = (l) => this.router.onSnapshotStart(l);
+  onCursor: AcpNotificationRouter['onCursor'] = (l) => this.router.onCursor(l);
+  onTurnRow: AcpNotificationRouter['onTurnRow'] = (l) => this.router.onTurnRow(l);
   /** An unreadable turn-row snapshot requires the session to cancel replay and resume. */
-  onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
-    return this.router.onSnapshotRejected(listener);
-  }
+  onSnapshotRejected: AcpNotificationRouter['onSnapshotRejected'] = (l) => this.router.onSnapshotRejected(l);
   onGap(listener: GapListener): () => void {
     this.gapListeners.add(listener);
     return () => this.gapListeners.delete(listener);
@@ -256,6 +237,7 @@ export class AcpFacadeClient {
   private acceptInitialize(connection: RpcConnection, result: unknown): InitializeResponse {
     const { response, ...negotiated } = readInitialize(result);
     this.connection = connection;
+    this.inbound.reset();
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();
@@ -263,6 +245,10 @@ export class AcpFacadeClient {
     if (heartbeatMs !== null) this.armWatchdog(heartbeatMs);
     this.capabilities.replace(negotiated);
     return response;
+  }
+  private answer(id: JsonRpcRequestId, method: InboundMethod, result: unknown): void {
+    const connection = this.requireConnection();
+    if (this.inbound.take(id, method)) connection.respond(id, result);
   }
   private requireConnection(): RpcConnection {
     if (!this.connection) throw new NotSentError('[acp-client] not connected — call connect() first');
@@ -283,6 +269,7 @@ export class AcpFacadeClient {
     if (this.connection !== connection) return;
     this.stopWatchdog();
     this.connection = null;
+    this.inbound.reset();
     this.connectPromise = null;
     if (this.manuallyClosed) return;
     this.scheduleReconnect();

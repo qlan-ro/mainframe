@@ -13,8 +13,8 @@ import { ItemMetaSchema, MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-typ
 
 const GATE_ID_PREFIX = 'gate-';
 
-/** Strips the `gate-{requestId}` wrapper `gate_request_id` (Rust) applies — the same scheme `handleGateResolved` unwraps. */
-function requestIdFromRpcId(rpcId: JsonRpcRequestId): string {
+/** Strips the `gate-{requestId}` wrapper `gate_request_id` (Rust) applies to a gate's JSON-RPC id. */
+export function requestIdFromRpcId(rpcId: JsonRpcRequestId): string {
   const raw = String(rpcId);
   return raw.startsWith(GATE_ID_PREFIX) ? raw.slice(GATE_ID_PREFIX.length) : raw;
 }

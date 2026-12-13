@@ -7,7 +7,6 @@
 async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
-    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     let control = control_request("req-5");
@@ -22,14 +21,9 @@ async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
 
     // The snapshot predates the resolution, so the replay still carries the
     // gate as pending.
-    let frame = mainframe_acp::build_permission_request(
-        "chat-1",
-        mainframe_acp::gate_request_id(&control.request_id),
-        &control,
-    );
     let items = mainframe_acp::encoder::encode_containers(&[display_message("m1", "Hello")], None);
     hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), |c| {
-        hub.redeliver_gate(c, "chat-1", &control, &frame);
+        hub.redeliver_gate(c, "chat-1", &control);
     });
 
     let frames = drain(&mut rx);
@@ -42,7 +36,7 @@ async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
     assert_eq!(
         frames
             .iter()
-            .filter(|f| f["method"] == json!("_mainframe.dev/gate_resolved"))
+            .filter(|f| f["method"] == json!("$/cancel_request"))
             .count(),
         1,
         "the resolution the client already got is the last word: {frames:?}"

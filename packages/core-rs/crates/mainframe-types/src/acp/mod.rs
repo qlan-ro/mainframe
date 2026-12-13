@@ -8,7 +8,7 @@
 //! with no semver protection).
 //!
 //! Scope: the chat-facade payload grammar only. Fields orthogonal to it —
-//! auth, elicitation, MCP server wiring, session config options, the resume
+//! auth, URL elicitation, MCP server wiring, session config options, the resume
 //! cursor scheme, `fs/*`/`terminal/*` client services — are kept opaque
 //! (`serde_json::Value`) or omitted; each submodule's doc comment says which
 //! and why. Mainframe's own `_mainframe.dev` extension vocabulary
@@ -17,6 +17,7 @@
 
 pub mod content;
 pub mod diff_meta;
+pub mod elicitation;
 pub mod extensions;
 pub mod jsonrpc;
 mod patch;

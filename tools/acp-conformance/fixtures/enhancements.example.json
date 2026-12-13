@@ -6,7 +6,6 @@
         "heartbeat": true,
         "queuedPrompts": true,
         "retryMarkers": true,
-        "gateResolved": true,
         "compactionProgress": true,
         "resync": true,
         "transcriptCleared": true,

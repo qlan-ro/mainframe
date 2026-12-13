@@ -81,6 +81,12 @@ pub enum ChatSurfaceEvent {
         chat_id: String,
         request_id: String,
     },
+    /// The last gate the running turn waited on was answered and the turn
+    /// goes on. A Stop, the turn's end or the session's exit settles gates
+    /// without it.
+    ForegroundResumed {
+        chat_id: String,
+    },
     /// The CLI's `api_error` retry; `reason` is the adapter's raw error text,
     /// not a categorized taxonomy.
     Retry {

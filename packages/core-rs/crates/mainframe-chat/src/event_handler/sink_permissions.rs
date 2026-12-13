@@ -45,7 +45,13 @@ impl SessionSinkImpl {
             request_id: request_id.to_string(),
         });
         if was_front {
+            let resumed = next.is_none();
             self.promote_next(next);
+            if resumed {
+                self.notify_surface(ChatSurfaceEvent::ForegroundResumed {
+                    chat_id: self.chat_id.clone(),
+                });
+            }
         }
     }
 }

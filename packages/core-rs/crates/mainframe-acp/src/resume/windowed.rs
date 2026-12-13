@@ -64,7 +64,10 @@ pub(super) async fn dispatch(
             );
         }
     };
-    replay.updates.push(super::running_state(port, &session_id));
+    let gated = replay.pending_gate.is_some();
+    replay
+        .updates
+        .push(super::running_state(port, &session_id, gated));
     (response, replay)
 }
 
@@ -116,10 +119,6 @@ fn prepare(
     );
     meta[MAINFRAME_META_NAMESPACE]["history"] = json!(history);
     let response = crate::rpc::success_response(id, json!({ "_meta": meta }));
-    replay.pending_permission_request = replay
-        .pending_gate
-        .as_ref()
-        .map(|request| super::build_pending_permission_request(&resume.session_id, request));
     tracing::info!(
         chat_id = resume.session_id,
         window_size = replay.containers.len() - floor_position,
@@ -245,7 +244,6 @@ fn prepare_replay(
         items,
         containers: aligned,
         preview_ids,
-        pending_permission_request: None,
         pending_gate: pending,
         seed_copy: None,
         incremental,

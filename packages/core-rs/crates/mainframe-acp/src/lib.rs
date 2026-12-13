@@ -22,7 +22,11 @@ mod client_options;
 mod connection;
 mod container_index;
 pub mod encoder;
+mod gate_choices;
+mod gate_forms;
+mod gate_questions;
 mod gate_registry;
+mod gate_rich;
 pub mod gates;
 pub mod history_around;
 pub mod history_page;
@@ -46,9 +50,8 @@ pub mod turn_window;
 
 pub use capabilities::{
     DEFAULT_HEARTBEAT_INTERVAL_MS, compaction_notification, cursor_notification,
-    gate_resolved_notification, heartbeat_notification, mainframe_capabilities,
-    queue_state_notification, resync_notification, retry_status_notification,
-    transcript_cleared_notification,
+    heartbeat_notification, mainframe_capabilities, queue_state_notification, resync_notification,
+    retry_status_notification, transcript_cleared_notification,
 };
 pub use client_options::{ClientOptions, OptInNotification};
 pub use connection::{
@@ -58,8 +61,8 @@ pub use encoder::delta::EncodedDelta;
 pub use encoder::{EncodedItem, ItemRole, encode};
 pub use gate_registry::{AnswerOutcome, GateRegistry};
 pub use gates::{
-    GateAnswerError, build_request as build_permission_request, gate_request_id,
-    parse_answer as parse_permission_answer,
+    GateAnswerError, GateKind, deny as deny_gate, gate_request_id, parse_reply as parse_gate_reply,
+    present as present_gate,
 };
 pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};

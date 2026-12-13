@@ -18,7 +18,6 @@ use mainframe_acp::stream::SessionStream;
 use mainframe_acp::{AnswerOutcome, GateRegistry};
 use mainframe_chat::chat_surface::ChatSurface;
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::acp::jsonrpc::JsonRpcRequest;
 use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
 use tracing::debug;
@@ -27,6 +26,8 @@ use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
 mod compaction;
 mod fanout;
+mod foreground;
+mod gate_raise;
 mod handlers;
 mod live_turns;
 mod revisions;
@@ -57,6 +58,7 @@ pub struct FacadeHub {
     history_refresh: Arc<history_refresh::HistoryRefresher>,
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
+    foreground: foreground::Foreground,
     /// The chat id of every finished turn, for a `session/close` waiting on one.
     turn_finished: tokio::sync::broadcast::Sender<String>,
 }
@@ -79,6 +81,7 @@ impl FacadeHub {
             history_refresh: Arc::default(),
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
+            foreground: foreground::Foreground::default(),
             turn_finished: tokio::sync::broadcast::channel(64).0,
         }
     }
@@ -227,16 +230,15 @@ impl FacadeHub {
     /// Redeliver a gate the resume snapshot still reports as open. The
     /// snapshot is computed before [`Self::reset_session`] runs, so the gate
     /// may have been answered on another surface in between — the registry
-    /// has recorded that and `_mainframe.dev/gate_resolved` has already gone
-    /// out, so raising it now would hand the client a live gate the daemon
-    /// has closed. The connection's own pending map cannot answer this:
-    /// redelivery IS the registration.
+    /// has recorded that and its withdrawal has already gone out, so raising
+    /// it now would hand the client a live gate the daemon has closed. The
+    /// connection's own pending map cannot answer this: redelivery IS the
+    /// registration.
     pub fn redeliver_gate(
         &self,
         connection: &FacadeConnection,
         chat_id: &str,
         request: &ControlRequest,
-        frame: &JsonRpcRequest,
     ) {
         // Scoped to a statement: the registry lock is never held across a
         // connection lock.
@@ -251,7 +253,7 @@ impl FacadeHub {
             );
             return;
         }
-        connection.deliver_gate(chat_id, request, frame);
+        connection.deliver_gate(chat_id, request);
     }
 
     pub(crate) fn is_gate_resolved(&self, chat_id: &str, request_id: &str) -> bool {

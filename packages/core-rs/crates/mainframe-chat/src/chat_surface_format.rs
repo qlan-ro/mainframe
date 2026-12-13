@@ -13,6 +13,9 @@ impl PartialEq for ChatSurfaceEvent {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::TurnAccepted { chat_id: a }, Self::TurnAccepted { chat_id: b }) => a == b,
+            (Self::ForegroundResumed { chat_id: a }, Self::ForegroundResumed { chat_id: b }) => {
+                a == b
+            }
             (
                 Self::TurnStarted {
                     chat_id: a,
@@ -147,6 +150,10 @@ impl std::fmt::Debug for ChatSurfaceEvent {
         match self {
             Self::TurnAccepted { chat_id } => f
                 .debug_struct("TurnAccepted")
+                .field("chat_id", chat_id)
+                .finish(),
+            Self::ForegroundResumed { chat_id } => f
+                .debug_struct("ForegroundResumed")
                 .field("chat_id", chat_id)
                 .finish(),
             Self::TurnStarted {

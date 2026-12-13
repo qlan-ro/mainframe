@@ -3,9 +3,7 @@ import type {
   CompactionParams,
   JsonRpcNotification,
   JsonRpcRequest,
-  JsonRpcRequestId,
   QueuedMessageRef,
-  RequestPermissionRequest,
   RevisionCursor,
   SessionUpdate,
   UnknownSessionUpdate,
@@ -13,16 +11,15 @@ import type {
 import {
   CompactionParamsSchema,
   CursorParamsSchema,
-  GateResolvedParamsSchema,
   HeartbeatParamsSchema,
   MAINFRAME_META_NAMESPACE,
   QueueStateParamsSchema,
-  RequestPermissionRequestSchema,
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   TranscriptClearedParamsSchema,
   TurnUpdateParamsSchema,
 } from '@qlan-ro/mainframe-types';
+import type { AcpInboundRequests } from './acp-inbound-requests';
 import type { TurnRowInfo } from './acp-turn-rows';
 import {
   fanOutReplayBatch,
@@ -36,8 +33,6 @@ import {
 export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) => void;
 /** A future or `_`-prefixed update type, with its raw payload. */
 export type UnknownSessionUpdateListener = (sessionId: string, update: UnknownSessionUpdate) => void;
-export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
-export type GateResolvedListener = (sessionId: string, requestId: string) => void;
 export type CompactionListener = (sessionId: string, phase: CompactionParams['phase']) => void;
 /** The provider may omit the maximum attempt count. */
 export type RetryStatusListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
@@ -56,19 +51,17 @@ export type HeartbeatListener = (sequence: number) => void;
 interface ListenerSignatures {
   'session/update': SessionUpdateListener;
   'session/update#unknown': UnknownSessionUpdateListener;
-  'session/request_permission': PermissionRequestListener;
   '_mainframe.dev/heartbeat': HeartbeatListener;
   '_mainframe.dev/queue_state': QueueStateListener;
   '_mainframe.dev/transcript_cleared': TranscriptClearedListener;
   '_mainframe.dev/compaction': CompactionListener;
   '_mainframe.dev/retry_status': RetryStatusListener;
-  '_mainframe.dev/gate_resolved': GateResolvedListener;
   '_mainframe.dev/resync': ResyncListener;
   '_mainframe.dev/cursor': CursorListener;
   '_mainframe.dev/turn_update': TurnRowListener;
 }
 type ListenerMethod = keyof ListenerSignatures;
-export type NotificationMethod = Exclude<ListenerMethod, 'session/request_permission' | 'session/update#unknown'>;
+export type NotificationMethod = Exclude<ListenerMethod, 'session/update#unknown'>;
 
 type AnyListener = (...args: never[]) => void;
 
@@ -98,7 +91,6 @@ const NOTIFICATIONS: readonly NotificationEntry[] = [
     p.sessionId,
     p.maxAttempts === undefined ? { attempt: p.attempt } : { attempt: p.attempt, maxAttempts: p.maxAttempts },
   ]),
-  defineNotification('_mainframe.dev/gate_resolved', GateResolvedParamsSchema, (p) => [p.sessionId, p.requestId]),
   defineNotification('_mainframe.dev/resync', ResyncParamsSchema, (p) => [p.sessionId]),
   defineNotification('_mainframe.dev/cursor', CursorParamsSchema, (p) => [
     p.sessionId,
@@ -139,7 +131,7 @@ export class AcpNotificationRouter {
   constructor(
     private readonly runtime: AcpReplayRuntime,
     onHeartbeat: HeartbeatListener,
-    private readonly onRequestError: (id: JsonRpcRequestId, code: number, message: string) => void,
+    private readonly inbound: AcpInboundRequests,
   ) {
     this.register('_mainframe.dev/heartbeat', onHeartbeat);
   }
@@ -150,14 +142,6 @@ export class AcpNotificationRouter {
 
   onUnknownSessionUpdate(listener: UnknownSessionUpdateListener): () => void {
     return this.register('session/update#unknown', listener);
-  }
-
-  onPermissionRequest(listener: PermissionRequestListener): () => void {
-    return this.register('session/request_permission', listener);
-  }
-
-  onGateResolved(listener: GateResolvedListener): () => void {
-    return this.register('_mainframe.dev/gate_resolved', listener);
   }
 
   onCompaction(listener: CompactionListener): () => void {
@@ -199,6 +183,7 @@ export class AcpNotificationRouter {
   }
 
   handleNotification(notification: JsonRpcNotification): void {
+    if (notification.method === '$/cancel_request') return this.inbound.handleCancel(notification.params);
     const fanOut = FAN_OUT.get(notification.method);
     if (fanOut) {
       fanOut(notification.params, this.runtime, this.sinks);
@@ -214,25 +199,8 @@ export class AcpNotificationRouter {
     this.listeners.get(entry.method)?.forEach((fn) => fn(...args));
   }
 
-  /** Permission events are requests because the daemon expects an error reply if validation fails. */
   handleRequest(request: JsonRpcRequest): void {
-    if (request.method !== 'session/request_permission' || request.id == null) return;
-    const parsed = parseOrWarn(
-      RequestPermissionRequestSchema,
-      request.params,
-      'session/request_permission',
-      this.runtime,
-    );
-    if (!parsed) {
-      // A schema-rejected gate must not hang the turn — an unanswered
-      // request leaves the daemon waiting forever (R3.7). Reply with an
-      // error so the daemon's own arm turns it into a deny.
-      this.onRequestError(request.id as JsonRpcRequestId, -32602, 'invalid params for session/request_permission');
-      return;
-    }
-    this.listeners
-      .get('session/request_permission')
-      ?.forEach((fn) => (fn as PermissionRequestListener)(request.id as JsonRpcRequestId, parsed));
+    this.inbound.handleRequest(request);
   }
 
   private emit<M extends ListenerMethod>(method: M, ...args: Parameters<ListenerSignatures[M]>): void {

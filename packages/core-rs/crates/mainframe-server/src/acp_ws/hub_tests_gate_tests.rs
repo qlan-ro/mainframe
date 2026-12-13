@@ -1,5 +1,5 @@
-//! Gate-lifecycle cases for `FacadeHub` — raise, resolve, the legacy resolution
-//! push, and chat-teardown bookkeeping — split out of `tests.rs`.
+//! Gate-lifecycle cases for `FacadeHub` — raise, resolve, the withdrawal
+//! sent to every other holder, and chat-teardown bookkeeping.
 
 use serde_json::json;
 
@@ -39,7 +39,6 @@ async fn a_raised_gate_is_delivered_to_attached_connections_and_correlatable() {
 async fn gate_resolution_is_pushed_to_holders_but_not_to_the_answerer() {
     let hub = hub();
     let (_id_a, conn_a, mut rx_a) = hub.register("mock-cli".to_string());
-    conn_a.mark_notifications_opted_in();
     let (_id_b, conn_b, mut rx_b) = hub.register("mock-cli".to_string());
     conn_b.mark_notifications_opted_in();
     hub.attach(&conn_a, "chat-1");
@@ -63,16 +62,18 @@ async fn gate_resolution_is_pushed_to_holders_but_not_to_the_answerer() {
         drain(&mut rx_a).is_empty(),
         "the answerer already knows — no push"
     );
-    let frames_b = drain(&mut rx_b);
-    assert_eq!(frames_b.len(), 1);
-    assert_eq!(frames_b[0]["method"], json!("_mainframe.dev/gate_resolved"));
-    assert_eq!(frames_b[0]["params"]["sessionId"], json!("chat-1"));
-    assert_eq!(frames_b[0]["params"]["requestId"], json!("gate-req-1"));
+    assert_eq!(
+        drain(&mut rx_b),
+        vec![json!({
+            "jsonrpc": "2.0", "method": "$/cancel_request",
+            "params": { "requestId": "gate-req-1" }
+        })],
+        "even a client with every Mainframe notification gets the standard withdrawal"
+    );
     assert!(conn_b.peek_gate("gate-req-1").is_none());
 }
 
-/// A gate resolved elsewhere reaches every holder: as `gate_resolved` for a
-/// connection that opted in, as the standard `$/cancel_request` otherwise.
+/// A gate resolved on another surface is withdrawn from every holder.
 #[tokio::test]
 async fn a_legacy_surface_resolution_is_pushed_to_every_holder() {
     let hub = hub();
@@ -95,17 +96,12 @@ async fn a_legacy_surface_resolution_is_pushed_to_every_holder() {
         request_id: "req-2".to_string(),
     });
 
-    let frames = drain(&mut rx_a);
-    assert_eq!(frames.len(), 1);
-    assert_eq!(frames[0]["method"], json!("_mainframe.dev/gate_resolved"));
-    assert_eq!(frames[0]["params"]["requestId"], json!("gate-req-2"));
-    assert_eq!(
-        drain(&mut rx_b),
-        vec![json!({
-            "jsonrpc": "2.0", "method": "$/cancel_request",
-            "params": { "requestId": "gate-req-2" }
-        })]
-    );
+    let withdrawal = json!({
+        "jsonrpc": "2.0", "method": "$/cancel_request",
+        "params": { "requestId": "gate-req-2" }
+    });
+    assert_eq!(drain(&mut rx_a), vec![withdrawal.clone()]);
+    assert_eq!(drain(&mut rx_b), vec![withdrawal]);
     assert!(opted_in.peek_gate("gate-req-2").is_none());
     assert!(plain.peek_gate("gate-req-2").is_none());
 }
@@ -141,6 +137,14 @@ async fn chat_ended_drops_gate_bookkeeping_and_per_connection_session_state() {
     assert!(
         conn.peek_gate("gate-req-4").is_none(),
         "undelivered pending gate dropped"
+    );
+    assert_eq!(
+        drain(&mut rx),
+        vec![json!({
+            "jsonrpc": "2.0", "method": "$/cancel_request",
+            "params": { "requestId": "gate-req-4" }
+        })],
+        "the client is told the request it holds is gone"
     );
     assert_eq!(
         hub.claim_gate("chat-1", "req-3"),

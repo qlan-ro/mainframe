@@ -142,11 +142,6 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
     // The snapshot reports the same gate as still pending, so the replay
     // redelivers it inside `reset_session`'s critical section.
     let rpc_id = rpc_id_string(&control.request_id);
-    let frame = mainframe_acp::build_permission_request(
-        "chat-1",
-        mainframe_acp::gate_request_id(&control.request_id),
-        &control,
-    );
     let items = mainframe_acp::encoder::encode_containers(&[display_message("m1", "Hello")], None);
     let reply = reply(1);
     let seed = ResumeSeed {
@@ -160,7 +155,7 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
         partial_list: false,
     };
     hub.reset_session(&conn, "chat-1", seed, |c| {
-        c.deliver_gate("chat-1", &control, &frame)
+        c.deliver_gate("chat-1", &control)
     });
 
     let frames = drain(&mut rx);
@@ -173,15 +168,14 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
 }
 
 /// A gate raised AND resolved inside the await window. `handle_gate_resolved`
-/// pushes `_mainframe.dev/gate_resolved` directly (criterion 8: a gate
-/// answered on another surface clears immediately), so a drain that still
-/// forwards the buffered raise inverts the pair — the client ends the resume
-/// holding a live gate the daemon closed before the replay even ran.
+/// withdraws it directly (a gate answered on another surface clears
+/// immediately), so a drain that still forwards the buffered raise inverts
+/// the pair — the client ends the resume holding a live gate the daemon
+/// closed before the replay even ran.
 #[tokio::test]
 async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
-    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
@@ -200,10 +194,11 @@ async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     assert_eq!(
         frames
             .iter()
-            .filter(|f| f["method"] == json!("_mainframe.dev/gate_resolved"))
+            .filter(|f| f["method"] == json!("$/cancel_request")
+                && f["params"]["requestId"] == json!("gate-req-3"))
             .count(),
         1,
-        "the resolution still reaches the client: {frames:?}"
+        "the withdrawal still reaches the client: {frames:?}"
     );
     assert!(
         frames

@@ -8,7 +8,7 @@ use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use mainframe_acp::{ClientOptions, ThrottledFrame, gate_request_id};
+use mainframe_acp::{ClientOptions, GateKind, ThrottledFrame, gate_request_id};
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
 use mainframe_types::adapter::ControlRequest;
@@ -213,26 +213,49 @@ impl FacadeConnection {
         }
     }
 
-    /// Remember a delivered `session/request_permission` for answer
-    /// correlation, without sending anything — the send is a separate step
-    /// (`send_raw`/`send_throttled`) so the live raise path can throttle it
-    /// while registration itself stays unconditional and immediate.
-    pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest) {
+    /// How this connection is sent `request`: a form when it is a question
+    /// and the client advertised form elicitation, else a permission request.
+    pub(crate) fn present_gate(
+        &self,
+        chat_id: &str,
+        request: &ControlRequest,
+    ) -> (GateKind, JsonRpcRequest) {
+        mainframe_acp::present_gate(chat_id, request, self.options().elicitation_form)
+    }
+
+    /// Remember a delivered gate for answer correlation, without sending
+    /// anything — the send is a separate step (`send_raw`/`send_throttled`)
+    /// so the live raise path can throttle it while registration itself
+    /// stays unconditional and immediate.
+    pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest, kind: GateKind) {
         self.locked_gates().insert(
             rpc_id_string(&request.request_id),
             PendingGate {
                 chat_id: chat_id.to_string(),
                 request: request.clone(),
+                kind,
             },
         );
     }
 
-    /// Register and send a `session/request_permission` immediately —
-    /// resume redelivery, which runs inside `reset_session`'s own atomic
-    /// seed-and-deliver block and has no throttle to ride.
-    pub fn deliver_gate(&self, chat_id: &str, request: &ControlRequest, frame: &JsonRpcRequest) {
-        self.register_gate(chat_id, request);
-        self.send_json(frame);
+    /// Present, register and send a gate immediately — resume redelivery,
+    /// which runs inside `reset_session`'s own atomic seed-and-deliver block
+    /// and has no throttle to ride.
+    pub fn deliver_gate(&self, chat_id: &str, request: &ControlRequest) {
+        let (kind, frame) = self.present_gate(chat_id, request);
+        self.register_gate(chat_id, request, kind);
+        self.send_json(&frame);
+    }
+
+    /// Tell the client each gate it held is withdrawn: `$/cancel_request`
+    /// under the id the gate went out with.
+    pub(crate) fn withdraw_gates(&self, gates: Vec<(String, PendingGate)>) {
+        for (rpc_id, _) in gates {
+            let request_id = RequestId::String(rpc_id);
+            self.send_json(&mainframe_acp::rpc::cancel_request_notification(
+                &request_id,
+            ));
+        }
     }
 }
 

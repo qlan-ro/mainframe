@@ -87,7 +87,6 @@ export const MainframeCapabilitiesSchema = z
     richPermissionAnswers: z.boolean().optional(),
     queuedPrompts: z.boolean().optional(),
     retryMarkers: z.boolean().optional(),
-    gateResolved: z.boolean().optional(),
     compactionProgress: z.boolean().optional(),
     resync: z.boolean().optional(),
     transcriptCleared: z.boolean().optional(),

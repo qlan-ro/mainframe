@@ -11,8 +11,9 @@ import type { HistoryLoadState } from './acp-history';
  *  - runState — facade `state_update` frames + legacy chat.updated
  *    isRunning (both derive from the same ChatManager truth) + the
  *    optimistic send
- *  - interactions.permissions — facade `session/request_permission` /
- *    `gate_resolved`, still keyed by `ControlRequest.requestId`
+ *  - interactions.permissions — facade `session/request_permission`,
+ *    `elicitation/create` and their `$/cancel_request`, still keyed by
+ *    `ControlRequest.requestId`
  *  - interactions.queued — facade `_mainframe.dev/queue_state` snapshots
  *    (full replacements, live and post-resume)
  *  - pendingUserMessages — optimistic send, reconciled on echo (the

@@ -72,12 +72,14 @@ pub fn questions(request: &ControlRequest) -> Vec<Question> {
         .collect()
 }
 
-/// Whether the adapter offered a one-time approval. A gate that offers only
-/// a rejection must not become approvable here.
+/// Whether the request can be approved. A question is answered with its
+/// answers instead; any other gate that offers only a rejection must not
+/// become approvable here.
 pub fn allow_offered(request: &ControlRequest) -> bool {
-    offered_options(request)
-        .iter()
-        .any(|option| option.kind == PermissionOptionKind::AllowOnce)
+    Kind::of(request) == Kind::Question
+        || offered_options(request)
+            .iter()
+            .any(|option| option.kind == PermissionOptionKind::AllowOnce)
 }
 
 /// A prompt restored from the transcript after a daemon restart has no

@@ -2,7 +2,7 @@
 async fn no_pending_gate_means_no_redelivered_request() {
     let port = FakePort::default();
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
-    assert!(replay.pending_permission_request.is_none());
+    assert!(replay.pending_gate.is_none());
 }
 
 #[tokio::test]
@@ -196,7 +196,9 @@ async fn a_cursor_replay_previews_nothing_new() {
     };
 
     let (_response, replay) = dispatch_resume_with(
-        resume_request(Some(json!({ "type": "_mainframe.dev/item", "itemId": "tool:old-tool" }))),
+        resume_request(Some(
+            json!({ "type": "_mainframe.dev/item", "itemId": "tool:old-tool" }),
+        )),
         &port,
         None,
         ResumeOptions {

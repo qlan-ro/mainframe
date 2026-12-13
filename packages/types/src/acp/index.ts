@@ -3,6 +3,7 @@
  * beta.7, non-draft `schema/v2/schema.json` and `meta.json`). Mainframe extensions live in `extensions*`.
  */
 export * from './content.js';
+export * from './elicitation.js';
 export * from './extensions.js';
 export * from './extensions-notifications.js';
 export * from './extensions-payload.js';

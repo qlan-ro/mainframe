@@ -10,21 +10,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('routes session updates, gate resolutions and permission requests, and answers a request by its id', async () => {
+it('routes session updates and permission requests, and answers a request by its id', async () => {
   const { client, socket } = await connectedClient();
   const updates = vi.fn();
-  const gates = vi.fn();
   const requests = vi.fn();
   client.onSessionUpdate(updates);
-  client.onGateResolved(gates);
   client.onPermissionRequest(requests);
 
   const update = { sessionUpdate: 'agent_message_chunk', messageId: 'msg_1', content: { type: 'text', text: 'hi' } };
   socket.receive({ method: 'session/update', params: { sessionId: 'chat_1', update } });
   expect(updates).toHaveBeenCalledExactlyOnceWith('chat_1', update);
-
-  socket.receive({ method: '_mainframe.dev/gate_resolved', params: { sessionId: 'chat_1', requestId: 'gate_1' } });
-  expect(gates).toHaveBeenCalledExactlyOnceWith('chat_1', 'gate_1');
 
   const request = {
     sessionId: 'chat_1',
@@ -41,14 +36,14 @@ it('routes session updates, gate resolutions and permission requests, and answer
 
 it.each([
   ['a session update without its update', { method: 'session/update', params: { sessionId: 'chat_1' } }],
-  ['a gate resolution with a wrong ID', { method: '_mainframe.dev/gate_resolved', params: { sessionId: 42 } }],
+  ['a request withdrawal naming no request', { method: '$/cancel_request', params: { sessionId: 'chat_1' } }],
   ['a frame that is no JSON-RPC message', { foo: 'bar' }],
 ])('warns and drops %s', async (_name, frame) => {
   const { client, socket } = await connectedClient();
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const listener = vi.fn();
   client.onSessionUpdate(listener);
-  client.onGateResolved(listener);
+  client.onRequestCancelled(listener);
 
   expect(() => socket.receive(frame)).not.toThrow();
   expect(warn).toHaveBeenCalledTimes(1);

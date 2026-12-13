@@ -18,6 +18,8 @@ pub struct ToolTimingAdapter {
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
     /// While set, interrupting or stopping a session fails.
     pub fail_stop: Arc<AtomicBool>,
+    /// Every answer the session's gates got, in order.
+    pub responses: Arc<Mutex<Vec<ControlResponse>>>,
 }
 
 impl ToolTimingAdapter {
@@ -56,6 +58,7 @@ impl Adapter for ToolTimingAdapter {
             project_path: options.project_path,
             sink: Arc::clone(&self.sink),
             fail_stop: Arc::clone(&self.fail_stop),
+            responses: Arc::clone(&self.responses),
         })
     }
     fn kill_all(&self) {}
@@ -74,6 +77,7 @@ struct ToolTimingSession {
     project_path: String,
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
     fail_stop: Arc<AtomicBool>,
+    responses: Arc<Mutex<Vec<ControlResponse>>>,
 }
 
 impl ToolTimingSession {
@@ -135,8 +139,9 @@ impl AdapterSession for ToolTimingSession {
     }
     fn respond_to_permission(
         &self,
-        _response: ControlResponse,
+        response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.responses.lock().unwrap().push(response);
         Box::pin(async { Ok(()) })
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {

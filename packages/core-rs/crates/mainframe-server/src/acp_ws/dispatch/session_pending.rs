@@ -6,8 +6,6 @@
 
 use std::sync::Arc;
 
-use mainframe_acp::{gate_request_id, rpc};
-
 use super::super::facade_conn::{FacadeConnection, PendingGate};
 
 pub(super) struct PendingRequests {
@@ -23,13 +21,10 @@ impl PendingRequests {
         }
     }
 
-    /// Each permission request goes back to the client as `$/cancel_request`.
+    /// Each request, a permission or a form, goes back to the client as
+    /// `$/cancel_request`.
     pub(super) fn withdraw(self) {
-        for (_, gate) in self.gates {
-            let request_id = gate_request_id(&gate.request.request_id);
-            self.connection
-                .send_json(&rpc::cancel_request_notification(&request_id));
-        }
+        self.connection.withdraw_gates(self.gates);
     }
 
     /// The client never heard otherwise, so its answer still applies.

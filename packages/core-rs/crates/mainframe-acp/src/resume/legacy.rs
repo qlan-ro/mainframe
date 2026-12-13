@@ -42,12 +42,12 @@ fn prepare_replay(
         &preview_ids,
     );
     let mut updates = resolved.updates;
-    updates.push(running_state(port, &resume.session_id));
+    updates.push(running_state(
+        port,
+        &resume.session_id,
+        snapshot.pending.is_some(),
+    ));
 
-    let pending_permission_request = snapshot
-        .pending
-        .as_ref()
-        .map(|request| build_pending_permission_request(&resume.session_id, request));
     let response = success_response(
         id,
         items.len(),
@@ -58,7 +58,6 @@ fn prepare_replay(
         response,
         ResumeReplay {
             updates,
-            pending_permission_request,
             pending_gate: snapshot.pending,
             items,
             containers,

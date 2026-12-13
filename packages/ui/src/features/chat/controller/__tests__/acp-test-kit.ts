@@ -11,6 +11,7 @@ import { vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type {
   Chat,
+  CreateElicitationResponse,
   HistoryState,
   MainframeCapabilities,
   JsonRpcRequestId,
@@ -24,9 +25,10 @@ import type {
 import type {
   CompactionListener,
   CursorListener,
-  GateResolvedListener,
+  ElicitationRequestListener,
   PermissionRequestListener,
   QueueStateListener,
+  RequestCancelledListener,
   ResyncListener,
   RetryStatusListener,
   SessionUpdateListener,
@@ -54,13 +56,15 @@ export interface FakeAcpClient extends AcpClientHandle {
   holdReplay: boolean;
   readonly cancelCalls: string[];
   readonly respondCalls: Array<{ id: JsonRpcRequestId; response: RequestPermissionResponse }>;
+  readonly elicitationCalls: Array<{ id: JsonRpcRequestId; response: CreateElicitationResponse }>;
   readonly detachCalls: string[];
   /** The `_meta['_mainframe.dev']` of every `resume()` reply until it is changed. */
   nextResumeMeta:
     { itemCount?: number; fullReplay?: boolean; cursor?: RevisionCursor; history?: HistoryState } | undefined;
   emitUpdate: SessionUpdateListener;
   emitPermissionRequest: PermissionRequestListener;
-  emitGateResolved: GateResolvedListener;
+  emitElicitationRequest: ElicitationRequestListener;
+  emitRequestCancelled: RequestCancelledListener;
   emitCompaction: CompactionListener;
   emitRetryStatus: RetryStatusListener;
   emitTranscriptCleared: TranscriptClearedListener;
@@ -101,7 +105,8 @@ export function makeFakeAcpClient(
 ): FakeAcpClient {
   const update = channel<Parameters<SessionUpdateListener>>();
   const permission = channel<Parameters<PermissionRequestListener>>();
-  const gateResolved = channel<Parameters<GateResolvedListener>>();
+  const elicitation = channel<Parameters<ElicitationRequestListener>>();
+  const requestCancelled = channel<Parameters<RequestCancelledListener>>();
   const compaction = channel<Parameters<CompactionListener>>();
   const retryStatus = channel<Parameters<RetryStatusListener>>();
   const transcriptCleared = channel<Parameters<TranscriptClearedListener>>();
@@ -123,6 +128,7 @@ export function makeFakeAcpClient(
     holdReplay: options.holdReplay ?? false,
     cancelCalls: [],
     respondCalls: [],
+    elicitationCalls: [],
     detachCalls: [],
     nextResumeMeta: undefined,
     mainframeCapabilities: options.capabilities ?? null,
@@ -149,10 +155,12 @@ export function makeFakeAcpClient(
       return new Promise((resolve, reject) => held.push({ sessionId, answer: () => resolve(reply()), refuse: reject }));
     },
     respondPermission: (id, response) => void client.respondCalls.push({ id, response }),
+    respondElicitation: (id, response) => void client.elicitationCalls.push({ id, response }),
 
     onSessionUpdate: update.on,
     onPermissionRequest: permission.on,
-    onGateResolved: gateResolved.on,
+    onElicitationRequest: elicitation.on,
+    onRequestCancelled: requestCancelled.on,
     onCompaction: compaction.on,
     onRetryStatus: retryStatus.on,
     onTranscriptCleared: transcriptCleared.on,
@@ -166,7 +174,8 @@ export function makeFakeAcpClient(
 
     emitUpdate: update.emit,
     emitPermissionRequest: permission.emit,
-    emitGateResolved: gateResolved.emit,
+    emitElicitationRequest: elicitation.emit,
+    emitRequestCancelled: requestCancelled.emit,
     emitCompaction: compaction.emit,
     emitRetryStatus: retryStatus.emit,
     emitTranscriptCleared: transcriptCleared.emit,

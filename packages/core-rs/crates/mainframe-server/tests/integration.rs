@@ -13,6 +13,8 @@ mod claude_scenarios;
 #[cfg(unix)]
 #[path = "turn_parity/codex_history.rs"]
 mod codex_history;
+#[path = "support/gates.rs"]
+mod gate_support;
 #[path = "../src/test_support/git_fixture.rs"]
 mod git_fixture;
 #[path = "turn_parity/support.rs"]
@@ -26,6 +28,10 @@ mod transcript;
 
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
+#[path = "acp_ws_gate_forms.rs"]
+mod acp_ws_gate_forms;
+#[path = "acp_ws_gates.rs"]
+mod acp_ws_gates;
 #[path = "acp_ws_integration.rs"]
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
