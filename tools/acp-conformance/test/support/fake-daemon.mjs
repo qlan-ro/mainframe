@@ -5,7 +5,7 @@
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPLY_TEXT } from '../../smoke/env.mjs';
+import { REPLY_TEXT } from '../../smoke/fixture.mjs';
 import { MockConnection } from './mock-agent.mjs';
 import { MockStore } from './mock-store.mjs';
 import { startWsServer } from './ws-server.mjs';
@@ -16,5 +16,9 @@ const server = await startWsServer({
   profile: 'mock-cli',
   port: Number(process.env.DAEMON_PORT),
   onConnection: (conn) => new MockConnection(conn, store),
+  onProject: (path) => {
+    store.projects.add(path);
+    writeFileSync(join(process.env.MAINFRAME_DATA_DIR, 'projects.json'), JSON.stringify([...store.projects]));
+  },
 });
 process.on('SIGTERM', () => server.close().then(() => process.exit(0)));

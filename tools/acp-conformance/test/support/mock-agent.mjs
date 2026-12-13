@@ -12,6 +12,7 @@ export const DEFECTS = [
   'unnegotiated-heartbeat',
   'pre-init-wrong-code',
   'idle-without-cancelled',
+  'any-cwd',
 ];
 
 export class MockConnection {

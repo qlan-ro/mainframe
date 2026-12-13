@@ -41,6 +41,7 @@ export class MockStore {
     this.turnMs = turnMs;
     this.reply = reply;
     this.sessions = new Map();
+    this.projects = new Set();
     this.counter = 0;
   }
 

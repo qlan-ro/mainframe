@@ -4,7 +4,7 @@
 // X-Forwarded-For from a documentation-only address (RFC 5737).
 
 import { randomUUID } from 'node:crypto';
-import { check, expectEqual, expectResult } from '../expect.mjs';
+import { check, expectEqual, expectPrerequisite, expectResult } from '../expect.mjs';
 import { AcpPeer } from '../peer.mjs';
 import { probeUpgrade } from '../transport.mjs';
 
@@ -55,7 +55,7 @@ async function pairingBoundary(ctx) {
   const peer = new AcpPeer(transport, ctx.protocol, { label: 'paired-remote', defaultTimeoutMs: ctx.timeoutMs });
   ctx.peers.push(peer);
   expectResult(await peer.call('initialize', ctx.initParams()), 'A paired remote client completes initialize');
-  expectResult(await peer.call('session/list', {}), 'A paired remote client can list sessions');
+  expectPrerequisite(await peer.call('session/list', {}), 'session/list', 'A paired remote client can list sessions');
 }
 
 export default [

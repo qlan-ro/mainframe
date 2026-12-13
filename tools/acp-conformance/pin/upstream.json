@@ -21,6 +21,12 @@
       "gitBlobSha1": "be0e8eebc1a565df425379e257c8fdec4e803901",
       "sha256": "bea0665ab6163f053eeee1d33fdb20b967a5d090297840a3ecb852f395ef5378",
       "bytes": 1617
+    },
+    "LICENSE": {
+      "upstreamPath": "LICENSE",
+      "gitBlobSha1": "1de02305f81f6dc087b6229a1d86a31774d2fa31",
+      "sha256": "f250d08cee4549b22b3b4aaaf3a743473336fd280316df5d0340717e5127a221",
+      "bytes": 10782
     }
   }
 }

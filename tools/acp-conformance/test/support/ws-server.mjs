@@ -1,5 +1,6 @@
 // A loopback HTTP + WebSocket server for self-tests only: RFC 6455 text
-// frames, the Mainframe-style upgrade auth rule and the two pairing routes.
+// frames, the Mainframe-style upgrade auth rule, the two pairing routes and
+// project registration.
 
 import { Buffer } from 'node:buffer';
 import { createHash, randomBytes } from 'node:crypto';
@@ -101,8 +102,14 @@ function json(res, body) {
   res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ success: true, data: body }));
 }
 
-/** Starts the server; `onConnection(conn)` receives each accepted ACP socket. */
-export function startWsServer({ profile, onConnection, port = 0 }) {
+function readJsonBody(req, then) {
+  let body = '';
+  req.on('data', (chunk) => (body += chunk));
+  req.on('end', () => then(JSON.parse(body)));
+}
+
+/** Starts the server; `onConnection(conn)` receives each accepted ACP socket, `onProject(path)` each registration. */
+export function startWsServer({ profile, onConnection, onProject = () => {}, port = 0 }) {
   const tokens = new Set();
   const codes = new Set();
   const sockets = new Set();
@@ -113,16 +120,18 @@ export function startWsServer({ profile, onConnection, port = 0 }) {
       return json(res, { pairingCode: code });
     }
     if (req.method === 'POST' && req.url === '/api/auth/confirm') {
-      let body = '';
-      req.on('data', (chunk) => (body += chunk));
-      req.on('end', () => {
-        const { pairingCode } = JSON.parse(body);
+      return readJsonBody(req, ({ pairingCode }) => {
         if (!codes.delete(pairingCode)) return res.writeHead(401).end();
         const token = randomBytes(16).toString('hex');
         tokens.add(token);
-        json(res, { token, deviceId: 'mobile-fixture' });
+        return json(res, { token, deviceId: 'mobile-fixture' });
       });
-      return undefined;
+    }
+    if (req.method === 'POST' && req.url === '/api/projects') {
+      return readJsonBody(req, ({ path }) => {
+        onProject(path);
+        json(res, { id: `proj_${randomBytes(3).toString('hex')}`, path });
+      });
     }
     return res.writeHead(404).end();
   });

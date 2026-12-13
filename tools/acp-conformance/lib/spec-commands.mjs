@@ -110,7 +110,9 @@ export async function upgrade({ rev, release, acceptDrift }, log = print) {
   const candidate = buildInventory(specFromBuffers(files), rev);
   const diff = diffInventories(readJson(INVENTORY_FILE), candidate);
   printDrift(diff, log);
-  if (driftCount(diff) > 0 && !acceptDrift) {
+  const licenseChanged = digests(files.LICENSE).sha256 !== loadPin().files.LICENSE?.sha256;
+  if (licenseChanged) log('The upstream LICENSE changed: read it before re-pinning.');
+  if ((driftCount(diff) > 0 || licenseChanged) && !acceptDrift) {
     log('Drift found. Review it, update scenarios and examples, then rerun with --accept-drift.');
     return 1;
   }

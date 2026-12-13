@@ -16,7 +16,8 @@ const USAGE = `usage: acp-conformance <command> [options]
                                   re-pin to another upstream revision
   inventory --write               regenerate pin/inventory.json from the vendored schema
   list                            print scenario ids
-  smoke --url <ws> --root <dir> --cwd <dir> --other-cwd <dir> [--http <base>] [--expected-reply <text>]
+  smoke --url <ws> --root <dir> --cwd <dir> --other-cwd <dir> [--unregistered-cwd <dir>]
+        [--http <base>] [--expected-reply <text>]
                                   drive a disposable daemon someone else started
   run --daemon <binary> [--keep] [--turn-ms <n>]
                                   start a disposable daemon from a build output, drive it, stop it
@@ -35,6 +36,7 @@ const OPTIONS = {
   root: { type: 'string' },
   cwd: { type: 'string' },
   'other-cwd': { type: 'string' },
+  'unregistered-cwd': { type: 'string' },
   http: { type: 'string' },
   'expected-reply': { type: 'string' },
   daemon: { type: 'string' },
@@ -54,6 +56,7 @@ function smokeOptions(values) {
     root: values.root,
     cwd: values.cwd,
     otherCwd: values['other-cwd'],
+    unregisteredCwd: values['unregistered-cwd'],
     http: values.http,
     expectedReply: values['expected-reply'],
     daemon: values.daemon,

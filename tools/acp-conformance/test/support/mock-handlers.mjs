@@ -116,6 +116,8 @@ export function sessionHandlers(conn) {
   return {
     'session/new': ({ cwd }, respond) => {
       requireCwd(cwd);
+      if (!conn.store.projects.has(cwd) && !conn.defects.has('any-cwd'))
+        fail(-32602, 'No project is registered at cwd');
       const session = conn.store.create(cwd);
       conn.activate(session);
       respond({ sessionId: session.id, ...conn.setup(session) });

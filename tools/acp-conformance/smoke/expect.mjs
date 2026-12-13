@@ -8,6 +8,20 @@ export class ConformanceError extends Error {
   }
 }
 
+/** A method the scenario needs only to reach its own checks answered `-32601`. */
+export class BlockedError extends ConformanceError {
+  constructor(method, rule) {
+    super(`Blocked: ${method} is not implemented (-32601), so the scenario never reached its own checks`, rule);
+    this.blockedBy = method;
+  }
+}
+
+/** Like `expectResult`, but a `-32601` from a prerequisite method blocks the scenario instead of failing it. */
+export function expectPrerequisite(response, method, rule) {
+  if (response?.error?.code === -32601) throw new BlockedError(method, `(step: ${rule})`);
+  return expectResult(response, rule);
+}
+
 export function check(condition, rule, detail) {
   if (!condition) throw new ConformanceError(rule, typeof detail === 'function' ? detail() : detail);
 }

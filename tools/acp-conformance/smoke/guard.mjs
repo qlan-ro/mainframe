@@ -81,14 +81,16 @@ function checkRoot(root, fixtures, home, problems) {
 
 /**
  * Problems that make the target unsafe to drive; empty means go.
- * `target` is `{ url, root, cwd, otherCwd }`.
+ * `target` is `{ url, root, cwd, otherCwd, unregisteredCwd? }`.
  */
 export function disposableProblems(target, { env = process.env, home = homedir() } = {}) {
   const problems = [];
   if (env[OPT_IN_ENV] !== '1') problems.push(`set ${OPT_IN_ENV}=1 to confirm the target is a disposable test daemon`);
   for (const name of TUNNEL_ENV) if (env[name]) problems.push(`${name} is set; a disposable run never uses a tunnel`);
   const port = checkUrl(target.url, problems);
-  const root = checkRoot(target.root, [target.cwd, target.otherCwd], home, problems);
+  const fixtures = [target.cwd, target.otherCwd];
+  if (target.unregisteredCwd !== undefined) fixtures.push(target.unregisteredCwd);
+  const root = checkRoot(target.root, fixtures, home, problems);
   if (root && port) checkMarker(root, port, problems);
   return problems;
 }

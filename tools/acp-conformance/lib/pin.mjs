@@ -9,7 +9,14 @@ export const HARNESS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const VENDOR_DIR = join(HARNESS_ROOT, 'vendor', 'v2');
 export const PIN_FILE = join(HARNESS_ROOT, 'pin', 'upstream.json');
 export const INVENTORY_FILE = join(HARNESS_ROOT, 'pin', 'inventory.json');
-export const PINNED_FILES = ['schema.json', 'meta.json', 'meta.unstable.json'];
+/** Vendored name to upstream path. LICENSE ships with the schema because upstream is Apache-2.0. */
+export const UPSTREAM_PATHS = {
+  'schema.json': 'schema/v2/schema.json',
+  'meta.json': 'schema/v2/meta.json',
+  'meta.unstable.json': 'schema/v2/meta.unstable.json',
+  LICENSE: 'LICENSE',
+};
+export const PINNED_FILES = Object.keys(UPSTREAM_PATHS);
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
@@ -69,12 +76,12 @@ function rawUrl(repository, revision, upstreamPath) {
   return `https://raw.githubusercontent.com/${repository}/${revision}/${upstreamPath}`;
 }
 
-/** Fetches the three files at `revision` as raw bytes. */
+/** Fetches every pinned file at `revision` as raw bytes. */
 export async function fetchUpstream(revision, pin = loadPin()) {
   if (!FULL_SHA.test(revision)) throw new Error(`--rev must be a full 40-character commit SHA, got "${revision}"`);
   const files = {};
   for (const name of PINNED_FILES) {
-    const url = rawUrl(pin.repository, revision, `schema/v2/${name}`);
+    const url = rawUrl(pin.repository, revision, UPSTREAM_PATHS[name]);
     const response = await fetch(url);
     if (!response.ok) throw new Error(`GET ${url} answered ${response.status}`);
     files[name] = Buffer.from(await response.arrayBuffer());
@@ -95,7 +102,7 @@ export function writePin(revision, release, files, pin = loadPin()) {
   const next = { ...pin, revision, release, files: {} };
   for (const name of PINNED_FILES) {
     writeFileSync(join(VENDOR_DIR, name), files[name]);
-    next.files[name] = { upstreamPath: `schema/v2/${name}`, ...digests(files[name]) };
+    next.files[name] = { upstreamPath: UPSTREAM_PATHS[name], ...digests(files[name]) };
   }
   writeFileSync(PIN_FILE, formatJson(next));
   return next;

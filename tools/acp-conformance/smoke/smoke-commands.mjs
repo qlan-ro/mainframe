@@ -7,7 +7,7 @@ import { readJson } from '../lib/pin.mjs';
 import { ProtocolSchema } from '../lib/protocol.mjs';
 import { startDisposableDaemon } from './env.mjs';
 import { assertDisposable } from './guard.mjs';
-import { formatResult, runScenarios, SCENARIOS } from './runner.mjs';
+import { formatResult, knownEntry, runScenarios, SCENARIOS } from './runner.mjs';
 import { openSocket, redact } from './transport.mjs';
 
 function loadEnhancements(path) {
@@ -19,13 +19,21 @@ function loadEnhancements(path) {
   return file;
 }
 
-/** The id-to-reason map of a known-failures file; an id that names no scenario is an error. */
+/** The id-to-entry map of a known-failures file; an unknown id or a malformed entry is an error. */
 export function loadKnownFailures(path) {
   const { failures } = readJson(path);
   const stale = Object.keys(failures ?? {}).filter((id) => !SCENARIOS.some((s) => s.id === id));
   if (stale.length) throw new Error(`${path}: unknown scenario ids ${stale.join(', ')}`);
+  const malformed = Object.entries(failures ?? {}).filter(([, raw]) => {
+    const entry = knownEntry(raw);
+    const blockedOk = entry?.blockedBy === undefined || typeof entry.blockedBy === 'string';
+    return typeof entry?.reason !== 'string' || !blockedOk;
+  });
+  if (malformed.length) throw new Error(`${path}: entries need a string reason: ${malformed.map(([id]) => id)}`);
   return failures;
 }
+
+const scrub = (text, root) => text.split(root).join('<root>');
 
 function profilesFor(options) {
   const profiles = [{ profile: 'baseline', enhancements: null }];
@@ -37,6 +45,7 @@ async function driveTarget(target, options, log) {
   assertDisposable(target);
   const protocol = ProtocolSchema.pinned();
   const knownFailures = options.knownFailures ? loadKnownFailures(options.knownFailures) : undefined;
+  if (knownFailures) log(`comparing with the recorded failures in ${options.knownFailures}; this is not a pass`);
   const reports = [];
   for (const { profile, enhancements } of profilesFor(options)) {
     log(`\n== ${profile} profile against ${redact(target.url)} (ACP schema ${protocol.revision.slice(0, 12)})`);
@@ -51,11 +60,17 @@ async function driveTarget(target, options, log) {
       timeoutMs: options.timeoutMs,
       onResult: (result) => log(formatResult(result)),
     });
-    const { pass, fail, xfail, xpass } = report.summary;
-    log(`== ${profile}: ${pass} passed, ${fail} failed, ${xfail} expected failures, ${xpass} unexpected passes`);
+    const { pass, fail, blocked, xfail, xpass } = report.summary;
+    log(
+      `== ${profile}: ${pass} passed, ${fail} failed, ${blocked} blocked, ` +
+        `${xfail} expected failures, ${xpass} unexpected passes`,
+    );
     reports.push(report);
   }
-  if (options.report) writeFileSync(options.report, formatJson({ target: redact(target.url), reports }));
+  if (options.report) {
+    const json = formatJson({ target: redact(target.url), reports });
+    writeFileSync(options.report, target.root ? scrub(json, target.root) : json);
+  }
   return reports.every((report) => report.ok) ? 0 : 1;
 }
 
@@ -66,6 +81,7 @@ export function smoke(options, log = print) {
     root: options.root,
     cwd: options.cwd,
     otherCwd: options.otherCwd,
+    ...(options.unregisteredCwd ? { unregisteredCwd: options.unregisteredCwd } : {}),
     expectedReply: options.expectedReply,
     ...(options.http ? { pairing: { httpBase: options.http } } : {}),
   };
@@ -80,6 +96,10 @@ export async function run(options, log = print) {
   try {
     code = await driveTarget(env.target, options, log);
   } finally {
+    const calls = env.stubCalls();
+    log(
+      `provider CLI stubs refused ${calls.length} call(s)${calls.length ? `: ${[...new Set(calls)].join('; ')}` : ''}`,
+    );
     await env.stop({ keep: options.keep || code !== 0 });
     if (options.keep || code !== 0) log(`kept run root for inspection: ${env.target.root}`);
   }

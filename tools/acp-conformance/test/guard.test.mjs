@@ -20,6 +20,7 @@ const good = {
   root: fixture.root,
   cwd: fixture.cwd,
   otherCwd: fixture.otherCwd,
+  unregisteredCwd: fixture.unregisteredCwd,
 };
 const env = { ACP_CONFORMANCE_DISPOSABLE: '1' };
 const problems = (target, overrides = {}) =>
@@ -43,6 +44,11 @@ describe('disposable target guard', () => {
     { name: 'TLS to anywhere', target: { url: `wss://127.0.0.1:${PORT}/acp/x` }, match: /ws:\/\// },
     { name: 'a port the marker does not record', target: { url: 'ws://127.0.0.1:43002/acp/x' }, match: /records port/ },
     { name: 'a fixture outside the root', target: { cwd: '/' }, match: /not inside the run root/ },
+    {
+      name: 'an unregistered dir outside the root',
+      target: { unregisteredCwd: '/' },
+      match: /not inside the run root/,
+    },
     {
       name: 'a root inside the real data dir',
       target: { root: join(fakeHome, '.mainframe') },

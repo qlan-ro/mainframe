@@ -30,7 +30,7 @@ async function close(ctx) {
   expectError(after, -32002, 'A closed session is no longer active on the connection', { sessionId });
   expectSuccessOrNotFound(await peer.call('session/close', { sessionId }), 'Closing again is harmless');
   check(
-    (await listAll(peer)).some((s) => s.sessionId === sessionId),
+    (await listAll(peer, {}, { prerequisite: true })).some((s) => s.sessionId === sessionId),
     'A closed session stays listed and resumable',
   );
 }
@@ -59,7 +59,7 @@ async function title(ctx) {
     { from: mark, label: 'session_info_update on the active connection' },
   );
   expectEqual(info.params.update.title, stored, 'Active connections receive the stored title');
-  const listed = (await listAll(other)).find((s) => s.sessionId === sessionId);
+  const listed = (await listAll(other, {}, { prerequisite: true })).find((s) => s.sessionId === sessionId);
   expectEqual(listed?.title, stored, 'session/list reports the stored title');
   const missing = 'sess_acp_conformance_missing';
   expectError(await other.call('session/set_title', { sessionId: missing, title: 'x' }), -32002, 'Unknown session', {
@@ -74,7 +74,8 @@ async function remove(ctx) {
   const { sessionId } = await ctx.newSession(owner);
   const { peer: other } = await ctx.connect('delete-other');
   expectEqual(expectResult(await other.call('session/delete', { sessionId }), 'session/delete succeeds'), {}, '{}');
-  check(!(await listAll(other)).some((s) => s.sessionId === sessionId), 'A deleted session leaves session/list');
+  const remaining = await listAll(other, {}, { prerequisite: true });
+  check(!remaining.some((s) => s.sessionId === sessionId), 'A deleted session leaves session/list');
   const resumed = await other.call('session/resume', { sessionId, cwd: ctx.target.cwd });
   expectError(resumed, -32002, 'Resuming a deleted session is -32002', { sessionId });
   expectSuccessOrNotFound(await other.call('session/delete', { sessionId }), 'Deleting again succeeds silently');

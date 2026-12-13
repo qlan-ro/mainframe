@@ -3,7 +3,7 @@
 // Mainframe beyond the transport URL.
 
 import { randomUUID } from 'node:crypto';
-import { check, expectResult } from './expect.mjs';
+import { check, expectPrerequisite, expectResult } from './expect.mjs';
 import { AcpPeer } from './peer.mjs';
 
 export const CLIENT_INFO = { name: 'acp-conformance-smoke', title: 'ACP conformance smoke driver', version: '1.0.0' };
@@ -47,11 +47,12 @@ export class ScenarioContext {
     return { peer, init };
   }
 
-  /** Creates a session on `peer` in `cwd` and returns the full `session/new` result. */
+  /** Creates a session on `peer` in a registered project root and returns the full `session/new` result. */
   async newSession(peer, cwd = this.target.cwd) {
-    const result = expectResult(
+    const result = expectPrerequisite(
       await peer.call('session/new', { cwd, mcpServers: [] }),
-      'session/new with an absolute cwd and no MCP servers succeeds',
+      'session/new',
+      'session/new in a registered project root with no MCP servers succeeds',
     );
     check(typeof result.sessionId === 'string' && result.sessionId, 'session/new returns a sessionId');
     return result;

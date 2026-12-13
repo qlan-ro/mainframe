@@ -1,4 +1,4 @@
-import { check, expectEqual, expectError, expectResult } from '../expect.mjs';
+import { check, expectEqual, expectError, expectPrerequisite, expectResult } from '../expect.mjs';
 
 const MAX_PAGES = 50;
 const trim = (path) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
@@ -7,7 +7,7 @@ async function sessionNew(ctx) {
   const { peer } = await ctx.connect('new');
   const start = peer.mark;
   const handle = peer.request('session/new', { cwd: ctx.target.cwd, mcpServers: [] });
-  const created = expectResult(await handle.response(), 'session/new with an absolute cwd succeeds');
+  const created = expectResult(await handle.response(), 'session/new in a registered project root succeeds');
   check(typeof created.sessionId === 'string' && created.sessionId, 'session/new returns a sessionId');
   check(created.configOptions !== null && created.availableCommands !== null, 'Setup lists are never null');
   const answeredAt = peer.responseIndex(handle.id);
@@ -26,12 +26,16 @@ async function sessionNew(ctx) {
   );
 }
 
-/** Every page of `session/list` for `params`, following `nextCursor` to the end. */
-export async function listAll(peer, params = {}) {
+/**
+ * Every page of `session/list` for `params`, following `nextCursor` to the end.
+ * `prerequisite` marks a call made only to check another method's effect.
+ */
+export async function listAll(peer, params = {}, { prerequisite = false } = {}) {
   const sessions = [];
   let cursor;
+  const expect = prerequisite ? (r, rule) => expectPrerequisite(r, 'session/list', rule) : expectResult;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const result = expectResult(
+    const result = expect(
       await peer.call('session/list', { ...params, ...(cursor === undefined ? {} : { cursor }) }),
       'session/list succeeds',
     );
@@ -72,6 +76,20 @@ async function sessionList(ctx) {
   );
 }
 
+/** Mainframe creates sessions only in registered projects; the spec lets an agent refuse a cwd it does not support. */
+async function unregisteredCwd(ctx) {
+  const cwd = ctx.target.unregisteredCwd;
+  check(cwd, 'The run provides an absolute directory that is no registered project (target.unregisteredCwd)');
+  const { peer } = await ctx.connect('unregistered');
+  expectError(
+    await peer.call('session/new', { cwd, mcpServers: [] }),
+    -32602,
+    'session/new in an absolute cwd that is no registered project is refused with -32602',
+  );
+  const listed = await listAll(peer, { cwd }, { prerequisite: true });
+  expectEqual(listed, [], 'A refused session/new leaves no session at that cwd');
+}
+
 async function inactiveRejected(ctx) {
   const { peer: owner } = await ctx.connect('owner');
   const { sessionId } = await ctx.newSession(owner);
@@ -94,6 +112,7 @@ async function inactiveRejected(ctx) {
 
 export default [
   { id: 'session.new', spec: 'session-setup#creating-a-session', run: sessionNew },
+  { id: 'session.unregistered-cwd', spec: 'session-setup#working-directory', run: unregisteredCwd },
   { id: 'session.list', spec: 'session-list', run: sessionList },
   { id: 'session.inactive-rejected', spec: 'error#unknown-sessions', run: inactiveRejected },
 ];

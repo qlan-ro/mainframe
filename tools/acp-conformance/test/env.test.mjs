@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, test } from 'node:test';
-import { recording, removeRoot, REPLY_TEXT } from '../smoke/env.mjs';
+import { removeRoot } from '../smoke/env.mjs';
+import { PROVIDER_STUBS, recording, REPLY_TEXT, STUB_LOG } from '../smoke/fixture.mjs';
 import { run } from '../smoke/smoke-commands.mjs';
 
-const FAKE_DAEMON = join(dirname(fileURLToPath(import.meta.url)), 'support', 'fake-daemon.mjs');
+const FAKE_DAEMON_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'support', 'fake-daemon.mjs');
+
+/** The stand-in as one executable; the daemon's PATH has no node, so the wrapper names it. */
+function fakeDaemon(dir) {
+  const path = join(dir, 'fake-daemon');
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_DAEMON_SCRIPT}' "$@"\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
 
 describe('mock-cli recording', () => {
   test('every prompt is answered by a reply and a result, in time order', () => {
@@ -51,8 +61,10 @@ describe('run against a stand-in daemon executable', () => {
     process.env.ACP_CONFORMANCE_DISPOSABLE = '1';
     process.env.ACP_CONFORMANCE_FIXTURE_SECRET = 'fictional-value-that-must-not-leak';
     const lines = [];
-    const only = ['transport.pairing-boundary', 'init.handshake', 'prompt.insert-idle'];
-    const code = await run({ daemon: FAKE_DAEMON, only, keep: true, turnMs: 200 }, (line) => lines.push(line));
+    const only = ['transport.pairing-boundary', 'init.handshake', 'session.unregistered-cwd', 'prompt.insert-idle'];
+    const bin = mkdtempSync(join(realpathSync(tmpdir()), 'acp-conformance-bin-'));
+    const code = await run({ daemon: fakeDaemon(bin), only, keep: true, turnMs: 200 }, (line) => lines.push(line));
+    rmSync(bin, { recursive: true });
     const root = /disposable daemon: (\S+)/.exec(lines.join('\n'))[1];
     try {
       assert.equal(code, 0, lines.join('\n'));
@@ -63,6 +75,19 @@ describe('run against a stand-in daemon executable', () => {
       assert.equal(seen.E2E_MODE, 'mock');
       assert.notEqual(seen.DAEMON_PORT, '31415');
       assert.equal(seen.ACP_CONFORMANCE_FIXTURE_SECRET, undefined, 'unrelated environment does not reach the daemon');
+      assert.equal(seen.PATH, '/usr/bin:/bin:/usr/sbin:/sbin', 'the user PATH does not reach the daemon');
+      const workspace = join(root, 'workspace');
+      const projects = JSON.parse(readFileSync(join(root, 'data', 'projects.json'), 'utf8'));
+      assert.deepEqual(projects, [join(workspace, 'primary'), join(workspace, 'other')]);
+      const bin = join(seen.HOME, '.local', 'bin');
+      for (const name of PROVIDER_STUBS) {
+        assert.throws(() => execFileSync(join(bin, name), ['--version'], { stdio: 'ignore' }), { status: 127 });
+      }
+      const calls = readFileSync(join(root, STUB_LOG), 'utf8').trim().split('\n');
+      assert.deepEqual(
+        calls,
+        PROVIDER_STUBS.map((name) => `${name} --version`),
+      );
     } finally {
       delete process.env.ACP_CONFORMANCE_FIXTURE_SECRET;
       removeRoot(root);

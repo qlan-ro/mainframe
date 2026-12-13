@@ -1,4 +1,4 @@
-import { check, expectEqual, expectError, expectResult } from '../expect.mjs';
+import { check, expectEqual, expectError, expectPrerequisite, expectResult } from '../expect.mjs';
 
 const SETTLE_MS = 300;
 
@@ -68,7 +68,7 @@ async function repeatRules(ctx) {
   const peer = await ctx.open('repeat');
   expectResult(await peer.call('initialize', ctx.initParams()), 'initialize succeeds');
   expectResult(await peer.call('initialize', ctx.initParams()), 'initialize may repeat before any other request');
-  expectResult(await peer.call('session/list', {}), 'session/list works after initialization');
+  expectPrerequisite(await peer.call('session/list', {}), 'session/list', 'session/list works after initialization');
   expectError(
     await peer.call('initialize', ctx.initParams()),
     -32600,
@@ -85,7 +85,7 @@ async function unknownMethods(ctx) {
   peer.notify('session/fixture_unknown', {});
   const replies = (await peer.settle(SETTLE_MS)).filter((m) => !('method' in m));
   check(replies.length === 0, 'Unknown notifications are ignored, never answered', () => peer.tail());
-  expectResult(await peer.call('session/list', {}), 'The connection keeps working afterwards');
+  expectPrerequisite(await peer.call('session/list', {}), 'session/list', 'The connection keeps working afterwards');
   check(peer.mark > start, 'frames were exchanged');
 }
 

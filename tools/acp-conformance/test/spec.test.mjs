@@ -29,13 +29,18 @@ describe('pin', () => {
     assert.deepEqual(verifyVendored(), []);
   });
 
-  test('a single changed byte in a vendored file is reported', () => {
-    const dir = join(scratch, 'tampered');
-    cpSync(VENDOR_DIR, dir, { recursive: true });
-    const meta = readFileSync(join(dir, 'meta.json'), 'utf8');
-    writeFileSync(join(dir, 'meta.json'), meta.replace('session/close', 'session/clos3'));
-    assert.match(verifyVendored(loadPin(), dir).join('\n'), /meta\.json: gitBlobSha1/);
-  });
+  const TAMPERED = [
+    { file: 'meta.json', from: 'session/close', to: 'session/clos3' },
+    { file: 'LICENSE', from: 'Apache License', to: 'Apache L1cense' },
+  ];
+  for (const { file, from, to } of TAMPERED) {
+    test(`a single changed byte in the vendored ${file} is reported`, () => {
+      const dir = join(scratch, `tampered-${file}`);
+      cpSync(VENDOR_DIR, dir, { recursive: true });
+      writeFileSync(join(dir, file), readFileSync(join(dir, file), 'utf8').replace(from, to));
+      assert.match(verifyVendored(loadPin(), dir).join('\n'), new RegExp(`^${file}: gitBlobSha1`));
+    });
+  }
 
   test('the committed inventory is exactly what the vendored schema derives', () => {
     assert.equal(driftCount(diffInventories(readJson(INVENTORY_FILE), buildInventory(spec, 'x'))), 0);
@@ -80,13 +85,26 @@ describe('session update examples', () => {
 });
 
 describe('known failures', () => {
-  test('every listed id names a scenario, and a stale id is refused', () => {
-    const listed = loadKnownFailures(join(HARNESS_ROOT, 'known-failures.json'));
+  test('the recorded baseline loads: every id names a scenario and has a reason', () => {
+    const listed = loadKnownFailures(join(HARNESS_ROOT, 'baselines', 'main-0a572cd47.json'));
     assert.ok(Object.keys(listed).length > 0);
-    const stale = join(scratch, 'stale.json');
-    writeFileSync(stale, JSON.stringify({ failures: { 'session.renamed': 'x' } }));
-    assert.throws(() => loadKnownFailures(stale), /unknown scenario ids session\.renamed/);
   });
+
+  const REFUSED = [
+    { name: 'a stale id', failures: { 'session.renamed': 'x' }, match: /unknown scenario ids session\.renamed/ },
+    {
+      name: 'an entry without a reason',
+      failures: { 'init.handshake': { blockedBy: 'session/new' } },
+      match: /need a string reason: init\.handshake/,
+    },
+  ];
+  for (const { name, failures, match } of REFUSED) {
+    test(`refuses ${name}`, () => {
+      const path = join(scratch, 'refused.json');
+      writeFileSync(path, JSON.stringify({ failures }));
+      assert.throws(() => loadKnownFailures(path), match);
+    });
+  }
 });
 
 describe('validator', () => {

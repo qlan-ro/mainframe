@@ -3,19 +3,18 @@
 // provider CLI, account, tunnel or real device is reachable from it.
 
 import { spawn, execFileSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { layout, RECORDING_KEY, registerProjects, REPLY_TEXT, STUB_LOG } from './fixture.mjs';
 import { assertDisposableBinary, INSTALLED_PORT, MARKER } from './guard.mjs';
 import { probeUpgrade } from './transport.mjs';
 
 export const PROFILE = 'mock-cli';
-export const RECORDING_KEY = 'acp-conformance';
-export const REPLY_TEXT = 'ACP conformance fixture reply.';
-const TURNS_PER_SESSION = 6;
-const SESSION_RECORDINGS = 200;
-const KEPT_ENV = ['PATH', 'SHELL', 'TERM', 'TMPDIR', 'TZ', 'LANG', 'RUST_LOG', 'RUST_BACKTRACE'];
+// The user's PATH is not passed on: it would reach real provider CLIs.
+const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+const KEPT_ENV = ['SHELL', 'TERM', 'TMPDIR', 'TZ', 'LANG', 'RUST_LOG', 'RUST_BACKTRACE'];
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -28,45 +27,11 @@ function freePort() {
   });
 }
 
-/** One replayed session: N turns, each answering the next prompt after `turnMs`. */
-export function recording(turnMs) {
-  const lines = [{ dir: 'out', method: 'onInit', args: ['acp-conformance-session'], delayMs: 0 }];
-  const usage = { input_tokens: 8, output_tokens: 6 };
-  for (let turn = 0, at = 0; turn < TURNS_PER_SESSION; turn += 1, at += turnMs + 200) {
-    lines.push({ dir: 'in', method: 'sendMessage', args: ['ACP conformance prompt'], delayMs: at });
-    lines.push({
-      dir: 'out',
-      method: 'onMessage',
-      args: [[{ type: 'text', text: REPLY_TEXT }], { model: 'claude-haiku-4-5-20251001', usage }],
-      delayMs: at + turnMs,
-    });
-    const result = { total_cost_usd: 0, usage, subtype: 'success', is_error: false };
-    lines.push({ dir: 'out', method: 'onResult', args: [result], delayMs: at + turnMs + 100 });
-  }
-  return `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`;
-}
-
-function layout(root, port, turnMs) {
-  const dirs = {
-    home: join(root, 'home'),
-    data: join(root, 'data'),
-    recordings: join(root, 'recordings'),
-    cwd: join(root, 'workspace', 'primary'),
-    otherCwd: join(root, 'workspace', 'other'),
-  };
-  Object.values(dirs).forEach((dir) => mkdirSync(dir, { recursive: true }));
-  writeFileSync(join(dirs.cwd, 'fixture-notes.md'), '# Fixture notes\n\nThree fictional widgets.\n');
-  const body = recording(turnMs);
-  for (let i = 0; i < SESSION_RECORDINGS; i += 1)
-    writeFileSync(join(dirs.recordings, `${RECORDING_KEY}.${i}.ndjson`), body);
-  writeFileSync(join(root, MARKER), `${JSON.stringify({ createdBy: 'tools/acp-conformance', port }, null, 2)}\n`);
-  return dirs;
-}
-
 function daemonEnv(dirs, port, turnMs) {
   const kept = Object.entries(process.env).filter(([name]) => KEPT_ENV.includes(name) || name.startsWith('LC_'));
   return {
     ...Object.fromEntries(kept),
+    PATH: SYSTEM_PATH,
     HOME: dirs.home,
     USER: 'acp-conformance',
     LOGNAME: 'acp-conformance',
@@ -131,17 +96,26 @@ export async function startDisposableDaemon({ daemonPath, turnMs = 2500, readyTi
     await stopChild(child);
     if (!keep) removeRoot(root);
   };
+  const httpBase = `http://127.0.0.1:${port}`;
   try {
     await waitReady(child, url, readyTimeoutMs);
     assertNoTunnel(child.pid);
+    await registerProjects(httpBase, [dirs.cwd, dirs.otherCwd]);
   } catch (error) {
     await stop({ keep: true });
     throw new Error(`${error.message}\n  daemon log kept at ${join(root, 'daemon.log')}`);
   }
-  const target = { url, root, cwd: dirs.cwd, otherCwd: dirs.otherCwd, expectedReply: REPLY_TEXT };
+  const { cwd, otherCwd, unregisteredCwd } = dirs;
   return {
-    target: { ...target, pairing: { httpBase: `http://127.0.0.1:${port}` } },
+    target: { url, root, cwd, otherCwd, unregisteredCwd, expectedReply: REPLY_TEXT, pairing: { httpBase } },
     log: join(root, 'daemon.log'),
+    stubCalls: () => readStubCalls(root),
     stop,
   };
+}
+
+/** Provider CLI invocations the stubs refused, one `name args` line each. */
+function readStubCalls(root) {
+  const path = join(root, STUB_LOG);
+  return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : [];
 }
