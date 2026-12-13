@@ -103,6 +103,12 @@ export function getOrCreate(id: string): CachedTerminal {
   term.loadAddon(fitAddon);
   term.open(wrapper);
 
+  // Tauri's boot style nonce also covers xterm's generated styles before attachment.
+  const nonce = document.head.querySelector<HTMLStyleElement>('style[nonce]')?.nonce;
+  if (nonce) {
+    for (const style of wrapper.querySelectorAll('style')) style.nonce = nonce;
+  }
+
   const entry: CachedTerminal = { wrapper, term, fitAddon, disposers: [] };
   cache.set(id, entry);
   watchTerminalTheme(root, readTerminalTheme);
