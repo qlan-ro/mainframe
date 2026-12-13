@@ -22,6 +22,33 @@ pub(crate) enum Handshake {
     Done(Value),
 }
 
+fn handle_replay(
+    slot: &mut ClientSlot,
+    handshake: &Handshake,
+    kind: &EditorMessage,
+    message: &str,
+) -> bool {
+    if slot.is_replaying() {
+        match (kind, handshake) {
+            (EditorMessage::Initialize { id }, Handshake::Done(result)) => {
+                slot.send_now(protocol::result_reply(id, result));
+                return true;
+            }
+            (EditorMessage::Initialize { id }, Handshake::Pending { .. }) => {
+                slot.deferred_initialize = Some(DeferredInitialize {
+                    id: id.clone(),
+                    message: message.to_owned(),
+                });
+                return true;
+            }
+            // Answering a server request is not yet past the handshake.
+            (EditorMessage::Response { .. }, _) => {}
+            _ => slot.go_live(),
+        }
+    }
+    false
+}
+
 impl Inner {
     /// Makes `slot` the session, replaying the handshake when a session
     /// already started it, and returns the session it replaces.
@@ -113,23 +140,8 @@ impl LspServerHandle {
         let Some(slot) = client.as_mut().filter(|slot| slot.id == session) else {
             return;
         };
-        if slot.is_replaying() {
-            match (kind, &*handshake) {
-                (EditorMessage::Initialize { id }, Handshake::Done(result)) => {
-                    slot.send_now(protocol::result_reply(id, result));
-                    return;
-                }
-                (EditorMessage::Initialize { id }, Handshake::Pending { .. }) => {
-                    slot.deferred_initialize = Some(DeferredInitialize {
-                        id: id.clone(),
-                        message: message.to_owned(),
-                    });
-                    return;
-                }
-                // Answering a server request is not yet past the handshake.
-                (EditorMessage::Response { .. }, _) => {}
-                _ => slot.go_live(),
-            }
+        if handle_replay(slot, handshake, kind, message) {
+            return;
         }
         match kind {
             EditorMessage::Initialize { id } if matches!(handshake, Handshake::Fresh) => {
