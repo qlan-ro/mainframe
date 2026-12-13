@@ -37,6 +37,7 @@ function rig() {
   const onRequestError = vi.fn();
   const router = new AcpNotificationRouter(runtime, logged('_mainframe.dev/heartbeat'), onRequestError);
   const unsubscribe = Object.entries(SUBSCRIBE).map(([method, on]) => on(router, logged(method)));
+  unsubscribe.push(router.onUnknownSessionUpdate(logged('session/update#unknown')));
   const notify = (method: string, params: unknown) =>
     router.handleNotification({ jsonrpc: '2.0', method, params } as JsonRpcNotification);
   return { router, deliveries, onRequestError, unsubscribe, notify };
@@ -79,6 +80,15 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   expect(deliveries).toStrictEqual([[method, ...args]]);
 });
 
+it('hands a future update type to the unknown listeners with its payload, and drops a malformed known one', () => {
+  const { notify, deliveries } = rig();
+  const future = { sessionUpdate: 'future_thing', detail: { nested: [1] } };
+  notify('session/update', { sessionId: 'c', update: future });
+  notify('session/update', { sessionId: 'c', update: { sessionUpdate: 'agent_message_chunk' } });
+  expect(deliveries).toStrictEqual([['session/update#unknown', 'c', future]]);
+  expect(warn).toHaveBeenCalledOnce();
+});
+
 it('drops an unknown method silently, and a malformed one naming the failing path but not the payload', () => {
   const { notify, deliveries } = rig();
   notify('_mainframe.dev/unknown', {});
@@ -109,9 +119,10 @@ it('dispatches a permission request, answers a malformed one with an error and i
 describe('replay_batch', () => {
   const METHOD = '_mainframe.dev/replay_batch';
 
-  it('fans its updates out in order, skipping a malformed one, until the listener leaves', () => {
+  it('fans its known updates out in order, skipping a malformed one, until the listener leaves', () => {
     const { notify, deliveries, unsubscribe } = rig();
-    const batch = base64Batch([chunk('m1'), { sessionUpdate: 'nope' }, chunk('m2')], 'c');
+    const malformed = { sessionUpdate: 'agent_message_chunk' };
+    const batch = base64Batch([chunk('m1'), malformed, { sessionUpdate: 'future_thing' }, chunk('m2')], 'c');
     notify(METHOD, batch);
     const expected = [
       ['session/update', 'c', chunk('m1')],

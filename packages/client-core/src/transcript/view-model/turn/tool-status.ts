@@ -13,8 +13,9 @@ export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<st
   const lifecycle = mainframe?.acpStatus;
   if (approval?.resolution || lifecycle === 'cancelled') return 'stopped';
   if (part.isError === true || record(part.result)?.isError === true || lifecycle === 'failed') return 'failed';
-  if (lifecycle === 'pending' || lifecycle === 'in_progress') return 'running';
   if (lifecycle === 'completed') return 'success';
+  // ACP reads paused and any status it does not know as still in progress.
+  if (typeof lifecycle === 'string') return 'running';
   if (part.status.type === 'incomplete') {
     if (part.status.reason === 'cancelled') return 'stopped';
     return part.status.reason === 'error' ? 'failed' : 'unknown';

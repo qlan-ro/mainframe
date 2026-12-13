@@ -165,7 +165,7 @@ Turn output arrives as `session/update` notifications:
     "messageId": "msg_agent_01", "content": { "type": "text", "text": "Looking into it" } } } }
 ```
 
-The daemon coalesces updates per connection every 100 ms, so several chunks for the same item can arrive as one, and it never re-sends an item's accumulated content after that item's first frame. Your job is to keep an accumulator keyed by item id and apply each update to it.
+The daemon coalesces updates per connection every 100 ms, so several chunks for the same item can arrive as one, and it never re-sends an item's accumulated content after that item's first frame. Your job is to keep an accumulator keyed by item type and id and apply each update to it. Ignore a `sessionUpdate` type you do not recognise: later protocol versions add new ones.
 
 | `sessionUpdate` | Payload | Effect on your accumulator |
 |---|---|---|
@@ -174,15 +174,15 @@ The daemon coalesces updates per connection every 100 ms, so several chunks for 
 | `tool_call_update` | `toolCallId` plus patch fields | Create or patch (see below). |
 | `tool_call_content_chunk` | `toolCallId`, one `content` entry | Append one entry to the tool call's content. |
 | `state_update` | `state`, `stopReason?` | The session's run state. |
-| `usage_update` | `used`, `size`, `cost?` | Context-window occupancy. |
+| `usage_update` | `used?`, `size?`, `cost?` | Context-window occupancy. Each field patches on its own. |
 
 ### Items and ids
 
-Every message, thought, and tool call has a stable id. The same id identifies the item in the live stream, in a `session/resume` replay, and in `GET /api/chats/{id}/messages`. Treat ids as opaque strings; their shape depends on the adapter. Because ids are stable, you can apply a replay on top of what you already hold without duplicating anything.
+Every message, thought, and tool call has a stable id. The same id identifies the item in the live stream, in a `session/resume` replay, and in `GET /api/chats/{id}/messages`. Treat ids as opaque strings; their shape depends on the adapter. User messages, agent messages, thoughts and tool calls each have their own id space, so one id can name an item of each type. Because ids are stable, you can apply a replay on top of what you already hold without duplicating anything.
 
 ### Chunks, upserts, and the clear frame
 
-An item's first frame is always an upsert carrying its full content and `_meta`, and — when the daemon advertises `itemCreationMarkers` — `_meta["_mainframe.dev"].created: true`. Nothing else carries that marker: not a chunk, not a metadata-only patch, not a full-revision upsert, not the clear frame. If you hold `itemCreationMarkers`, create an item only from a frame carrying it; any other frame naming an id you do not hold is a sign your accumulator missed a creation, and you should fall back to the bounded resync `session/resume` gives you (see "Stay in sync") rather than fabricate an item from the patch. After the create, text that extends the last block arrives as chunks when the adapter streams tokens (Claude Code 1.0.109 or newer); an adapter without token streaming sends one frame per completed block instead. A frame with no `content` key is a metadata-only patch, which is how turn cost and duration land on a message after it ends. A revision that rewrites earlier content (a provider retry, for example) arrives as a full upsert, and the retry is marked:
+An item's first frame is always an upsert carrying its full content and `_meta`, and — when the daemon advertises `itemCreationMarkers` — `_meta["_mainframe.dev"].created: true`. Nothing else carries that marker: not a chunk, not a metadata-only patch, not a full-revision upsert, not the clear frame. If you hold `itemCreationMarkers`, create an item only from a frame carrying it; any other frame naming an id you do not hold is a sign your accumulator missed a creation, and you should fall back to the bounded resync `session/resume` gives you (see "Stay in sync") rather than fabricate an item from the patch. After the create, text that extends the last block arrives as chunks when the adapter streams tokens (Claude Code 1.0.109 or newer); an adapter without token streaming sends one frame per completed block instead. A frame with no `content` key is a metadata-only patch, which is how turn cost and duration land on a message after it ends. An upsert's `_meta` patches by top-level key: a key set to `null` is removed and `_meta: null` clears it all. A chunk's `_meta` describes that chunk only and never changes the item's stored metadata. A revision that rewrites earlier content (a provider retry, for example) arrives as a full upsert, and the retry is marked:
 
 ```json
 { "sessionUpdate": "agent_message", "messageId": "msg_agent_01",
@@ -204,7 +204,7 @@ Subagents are flat: a subagent's tool calls are ordinary tool-call items whose `
 
 ### Turn state
 
-`state_update` has three states in the schema. The daemon emits `running` when a turn starts and `idle` when it ends; `requires_action` is not emitted today. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `_mainframe.dev/error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
+`state_update` has four states in the schema. The daemon emits `running` when a turn starts and `idle` when it ends; `requires_action` and `unknown` are not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `_mainframe.dev/error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
 
 ### Display metadata
 

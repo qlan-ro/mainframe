@@ -4,7 +4,7 @@
  * `packages/core-rs/crates/mainframe-types/src/acp/extensions/turn.rs`.
  */
 import { z } from 'zod';
-import { SessionUpdateSchema } from './update.js';
+import { KnownSessionUpdateListSchema } from './update.js';
 import { ReplayBatchParamsSchema } from './extensions-notifications.js';
 
 /** How a turn's run ended, as the daemon saw it (`TurnRowState.end`) or as its items say (`TurnFacts.end`). */
@@ -128,7 +128,7 @@ export const TurnRowSchema = z
   .object({
     turnId: z.string(),
     origin: z.enum(['prompt', 'leading']),
-    items: z.array(SessionUpdateSchema),
+    items: KnownSessionUpdateListSchema,
     /** Only on a window's oldest row: how many of the turn's items come before the first one sent. `origin` stays the turn's own. */
     itemsBefore: z.number().int().nonnegative().optional(),
     /** Only on a history window's newest row: how many of the turn's items follow the last one sent. */

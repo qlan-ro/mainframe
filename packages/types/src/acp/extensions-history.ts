@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SessionUpdateSchema } from './update.js';
+import { KnownSessionUpdateListSchema } from './update.js';
 import { ReplayBatchParamsSchema } from './extensions-notifications.js';
 import { TurnRowSchema } from './extensions-turns.js';
 
@@ -59,7 +59,7 @@ export const InflatedBatchSchema = z.object({ count: z.number().int().nonnegativ
 export type InflatedBatch = z.infer<typeof InflatedBatchSchema>;
 
 export const HistoryPageResultSchema = HistoryStateSchema.extend({
-  updates: z.array(SessionUpdateSchema).optional(),
+  updates: KnownSessionUpdateListSchema.optional(),
   batches: z.array(ReplayBatchParamsSchema).optional(),
   /** Binary frames carrying this result's batches (opt-in); the transport turns it into `inflatedBatches`. */
   batchFrames: z.number().int().nonnegative().optional(),
@@ -97,7 +97,7 @@ export type HistoryTrimParams = z.infer<typeof HistoryTrimParamsSchema>;
 
 export const HistoryAroundResultSchema = z
   .object({
-    updates: z.array(SessionUpdateSchema).optional(),
+    updates: KnownSessionUpdateListSchema.optional(),
     batches: z.array(ReplayBatchParamsSchema).optional(),
     batchFrames: z.number().int().nonnegative().optional(),
     inflatedBatches: z.array(InflatedBatchSchema).optional(),

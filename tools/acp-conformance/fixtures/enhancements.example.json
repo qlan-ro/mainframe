@@ -1,0 +1,13 @@
+{
+  "about": "Client capability opt-ins sent in initialize by the enhanced profile. The namespace and keys are an example taken from today's facade guide; the integrating lane replaces them with the negotiated contract.",
+  "clientCapabilities": {
+    "_meta": {
+      "_mainframe.dev": {
+        "richPermissionAnswers": true,
+        "queuedPrompts": true,
+        "retryMarkers": true,
+        "heartbeat": true
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@ import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/ma
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
 import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import { isTranscriptUpdate } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionAttachment, type AcpSessionClientPort } from './acp-session-attachment';
 import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
@@ -214,10 +215,10 @@ export class AcpSessionPlane {
       return;
     }
     if (update.sessionUpdate === 'usage_update') {
-      this.applyUsageUpdate(update);
+      this.applyUsage();
       return;
     }
-    this.refreshMessages();
+    if (isTranscriptUpdate(update)) this.refreshMessages();
   }
 
   private handleTurnRow(info: TurnRowInfo): void {
@@ -250,14 +251,17 @@ export class AcpSessionPlane {
     this.store.discard(stage);
   }
 
-  private applyUsageUpdate(update: Extract<SessionUpdate, { sessionUpdate: 'usage_update' }>): void {
-    const meta = UsageMetaSchema.safeParse(update._meta?.[MAINFRAME_META_NAMESPACE]);
-    const percentage = meta.success ? meta.data.percentage : update.size > 0 ? (update.used / update.size) * 100 : 0;
+  /** Usage fields patch independently, so the merged snapshot is what the meter shows. */
+  private applyUsage(): void {
+    const usage = this.store.accumulator.latestUsage;
+    if (usage?.used === undefined || usage.size === undefined) return;
+    const meta = UsageMetaSchema.safeParse(usage.meta?.[MAINFRAME_META_NAMESPACE]);
+    const percentage = meta.success ? meta.data.percentage : usage.size > 0 ? (usage.used / usage.size) * 100 : 0;
     this.host.dispatch({
       type: 'context.usage',
       percentage,
-      totalTokens: update.used,
-      maxTokens: update.size,
+      totalTokens: usage.used,
+      maxTokens: usage.size,
     });
   }
 

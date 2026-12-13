@@ -25,7 +25,7 @@ function synthesizeControlRequest(rpcId: JsonRpcRequestId, request: RequestPermi
   const meta = ItemMetaSchema.safeParse(toolCall?._meta?.[MAINFRAME_META_NAMESPACE]);
   return {
     requestId,
-    toolName: toolCall?.title ?? '(unknown tool)',
+    toolName: toolCall?.name ?? toolCall?.title ?? '(unknown tool)',
     toolUseId: (meta.success ? meta.data.sourceToolCallId : undefined) ?? toolCall?.toolCallId ?? requestId,
     input: {},
     suggestions: [],
