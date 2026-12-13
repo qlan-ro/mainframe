@@ -20,12 +20,14 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
     ) {
+        // Taken before the title is read: a rename after this point wins.
+        let revision = self.lifecycle.title_revision(chat_id);
         let current_title = cell.lock_recover().chat.title.clone().unwrap_or_default();
         let title_empty = current_title.is_empty();
         let is_untouched_fork_title =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.get_pending_fork(chat_id))
                 .is_some_and(|pending| pending.provisional_title == current_title);
-        if !title_empty && !is_untouched_fork_title {
+        if revision > 0 || (!title_empty && !is_untouched_fork_title) {
             return;
         }
 
@@ -35,21 +37,8 @@ impl ChatManager {
 
         if title_empty {
             let title = derive_title_from_message(&visible_content);
-            {
-                let mut guard = cell.lock_recover();
-                guard.chat.title = Some(title.clone());
-            }
-            let chat = cell.lock_recover().chat.clone();
-            storage_event!(
-                self.shared, Some(chat_id);
-                self.shared.update_and_emit(
-                    chat,
-                    &ChatPatch {
-                        title: Some(title),
-                        ..Default::default()
-                    },
-                )
-            );
+            self.lifecycle
+                .store_generated_title(chat_id, &title, revision);
         }
         // Title generation runs WITHOUT awaiting: it shells out to the CLI, so
         // awaiting it here would both stall the send and shift its `chat.updated`
@@ -60,7 +49,7 @@ impl ChatManager {
         let chat_id_owned = chat_id.to_string();
         tokio::spawn(async move {
             lifecycle
-                .do_generate_title(&chat_id_owned, &visible_content)
+                .do_generate_title(&chat_id_owned, &visible_content, revision)
                 .await;
         });
     }

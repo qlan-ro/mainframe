@@ -163,6 +163,58 @@ impl HttpStatus for ArchiveError {
     }
 }
 
+/// Error surfaced by `rename_chat`. Nothing was stored.
+#[derive(Debug, thiserror::Error)]
+pub enum RenameError {
+    /// Empty once trimmed and its whitespace collapsed.
+    #[error("Title is required")]
+    Blank,
+    #[error(transparent)]
+    NotFound(#[from] NotFound),
+    #[error(transparent)]
+    Storage(#[from] SeamError),
+}
+
+impl HttpStatus for RenameError {
+    fn status_kind(&self) -> StatusKind {
+        match self {
+            Self::Blank => StatusKind::BadRequest,
+            Self::NotFound(_) => StatusKind::NotFound,
+            Self::Storage(_) => StatusKind::Internal,
+        }
+    }
+}
+
+/// Error surfaced by `delete_chat`. The chat was not deleted, so a retry can
+/// still delete it.
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteError {
+    /// A side chat belongs to its parent, which discards it.
+    #[error("a side chat cannot be deleted on its own")]
+    SideChat,
+    /// Its background tasks were stopped, and stay stopped.
+    #[error(
+        "The session of chat {chat_id} did not stop, so it was not deleted. Its background tasks were stopped. Try again. ({source})"
+    )]
+    SessionWouldNotStop {
+        chat_id: String,
+        #[source]
+        source: mainframe_adapter_api::AdapterError,
+    },
+    #[error(transparent)]
+    Storage(#[from] SeamError),
+}
+
+impl HttpStatus for DeleteError {
+    fn status_kind(&self) -> StatusKind {
+        match self {
+            Self::SideChat => StatusKind::BadRequest,
+            Self::SessionWouldNotStop { .. } => StatusKind::Conflict,
+            Self::Storage(_) => StatusKind::Internal,
+        }
+    }
+}
+
 /// Error surfaced by `remove_project`.
 #[derive(Debug, thiserror::Error)]
 pub enum RemoveProjectError {

@@ -1,4 +1,4 @@
-/** Desktop chat creation over `session/new`, and the cwd every `session/resume` names. */
+/** Desktop chat creation over `session/new`, renames over `session/set_title`, and the cwd every `session/resume` names. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat, NewSessionRequest } from '@qlan-ro/mainframe-types';
 import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
@@ -6,17 +6,20 @@ import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/contro
 const client = vi.hoisted(() => ({
   ensureConnected: vi.fn(async () => undefined),
   newSession: vi.fn(async (_request: unknown) => ({ sessionId: 'seedlings' })),
+  setSessionTitle: vi.fn(async (_sessionId: string, _title: string) => 'Stored title'),
   sessionCapabilities: { scratchRoot: '/data/scratch' } as { scratchRoot?: string } | null,
 }));
 vi.mock('../acp-clients', () => ({ getAcpFacadeClient: vi.fn(() => client) }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn() }));
-vi.mock('@/lib/api/chats', () => ({ getChat: vi.fn(async (_port: number, id: string) => ({ id }) as Chat) }));
+vi.mock('@/lib/api/chats', () => ({
+  getChat: vi.fn(async (_port: number, id: string) => ({ id, adapterId: 'codex' }) as Chat),
+}));
 
 import { getProjects } from '@/lib/api/projects';
 import { getChat } from '@/lib/api/chats';
 import { resetProjectsStore } from '@/store/projects';
 import { getAcpFacadeClient } from '../acp-clients';
-import { createAcpSession, resolveChatCwd } from '../acp-sessions';
+import { createAcpSession, renameAcpSession, resolveChatCwd } from '../acp-sessions';
 
 const PORT = 31415;
 const GARDEN = { id: 'garden', name: 'garden', path: '/garden', createdAt: '', lastOpenedAt: '' };
@@ -43,7 +46,18 @@ it('creates a project chat at the project root on the adapter’s connection, th
     },
   ]);
   expect(getChat).toHaveBeenCalledWith(PORT, 'seedlings');
-  expect(chat).toEqual({ id: 'seedlings' });
+  expect(chat).toEqual({ id: 'seedlings', adapterId: 'codex' });
+});
+
+it.each<[string, string | undefined, number]>([
+  ['on the known adapter’s connection', 'claude', 0],
+  ['reading the record first when the adapter is unknown', undefined, 1],
+])('renames %s and resolves to the stored title', async (_name, adapterId, reads) => {
+  await expect(renameAcpSession(PORT, 'seedlings', '  New   title ', adapterId)).resolves.toBe('Stored title');
+  expect(getAcpFacadeClient).toHaveBeenCalledWith(adapterId ?? 'codex');
+  expect(getChat).toHaveBeenCalledTimes(reads);
+  expect(client.ensureConnected).toHaveBeenCalledBefore(client.setSessionTitle);
+  expect(client.setSessionTitle).toHaveBeenCalledWith('seedlings', '  New   title ');
 });
 
 it.each<[string, Parameters<typeof createAcpSession>[2], string]>([

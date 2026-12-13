@@ -33,16 +33,7 @@ impl ChatStore for DaemonChatDeps {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| admit_results(d.connection(), id))
     }
     fn idle_queue_set_pause(&self, chat_id: &str, reason: Option<&str>) -> Result<(), SeamError> {
-        let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::set_pause(
-                    d.connection(),
-                    &chat_id,
-                    reason.as_deref(),
-                )
-            })
-            .map_err(SeamError::new)
+        super::store_queue::set_pause(&self.db, chat_id, reason)
     }
 
     fn idle_queue_put(
@@ -50,12 +41,7 @@ impl ChatStore for DaemonChatDeps {
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<(), SeamError> {
-        let (chat_id, input) = (chat_id.to_owned(), input.clone());
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::put(d.connection(), &chat_id, &input)
-            })
-            .map_err(SeamError::new)
+        super::store_queue::put(&self.db, chat_id, input)
     }
     fn enqueue_task_result(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
         super::store_queue::enqueue_task_result(&self.db, chat_id, input)
@@ -189,6 +175,9 @@ impl ChatStore for DaemonChatDeps {
     }
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError> {
         self.db.chats_delete(chat_id)
+    }
+    fn chats_mark_deleted(&self, chat_id: &str) -> Result<bool, SeamError> {
+        self.db.chats_mark_deleted(chat_id)
     }
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
         self.db.chats_update(chat_id, patch)

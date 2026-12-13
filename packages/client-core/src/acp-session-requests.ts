@@ -1,15 +1,19 @@
 /**
  * The standard session lifecycle over one negotiated connection: `session/new`,
- * `session/list`, `session/resume` and `session/close`. A refusal rejects with
- * the daemon's `RpcError` (`-32602` for a bad cwd or cursor, `-32002` for an
- * unknown or inactive session), so callers branch on `code`, never on text.
+ * `session/list`, `session/resume`, `session/close`, `session/set_title` and
+ * `session/delete`. A refusal rejects with the daemon's `RpcError` (`-32602`
+ * for a bad cwd, cursor or title, `-32002` for an unknown or inactive
+ * session), so callers branch on `code`, never on text.
  */
 import {
   CloseSessionResponseSchema,
+  DeleteSessionResponseSchema,
   ListSessionsResponseSchema,
   MAINFRAME_META_NAMESPACE,
   NewSessionResponseSchema,
   ResumeSessionResponseSchema,
+  SetSessionTitleResponseSchema,
+  type DeleteSessionRequest,
   type HistoryWindow,
   type ListSessionsRequest,
   type ListSessionsResponse,
@@ -20,8 +24,13 @@ import {
   type ResumeSessionRequest,
   type ResumeSessionResponse,
   type SessionInfo,
+  type SetSessionTitleRequest,
 } from '@qlan-ro/mainframe-types';
+import type { SessionMethods } from './acp-capability-state';
 import type { RpcConnection } from './acp-rpc-connection';
+import { RpcError } from './acp-rpc-error';
+
+const SESSION_NOT_FOUND = -32002;
 
 type Requester = Pick<RpcConnection, 'sendRequest'>;
 
@@ -66,6 +75,34 @@ export async function listAllSessions(
 /** Stops the session's work and ends its membership on this connection; the saved session stays resumable. */
 export async function closeSession(connection: Requester, sessionId: string): Promise<void> {
   CloseSessionResponseSchema.parse(await connection.sendRequest('session/close', { sessionId }));
+}
+
+function requireAdvertised(methods: SessionMethods, name: keyof SessionMethods, method: string): void {
+  if (!methods[name]) throw new Error(`[acp-client] the daemon does not advertise ${method}`);
+}
+
+/** Renames any session of this profile, active here or not. Resolves to the title the daemon stored. */
+export async function setSessionTitle(
+  connection: Requester,
+  methods: SessionMethods,
+  request: SetSessionTitleRequest,
+): Promise<string> {
+  requireAdvertised(methods, 'title', 'session/set_title');
+  return SetSessionTitleResponseSchema.parse(await connection.sendRequest('session/set_title', request)).title;
+}
+
+/** Deletes the session on every connection. A session the daemon does not know counts as deleted. */
+export async function deleteSession(
+  connection: Requester,
+  methods: SessionMethods,
+  request: DeleteSessionRequest,
+): Promise<void> {
+  requireAdvertised(methods, 'delete', 'session/delete');
+  try {
+    DeleteSessionResponseSchema.parse(await connection.sendRequest('session/delete', request));
+  } catch (error) {
+    if (!(error instanceof RpcError && error.code === SESSION_NOT_FOUND)) throw error;
+  }
 }
 
 function windowedReplay(capabilities: MainframeCapabilities | null): boolean {

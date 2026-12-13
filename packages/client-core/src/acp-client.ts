@@ -15,13 +15,11 @@ import {
   type HistoryTrimParams,
   type HistoryPageParams,
   type HistoryPageResult,
-  InitializeResponseSchema,
   type InitializeResponse,
   type JsonRpcRequestId,
   type ListSessionsRequest,
   type MainframeCapabilities,
   type NewSessionRequest,
-  PINNED_PROTOCOL_VERSION,
   type PromptRequest,
   type PromptResponse,
   PromptResponseSchema,
@@ -35,8 +33,7 @@ import {
   AcpCapabilityState,
   initializeRequest,
   negotiatedHeartbeatMs,
-  parseCapabilities,
-  parseSessionCapabilities,
+  readInitialize,
   type CapabilitiesListener,
 } from './acp-capability-state';
 import { HeartbeatWatchdog } from './acp-heartbeat-watchdog';
@@ -176,6 +173,14 @@ export class AcpFacadeClient {
   closeSession(sessionId: string): Promise<void> {
     return sessions.closeSession(this.requireConnection(), sessionId);
   }
+  /** Any session of this profile, active here or not. Resolves to the stored title, which the caller should show. */
+  setSessionTitle(sessionId: string, title: string): Promise<string> {
+    return sessions.setSessionTitle(this.requireConnection(), this.capabilities.methods, { sessionId, title });
+  }
+  /** Unlike `closeSession`, the session is gone for good, on every connection; an unknown one counts as deleted. */
+  deleteSession(sessionId: string): Promise<void> {
+    return sessions.deleteSession(this.requireConnection(), this.capabilities.methods, { sessionId });
+  }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: ResumeArgs) {
     return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
@@ -249,18 +254,14 @@ export class AcpFacadeClient {
   }
   /** Install negotiation in the reply handler before the next session frame can dispatch. */
   private acceptInitialize(connection: RpcConnection, result: unknown): InitializeResponse {
-    const response = InitializeResponseSchema.parse(result);
-    if (response.protocolVersion !== PINNED_PROTOCOL_VERSION) {
-      throw new Error(`[acp-client] daemon negotiated an unsupported protocol version ${response.protocolVersion}`);
-    }
-    const capabilities = parseCapabilities(response);
+    const { response, ...negotiated } = readInitialize(result);
     this.connection = connection;
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();
-    const heartbeatMs = negotiatedHeartbeatMs(capabilities);
+    const heartbeatMs = negotiatedHeartbeatMs(negotiated.capabilities);
     if (heartbeatMs !== null) this.armWatchdog(heartbeatMs);
-    this.capabilities.replace(capabilities, parseSessionCapabilities(response));
+    this.capabilities.replace(negotiated);
     return response;
   }
   private requireConnection(): RpcConnection {

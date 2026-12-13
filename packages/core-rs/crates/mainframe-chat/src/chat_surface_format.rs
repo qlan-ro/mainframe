@@ -118,6 +118,16 @@ impl PartialEq for ChatSurfaceEvent {
                 },
             ) => a == b && ua == ub,
             (Self::ChatEnded { chat_id: a }, Self::ChatEnded { chat_id: b }) => a == b,
+            (
+                Self::TitleChanged {
+                    chat_id: a,
+                    title: ta,
+                },
+                Self::TitleChanged {
+                    chat_id: b,
+                    title: tb,
+                },
+            ) => a == b && ta == tb,
             (Self::DisplayReleased { chat_id: a }, Self::DisplayReleased { chat_id: b }) => a == b,
             _ => false,
         }
@@ -218,6 +228,11 @@ impl std::fmt::Debug for ChatSurfaceEvent {
             Self::ChatEnded { chat_id } => f
                 .debug_struct("ChatEnded")
                 .field("chat_id", chat_id)
+                .finish(),
+            Self::TitleChanged { chat_id, title } => f
+                .debug_struct("TitleChanged")
+                .field("chat_id", chat_id)
+                .field("title", title)
                 .finish(),
         }
     }

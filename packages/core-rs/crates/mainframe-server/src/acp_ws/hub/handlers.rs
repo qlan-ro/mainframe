@@ -255,6 +255,9 @@ impl ChatSurface for FacadeHub {
             }
             ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
+            ChatSurfaceEvent::TitleChanged { chat_id, title } => {
+                self.handle_title_changed(&chat_id, title);
+            }
             ChatSurfaceEvent::DisplayReleased { chat_id } => {
                 self.live_turns.forget(&chat_id);
                 self.row_states.unwatch_display(&chat_id);

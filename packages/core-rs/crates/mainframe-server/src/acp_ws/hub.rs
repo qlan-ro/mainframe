@@ -34,6 +34,7 @@ mod row_states;
 pub(crate) use history::PageRebase;
 pub(crate) use row_states::SnapshotRows;
 mod rows;
+mod session_info;
 pub use fanout::{AfterReply, ResumeSeed};
 mod adapter_window;
 mod history;

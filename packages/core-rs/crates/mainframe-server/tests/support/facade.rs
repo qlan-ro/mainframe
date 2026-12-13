@@ -269,3 +269,21 @@ pub async fn read_until(
     .await
     .expect("the wanted frame arrives")
 }
+
+/// A `Bash` permission request under `request_id`.
+pub fn permission(request_id: &str) -> mainframe_types::adapter::ControlRequest {
+    serde_json::from_value(serde_json::json!({
+        "requestId": request_id, "toolName": "Bash", "toolUseId": "tool:1",
+        "input": { "command": "ls" }, "suggestions": []
+    }))
+    .unwrap()
+}
+
+/// The result an interrupted turn ends with.
+pub fn interrupted() -> mainframe_types::adapter::SessionResult {
+    serde_json::from_value(serde_json::json!({
+        "subtype": "interrupted", "total_cost_usd": 0.0,
+        "usage": { "input_tokens": 1, "output_tokens": 1 }
+    }))
+    .unwrap()
+}

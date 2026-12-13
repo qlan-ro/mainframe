@@ -11,7 +11,7 @@ vi.mock('../auth', () => ({
 vi.mock('../../store/servers', () => ({ useServersStore: { getState: () => ({ activeId }) } }));
 vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
 
-import { getProjects, getAuthStatus, registerPushToken, renameChat, getToolImage } from '../api';
+import { getProjects, getAuthStatus, registerPushToken, getToolImage } from '../api';
 import { getActiveDaemonTarget, getToken } from '../auth';
 import { daemonClient } from '../daemon-client';
 
@@ -92,21 +92,6 @@ describe('api base + auth resolution', () => {
 
     await expect(getProjects()).rejects.toThrow('HTTP 401');
     expect(daemonClient.markAuthRejected).not.toHaveBeenCalled();
-  });
-});
-
-describe('renameChat', () => {
-  it('PATCHes the chat title endpoint with the given title', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okJson({ id: 'c1', title: 'New title' }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    const chat = await renameChat('c1', 'New title');
-
-    expect(chat).toEqual({ id: 'c1', title: 'New title' });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('https://s.example.com/api/chats/c1/title');
-    expect(init.method).toBe('PATCH');
-    expect(JSON.parse(init.body as string)).toEqual({ title: 'New title' });
   });
 });
 

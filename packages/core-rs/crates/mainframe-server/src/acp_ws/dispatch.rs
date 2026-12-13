@@ -1,7 +1,7 @@
 //! Inbound frame routing for one facade connection. Classifies each WS text
 //! frame once (`rpc::parse_frame`), passes it through the handshake gate
 //! (`negotiation.rs`), then routes the session lifecycle (`session/new`,
-//! `list`, `resume`, `close`), gate answers and history extensions to their
+//! `list`, `resume`, `close`, `set_title`, `delete`), gate answers and history extensions to their
 //! stateful handlers. `session/prompt`, `session/cancel` and the
 //! unknown-method errors fall through to `mainframe_acp::dispatch_with_prompt`.
 
@@ -24,9 +24,12 @@ mod history;
 mod negotiation;
 mod resume;
 mod session_close;
+mod session_delete;
 mod session_list;
 mod session_new;
+mod session_pending;
 mod session_scope;
+mod session_title;
 use gate_answers::handle_gate_answer;
 use negotiation::Admission;
 use resume::start_resume;
@@ -84,7 +87,12 @@ pub async fn handle_inbound(
 fn is_session_lifecycle(method: &str) -> bool {
     matches!(
         method,
-        "session/new" | "session/list" | "session/resume" | "session/close"
+        "session/new"
+            | "session/list"
+            | "session/resume"
+            | "session/close"
+            | "session/set_title"
+            | "session/delete"
     )
 }
 
@@ -121,6 +129,8 @@ async fn route_lifecycle(
         "session/new" => session_new::start_new(request, ctx, connection),
         "session/list" => session_list::start_list(request, ctx, connection),
         "session/close" => session_close::start_close(request, ctx, connection),
+        "session/set_title" => session_title::start_set_title(request, ctx, connection),
+        "session/delete" => session_delete::start_delete(request, ctx, connection),
         _ => match session_scope::check_resume(ctx, connection, &request).await {
             Ok(()) => start_resume(request, ctx, connection, ports),
             Err(error) => connection.send_json(&rpc::error_response(request.id, error)),

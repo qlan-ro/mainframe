@@ -30,12 +30,16 @@ mod acp_ws_binary_history;
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
 mod acp_ws_negotiation_gate;
+#[path = "acp_ws_session_delete.rs"]
+mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
 #[path = "acp_ws_session_lifecycle.rs"]
 mod acp_ws_session_lifecycle;
 #[path = "acp_ws_session_setup.rs"]
 mod acp_ws_session_setup;
+#[path = "acp_ws_session_title.rs"]
+mod acp_ws_session_title;
 #[path = "acp_ws_slow_prompt.rs"]
 mod acp_ws_slow_prompt;
 #[path = "acp_ws_tool_timing.rs"]

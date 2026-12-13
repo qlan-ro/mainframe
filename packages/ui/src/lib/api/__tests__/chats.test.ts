@@ -39,13 +39,6 @@ describe('chat routes', () => {
       data: [CHAT],
     },
     {
-      name: 'renameChat',
-      call: () => chats.renameChat(PORT, 'c1', 'New'),
-      url: `${C}/title`,
-      init: send('PATCH', { title: 'New' }),
-      data: CHAT,
-    },
-    {
       name: 'pinChat',
       call: () => chats.pinChat(PORT, 'c1', true),
       url: `${C}/pinned`,

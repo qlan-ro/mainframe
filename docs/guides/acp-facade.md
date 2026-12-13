@@ -44,7 +44,8 @@ Send `initialize` first. Before it, a request gets `-32600 initialize required` 
     "protocolVersion": 2,
     "info": { "name": "mainframe-daemon", "version": "2.2.0" },
     "capabilities": {
-      "session": { "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
+      "session": { "title": {}, "delete": {},
+                   "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
       "_meta": { "_mainframe.dev": {
         "richPermissionAnswers": true, "queuedPrompts": true,
         "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } } }
@@ -52,7 +53,7 @@ Send `initialize` first. Before it, a request gets `-32600 initialize required` 
 
 `protocolVersion` must be an integer from 0 to 65535, or the request gets `-32602`. A version below 2 gets `-32022 Unsupported protocol version` with `data: { requested, supported: [2] }`, and the connection stays open so you can retry. A newer version is answered with 2; go on only if you speak version 2. `info.name` and `info.version` are required.
 
-`capabilities._meta["_mainframe.dev"]` lists the extensions this daemon has, and `capabilities.session._meta["_mainframe.dev"].scratchRoot` is where chats without a project live. A plain ACP client can ignore both.
+`capabilities.session.title` and `capabilities.session.delete` advertise the standard `session/set_title` and `session/delete` (see [Rename](#rename) and [Delete](#delete)). `capabilities._meta["_mainframe.dev"]` lists the extensions this daemon has, and `capabilities.session._meta["_mainframe.dev"].scratchRoot` is where chats without a project live. A plain ACP client can ignore both of these.
 
 An extension that changes what the daemon sends stays off until you opt in under `capabilities._meta["_mainframe.dev"]` in your `initialize` request. Each key is a boolean; any other value reads as off.
 
@@ -77,7 +78,7 @@ A client that sends none of these keys receives no `_mainframe.dev/*` notificati
 
 ## Sessions
 
-A session is a Mainframe chat, and its id is the chat id. A connection drives a session only while the session is active on it: from a successful `session/new` or `session/resume` reply until `session/close`, `_mainframe.dev/session_detach` or the end of the connection. An active session streams its `session/update` frames and permission gates to the connection, and one connection can hold any number of them. A `session/prompt` for a session that is not active gets `-32002 session not found` with `data.sessionId`, and a `session/cancel` for one is ignored, so create or resume the session first. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
+A session is a Mainframe chat, and its id is the chat id. A connection drives a session only while the session is active on it: from a successful `session/new` or `session/resume` reply until `session/close`, `session/delete`, `_mainframe.dev/session_detach` or the end of the connection. An active session streams its `session/update` frames and permission gates to the connection, and one connection can hold any number of them. A `session/prompt` for a session that is not active gets `-32002 session not found` with `data.sessionId`, and a `session/cancel` for one is ignored, so create or resume the session first. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
 
 ### Create
 
@@ -127,6 +128,33 @@ The list holds this adapter's chats, newest activity first, 50 to a page. Archiv
 The session stops being active at once, so later prompts for it are refused. The close then waits behind the session's earlier prompts and cancels, withdraws each permission request this connection still holds for it with `$/cancel_request { requestId }`, stops its turn, delegated children and background tasks, and replies `{}` after the turn's last updates. Nothing arrives for the session after the reply. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds.
 
 `_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
+
+### Rename
+
+```json
+{ "jsonrpc": "2.0", "id": 5, "method": "session/set_title",
+  "params": { "sessionId": "chat_9f2a3b1c", "title": "  Fix the   flaky test " } }
+```
+
+```json
+{ "jsonrpc": "2.0", "id": 5, "result": { "title": "Fix the flaky test" } }
+```
+
+Any session of this connection's adapter can be renamed, whether it is active here or not, including the archived and temporary chats that `session/list` leaves out. The daemon trims the title and turns each run of whitespace into one space. Show the `title` in the reply, not the one you sent. A title that is empty after that gets `-32602`. An unknown session, or one of another adapter, gets `-32002`.
+
+Every connection where the session is active gets a `session/update` with `{ "sessionUpdate": "session_info_update", "title": "Fix the flaky test" }`. On the renaming connection it arrives before the reply. The same update reports the title the daemon gives a new chat. Once a session is renamed, no generated title replaces it, including one that was still being generated when the rename arrived.
+
+### Delete
+
+```json
+{ "jsonrpc": "2.0", "id": 6, "method": "session/delete", "params": { "sessionId": "chat_9f2a3b1c" } }
+```
+
+Any connection can delete a session of its adapter, whether the session is active there or not. The daemon first does on every connection what `session/close` does there. The session stops being active everywhere, a running turn is cancelled and its last updates go out, and each permission request a connection holds for it is withdrawn with `$/cancel_request`. Then the session leaves `session/list`, and `session/resume`, `session/prompt` and `session/set_title` for it get `-32002`. The reply is `{}`. Deleting the session again, or deleting an unknown session or one of another adapter, also replies `{}` and changes nothing. A side chat gets `-32602`, since it goes with its parent.
+
+The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. A permission request is withdrawn only once its turn has stopped. Retry the delete.
+
+`session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The apps archive and discard over REST, and no app action sends `session/delete`.
 
 ## Send a prompt
 
@@ -435,6 +463,7 @@ If you already have an ACP client, expect these deviations:
 - `session/request_permission` subjects are always `tool_call`. The option list is adapter-supplied.
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
 - A failed turn ends with stop reason `error` but carries no `error` object.
+- `session/delete` is soft: the deleted chat's record, worktree and provider transcript stay on disk.
 - Everything under `_meta["_mainframe.dev"]` and every `_mainframe.dev/*` method is additive. Ignore what you do not understand.
 
 ## A minimal client
@@ -496,4 +525,4 @@ To continue an existing chat instead, find it with `session/list` and `session/r
 
 ## What is not on this socket
 
-The ACP socket carries the chat surface only. Project and git state, launch configs, worktrees, automations, and everything else stays on REST and the side-band WebSocket at `/`, documented in the [API reference](../API-REFERENCE.md). Project registration, archiving, renaming, and queued-prompt edits are REST too.
+The ACP socket carries the chat surface only. Project and git state, launch configs, worktrees, automations, and everything else stays on REST and the side-band WebSocket at `/`, documented in the [API reference](../API-REFERENCE.md). Project registration, archiving, discarding a temporary chat, and queued-prompt edits are REST too. Renaming and deleting are on this socket.

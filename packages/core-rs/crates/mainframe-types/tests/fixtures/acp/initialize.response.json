@@ -7,6 +7,8 @@
   },
   "capabilities": {
     "session": {
+      "title": {},
+      "delete": {},
       "_meta": {
         "_mainframe.dev": {
           "scratchRoot": "/Users/dev/.mainframe/scratch"

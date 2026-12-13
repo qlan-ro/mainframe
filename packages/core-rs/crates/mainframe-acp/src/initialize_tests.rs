@@ -74,14 +74,21 @@ fn extensions_ride_the_capability_objects_they_extend() {
     );
     assert_eq!(
         result["capabilities"]["session"],
-        json!({ "_meta": { "_mainframe.dev": { "scratchRoot": "/data/scratch" } } })
+        json!({
+            "title": {},
+            "delete": {},
+            "_meta": { "_mainframe.dev": { "scratchRoot": "/data/scratch" } }
+        })
     );
 }
 
 #[test]
-fn a_daemon_without_a_scratch_root_still_advertises_baseline_sessions() {
+fn a_daemon_without_a_scratch_root_still_advertises_titles_and_deletion() {
     let reply = initialize(json!({ "protocolVersion": 2, "info": info() }));
-    assert_eq!(reply["result"]["capabilities"]["session"], json!({}));
+    assert_eq!(
+        reply["result"]["capabilities"]["session"],
+        json!({ "title": {}, "delete": {} })
+    );
 }
 
 /// `turnRows` is advertised only to a client that asked for it.

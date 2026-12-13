@@ -38,6 +38,12 @@ impl ChatStore for Db {
             .map_err(store_error)
     }
     #[tracing::instrument(skip_all, fields(chat_id))]
+    fn chats_mark_deleted(&self, chat_id: &str) -> Result<bool, SeamError> {
+        let chat_id = chat_id.to_string();
+        self.call_blocking(move |d| d.chats.mark_deleted(&chat_id))
+            .map_err(store_error)
+    }
+    #[tracing::instrument(skip_all, fields(chat_id))]
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
         let chat_id = chat_id.to_string();
         let patch = patch.clone();

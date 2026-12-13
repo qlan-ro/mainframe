@@ -1,8 +1,9 @@
 /**
  * Chat sessions over the ACP facade: `session/new` creates a chat and the
- * absolute daemon-side cwd every `session/resume` names. The REST `getChat`
- * after `session/new` is a bridge: the reply carries only the session id and
- * its home, while the sidebar and composer read the full chat record.
+ * absolute daemon-side cwd every `session/resume` names, and `session/set_title`
+ * renames a chat. The REST `getChat` after `session/new` is a bridge: the reply
+ * carries only the session id and its home, while the sidebar and composer read
+ * the full chat record.
  */
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
@@ -29,6 +30,18 @@ export async function createAcpSession(port: number, adapterId: string, draft: S
   };
   const { sessionId } = await client.newSession(newSessionRequest(draft, roots));
   return getChat(port, sessionId);
+}
+
+/** Renames over `session/set_title`, active on this window or not. Resolves to the title the daemon stored. */
+export async function renameAcpSession(
+  port: number,
+  chatId: string,
+  title: string,
+  adapterId?: string,
+): Promise<string> {
+  const client = getAcpFacadeClient(adapterId ?? (await getChat(port, chatId)).adapterId);
+  await client.ensureConnected();
+  return client.setSessionTitle(chatId, title);
 }
 
 /** The cwd `session/resume` must name for `chat`, from its latest record and the project list. */

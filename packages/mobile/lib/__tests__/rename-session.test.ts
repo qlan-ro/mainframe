@@ -1,45 +1,57 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
-vi.mock('../api', () => ({ renameChat: vi.fn() }));
+const facade = vi.hoisted(() => ({
+  setSessionTitle: vi.fn(async (_sessionId: string, title: string) => title.replace(/\s+/g, ' ').trim()),
+  disconnect: vi.fn(),
+}));
+vi.mock('../acp-session', () => ({ connectFacade: vi.fn(async () => facade) }));
+vi.mock('../../store/servers', () => ({
+  useServersStore: { getState: () => ({ activeId: 'server-1' }) },
+  getActiveServerEpoch: () => 1,
+}));
 
-import { renameChat } from '../api';
+import { connectFacade } from '../acp-session';
 import { useChatsStore } from '../../store/chats';
 import { renameSession } from '../rename-session';
 
-const CHAT = { id: 'c1', title: 'Old title' } as Chat;
+const CHAT = { id: 'c1', title: 'Old title', adapterId: 'codex' } as Chat;
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const title = () => useChatsStore.getState().chats[0]!.title;
 
 describe('renameSession', () => {
   beforeEach(() => {
-    vi.mocked(renameChat).mockClear();
+    vi.clearAllMocks();
     useChatsStore.setState({ chats: [CHAT] });
   });
 
-  it('optimistically updates the title and calls the API with the trimmed value', async () => {
-    vi.mocked(renameChat).mockResolvedValue(CHAT);
-    renameSession(CHAT, '  New title  ');
+  it('shows the trimmed title at once, then the title the daemon stored', async () => {
+    renameSession(CHAT, '  New   title  ');
 
-    expect(useChatsStore.getState().chats[0]!.title).toBe('New title');
-    expect(renameChat).toHaveBeenCalledWith('c1', 'New title');
+    expect(title()).toBe('New   title');
+    await settled();
+    expect(connectFacade).toHaveBeenCalledWith('server-1', 'codex', expect.any(Function));
+    expect(facade.setSessionTitle).toHaveBeenCalledWith('c1', 'New   title');
+    expect(title()).toBe('New title');
+    expect(facade.disconnect).toHaveBeenCalled();
   });
 
-  it('rolls back the title when the API call fails', async () => {
-    vi.mocked(renameChat).mockRejectedValue(new Error('boom'));
+  it('rolls back the title when the daemon refuses it', async () => {
+    facade.setSessionTitle.mockRejectedValueOnce(new Error('boom'));
     renameSession(CHAT, 'New title');
 
-    expect(useChatsStore.getState().chats[0]!.title).toBe('New title');
-    await new Promise((r) => setTimeout(r, 0));
-    expect(useChatsStore.getState().chats[0]!.title).toBe('Old title');
+    expect(title()).toBe('New title');
+    await settled();
+    expect(title()).toBe('Old title');
+    expect(facade.disconnect).toHaveBeenCalled();
   });
 
-  it('does nothing when the trimmed title is blank', () => {
-    renameSession(CHAT, '   ');
-    expect(renameChat).not.toHaveBeenCalled();
-    expect(useChatsStore.getState().chats[0]!.title).toBe('Old title');
-  });
-
-  it('does nothing when the title is unchanged', () => {
-    renameSession(CHAT, 'Old title');
-    expect(renameChat).not.toHaveBeenCalled();
+  it.each([
+    ['blank', '   '],
+    ['unchanged', 'Old title'],
+  ])('does nothing when the title is %s', (_name, next) => {
+    renameSession(CHAT, next);
+    expect(connectFacade).not.toHaveBeenCalled();
+    expect(title()).toBe('Old title');
   });
 });

@@ -178,10 +178,6 @@ function chatControls(http: ChatHttp) {
 }
 
 function chatDetails(http: ChatHttp) {
-  /** Rename a chat (PATCH /api/chats/:id/title). */
-  const renameChat = (port: number, chatId: string, title: string): Promise<Chat> =>
-    http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/title`, { title });
-
   /** Pin or unpin a chat (PATCH /api/chats/:id/pinned). */
   const pinChat = (port: number, chatId: string, pinned: boolean): Promise<Chat> =>
     http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/pinned`, { pinned });
@@ -190,7 +186,7 @@ function chatDetails(http: ChatHttp) {
   const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
     http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
 
-  return { renameChat, pinChat, getChatSegments };
+  return { pinChat, getChatSegments };
 }
 
 function chatArchiving(http: ChatHttp) {

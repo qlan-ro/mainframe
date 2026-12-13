@@ -9,7 +9,7 @@ use mainframe_types::sync::LockExt as _;
 
 /// Whether `chat` is itself a side chat: temporary AND has a parent. No third
 /// concept — this is the wire contract's own definition (plan Goal).
-pub(super) fn is_side_chat(chat: &Chat) -> bool {
+pub fn is_side_chat(chat: &Chat) -> bool {
     chat.temporary && chat.parent_chat_id.as_ref().is_some_and(|p| p.is_some())
 }
 
