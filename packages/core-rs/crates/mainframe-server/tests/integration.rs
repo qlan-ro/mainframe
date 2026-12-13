@@ -52,6 +52,7 @@ mod chat_fork;
 mod chat_list_enrich;
 #[path = "chat_storage_failures.rs"]
 mod chat_storage_failures;
+mod claude_cost;
 #[path = "claude_history_prompt_boundaries.rs"]
 mod claude_history_prompt_boundaries;
 #[path = "claude_presentation_streaming.rs"]
@@ -138,6 +139,7 @@ mod routes_tunnel_port_dns;
 mod routes_tunnel_port_scheme;
 #[path = "routes_tunnel_ports.rs"]
 mod routes_tunnel_ports;
+mod routes_workspace_html;
 #[path = "scope_routes.rs"]
 mod scope_routes;
 #[path = "side_chat_lifecycle.rs"]

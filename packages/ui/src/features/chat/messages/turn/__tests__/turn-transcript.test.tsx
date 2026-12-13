@@ -232,3 +232,42 @@ it('draws the error a turn ended on as it is, with no path menu, which each repl
   expect(screen.getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');
   expect(screen.getAllByTestId('chat-message-menu-trigger')).toHaveLength(1);
 });
+
+it('links the same paths in Claude answers, Codex commentary and answers, and mock replies without sources', () => {
+  const paths = '(/repo/src/a.ts:12:3), file:///repo/a%20b.ts';
+  const reply = text(paths + ' and `' + paths + ' src/a.ts:12`');
+  show([
+    prompt('Review', 'one'),
+    assistant([reply], 'a1', {
+      presentation: { provider: 'claude', turnId: '["session","one"]', phase: 'final_answer', finalEligible: true },
+      stamps: stamps('one', ['answer']),
+    }),
+    prompt('Check again', 'two'),
+    assistant([reply], 'a2', {
+      presentation: { provider: 'codex', turnId: '["thread","two"]', phase: 'commentary' },
+      stamps: stamps('two', ['work']),
+    }),
+    assistant([reply], 'a3', {
+      presentation: { provider: 'codex', turnId: '["thread","two"]', phase: 'final_answer', finalEligible: true },
+      stamps: stamps('two', ['answer']),
+    }),
+    prompt('Replay', 'three'),
+    assistant([reply], 'a4', { stamps: stamps('three', ['answer']) }),
+  ]);
+  fireEvent.click(header());
+  const answers = screen.getAllByTestId('chat-answer');
+  expect(answers).toHaveLength(3);
+  for (const part of [...answers, screen.getByTestId('chat-step-text')]) {
+    expect(
+      within(part)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual([
+      '/repo/src/a.ts:12:3',
+      'file:///repo/a%20b.ts',
+      '/repo/src/a.ts:12:3',
+      'file:///repo/a%20b.ts',
+      'src/a.ts:12',
+    ]);
+  }
+});

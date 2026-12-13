@@ -11,7 +11,9 @@ const toasts = vi.hoisted(() => [] as string[]);
 export const raised = toasts;
 vi.mock('@/lib/toast', () => {
   const raise = (kind: string) => (title: string) => toasts.push(`${kind}: ${title}`);
-  return { mfToast: { success: raise('success'), error: raise('error'), info: raise('info') } };
+  return {
+    mfToast: { success: raise('success'), error: raise('error'), info: raise('info'), warning: raise('warning') },
+  };
 });
 vi.mock('@/lib/api/git');
 vi.mock('../git-confirm');
@@ -27,7 +29,7 @@ export const BRANCHES: BranchListResult = {
   local: [
     { name: 'main', current: true },
     { name: 'feat/login', current: false, tracking: 'upstream/team/login' },
-    { name: 'topic', current: false, worktree: 'wt-dir' },
+    { name: 'topic', current: false, worktree: 'wt-dir', worktreePath: '/wt/wt-dir' },
   ],
   remote: ['origin/main'],
   worktrees: ['wt-dir'],
@@ -39,6 +41,7 @@ beforeEach(() => {
   git.getGitBranches.mockResolvedValue(BRANCHES);
   git.getGitStatus.mockResolvedValue([]);
   git.getProjectWorktrees.mockResolvedValue([{ path: '/wt/wt-dir', branch: 'topic' }]);
+  git.deleteWorktree.mockResolvedValue({ branchKept: false });
   confirm.mockResolvedValue(true);
 });
 

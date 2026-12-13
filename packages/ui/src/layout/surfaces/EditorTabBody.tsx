@@ -19,7 +19,7 @@ function BodyFallback({ label }: { label: string }) {
   return <div className="grid h-full place-items-center text-xs text-muted-foreground">{label}</div>;
 }
 
-export function EditorTabBody({ tab }: { tab: RunTab }) {
+export function EditorTabBody({ tab, active }: { tab: RunTab; active?: boolean }) {
   // A file tab always carries a path; a corrupt persisted tab without one says so
   // rather than mounting an editor on `undefined`.
   if (!tab.path) return <BodyFallback label={`${tab.title} — no file path`} />;
@@ -29,11 +29,17 @@ export function EditorTabBody({ tab }: { tab: RunTab }) {
       {tab.kind === 'diff' ? (
         <DiffTab path={tab.path} original={tab.original} modified={tab.modified} />
       ) : tab.kind === 'viewer' ? (
-        <ViewerRouter path={tab.path} />
+        <ViewerRouter path={tab.path} openRequest={tab.openRequest} />
       ) : (
         // code / skill — a skill file is a markdown file at a different path, so
         // it opens through the normal editor (no dedicated skill tab).
-        <EditorTab tabId={tab.id} path={tab.path} />
+        <EditorTab
+          active={active}
+          htmlIdentity={tab.htmlIdentity}
+          tabId={tab.id}
+          path={tab.path}
+          openRequest={tab.openRequest}
+        />
       )}
     </Suspense>
   );

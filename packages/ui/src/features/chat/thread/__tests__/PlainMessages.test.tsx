@@ -62,9 +62,9 @@ function Transcript(props: { messages: ThreadMessageLike[]; isRunning?: boolean;
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root>
         {shadcn ? (
-          <MessageScroller.Provider autoScroll>
+          <MessageScroller.Provider autoScroll={false}>
             <MessageScroller.Root>
-              <MessageScroller.Viewport>{list}</MessageScroller.Viewport>
+              <MessageScroller.Viewport preserveScrollOnPrepend={false}>{list}</MessageScroller.Viewport>
             </MessageScroller.Root>
           </MessageScroller.Provider>
         ) : (
@@ -148,10 +148,10 @@ it('is the virtualized list without the scroll owner', () => {
 
 const item = (id: string) => list().querySelector(`:scope > [data-message-id="${id}"]`);
 
-it('keeps the shadcn items and their turn anchors when history lands above them', () => {
+it('keeps shadcn items in place without anchoring to a prompt when history lands above them', () => {
   const view = render(<Transcript messages={make(12).slice(4)} scroller="shadcn" />);
   const original = item('m4');
-  expect(original).toHaveAttribute('data-scroll-anchor', 'true');
+  expect(original).toHaveAttribute('data-scroll-anchor', 'false');
   expect(item('m5')).toHaveAttribute('data-scroll-anchor', 'false');
   view.rerender(<Transcript messages={make(12)} scroller="shadcn" />);
   expect(list().firstElementChild).toHaveAttribute('data-message-id', 'm0');
@@ -192,5 +192,5 @@ it('turns the shadcn stand-in into the live reply in place, with the viewport at
   await waitFor(() => expect(pending).toHaveTextContent('text 3'));
   expect(viewport.scrollTop).toBe(3263);
   expect(item('m3')).toBe(pending);
-  expect(item('m2')).toHaveAttribute('data-scroll-anchor', 'true');
+  expect(item('m2')).toHaveAttribute('data-scroll-anchor', 'false');
 });

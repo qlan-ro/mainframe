@@ -1,22 +1,11 @@
-/**
- * CmEditor — a controlled CodeMirror 6 editor component.
- *
- * Props:
- *   value      — current document string (controlled; updated via applyValueUpdate)
- *   language   — CM6 lang-pack id (see lib/editor/file-types.ts LangPackId)
- *   readOnly   — EditorState.readOnly compartment
- *   onChange   — called with the new value on every document change
- *   path       — absolute file path; used as the view-state cache key
- *
- * On unmount the current selection + scroll are saved to store/editor.ts and
- * restored on remount with the same path.
- */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { historyField, redoDepth, undoDepth } from '@codemirror/commands';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import type { LangPackId } from '@/lib/editor/file-types';
 import { applyValueUpdate, externalValueUpdate } from '@/lib/editor/apply-value-update';
-import { useEditorStore } from '@/store/editor';
+import { useActiveBasesStore } from '@/store/active-bases-store';
+import { editorViewKey, useEditorStore } from '@/store/editor';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
 import { createNavigationKeymap } from './lsp/navigation';
@@ -39,7 +28,15 @@ function revealPosition(view: EditorView, line: number, character: number): void
 
 // ── Component ────────────────────────────────────────────────────────────────
 
+export interface EditorHistory {
+  key: string;
+  value: string;
+  history: unknown;
+}
+
 export interface CmEditorProps {
+  historyRef?: RefObject<EditorHistory | null>;
+  documentKey?: string;
   value: string;
   language: LangPackId;
   readOnly: boolean;
@@ -70,126 +67,87 @@ export interface CmEditorProps {
   onCursorChange?: (line: number, col: number) => void;
 }
 
-export function CmEditor({
-  value,
-  language,
-  readOnly,
-  onChange,
-  path,
-  extraExtensions,
-  onViewReady,
-  onSave,
-  onCursorChange,
-}: CmEditorProps) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<EditorView | null>(null);
+type Compartments = ReturnType<typeof createEditorCompartments>;
 
-  // Drives the theme compartment's CM6 `dark` flag; re-renders on a mode flip so
-  // the sync effect below reconfigures the live view.
-  const resolvedMode = useTheme((s) => s.resolvedMode);
-
-  // Per-instance compartments — created once on first render, never replaced.
-  // Must be per-instance: sharing Compartment objects across EditorViews causes
-  // reconfigure() to target the wrong state tree.
-  const compartmentsRef = useRef(createEditorCompartments());
-
-  // Stable refs so the EditorView listener closure never stales.
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-
-  const onSaveRef = useRef(onSave);
-  onSaveRef.current = onSave;
-
-  const onCursorChangeRef = useRef(onCursorChange);
-  onCursorChangeRef.current = onCursorChange;
-
-  const pathRef = useRef(path);
-  pathRef.current = path;
-
-  // ── Mount / unmount ──────────────────────────────────────────────────────
-
-  useEffect(() => {
-    if (!hostRef.current) return;
-    const { lang, readOnly: roComp, theme: themeComp, extra } = compartmentsRef.current;
-    const savedState = useEditorStore.getState().getViewState(path);
-    // Initial dark flag from the store (kept in sync by the effect below).
-    const initialDark = useTheme.getState().resolvedMode === 'dark';
-
-    const saveKeymap = keymap.of([
+function editorExtensions(props: RefObject<CmEditorProps>, compartments: Compartments) {
+  const { language, readOnly, extraExtensions } = props.current;
+  return [
+    ...buildBaseExtensions(),
+    compartments.theme.of(makeWarmTheme(useTheme.getState().resolvedMode === 'dark')),
+    compartments.lang.of(resolveLanguage(language)),
+    compartments.readOnly.of(EditorState.readOnly.of(readOnly)),
+    EditorView.updateListener.of((update) => {
+      const external = update.transactions.some((tr) => tr.annotation(externalValueUpdate));
+      if (update.docChanged && !external) props.current.onChange(update.state.doc.toString());
+      if (update.selectionSet || update.docChanged) {
+        const pos = update.state.selection.main.head;
+        const line = update.state.doc.lineAt(pos);
+        props.current.onCursorChange?.(line.number, pos - line.from + 1);
+      }
+    }),
+    keymap.of([
       {
         key: 'Mod-s',
         run(view) {
-          const cb = onSaveRef.current;
-          if (cb) {
-            cb(view.state.doc.toString());
-            return true; // prevent browser save dialog
-          }
-          return false;
+          if (!props.current.onSave) return false;
+          props.current.onSave(view.state.doc.toString());
+          return true;
         },
       },
-    ]);
+    ]),
+    createNavigationKeymap(),
+    compartments.extra.of(extraExtensions ?? []),
+  ];
+}
 
-    const startState = EditorState.create({
-      doc: value,
-      extensions: [
-        ...buildBaseExtensions(),
-        themeComp.of(makeWarmTheme(initialDark)),
-        lang.of(resolveLanguage(language)),
-        roComp.of(EditorState.readOnly.of(readOnly)),
-        EditorView.updateListener.of((update) => {
-          // Skip onChange for programmatic replacements (disk reload / value
-          // sync) — only user edits may mark the buffer dirty.
-          const isExternal = update.transactions.some((tr) => tr.annotation(externalValueUpdate));
-          if (update.docChanged && !isExternal) {
-            onChangeRef.current(update.state.doc.toString());
-          }
-          if (update.selectionSet || update.docChanged) {
-            const cb = onCursorChangeRef.current;
-            if (cb) {
-              const pos = update.state.selection.main.head;
-              const docLine = update.state.doc.lineAt(pos);
-              // 1-based line; column = offset within the line, also 1-based.
-              cb(docLine.number, pos - docLine.from + 1);
-            }
-          }
-        }),
-        saveKeymap,
-        createNavigationKeymap(),
-        extra.of(extraExtensions ?? []),
-      ],
-    });
+function restorePosition(view: EditorView, key: string, documentKey: string) {
+  const store = useEditorStore.getState();
+  const target = store.consumeRevealTarget(key);
+  if (target) return revealPosition(view, target.line, target.character);
+  const saved = store.getViewState(documentKey);
+  if (!saved) return;
+  const length = view.state.doc.length;
+  view.dispatch({
+    selection: {
+      anchor: Math.min(saved.selectionAnchor, length),
+      head: Math.min(saved.selectionHead, length),
+    },
+  });
+  view.scrollDOM.scrollTop = saved.scrollTop;
+}
 
-    const view = new EditorView({ state: startState, parent: hostRef.current });
-    viewRef.current = view;
-    onViewReady?.(view);
-
-    // A reveal target (from a go-to-def jump) takes priority over saved view state.
-    // consumeRevealTarget reads and clears the target so it fires exactly once.
-    const revealTarget = useEditorStore.getState().consumeRevealTarget(path);
-    if (revealTarget) {
-      revealPosition(view, revealTarget.line, revealTarget.character);
-    } else if (savedState) {
-      // Restore view state if we have one saved for this path.
-      const { selectionAnchor, selectionHead, scrollTop } = savedState;
-      const docLen = view.state.doc.length;
-      try {
-        view.dispatch({
-          selection: {
-            anchor: Math.min(selectionAnchor, docLen),
-            head: Math.min(selectionHead, docLen),
-          },
-        });
-        view.scrollDOM.scrollTop = scrollTop;
-      } catch (err) {
-        // Clamping guard: doc length may be 0 on fresh mount — expected.
-        console.warn('[CmEditor] view-state restore skipped:', err);
-      }
+function useEditorView(props: CmEditorProps, key: string, compartments: Compartments) {
+  const { historyRef, documentKey = key } = props;
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  }, [props]);
+  useEffect(() => {
+    if (!hostRef.current) return;
+    const doc = latest.current.value;
+    const extensions = editorExtensions(latest, compartments);
+    const saved = historyRef?.current;
+    if (saved?.key === documentKey && saved.value === doc) {
+      extensions.push(historyField.init(() => saved.history));
     }
-
+    if (historyRef) historyRef.current = null;
+    const state = EditorState.create({ doc, extensions });
+    const view = new EditorView({ state, parent: hostRef.current });
+    viewRef.current = view;
+    latest.current.onViewReady?.(view);
+    restorePosition(view, key, documentKey);
     return () => {
-      // Save view state on unmount.
       const { main } = view.state.selection;
-      useEditorStore.getState().saveViewState(pathRef.current, {
+      if (historyRef && (undoDepth(view.state) || redoDepth(view.state))) {
+        historyRef.current = {
+          key: documentKey,
+          value: view.state.doc.toString(),
+          history: view.state.field(historyField),
+        };
+      }
+      useEditorStore.getState().saveViewState(documentKey, {
         selectionAnchor: main.anchor,
         selectionHead: main.head,
         scrollTop: view.scrollDOM.scrollTop,
@@ -197,61 +155,43 @@ export function CmEditor({
       view.destroy();
       viewRef.current = null;
     };
-    // Mount-only effect: value/language/readOnly are kept in sync by the three
-    // separate effects below via imperative compartment reconfiguration. The
-    // stable refs (onChangeRef, pathRef) give the listener closure access to
-    // current values without re-mounting the EditorView.
-  }, []);
+  }, [key, documentKey, historyRef, compartments]);
+  return { hostRef, viewRef };
+}
 
-  // ── Sync value changes ───────────────────────────────────────────────────
-
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    applyValueUpdate(view, value);
-  }, [value]);
-
-  // ── Sync language changes ────────────────────────────────────────────────
+export function CmEditor(props: CmEditorProps) {
+  const { path, language, readOnly, value, extraExtensions } = props;
+  const [compartments] = useState(createEditorCompartments);
+  const resolvedMode = useTheme((s) => s.resolvedMode);
+  const key = useActiveBasesStore(({ bases, scopeKey }) => editorViewKey(path, scopeKey, bases));
+  const pending = useEditorStore((s) => s.getRevealTarget(key));
+  const { hostRef, viewRef } = useEditorView(props, key, compartments);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const { lang } = compartmentsRef.current;
-    view.dispatch({ effects: lang.reconfigure(resolveLanguage(language)) });
-  }, [language]);
-
-  // ── Sync readOnly changes ────────────────────────────────────────────────
+    if (viewRef.current) applyValueUpdate(viewRef.current, value);
+  }, [value, viewRef]);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const { readOnly: roComp } = compartmentsRef.current;
-    view.dispatch({
-      effects: roComp.reconfigure(EditorState.readOnly.of(readOnly)),
-    });
-  }, [readOnly]);
-
-  // ── Sync extraExtensions changes ─────────────────────────────────────────
-  // Triggered by prop identity change (e.g. lspReady flip rebuilds the array).
+    if (!pending || !viewRef.current) return;
+    const target = useEditorStore.getState().consumeRevealTarget(key);
+    if (target) revealPosition(viewRef.current, target.line, target.character);
+  }, [pending, key, viewRef]);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const { extra } = compartmentsRef.current;
-    view.dispatch({ effects: extra.reconfigure(extraExtensions ?? []) });
-  }, [extraExtensions]);
-
-  // ── Sync light↔dark mode changes ─────────────────────────────────────────
-  // Rebuild the base theme with the correct CM6 `dark` flag when the app mode
-  // flips while this editor is mounted. Colors already track the CSS vars; this
-  // fixes only the internal dark-flag defaults (unfocused selection, cursor).
+    viewRef.current?.dispatch({ effects: compartments.lang.reconfigure(resolveLanguage(language)) });
+  }, [language, compartments, viewRef]);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const { theme: themeComp } = compartmentsRef.current;
-    view.dispatch({ effects: themeComp.reconfigure(makeWarmTheme(resolvedMode === 'dark')) });
-  }, [resolvedMode]);
+    viewRef.current?.dispatch({ effects: compartments.readOnly.reconfigure(EditorState.readOnly.of(readOnly)) });
+  }, [readOnly, compartments, viewRef]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.extra.reconfigure(extraExtensions ?? []) });
+  }, [extraExtensions, compartments, viewRef]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: compartments.theme.reconfigure(makeWarmTheme(resolvedMode === 'dark')) });
+  }, [resolvedMode, compartments, viewRef]);
 
   return <div ref={hostRef} data-testid="editor-code" className="mf-editor-selectable h-full" />;
 }

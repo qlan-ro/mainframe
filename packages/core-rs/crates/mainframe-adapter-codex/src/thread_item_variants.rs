@@ -128,7 +128,7 @@ pub struct McpToolCallItem {
 #[serde(rename_all = "camelCase")]
 pub struct ImageGenerationItem {
     pub id: String,
-    /// Base64-encoded image bytes (PNG). Always present in completed events.
+    /// Inline PNG data can be empty or absent for a saved image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     /// Filesystem path where Codex saved the generated image.

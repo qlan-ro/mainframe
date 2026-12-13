@@ -1,19 +1,8 @@
 import type { TranscriptToolCallPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { sameAgentTab, type WorkflowAgentTab } from './agent-tab-identity';
 
-/**
- * store/run-pane.ts — the workspace surface's multi-pane model.
- *
- * The workspace holds 1–2 panes laid out along an axis (`dir`), each pane a tab
- * strip. Every tab kind lives here — launched previews/consoles, terminals, URL
- * tabs, and file-backed tabs (code/diff/skill/viewer) — since the Files and Run
- * surfaces merged into one. All functions are PURE; the store (`layout.ts`) owns
- * the wiring + side-effects. File-tab open/promote semantics live beside this in
- * `run-pane-file-tabs.ts`.
- */
-
 export type RunTabKind =
-  'preview' | 'console' | 'terminal' | 'code' | 'diff' | 'skill' | 'viewer' | 'url' | 'chat' | 'agent';
+  'preview' | 'console' | 'terminal' | 'code' | 'diff' | 'skill' | 'viewer' | 'html' | 'url' | 'chat' | 'agent';
 
 /** Why a chat is open beside the conversation (W9): how it relates to the chat in the column. */
 export const CHAT_TAB_ROLES = ['fork', 'side', 'task', 'session'] as const;
@@ -27,7 +16,7 @@ export interface RunTab {
   id: string;
   kind: RunTabKind;
   title: string;
-  /** File path for code/diff/skill/viewer tabs; absent for preview/console/terminal/url. */
+  daemonId?: string;
   path?: string;
   /** Launch-config name for preview (webview) and console (process) tabs. */
   config?: string;
@@ -48,6 +37,8 @@ export interface RunTab {
   messageId?: string;
   /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
   mode?: TabMode;
+  openRequest?: number;
+  htmlIdentity?: string;
   /** Pre-resolved diff sides for a `diff` tab; absent means HEAD-vs-working. */
   original?: string;
   modified?: string;

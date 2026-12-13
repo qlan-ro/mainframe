@@ -53,12 +53,11 @@ fn only_what_the_transcript_shows_is_converted() {
     let user = |content: &Value, field: &str, value: Value| json!({"type": "user", field: value, "message": {"role": "user", "content": content}});
     let compacted = "<local-command-stdout>Compacted </local-command-stdout>";
     let quoting = format!("Explain {compacted} in the transcript.");
+    let quoted_skill =
+        "Explain this output:\nBase directory for this skill: /tmp/example\nWhy did it fail?";
     let wrapper = "<local-command-stdout>Example</local-command-stdout>";
+    let remote = "<command-name>server:lookup</command-name>\n<skill-format>true</skill-format>\nInstructions";
     let mut cases = vec![
-        (
-            user(&text(&quoting), "uuid", json!("u1")),
-            Some(text(&quoting)),
-        ),
         // An empty thinking block carries only a signature.
         (
             json!({"type": "assistant", "uuid": "a1", "message": {"content": [
@@ -86,7 +85,14 @@ fn only_what_the_transcript_shows_is_converted() {
         |text: &str| json!(text),
         |text: &str| json!([{"type": "text", "text": text}]),
     ] {
+        for prompt in [quoting.as_str(), quoted_skill] {
+            cases.push((
+                user(&shape(prompt), "uuid", json!("u1")),
+                Some(text(prompt)),
+            ));
+        }
         cases.push((user(&shape(compacted), "uuid", json!("u1")), None));
+        cases.push((user(&shape(remote), "uuid", json!("u1")), None));
         // A person's prompt survives even when it is nothing but a wrapper.
         for (field, value) in [
             ("promptSource", json!("sdk")),
@@ -109,6 +115,10 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
     let subscription =
         "/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.";
     let bedrock = "/artifacts isn't available with Bedrock. See https://code.claude.com/docs/en/feature-availability";
+    let disabled = "/radio comes from Extras, which is turned off. Turn it on in /plugin.";
+    let managed = "/radio comes from Extras, which your organization turned off.";
+    let missing = "/radio comes from Extras, which isn't running in this session.";
+    let terminal = "/radio comes from Extras, which is turned off. To turn it on, run `claude plugin enable cc-plugin-promos@builtin` in a terminal, then restart Claude Code.";
     let unknown = "Unknown command: /typo";
     let policy = "/usage isn't available in this session.";
     for (entry, command, reason) in [
@@ -117,6 +127,10 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
         (notice(subscription), "/artifacts", subscription),
         (notice(unset), "/artifacts", unset),
         (notice(bedrock), "/artifacts", bedrock),
+        (notice(disabled), "/radio", disabled),
+        (notice(managed), "/radio", managed),
+        (notice(missing), "/radio", missing),
+        (notice(terminal), "/radio", terminal),
     ] {
         let messages = synthesize_command_error(&entry, "c1").unwrap();
         let shown: Vec<_> = messages
@@ -133,4 +147,8 @@ fn a_command_the_cli_refused_shows_the_command_and_the_reason() {
         );
     }
     assert!(synthesize_command_error(&user(unset), "c1").is_none());
+    assert!(
+        synthesize_command_error(&notice("/radio comes from Extras, which failed."), "c1")
+            .is_none()
+    );
 }

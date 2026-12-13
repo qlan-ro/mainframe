@@ -35,15 +35,16 @@ impl ChatConfigManager {
     pub(super) async fn detach_session(
         &self,
         cell: &Arc<Mutex<ActiveChat>>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<bool, ConfigError> {
         let session = cell.lock_recover().session.clone();
         if let Some(session) = session
             && session.is_spawned()
         {
             crate::types::kill_expected(cell, session.as_ref(), false).await?;
             cell.lock_recover().session = None;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     pub(super) async fn apply_live_session_settings(
@@ -110,16 +111,17 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        self.lifecycle.await_starting(chat_id).await;
-
-        let session = cell.lock_recover().session.clone();
-        let was_spawned = session.as_ref().is_some_and(|s| s.is_spawned());
-        if was_spawned {
-            if let Some(session) = &session {
-                crate::types::kill_expected(cell, session.as_ref(), false).await?;
-            }
-            cell.lock_recover().session = None;
-        }
+        let claim = if let Some(model) = changes.model.as_deref() {
+            let claim = restart
+                .then(|| self.claim_model_change(chat_id, cell))
+                .transpose()?;
+            self.check_model_restart(chat_id, cell, model)?;
+            claim
+        } else {
+            self.lifecycle.await_starting(chat_id).await;
+            None
+        };
+        let was_spawned = self.detach_session(cell).await?;
 
         let mut updates = ChatPatch::default();
         let mut chat = cell.lock_recover().chat.clone();
@@ -141,12 +143,13 @@ impl ChatConfigManager {
                 chat.plan_mode = Some(plan);
             }
         }
-
         let result = self.shared.prepare_update(chat_id, &updates);
         if result.is_ok() {
             cell.lock_recover().chat = chat.clone();
         }
         let result = result.map(|update| update.emit(chat, None));
+        // start_chat waits for offload claims, including our own.
+        drop(claim);
         if was_spawned && restart {
             self.lifecycle.start_chat(chat_id).await;
         }

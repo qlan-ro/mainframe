@@ -53,12 +53,13 @@ pub trait WorkspacePort: Send + Sync {
         session: Option<Arc<dyn AdapterSession>>,
     ) -> BoxFuture<'a, ()>;
 
+    /// Never forced: a worktree or branch holding unsaved work is kept.
     fn remove_worktree<'a>(
         &'a self,
         project_path: &'a str,
         worktree_path: &'a str,
-        branch_name: &'a str,
-    ) -> BoxFuture<'a, ()>;
+        branch_name: Option<&'a str>,
+    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval>;
 
     fn stop_launch_processes<'a>(
         &'a self,

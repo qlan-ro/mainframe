@@ -1,9 +1,10 @@
 import { addStaticState } from '../static-states.mts';
-import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
+import { fail, openTab, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
 const area: CaptureArea = {
   boards: [
+    { file: 'Settings-Palette', title: 'Search palette', width: 3100 },
     {
       file: 'Settings-Chat',
       title: 'Settings — Chat',
@@ -127,6 +128,7 @@ for (const [file, title, pane] of [
   ['Settings-Surface', 'Settings', 'general'],
   ['Settings-Controls', 'Settings controls', 'general'],
   ['Settings-Panes', 'Settings panes', 'providers'],
+  ['Settings-RequestToasts', 'Settings — notifications', 'notifications'],
 ]) {
   addStaticState(area, file, title, async ({ page }) => {
     await page.getByTestId('shell-rail-settings').click();
@@ -139,9 +141,27 @@ addStaticState(area, 'Settings-SetupAdvisor', 'Setup Advisor', async ({ page }) 
   await page.getByTestId('shell-rail-advisor').click();
 });
 
-addStaticState(area, 'Settings-Palette', 'Search palette', async ({ page }) => {
-  await page.getByTestId('main-toolbar-search').click();
-  await page.getByTestId('search-palette-input').waitFor();
+area.groups.push({
+  board: 'Settings-Palette',
+  before: stubUsage,
+  seed: async ({ page }) => {
+    const { chats } = await seedWorkbench(page);
+    await openTab(page, chats.at(-1)!);
+    await page.getByTestId('main-toolbar-search').click();
+    await page.getByTestId('search-palette-input').waitFor();
+    await parkPointer(page);
+  },
+  states: [
+    { id: 'window', caption: '**Search.** Type a name to find sessions and project files.' },
+    {
+      id: 'open-file',
+      caption: '**Commands.** Type `>open file` to browse the connected machine.',
+      setup: async ({ page }) => {
+        await page.getByTestId('search-palette-input').fill('>open file');
+        await page.getByTestId('search-palette-command-row-open-file').waitFor();
+      },
+    },
+  ],
 });
 
 export default area;

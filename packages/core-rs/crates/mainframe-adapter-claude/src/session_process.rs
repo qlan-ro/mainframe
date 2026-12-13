@@ -118,11 +118,12 @@ impl ClaudeSession {
     ) -> Option<tokio::task::JoinHandle<()>> {
         let weak = self.weak_self.get().cloned();
         reader.map(|reader| {
+            let mut in_notices = false;
             mainframe_runtime::process::spawn_line_pump(reader, move |line| {
                 if let Some(session) = weak.as_ref().and_then(Weak::upgrade) {
                     session
                         .span
-                        .in_scope(|| handle_stderr(&session, line.as_bytes(), &*sink));
+                        .in_scope(|| handle_stderr(&session, &line, &*sink, &mut in_notices));
                 }
             })
         })
@@ -139,11 +140,12 @@ impl ClaudeSession {
         tokio::spawn(
             async move {
                 let code = exit.wait().await;
-                handle.exited.store(true, Ordering::SeqCst);
                 if let Some(session) = weak.as_ref().and_then(Weak::upgrade) {
                     session.process_exited(&*sink);
                 }
                 control.drain_all_as_failed();
+                // A replacement can start as soon as wait_closed observes this flag.
+                handle.exited.store(true, Ordering::SeqCst);
                 handle.closed.notify_waiters();
                 sink.on_exit(code);
                 if let Some(session) = weak.as_ref().and_then(Weak::upgrade) {

@@ -36,7 +36,7 @@ export interface SessionDiff {
 }
 export interface ViewFileResult {
   content: string;
-  /** True when the file was served by the read-only external endpoint. */
+  /** True when the resolved file lies outside the active project or worktree. */
   external: boolean;
 }
 export interface ResolvePathResult {
@@ -54,13 +54,12 @@ export interface ResolvePathResult {
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>;
 
-export function createFilesApi(http: Http, createQuery: CreateQuery) {
-  const projectFilesApi = projectFiles(http, createQuery);
+export function createFilesApi(http: Http, createQuery: CreateQuery, getDaemonId?: () => string) {
   return {
     ...fileDiscovery(http, createQuery),
     ...sessionFiles(http, createQuery),
-    ...projectFilesApi,
-    ...fileView(http, projectFilesApi),
+    ...fileReads(http, createQuery, getDaemonId),
+    ...fileWrites(http),
     ...pathResolution(http, createQuery),
   };
 }
@@ -68,6 +67,10 @@ export function createFilesApi(http: Http, createQuery: CreateQuery) {
 interface FileContentResponse {
   path: string;
   content: string;
+}
+
+interface ProjectFileResponse extends FileContentResponse {
+  contained: boolean;
 }
 
 const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
@@ -164,44 +167,25 @@ function sessionFiles(http: Http, createQuery: CreateQuery) {
   return { getSessionFiles, getSessionDiff };
 }
 
-function projectFiles(http: Http, createQuery: CreateQuery) {
-  /**
-   * Read a project file's UTF-8 content via the daemon (worktree-aware). Accepts
-   * a repo-relative path (file tree) OR an absolute path under the project
-   * (chat tool-cards) — the daemon resolves both against the worktree base.
-   */
-  async function getProjectFile(port: number, projectId: string, path: string, chatId?: string): Promise<string> {
+function fileReads(http: Http, createQuery: CreateQuery, getDaemonId?: () => string) {
+  function readProjectFile(port: number, projectId: string, path: string, chatId?: string, encoding?: 'base64') {
     const qs = createQuery({ path });
+    if (encoding) qs.set('encoding', encoding);
     if (chatId) qs.set('chatId', chatId);
-    const data = await http.request<FileContentResponse>(
+    return http.request<ProjectFileResponse>(
       'GET',
       `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/files?${qs}`,
     );
-    return data.content;
   }
 
-  /**
-   * Read a project file's content as a base64 string via the daemon
-   * (worktree-aware). Same path resolution as `getProjectFile` but appends
-   * `encoding=base64` — suitable for binary files (images, PDFs).
-   */
+  async function getProjectFile(port: number, projectId: string, path: string, chatId?: string): Promise<string> {
+    return (await readProjectFile(port, projectId, path, chatId)).content;
+  }
+
   async function getProjectFileBase64(port: number, projectId: string, path: string, chatId?: string): Promise<string> {
-    const qs = createQuery({ path, encoding: 'base64' });
-    if (chatId) qs.set('chatId', chatId);
-    const data = await http.request<FileContentResponse>(
-      'GET',
-      `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/files?${qs}`,
-    );
-    return data.content;
+    return (await readProjectFile(port, projectId, path, chatId, 'base64')).content;
   }
 
-  /**
-   * Read a file OUTSIDE any project root via the daemon's read-only external
-   * endpoint (`GET /api/files/external`). Absolute paths only. The daemon
-   * blocklists known-sensitive paths (SSH keys, shadow, sudoers, …) and rejects
-   * directories. There is deliberately NO write counterpart — external files are
-   * view-only.
-   */
   async function getExternalFile(port: number, path: string, encoding?: 'base64'): Promise<string> {
     const qs = createQuery({ path });
     if (encoding) qs.set('encoding', encoding);
@@ -209,14 +193,6 @@ function projectFiles(http: Http, createQuery: CreateQuery) {
     return data.content;
   }
 
-  return { getProjectFile, getProjectFileBase64, getExternalFile };
-}
-
-function fileView(
-  http: Http,
-  { getProjectFile, getProjectFileBase64, getExternalFile }: ReturnType<typeof projectFiles>,
-) {
-  // Only absolute paths outside the project can fall back to the read-only endpoint.
   async function getFileForView(
     port: number,
     projectId: string,
@@ -224,20 +200,25 @@ function fileView(
     chatId?: string,
     opts: { base64?: boolean } = {},
   ): Promise<ViewFileResult> {
-    const encoding = opts.base64 ? ('base64' as const) : undefined;
+    const base = http.apiBase(port);
+    const daemonId = getDaemonId?.();
+    const encoding = opts.base64 ? 'base64' : undefined;
     try {
-      const content = encoding
-        ? await getProjectFileBase64(port, projectId, path, chatId)
-        : await getProjectFile(port, projectId, path, chatId);
-      return { content, external: false };
+      const { content, contained } = await readProjectFile(port, projectId, path, chatId, encoding);
+      return { content, external: !contained };
     } catch (err) {
       const outside = err instanceof Error && err.message === 'Path outside project';
       if (!outside || !isAbsolutePath(path)) throw err;
+      if (http.apiBase(port) !== base || getDaemonId?.() !== daemonId) throw err;
       const content = await getExternalFile(port, path, encoding);
       return { content, external: true };
     }
   }
 
+  return { getProjectFile, getProjectFileBase64, getExternalFile, getFileForView };
+}
+
+function fileWrites(http: Http) {
   /**
    * Write a project file's UTF-8 content via the daemon (worktree-aware).
    * Calls PUT /api/projects/:id/files with a JSON body `{ path, content, chatId? }`.
@@ -259,12 +240,10 @@ function fileView(
     );
   }
 
-  return { getFileForView, saveProjectFile };
+  return { saveProjectFile };
 }
 
 function pathResolution(http: Http, createQuery: CreateQuery) {
-  /** Shape returned by GET /api/projects/:id/paths/resolve */
-
   /**
    * Resolve a path through the daemon's validated resolver (worktree-aware).
    * Accepts relative or absolute paths; returns the canonical absolute, relative,

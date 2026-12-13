@@ -76,18 +76,19 @@ side._
 
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
-| WS1 | Empty vs. populated surface | P0 | workspace surface lit | workspace-surface, workspace-empty-state, workspace-pane-${…} | with no tabs, shows a header (split/close controls stay reachable even with nothing open) plus the empty-state picker card; the `+`/add affordance lives only in the empty state, not repeated in the header |
-| WS2 | Empty-state picker rows | P1 | workspace empty | workspace-picker-open-file, workspace-picker-open-url, workspace-picker-new-terminal, workspace-picker-launch-${…} | launch-config rows are data-driven, present only when there's something to list |
+| WS1 | Empty vs. populated surface | P0 | workspace surface lit | workspace-surface, workspace-empty-state, workspace-pane-${…} | The title bar keeps + and Files visible when the empty card is showing. |
+| WS2 | Empty-state picker rows | P1 | workspace empty | workspace-picker-open-file, workspace-picker-search-files, workspace-picker-open-url, workspace-picker-new-terminal, workspace-picker-launch-${…} | launch-config rows are data-driven, present only when there's something to list |
 | WS3 | Files panel toggle | P0 | workspace surface lit | workspace-files-open, workspace-files-panel | strip button toggles the floating panel; `aria-pressed` mirrors open state; Escape or a pointer outside (portal- and trigger-aware) light-dismisses; hidden, not unmounted, when closed — expanded folders and scroll position survive a dismiss |
 | WS4 | Files panel — no project | P1 | no active project/chat | workspace-files-panel | shows "Open a session to browse its files." instead of a tree |
 | WS5 | File tree browse | P0 | project active | files-tree-node (via `FileTree`) | expand/collapse lazily fetches children; clicking a file opens it as a workspace editor tab and closes the panel (`onCollapse`) |
 | WS6 | Scope-filtered tabs | P0 | active session has a launch scope (project + worktree) | — | the surface renders only tabs matching the active session's `scopeKey`; a tab opened under another project/worktree does not leak in; legacy tabs predating per-tab scope keys fall back to the first scope with statuses for the active project |
-| WS7 | Add-tab menu | P1 | a pane exists | workspace-tab-strip-add-${…}, workspace-add-menu-${…}, workspace-pane-open-file-${…}, workspace-pane-new-terminal-${…}, workspace-pane-open-url-${…}, workspace-pane-launch-${…} | one menu per pane; launch entries are per-config |
+| WS7 | Add-tab menu | P1 | a pane exists | workspace-tab-strip-add-${…}, workspace-add-menu-${…}, workspace-pane-open-file-${…}, workspace-pane-search-files-${…}, workspace-pane-new-terminal-${…}, workspace-pane-open-url-${…}, workspace-pane-launch-${…} | one menu per pane; launch entries are per-config |
 | WS8 | Split / un-split | P0 | workspace has content | surface-rail-workspace, workspace-pane-close-${…} | split controls live on the chat header, not the workspace strip — the strip only renders while the workspace is already placed, which is exactly when a split can't be triggered from here; the title-bar Workspace toggle is disabled at the dynamic floor (whichever surface is the sole lit one); a secondary pane's close un-splits without hiding the primary |
 | WS9 | Tab drag between panes | P1 | 2 panes | data-drop-surface="workspace" | dragging a tab onto an edge splits into a second pane; dragging back to center rejoins and un-splits; Escape cancels a drag mid-gesture, pane count unchanged |
 | WS10 | Layout persistence per session | P0 | layout arranged, switch sessions | — (`mf:session-layout` v2) | arranging a layout in session A does not leak into session B; A's arrangement is restored on return |
 | WS11 | Hide vs. close | P1 | a file open in a pane | — | `toggleSurface('workspace')` hides but preserves panes and tabs; the terminal cache detaches without disposing; kill-before-remove and tunnel release only happen on the real close paths (`closeRunTab`, `closePane`, `releaseRunScope`) |
-| WS12 | File picker (tab-strip add) | P1 | pane exists | dir-picker / file-picker (via `FilePickerDialog`) | opens from the add button with a search hint; arrow-key navigation; Enter opens the selected file; unmatched query shows a no-match empty state |
+| WS12 | Search project files | P1 | project active | file-picker-dialog, file-picker-input, file-picker-row-${…} | Arrow keys move through results. Enter opens the selection. |
+| WS13 | Open file | P1 | project active | directory-picker, directory-picker-row-${…}, directory-picker-confirm | Browse the active daemon. Only a file enables Select. Cancel and Escape leave Workspace unchanged. |
 
 ## ★ Spotlight / command palette
 
@@ -102,6 +103,7 @@ future edge cases._
 | SPL4 | Result selection | P0 | rows present | search-palette-input | controlled selection: cmdk's own select-first-on-search tick runs before rows land async, so the effect re-selects the first row once results arrive if the prior selection no longer exists |
 | SPL5 | `@` symbol mode | P2 | a running LSP server for the file's language | — | opens the file at the symbol's line; without a running LSP server the row never resolves |
 | SPL6 | Empty state | P1 | query with no matches | search-palette-empty vs. search-palette-loading | loading and empty are distinct testids on the same `CommandEmpty` slot |
+| SPL7 | `>open file` | P1 | project active | search-palette-command-row-open-file | Opens the same file picker as Workspace, including when Workspace is hidden. |
 
 ## ★ Gates (permission / plan / question)
 

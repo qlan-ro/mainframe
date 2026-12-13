@@ -79,20 +79,24 @@ async fn rejects_non_localhost_without_token() {
 }
 
 #[tokio::test]
-async fn rejects_forged_leftmost_loopback_hop_through_tunnel() {
-    // Tunnel attack: cloudflared runs on loopback and appends the real client to
-    // `X-Forwarded-For`. A forged leftmost `127.0.0.1` must NOT be treated as a
-    // loopback bypass — the trust-proxy=loopback rule (proxy-addr) resolves the
-    // appended untrusted hop, so a tokenless request is rejected with 401.
+async fn rejects_remote_or_malformed_hops_across_all_forwarding_headers() {
     let server = spawn_test_server(Some(SECRET.to_string())).await;
-    let status = reqwest::Client::new()
-        .get(server.http_url("/api/auth/devices"))
-        .header("X-Forwarded-For", format!("127.0.0.1, {NON_LOOPBACK}"))
-        .send()
-        .await
-        .unwrap()
-        .status();
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let chain = format!("127.0.0.1, {NON_LOOPBACK}");
+    for (case, forwarded) in [
+        ("single field", vec![chain.as_bytes()]),
+        (
+            "repeated field",
+            vec![b"127.0.0.1", NON_LOOPBACK.as_bytes()],
+        ),
+        ("invalid bytes", vec![&[0xff][..]]),
+    ] {
+        let mut request = reqwest::Client::new().get(server.http_url("/api/auth/devices"));
+        for value in forwarded {
+            request = request.header("X-Forwarded-For", value);
+        }
+        let status = request.send().await.unwrap().status();
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{case}");
+    }
 }
 
 #[tokio::test]

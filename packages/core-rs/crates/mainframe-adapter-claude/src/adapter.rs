@@ -56,6 +56,7 @@ pub struct ClaudeAdapter {
     /// Boot-resolved login-shell `PATH`, applied to every spawned `claude` CLI so
     /// packaged builds find it outside the bare launchd `PATH`.
     resolved_path: ResolvedPath,
+    original_prompts: Arc<crate::prompt_snapshot::OriginalPrompts>,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
@@ -73,6 +74,7 @@ impl ClaudeAdapter {
             dynamic_models: Arc::new(Mutex::new(None)),
             proxy_models: Arc::new(Mutex::new(Vec::new())),
             resolved_path,
+            original_prompts: Default::default(),
             history_index: None,
         }
     }

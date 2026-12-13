@@ -43,9 +43,10 @@ function archiveAbandonedWorkflow(workflow: CreateWorkflow): void {
   if (!workflow.chatId || workflow.archiveRequested) return;
   workflow.archiveRequested = true;
   const chatId = workflow.chatId;
+  const createdWorktree = workflow.cfg.pendingWorktree != null && workflow.cfg.worktreePath === undefined;
   const cleanup = workflow.cfg.temporary
     ? discardChat(workflow.port, chatId)
-    : archiveChat(workflow.port, chatId, true);
+    : archiveChat(workflow.port, chatId, createdWorktree);
   void cleanup
     .then(() => {
       // Discards disappear from list responses, so the stale local entry needs explicit pruning.

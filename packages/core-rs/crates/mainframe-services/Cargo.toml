@@ -23,6 +23,7 @@ nanoid = { workspace = true }
 rand = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-git = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

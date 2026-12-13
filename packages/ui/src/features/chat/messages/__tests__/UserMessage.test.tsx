@@ -59,6 +59,12 @@ describe('UserMessage', () => {
     expect(screen.getByTestId('footer-stub')).toBeInTheDocument();
   });
 
+  it('keeps bare paths and inline code in a prompt unlinked', () => {
+    show('Read /repo/a.ts and `src/a.ts`');
+    expect(bubble().textContent).toBe('Read /repo/a.ts and src/a.ts');
+    expect(bubble().querySelector('a')).toBeNull();
+  });
+
   it.each<[string, string, MainframeMessageMeta | undefined, string]>([
     ['the cleaned text over the raw one', 'raw', { cleanText: 'cleaned' }, 'cleaned'],
     ['a file mention as text', 'see @Layout.tsx here', undefined, 'see @Layout.tsx here'],

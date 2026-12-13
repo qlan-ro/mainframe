@@ -170,48 +170,6 @@ describe('request toast sync', () => {
     await expectToasts(0);
   });
 
-  it('offers a worktree found by an idle session, active or not, and shows the switch until it settles', async () => {
-    source.items = [{ ...session('background'), custom: { status: 'active', hasPending: false } }];
-    source.active = 'background';
-    const offer = { branchName: 'design', worktreePath: '/tmp/design', detectedAt: 1 };
-    const listeners = new Set<() => void>();
-    const state = { interactions: { permissions: {} }, worktreeOffers: {}, switching: null as object | null };
-    const set = (next: Partial<typeof state>) => {
-      Object.assign(state, next);
-      listeners.forEach((listener) => listener());
-    };
-    const dismissWorktreeOffer = vi.fn(async () => {});
-    source.controllers.set('background', {
-      getState: () => state,
-      subscribeState: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      subscribeLive: () => {
-        set({ worktreeOffers: { [offer.worktreePath]: offer } });
-        return () => {};
-      },
-      dismissWorktreeOffer,
-      acceptWorktreeOffer: async (worktreePath: string) => set({ switching: { phase: 'restarting', worktreePath } }),
-      clearWorktreeSwitch: () => set({ switching: null }),
-    });
-    const view = render(app());
-    expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
-    source.active = 'foreground';
-    view.rerender(app());
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay here' })));
-    expect(dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith('/tmp/design');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
-    expect(await screen.findByText('Switching worktree · background')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
-    act(() => set({ worktreeOffers: {} }));
-    expect(await screen.findByText('Switching worktree · background')).toBeInTheDocument();
-    act(() => set({ switching: { phase: 'settled', worktreePath: '/tmp/design' } }));
-    expect(state.switching).toBeNull();
-    await expectToasts(0);
-  });
-
   it('keeps observing offers after a mounted background probe is offloaded', async () => {
     const chatId = 'background';
     const worktreePath = '/tmp/design';

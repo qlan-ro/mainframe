@@ -58,6 +58,10 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) listing_gate: Mutex<Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>>,
     /// How often `list_worktrees` ran.
     pub(crate) list_calls: AtomicUsize,
+    /// A chat that `kill_tasks_for_chat` opens, as if it attached during teardown.
+    pub(crate) opened_during_kill: Mutex<Option<mainframe_types::chat::Chat>>,
+    /// The chats whose task kill was handed a session that could still stop them.
+    pub(crate) tasks_stopped_by_session: Mutex<Vec<String>>,
 }
 
 impl WorkspacePort for FakeDeps {
@@ -168,26 +172,33 @@ impl WorkspacePort for FakeDeps {
         &'a self,
         chat_id: &'a str,
         worktree_path: Option<String>,
-        _session: Option<Arc<dyn AdapterSession>>,
+        session: Option<Arc<dyn AdapterSession>>,
     ) -> BoxFuture<'a, ()> {
+        if session.is_some_and(|session| session.is_spawned()) {
+            let mut stopped = self.workspace.tasks_stopped_by_session.lock_recover();
+            stopped.push(chat_id.to_owned());
+        }
         self.workspace.order.lock_recover().push(format!(
             "kill:{chat_id}:{}",
             worktree_path.as_deref().unwrap_or("no-wt")
         ));
+        if let Some(chat) = self.workspace.opened_during_kill.lock_recover().take() {
+            self.store.insert(chat);
+        }
         Box::pin(async {})
     }
     fn remove_worktree<'a>(
         &'a self,
         project_path: &'a str,
         worktree_path: &'a str,
-        branch_name: &'a str,
-    ) -> BoxFuture<'a, ()> {
+        branch_name: Option<&'a str>,
+    ) -> BoxFuture<'a, mainframe_services::workspace::WorktreeRemoval> {
         self.workspace.removed_worktrees.lock_recover().push((
             project_path.to_string(),
             worktree_path.to_string(),
-            branch_name.to_string(),
+            branch_name.unwrap_or_default().to_string(),
         ));
-        Box::pin(async {})
+        Box::pin(async { mainframe_services::workspace::WorktreeRemoval::Removed })
     }
     fn stop_launch_processes<'a>(
         &'a self,

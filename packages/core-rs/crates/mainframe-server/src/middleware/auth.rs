@@ -16,7 +16,7 @@ use mainframe_types::device::DeviceRow;
 
 use crate::ctx::AppCtx;
 use crate::db::Db;
-use crate::net::{is_localhost, trust_proxy_client_ip};
+use crate::net::is_loopback_request;
 use crate::respond::fail;
 
 const UNAUTHENTICATED_PATHS: [&str; 3] = [
@@ -104,14 +104,7 @@ pub(crate) async fn auth_middleware(
         return next.run(req).await;
     }
 
-    let forwarded = req
-        .headers()
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
-    let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded.as_deref());
-
-    if is_localhost(&ip) {
+    if is_loopback_request(peer, req.headers()) {
         if let Some(token) = bearer_token(&req) {
             match validate_device_token(&ctx.core.db, secret, token).await {
                 Ok(Some(payload)) => {

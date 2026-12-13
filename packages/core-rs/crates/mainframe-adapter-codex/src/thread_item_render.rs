@@ -43,7 +43,12 @@ pub(crate) fn render_completed_item(
             render_command_execution(&c, sink, out_of_turn);
         }
         ThreadItem::FileChange(f) => render_file_change(&f, sink),
-        ThreadItem::ImageGeneration(img) => handle_image_generation(img, sink),
+        ThreadItem::ImageGeneration(img) => handle_image_generation(
+            img,
+            sink,
+            thread_id.or(state.thread_id.as_deref()),
+            state.codex_home.as_deref(),
+        ),
         ThreadItem::CollabAgentToolCall(item) => {
             collab_card::on_collab_tool_call(&item, collab_card::Phase::Completed, sink, state);
         }

@@ -144,13 +144,18 @@ const sameRetry = (current: ChatThreadState['retry'], next: RetryEvent): boolean
 /** Compaction and reconnect state: transient flags of the running turn. */
 function reduceTransient(
   state: ChatThreadState,
-  event: Extract<ChatStateEvent, { type: 'compact.started' | 'compact.done' | 'retry.status' | 'retry.cleared' }>,
+  event: Extract<
+    ChatStateEvent,
+    { type: 'compact.started' | 'compact.reset' | 'compact.done' | 'retry.status' | 'retry.cleared' }
+  >,
 ): ChatThreadState {
   switch (event.type) {
     case 'compact.started':
       return state.compacting ? state : { ...state, compacting: true };
-    case 'compact.done':
+    case 'compact.reset':
       return state.compacting ? { ...state, compacting: false } : state;
+    case 'compact.done':
+      return { ...state, compacting: false, compactionCount: state.compactionCount + 1 };
     case 'retry.status':
       return sameRetry(state.retry, event) ? state : { ...state, retry: retryOf(event) };
     case 'retry.cleared':
@@ -202,6 +207,7 @@ export function reduceChatThreadState(state: ChatThreadState, event: ChatStateEv
       };
     }
     case 'compact.started':
+    case 'compact.reset':
     case 'compact.done':
     case 'retry.status':
     case 'retry.cleared':

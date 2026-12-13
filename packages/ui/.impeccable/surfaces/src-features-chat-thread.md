@@ -24,12 +24,20 @@ Give the reader one record per finished turn, with the answer visible and the wo
 - Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Count failures and denials separately. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
+- The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
 - Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
+
+## File links in assistant replies
+
+On desktop, show a file chip for absolute paths, local file URLs and paths under a known daemon home. Link relative paths only in inline code when they have a slash and a filename extension. Keep the label as written. Hover previews the file, click opens it at the given line and column, and dragging selects text. Leave prompts, tool output, fences, existing links and touch replies alone.
+
+Open HTML and HTM links in a Workspace browser tab. A link with a line number opens the source editor at that position. In tool output, "Open in editor" always opens source and jumps to the first numbered line when available, including line 1.
 
 ## Reading position and history
 
 - Default to the plain list. Settings also offers shadcn Message Scroller. Keep assistant-ui auto-scroll off. Open at the tail before first paint. Delay loading feedback 200 ms and retain it for at least 300 ms unless an error arrives.
+- In both scrollers, keep the end of an overflowing transcript within 2 px of the bottom while following. Keep following as a visible reply grows, tools fold and the composer resizes. Scrolling inside command output leaves transcript follow unchanged.
 - Respect upward scroll, selection and jumps. Only user input back to the bottom, End, the jump button or an explicit send resumes following. Background starts, history loads and daemon queue releases preserve position. Show the jump button when detached beyond 2 px. Use two 16 px fade strips on the plain list instead of a mask over streaming content.
 - Load older pages on upward input, anchor the reader and release old pages on return to the tail if the daemon supports it. Keep the top 48 px band stable through loading, Earlier messages and Beginning of conversation.
 - Find and Activity jumps load a window around the target. Keep the live tail updating separately. Support paging both ways, Later messages and Back to latest. Sending returns to live output. Refresh the snapshot on turn end, compaction, clear or resync. Explain when the daemon lacks search.
@@ -37,6 +45,7 @@ Give the reader one record per finished turn, with the answer visible and the wo
 
 ## Child work
 
+- Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
 - Keep Stop available during Codex inactivity. Show the ten-minute inactivity notice. Answer requests in the shared footer.

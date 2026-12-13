@@ -204,10 +204,12 @@ fn push_skill_file(
         return;
     }
     seen.insert(trimmed.to_string());
-    skill_files.push(SkillFileEntry {
-        path: resolve_skill_path(Some(project_path), trimmed, Some(cache)),
-        display_name: trimmed.to_string(),
-    });
+    if let Some(path) = resolve_skill_path(Some(project_path), trimmed, Some(cache)) {
+        skill_files.push(SkillFileEntry {
+            path,
+            display_name: trimmed.to_string(),
+        });
+    }
 }
 pub(super) fn path_resolve(base: &str, p: &str) -> String {
     let combined = if Path::new(p).is_absolute() {

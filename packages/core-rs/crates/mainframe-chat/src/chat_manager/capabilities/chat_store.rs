@@ -1,5 +1,6 @@
 use super::*;
 use crate::config_transcripts::OwnedNativeSession;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 
 pub trait ChatStore: Send + Sync {
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
@@ -80,17 +81,14 @@ pub trait ChatStore: Send + Sync {
     fn idle_queue_discard(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         self.idle_queue_remove(chat_id, uuid)
     }
-    /// Takes `task_id`'s result out of the unsent row as `read`, and
-    /// acknowledges the task in one write; `rest` replaces a row that carried
-    /// more. Returns the acknowledgement's time.
-    fn idle_queue_withdraw_result(
+    /// Claims or acknowledges an unsent result only while its stored contents still match.
+    fn idle_queue_reconcile_result(
         &self,
         _chat_id: &str,
         _read: &mainframe_db::idle_compaction_queue::QueuedInput,
-        _task_id: &str,
-        _rest: Option<&mainframe_db::idle_compaction_queue::QueuedInput>,
-    ) -> Result<Option<String>, SeamError> {
-        Ok(None)
+        _action: mainframe_db::idle_compaction_queue::ResultAction,
+    ) -> Result<Option<mainframe_db::idle_compaction_queue::ResultChange>, SeamError> {
+        Err(SeamError::msg("maintenance queue unavailable"))
     }
 
     fn idle_run_begin(&self, _chat_id: &str, _generation: &str) -> Result<(), SeamError> {
@@ -144,6 +142,12 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError>;
 
+    fn record_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> Result<ResultTotals, SeamError>;
     fn chats_list(&self, project_id: &str) -> Result<Vec<Chat>, SeamError>;
 
     fn chats_list_all(&self) -> Result<Vec<Chat>, SeamError>;

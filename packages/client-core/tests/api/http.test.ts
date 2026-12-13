@@ -83,6 +83,19 @@ it('carries the readable `errors[]` beside the message, dropping malformed entri
   });
 });
 
+it('carries the confirmToken of a 409, and only a string one', async () => {
+  for (const [token, expected] of [
+    ['abc', 'abc'],
+    [null, undefined],
+    [7, undefined],
+  ] as const) {
+    const failure = await answering(409, { error: 'would lose work', confirmToken: token })
+      .requestEmpty('POST', URL, {})
+      .catch((reason: unknown) => reason);
+    expect(failure).toMatchObject({ status: 409, message: 'would lose work', confirmToken: expected });
+  }
+});
+
 it('expectField returns a present field, even an empty one, and names a missing one', () => {
   expect(expectField({ todos: [] }, 'todos')).toEqual([]);
   for (const body of [{ todo: { id: '1' } }, { todos: undefined }, null]) {

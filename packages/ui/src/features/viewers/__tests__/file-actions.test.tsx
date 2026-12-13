@@ -39,6 +39,7 @@ const PROJECT = { projectPath: '/home/proj' };
 const WORKTREE = { ...PROJECT, worktreePath: '/home/proj/.wt/a' };
 it.each([
   ['an absolute path as it is', true, PROJECT, '/elsewhere/a.zip', '/elsewhere/a.zip'],
+  ['a literal backslash', true, PROJECT, 'a\\b.zip', '/home/proj/a\\b.zip'],
   ['a relative path against the project', true, PROJECT, 'src/a.zip', '/home/proj/src/a.zip'],
   ['a relative path against the worktree first', true, WORKTREE, 'src/a.zip', '/home/proj/.wt/a/src/a.zip'],
   ['nothing for a relative path with no known base', true, {}, 'src/a.zip', null],
@@ -69,6 +70,6 @@ it('names the file it cannot preview, and reveals it in the tree from the card a
   await userEvent.click(screen.getByTestId('viewer-unsupported-reveal'));
   await userEvent.click(screen.getByTestId('viewer-shell-reveal'));
   unsubscribe();
-  const reveal = { type: 'reveal-file', path: '/a/archive.zip' };
+  const reveal = { type: 'reveal-file', resolved: true, path: '/a/archive.zip' };
   expect(intents.mock.calls).toEqual([[reveal], [reveal]]);
 });

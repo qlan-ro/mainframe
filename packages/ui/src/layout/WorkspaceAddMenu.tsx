@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Eye, FileText, Globe, Plus, Terminal } from 'lucide-react';
+import { Eye, Globe, Plus, Terminal } from 'lucide-react';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
+import { workspaceFileActions } from '@/features/files/workspace-file-actions';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { cn } from '@/lib/utils';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -39,12 +40,13 @@ function RowHint({ children }: { children: ReactNode }) {
 interface WorkspaceAddMenuProps {
   /** Absent while nothing is open: the store creates the pane with its first tab. */
   paneId?: string;
+  projectId?: string;
   configs: LaunchConfiguration[];
   onLaunch: (config: LaunchConfiguration) => void;
   onOpenUrl: () => void;
 }
 
-export function WorkspaceAddMenu({ paneId: pane, configs, onLaunch, onOpenUrl }: WorkspaceAddMenuProps) {
+export function WorkspaceAddMenu({ paneId: pane, projectId, configs, onLaunch, onOpenUrl }: WorkspaceAddMenuProps) {
   const [open, setOpen] = useState(false);
   const paneId = pane ?? 'empty';
   const terminalChord = chordHint('workspace.new-terminal');
@@ -79,13 +81,12 @@ export function WorkspaceAddMenu({ paneId: pane, configs, onLaunch, onOpenUrl }:
         align="start"
         collisionPadding={8}
       >
-        <DropdownMenuItem
-          data-testid={`workspace-pane-open-file-${paneId}`}
-          onSelect={() => emitSurfaceIntent({ type: 'open-file-picker' })}
-        >
-          <FileText />
-          <span className="min-w-0 flex-1 truncate">Open file…</span>
-        </DropdownMenuItem>
+        {workspaceFileActions(projectId).map(({ id, label, icon: Icon, run }) => (
+          <DropdownMenuItem key={id} data-testid={`workspace-pane-${id}-${paneId}`} onSelect={() => void run()}>
+            <Icon />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem
           data-testid={`workspace-pane-new-terminal-${paneId}`}
           onSelect={() => emitSurfaceIntent({ type: 'new-terminal', paneId: pane })}

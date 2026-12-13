@@ -38,7 +38,8 @@ const SIZE = 4000;
 /** Why follow was taken back. */
 export type PinReason = 'open' | 'away' | 'send' | 'button' | 'end' | 'down' | 'recover';
 /** Why follow was let go. */
-export type ReleaseReason = 'wheel' | 'touch' | 'key' | 'disclosure' | 'jump' | 'away' | 'drag' | 'scroll';
+export type ReleaseReason =
+  'wheel' | 'touch' | 'key' | 'disclosure' | 'jump' | 'away' | 'drag' | 'selection' | 'scroll';
 type Kind =
   | 'frame'
   | 'key'

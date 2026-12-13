@@ -2,7 +2,8 @@
 
 use super::{QueuedInput, put};
 use crate::DbError;
-use rusqlite::{Connection, params};
+use mainframe_types::orchestration::QueuedTaskResult;
+use rusqlite::{Connection, OptionalExtension, params};
 
 /// Queues a task result and marks its owed tasks `queued`; `false` writes nothing.
 pub fn put_task_result(
@@ -29,52 +30,44 @@ pub(super) fn settle(
 ) -> Result<usize, DbError> {
     let now = mainframe_types::time::now_iso8601();
     let mut updated = 0;
-    for result in input.result_tasks() {
+    let tasks = if input.task_results.is_empty() && input.task_result_title().is_some() {
+        legacy(db, chat_id, &input.content)?.unwrap_or_else(|| input.result_tasks())
+    } else {
+        input.task_results.clone()
+    };
+    for result in tasks {
         updated += db.execute(
             "UPDATE delegated_tasks SET delivery=?4, updated_at=?5
-             WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3",
-            params![result.task_id, chat_id, from, to, now],
+             WHERE id=?1 AND parent_chat_id=?2 AND delivery=?3 AND child_chat_id=?6",
+            params![result.task_id, chat_id, from, to, now, result.child_chat_id],
         )?;
     }
     Ok(updated)
 }
 
-/// Takes `task_id`'s result out of the unsent row `uuid`, as written by
-/// `attempt`, and acknowledges the task in one transaction: the row goes, or
-/// `rest` replaces it when it carried more. Returns the acknowledgement's
-/// time; `None` changes nothing: the row is gone, moved on or went out.
-pub fn withdraw_result(
+pub(super) fn legacy(
     db: &Connection,
-    chat_id: &str,
-    uuid: &str,
-    attempt: Option<&str>,
-    task_id: &str,
-    rest: Option<&QueuedInput>,
+    parent: &str,
+    body: &str,
+) -> Result<Option<Vec<QueuedTaskResult>>, DbError> {
+    QueuedTaskResult::legacy(body, |result| answer(db, parent, result))
+}
+
+fn answer(
+    db: &Connection,
+    parent: &str,
+    result: &QueuedTaskResult,
 ) -> Result<Option<String>, DbError> {
-    const UNSENT: &str = "chat_id=?1 AND uuid=?2 AND IFNULL(json_extract(payload,'$.attempt'),'')=IFNULL(?3,'') \
-        AND IFNULL(json_extract(payload,'$.delivery'),'') NOT IN ('unconfirmed','resend_scheduled')";
-    let tx = db.unchecked_transaction()?;
-    let taken = match rest {
-        None => tx.execute(
-            &format!("DELETE FROM idle_compaction_queue WHERE {UNSENT}"),
-            params![chat_id, uuid, attempt],
-        )?,
-        Some(rest) => tx.execute(
-            &format!("UPDATE idle_compaction_queue SET payload=?4 WHERE {UNSENT}"),
-            params![chat_id, uuid, attempt, serde_json::to_string(rest)?],
-        )?,
-    };
-    let at = mainframe_types::time::now_iso8601();
-    let acknowledged = tx.execute(
-        "UPDATE delegated_tasks SET delivery='acknowledged', updated_at=?3
-         WHERE id=?1 AND parent_chat_id=?2 AND delivery='queued'",
-        params![task_id, chat_id, at],
-    )?;
-    if taken == 0 || acknowledged == 0 {
-        return Ok(None);
-    }
-    tx.commit()?;
-    Ok(Some(at))
+    let fields = db
+        .query_row(
+            "SELECT error,summary FROM delegated_tasks
+             WHERE id=?1 AND parent_chat_id=?2 AND child_chat_id=?3",
+            params![result.task_id, parent, result.child_chat_id],
+            |r| Ok([r.get::<_, Option<String>>(0)?, r.get(1)?]),
+        )
+        .optional()?;
+    Ok(fields
+        .map(|[error, summary]| QueuedTaskResult::answer(error.as_deref(), summary.as_deref())))
 }
 
 #[cfg(test)]

@@ -250,6 +250,7 @@ beforeEach(() => {
   useSessionReferences.setState({ byThread: {} });
   for (const api of Object.values(chatsApi)) if (vi.isMockFunction(api)) api.mockReset().mockResolvedValue(undefined);
   vi.mocked(chatsApi.listChats).mockResolvedValue([]);
+  vi.mocked(chatsApi.archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(chatsApi.getChatWorkflowRuns).mockResolvedValue([]);
   vi.mocked(chatsApi.getChat).mockImplementation(async (_port, id) => ({ id, projectId: 'p1' }) as Chat);
   vi.mocked(chatsApi.createChat).mockImplementation(async () => ({ id: `chat-${(created += 1)}` }) as Chat);

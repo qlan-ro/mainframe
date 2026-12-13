@@ -9,6 +9,27 @@ describe('nestForks integrated through arrangeSessions (every sort mode)', () =>
   const TODAY = new Date(2026, 5, 7, 9, 0, 0).getTime();
   const EARLIER = new Date(2026, 5, 1, 8, 0, 0).getTime();
 
+  it('nests a fresh fork under a locally created parent in Recent', () => {
+    const parent = { ...item('__LOCALID_x', { updatedAt: TODAY }), remoteId: 'P' };
+    const fork = item('fork', { parentChatId: 'P', updatedAt: NOW });
+
+    expect(arrangeSessions([fork, parent], 'recent', NOW)).toEqual([
+      { label: 'Today', items: [parent, fork], depths: { fork: 1 } },
+    ]);
+  });
+
+  it.each([
+    { mode: 'recent', pinned: true, label: 'Pinned' },
+    { mode: 'project', pinned: false, label: 'Alpha' },
+  ] as const)('groups a fresh fork with its local parent in $label', ({ mode, pinned, label }) => {
+    const parent = { ...item('__LOCALID_x', { pinned, updatedAt: EARLIER }), remoteId: 'P' };
+    const fork = item('fork', { parentChatId: 'P', projectId: 'proj-b', updatedAt: NOW });
+
+    expect(arrangeSessions([fork, parent], mode, NOW, [{ id: 'proj-a', name: 'Alpha' }])).toEqual([
+      { label, items: [parent, fork], depths: { fork: 1 } },
+    ]);
+  });
+
   it("nests in mode 'recent', at the parent's own position", () => {
     const items = [
       item('parent', { updatedAt: TODAY }),

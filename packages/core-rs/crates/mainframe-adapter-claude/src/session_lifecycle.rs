@@ -3,8 +3,10 @@ impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
         *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.compaction_start.lock_recover() = Default::default();
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
+        self.set_compacting(false, sink);
         let mut state = self.state();
         state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
@@ -14,22 +16,24 @@ impl ClaudeSession {
     }
     pub async fn kill(&self) -> Result<(), AdapterError> {
         self.maintenance.finish(false);
+        self.compaction_start.lock_recover().end();
         *self.cache_evidence.lock_recover() = Default::default();
         self.state().presentation.invalidate(&NullSink);
         let child = self.state().child.clone();
         let Some(child) = child else { return Ok(()) };
 
         child.signal(Signal::Term);
-        tokio::select! {
-            _ = child.wait_closed() => {}
-            _ = tokio::time::sleep(Duration::from_millis(3000)) => {
-                if !child.exited() {
-                    child.signal(Signal::Kill);
-                }
-                let closed = tokio::time::timeout(Duration::from_secs(2), child.wait_closed());
-                if closed.await.is_err() {
-                    tracing::warn!(session_id = %self.id, "child did not close after termination");
-                }
+        let closed = tokio::time::timeout(Duration::from_millis(3000), child.wait_closed()).await;
+        if closed.is_err() {
+            if !child.exited() {
+                child.signal(Signal::Kill);
+            }
+            let closed = tokio::time::timeout(Duration::from_secs(2), child.wait_closed());
+            if closed.await.is_err() {
+                tracing::warn!(session_id = %self.id, "child did not close after termination");
+                return Err(AdapterError::Timeout(
+                    "Claude CLI process did not exit after SIGKILL",
+                ));
             }
         }
         self.state().child = None;
@@ -67,39 +71,6 @@ impl ClaudeSession {
         }
         self.state().active_tasks.retain(|_, task| task.completed);
         Ok(())
-    }
-    fn install_interrupt_timer(&self, child_for_timer: ChildHandle) {
-        let state = self.state.clone();
-        let session_id = self.id.clone();
-        let mut current = self.state();
-        let handle = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(10_000)).await;
-            let mut st = state.lock_recover();
-            let timer_id = st.interrupt_timer.as_ref().map(|timer| timer.id());
-            if timer_id != Some(tokio::task::id()) {
-                return;
-            }
-            st.interrupt_timer = None;
-            let same = st
-                .child
-                .as_ref()
-                .is_some_and(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited));
-            if same && !child_for_timer.exited() {
-                tracing::warn!(
-                    session_id = %session_id,
-                    "protocol interrupt timed out, sending SIGINT fallback"
-                );
-                child_for_timer.signal(Signal::Int);
-            }
-        });
-        if let Some(previous) = current.interrupt_timer.replace(handle) {
-            previous.abort();
-        }
-    }
-    pub(crate) fn clear_interrupt_timer(&self) {
-        if let Some(h) = self.state().interrupt_timer.take() {
-            h.abort();
-        }
     }
     pub(crate) fn request_context_usage(&self) {
         if self.state().child.is_none() {
@@ -155,7 +126,7 @@ impl ClaudeSession {
         let Some((id, _, discovered)) = self.discover_history().await else {
             return Ok(None);
         };
-        crate::history::load_history_window(&id, &discovered, req).await
+        crate::history::load_history_window(&id, &discovered, &self.project_path, req).await
     }
     /// Whether [`load_history_window`](Self::load_history_window) would read
     /// from the end at all: one complete main transcript long enough for it.
@@ -171,7 +142,12 @@ impl ClaudeSession {
         let (messages, files) = match self.discover_history().await {
             Some((id, base, found)) => {
                 crate::history::history_worker::load_discovered_history_as(
-                    true, &id, &found, &base, true,
+                    true,
+                    &id,
+                    &found,
+                    Some(&self.project_path),
+                    &base,
+                    true,
                 )
                 .await?
             }
@@ -193,7 +169,14 @@ impl ClaudeSession {
         let Some((id, base, discovered)) = self.discover_history().await else {
             return Ok(Default::default());
         };
-        crate::history::load_discovered_history(&id, &discovered, &base, messages).await
+        crate::history::load_discovered_history(
+            &id,
+            &discovered,
+            Some(&self.project_path),
+            &base,
+            messages,
+        )
+        .await
     }
     pub(super) async fn discover_history(
         &self,
@@ -206,7 +189,7 @@ impl ClaudeSession {
                     &id,
                     &self.project_path,
                     self.session_file_path.as_deref(),
-                    self.history_index.as_deref(),
+                    self.caches.history_index.as_deref(),
                 )
                 .await;
                 (id, base, found)
@@ -216,7 +199,7 @@ impl ClaudeSession {
                 let found = crate::history::history_discovery::discover_indexed_files_in_dir(
                     &session_id,
                     &dir,
-                    self.history_index.as_deref(),
+                    self.caches.history_index.as_deref(),
                 )
                 .await;
                 (session_id, dir, found)

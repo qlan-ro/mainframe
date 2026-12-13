@@ -23,6 +23,7 @@ import type { Data, Parent, Root, Text } from 'mdast';
 import type { Plugin } from 'unified';
 import { SKIP, visitParents } from 'unist-util-visit-parents';
 import { findSlashInstructions } from '@qlan-ro/mainframe-types';
+import { replyPaths } from '../parts/reply-paths';
 
 /**
  * The DOM prop the `span` override reads. It is the literal attribute name:
@@ -72,15 +73,19 @@ export const remarkSmartActions: Plugin<[], Root> = () => {
       const matches = findSlashInstructions(node.value);
       if (matches.length === 0) return;
 
+      // A prefix like /My in /My%20Project/src/a.ts belongs to the path.
+      const fileStarts = new Set(Array.from(replyPaths(node.value, false), ({ start }) => start));
       const replacement: (Text | SmartActionText)[] = [];
       let lastEnd = 0;
       for (const match of matches) {
+        if (fileStarts.has(match.start)) continue;
         if (match.start > lastEnd) {
           replacement.push({ type: 'text', value: node.value.slice(lastEnd, match.start) });
         }
         replacement.push(markerNode(match.token));
         lastEnd = match.end;
       }
+      if (lastEnd === 0) return;
       if (lastEnd < node.value.length) {
         replacement.push({ type: 'text', value: node.value.slice(lastEnd) });
       }
