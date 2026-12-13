@@ -40,13 +40,9 @@ pub struct MessageUpsert {
     pub meta: Option<Option<Value>>,
 }
 
-/// Schema `StopReason` is `end_turn | max_tokens | max_turn_requests |
-/// refusal | cancelled` plus an "other" catch-all reserved for `_`-prefixed
-/// implementation extensions — it has **no built-in error reason**. The spec
-/// requires one ("Turns end with an explicit stop reason (completed,
-/// cancelled, **error**)"; edge case: "Adapter process dies mid-turn: the
-/// turn ends with an error stop reason"), so `Error` is added here as that
-/// extension, namespaced per the schema's own discipline.
+/// The stop reasons the daemon reports on `idle`. The v2 schema's `stopReason`
+/// is an open string; `error` is its failure reason (`ErrorStopReason`).
+/// `_mainframe.dev/error`, the name before v2 had one, still reads as `Error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopReason {
@@ -55,7 +51,7 @@ pub enum StopReason {
     MaxTurnRequests,
     Refusal,
     Cancelled,
-    #[serde(rename = "_mainframe.dev/error")]
+    #[serde(alias = "_mainframe.dev/error")]
     Error,
 }
 

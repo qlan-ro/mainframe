@@ -106,7 +106,10 @@ fn an_answer_after_a_tool_reaches_a_live_client_under_one_id() {
             (
                 "Final answer",
                 "running",
-                json!([[answer, null, text(" answer"), "running", true]]),
+                json!([
+                    [answer, null, null, "running", true],
+                    [answer, null, text(" answer"), null, null]
+                ]),
             ),
             (
                 "Final answer",

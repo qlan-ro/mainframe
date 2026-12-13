@@ -12,6 +12,7 @@ use super::*;
 async fn a_retry_marker_lands_on_the_next_upsert_for_attached_sessions() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
     hub.attach(&conn, "chat-1");
 
     hub.on_chat_surface_event(ChatSurfaceEvent::Retry {
@@ -36,6 +37,7 @@ async fn a_retry_marker_lands_on_the_next_upsert_for_attached_sessions() {
 async fn a_retry_with_no_following_upsert_still_reaches_the_client() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
     hub.attach(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::Retry {
         chat_id: "chat-2".to_string(),
@@ -68,6 +70,7 @@ async fn a_retry_with_no_following_upsert_still_reaches_the_client() {
 async fn queue_changes_notify_attached_connections_with_the_full_snapshot() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
     hub.attach(&conn, "chat-1");
 
     hub.on_chat_surface_event(ChatSurfaceEvent::QueueChanged {
@@ -110,6 +113,7 @@ async fn queue_changes_notify_attached_connections_with_the_full_snapshot() {
 async fn transcript_cleared_notifies_attached_connections() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
     hub.attach(&conn, "chat-1");
 
     hub.on_chat_surface_event(ChatSurfaceEvent::TranscriptCleared {
@@ -136,6 +140,7 @@ async fn transcript_cleared_notifies_attached_connections() {
 async fn compaction_events_notify_attached_connections_with_the_phase() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
     hub.attach(&conn, "chat-1");
 
     for phase in [
@@ -195,5 +200,56 @@ async fn usage_events_become_usage_updates() {
     assert_eq!(
         frames[0]["params"]["update"]["_meta"]["_mainframe.dev"]["percentage"],
         json!(1.5)
+    );
+}
+
+/// Each `_mainframe.dev/*` notification reaches only a connection that opted
+/// into it; a plain ACP client on the same session gets none of them.
+#[tokio::test]
+async fn only_an_opted_in_connection_receives_mainframe_notifications() {
+    let hub = hub();
+    let (_plain_id, plain, mut plain_rx) = hub.register("mock-cli".to_string());
+    let (_opted_id, opted_in, mut opted_rx) = hub.register("mock-cli".to_string());
+    opted_in.mark_notifications_opted_in();
+    hub.attach(&plain, "chat-1");
+    hub.attach(&opted_in, "chat-1");
+
+    let chat_id = || "chat-1".to_string();
+    for event in [
+        ChatSurfaceEvent::Retry {
+            chat_id: chat_id(),
+            attempt: 1,
+            reason: None,
+        },
+        ChatSurfaceEvent::QueueChanged {
+            chat_id: chat_id(),
+            refs: Vec::new(),
+        },
+        ChatSurfaceEvent::Compaction {
+            chat_id: chat_id(),
+            phase: CompactionPhase::Started,
+        },
+        ChatSurfaceEvent::Resync { chat_id: chat_id() },
+        ChatSurfaceEvent::TranscriptCleared { chat_id: chat_id() },
+    ] {
+        hub.on_chat_surface_event(event);
+    }
+
+    let methods = |frames: Vec<Value>| -> Vec<String> {
+        frames
+            .iter()
+            .filter_map(|frame| frame["method"].as_str().map(str::to_string))
+            .collect()
+    };
+    assert_eq!(methods(drain(&mut plain_rx)), Vec::<String>::new());
+    assert_eq!(
+        methods(drain(&mut opted_rx)),
+        [
+            "_mainframe.dev/retry_status",
+            "_mainframe.dev/queue_state",
+            "_mainframe.dev/compaction",
+            "_mainframe.dev/resync",
+            "_mainframe.dev/transcript_cleared",
+        ]
     );
 }

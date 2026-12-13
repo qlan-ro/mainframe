@@ -111,7 +111,9 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
     let ctx = AppCtx::test_ctx();
     let hub = &ctx.chat.facade_hub;
     let (_, items, mut items_rx) = hub.register("mock-cli".to_string());
+    items.mark_notifications_opted_in();
     let (_, rows, mut rows_rx) = hub.register("mock-cli".to_string());
+    rows.mark_notifications_opted_in();
     rows.mark_turn_rows_opted_in();
     start_resume(
         resume_request(1, "chat-1"),
@@ -207,6 +209,7 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
 async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
     let ctx = AppCtx::test_ctx();
     let (_, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    connection.mark_notifications_opted_in();
     connection.mark_turn_rows_opted_in();
     connection.mark_revision_cursors_opted_in();
     start_resume(

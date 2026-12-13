@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use mainframe_acp::ResumeReplay;
+use mainframe_acp::{OptInNotification, ResumeReplay};
 use mainframe_types::acp::jsonrpc::JsonRpcResponse;
 use mainframe_types::acp::update::{ReplayComplete, SessionUpdate};
 use mainframe_types::chat::QueuedMessageRef;
@@ -69,8 +69,9 @@ pub(super) fn deliver_seed(
 }
 
 /// What follows the reply: ACP sends pending permission requests after
-/// `replay_complete`, and the queue snapshot goes last, even when empty,
-/// as a reconnecting client's only stale-queued-turn eviction.
+/// `replay_complete`. An opted-in client then gets compaction progress and
+/// the queue snapshot, last and even when empty, as its only stale-queued-turn
+/// eviction.
 fn after_reply<'a>(
     ctx: &'a AppCtx,
     session_id: &'a str,
@@ -84,10 +85,16 @@ fn after_reply<'a>(
         {
             hub.redeliver_gate(conn, session_id, control, frame);
         }
-        conn.send_json(&mainframe_acp::compaction_notification(
-            session_id,
-            hub.compaction_progress(session_id),
-        ));
-        conn.send_json(&mainframe_acp::queue_state_notification(session_id, queued));
+        conn.send_opted_in(
+            OptInNotification::Compaction,
+            &mainframe_acp::compaction_notification(
+                session_id,
+                hub.compaction_progress(session_id),
+            ),
+        );
+        conn.send_opted_in(
+            OptInNotification::QueueState,
+            &mainframe_acp::queue_state_notification(session_id, queued),
+        );
     })
 }

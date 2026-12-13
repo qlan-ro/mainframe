@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::encoder::{self, EncodedItem};
-use mainframe_acp::gate_request_id;
+use mainframe_acp::{OptInNotification, gate_request_id, rpc};
 use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent, TurnStopReason};
 use mainframe_display::DisplayDelta;
 use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, UsageMeta};
@@ -18,7 +18,6 @@ use tracing::{debug, warn};
 
 use super::super::facade_conn::{LazyFullEncoding, StreamOp};
 use super::FacadeHub;
-use super::raw_frame_kind::RawFrameKind;
 
 fn stop_reason(reason: TurnStopReason) -> StopReason {
     match reason {
@@ -135,11 +134,18 @@ impl FacadeHub {
         // (the answer path removes its own entry first) — push the
         // resolution so it clears now, not on its next resume.
         let note = mainframe_acp::gate_resolved_notification(chat_id, &rpc_id);
+        let withdrawal = rpc::cancel_request_notification(&gate_request_id(request_id));
         for entry in self.connections.iter() {
-            if entry.value().remove_gate(&rpc_id).is_some() {
-                entry.value().send_json(&note);
-                debug!(chat_id, request_id, "pending gate resolved");
+            let connection = entry.value();
+            if connection.remove_gate(&rpc_id).is_none() {
+                continue;
             }
+            if connection.options().wants(OptInNotification::GateResolved) {
+                connection.send_json(&note);
+            } else {
+                connection.send_json(&withdrawal);
+            }
+            debug!(chat_id, request_id, "pending gate resolved");
         }
     }
 
@@ -148,7 +154,7 @@ impl FacadeHub {
     /// a reconnect is pending. It is transient, never replayed.
     pub(super) fn handle_retry(&self, chat_id: &str, attempt: i64, reason: Option<String>) {
         let note = mainframe_acp::retry_status_notification(chat_id, attempt, reason.as_deref());
-        self.push_notification(chat_id, &note, RawFrameKind::RetryStatus);
+        self.push_notification(chat_id, &note, OptInNotification::RetryStatus);
         self.apply_stream_op(chat_id, StreamOp::Retry(RetryMarker { attempt, reason }));
     }
 
@@ -158,7 +164,7 @@ impl FacadeHub {
         refs: Vec<mainframe_types::chat::QueuedMessageRef>,
     ) {
         let note = mainframe_acp::queue_state_notification(chat_id, refs);
-        self.push_notification(chat_id, &note, RawFrameKind::QueueState);
+        self.push_notification(chat_id, &note, OptInNotification::QueueState);
     }
 
     /// Rotates the chat's revision-log epoch: the daemon wiped
@@ -170,7 +176,7 @@ impl FacadeHub {
         self.reset_revision_epoch(chat_id);
         self.rows_cleared(chat_id);
         let note = mainframe_acp::transcript_cleared_notification(chat_id);
-        self.push_notification(chat_id, &note, RawFrameKind::TranscriptCleared);
+        self.push_notification(chat_id, &note, OptInNotification::TranscriptCleared);
     }
 
     /// Same FIFO as content updates: a resync must not overtake the frames
@@ -180,7 +186,7 @@ impl FacadeHub {
     pub(super) fn handle_resync(&self, chat_id: &str) {
         self.reset_revision_epoch(chat_id);
         let note = mainframe_acp::resync_notification(chat_id);
-        self.push_notification(chat_id, &note, RawFrameKind::Resync);
+        self.push_notification(chat_id, &note, OptInNotification::Resync);
     }
 
     pub(super) fn handle_usage(&self, chat_id: &str, usage: &ContextUsage) {

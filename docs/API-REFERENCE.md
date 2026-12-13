@@ -861,15 +861,19 @@ one is answered with 2. The response's `capabilities._meta["_mainframe.dev"]`
 carries `MainframeCapabilities` (`richPermissionAnswers`, `queuedPrompts`,
 `retryMarkers`, `heartbeatIntervalMs`, `itemCreationMarkers`,
 `revisionCursors`, `replayResultPreviews`, `compressedReplay`,
-`binaryHistoryFrames`, …) and `capabilities.session._meta["_mainframe.dev"]`
+`binaryHistoryFrames`, `gateResolved`, `compactionProgress`, `resync`,
+`transcriptCleared`, …) and `capabilities.session._meta["_mainframe.dev"]`
 carries `scratchRoot`, the `cwd` of a `noProject` `session/new`. The response
 has no top-level `_meta`. A client opts into extensions with booleans under its
 request's `capabilities._meta["_mainframe.dev"]` (`heartbeat`,
 `revisionCursors`, `replayResultPreviews`, `compressedReplay`,
-`windowedHistory`, `binaryHistoryFrames`, `turnRows`, `lazyToolImages`). A
-generic ACP client that ignores the namespace gets a degraded but coherent
-experience (plain option-only gates, no queued-turn metadata, no heartbeats,
-item cursors only, full uncompressed replays).
+`windowedHistory`, `binaryHistoryFrames`, `turnRows`, `lazyToolImages`, and
+one key per notification: `queuedPrompts`, `retryMarkers`, `gateResolved`,
+`compactionProgress`, `resync`, `transcriptCleared`). A generic ACP client that
+ignores the namespace receives no `_mainframe.dev/*` notification and gets a
+degraded but coherent experience (plain option-only gates withdrawn with
+`$/cancel_request`, no queued-turn snapshots, no heartbeats, item cursors only,
+full uncompressed replays).
 
 **Revision cursors (todo #377).** A client opts into epoch/revision resume
 cursors with its own `initialize` request's `capabilities._meta["_mainframe.dev"]`:
@@ -903,7 +907,7 @@ per item: `{sessionId, encoding: "deflate+base64", count, data}`, with
 `data` the standard base64 of a zlib-deflated JSON array of up to 256
 `session/update` payloads in replay order. The standard `replay_complete`
 and the `state_update` follow as plain `session/update` frames, then the reply,
-the gate, `queue_state` and the buffered catch-up; live frames are never
+the gate, `queue_state` (with `queuedPrompts`) and the buffered catch-up; live frames are never
 batched. The daemon's WebSocket stack has no
 permessage-deflate, so this is where the replay's five-to-tenfold
 compression lives.
@@ -1099,14 +1103,15 @@ fields, no `turnId` on matches, and every sub-agent step.
 | `_mainframe.dev/history_search` | client → daemon | `{sessionId, query}` returns `{total, matches:[{containerId,itemId,occurrence,turnId?}], truncated?}` (`turnId` only for a `turnRows` connection). Case-insensitive substring search over top-level user/assistant text, with overlapping occurrences and capture/reference blocks removed. Excludes reasoning, tools, subagents, system/error notices and provider dividers. Counts the whole transcript, retaining the newest 2,000 matches in transcript order. Available without windowing; loads cold history first. Scans a copy of the cached display list off the cache lock. |
 | `_mainframe.dev/session_detach` | client → daemon (notification) | `{sessionId}` — a connection that follows the active thread (D2) drops the session's stream and any pending gates on itself when the client navigates away; the session is no longer active on the connection, and its turn keeps running. A no-op if the connection was never attached. Switching back is a `session/resume`. |
 | `session/request_permission` | daemon → client | Mid-turn blocking gate with an adapter-supplied ordered option list (`allow-once`/`allow-always`/`reject-once`); the request's `_meta["_mainframe.dev"].controlRequest` carries the raw `ControlRequest` (input, suggestions, decision reason) the rich desktop gate cards render. A plain `{outcome:"selected", optionId}` answer is always valid; a rich `_meta["_mainframe.dev"].controlResponse` answer carries today's `ControlResponse` semantics (input mutation, execution mode, clear-context) and is validated against the request it claims to resolve before being trusted. |
-| `session/update` | daemon → client (notification) | Item chunks/upserts/patches — `AgentMessage(Chunk)`, `UserMessage(Chunk)`, `AgentThought(Chunk)`, `ToolCallUpdate`, `ToolCallContentChunk`, `StateUpdate`, `UsageUpdate`. Diffed per session (`SessionState`) so no frame after an item's first repeats its full accumulated content. |
+| `session/update` | daemon → client (notification) | Item chunks/upserts/patches — `AgentMessage(Chunk)`, `UserMessage(Chunk)`, `AgentThought(Chunk)`, `ToolCallUpdate`, `ToolCallContentChunk`, `StateUpdate`, `UsageUpdate`. Diffed per session (`SessionState`) so no frame after an item's first repeats its full accumulated content. `_meta` patches by top-level key, with dropped keys as `null`; a changed item `_meta` goes out as a metadata-only upsert ahead of the chunks, which carry none. |
 | `_mainframe.dev/heartbeat` | daemon → client (notification) | Periodic `{sequence}` at `heartbeatIntervalMs`, only to a connection that opted into `heartbeat`; a sequence gap larger than one is the client's signal to call `session/resume` instead of heuristically refetching (the sync contract this protocol formalizes). |
-| `_mainframe.dev/gate_resolved` | daemon → client (notification) | `{sessionId, requestId}` pushed to every connection still holding a delivered gate when it resolves elsewhere (another facade client, or the CLI cancelling it); `requestId` is the gate's `session/request_permission` JSON-RPC id (`gate-{id}`). The answering connection gets its resolution through its own response exchange, not this frame. |
-| `_mainframe.dev/queue_state` | daemon → client (notification) | `{sessionId, refs: QueuedMessageRef[]}` — the session's FULL queued-prompt snapshot, pushed on every queue change (enqueue, dequeue, cancel, clear) and after every `session/resume` reply (even when empty, so a reconnect evicts stale queued turns). A snapshot, never a delta. Queued cancel/edit stay REST (`/queued/{messageId}`). |
-| `_mainframe.dev/compaction` | daemon → client (notification) | `{sessionId, phase: "started" \| "done"}` — live compaction progress; the durable transcript marker is `ItemMeta.isCompacted`. |
-| `_mainframe.dev/transcript_cleared` | daemon → client (notification) | `{sessionId}` — the server wiped the session's transcript (plan-mode clear-context); the client re-resumes to converge. |
-| `_mainframe.dev/resync` | daemon → client (notification) | `{sessionId}` — the daemon's view of the chat diverged from what an attached client may hold: `do_load_chat` rebuilt the chat's cache from the transcript and the result changed (a #178 idle-offload reload), or a resume delivery failed after its reply. Cache retention alone never raises it — there is no per-chat cap (spec Decision 36). The client treats it as a staged full replay with no reducer wipe (spec Decision 38), rather than trusting the next delta. |
-| `session/update` `replay_complete` | daemon → client (notification) | The standard ACP update `{sessionUpdate: "replay_complete"}` that ends one `session/resume`'s history, sent before that resume's `state_update` and reply and only when `replayFrom` asked for history. A delivery that fails before the reply sends no `replay_complete` and replies `-32603`; a failure after the reply sends a `_mainframe.dev/resync`. A client builds a full replay off-screen and publishes it on this update. |
+| `_mainframe.dev/gate_resolved` | daemon → client (notification) | `{sessionId, requestId}` pushed to every connection that opted into `gateResolved` and still holds a delivered gate when it resolves elsewhere (another facade client, or the CLI cancelling it); `requestId` is the gate's `session/request_permission` JSON-RPC id (`gate-{id}`). A holder without the opt-in gets the standard `$/cancel_request` with the same `requestId`. The answering connection gets its resolution through its own response exchange, not this frame. |
+| `_mainframe.dev/queue_state` | daemon → client (notification) | `{sessionId, refs: QueuedMessageRef[]}`, only to a connection that opted into `queuedPrompts` — the session's FULL queued-prompt snapshot, pushed on every queue change (enqueue, dequeue, cancel, clear) and after every `session/resume` reply (even when empty, so a reconnect evicts stale queued turns). A snapshot, never a delta. Queued cancel/edit stay REST (`/queued/{messageId}`). |
+| `_mainframe.dev/compaction` | daemon → client (notification) | `{sessionId, phase: "started" \| "done"}`, only with the `compactionProgress` opt-in — live compaction progress; the durable transcript marker is `ItemMeta.isCompacted`. |
+| `_mainframe.dev/retry_status` | daemon → client (notification) | `{sessionId, attempt, maxAttempts?, reason?}`, only with the `retryMarkers` opt-in — a provider call is being retried. The retry marker on the next item upsert's `_meta` reaches every client. |
+| `_mainframe.dev/transcript_cleared` | daemon → client (notification) | `{sessionId}`, only with the `transcriptCleared` opt-in — the server wiped the session's transcript (plan-mode clear-context); the client re-resumes to converge. |
+| `_mainframe.dev/resync` | daemon → client (notification) | `{sessionId}`, only with the `resync` opt-in — the daemon's view of the chat diverged from what an attached client may hold: `do_load_chat` rebuilt the chat's cache from the transcript and the result changed (a #178 idle-offload reload), or a resume delivery failed after its reply. Cache retention alone never raises it — there is no per-chat cap (spec Decision 36). The client treats it as a staged full replay with no reducer wipe (spec Decision 38), rather than trusting the next delta. |
+| `session/update` `replay_complete` | daemon → client (notification) | The standard ACP update `{sessionUpdate: "replay_complete"}` that ends one `session/resume`'s history, sent before that resume's `state_update` and reply and only when `replayFrom` asked for history. A delivery that fails before the reply sends no `replay_complete` and replies `-32603`; a failure after the reply sends a `_mainframe.dev/resync` to a connection with the `resync` opt-in. A client builds a full replay off-screen and publishes it on this update. |
 | `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that resume's `replay_complete` update. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
 | `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot in place of its per-item frames: bounded messages of rows (a row too large for one message continues in the next, marked `continued`), the first `replace: true`, the rest `replace: false` (append); staged until `replay_complete`. See **Turn rows** above. |
 | `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for every turn from the one before the oldest changed turn through the last. |
@@ -1171,7 +1176,8 @@ separately as `historySearch:true`.
 order: the replayed item updates (each an upsert carrying the `created` marker,
 below); one standard `session/update` `replay_complete`; one `state_update`
 reporting the current state; the reply; the redelivered gate, if one is open;
-`_mainframe.dev/compaction`; and `queue_state`. Without history it sends the
+and, for a connection that opted into them, `_mainframe.dev/compaction` and
+`queue_state`. Without history it sends the
 `state_update`, the reply and the same trailing frames. Everything the daemon
 buffered live during the replay is drained after them, in arrival order. A
 client builds the replay off a staging accumulator and publishes it atomically
@@ -1271,7 +1277,8 @@ on the same chat-surface observer, so a late answer is rejected as resolved
 — one observer, no separate synchronization. A still-open gate is
 redelivered by `session/resume` under the same id. Resolution is pushed:
 every connection still holding the delivered gate receives
-`_mainframe.dev/gate_resolved` the moment it resolves (criterion 8), so a
+`_mainframe.dev/gate_resolved` (with the `gateResolved` opt-in) or the standard
+`$/cancel_request` the moment it resolves (criterion 8), so a
 second client's pending gate clears immediately; resume redelivery remains
 the fallback for a client that was disconnected at that moment.
 

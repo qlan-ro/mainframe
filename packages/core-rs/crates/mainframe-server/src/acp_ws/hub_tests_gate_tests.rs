@@ -39,7 +39,9 @@ async fn a_raised_gate_is_delivered_to_attached_connections_and_correlatable() {
 async fn gate_resolution_is_pushed_to_holders_but_not_to_the_answerer() {
     let hub = hub();
     let (_id_a, conn_a, mut rx_a) = hub.register("mock-cli".to_string());
+    conn_a.mark_notifications_opted_in();
     let (_id_b, conn_b, mut rx_b) = hub.register("mock-cli".to_string());
+    conn_b.mark_notifications_opted_in();
     hub.attach(&conn_a, "chat-1");
     hub.attach(&conn_b, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
@@ -69,13 +71,16 @@ async fn gate_resolution_is_pushed_to_holders_but_not_to_the_answerer() {
     assert!(conn_b.peek_gate("gate-req-1").is_none());
 }
 
+/// A gate resolved elsewhere reaches every holder: as `gate_resolved` for a
+/// connection that opted in, as the standard `$/cancel_request` otherwise.
 #[tokio::test]
 async fn a_legacy_surface_resolution_is_pushed_to_every_holder() {
     let hub = hub();
-    let (_id_a, conn_a, mut rx_a) = hub.register("mock-cli".to_string());
-    let (_id_b, conn_b, mut rx_b) = hub.register("mock-cli".to_string());
-    hub.attach(&conn_a, "chat-1");
-    hub.attach(&conn_b, "chat-1");
+    let (_id_a, opted_in, mut rx_a) = hub.register("mock-cli".to_string());
+    opted_in.mark_notifications_opted_in();
+    let (_id_b, plain, mut rx_b) = hub.register("mock-cli".to_string());
+    hub.attach(&opted_in, "chat-1");
+    hub.attach(&plain, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-2"),
@@ -90,14 +95,19 @@ async fn a_legacy_surface_resolution_is_pushed_to_every_holder() {
         request_id: "req-2".to_string(),
     });
 
-    for rx in [&mut rx_a, &mut rx_b] {
-        let frames = drain(rx);
-        assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0]["method"], json!("_mainframe.dev/gate_resolved"));
-        assert_eq!(frames[0]["params"]["requestId"], json!("gate-req-2"));
-    }
-    assert!(conn_a.peek_gate("gate-req-2").is_none());
-    assert!(conn_b.peek_gate("gate-req-2").is_none());
+    let frames = drain(&mut rx_a);
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0]["method"], json!("_mainframe.dev/gate_resolved"));
+    assert_eq!(frames[0]["params"]["requestId"], json!("gate-req-2"));
+    assert_eq!(
+        drain(&mut rx_b),
+        vec![json!({
+            "jsonrpc": "2.0", "method": "$/cancel_request",
+            "params": { "requestId": "gate-req-2" }
+        })]
+    );
+    assert!(opted_in.peek_gate("gate-req-2").is_none());
+    assert!(plain.peek_gate("gate-req-2").is_none());
 }
 
 #[tokio::test]

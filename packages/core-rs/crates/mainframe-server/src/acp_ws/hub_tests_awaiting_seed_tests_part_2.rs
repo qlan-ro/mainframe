@@ -7,6 +7,7 @@
 async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     let control = control_request("req-5");
@@ -55,6 +56,7 @@ async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
 async fn a_second_begin_resume_keeps_what_the_first_buffered() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::Resync {

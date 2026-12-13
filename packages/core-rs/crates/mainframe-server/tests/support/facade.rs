@@ -241,7 +241,8 @@ pub async fn request(
 }
 
 /// Make `chat_id` active on `ws` with a history-free `session/resume` under
-/// request id `id`, discarding every frame through its trailing queue state.
+/// request id `id`, discarding every frame through its reply. A connection
+/// that opted into no notifications gets nothing after it unless a gate is open.
 pub async fn activate(ws: &mut WsClient, facade: &FacadeServer, chat_id: &str, id: i64) {
     ws.send_json(&serde_json::json!({
         "jsonrpc": "2.0", "id": id, "method": "session/resume",
@@ -250,7 +251,6 @@ pub async fn activate(ws: &mut WsClient, facade: &FacadeServer, chat_id: &str, i
     .await;
     let reply = read_until(ws, |frame| frame["id"] == serde_json::json!(id)).await;
     assert!(reply.get("result").is_some(), "activation failed: {reply}");
-    read_until(ws, |frame| frame["method"] == "_mainframe.dev/queue_state").await;
 }
 
 /// Read frames until one satisfies `wanted`, failing after five seconds.

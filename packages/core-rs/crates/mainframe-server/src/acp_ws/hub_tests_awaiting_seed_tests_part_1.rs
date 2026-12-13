@@ -42,6 +42,7 @@ async fn a_revision_during_the_snapshot_await_is_buffered_not_lost() {
 async fn a_raw_frame_during_the_snapshot_await_is_drained_after_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::Resync {
@@ -71,6 +72,7 @@ async fn a_raw_frame_during_the_snapshot_await_is_drained_after_the_replay() {
 async fn a_transcript_clear_during_the_snapshot_await_is_delivered_after_the_replay() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::TranscriptCleared {
@@ -179,6 +181,7 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
 async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    conn.mark_notifications_opted_in();
 
     hub.begin_resume(&conn, "chat-1");
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {

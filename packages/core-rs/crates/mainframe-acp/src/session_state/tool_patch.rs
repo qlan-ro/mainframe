@@ -1,12 +1,12 @@
 //! The tool-call half of the diff engine: two `EncodedItem::ToolCall`
 //! snapshots become one `tool_call_update` patch — omit when unchanged,
-//! value when it differs.
+//! value when it differs, and `_meta` by top-level key.
 
 use mainframe_types::acp::tool_call::ToolCallUpdate;
 use mainframe_types::acp::update::SessionUpdate;
-use serde_json::Value;
 
 use super::create_patch;
+use super::meta_patch::{meta_patch, meta_restated};
 use crate::encoder::EncodedItem;
 
 pub(super) fn tool_call_patch(prev: &EncodedItem, new: &EncodedItem) -> SessionUpdate {
@@ -43,10 +43,10 @@ pub(super) fn tool_call_patch(prev: &EncodedItem, new: &EncodedItem) -> SessionU
         locations: None,
         raw_input: diff_field(pri, nri),
         raw_output: None,
-        meta: if pc != nc {
-            create_patch(nm.clone())
+        meta: if pc == nc {
+            meta_patch(pm, nm)
         } else {
-            diff_meta(pm, nm)
+            meta_restated(pm, nm)
         },
     })
 }
@@ -59,15 +59,6 @@ fn diff_field<T: Clone + PartialEq>(prev: &T, new: &T) -> Option<Option<T>> {
     } else {
         create_patch(Some(new.clone()))
     }
-}
-
-/// `meta` is itself `Option<Value>` (absent vs. present, not a patch field on
-/// [`EncodedItem`]) — unlike `diff_field`, a change here can legitimately
-/// null the wire field (a tool call losing its subagent-parent relation
-/// would be `Some(None)`), so this compares one level deeper than
-/// `create_patch` alone would.
-fn diff_meta(prev: &Option<Value>, new: &Option<Value>) -> Option<Option<Value>> {
-    if prev == new { None } else { Some(new.clone()) }
 }
 
 #[cfg(test)]

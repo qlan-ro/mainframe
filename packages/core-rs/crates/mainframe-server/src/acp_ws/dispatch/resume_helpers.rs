@@ -80,7 +80,7 @@ pub(super) fn fail_resume(failure: ResumeFailure<'_>) {
     // unseeded slot has no stream to queue against, and the buffer it does
     // hold is about to be dropped.
     if failures == 1 {
-        connection.send_json(&mainframe_acp::resync_notification(session_id));
+        connection.send_resync(session_id);
     }
     if !replied {
         connection.forget_chat(session_id);

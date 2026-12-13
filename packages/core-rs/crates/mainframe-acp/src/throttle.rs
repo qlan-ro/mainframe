@@ -138,13 +138,10 @@ fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> 
     }
 }
 
-/// If `last` and `update` are same-id chunks of the same message kind,
-/// concatenate `update`'s delta onto `last` in place and report the merge.
-/// The merged chunk takes `update`'s `_meta` whenever it is `Some`: the
-/// earlier chunk's meta would otherwise win by default (it merges
-/// INTO that chunk), and if that earlier meta carried `streaming: true` while
-/// the committing update's meta dropped it, the flag would never clear on
-/// the client.
+/// If `last` and `update` are same-id chunks of the same message kind with
+/// the same `_meta`, concatenate `update`'s delta onto `last` in place and
+/// report the merge. A chunk's `_meta` describes that chunk alone, so chunks
+/// that differ there stay apart.
 fn try_merge_chunk(last: Option<&mut SessionUpdate>, update: &SessionUpdate) -> bool {
     let Some(last) = last else {
         return false;
@@ -158,17 +155,13 @@ fn try_merge_chunk(last: Option<&mut SessionUpdate>, update: &SessionUpdate) -> 
     let Some((update_id, update_delta, update_meta)) = chunk_parts(update) else {
         return false;
     };
-    let update_meta = update_meta.clone();
     let Some((last_id, last_text, last_meta)) = chunk_parts_mut(last) else {
         return false;
     };
-    if last_id != update_id {
+    if last_id != update_id || *last_meta != *update_meta {
         return false;
     }
     last_text.push_str(update_delta);
-    if update_meta.is_some() {
-        *last_meta = update_meta;
-    }
     true
 }
 
@@ -193,10 +186,8 @@ fn same_chunk_kind(a: &SessionUpdate, b: &SessionUpdate) -> bool {
 /// text chunks correctly blocks their merge, since merging is
 /// adjacent-only).
 ///
-/// The chunk's id, text delta, and its OWN `_meta` (`ContentChunk.meta` —
-/// where `content_revision` rides the item's changed `ItemMeta`, per
-/// `session_state.rs`'s chunk-extension arm; `ContentBlock::Text`'s inner
-/// `meta` is a different, content-level field, e.g. a truncation marker).
+/// The chunk's id, text delta, and its own `_meta` (`ContentChunk.meta`, not
+/// `ContentBlock::Text`'s inner content-level `meta`, e.g. a truncation marker).
 fn chunk_parts(update: &SessionUpdate) -> Option<(&str, &str, &Option<Value>)> {
     let chunk = match update {
         SessionUpdate::AgentMessageChunk(c)
@@ -210,7 +201,7 @@ fn chunk_parts(update: &SessionUpdate) -> Option<(&str, &str, &Option<Value>)> {
     }
 }
 
-fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &mut Option<Value>)> {
+fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &Option<Value>)> {
     let chunk = match update {
         SessionUpdate::AgentMessageChunk(c)
         | SessionUpdate::UserMessageChunk(c)
@@ -221,7 +212,7 @@ fn chunk_parts_mut(update: &mut SessionUpdate) -> Option<(&str, &mut String, &mu
         ContentBlock::Text { text, .. } => text,
         _ => return None,
     };
-    Some((chunk.message_id.as_str(), text, &mut chunk.meta))
+    Some((chunk.message_id.as_str(), text, &chunk.meta))
 }
 
 #[cfg(test)]

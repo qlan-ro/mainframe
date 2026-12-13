@@ -1,5 +1,5 @@
 use super::FacadeConnection;
-use mainframe_acp::ClientOptions;
+use mainframe_acp::{ClientOptions, OptInNotification};
 use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::Ordering;
 
@@ -25,6 +25,20 @@ impl FacadeConnection {
 
     pub(crate) fn options(&self) -> ClientOptions {
         *self.options.lock_recover()
+    }
+
+    /// Sends one of Mainframe's own notifications, unthrottled, if this
+    /// connection opted into it.
+    pub(crate) fn send_opted_in<T: serde::Serialize>(&self, kind: OptInNotification, note: &T) {
+        if self.options().wants(kind) {
+            self.send_json(note);
+        }
+    }
+
+    /// `_mainframe.dev/resync` for one session, unthrottled, if opted into.
+    pub(crate) fn send_resync(&self, session_id: &str) {
+        let note = mainframe_acp::resync_notification(session_id);
+        self.send_opted_in(OptInNotification::Resync, &note);
     }
 
     pub(crate) fn is_heartbeat_opted_in(&self) -> bool {
@@ -92,5 +106,17 @@ impl FacadeConnection {
 
     pub(crate) fn mark_turn_rows_opted_in(&self) {
         self.opt_in(|options| options.turn_rows = true);
+    }
+
+    /// Every notification opt-in, as Mainframe's own clients send them.
+    pub(crate) fn mark_notifications_opted_in(&self) {
+        self.opt_in(|options| {
+            options.queued_prompts = true;
+            options.retry_markers = true;
+            options.gate_resolved = true;
+            options.compaction_progress = true;
+            options.resync = true;
+            options.transcript_cleared = true;
+        });
     }
 }
