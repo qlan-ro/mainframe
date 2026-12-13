@@ -4,7 +4,6 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -74,24 +73,10 @@ impl FacadeConnection {
         }
     }
 
-    /// Take a place in this session's lock queue NOW, for a caller that will
-    /// await the guard from a spawned task. Tokio's mutex is fair in first-poll
-    /// order, and a spawned task is first polled whenever the runtime gets to
-    /// it — so two frames spawned back to back could acquire in either order.
-    /// Polling once here, on the socket loop, makes arrival order the
-    /// acquisition order.
+    /// Take a place in this session's lock queue NOW, on the socket loop, so
+    /// arrival order is acquisition order ([`SessionLockWait::enqueue`]).
     pub(crate) fn enqueue_prompt_lock(&self, session_id: &str) -> SessionLockWait {
-        // `unconstrained`: tokio's `Acquire::poll` checks the coop budget
-        // before the semaphore, so a spent budget would report Pending with
-        // no waiter registered — queued in name, last in line in fact.
-        let mut acquire = Box::pin(tokio::task::coop::unconstrained(
-            self.session_prompt_lock(session_id).lock_owned(),
-        ));
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        match acquire.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(guard) => SessionLockWait::Held(guard),
-            std::task::Poll::Pending => SessionLockWait::Queued(acquire),
-        }
+        SessionLockWait::enqueue(self.session_prompt_lock(session_id))
     }
 
     /// Acquire this session's prompt-serialization lock, creating it on
@@ -188,12 +173,6 @@ impl FacadeConnection {
         }
     }
 
-    /// A pre-serialized frame, sent unthrottled — a spawned `session/prompt`
-    /// reply, which belongs to no session's update FIFO.
-    pub(crate) fn send_raw(&self, payload: String) {
-        self.send_frame(payload);
-    }
-
     /// Dispatch one throttle-drained frame: an update through the normal
     /// `session/update` envelope, a raw frame as-is, or a revision-
     /// cursor boundary as `_mainframe.dev/cursor` — only for a
@@ -215,7 +194,7 @@ impl FacadeConnection {
 
     /// Remember a delivered `session/request_permission` for answer
     /// correlation, without sending anything — the send is a separate step
-    /// (`send_raw`/`send_throttled`) so the live raise path can throttle it
+    /// (`send_throttled`) so the live raise path can throttle it
     /// while registration itself stays unconditional and immediate.
     pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest) {
         self.locked_gates().insert(

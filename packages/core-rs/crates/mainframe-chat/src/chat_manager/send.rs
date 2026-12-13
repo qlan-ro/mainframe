@@ -135,16 +135,16 @@ impl ChatManager {
             message,
             message_uuid,
             is_queued,
-            task_result: delivery.input_id().is_some(),
+            task_result: delivery.is_task_result(),
             text: outgoing.text,
             images: outgoing.images,
         };
         match delivery {
-            Delivery::Steer | Delivery::InputSteer(_) => {
+            Delivery::Steer { .. } | Delivery::InputSteer(_) => {
                 self.deliver_steer(post, session, pending).await?;
                 Ok(None)
             }
-            Delivery::Turn { handoff } => {
+            Delivery::Turn { handoff, .. } => {
                 pending.text = with_handoff(handoff, pending.text);
                 self.deliver_turn(post, session, pending).await
             }

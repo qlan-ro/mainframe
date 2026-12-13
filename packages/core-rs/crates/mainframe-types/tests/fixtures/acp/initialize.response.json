@@ -7,6 +7,15 @@
   },
   "capabilities": {
     "session": {
+      "prompt": {
+        "_meta": {
+          "_mainframe.dev": {
+            "delivery": ["hold", "steer", "steer_only"],
+            "attachmentIds": true,
+            "command": true
+          }
+        }
+      },
       "_meta": {
         "_mainframe.dev": {
           "scratchRoot": "/Users/dev/.mainframe/scratch"
@@ -16,7 +25,6 @@
     "_meta": {
       "_mainframe.dev": {
         "richPermissionAnswers": true,
-        "queuedPrompts": true,
         "retryMarkers": true,
         "heartbeatIntervalMs": 15000,
         "itemCreationMarkers": true,

@@ -27,7 +27,6 @@ pub const DEFAULT_HEARTBEAT_INTERVAL_MS: u64 = 15_000;
 pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabilities {
     MainframeCapabilities {
         rich_permission_answers: Some(true),
-        queued_prompts: Some(true),
         retry_markers: Some(true),
         heartbeat_interval_ms: Some(heartbeat_interval_ms as i64),
         item_creation_markers: Some(true),

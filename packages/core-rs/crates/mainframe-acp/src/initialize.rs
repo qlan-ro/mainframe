@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::capabilities::mainframe_capabilities;
 use crate::client_options::ClientOptions;
 use crate::connection::DaemonInfo;
+use crate::prompt::prompt_capabilities;
 use crate::rpc;
 
 /// The version is read before anything else, so a malformed one is
@@ -63,10 +64,12 @@ fn requested_version(params: &Value) -> Result<ProtocolVersion, &'static str> {
         .ok_or("protocolVersion must be an integer from 0 to 65535")
 }
 
-/// `session: {}` advertises the seven baseline session methods; Mainframe's
-/// own features ride `_meta["_mainframe.dev"]` on the object they extend.
+/// `session` advertises the seven baseline session methods and the prompt
+/// content Mainframe accepts; Mainframe's own features ride
+/// `_meta["_mainframe.dev"]` on the object they extend.
 fn agent_capabilities(daemon: &DaemonInfo, options: ClientOptions) -> Value {
     let mut session = Map::new();
+    session.insert("prompt".into(), prompt_capabilities());
     if let Some(scratch_root) = &daemon.scratch_root {
         let meta = SessionCapabilitiesMeta {
             scratch_root: Some(scratch_root.clone()),

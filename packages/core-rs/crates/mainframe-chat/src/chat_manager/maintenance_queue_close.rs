@@ -87,7 +87,7 @@ impl ChatManager {
         self.shared
             .messages
             .lock_recover()
-            .remove_by_id(chat_id, &input.message.id);
+            .take_prompt(chat_id, &input.message.id);
         Ok(())
     }
 

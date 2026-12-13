@@ -1,0 +1,63 @@
+//! Stopping a session for `session/cancel` and `session/close`, in order
+//! with its admissions from every connection. A Stop queues at the session's
+//! gate as it arrives, an admission as it gets there, and each takes the
+//! gate in turn. A Stop waits only for the admissions ahead of it; a prompt
+//! behind it is admitted once the stopped turn has ended, so neither the
+//! Stop's pause nor the stopped turn's end holds it, and an admission looks
+//! for its withdrawal only once past the gate.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use mainframe_types::acp::extensions::PromptWithdrawal;
+use mainframe_types::sync::LockExt as _;
+
+use super::super::facade_conn::SessionLockWait;
+use super::{PromptDesk, Waiter};
+
+/// A Stop queued at the session's gate, with the held prompts it withdrew.
+pub(crate) struct SessionStop {
+    desk: Arc<PromptDesk>,
+    session: String,
+    held: Vec<String>,
+    turn: SessionLockWait,
+}
+
+impl SessionStop {
+    /// Once the admissions under way are done, takes back the withdrawn
+    /// prompts and then runs `stop`. Later admissions wait for it to return.
+    pub(crate) async fn run<T>(self, stop: impl Future<Output = T>) -> T {
+        let _turn = self.turn.guard().await;
+        for message_id in &self.held {
+            self.desk.port.withdraw(&self.session, message_id).await;
+        }
+        stop.await
+    }
+}
+
+impl PromptDesk {
+    /// A place at `session`'s gate, in the order of this call.
+    pub(super) fn enter_gate(&self, session: &str) -> SessionLockWait {
+        SessionLockWait::enqueue(self.gates.get(session))
+    }
+
+    /// Withdraws every prompt `session` holds that is not inserted, for the
+    /// reason `reason` gives its waiting attempts, and queues the Stop in the
+    /// same step: a prompt claimed before is covered, one claimed after waits.
+    pub(super) fn begin_stop(
+        self: &Arc<Self>,
+        session: &str,
+        reason: impl Fn(&[Waiter]) -> PromptWithdrawal,
+    ) -> SessionStop {
+        let mut ledger = self.ledger.lock_recover();
+        let held = ledger.withdraw_session(session, reason);
+        let turn = self.enter_gate(session);
+        drop(ledger);
+        SessionStop {
+            desk: Arc::clone(self),
+            session: session.to_owned(),
+            held,
+            turn,
+        }
+    }
+}

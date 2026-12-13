@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat_manager::send_entry::LiveSession;
 
 impl ChatManager {
     /// Command dispatch: store and emit the user's text, title the chat, hand the
@@ -6,11 +7,11 @@ impl ChatManager {
     pub(in crate::chat_manager) async fn dispatch_command(
         &self,
         cmd: CommandMeta,
-        post: &Arc<Mutex<ActiveChat>>,
-        session: &Arc<dyn AdapterSession>,
+        (post, session): &LiveSession,
         chat_id: &str,
         content: &str,
         handoff: Option<&str>,
+        message_id: Option<&str>,
     ) -> Result<(), SendError> {
         // A command dispatched while another turn is already running is not a
         // turn start — a turn is already in progress. Only a command sent to a
@@ -23,27 +24,13 @@ impl ChatManager {
                 text: content.to_string(),
                 parent_tool_use_id: None,
             })],
-            HashMap::new(),
+            HashMap::from([("provisional".to_owned(), serde_json::json!(true))]),
             None,
-            None,
+            message_id.map(str::to_owned),
         );
         self.assign_initial_title(post, chat_id, content);
 
-        let result = if cmd.source == "mainframe" {
-            let resolved_args = cmd
-                .args
-                .clone()
-                .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
-            let wrapped = wrap_mainframe_command(&cmd.name, resolved_args.as_deref());
-            session
-                .send_message(with_handoff(handoff, wrapped), Vec::new(), None)
-                .await
-        } else {
-            session
-                .send_command(cmd.name.clone(), cmd.args.clone())
-                .await
-        };
-        if let Err(error) = result {
+        if let Err(error) = hand_over(session, &cmd, handoff, &message.id).await {
             let error = SendError::from(error);
             if error.never_delivered() {
                 self.shared
@@ -51,9 +38,12 @@ impl ChatManager {
                     .lock_recover()
                     .remove_by_id(chat_id, &message.id);
                 self.event_handler.emit_display(chat_id);
+            } else {
+                self.reveal_send(chat_id, &message.id);
             }
             return Err(error);
         }
+        self.reveal_send(chat_id, &message.id);
         let now = now_iso8601();
         self.set_working(post, &now);
         // Commands are never queued behind a running turn, so acceptance
@@ -67,4 +57,28 @@ impl ChatManager {
         }
         Ok(())
     }
+}
+
+/// Mainframe-source commands go out as a wrapped message under the stored
+/// message's id; the rest are the CLI's own commands.
+async fn hand_over(
+    session: &Arc<dyn AdapterSession>,
+    cmd: &CommandMeta,
+    handoff: Option<&str>,
+    message_id: &str,
+) -> Result<(), AdapterError> {
+    if cmd.source != "mainframe" {
+        return session
+            .send_command(cmd.name.clone(), cmd.args.clone())
+            .await;
+    }
+    let resolved_args = cmd
+        .args
+        .clone()
+        .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
+    let wrapped = wrap_mainframe_command(&cmd.name, resolved_args.as_deref());
+    let uuid = Some(message_id.to_owned());
+    session
+        .send_message(with_handoff(handoff, wrapped), Vec::new(), uuid)
+        .await
 }

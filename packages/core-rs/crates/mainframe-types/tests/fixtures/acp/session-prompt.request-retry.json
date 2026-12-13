@@ -1,0 +1,10 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "prompt": [
+    { "type": "text", "text": "Compare with " },
+    { "type": "resource_link", "uri": "file:///workspace/notes.md", "name": "notes.md" }
+  ],
+  "idempotencyKey": "6f1c2d84-5b0e-4f53-9a7e-2c7d1e0b9a41",
+  "_meta": { "_mainframe.dev": { "delivery": "steer" } }
+}

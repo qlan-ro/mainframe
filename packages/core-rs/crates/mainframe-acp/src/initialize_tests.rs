@@ -69,19 +69,37 @@ fn extensions_ride_the_capability_objects_they_extend() {
     let result = &reply["result"];
     assert!(result.get("_meta").is_none(), "{result}");
     assert_eq!(
-        result["capabilities"]["_meta"]["_mainframe.dev"]["queuedPrompts"],
+        result["capabilities"]["_meta"]["_mainframe.dev"]["richPermissionAnswers"],
         true
     );
+    let session = &result["capabilities"]["session"];
     assert_eq!(
-        result["capabilities"]["session"],
-        json!({ "_meta": { "_mainframe.dev": { "scratchRoot": "/data/scratch" } } })
+        session["_meta"],
+        json!({ "_mainframe.dev": { "scratchRoot": "/data/scratch" } })
     );
+    assert_eq!(session["prompt"], crate::prompt::prompt_capabilities());
 }
 
 #[test]
 fn a_daemon_without_a_scratch_root_still_advertises_baseline_sessions() {
     let reply = initialize(json!({ "protocolVersion": 2, "info": info() }));
-    assert_eq!(reply["result"]["capabilities"]["session"], json!({}));
+    let session = &reply["result"]["capabilities"]["session"];
+    assert!(session.get("_meta").is_none(), "{session}");
+    assert!(session.get("prompt").is_some(), "{session}");
+}
+
+/// A client learns the delivery modes from the standard prompt capability,
+/// and the shape is the one the TypeScript client pins.
+#[test]
+fn the_delivery_modes_ride_the_standard_prompt_capability() {
+    let reply = initialize(json!({ "protocolVersion": 2, "info": info() }));
+    let prompt = &reply["result"]["capabilities"]["session"]["prompt"];
+    let mut pinned: Value = serde_json::from_str(include_str!(
+        "../../mainframe-types/tests/fixtures/acp/extensions.prompt-capabilities.json"
+    ))
+    .unwrap();
+    pinned.as_object_mut().unwrap().remove("_provenance");
+    assert_eq!(prompt, &json!({ "_meta": { "_mainframe.dev": pinned } }));
 }
 
 /// `turnRows` is advertised only to a client that asked for it.
@@ -93,7 +111,7 @@ fn turn_rows_is_advertised_only_when_the_client_asks() {
             json!({ "protocolVersion": 2, "info": info(), "capabilities": capabilities }),
         );
         let extensions = &reply["result"]["capabilities"]["_meta"]["_mainframe.dev"];
-        assert_eq!(extensions["queuedPrompts"], true);
+        assert_eq!(extensions["retryMarkers"], true);
         assert_eq!(extensions.get("turnRows"), advertised);
     }
 }

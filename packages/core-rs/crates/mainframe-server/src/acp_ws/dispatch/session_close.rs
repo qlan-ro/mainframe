@@ -1,25 +1,25 @@
-//! `session/close`: the session stops being active at once, so later prompts
-//! are refused. Then, in the session's queue order, its open requests are
-//! withdrawn, its turn, delegated children and background tasks are stopped,
-//! and a cancelled turn's last frames go out before the `{}` reply. Closing
-//! an inactive or unknown session is a no-op. The adapter process stays up
-//! for the idle release to reclaim.
+//! `session/close`: the session stops being active here at once, so later
+//! prompts from this connection are refused, and every prompt the session
+//! holds that is not inserted yet is withdrawn, from every connection. Then,
+//! in the session's queue order, its open requests are withdrawn, the held
+//! prompts are taken back, its turn, delegated children and background tasks
+//! are stopped, and a cancelled turn's last frames go out before the `{}`
+//! reply. Closing an inactive or unknown session is a no-op. The adapter
+//! process stays up for the idle release to reclaim.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use mainframe_acp::{gate_request_id, rpc};
+use mainframe_chat::chat_manager::SendError;
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest};
 use serde_json::json;
-use tokio::sync::broadcast::{Receiver, error::RecvError};
 
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::FacadeConnection;
+use super::super::prompts::SessionStop;
+use super::super::turn_end::TurnEnd;
 use super::params_session_id;
-
-/// How long a close waits for a cancelled turn to report its end.
-const TURN_END_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) fn start_close(
     request: JsonRpcRequest,
@@ -32,16 +32,22 @@ pub(super) fn start_close(
         return;
     };
     let was_active = connection.deactivate(&session_id);
+    // Withdrawn here, on the socket loop, so the close covers exactly the prompts before it.
+    let stop = was_active.then(|| ctx.chat.prompts.close_session(&session_id, connection));
     // Queued here, on the socket loop, so a close cannot overtake an earlier prompt.
     let wait = connection.enqueue_prompt_lock(&session_id);
     let (ctx, connection) = (Arc::clone(ctx), Arc::clone(connection));
     tokio::spawn(async move {
         let _guard = wait.guard().await;
-        let active = connection.deactivate(&session_id) || was_active;
-        let outcome = if active {
-            close(&ctx, &connection, &session_id).await
-        } else {
-            Ok(())
+        // A resume queued ahead of the close may have made the session active again.
+        let stop = match (connection.deactivate(&session_id), stop) {
+            (_, Some(stop)) => Some(stop),
+            (true, None) => Some(ctx.chat.prompts.close_session(&session_id, &connection)),
+            (false, None) => None,
+        };
+        let outcome = match stop {
+            Some(stop) => close(&ctx, &connection, &session_id, stop).await,
+            None => Ok(()),
         };
         let response = match outcome {
             Ok(()) => rpc::success_response(request.id, json!({})),
@@ -55,26 +61,37 @@ async fn close(
     ctx: &AppCtx,
     connection: &FacadeConnection,
     session_id: &str,
+    stop: SessionStop,
 ) -> Result<(), JsonRpcErrorObject> {
     release_pending(connection, session_id);
-    let manager = &ctx.chat.chat_manager;
-    let mut finished = ctx.chat.facade_hub.subscribe_turn_finished();
-    let working = manager.is_chat_working(session_id);
-    manager.kill_background_tasks(session_id).await;
-    if let Err(error) = manager.stop_chat(session_id).await {
-        tracing::warn!(session_id, %error, "session/close could not stop the session");
-        return Err(rpc::internal_error("session could not be stopped"));
-    }
-    if working && !turn_ended(&mut finished, ctx, session_id).await {
-        tracing::warn!(
-            session_id,
-            "session/close timed out waiting for the turn to end"
-        );
-        return Err(rpc::internal_error("session did not stop in time"));
+    let stopped = stop.run(stop_session(ctx, session_id)).await;
+    match stopped {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::warn!(
+                session_id,
+                "session/close timed out waiting for the turn to end"
+            );
+            return Err(rpc::internal_error("session did not stop in time"));
+        }
+        Err(error) => {
+            tracing::warn!(session_id, %error, "session/close could not stop the session");
+            return Err(rpc::internal_error("session could not be stopped"));
+        }
     }
     ctx.chat.facade_hub.flush_connection(connection);
-    crate::chat_viewers::detach_facade(ctx, connection, session_id);
+    crate::chat_viewers::close_facade_session(ctx, connection, session_id);
     Ok(())
+}
+
+/// Stops the session's turn, delegated children and background tasks:
+/// whether the turn, if one ran, ended in time.
+async fn stop_session(ctx: &AppCtx, session_id: &str) -> Result<bool, SendError> {
+    let manager = &ctx.chat.chat_manager;
+    let end = TurnEnd::watch(&ctx.chat.facade_hub, manager, session_id);
+    manager.kill_background_tasks(session_id).await;
+    manager.stop_chat(session_id).await?;
+    Ok(end.ended(manager, session_id).await)
 }
 
 /// The close cleanup point for requests this connection still holds open on
@@ -85,23 +102,4 @@ pub(super) fn release_pending(connection: &FacadeConnection, session_id: &str) {
         let request_id = gate_request_id(&gate.request.request_id);
         connection.send_json(&rpc::cancel_request_notification(&request_id));
     }
-}
-
-/// Whether the session's turn ended before [`TURN_END_TIMEOUT`].
-async fn turn_ended(finished: &mut Receiver<String>, ctx: &AppCtx, session_id: &str) -> bool {
-    let wait = async {
-        loop {
-            match finished.recv().await {
-                Ok(chat_id) if chat_id == session_id => return,
-                Ok(_) => {}
-                Err(RecvError::Lagged(_)) => {
-                    if !ctx.chat.chat_manager.is_chat_working(session_id) {
-                        return;
-                    }
-                }
-                Err(RecvError::Closed) => return,
-            }
-        }
-    };
-    tokio::time::timeout(TURN_END_TIMEOUT, wait).await.is_ok()
 }

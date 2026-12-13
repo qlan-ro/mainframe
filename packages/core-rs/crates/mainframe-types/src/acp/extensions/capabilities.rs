@@ -9,8 +9,6 @@ pub struct MainframeCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rich_permission_answers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub queued_prompts: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_markers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heartbeat_interval_ms: Option<i64>,
