@@ -1,8 +1,9 @@
 //! Delivering a resume in ACP's order, behind the freshly seeded stream
 //! (`FacadeHub::reset_session`): the history (as turn rows for a connection
-//! that opted in), one standard `replay_complete` when `replayFrom` asked for
-//! history, the current `state_update`, the reply, then the redelivered gate,
-//! compaction phase and queue snapshot.
+//! that opted in), each replayed child's own `replay_complete`, one for the
+//! root when `replayFrom` asked for history, the children's and the root's
+//! current state, the reply, then the redelivered gate, compaction phase and
+//! queue snapshot.
 
 use std::sync::Arc;
 
@@ -53,10 +54,12 @@ pub(super) fn deliver_seed(
     };
     hub.reset_session(connection, session_id, seed, |conn| {
         if history {
+            conn.begin_child_replay(session_id);
             match plan {
                 Some(plan) => conn.send_row_replay(session_id, updates, plan),
                 None => conn.send_replay(session_id, updates),
             }
+            conn.finish_child_replay(session_id);
             conn.send_update(
                 session_id,
                 SessionUpdate::ReplayComplete(ReplayComplete::default()),

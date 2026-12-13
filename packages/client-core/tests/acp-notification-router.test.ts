@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { JsonRpcNotification } from '@qlan-ro/mainframe-types';
+import { AcpChildSessions } from '../src/acp-child-sessions';
 import { AcpInboundRequests } from '../src/acp-inbound-requests';
 import { AcpNotificationRouter, type NotificationMethod } from '../src/acp-notification-router';
 import { runtime } from './runtime';
@@ -34,7 +35,12 @@ function rig() {
     (...args: unknown[]) =>
       void deliveries.push([method, ...args]);
   const inbound = new AcpInboundRequests(runtime, { result: vi.fn(), error: vi.fn() }, false);
-  const router = new AcpNotificationRouter(runtime, logged('_mainframe.dev/heartbeat'), inbound);
+  const router = new AcpNotificationRouter(
+    runtime,
+    logged('_mainframe.dev/heartbeat'),
+    inbound,
+    new AcpChildSessions(),
+  );
   const unsubscribe = Object.entries(SUBSCRIBE).map(([method, on]) => on(router, logged(method)));
   unsubscribe.push(router.onUnknownSessionUpdate(logged('session/update#unknown')));
   const notify = (method: string, params: unknown) =>

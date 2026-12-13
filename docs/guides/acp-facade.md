@@ -237,6 +237,8 @@ The daemon coalesces updates per connection every 100 ms, so several chunks for 
 | `tool_call_content_chunk` | `toolCallId`, one `content` entry | Append one entry to the tool call's content. |
 | `state_update` | `state`, `stopReason?` | The session's run state. |
 | `usage_update` | `used?`, `size?`, `cost?` | Context-window occupancy. Each field patches on its own. |
+| `subagent_update` | a child's `sessionId`, patch fields `title`, `description`, `state`, `cwd` | Announces a child session or updates it. See "Subagents". |
+| `session_message`, `session_message_chunk` | `messageId`, `senderSessionId?`, `recipientSessionId?`, `content` | A message a child session received. See "Subagents". |
 
 ### Items and ids
 
@@ -262,11 +264,11 @@ A tool call starts with a `tool_call_update` carrying `title`, `kind`, `status: 
 
 Results arrive as `content` entries. A plain result is `{ type: "content", content: { type: "text", ... } }`. An edit result adds a `diff` entry with the affected path in `changes` and a git patch in `patch`; its own `_meta["_mainframe.dev"]` carries the structured hunks and the full before/after file text if you want to render a richer diff than the patch. A truncated result's text block carries `_meta["_mainframe.dev"]: { truncated: true, fullBytes }`; the full output is at `GET /api/chats/{id}/tool-result/{toolUseId}`.
 
-Subagents are flat: a subagent's tool calls are ordinary tool-call items whose `_meta["_mainframe.dev"].parentToolCallId` names the launching tool call.
+A subagent the daemon can identify runs in a child session of its own (see "Subagents"). Any other subagent stays flat: its items are ordinary items on the parent whose `_meta["_mainframe.dev"].parentToolCallId` names the launching tool call.
 
 ### Turn state
 
-`state_update` has four states in the schema. The daemon emits `running` when a turn starts, `requires_action` while the turn waits for an answer to a gate, `running` again once it has one, and `idle` when the turn ends. `requires_action` carries the same `_meta["_mainframe.dev"].startedAtMs` as the turn's `running`. A `session/resume` reports `requires_action` when the session's turn is waiting on a gate. `unknown` is not emitted today. `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
+`state_update` has four states in the schema. The daemon emits `running` when a turn starts, `requires_action` while the turn waits for an answer to a gate, `running` again once it has one, and `idle` when the turn ends. `requires_action` carries the same `_meta["_mainframe.dev"].startedAtMs` as the turn's `running`. A `session/resume` reports `requires_action` when the session's turn is waiting on a gate. The daemon emits `unknown` only for a child session (see "Subagents"). `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
 
 ### Display metadata
 
@@ -497,6 +499,33 @@ One socket can hold many active sessions; frames carry `sessionId`. If your clie
 
 Coming back is a `session/resume`.
 
+## Subagents
+
+A subagent the daemon can identify becomes a child session: a session with its own `sessionId` that the daemon creates and owns. Its messages, thoughts, tool calls and state arrive as ordinary `session/update` notifications under the child's `sessionId`. Treat child ids as opaque; today every depth reads `{chatId}/agent/{toolCallId}`.
+
+A launching tool call becomes a child when its `_meta["_mainframe.dev"]` has `subagent: true`, its `rawInput` has a `prompt`, it does not run with `isolation`, and any `cwd` it names is absolute. That covers Claude Code `Task`/`Agent` launches, in the foreground or background, and Codex collab agents. A resumed round of an agent (Claude Code `SendMessage`), an isolated or relative-directory launch, and work whose launch the daemon cannot place stay flat on the parent.
+
+**Announcement.** Before any frame or request names a child, its immediate parent sends `subagent_update` with the child's `sessionId`, `title`, `description` (the agent type), `state`, and `cwd` when the launch moved the child out of the parent's directory. A nested child is announced on the child that launched it. The child then gets its own `state_update` and a `session_message` with the prompt its parent sent:
+
+```json
+{ "sessionId": "chat_1", "update": { "sessionUpdate": "subagent_update", "sessionId": "chat_1/agent/toolu_01",
+  "title": "Find the flaky test", "description": "Explore", "state": { "state": "running" } } }
+{ "sessionId": "chat_1/agent/toolu_01", "update": { "sessionUpdate": "state_update", "state": "running" } }
+{ "sessionId": "chat_1/agent/toolu_01", "update": { "sessionUpdate": "session_message", "messageId": "prompt:toolu_01",
+  "senderSessionId": "chat_1", "recipientSessionId": "chat_1/agent/toolu_01",
+  "content": [ { "type": "text", "text": "Find it" } ], "_meta": { "_mainframe.dev": { "created": true } } } }
+```
+
+A user-role item in the child's transcript is a message the child received. It arrives as `session_message` or `session_message_chunk` without `senderSessionId`, because the daemon cannot tell who sent it.
+
+**State.** Each change goes out twice, back to back: `subagent_update.state` on the parent, then `state_update` on the child. A child is `running` from its first frame and `requires_action` while one of its gates is open. It goes `idle` when its launch ends, with `end_turn` on success, `error` on failure and `cancelled` when stopped, and `running` again if a later round reopens it. A background launch stays `running` until its end is reported. If the parent's turn ends while a foreground child still reads as running, the child goes `unknown`: the daemon lost track of it, which says nothing about how it ended.
+
+**Requests.** A permission request or question for a child's tool call carries the child's `sessionId`. Answer it by its JSON-RPC id as usual; `$/cancel_request` withdraws it as for any session. A child accepts nothing else from the client: any request that names a child fails with `-32602`, and a notification naming one, `session/cancel` included, is ignored. Children advertise no `capabilities`, and `session/list` never returns them. To stop a child, cancel or close its root.
+
+**Resume.** A `session/resume` with replay announces each child, without state, before its first replayed frame, then sends each announced child its own `replay_complete` before the root's. Child `state_update`s are not replayed. After the root's `replay_complete`, each child's current state follows on its parent: `idle` with its stop reason if it ended, `running` if the root is running and the child runs in the foreground, and nothing otherwise, which leaves it unconfirmed. Without replay, a child is announced again before anything names it, such as a redelivered gate.
+
+**Extension payloads.** Turn rows, replay batches and history pages stay root-scoped, so the child items they carry keep `parentToolCallId`. Item ids are unique across a root and all its children: a client that shows children inside the root's transcript can apply both forms to one accumulator.
+
 ## Errors
 
 | Code | Meaning |
@@ -504,7 +533,7 @@ Coming back is a `session/resume`.
 | `-32700` | The frame was not JSON. |
 | `-32600` | The frame was JSON but not a JSON-RPC message, a request came before `initialize`, or `initialize` came after another request. |
 | `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services). |
-| `-32602` | Params failed validation; `message` says which field. |
+| `-32602` | Params failed validation; `message` says which field. Also any request that names a child session. |
 | `-32603` | The daemon failed while handling the call. With the `resync` opt-in, a `_mainframe.dev/resync` may follow. |
 | `-32022` | Unsupported `protocolVersion`; `data` has `requested` and `supported`. |
 | `-32002` | `session not found` with `data.sessionId`: the session is unknown, belongs to another adapter, or is not active on this connection. `session unavailable: ...`: the chat cannot run or its adapter refused the send. |
@@ -520,6 +549,7 @@ If you already have an ACP client, expect these deviations:
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
 - A failed turn ends with stop reason `error` but carries no `error` object.
 - `session/delete` is soft: the deleted chat's record, worktree and provider transcript stay on disk.
+- Only subagents the daemon can identify become child sessions; the rest stay flat on the parent. A parent's state lists no child as `background` work, a launching tool call carries no `session` content item, and a `session_message` carries no `senderMessageId` or `recipientMessageId`.
 - Everything under `_meta["_mainframe.dev"]` and every `_mainframe.dev/*` method is additive. Ignore what you do not understand.
 
 ## A minimal client

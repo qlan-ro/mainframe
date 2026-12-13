@@ -18,6 +18,7 @@
 
 pub mod binary_frame;
 mod capabilities;
+pub mod children;
 mod client_options;
 mod connection;
 mod container_index;

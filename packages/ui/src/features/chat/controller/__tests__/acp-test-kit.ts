@@ -37,6 +37,7 @@ import type {
   TranscriptClearedListener,
   TurnRowListener,
 } from '@qlan-ro/mainframe-client-core';
+import { AcpChildSessions } from '@qlan-ro/mainframe-client-core';
 import { makeFakeWs, type FakeWs } from './fake-chat-ws';
 export { makeFakeWs, type FakeWs } from './fake-chat-ws';
 import type { GapListener, ReplayCursor } from '../../../../lib/daemon/acp-client';
@@ -119,6 +120,7 @@ export function makeFakeAcpClient(
   const held: Array<{ sessionId: string; answer: () => void; refuse: (error: unknown) => void }> = [];
   const dropHeld = () => held.splice(0).forEach((entry) => entry.refuse(CONNECTION_CLOSED));
   const gap = channel<Parameters<GapListener>>();
+  const children = new AcpChildSessions();
   let connectionGeneration = 0;
 
   const client: FakeAcpClient = {
@@ -157,6 +159,7 @@ export function makeFakeAcpClient(
     respondPermission: (id, response) => void client.respondCalls.push({ id, response }),
     respondElicitation: (id, response) => void client.elicitationCalls.push({ id, response }),
 
+    rootSessionOf: (sessionId) => children.rootOf(sessionId),
     onSessionUpdate: update.on,
     onPermissionRequest: permission.on,
     onElicitationRequest: elicitation.on,
@@ -172,7 +175,10 @@ export function makeFakeAcpClient(
     onSnapshotStart: snapshotStart.on,
     onGap: gap.on,
 
-    emitUpdate: update.emit,
+    emitUpdate(sessionId, frame) {
+      children.observe(sessionId, frame);
+      update.emit(sessionId, frame);
+    },
     emitPermissionRequest: permission.emit,
     emitElicitationRequest: elicitation.emit,
     emitRequestCancelled: requestCancelled.emit,

@@ -49,6 +49,8 @@ export interface AcpSessionClientPort {
   subagentHistoryPage?: AcpFacadeClient['subagentHistoryPage'];
   onCapabilitiesChanged?(listener: CapabilitiesListener): () => void;
   onSessionUpdate(listener: SessionUpdateListener): () => void;
+  /** The root session a child session (subagent) belongs to; a root or unknown session is its own. */
+  rootSessionOf?(sessionId: string): string;
   onPermissionRequest(listener: PermissionRequestListener): () => void;
   onElicitationRequest(listener: ElicitationRequestListener): () => void;
   onRequestCancelled(listener: RequestCancelledListener): () => void;

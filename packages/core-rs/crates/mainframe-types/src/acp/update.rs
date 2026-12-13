@@ -9,8 +9,8 @@
 //! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
 //! usage, replay) needs: message/thought chunks and upserts, tool-call
 //! updates/chunks, foreground-state transitions, usage, the
-//! `replay_complete` marker that closes a `session/resume` replay, and
-//! session metadata changes.
+//! `replay_complete` marker that closes a `session/resume` replay, session
+//! metadata changes, and child sessions (`update_children.rs`).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +20,7 @@ use super::extensions::MAINFRAME_META_NAMESPACE;
 use super::patch;
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
+pub use super::update_children::{SessionMessage, SubagentUpdate, UnknownStateUpdate};
 
 /// A user/agent message or agent-thought upsert (schema `AgentMessage` /
 /// `AgentThought` / `UserMessage` — structurally identical). `content` is a
@@ -103,6 +104,7 @@ pub enum SessionState {
     Running(RunningStateUpdate),
     Idle(IdleStateUpdate),
     RequiresAction(RunningStateUpdate),
+    Unknown(UnknownStateUpdate),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -141,6 +143,9 @@ pub enum SessionUpdate {
     UsageUpdate(UsageUpdate),
     ReplayComplete(ReplayComplete),
     SessionInfoUpdate(SessionInfoUpdate),
+    SubagentUpdate(SubagentUpdate),
+    SessionMessage(SessionMessage),
+    SessionMessageChunk(ContentChunk),
 }
 
 /// Session metadata that changed (schema `SessionInfoUpdate`): an omitted

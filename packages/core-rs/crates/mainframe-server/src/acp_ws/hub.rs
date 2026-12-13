@@ -216,6 +216,7 @@ impl FacadeHub {
         let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
         let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
+        connection.reset_children(chat_id, seed.containers);
         replay(connection);
         connection.activate(chat_id);
         connection.send_json(seed.reply);

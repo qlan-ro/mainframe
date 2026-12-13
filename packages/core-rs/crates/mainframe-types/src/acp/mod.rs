@@ -11,6 +11,7 @@ pub mod permission;
 pub mod session;
 pub mod tool_call;
 pub mod update;
+mod update_children;
 
 pub use content::*;
 pub use diff_meta::*;

@@ -15,6 +15,7 @@ use crate::ctx::AppCtx;
 use super::facade_conn::FacadeConnection;
 use super::ports::ManagerPorts;
 
+mod child_session;
 mod gate_answers;
 mod history;
 mod negotiation;
@@ -50,6 +51,9 @@ pub async fn handle_inbound(
         Admission::Route(frame) => frame,
         Admission::Done(reply) => return reply,
     };
+    if let Some(reply) = child_session::refuse(&frame) {
+        return reply;
+    }
     match frame {
         InboundFrame::Response(response) => {
             handle_gate_answer(response, &ctx.chat.facade_hub, &ports, connection).await;

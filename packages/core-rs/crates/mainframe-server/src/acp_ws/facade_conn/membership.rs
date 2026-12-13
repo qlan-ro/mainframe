@@ -19,6 +19,7 @@ impl FacadeConnection {
     pub fn forget_chat(&self, chat_id: &str) {
         self.deactivate(chat_id);
         self.locked_sessions().remove(chat_id);
+        self.forget_children(chat_id);
         let gates = self.take_session_gates(chat_id);
         self.withdraw_gates(gates);
         self.prompt_locks.prune();

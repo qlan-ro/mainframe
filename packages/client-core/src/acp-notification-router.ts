@@ -19,6 +19,7 @@ import {
   TranscriptClearedParamsSchema,
   TurnUpdateParamsSchema,
 } from '@qlan-ro/mainframe-types';
+import type { AcpChildSessions } from './acp-child-sessions';
 import type { AcpInboundRequests } from './acp-inbound-requests';
 import type { TurnRowInfo } from './acp-turn-rows';
 import {
@@ -121,7 +122,10 @@ export class AcpNotificationRouter {
   private readonly snapshotRejected = new Set<SnapshotRejectedListener>();
   private readonly snapshotStart = new Set<SnapshotStartListener>();
   private readonly sinks: UpdateSinks = {
-    update: (sessionId, update) => this.emit('session/update', sessionId, update),
+    update: (sessionId, update) => {
+      this.children.observe(sessionId, update);
+      this.emit('session/update', sessionId, update);
+    },
     unknown: (sessionId, update) => this.emit('session/update#unknown', sessionId, update),
     turnRow: (sessionId, info) => this.emit('_mainframe.dev/turn_update', sessionId, info),
     snapshotRejected: (sessionId) => this.snapshotRejected.forEach((fn) => fn(sessionId)),
@@ -132,6 +136,7 @@ export class AcpNotificationRouter {
     private readonly runtime: AcpReplayRuntime,
     onHeartbeat: HeartbeatListener,
     private readonly inbound: AcpInboundRequests,
+    private readonly children: AcpChildSessions,
   ) {
     this.register('_mainframe.dev/heartbeat', onHeartbeat);
   }

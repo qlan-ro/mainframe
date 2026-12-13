@@ -6,6 +6,7 @@
  */
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { clearsRetryStatus } from '@qlan-ro/mainframe-client-core/controller/retry-status-events';
+import { chatOwns, frameForChat } from '@qlan-ro/mainframe-client-core/controller/acp-child-frames';
 import type {
   AcpSessionAttachmentHost,
   AcpSessionClientPort,
@@ -42,7 +43,7 @@ export function wireAcpSessionListeners(client: AcpSessionClientPort, deps: AcpS
   ];
 }
 
-/** The frame stream for this chat: session updates, and the gates it asks and withdraws. */
+/** The frame stream for this chat and its child sessions: session updates, and the gates they ask and withdraw. */
 function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
   const { getChatId: chatId, host, replay, syncConnectionGeneration } = deps;
   const unsubscribeTurnRows = client.onTurnRow?.((sessionId, info) => {
@@ -56,8 +57,9 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
   return [
     ...(unsubscribeTurnRows ? [unsubscribeTurnRows] : []),
     ...(unsubscribeSnapshotStart ? [unsubscribeSnapshotStart] : []),
-    client.onSessionUpdate((sessionId, update) => {
-      if (sessionId !== chatId()) return;
+    client.onSessionUpdate((sessionId, frame) => {
+      const update = frameForChat(client, chatId(), sessionId, frame);
+      if (!update) return;
       // Reconcile a reconnect this attachment's own gap has not caught up to
       // yet, before this frame can land in a stale window.
       syncConnectionGeneration();
@@ -67,13 +69,13 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
       applyAttachedUpdate(host, update);
     }),
     client.onPermissionRequest((id, request) => {
-      if (request.sessionId === chatId()) host.onPermissionRequest(id, request);
+      if (chatOwns(client, chatId(), request.sessionId)) host.onPermissionRequest(id, request);
     }),
     client.onElicitationRequest((id, request) => {
-      if (request.sessionId === chatId()) host.onElicitationRequest(id, request);
+      if (chatOwns(client, chatId(), request.sessionId)) host.onElicitationRequest(id, request);
     }),
     client.onRequestCancelled((sessionId, id) => {
-      if (sessionId === chatId()) host.onRequestCancelled(id);
+      if (chatOwns(client, chatId(), sessionId)) host.onRequestCancelled(id);
     }),
   ];
 }

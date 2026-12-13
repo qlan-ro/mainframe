@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_acp::{ClientOptions, GateKind, ThrottledFrame, gate_request_id};
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
-use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
+use mainframe_types::acp::update::SessionUpdate;
 use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
 use tracing::warn;
@@ -17,6 +17,7 @@ use tracing::warn;
 use super::session_config::ConfigFeed;
 
 mod capabilities;
+mod children;
 mod delivery;
 mod membership;
 pub(super) use delivery::RowReplay;
@@ -56,6 +57,8 @@ pub struct FacadeConnection {
     resume_failures: Mutex<HashMap<String, u32>>,
     /// The config options each active session last received here.
     config: ConfigFeed,
+    /// Each root session's children as this connection was told of them.
+    children: Mutex<HashMap<String, mainframe_acp::children::ChildProjection>>,
 }
 
 impl FacadeConnection {
@@ -75,6 +78,7 @@ impl FacadeConnection {
             prompt_locks: mainframe_runtime::sync::KeyedMutex::default(),
             resume_failures: Mutex::new(HashMap::new()),
             config: ConfigFeed::default(),
+            children: Mutex::new(HashMap::new()),
         }
     }
 
@@ -164,15 +168,7 @@ impl FacadeConnection {
         if self.is_lazy_tool_images_opted_in() {
             mainframe_acp::tool_images::reference_images(chat_id, &mut update);
         }
-        let note = mainframe_acp::rpc::notification(
-            "session/update",
-            UpdateSessionNotification {
-                session_id: chat_id.to_string(),
-                update,
-                meta: None,
-            },
-        );
-        self.send_json(&note);
+        self.send_projected(chat_id, update);
     }
 
     pub fn send_json<T: serde::Serialize>(&self, frame: &T) {
@@ -198,7 +194,7 @@ impl FacadeConnection {
     pub(crate) fn send_throttled(&self, chat_id: &str, frame: ThrottledFrame) {
         match frame {
             ThrottledFrame::Update(update) => self.send_update(chat_id, update),
-            ThrottledFrame::Raw(payload) => self.send_frame(payload),
+            ThrottledFrame::Raw(payload) => self.send_request(chat_id, payload),
             ThrottledFrame::Cursor(cursor) => {
                 if self.is_revision_cursors_opted_in() {
                     self.send_json(&mainframe_acp::cursor_notification(chat_id, &cursor));
@@ -238,7 +234,10 @@ impl FacadeConnection {
     pub fn deliver_gate(&self, chat_id: &str, request: &ControlRequest) {
         let (kind, frame) = self.present_gate(chat_id, request);
         self.register_gate(chat_id, request, kind);
-        self.send_json(&frame);
+        match serde_json::to_string(&frame) {
+            Ok(payload) => self.send_request(chat_id, payload),
+            Err(err) => warn!(error = %err, "failed to serialize a redelivered gate"),
+        }
     }
 
     /// Tell the client each gate it held is withdrawn: `$/cancel_request`

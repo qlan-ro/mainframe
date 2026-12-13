@@ -1,6 +1,7 @@
 export { acpSocketUrl } from './endpoint';
 export type { ClientEndpoint, ClientSocket, ClientSocketFactory } from './endpoint';
 export { AcpFacadeClient, type AcpFacadeClientDeps } from './acp-client';
+export { AcpChildSessions } from './acp-child-sessions';
 export { NotSentError } from './not-sent-error';
 export { RpcError } from './acp-rpc-error';
 export type { AcpRuntime } from './acp-runtime';

@@ -39,6 +39,7 @@ import {
 } from './acp-capability-state';
 import { HeartbeatWatchdog } from './acp-heartbeat-watchdog';
 import { AcpNotificationRouter } from './acp-notification-router';
+import { AcpChildSessions } from './acp-child-sessions';
 import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
@@ -63,6 +64,7 @@ export class AcpFacadeClient {
   private generation = 0;
   private readonly router: AcpNotificationRouter;
   private readonly inbound: AcpInboundRequests;
+  private readonly children = new AcpChildSessions();
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
   constructor(
@@ -78,7 +80,12 @@ export class AcpFacadeClient {
       },
       deps.forms === true,
     );
-    this.router = new AcpNotificationRouter(runtime, (sequence) => this.watchdog?.observe(sequence), this.inbound);
+    this.router = new AcpNotificationRouter(
+      runtime,
+      (sequence) => this.watchdog?.observe(sequence),
+      this.inbound,
+      this.children,
+    );
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -212,6 +219,10 @@ export class AcpFacadeClient {
   respondElicitation(id: JsonRpcRequestId, response: CreateElicitationResponse): void {
     this.answer(id, 'elicitation/create', response);
   }
+  /** The root session `sessionId` belongs to: a child resolves through the parents that announced it. */
+  rootSessionOf(sessionId: string): string {
+    return this.children.rootOf(sessionId);
+  }
   onSessionUpdate: AcpNotificationRouter['onSessionUpdate'] = (l) => this.router.onSessionUpdate(l);
   onUnknownSessionUpdate: AcpNotificationRouter['onUnknownSessionUpdate'] = (l) =>
     this.router.onUnknownSessionUpdate(l);
@@ -241,6 +252,7 @@ export class AcpFacadeClient {
     const { response, ...negotiated } = readInitialize(result);
     this.connection = connection;
     this.inbound.reset();
+    this.children.reset();
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();

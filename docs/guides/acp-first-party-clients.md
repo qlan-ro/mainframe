@@ -64,6 +64,18 @@ The desktop advertises `capabilities.elicitation.form`, so the agent's questions
 
 The question card renders a form from the `ControlRequest` in its `_meta`, as before, and answers with each picked choice's value in its field and typed text in the question's free-text field. A form without that `_meta` is cancelled. A card that answers without picking an option, such as the plan card, sends the offered one-time option of the same effect, and `cancelled` when none is offered.
 
+## Subagents
+
+`client-core` records each child that a `subagent_update` announces, under the session it arrived on (`AcpChildSessions`), and `AcpFacadeClient.rootSessionOf` resolves a child to its root chat. A new connection clears the record, and the daemon announces each child again before naming it. The thread shows a child's work inside its launching call's card, where flat subagent items show (`frameForChat` in `client-core/controller/acp-child-frames.ts`):
+
+- The child's items apply to the root's transcript unchanged. Item ids are unique across a root and its children, so a live child frame and the root-scoped copy in a turn-row snapshot or replay batch update the same item.
+- A `session_message` from no known sender shows as the user-role item the snapshots carry for it. The parent's launch prompt already shows as the card's input and is left out.
+- A nested `subagent_update` joins the root's list of children (`AcpSessionState.subagents`), which also holds each child's mirrored state.
+- The child's own `state_update`, `replay_complete`, usage and settings never reach the root, so a child cannot end the chat's turn or close its replay window.
+- A child's permission requests, questions and `$/cancel_request`s show on its root chat's cards and are answered under their own request ids.
+
+Neither client sends a request for a child session.
+
 ## Leaving a session
 
 When the desktop stops showing a thread, for example because its tab closed, it sends `_mainframe.dev/session_detach`. The chat's turn keeps running. Neither client sends `session/close`: on the daemon it also stops the turn, child agents and background tasks. `closeSession` in `client-core` is available to a caller that means to stop the session.

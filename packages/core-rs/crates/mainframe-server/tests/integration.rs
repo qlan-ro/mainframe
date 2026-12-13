@@ -58,6 +58,8 @@ mod acp_ws_session_setup;
 mod acp_ws_session_title;
 #[path = "acp_ws_slow_prompt.rs"]
 mod acp_ws_slow_prompt;
+#[path = "acp_ws_subagents.rs"]
+mod acp_ws_subagents;
 #[path = "acp_ws_tool_timing.rs"]
 mod acp_ws_tool_timing;
 #[path = "adapter_effective_model.rs"]
