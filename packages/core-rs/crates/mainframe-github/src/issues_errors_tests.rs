@@ -2,12 +2,12 @@
 //! treats `NotFound`, `Moved`, `Request` and `UnexpectedResponse` as per-pair
 //! failures and stops the run on everything else.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::tests::{client, issue_json, repo};
-use super::{GitHubError, GitHubIssuesClient};
+use super::{CreateIssue, GitHubError, GitHubIssuesClient};
 
 #[tokio::test]
 async fn requests_carry_a_user_agent() {
@@ -30,7 +30,7 @@ async fn requests_carry_a_user_agent() {
 }
 
 /// Mounts a single `GET issues/1` response and returns the error `get_issue` produces.
-async fn get_issue_error(response: ResponseTemplate, token: &str) -> GitHubError {
+pub(super) async fn get_issue_error(response: ResponseTemplate, token: &str) -> GitHubError {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/repos/qlan/mainframe/issues/1"))
@@ -43,14 +43,32 @@ async fn get_issue_error(response: ResponseTemplate, token: &str) -> GitHubError
         .unwrap_err()
 }
 
-/// GitHub answers 410 for an issue deleted from a repo the token can read.
+/// A 410 on one issue means it was deleted; on the collection, that Issues is off.
 #[tokio::test]
-async fn not_found_and_gone_map_to_the_not_found_variant() {
+async fn gone_is_not_found_only_for_a_single_issue() {
     for (status, body) in [(404, "Not Found"), (410, "This issue was deleted")] {
         let response = ResponseTemplate::new(status).set_body_string(body);
         let err = get_issue_error(response, "tok").await;
         assert_eq!(err, GitHubError::NotFound, "{status}");
     }
+    let server = MockServer::start().await;
+    let disabled = ResponseTemplate::new(410).set_body_string("Issues are disabled for this repo");
+    Mock::given(method("POST"))
+        .respond_with(disabled)
+        .mount(&server)
+        .await;
+    let input = CreateIssue::default();
+    let err = client(server.uri())
+        .create_issue(&repo(), input, "tok")
+        .await;
+    let message = "Issues are disabled for this repo".to_string();
+    assert_eq!(
+        err,
+        Err(GitHubError::Request {
+            status: 410,
+            message
+        })
+    );
 }
 
 #[tokio::test]
@@ -72,122 +90,6 @@ async fn unauthorized_maps_to_auth() {
     )
     .await;
     assert!(matches!(err, GitHubError::Auth(_)));
-}
-
-#[tokio::test]
-async fn forbidden_with_retry_after_maps_to_rate_limited() {
-    let err = get_issue_error(
-        ResponseTemplate::new(403)
-            .insert_header("Retry-After", "120")
-            .set_body_string("secondary rate limit"),
-        "tok",
-    )
-    .await;
-    assert_eq!(
-        err,
-        GitHubError::RateLimited {
-            wait: Duration::from_secs(120)
-        }
-    );
-}
-
-#[tokio::test]
-async fn forbidden_primary_rate_limit_with_no_retry_after_maps_to_rate_limited() {
-    // GitHub's primary rate limit answers 403 with `x-ratelimit-remaining: 0`
-    // and no `Retry-After` — only the secondary limit sends `Retry-After`.
-    let reset_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-        + 300;
-    let err = get_issue_error(
-        ResponseTemplate::new(403)
-            .insert_header("x-ratelimit-remaining", "0")
-            .insert_header("x-ratelimit-reset", reset_at.to_string().as_str())
-            .set_body_string("API rate limit exceeded"),
-        "tok",
-    )
-    .await;
-    match err {
-        GitHubError::RateLimited { wait } => {
-            assert!(wait.as_secs() <= 300 && wait.as_secs() >= 295, "{wait:?}");
-        }
-        other => panic!("expected RateLimited, got {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn forbidden_with_nonzero_remaining_still_maps_to_auth() {
-    let err = get_issue_error(
-        ResponseTemplate::new(403)
-            .insert_header("x-ratelimit-remaining", "42")
-            .set_body_string("Bad credentials"),
-        "tok",
-    )
-    .await;
-    assert!(matches!(err, GitHubError::Auth(_)));
-}
-
-#[tokio::test]
-async fn too_many_requests_with_a_spent_budget_waits_for_the_reset() {
-    let reset_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-        + 300;
-    let err = get_issue_error(
-        ResponseTemplate::new(429)
-            .insert_header("X-RateLimit-Remaining", "0")
-            .insert_header("X-RateLimit-Reset", reset_at.to_string().as_str())
-            .set_body_string("rate limited"),
-        "tok",
-    )
-    .await;
-    match err {
-        GitHubError::RateLimited { wait } => {
-            assert!(wait.as_secs() <= 300 && wait.as_secs() >= 295, "{wait:?}");
-        }
-        other => panic!("expected RateLimited, got {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn forbidden_secondary_rate_limit_without_retry_after_waits_a_minute() {
-    // A secondary limit can answer 403 with budget left and no `Retry-After`.
-    // Without the message check it reads as bad credentials and the sync
-    // asks the user to reconnect.
-    let err = get_issue_error(
-        ResponseTemplate::new(403)
-            .insert_header("x-ratelimit-remaining", "4000")
-            .set_body_json(serde_json::json!({
-                "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
-            })),
-        "tok",
-    )
-    .await;
-    assert_eq!(
-        err,
-        GitHubError::RateLimited {
-            wait: Duration::from_secs(60)
-        }
-    );
-}
-
-#[tokio::test]
-async fn too_many_requests_honours_retry_after() {
-    let err = get_issue_error(
-        ResponseTemplate::new(429)
-            .insert_header("Retry-After", "30")
-            .insert_header("x-ratelimit-remaining", "4000"),
-        "tok",
-    )
-    .await;
-    assert_eq!(
-        err,
-        GitHubError::RateLimited {
-            wait: Duration::from_secs(30)
-        }
-    );
 }
 
 #[tokio::test]

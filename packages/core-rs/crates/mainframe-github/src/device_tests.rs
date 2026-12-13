@@ -108,9 +108,18 @@ async fn without_a_configured_client_id_no_call_makes_a_request() {
     );
 }
 
+const DEVICE_GRANT: &str = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code";
+
+async fn assert_polls(cases: Vec<(&str, Value, PollOutcome)>) {
+    for (name, reply, expected) in cases {
+        let (_server, flow) = token_endpoint(DEVICE_GRANT, &reply).await;
+        assert_eq!(flow.poll_once("dc-1").await, Ok(expected), "{name}");
+    }
+}
+
 #[tokio::test]
-async fn poll_maps_each_token_endpoint_answer() {
-    let cases = [
+async fn poll_maps_each_oauth_error() {
+    assert_polls(vec![
         (
             "pending",
             json!({"error": "authorization_pending"}),
@@ -147,6 +156,13 @@ async fn poll_maps_each_token_endpoint_answer() {
             json!({"error": "incorrect_device_code"}),
             PollOutcome::Other("incorrect_device_code".to_string()),
         ),
+    ])
+    .await;
+}
+
+#[tokio::test]
+async fn poll_returns_the_grant_with_whatever_lifetime_github_gave() {
+    assert_polls(vec![
         (
             "oauth_app_token",
             json!({"access_token": "ghu_abc123", "token_type": "bearer"}),
@@ -162,12 +178,8 @@ async fn poll_maps_each_token_endpoint_answer() {
             }),
             PollOutcome::Connected(grant(Some("ghr_refresh123"), Some(28800))),
         ),
-    ];
-    let device_grant = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code";
-    for (name, reply, expected) in cases {
-        let (_server, flow) = token_endpoint(device_grant, &reply).await;
-        assert_eq!(flow.poll_once("dc-1").await, Ok(expected), "{name}");
-    }
+    ])
+    .await;
 }
 
 #[tokio::test]
@@ -193,6 +205,7 @@ async fn an_undecodable_poll_names_the_status_but_never_quotes_the_body() {
     };
     assert!(message.starts_with("HTTP 200"), "{message}");
     assert!(!message.contains("gho_secret"), "{message}");
+    assert!(!message.contains("soon"), "{message}");
 }
 
 #[tokio::test]

@@ -190,10 +190,17 @@ fn network(err: reqwest::Error) -> DeviceFlowError {
     DeviceFlowError::Network(err.to_string())
 }
 
-/// Names the status and the decode error but never quotes the body, which
-/// can carry a device code or an access token.
+/// Names the status and where decoding failed. Never quotes the body or the
+/// decode error's text, which repeats the offending value and can carry a
+/// device code or an access token.
 fn unexpected(status: StatusCode, err: &serde_json::Error) -> DeviceFlowError {
-    DeviceFlowError::UnexpectedResponse(format!("HTTP {}: {err}", status.as_u16()))
+    DeviceFlowError::UnexpectedResponse(format!(
+        "HTTP {}: {:?} error at line {} column {}",
+        status.as_u16(),
+        err.classify(),
+        err.line(),
+        err.column()
+    ))
 }
 
 #[derive(Deserialize)]
