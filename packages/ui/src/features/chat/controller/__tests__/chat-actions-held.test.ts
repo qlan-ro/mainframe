@@ -2,13 +2,13 @@
 /** The queue a Stop takes back from the agent, and sending it again row by row. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/chats', () => ({ cancelQueuedMessage: vi.fn() }));
 
 import { cancelQueuedMessage } from '../../../../lib/api/chats';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
-import { forgetSent, heldTimestamp } from '../../composer/queue/sent-order';
 import { holdQueuedMessages, sendHeldMessages } from '../chat-actions';
 import { CHAT, makeHost, PORT, ref, type HostRig } from './chat-action-kit';
 import { deferred } from './acp-plane-kit';
@@ -26,7 +26,6 @@ beforeEach(() => {
   cancel.mockResolvedValue('cancelled');
   localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
-  forgetSent(CHAT);
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -85,15 +84,21 @@ it('with nothing queued, leaves what another window is sending alone', async () 
   expect(rows()).toEqual([theirs]);
 });
 
-it('sends the chosen row and those behind it once each, dropping each when the daemon has it', async () => {
+/** Runs `meanwhile` as each prompt is written, then writes it as the rig does. */
+function whileWriting(rig: HostRig, meanwhile: () => void) {
+  const write = rig.sendPrompt.getMockImplementation()!;
+  rig.sendPrompt.mockImplementation((...args) => {
+    meanwhile();
+    return write(...args);
+  });
+}
+
+it('sends the chosen row and those behind it once each, dropping each once its prompt is written', async () => {
   for (const [second, id] of ['m1', 'm2', 'm3'].entries()) hold(id, second);
   hold('m4', 4, { attachmentIds: ['a1'] });
   const rig = makeHost();
   const heldDuring: string[][] = [];
-  rig.sendPrompt.mockImplementation(async () => {
-    heldDuring.push(held());
-    return { queued: false };
-  });
+  whileWriting(rig, () => heldDuring.push(held()));
 
   await sendHeldMessages(rig.host, 'unknown');
   expect(rig.prompts()).toEqual([]);
@@ -113,8 +118,8 @@ it('sends the chosen row and those behind it once each, dropping each when the d
 });
 
 const refusal = (reason: string, extra: object = { neverDelivered: true }) => ({
-  code: -32002,
-  message: `session unavailable: ${reason}`,
+  code: PROMPT_REFUSED,
+  message: `prompt refused: ${reason}`,
   data: { '_mainframe.dev': { reason, ...extra } },
 });
 const HANDOFF = 'This message is too large to send with Codex’s context handoff. Shorten it.';
@@ -141,82 +146,102 @@ it.each<[string, { message?: string }, string, string?]>([
     { code: -32602, message: 'invalid params: prompt' } as object,
     'the daemon could not read it.',
   ],
-  ['a closed connection', new NotSentError('connection closed'), 'the connection to the daemon was lost.'],
-])('keeps a row refused by %s with the reason in plain words, and logs the raw one', async (_what, error, refused) => {
+  [
+    'an unknown session',
+    { code: -32002, message: 'session not found', data: { sessionId: CHAT } },
+    'the daemon could not read it.',
+  ],
+])(
+  'gives back a row refused by %s with the reason in plain words, and logs the raw one',
+  async (_what, error, refused) => {
+    hold('m1', 1);
+    const rig = makeHost();
+
+    await sendHeldMessages(rig.host, 'm1');
+    expect(rows()).toEqual([]);
+    await rig.settle(0, { kind: 'refused', error });
+
+    expect(rows()).toEqual([expect.objectContaining({ messageId: 'm1', refused })]);
+    expect(rows()[0]).not.toHaveProperty('unconfirmed');
+    expect(rows()[0]).not.toHaveProperty('claim');
+    const said = (error as { data?: { '_mainframe.dev'?: { reason: string } } }).data?.['_mainframe.dev'];
+    const raw = said?.reason ?? (error as { message: string }).message;
+    expect(warn).toHaveBeenCalledWith('[chat] held message refused', { chatId: CHAT, messageId: 'm1', raw });
+  },
+);
+
+it('keeps a row whose prompt could not be written, with the reason', async () => {
   hold('m1', 1);
   const rig = makeHost();
-  rig.sendPrompt.mockRejectedValueOnce(error);
+  const lost = new NotSentError('connection closed');
+  rig.sendPrompt.mockImplementationOnce(() => {
+    throw lost;
+  });
 
-  await expect(sendHeldMessages(rig.host, 'm1')).rejects.toBe(error);
+  await expect(sendHeldMessages(rig.host, 'm1')).rejects.toBe(lost);
 
-  expect(rows()).toEqual([expect.objectContaining({ messageId: 'm1', refused })]);
-  expect(rows()[0]).not.toHaveProperty('unconfirmed');
+  expect(rows()).toEqual([
+    expect.objectContaining({ messageId: 'm1', refused: 'the connection to the daemon was lost.' }),
+  ]);
   expect(rows()[0]).not.toHaveProperty('claim');
-  const raw = 'data' in error ? (error as ReturnType<typeof refusal>).data['_mainframe.dev'].reason : error.message;
-  expect(warn).toHaveBeenCalledWith('[chat] held message refused', { chatId: CHAT, messageId: 'm1', raw });
 });
 
-const TIMEOUT = { code: -32000, message: 'request timed out' };
-const REFUSED = refusal('Chat chat-1 not running');
+const row = (id: string, second: number) => ({
+  messageId: id,
+  content: `text ${id}`,
+  timestamp: ref(id, second).timestamp,
+  daemon: 'local',
+});
 
-it.each<[string, object[]]>([
-  ['timed out', [TIMEOUT]],
-  ['lost its connection', [{ code: -32000, message: 'connection closed' }]],
-  ['failed without the daemon saying how', [refusal('Chat chat-1 not running', {})]],
-  ['failed some other way', [new Error('offline')]],
-  ['timed out after being refused', [REFUSED, TIMEOUT]],
-  ['was refused after timing out', [TIMEOUT, REFUSED]],
-])('marks a row whose prompt %s as maybe delivered, and stops there', async (_what, errors) => {
+it.each<[string, object]>([
+  ['lost its connection', { kind: 'uncertain', error: new Error('connection closed') }],
+  [
+    'was refused without the daemon ruling out delivery',
+    { kind: 'refused', error: refusal('Chat chat-1 not running', {}) },
+  ],
+])('gives back a row whose prompt %s as maybe delivered, where it stood', async (_what, outcome) => {
+  hold('m1', 1);
   hold('m2', 2);
   hold('m3', 3);
   const rig = makeHost();
-  for (const error of errors) {
-    rig.sendPrompt.mockRejectedValueOnce(error);
-    await expect(sendHeldMessages(rig.host, 'm2')).rejects.toBe(error);
-  }
 
-  expect(texts(rig)).toEqual(errors.map(() => 'text m2'));
-  const row = (id: string, second: number) => ({
-    messageId: id,
-    content: `text ${id}`,
-    timestamp: ref(id, second).timestamp,
-    daemon: 'local',
-  });
-  expect(rows()).toMatchObject([{ ...row('m2', 2), unconfirmed: true }, row('m3', 3)]);
-  expect(rows()[1]).toEqual(row('m3', 3));
+  await sendHeldMessages(rig.host, 'm2');
+  expect(texts(rig)).toEqual(['text m2', 'text m3']);
+  await rig.settle(0, outcome as Parameters<HostRig['settle']>[1]);
+  await rig.settle(1, { kind: 'inserted', messageId: 'message:0:top:m3' });
+
+  expect(rows()).toMatchObject([row('m1', 1), { ...row('m2', 2), unconfirmed: true }]);
+  expect(rows()[0]).toEqual(row('m1', 1));
+});
+
+it.each([
+  ['a Stop withdrew', 'session_cancel', ['m1', 'm2']],
+  ['the session closed under', 'closed', ['m1', 'm2']],
+  ['the user removed', 'removed', []],
+])('gives back what %s, and only that', async (_what, reason, back) => {
+  hold('m1', 1);
+  hold('m2', 2);
+  const rig = makeHost();
+  await sendHeldMessages(rig.host, 'm1');
+  expect(rows()).toEqual([]);
+
+  for (const index of [0, 1]) await rig.settle(index, { kind: 'withdrawn', reason, error: { code: -32800 } });
+
+  expect(held()).toEqual(back);
+  for (const kept of rows()) expect(kept).not.toHaveProperty('unconfirmed');
+  if (back.length) await sendHeldMessages(rig.host, 'm1');
+  expect(texts(rig)).toEqual(back.length ? ['text m1', 'text m2', 'text m1', 'text m2'] : ['text m1', 'text m2']);
 });
 
 it('sends nothing more once the chat is gone', async () => {
   hold('m1', 1);
   hold('m2', 2);
   const rig = makeHost();
-  rig.sendPrompt.mockImplementation(async () => {
-    useHeldQueue.getState().clearChat(CHAT);
-    return { queued: false };
-  });
+  whileWriting(rig, () => useHeldQueue.getState().clearChat(CHAT));
 
   await sendHeldMessages(rig.host, 'm1');
 
   expect(texts(rig)).toEqual(['text m1']);
-});
-
-it('sends nothing more after a Stop, whose rows can be sent again', async () => {
-  for (const [second, id] of ['m1', 'm2', 'm3'].entries()) hold(id, second);
-  const rig = makeHost();
-  const first = deferred<{ queued: boolean }>();
-  rig.sendPrompt.mockReturnValueOnce(first.promise);
-  const sending = sendHeldMessages(rig.host, 'm1');
-  await vi.waitFor(() => expect(rig.sendPrompt).toHaveBeenCalledOnce());
-
-  await holdQueuedMessages(rig.host);
-  first.resolve({ queued: false });
-  await sending;
-  expect(texts(rig)).toEqual(['text m1']);
-  expect(held()).toEqual(['m2', 'm3']);
-  for (const row of rows()) expect(row).not.toHaveProperty('unconfirmed');
-
-  await sendHeldMessages(rig.host, 'm2');
-  expect(texts(rig)).toEqual(['text m1', 'text m2', 'text m3']);
 });
 
 it.each<[string, (rig: HostRig) => unknown, boolean, string[]]>([
@@ -259,24 +284,19 @@ it('gives the rows back as they were when the session does not load', async () =
   expect(rows()).toEqual(before);
 });
 
-it('remembers where a row stood on the daemon it was sent to, and stops when the user switches', async () => {
+it('stops sending when the user switches daemons', async () => {
   const original = getActiveDaemon();
   hold('m1', 1);
   hold('m2', 2);
   const rig = makeHost();
-  rig.sendPrompt.mockImplementation(async () => {
-    setActiveDaemon({ ...original, id: 'switched' });
-    return { queued: true, queuedMessageId: 'q1' };
-  });
+  whileWriting(rig, () => setActiveDaemon({ ...original, id: 'switched' }));
 
   try {
     await sendHeldMessages(rig.host, 'm1');
-    expect(heldTimestamp(CHAT, 'q1')).toBeUndefined();
   } finally {
     setActiveDaemon(original);
   }
 
   expect(texts(rig)).toEqual(['text m1']);
-  expect(heldTimestamp(CHAT, 'q1')).toBe(ref('m1', 1).timestamp);
   expect(held()).toEqual(['m2']);
 });

@@ -8,17 +8,20 @@
  *
  * A refused `session/prompt` rejects with the JSON-RPC error object, whose
  * `data["_mainframe.dev"]` carries the refusal in the user's words and, when
- * there is one, the remedy the failed message offers (`sendRemedyOf`).
+ * there is one, the remedy the failed message offers (`sendRemedyOf`). Every
+ * error answer means the message was not inserted; only a refusal that says
+ * `neverDelivered` rules out that the agent got it.
  */
 import { MAINFRAME_META_NAMESPACE, PromptFailureSchema } from '@qlan-ro/mainframe-types';
 import type { PromptFailure, PromptRemedy } from '@qlan-ro/mainframe-types';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { AttachmentsNotHonored, NotSentError, promptWithdrawal } from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
 const RESTORED_CLAUSE = 'Your attachments are back in the composer.';
 const TOO_LARGE_SENTENCE = 'The attachment is too large. The daemon accepts files up to 5MB.';
 const UNREACHABLE_SENTENCE = 'The daemon is unreachable. Check the connection, then send again.';
+const WITHDRAWN_SENTENCE = 'It was taken back before the agent got it.';
 
 function statusOf(error: unknown): number | undefined {
   const status = (error as { status?: unknown } | null | undefined)?.status;
@@ -32,8 +35,8 @@ function promptFailureOf(error: unknown): PromptFailure | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** JSON-RPC's own refusals, answered before anything acts on the request: unparsable, invalid, no such method, invalid params. */
-const PROTOCOL_REFUSALS: readonly unknown[] = [-32700, -32600, -32601, -32602];
+/** Refusals answered before anything acts on the request: unparsable, invalid, no such method, invalid params, no such session. */
+const PROTOCOL_REFUSALS: readonly unknown[] = [-32700, -32600, -32601, -32602, -32002];
 
 /** The failure in words, whatever it is: an error, or a JSON-RPC error object. */
 export function sendErrorMessage(error: unknown): string {
@@ -54,7 +57,9 @@ const WRITTEN_FOR_THE_USER =
   /^(?:This message is too large to send with |Mainframe could not open another file or pipe\. )/;
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
+  if (error instanceof AttachmentsNotHonored) return 'this daemon can’t take attachments with a message.';
   if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
+  if (promptWithdrawal(error) !== undefined) return 'it was taken back before the agent got it.';
   if (!failure) return 'the daemon could not read it.';
   if (failure.remedy || WRITTEN_FOR_THE_USER.test(failure.reason)) return failure.reason;
   return REFUSALS.find(([raw]) => raw.test(failure.reason))?.[1] ?? 'the message could not be sent.';
@@ -64,7 +69,11 @@ function refusalInWords(error: unknown, failure: PromptFailure | undefined): str
 export function sendRefusal(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   const failure = promptFailureOf(error);
-  const refused = error instanceof NotSentError || failure?.neverDelivered === true || PROTOCOL_REFUSALS.includes(code);
+  const refused =
+    error instanceof NotSentError ||
+    failure?.neverDelivered === true ||
+    PROTOCOL_REFUSALS.includes(code) ||
+    promptWithdrawal(error) !== undefined;
   return refused ? refusalInWords(error, failure) : undefined;
 }
 
@@ -80,6 +89,7 @@ const CONNECTION_FAILURES: Readonly<Record<string, string>> = {
 export function sendFailureReason(error: unknown): string {
   const failure = promptFailureOf(error);
   if (failure) return capitalized(REFUSALS.find(([raw]) => raw.test(failure.reason))?.[1] ?? failure.reason);
+  if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
   const message = errorMessage(error);
   if (CONNECTION_FAILURES[message]) return CONNECTION_FAILURES[message];
   if (PROTOCOL_REFUSALS.includes((error as { code?: unknown } | null | undefined)?.code)) {
@@ -98,6 +108,7 @@ export function sendRemedyOf(error: unknown): PromptRemedy | undefined {
 export function describeSendError(error: unknown, opts: { attachmentsRestored: boolean }): string {
   const failure = promptFailureOf(error);
   if (failure) return failure.reason;
+  if (promptWithdrawal(error) !== undefined) return WITHDRAWN_SENTENCE;
   const status = statusOf(error);
   if (status === 401 || status === 403) {
     return opts.attachmentsRestored ? `${AUTH_SENTENCE} ${RESTORED_CLAUSE}` : AUTH_SENTENCE;

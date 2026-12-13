@@ -84,14 +84,17 @@ it('signals a gap for a skipped heartbeat and for silence past twice the adverti
 
 it('prompts, resumes from a cursor, and cancels without waiting for a reply', async () => {
   const { client, socket } = await connectedClient();
-  const prompt = client.prompt('chat_1', 'hello');
+  const prompt = client.prompts.start({
+    sessionId: 'chat_1',
+    prompt: [{ type: 'text', text: 'hello' }],
+    idempotencyKey: 'k1',
+  });
   expect(socket.sent[1]).toMatchObject({
     method: 'session/prompt',
-    params: { sessionId: 'chat_1', prompt: [{ type: 'text', text: 'hello' }] },
+    params: { sessionId: 'chat_1', prompt: [{ type: 'text', text: 'hello' }], idempotencyKey: 'k1' },
   });
-  const accepted = { _meta: { '_mainframe.dev': { position: 2 } } };
-  socket.reply({ result: accepted });
-  await expect(prompt).resolves.toEqual(accepted);
+  socket.reply({ result: { messageId: 'message:0:top:m1' } });
+  await expect(prompt).resolves.toEqual({ messageId: 'message:0:top:m1' });
 
   const resume = client.resume({ sessionId: 'chat_1', cwd: '/repo', replayFrom: { type: 'start' } });
   expect(socket.sent[2]).toMatchObject({

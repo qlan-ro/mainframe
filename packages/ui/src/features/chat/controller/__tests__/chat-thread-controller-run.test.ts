@@ -176,15 +176,20 @@ it('fails the run a send began, but not the one a failed steer was meant for', a
   const rig = await loaded();
   rig.running();
   rig.says('a1');
-  rig.acpClient.prompt = vi.fn().mockRejectedValue(new Error('offline'));
+  const refused = async () => {
+    await rig.ctrl.sendMessage(makeMsg('More'));
+    const { promptCalls } = rig.acpClient;
+    promptCalls[promptCalls.length - 1]!.refuse({ code: -32603, message: 'offline' });
+    await flushMicrotasks();
+  };
 
-  await expect(rig.ctrl.sendMessage(makeMsg('More'))).rejects.toThrow('offline');
+  await refused();
   expect(rig.state()).toBe('running');
   expect(rig.run()).toEqual({ after: null, confirmed: true });
 
   rig.idle('end_turn');
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
-  await expect(rig.ctrl.sendMessage(makeMsg('More'))).rejects.toThrow('offline');
+  await refused();
   expect(rig.state()).toBe('error');
   expect(rig.run()).toBeNull();
 });

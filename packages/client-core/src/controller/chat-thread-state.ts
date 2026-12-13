@@ -15,9 +15,8 @@ import type { HistoryLoadState } from './acp-history';
  *    `gate_resolved`, still keyed by `ControlRequest.requestId`
  *  - interactions.queued — facade `_mainframe.dev/queue_state` snapshots
  *    (full replacements, live and post-resume)
- *  - pendingUserMessages — optimistic send, reconciled on echo (the
- *    `local.message.*` sub-reducer lives with the reconcile matcher in
- *    `chat-reconcile.ts`)
+ *  - pendingUserMessages — optimistic send, until its prompt's outcome (the
+ *    `local.message.*` sub-reducer lives in `chat-reconcile.ts`)
  *  - the environment slice (chat config, background tasks, workflow runs,
  *    worktree offers) — side-band `/` WS events, reduced in
  *    `chat-environment-state.ts`
@@ -46,6 +45,8 @@ export interface PendingUserMessage {
   retainAttachmentsForRetry?: true;
   /** The send metadata a retry must re-carry. */
   sendMeta?: PromptSendMeta;
+  /** The `session/prompt` idempotency key: a Retry sends the same message under it, so the daemon inserts it once. */
+  idempotencyKey?: string;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
   steerAttachmentIds?: readonly string[];

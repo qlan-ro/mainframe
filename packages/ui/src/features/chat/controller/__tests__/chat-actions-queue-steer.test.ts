@@ -2,6 +2,7 @@
 /** Sending from the composer: steered, queued or plain, with attachments, and what a failure gives back. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
@@ -35,8 +36,15 @@ beforeEach(() => {
 const steered = (message: AppendMessage): AppendMessage => ({ ...message, runConfig: withSteer(undefined) });
 
 it.each([
-  { name: 'a steered message mid-turn', message: steered(makeMsg('now')), running: true, meta: { steer: true } },
-  { name: 'a plain one mid-turn, which queues', message: makeMsg('later'), running: true, meta: {}, queueing: true },
+  { name: 'a steered message mid-turn', message: steered(makeMsg('now')), running: true, meta: { delivery: 'steer' } },
+  { name: 'a plain one mid-turn, as a queue row', message: makeMsg('later'), running: true, meta: {}, queueing: true },
+  {
+    name: 'a plain one mid-turn to a daemon that shows no queue, as a bubble',
+    message: makeMsg('later'),
+    running: true,
+    meta: {},
+    showsQueue: false,
+  },
   { name: 'a steered one with no turn to steer', message: steered(makeMsg('hello')), running: false, meta: {} },
   {
     name: 'a slash command, never steered',
@@ -44,32 +52,55 @@ it.each([
     running: true,
     meta: { command: { name: 'compact', source: 'claude' } },
   },
-])('sends $name, and pins the transcript to it', async ({ message, running, meta, queueing }) => {
-  const { host, events, prompts, sendPrompt } = makeHost({ running });
-  if (queueing) sendPrompt.mockResolvedValue({ queued: true, queuedMessageId: 'q-1' });
+])('sends $name, and pins the transcript to it', async ({ message, running, meta, queueing, showsQueue }) => {
+  const { host, events, prompts, keys } = makeHost({ running, showsQueue });
   const text = (message.content[0] as { text: string }).text;
 
   await sendChatMessage(host, message);
 
   expect(prompts()).toEqual([[text, meta]]);
   const shown = events.flatMap((event) => (event.type === 'local.message.queued' ? [event.pending] : []));
-  expect(shown).toEqual([expect.objectContaining({ text })]);
-  expect(shown[0]!.sendMeta?.steer).toBe('steer' in meta ? true : undefined);
+  expect(shown).toEqual([expect.objectContaining({ text, idempotencyKey: keys()[0] })]);
+  expect(shown[0]!.sendMeta?.delivery).toBe(meta.delivery);
   expect(shown[0]!.queueing).toBe(queueing);
   expect(host.announceUserSend).toHaveBeenCalledOnce();
 });
 
-it.each([false, true])('steers with attachments, and says so when it was queued instead (%s)', async (fallback) => {
-  const { host, prompts, sendPrompt } = makeHost({ running: true });
-  sendPrompt.mockResolvedValue({ queued: true, ...(fallback && { queuedMessageId: 'q-1' }) });
+it('sends the same text twice as two messages, each under its own key', async () => {
+  const { host, keys } = makeHost();
+  await sendChatMessage(host, makeMsg('again'));
+  await sendChatMessage(host, makeMsg('again'));
+  expect(new Set(keys()).size).toBe(2);
+});
 
-  await sendChatMessage(host, steered(makeMsg('see this', [makeCompleteAttachment('shot.png')])));
+const notice = {
+  description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+};
+const steerRefused = {
+  code: -31001,
+  message: 'refused',
+  data: { '_mainframe.dev': { reason: 'The agent is between turns.', neverDelivered: true } },
+};
 
-  expect(prompts()).toEqual([['see this', { attachmentIds: ['att-1'], steer: true }]]);
-  const notice = {
-    description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
-  };
-  expect(vi.mocked(mfToast.info).mock.calls).toEqual(fallback ? [['Message queued', notice]] : []);
+it.each([
+  { name: 'lands', outcome: { kind: 'inserted', messageId: 'm1' } as const, toasts: [] },
+  {
+    name: 'cannot land, so it is queued instead',
+    outcome: { kind: 'refused', error: steerRefused } as const,
+    toasts: [['Message queued', notice]],
+  },
+])('steers with attachments; when the steer $name it says so', async ({ outcome, toasts }) => {
+  const rig = makeHost({ running: true });
+
+  await sendChatMessage(rig.host, steered(makeMsg('see this', [makeCompleteAttachment('shot.png')])));
+  await rig.settle(0, outcome);
+
+  const steer = ['see this', { attachmentIds: ['att-1'], delivery: 'steer' }];
+  const held = ['see this', { attachmentIds: ['att-1'] }];
+  expect(rig.prompts()).toEqual(outcome.kind === 'inserted' ? [steer] : [steer, held]);
+  expect(new Set(rig.keys()).size).toBe(rig.keys().length);
+  expect(vi.mocked(mfToast.info).mock.calls).toEqual(toasts);
+  if (outcome.kind === 'refused') expect(rig.pending()).toMatchObject({ queueing: true, sendMeta: {} });
 });
 
 const CAPTURE: DraftCapture = {
@@ -87,10 +118,11 @@ function withCapture(...files: NonNullable<AppendMessage['attachments']>): Appen
   return makeMsg(body, [...attachments, ...files]);
 }
 
-it('sends a capture’s image and note, then lets go of it', async () => {
-  const { host, prompts } = makeHost();
+it('sends a capture’s image and note, then lets go of it once the message is in', async () => {
+  const { host, prompts, settle } = makeHost();
 
   await sendChatMessage(host, withCapture());
+  await settle(0, { kind: 'inserted', messageId: 'm1' });
 
   expect(upload.mock.calls).toEqual([[PORT, CHAT, [{ name: 'element1.png', mediaType: 'image/png', data: 'AA' }]]]);
   expect(prompts()[0]![0]).toContain('"Too wide"');
@@ -99,7 +131,10 @@ it('sends a capture’s image and note, then lets go of it', async () => {
 });
 
 const uploadFails = () => void upload.mockRejectedValue(new Error('413'));
-const sendFails = ({ sendPrompt }: HostRig) => void sendPrompt.mockRejectedValue(new Error('offline'));
+const sendFails = ({ sendPrompt }: HostRig) =>
+  void sendPrompt.mockImplementation(() => {
+    throw new NotSentError('connection closed');
+  });
 
 // `attachmentsRestored` hides Retry, which is text-only: true only when everything attached is back in the composer.
 it.each([

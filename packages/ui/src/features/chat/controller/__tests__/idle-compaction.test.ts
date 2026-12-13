@@ -60,6 +60,5 @@ it('shows an idle compaction as a system row, apart from an ordinary one and fro
       'idle',
     ),
   ).toBeNull();
-  expect(plane.takeUnreconciledUserMessages()).toEqual([{ content: [{ type: 'text', text: '/compact' }] }]);
   plane.dispose();
 });

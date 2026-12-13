@@ -24,10 +24,13 @@ const facade = vi.hoisted(() => {
       calls.push(['session/resume', args]);
       return behaviour.resume(args);
     }
-    async prompt(sessionId: string, text: string) {
-      calls.push(['session/prompt', sessionId, text]);
-      return {};
-    }
+    readonly prompts = {
+      extensions: { delivery: [], attachmentIds: true, command: true },
+      start: async (request: unknown) => {
+        calls.push(['session/prompt', request]);
+        return { messageId: 'm-1' };
+      },
+    };
     disconnect() {
       calls.push(['disconnect']);
     }
@@ -93,10 +96,14 @@ it.each<[string, Partial<Chat>, string]>([
   ['its worktree', { worktreePath: '/wt/feat' }, '/wt/feat'],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
-  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', []);
+  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, 'key-1');
 
   expect(methods()).toEqual(['connect', 'session/resume', 'session/prompt', 'disconnect']);
   expect(facade.calls[1]).toEqual(['session/resume', { sessionId: 'seedlings', cwd }]);
+  expect(facade.calls[2]).toEqual([
+    'session/prompt',
+    { sessionId: 'seedlings', prompt: [{ type: 'text', text: 'Label the seedlings' }], idempotencyKey: 'key-1' },
+  ]);
 });
 
 it('sends no prompt when the daemon refuses to make the chat active', async () => {
@@ -105,7 +112,9 @@ it('sends no prompt when the daemon refuses to make the chat active', async () =
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
 
-  await expect(sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [])).rejects.toMatchObject({
+  await expect(
+    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, 'key-1'),
+  ).rejects.toMatchObject({
     code: -32602,
   });
   expect(methods()).toEqual(['connect', 'session/resume', 'disconnect']);

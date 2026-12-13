@@ -17,7 +17,6 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage, getChat, interruptChat, interruptCodex } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
-import { forgetSent } from '../../composer/queue/sent-order';
 import { deferred } from './acp-plane-kit';
 import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
 
@@ -27,6 +26,12 @@ const runState = ({ ctrl }: ControllerRig) => ctrl.getState().runState;
 const chatReads = (...reads: Array<Parameters<typeof makeChat>[0]>) => {
   for (const read of reads) vi.mocked(getChat).mockResolvedValueOnce(makeChat(read));
 };
+/** How the daemon answers a held prompt it gave up before inserting it. */
+const withdrawn = (reason: string) => ({
+  code: -32800,
+  message: 'Request cancelled',
+  data: { '_mainframe.dev': { withdrawn: reason } },
+});
 const ref = (messageId: string, second: number, content = `queued ${messageId}`): QueuedMessageRef => ({
   messageId,
   chatId: CHAT_ID,
@@ -44,7 +49,6 @@ beforeEach(() => {
   vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
   localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
-  forgetSent(CHAT_ID);
 });
 
 /** A loaded chat with a turn running and one message queued behind it. */
@@ -213,31 +217,39 @@ it('gives back the rows Send now has not sent, even with no turn showing yet', a
   expect(heldRows()[1]).not.toHaveProperty('claim');
 });
 
-it('puts held rows back in their places after they were sent, queued, edited there and stopped again', async () => {
+it('takes back held rows sent again with their edits, once each, when another provider stops', async () => {
   useHeldQueue.getState().hold(CHAT_ID, ref('b', 1, 'B'));
   useHeldQueue.getState().hold(CHAT_ID, ref('c', 2, 'C'));
-  const rig = await running('mock');
-  const { ctrl, acpClient } = rig;
-  const accepted = (messageId: string) => ({
-    stopReason: 'end_turn' as const,
-    _meta: { '_mainframe.dev': { position: 1, messageId } },
-  });
-  const prompt = vi
-    .spyOn(acpClient, 'prompt')
-    .mockResolvedValueOnce(accepted('qb'))
-    .mockResolvedValueOnce(accepted('qc'));
+  const { ctrl, acpClient } = await running('mock');
 
   await ctrl.sendHeld('b');
-  expect(prompt.mock.calls.map(([id, text]) => [id, text])).toEqual([
-    [CHAT_ID, 'B'],
-    [CHAT_ID, 'C'],
-  ]);
+  expect(acpClient.promptCalls.map(({ text }) => text)).toEqual(['B', 'C']);
   expect(heldRows()).toEqual([]);
-  // The daemon's own times would put C first.
-  acpClient.emitQueueState(CHAT_ID, [ref('qb', 9, 'B'), ref('qc', 8, 'C')]);
+  acpClient.emitQueueState(CHAT_ID, [ref('qb', 8, 'B'), ref('qc', 9, 'C')]);
   await ctrl.editQueued('qb', 'B, reworded');
-  acpClient.emitQueueState(CHAT_ID, [ref('qb', 9, 'B, reworded'), ref('qc', 8, 'C')]);
+  acpClient.emitQueueState(CHAT_ID, [ref('qb', 8, 'B, reworded'), ref('qc', 9, 'C')]);
   await ctrl.cancel();
+  for (const call of acpClient.promptCalls) call.refuse(withdrawn('removed'));
+  await flushMicrotasks();
 
   expect(heldRows().map((row) => row.content)).toEqual(['B, reworded', 'C']);
+});
+
+it('gives back, where it stood, what this window queued and a Claude Stop withdrew', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-24T10:00:05.000Z'));
+  const rig = await running('claude');
+  await rig.ctrl.sendMessage(makeMsg('after this'));
+  vi.setSystemTime(new Date('2026-11-24T10:00:09.000Z'));
+  chatReads({ isRunning: false });
+
+  await rig.ctrl.cancel();
+  expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
+  rig.acpClient.promptCalls[0]!.refuse(withdrawn('session_cancel'));
+  await flushMicrotasks();
+  vi.useRealTimers();
+
+  expect(heldRows()).toMatchObject([{ content: 'after this', timestamp: '2026-11-24T10:00:05.000Z' }]);
+  expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
+  expect(cancelQueuedMessage).not.toHaveBeenCalled();
 });

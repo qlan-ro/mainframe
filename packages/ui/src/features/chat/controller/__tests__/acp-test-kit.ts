@@ -14,8 +14,6 @@ import type {
   HistoryState,
   MainframeCapabilities,
   JsonRpcRequestId,
-  PromptRequest,
-  PromptResponse,
   RequestPermissionResponse,
   ResumeSessionResponse,
   RevisionCursor,
@@ -34,9 +32,12 @@ import type {
   SnapshotStartListener,
   TranscriptClearedListener,
   TurnRowListener,
+  PromptExtensions,
 } from '@qlan-ro/mainframe-client-core';
 import { makeFakeWs, type FakeWs } from './fake-chat-ws';
+import { makeFakePrompts, type FakePromptCall, type FakePrompts } from './fake-acp-prompts';
 export { makeFakeWs, type FakeWs } from './fake-chat-ws';
+export { MAINFRAME_PROMPTS, type FakePromptCall } from './fake-acp-prompts';
 import type { GapListener, ReplayCursor } from '../../../../lib/daemon/acp-client';
 import { AcpChatController, type AcpClientHandle } from '../acp-chat-controller';
 
@@ -48,7 +49,8 @@ const CONNECTION_CLOSED = { code: -32000, message: 'connection closed' };
 
 export interface FakeAcpClient extends AcpClientHandle {
   connected: boolean;
-  readonly promptCalls: Array<{ sessionId: string; text: string; extra?: Pick<PromptRequest, '_meta'> }>;
+  readonly prompts: FakePrompts;
+  readonly promptCalls: FakePromptCall[];
   readonly resumeCalls: Array<{ sessionId: string; cursor: ReplayCursor | undefined; cwd: string }>;
   /** Holds each replaying `resume()` until `emitReplayComplete`, as the daemon answers only after the history. */
   holdReplay: boolean;
@@ -97,7 +99,11 @@ function channel<Args extends unknown[]>() {
 
 /** Defaults to no capabilities (a pre-D3/D4 daemon): a suite that doesn't opt in stays on the legacy path. */
 export function makeFakeAcpClient(
-  options: { capabilities?: MainframeCapabilities | null; holdReplay?: boolean } = {},
+  options: {
+    capabilities?: MainframeCapabilities | null;
+    holdReplay?: boolean;
+    promptExtensions?: PromptExtensions;
+  } = {},
 ): FakeAcpClient {
   const update = channel<Parameters<SessionUpdateListener>>();
   const permission = channel<Parameters<PermissionRequestListener>>();
@@ -115,10 +121,11 @@ export function makeFakeAcpClient(
   const dropHeld = () => held.splice(0).forEach((entry) => entry.refuse(CONNECTION_CLOSED));
   const gap = channel<Parameters<GapListener>>();
   let connectionGeneration = 0;
+  const promptCalls: FakePromptCall[] = [];
 
   const client: FakeAcpClient = {
     connected: true,
-    promptCalls: [],
+    promptCalls,
     resumeCalls: [],
     holdReplay: options.holdReplay ?? false,
     cancelCalls: [],
@@ -131,10 +138,7 @@ export function makeFakeAcpClient(
     },
 
     ensureConnected: vi.fn().mockResolvedValue(undefined),
-    async prompt(sessionId, text, extra) {
-      client.promptCalls.push({ sessionId, text, extra });
-      return { _meta: {} } as PromptResponse;
-    },
+    prompts: makeFakePrompts(promptCalls, options.promptExtensions),
     cancel: (sessionId) => void client.cancelCalls.push(sessionId),
     detach: (sessionId) => void client.detachCalls.push(sessionId),
     resume({ sessionId, cwd, replayFrom, onReply }) {

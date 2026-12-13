@@ -9,12 +9,13 @@ import {
   openDraft,
   press,
   prompt,
+  promptRequests,
   prompts,
   refusal,
   region,
   send,
-  TIMEOUT,
   type,
+  UNCONFIRMED,
   unsent,
 } from './sessions-runtime-fixture';
 import { act, fireEvent, screen, within } from '@testing-library/react';
@@ -53,21 +54,24 @@ it.each<[string, object, number]>([
     const id = await failFirst(error);
     await pressAll(bubble(which), bubble(which));
     expect(unarchiveNativeSession).toHaveBeenCalledTimes(n);
-    expect(prompts()).toHaveLength(2);
+    const [first, retried] = promptRequests();
+    expect(promptRequests()).toHaveLength(2);
     expect(prompts()[1]).toBe(prompts()[0]);
-    expect(JSON.stringify(prompt.mock.calls[1]![2])).toMatch(/up-0.*up-1/);
+    expect(retried!.idempotencyKey).toBe(first!.idempotencyKey);
+    expect(JSON.stringify(retried!._meta)).toMatch(/up-0.*up-1/);
     expect(notices()).toEqual([]);
     expect(unsent()).toEqual([]);
     expect(contentOf(id)).toEqual(EMPTY);
   },
 );
 
-it('retries the text once when the unsent entry was removed', async () => {
+it('retries the message once, with the files it kept, when the unsent entry was removed', async () => {
   const id = await failFirst();
   act(() => dropUnsentOf(chatControllerRegistry.get(id)!.getDaemonId()));
   await pressAll(bubble(), bubble());
   expect(prompts()).toEqual([prompts()[0], prompts()[0]]);
-  expect(upload).toHaveBeenCalledTimes(1);
+  const [sent, retried] = upload.mock.calls.map(([, , items]) => items);
+  expect(retried).toEqual(sent);
 });
 
 it('retries a later message of the session once, and keeps no draft of it', async () => {
@@ -75,7 +79,7 @@ it('retries a later message of the session once, and keeps no draft of it', asyn
   await openDraft();
   await type('first');
   await send();
-  prompt.mockRejectedValueOnce(TIMEOUT);
+  prompt.mockRejectedValueOnce(UNCONFIRMED);
   await type('second');
   await send();
   expect(unsent()).toEqual([]);
@@ -91,7 +95,7 @@ it.each(['restore', 'discard'])('a Retry on its way takes the notice, and a stal
   expect(notices()).toEqual([]);
   expect(unsent()).toHaveLength(1);
   expect(contentOf(id)).toEqual(EMPTY);
-  await act(async () => accept({}));
+  await act(async () => accept({ messageId: 'message:0:top:retried' }));
   await flush();
   expect(prompts()).toHaveLength(2);
   expect(unsent()).toEqual([]);
@@ -109,10 +113,10 @@ it.each([
 });
 
 it.each<[string, object, () => void]>([
-  ['may have gone out', refusal('No'), () => void prompt.mockRejectedValueOnce(TIMEOUT)],
+  ['may have gone out', refusal('No'), () => void prompt.mockRejectedValueOnce(UNCONFIRMED)],
   [
     'fails before writing, after a first try that may have gone out',
-    TIMEOUT,
+    UNCONFIRMED,
     () => void upload.mockRejectedValueOnce({ code: -32000, message: 'connection closed' }),
   ],
 ])('gives the notice back with everything, still unsure, when a Retry %s', async (_how, first, failRetry) => {
