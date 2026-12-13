@@ -35,6 +35,15 @@ impl<'a> Assets<'a> {
         Some(bytes)
     }
 
+    pub fn script(&mut self, from: &Path, reference: &str) -> Option<String> {
+        let (path, resolved) = self.resolve(from, reference)?;
+        let ext = extension(&path)?;
+        if !matches!(ext.as_str(), "js" | "mjs") || extension(&resolved)? != ext {
+            return None;
+        }
+        String::from_utf8(self.read(&resolved, 5 * MIB)?).ok()
+    }
+
     pub fn sheet(&mut self, from: &Path, reference: &str) -> Option<(PathBuf, String)> {
         let (path, resolved) = self.resolve(from, reference)?;
         if extension(&path)? != "css" || extension(&resolved)? != "css" {

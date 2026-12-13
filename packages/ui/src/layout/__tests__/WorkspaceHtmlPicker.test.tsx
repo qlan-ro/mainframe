@@ -68,7 +68,7 @@ it.each([
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'), { timeout: 5000 });
   expect(screen.queryByTestId('editor-code')).toBeNull();
   expect(fetchFile.mock.calls.slice(2).map(([url, init]) => [url, JSON.parse(String(init.body))])).toEqual(
-    ['preview', 'source'].map((purpose) => [
+    ['report', 'source'].map((purpose) => [
       local.baseUrl + '/api/workspace-html',
       { purpose, path, projectId: 'p', chatId: 'c' },
     ]),

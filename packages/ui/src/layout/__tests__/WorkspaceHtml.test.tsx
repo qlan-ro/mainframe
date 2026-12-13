@@ -53,7 +53,7 @@ it('loads only on first display and exposes just the saved file in the sandbox a
   expect(openPath).toHaveBeenCalledWith('/repo/wt/' + file);
   const [url, init] = fetchFile.mock.calls[0]!;
   expect(url).toBe(local.baseUrl + '/api/workspace-html');
-  expect(JSON.parse(String(init.body))).toEqual({ purpose: 'preview', path: file, projectId: 'p', chatId: 'c' });
+  expect(JSON.parse(String(init.body))).toEqual({ purpose: 'report', path: file, projectId: 'p', chatId: 'c' });
   open();
   expect(screen.getByTestId('html-preview-frame')).toBe(frame);
 });
