@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { buildInventory, diffInventories, driftCount } from '../lib/inventory.mjs';
+import {
+  HARNESS_ROOT,
+  INVENTORY_FILE,
+  loadPin,
+  loadPinnedSpec,
+  loadSpecFrom,
+  readJson,
+  VENDOR_DIR,
+  verifyVendored,
+} from '../lib/pin.mjs';
+import { EXAMPLES_FILE, exampleProblems } from '../lib/spec-commands.mjs';
+import { loadKnownFailures } from '../smoke/smoke-commands.mjs';
+import { SchemaValidator, UnsupportedSchemaError } from '../lib/validator.mjs';
+
+const spec = loadPinnedSpec();
+const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'acp-conformance-spec-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+describe('pin', () => {
+  test('the vendored files match the pinned revision byte for byte', () => {
+    assert.match(loadPin().revision, /^6cfd016aa671d049c7ae35a0354f09b68168050c$/);
+    assert.deepEqual(verifyVendored(), []);
+  });
+
+  test('a single changed byte in a vendored file is reported', () => {
+    const dir = join(scratch, 'tampered');
+    cpSync(VENDOR_DIR, dir, { recursive: true });
+    const meta = readFileSync(join(dir, 'meta.json'), 'utf8');
+    writeFileSync(join(dir, 'meta.json'), meta.replace('session/close', 'session/clos3'));
+    assert.match(verifyVendored(loadPin(), dir).join('\n'), /meta\.json: gitBlobSha1/);
+  });
+
+  test('the committed inventory is exactly what the vendored schema derives', () => {
+    assert.equal(driftCount(diffInventories(readJson(INVENTORY_FILE), buildInventory(spec, 'x'))), 0);
+  });
+});
+
+describe('drift', () => {
+  test('method, update variant and field changes are each named', () => {
+    const changed = structuredClone(spec);
+    delete changed.meta.agentMethods.session_close;
+    delete changed.schema['x-methods'].agent['session/close'];
+    changed.schema.$defs.SessionUpdate.anyOf[20].properties.sessionUpdate.const = 'replay_done';
+    delete changed.schema.$defs.PromptResponse.properties.messageId;
+    changed.schema.$defs.PromptResponse.required = [];
+    const diff = diffInventories(buildInventory(spec, 'a'), buildInventory(changed, 'b'));
+    assert.ok(diff.methods.includes('method removed: session/close'));
+    assert.ok(diff.sessionUpdates.includes('session update added: replay_done'));
+    assert.ok(diff.sessionUpdates.includes('session update removed: replay_complete'));
+    assert.ok(diff.fields.includes('PromptResponse.fields removed: messageId'));
+    assert.ok(diff.fields.includes('PromptResponse.required removed: messageId'));
+  });
+
+  test('a directory with the pinned files shows no drift', () => {
+    assert.equal(
+      driftCount(diffInventories(buildInventory(spec, 'a'), buildInventory(loadSpecFrom(VENDOR_DIR), 'b'))),
+      0,
+    );
+  });
+
+  test('the inventory holds the 21 stable methods and 24 named update variants', () => {
+    const inventory = buildInventory(spec, 'x');
+    assert.equal(Object.keys(inventory.methods).length, 21);
+    assert.equal(inventory.sessionUpdates.length, 24);
+    assert.ok(!inventory.draftMethods.some((name) => name in inventory.methods));
+  });
+});
+
+describe('session update examples', () => {
+  test('one valid example per named variant, invalid ones rejected, future ones kept', () => {
+    assert.deepEqual(exampleProblems(spec.schema), { problems: [], variants: 24 });
+  });
+});
+
+describe('known failures', () => {
+  test('every listed id names a scenario, and a stale id is refused', () => {
+    const listed = loadKnownFailures(join(HARNESS_ROOT, 'known-failures.json'));
+    assert.ok(Object.keys(listed).length > 0);
+    const stale = join(scratch, 'stale.json');
+    writeFileSync(stale, JSON.stringify({ failures: { 'session.renamed': 'x' } }));
+    assert.throws(() => loadKnownFailures(stale), /unknown scenario ids session\.renamed/);
+  });
+});
+
+describe('validator', () => {
+  const validator = new SchemaValidator(spec.schema);
+
+  test('an unimplemented keyword fails closed', () => {
+    assert.throws(() => validator.validate({ patternProperties: {} }, {}), UnsupportedSchemaError);
+    assert.throws(() => validator.validate({ $ref: 'https://example.com/x' }, {}), UnsupportedSchemaError);
+  });
+
+  test('agrees with Ajv 8 (draft 2020-12, formats off) on every fixture when Ajv is installed', (t) => {
+    let Ajv;
+    try {
+      Ajv = createRequire(join(process.cwd(), 'package.json'))('ajv/dist/2020').default;
+    } catch {
+      return t.skip(
+        'ajv is not resolvable from the working directory; run from the repository root after pnpm install',
+      );
+    }
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema({ $defs: spec.schema.$defs }, 'acp');
+    const viaAjv = ajv.getSchema('acp#/$defs/SessionUpdate');
+    const examples = readJson(EXAMPLES_FILE);
+    const updates = [...examples.valid, ...[...examples.invalid, ...examples.futureCompatible].map((e) => e.update)];
+    for (const valid of examples.valid) {
+      for (const key of Object.keys(valid).filter((k) => k !== 'sessionUpdate')) {
+        const without = { ...valid };
+        delete without[key];
+        updates.push(without, { ...valid, [key]: 12345 }, { ...valid, [key]: null });
+      }
+    }
+    assert.ok(updates.length > 150);
+    for (const update of updates) {
+      const ours = validator.validateDef('SessionUpdate', update).length === 0;
+      assert.equal(ours, viaAjv(update), `disagreement on ${JSON.stringify(update)}`);
+    }
+  });
+});

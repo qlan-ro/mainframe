@@ -1,0 +1,1623 @@
+{
+  "revision": "6cfd016aa671d049c7ae35a0354f09b68168050c",
+  "protocolVersion": 2,
+  "methods": {
+    "$/cancel_request": {
+      "side": "protocol",
+      "notification": "CancelRequestNotification"
+    },
+    "auth/login": {
+      "side": "agent",
+      "request": "LoginAuthRequest",
+      "result": "LoginAuthResponse"
+    },
+    "auth/logout": {
+      "side": "agent",
+      "request": "LogoutAuthRequest",
+      "result": "LogoutAuthResponse"
+    },
+    "auth/status": {
+      "side": "agent",
+      "request": "AuthStatusRequest",
+      "result": "AuthStatusResponse"
+    },
+    "auth/status_update": {
+      "side": "client",
+      "notification": "AuthStatusUpdateNotification"
+    },
+    "elicitation/complete": {
+      "side": "client",
+      "notification": "CompleteElicitationNotification"
+    },
+    "elicitation/create": {
+      "side": "client",
+      "request": "CreateElicitationRequest",
+      "result": "CreateElicitationResponse"
+    },
+    "initialize": {
+      "side": "agent",
+      "request": "InitializeRequest",
+      "result": "InitializeResponse"
+    },
+    "session/cancel": {
+      "side": "agent",
+      "notification": "CancelSessionNotification"
+    },
+    "session/close": {
+      "side": "agent",
+      "request": "CloseSessionRequest",
+      "result": "CloseSessionResponse"
+    },
+    "session/delete": {
+      "side": "agent",
+      "request": "DeleteSessionRequest",
+      "result": "DeleteSessionResponse"
+    },
+    "session/list": {
+      "side": "agent",
+      "request": "ListSessionsRequest",
+      "result": "ListSessionsResponse"
+    },
+    "session/new": {
+      "side": "agent",
+      "request": "NewSessionRequest",
+      "result": "NewSessionResponse"
+    },
+    "session/prompt": {
+      "side": "agent",
+      "request": "PromptRequest",
+      "result": "PromptResponse"
+    },
+    "session/request_permission": {
+      "side": "client",
+      "request": "RequestPermissionRequest",
+      "result": "RequestPermissionResponse"
+    },
+    "session/resume": {
+      "side": "agent",
+      "request": "ResumeSessionRequest",
+      "result": "ResumeSessionResponse"
+    },
+    "session/set_config_option": {
+      "side": "agent",
+      "request": "SetSessionConfigOptionRequest",
+      "result": "SetSessionConfigOptionResponse"
+    },
+    "session/set_title": {
+      "side": "agent",
+      "request": "SetSessionTitleRequest",
+      "result": "SetSessionTitleResponse"
+    },
+    "session/update": {
+      "side": "client",
+      "notification": "UpdateSessionNotification"
+    },
+    "terminal/cancel": {
+      "side": "agent",
+      "request": "CancelTerminalRequest",
+      "result": "CancelTerminalResponse"
+    },
+    "tool_call/cancel": {
+      "side": "agent",
+      "request": "CancelToolCallRequest",
+      "result": "CancelToolCallResponse"
+    }
+  },
+  "draftMethods": [
+    "mcp/message",
+    "providers/disable",
+    "providers/list",
+    "providers/set",
+    "proxy/initialize",
+    "proxy/successor",
+    "quota/status",
+    "quota/status_update",
+    "session/archive",
+    "session/fork",
+    "session/options",
+    "session/rewind",
+    "session/status",
+    "session/unarchive"
+  ],
+  "sessionUpdates": [
+    "user_message_chunk",
+    "user_message",
+    "agent_message_chunk",
+    "agent_message",
+    "agent_thought_chunk",
+    "agent_thought",
+    "state_update",
+    "tool_call_content_chunk",
+    "tool_call_update",
+    "terminal_update",
+    "terminal_output_chunk",
+    "plan_update",
+    "plan_removed",
+    "available_commands_update",
+    "config_option_update",
+    "session_info_update",
+    "usage_update",
+    "notice",
+    "compaction_update",
+    "compaction_summary_chunk",
+    "replay_complete",
+    "subagent_update",
+    "session_message",
+    "session_message_chunk"
+  ],
+  "defs": {
+    "AbsolutePath": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "AgentAuthCapabilities": {
+      "fields": ["_meta", "status"],
+      "required": [],
+      "constants": [],
+      "refs": ["AuthStatusCapabilities"]
+    },
+    "AgentCapabilities": {
+      "fields": ["_meta", "auth", "session"],
+      "required": [],
+      "constants": [],
+      "refs": ["AgentAuthCapabilities", "SessionCapabilities"]
+    },
+    "AgentMessage": {
+      "fields": ["_meta", "content", "messageId"],
+      "required": ["messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId"]
+    },
+    "AgentNotification": {
+      "fields": ["method", "params"],
+      "required": ["method"],
+      "constants": [],
+      "refs": [
+        "AuthStatusUpdateNotification",
+        "CompleteElicitationNotification",
+        "ExtNotification",
+        "UpdateSessionNotification"
+      ]
+    },
+    "AgentRequest": {
+      "fields": ["id", "method", "params"],
+      "required": ["id", "method"],
+      "constants": [],
+      "refs": ["CreateElicitationRequest", "ExtRequest", "RequestId", "RequestPermissionRequest"]
+    },
+    "AgentResponse": {
+      "fields": ["error", "id", "result"],
+      "required": ["error", "id", "result"],
+      "constants": [],
+      "refs": [
+        "AuthStatusResponse",
+        "CancelTerminalResponse",
+        "CancelToolCallResponse",
+        "CloseSessionResponse",
+        "DeleteSessionResponse",
+        "Error",
+        "ExtResponse",
+        "InitializeResponse",
+        "ListSessionsResponse",
+        "LoginAuthResponse",
+        "LogoutAuthResponse",
+        "NewSessionResponse",
+        "PromptResponse",
+        "RequestId",
+        "ResumeSessionResponse",
+        "SetSessionConfigOptionResponse",
+        "SetSessionTitleResponse"
+      ]
+    },
+    "AgentThought": {
+      "fields": ["_meta", "content", "messageId"],
+      "required": ["messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId"]
+    },
+    "Annotations": {
+      "fields": ["_meta", "audience", "lastModified", "priority"],
+      "required": [],
+      "constants": [],
+      "refs": ["Role"]
+    },
+    "AudioContent": {
+      "fields": ["_meta", "annotations", "data", "mimeType"],
+      "required": ["data", "mimeType"],
+      "constants": [],
+      "refs": ["Annotations", "MediaType"]
+    },
+    "AuthAccount": {
+      "fields": ["_meta", "active", "description", "email", "label", "name", "organization"],
+      "required": ["label"],
+      "constants": [],
+      "refs": []
+    },
+    "AuthMethod": {
+      "fields": ["methodId", "name", "type"],
+      "required": ["methodId", "name", "type"],
+      "constants": ["agent", "terminal"],
+      "refs": ["AuthMethodAgent", "AuthMethodId", "AuthMethodTerminal"]
+    },
+    "AuthMethodAgent": {
+      "fields": ["_meta", "description", "methodId", "name"],
+      "required": ["methodId", "name"],
+      "constants": [],
+      "refs": ["AuthMethodId"]
+    },
+    "AuthMethodId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "AuthMethodTerminal": {
+      "fields": ["_meta", "args", "description", "env", "methodId", "name"],
+      "required": ["methodId", "name"],
+      "constants": [],
+      "refs": ["AuthMethodId", "EnvVariable"]
+    },
+    "AuthState": {
+      "fields": [],
+      "required": [],
+      "constants": ["authenticated", "not_required", "unauthenticated", "unknown"],
+      "refs": []
+    },
+    "AuthStatusCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "AuthStatusRequest": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "AuthStatusResponse": {
+      "fields": ["_meta", "accounts", "state"],
+      "required": ["state"],
+      "constants": [],
+      "refs": ["AuthAccount", "AuthState"]
+    },
+    "AuthStatusUpdateNotification": {
+      "fields": ["_meta", "accounts", "state"],
+      "required": ["state"],
+      "constants": [],
+      "refs": ["AuthAccount", "AuthState"]
+    },
+    "AvailableCommand": {
+      "fields": ["description", "name", "type"],
+      "required": ["description", "name", "type"],
+      "constants": ["command"],
+      "refs": ["Command"]
+    },
+    "AvailableCommandInput": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["text"],
+      "refs": ["TextCommandInput"]
+    },
+    "AvailableCommandsUpdate": {
+      "fields": ["_meta", "availableCommands"],
+      "required": ["availableCommands"],
+      "constants": [],
+      "refs": ["AvailableCommand"]
+    },
+    "BackgroundSubagent": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "BackgroundTerminal": {
+      "fields": ["_meta", "terminalId"],
+      "required": ["terminalId"],
+      "constants": [],
+      "refs": ["TerminalId"]
+    },
+    "BackgroundToolCall": {
+      "fields": ["_meta", "toolCallId"],
+      "required": ["toolCallId"],
+      "constants": [],
+      "refs": ["ToolCallId"]
+    },
+    "BackgroundWork": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["subagent", "terminal", "tool_call"],
+      "refs": ["BackgroundSubagent", "BackgroundTerminal", "BackgroundToolCall"]
+    },
+    "BlobResourceContents": {
+      "fields": ["_meta", "blob", "mimeType", "uri"],
+      "required": ["blob", "uri"],
+      "constants": [],
+      "refs": ["MediaType"]
+    },
+    "BooleanPropertySchema": {
+      "fields": ["_meta", "default", "description", "title"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "CancelRequestNotification": {
+      "fields": ["_meta", "requestId"],
+      "required": ["requestId"],
+      "constants": [],
+      "refs": ["RequestId"]
+    },
+    "CancelSessionNotification": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "CancelTerminalRequest": {
+      "fields": ["_meta", "sessionId", "terminalId"],
+      "required": ["sessionId", "terminalId"],
+      "constants": [],
+      "refs": ["SessionId", "TerminalId"]
+    },
+    "CancelTerminalResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "CancelToolCallRequest": {
+      "fields": ["_meta", "sessionId", "toolCallId"],
+      "required": ["sessionId", "toolCallId"],
+      "constants": [],
+      "refs": ["SessionId", "ToolCallId"]
+    },
+    "CancelToolCallResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "CancelledPermissionOutcome": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ClientAuthCapabilities": {
+      "fields": ["_meta", "terminal"],
+      "required": [],
+      "constants": [],
+      "refs": ["TerminalAuthCapabilities"]
+    },
+    "ClientCapabilities": {
+      "fields": ["_meta", "auth", "elicitation"],
+      "required": [],
+      "constants": [],
+      "refs": ["ClientAuthCapabilities", "ElicitationCapabilities"]
+    },
+    "ClientNotification": {
+      "fields": ["method", "params"],
+      "required": ["method"],
+      "constants": [],
+      "refs": ["CancelSessionNotification", "ExtNotification"]
+    },
+    "ClientRequest": {
+      "fields": ["id", "method", "params"],
+      "required": ["id", "method"],
+      "constants": [],
+      "refs": [
+        "AuthStatusRequest",
+        "CancelTerminalRequest",
+        "CancelToolCallRequest",
+        "CloseSessionRequest",
+        "DeleteSessionRequest",
+        "ExtRequest",
+        "InitializeRequest",
+        "ListSessionsRequest",
+        "LoginAuthRequest",
+        "LogoutAuthRequest",
+        "NewSessionRequest",
+        "PromptRequest",
+        "RequestId",
+        "ResumeSessionRequest",
+        "SetSessionConfigOptionRequest",
+        "SetSessionTitleRequest"
+      ]
+    },
+    "ClientResponse": {
+      "fields": ["error", "id", "result"],
+      "required": ["error", "id", "result"],
+      "constants": [],
+      "refs": ["CreateElicitationResponse", "Error", "ExtResponse", "RequestId", "RequestPermissionResponse"]
+    },
+    "CloseSessionRequest": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "CloseSessionResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "Command": {
+      "fields": ["_meta", "description", "input", "name"],
+      "required": ["description", "name"],
+      "constants": [],
+      "refs": ["AvailableCommandInput"]
+    },
+    "CommandPermissionSubject": {
+      "fields": ["_meta", "command", "cwd", "terminalId", "toolCallId"],
+      "required": ["command", "cwd"],
+      "constants": [],
+      "refs": ["AbsolutePath", "TerminalId", "ToolCallId"]
+    },
+    "CompactionId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "CompactionStatus": {
+      "fields": [],
+      "required": [],
+      "constants": ["cancelled", "completed", "failed", "in_progress"],
+      "refs": []
+    },
+    "CompactionSummaryChunk": {
+      "fields": ["_meta", "compactionId", "content"],
+      "required": ["compactionId", "content"],
+      "constants": [],
+      "refs": ["CompactionId", "ContentBlock"]
+    },
+    "CompactionUpdate": {
+      "fields": ["_meta", "compactionId", "error", "status", "summary"],
+      "required": ["compactionId"],
+      "constants": [],
+      "refs": ["CompactionId", "CompactionStatus", "ContentBlock"]
+    },
+    "CompleteElicitationNotification": {
+      "fields": ["_meta", "elicitationId"],
+      "required": ["elicitationId"],
+      "constants": [],
+      "refs": ["ElicitationId"]
+    },
+    "ConfigOptionUpdate": {
+      "fields": ["_meta", "configOptions"],
+      "required": ["configOptions"],
+      "constants": [],
+      "refs": ["SessionConfigOption"]
+    },
+    "Content": {
+      "fields": ["_meta", "content"],
+      "required": ["content"],
+      "constants": [],
+      "refs": ["ContentBlock"]
+    },
+    "ContentBlock": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["audio", "image", "resource", "resource_link", "text"],
+      "refs": ["AudioContent", "EmbeddedResource", "ImageContent", "ResourceLink", "TextContent"]
+    },
+    "ContentChunk": {
+      "fields": ["_meta", "content", "messageId"],
+      "required": ["content", "messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId"]
+    },
+    "Cost": {
+      "fields": ["_meta", "amount", "currency"],
+      "required": ["amount", "currency"],
+      "constants": [],
+      "refs": []
+    },
+    "CreateElicitationRequest": {
+      "fields": ["_meta", "message", "mode"],
+      "required": ["message", "mode"],
+      "constants": ["form", "url"],
+      "refs": ["ElicitationFormMode", "ElicitationRequestScope", "ElicitationSessionScope", "ElicitationUrlMode"]
+    },
+    "CreateElicitationResponse": {
+      "fields": ["_meta", "action"],
+      "required": ["action"],
+      "constants": ["accept", "cancel", "decline"],
+      "refs": ["ElicitationAcceptAction"]
+    },
+    "DeleteSessionRequest": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "DeleteSessionResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "Diff": {
+      "fields": ["_meta", "changes", "patch"],
+      "required": ["changes"],
+      "constants": [],
+      "refs": ["DiffChange", "DiffPatch"]
+    },
+    "DiffChange": {
+      "fields": ["_meta", "fileType", "mimeType", "operation"],
+      "required": ["operation"],
+      "constants": ["add", "copy", "delete", "modify", "move"],
+      "refs": ["DiffFileType", "DiffPathChange", "DiffPathPairChange", "MediaType"]
+    },
+    "DiffFileType": {
+      "fields": [],
+      "required": [],
+      "constants": ["binary", "directory", "symlink", "text"],
+      "refs": []
+    },
+    "DiffPatch": {
+      "fields": ["_meta", "format", "text"],
+      "required": ["format", "text"],
+      "constants": [],
+      "refs": ["DiffPatchFormat"]
+    },
+    "DiffPatchFormat": {
+      "fields": [],
+      "required": [],
+      "constants": ["git_patch"],
+      "refs": []
+    },
+    "DiffPathChange": {
+      "fields": ["path"],
+      "required": ["path"],
+      "constants": [],
+      "refs": ["AbsolutePath"]
+    },
+    "DiffPathPairChange": {
+      "fields": ["oldPath", "path"],
+      "required": ["oldPath", "path"],
+      "constants": [],
+      "refs": ["AbsolutePath"]
+    },
+    "ElicitationAcceptAction": {
+      "fields": ["content"],
+      "required": [],
+      "constants": [],
+      "refs": ["ElicitationContentValue"]
+    },
+    "ElicitationCapabilities": {
+      "fields": ["_meta", "form", "url"],
+      "required": [],
+      "constants": [],
+      "refs": ["ElicitationFormCapabilities", "ElicitationUrlCapabilities"]
+    },
+    "ElicitationContentValue": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ElicitationFormCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ElicitationFormMode": {
+      "fields": ["requestedSchema"],
+      "required": ["requestedSchema"],
+      "constants": [],
+      "refs": ["ElicitationRequestScope", "ElicitationSchema", "ElicitationSessionScope"]
+    },
+    "ElicitationId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ElicitationPropertySchema": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["array", "boolean", "integer", "number", "string"],
+      "refs": [
+        "BooleanPropertySchema",
+        "IntegerPropertySchema",
+        "MultiSelectPropertySchema",
+        "NumberPropertySchema",
+        "StringPropertySchema"
+      ]
+    },
+    "ElicitationRequestScope": {
+      "fields": ["requestId"],
+      "required": ["requestId"],
+      "constants": [],
+      "refs": ["RequestId"]
+    },
+    "ElicitationSchema": {
+      "fields": ["_meta", "description", "properties", "required", "title", "type"],
+      "required": ["properties", "type"],
+      "constants": [],
+      "refs": ["ElicitationPropertySchema", "ElicitationSchemaType"]
+    },
+    "ElicitationSchemaType": {
+      "fields": [],
+      "required": [],
+      "constants": ["object"],
+      "refs": []
+    },
+    "ElicitationSessionScope": {
+      "fields": ["sessionId", "toolCallId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId", "ToolCallId"]
+    },
+    "ElicitationUrlCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ElicitationUrlMode": {
+      "fields": ["elicitationId", "url"],
+      "required": ["elicitationId", "url"],
+      "constants": [],
+      "refs": ["ElicitationId", "ElicitationRequestScope", "ElicitationSessionScope"]
+    },
+    "EmbeddedResource": {
+      "fields": ["_meta", "annotations", "resource"],
+      "required": ["resource"],
+      "constants": [],
+      "refs": ["Annotations", "EmbeddedResourceResource"]
+    },
+    "EmbeddedResourceResource": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": ["BlobResourceContents", "TextResourceContents"]
+    },
+    "EnumOption": {
+      "fields": ["_meta", "const", "description", "title"],
+      "required": ["const", "title"],
+      "constants": [],
+      "refs": []
+    },
+    "EnvVariable": {
+      "fields": ["_meta", "name", "value"],
+      "required": ["name", "value"],
+      "constants": [],
+      "refs": []
+    },
+    "Error": {
+      "fields": ["code", "data", "message"],
+      "required": ["code", "data", "message"],
+      "constants": ["-32022"],
+      "refs": ["ErrorCode", "ErrorData", "UnsupportedProtocolVersionErrorData"]
+    },
+    "ErrorCode": {
+      "fields": [],
+      "required": [],
+      "constants": ["-32000", "-32002", "-32022", "-32600", "-32601", "-32602", "-32603", "-32700", "-32800"],
+      "refs": []
+    },
+    "ErrorData": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": ["SessionNotFoundErrorData", "UnsupportedProtocolVersionErrorData"]
+    },
+    "ErrorStopReason": {
+      "fields": ["error"],
+      "required": [],
+      "constants": [],
+      "refs": ["Error"]
+    },
+    "ExtNotification": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ExtRequest": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ExtResponse": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "HttpHeader": {
+      "fields": ["_meta", "name", "value"],
+      "required": ["name", "value"],
+      "constants": [],
+      "refs": []
+    },
+    "Icon": {
+      "fields": ["_meta", "mimeType", "sizes", "src", "theme"],
+      "required": ["src"],
+      "constants": [],
+      "refs": ["IconTheme", "MediaType"]
+    },
+    "IconTheme": {
+      "fields": [],
+      "required": [],
+      "constants": ["dark", "light"],
+      "refs": []
+    },
+    "IdempotencyKey": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "IdleStateUpdate": {
+      "fields": ["_meta", "background", "stopReason"],
+      "required": ["stopReason"],
+      "constants": ["cancelled", "end_turn", "error", "max_tokens", "max_turn_requests", "refusal"],
+      "refs": ["BackgroundWork", "ErrorStopReason"]
+    },
+    "ImageContent": {
+      "fields": ["_meta", "annotations", "data", "mimeType", "uri"],
+      "required": ["data", "mimeType"],
+      "constants": [],
+      "refs": ["Annotations", "MediaType"]
+    },
+    "Implementation": {
+      "fields": ["_meta", "name", "title", "version"],
+      "required": ["name", "version"],
+      "constants": [],
+      "refs": []
+    },
+    "InitializeRequest": {
+      "fields": ["_meta", "capabilities", "info", "protocolVersion"],
+      "required": ["info", "protocolVersion"],
+      "constants": [],
+      "refs": ["ClientCapabilities", "Implementation", "ProtocolVersion"]
+    },
+    "InitializeResponse": {
+      "fields": ["_meta", "authMethods", "capabilities", "info", "protocolVersion"],
+      "required": ["info", "protocolVersion"],
+      "constants": [],
+      "refs": ["AgentCapabilities", "AuthMethod", "Implementation", "ProtocolVersion"]
+    },
+    "IntegerPropertySchema": {
+      "fields": ["_meta", "default", "description", "maximum", "minimum", "title"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ListSessionsRequest": {
+      "fields": ["_meta", "cursor", "cwd"],
+      "required": [],
+      "constants": [],
+      "refs": ["AbsolutePath", "SessionListCursor"]
+    },
+    "ListSessionsResponse": {
+      "fields": ["_meta", "nextCursor", "sessions"],
+      "required": ["sessions"],
+      "constants": [],
+      "refs": ["SessionInfo", "SessionListCursor"]
+    },
+    "LoginAuthRequest": {
+      "fields": ["_meta", "methodId"],
+      "required": ["methodId"],
+      "constants": [],
+      "refs": ["AuthMethodId"]
+    },
+    "LoginAuthResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "LogoutAuthRequest": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "LogoutAuthResponse": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "McpCapabilities": {
+      "fields": ["_meta", "http", "stdio"],
+      "required": [],
+      "constants": [],
+      "refs": ["McpHttpCapabilities", "McpStdioCapabilities"]
+    },
+    "McpHttpCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "McpServer": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["http", "stdio"],
+      "refs": ["McpServerHttp", "McpServerStdio"]
+    },
+    "McpServerHttp": {
+      "fields": ["_meta", "headers", "name", "url"],
+      "required": ["name", "url"],
+      "constants": [],
+      "refs": ["HttpHeader"]
+    },
+    "McpServerStdio": {
+      "fields": ["_meta", "args", "command", "env", "name"],
+      "required": ["command", "name"],
+      "constants": [],
+      "refs": ["AbsolutePath", "EnvVariable"]
+    },
+    "McpStdioCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "MediaType": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "MessageId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "MultiSelectItems": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["string"],
+      "refs": ["StringMultiSelectItems", "TitledMultiSelectItems"]
+    },
+    "MultiSelectPropertySchema": {
+      "fields": ["_meta", "default", "description", "items", "maxItems", "minItems", "title"],
+      "required": ["items"],
+      "constants": [],
+      "refs": ["MultiSelectItems"]
+    },
+    "NewSessionRequest": {
+      "fields": ["_meta", "additionalDirectories", "cwd", "mcpServers", "systemPrompt"],
+      "required": ["cwd"],
+      "constants": [],
+      "refs": ["AbsolutePath", "McpServer", "SystemPrompt"]
+    },
+    "NewSessionResponse": {
+      "fields": ["_meta", "availableCommands", "configOptions", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["AvailableCommand", "SessionConfigOption", "SessionId"]
+    },
+    "Notice": {
+      "fields": ["_meta", "description", "severity", "title"],
+      "required": ["severity", "title"],
+      "constants": [],
+      "refs": ["NoticeSeverity"]
+    },
+    "NoticeSeverity": {
+      "fields": [],
+      "required": [],
+      "constants": ["error", "info", "warning"],
+      "refs": []
+    },
+    "NumberPropertySchema": {
+      "fields": ["_meta", "default", "description", "maximum", "minimum", "title"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PermissionOption": {
+      "fields": ["_meta", "kind", "name", "optionId"],
+      "required": ["kind", "name", "optionId"],
+      "constants": [],
+      "refs": ["PermissionOptionId", "PermissionOptionKind"]
+    },
+    "PermissionOptionId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PermissionOptionKind": {
+      "fields": [],
+      "required": [],
+      "constants": ["allow_always", "allow_once", "reject_always", "reject_once"],
+      "refs": []
+    },
+    "PlanEntry": {
+      "fields": ["_meta", "content", "priority", "status"],
+      "required": ["content", "priority", "status"],
+      "constants": [],
+      "refs": ["PlanEntryPriority", "PlanEntryStatus"]
+    },
+    "PlanEntryPriority": {
+      "fields": [],
+      "required": [],
+      "constants": ["high", "low", "medium"],
+      "refs": []
+    },
+    "PlanEntryStatus": {
+      "fields": [],
+      "required": [],
+      "constants": ["cancelled", "completed", "in_progress", "pending"],
+      "refs": []
+    },
+    "PlanId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PlanItems": {
+      "fields": ["_meta", "entries", "planId"],
+      "required": ["entries", "planId"],
+      "constants": [],
+      "refs": ["PlanEntry", "PlanId"]
+    },
+    "PlanMarkdown": {
+      "fields": ["_meta", "content", "path", "planId"],
+      "required": ["content", "planId"],
+      "constants": [],
+      "refs": ["AbsolutePath", "PlanId"]
+    },
+    "PlanRemoved": {
+      "fields": ["_meta", "planId"],
+      "required": ["planId"],
+      "constants": [],
+      "refs": ["PlanId"]
+    },
+    "PlanUpdate": {
+      "fields": ["_meta", "plan"],
+      "required": ["plan"],
+      "constants": [],
+      "refs": ["PlanUpdateContent"]
+    },
+    "PlanUpdateContent": {
+      "fields": ["planId", "type"],
+      "required": ["planId", "type"],
+      "constants": ["items", "markdown"],
+      "refs": ["PlanId", "PlanItems", "PlanMarkdown"]
+    },
+    "PromptAudioCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PromptCapabilities": {
+      "fields": ["_meta", "audio", "embeddedContext", "image"],
+      "required": [],
+      "constants": [],
+      "refs": ["PromptAudioCapabilities", "PromptEmbeddedContextCapabilities", "PromptImageCapabilities"]
+    },
+    "PromptEmbeddedContextCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PromptImageCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "PromptRequest": {
+      "fields": ["_meta", "idempotencyKey", "prompt", "sessionId"],
+      "required": ["prompt", "sessionId"],
+      "constants": [],
+      "refs": ["ContentBlock", "IdempotencyKey", "SessionId"]
+    },
+    "PromptResponse": {
+      "fields": ["_meta", "messageId"],
+      "required": ["messageId"],
+      "constants": [],
+      "refs": ["MessageId"]
+    },
+    "ProtocolVersion": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ReplayComplete": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ReplayFrom": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["start"],
+      "refs": ["ReplayFromStart"]
+    },
+    "ReplayFromStart": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "RequestId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "RequestPermissionOutcome": {
+      "fields": ["outcome"],
+      "required": ["outcome"],
+      "constants": ["cancelled", "selected"],
+      "refs": ["CancelledPermissionOutcome", "SelectedPermissionOutcome"]
+    },
+    "RequestPermissionRequest": {
+      "fields": ["_meta", "description", "options", "sessionId", "subject", "title"],
+      "required": ["options", "sessionId", "title"],
+      "constants": [],
+      "refs": ["PermissionOption", "RequestPermissionSubject", "SessionId"]
+    },
+    "RequestPermissionResponse": {
+      "fields": ["_meta", "outcome"],
+      "required": ["outcome"],
+      "constants": [],
+      "refs": ["RequestPermissionOutcome"]
+    },
+    "RequestPermissionSubject": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["command", "tool_call"],
+      "refs": ["CommandPermissionSubject", "ToolCallPermissionSubject"]
+    },
+    "RequiresActionStateUpdate": {
+      "fields": ["_meta", "background"],
+      "required": [],
+      "constants": [],
+      "refs": ["BackgroundWork"]
+    },
+    "ResourceLink": {
+      "fields": ["_meta", "annotations", "description", "icons", "mimeType", "name", "size", "title", "uri"],
+      "required": ["name", "uri"],
+      "constants": [],
+      "refs": ["Annotations", "Icon", "MediaType"]
+    },
+    "ResumeSessionRequest": {
+      "fields": ["_meta", "additionalDirectories", "cwd", "mcpServers", "replayFrom", "sessionId", "systemPrompt"],
+      "required": ["cwd", "sessionId"],
+      "constants": [],
+      "refs": ["AbsolutePath", "McpServer", "ReplayFrom", "SessionId", "SystemPrompt"]
+    },
+    "ResumeSessionResponse": {
+      "fields": ["_meta", "availableCommands", "configOptions"],
+      "required": [],
+      "constants": [],
+      "refs": ["AvailableCommand", "SessionConfigOption"]
+    },
+    "Role": {
+      "fields": [],
+      "required": [],
+      "constants": ["assistant", "user"],
+      "refs": []
+    },
+    "RunningStateUpdate": {
+      "fields": ["_meta", "background"],
+      "required": [],
+      "constants": [],
+      "refs": ["BackgroundWork"]
+    },
+    "SelectedPermissionOutcome": {
+      "fields": ["_meta", "optionId"],
+      "required": ["optionId"],
+      "constants": [],
+      "refs": ["PermissionOptionId"]
+    },
+    "SessionAdditionalDirectoriesCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionCancelCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionCapabilities": {
+      "fields": ["_meta", "additionalDirectories", "delete", "mcp", "prompt", "systemPrompt", "title"],
+      "required": [],
+      "constants": [],
+      "refs": [
+        "McpCapabilities",
+        "PromptCapabilities",
+        "SessionAdditionalDirectoriesCapabilities",
+        "SessionDeleteCapabilities",
+        "SessionSystemPromptCapabilities",
+        "SessionTitleCapabilities"
+      ]
+    },
+    "SessionConfigBoolean": {
+      "fields": ["currentValue"],
+      "required": ["currentValue"],
+      "constants": [],
+      "refs": []
+    },
+    "SessionConfigGroupId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionConfigId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionConfigOption": {
+      "fields": ["_meta", "category", "configId", "description", "name", "type"],
+      "required": ["configId", "name", "type"],
+      "constants": ["boolean", "select"],
+      "refs": ["SessionConfigBoolean", "SessionConfigId", "SessionConfigOptionCategory", "SessionConfigSelect"]
+    },
+    "SessionConfigOptionCategory": {
+      "fields": [],
+      "required": [],
+      "constants": ["mode", "model", "model_config", "speed", "thought_level"],
+      "refs": []
+    },
+    "SessionConfigSelect": {
+      "fields": ["currentValue", "options"],
+      "required": ["currentValue", "options"],
+      "constants": [],
+      "refs": ["SessionConfigSelectOptions", "SessionConfigValueId"]
+    },
+    "SessionConfigSelectGroup": {
+      "fields": ["_meta", "groupId", "name", "options"],
+      "required": ["groupId", "name", "options"],
+      "constants": [],
+      "refs": ["SessionConfigGroupId", "SessionConfigSelectOption"]
+    },
+    "SessionConfigSelectOption": {
+      "fields": ["_meta", "description", "name", "value"],
+      "required": ["name", "value"],
+      "constants": [],
+      "refs": ["SessionConfigValueId"]
+    },
+    "SessionConfigSelectOptions": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": ["SessionConfigSelectGroup", "SessionConfigSelectOption"]
+    },
+    "SessionConfigValueId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionDeleteCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionInfo": {
+      "fields": ["_meta", "additionalDirectories", "cwd", "sessionId", "title", "updatedAt"],
+      "required": ["cwd", "sessionId"],
+      "constants": [],
+      "refs": ["AbsolutePath", "SessionId"]
+    },
+    "SessionInfoUpdate": {
+      "fields": ["_meta", "title", "updatedAt"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionListCursor": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionMessage": {
+      "fields": [
+        "_meta",
+        "content",
+        "messageId",
+        "recipientMessageId",
+        "recipientSessionId",
+        "senderMessageId",
+        "senderSessionId"
+      ],
+      "required": ["messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId", "SessionId"]
+    },
+    "SessionMessageChunk": {
+      "fields": ["_meta", "content", "messageId"],
+      "required": ["content", "messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId"]
+    },
+    "SessionNotFoundErrorData": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "SessionReference": {
+      "fields": ["_meta", "sessionId"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "SessionSystemPromptCapabilities": {
+      "fields": ["_meta", "mode"],
+      "required": [],
+      "constants": [],
+      "refs": ["SessionSystemPromptModeCapabilities"]
+    },
+    "SessionSystemPromptModeCapabilities": {
+      "fields": ["_meta", "override"],
+      "required": [],
+      "constants": [],
+      "refs": ["SessionSystemPromptOverrideCapabilities"]
+    },
+    "SessionSystemPromptOverrideCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionTitleCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "SessionUpdate": {
+      "fields": ["sessionUpdate"],
+      "required": ["sessionUpdate"],
+      "constants": [
+        "agent_message",
+        "agent_message_chunk",
+        "agent_thought",
+        "agent_thought_chunk",
+        "available_commands_update",
+        "compaction_summary_chunk",
+        "compaction_update",
+        "config_option_update",
+        "notice",
+        "plan_removed",
+        "plan_update",
+        "replay_complete",
+        "session_info_update",
+        "session_message",
+        "session_message_chunk",
+        "state_update",
+        "subagent_update",
+        "terminal_output_chunk",
+        "terminal_update",
+        "tool_call_content_chunk",
+        "tool_call_update",
+        "usage_update",
+        "user_message",
+        "user_message_chunk"
+      ],
+      "refs": [
+        "AgentMessage",
+        "AgentThought",
+        "AvailableCommandsUpdate",
+        "CompactionSummaryChunk",
+        "CompactionUpdate",
+        "ConfigOptionUpdate",
+        "ContentChunk",
+        "Notice",
+        "PlanRemoved",
+        "PlanUpdate",
+        "ReplayComplete",
+        "SessionInfoUpdate",
+        "SessionMessage",
+        "SessionMessageChunk",
+        "StateUpdate",
+        "SubagentUpdate",
+        "TerminalOutputChunk",
+        "TerminalUpdate",
+        "ToolCallContentChunk",
+        "ToolCallUpdate",
+        "UsageUpdate",
+        "UserMessage"
+      ]
+    },
+    "SetSessionConfigOptionRequest": {
+      "fields": ["_meta", "configId", "sessionId", "type", "value"],
+      "required": ["configId", "sessionId", "type", "value"],
+      "constants": ["boolean", "id"],
+      "refs": ["SessionConfigId", "SessionConfigValueId", "SessionId"]
+    },
+    "SetSessionConfigOptionResponse": {
+      "fields": ["_meta", "configOptions"],
+      "required": ["configOptions"],
+      "constants": [],
+      "refs": ["SessionConfigOption"]
+    },
+    "SetSessionTitleRequest": {
+      "fields": ["_meta", "sessionId", "title"],
+      "required": ["sessionId", "title"],
+      "constants": [],
+      "refs": ["SessionId"]
+    },
+    "SetSessionTitleResponse": {
+      "fields": ["_meta", "title"],
+      "required": ["title"],
+      "constants": [],
+      "refs": []
+    },
+    "StateUpdate": {
+      "fields": ["state"],
+      "required": ["state"],
+      "constants": ["idle", "requires_action", "running", "unknown"],
+      "refs": ["IdleStateUpdate", "RequiresActionStateUpdate", "RunningStateUpdate", "UnknownStateUpdate"]
+    },
+    "StringFormat": {
+      "fields": [],
+      "required": [],
+      "constants": ["date", "date-time", "email", "uri"],
+      "refs": []
+    },
+    "StringMultiSelectItems": {
+      "fields": ["_meta", "enum"],
+      "required": ["enum"],
+      "constants": [],
+      "refs": []
+    },
+    "StringPropertySchema": {
+      "fields": ["_meta", "default", "description", "enum", "format", "maxLength", "minLength", "oneOf", "title"],
+      "required": [],
+      "constants": [],
+      "refs": ["EnumOption", "StringFormat"]
+    },
+    "SubagentSessionCapabilities": {
+      "fields": ["_meta", "cancel"],
+      "required": [],
+      "constants": [],
+      "refs": ["SessionCancelCapabilities"]
+    },
+    "SubagentUpdate": {
+      "fields": ["_meta", "additionalDirectories", "capabilities", "cwd", "description", "sessionId", "state", "title"],
+      "required": ["sessionId"],
+      "constants": [],
+      "refs": ["AbsolutePath", "SessionId", "StateUpdate", "SubagentSessionCapabilities"]
+    },
+    "SystemPrompt": {
+      "fields": ["_meta", "content", "mode"],
+      "required": ["content", "mode"],
+      "constants": [],
+      "refs": ["ContentBlock", "SystemPromptMode"]
+    },
+    "SystemPromptMode": {
+      "fields": [],
+      "required": [],
+      "constants": ["append", "override"],
+      "refs": []
+    },
+    "Terminal": {
+      "fields": ["_meta", "terminalId"],
+      "required": ["terminalId"],
+      "constants": [],
+      "refs": ["TerminalId"]
+    },
+    "TerminalAuthCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalCancelCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalCapabilities": {
+      "fields": ["_meta", "cancel"],
+      "required": [],
+      "constants": [],
+      "refs": ["TerminalCancelCapabilities"]
+    },
+    "TerminalExitStatus": {
+      "fields": ["_meta", "exitCode", "signal"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalOutput": {
+      "fields": ["_meta", "data"],
+      "required": ["data"],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalOutputChunk": {
+      "fields": ["_meta", "data", "terminalId"],
+      "required": ["data", "terminalId"],
+      "constants": [],
+      "refs": ["TerminalId"]
+    },
+    "TerminalSize": {
+      "fields": ["_meta", "cols", "rows"],
+      "required": ["cols", "rows"],
+      "constants": [],
+      "refs": []
+    },
+    "TerminalUpdate": {
+      "fields": ["_meta", "capabilities", "command", "cwd", "exitStatus", "output", "size", "terminalId"],
+      "required": ["terminalId"],
+      "constants": [],
+      "refs": [
+        "AbsolutePath",
+        "TerminalCapabilities",
+        "TerminalExitStatus",
+        "TerminalId",
+        "TerminalOutput",
+        "TerminalSize"
+      ]
+    },
+    "TextCommandInput": {
+      "fields": ["_meta", "hint"],
+      "required": ["hint"],
+      "constants": [],
+      "refs": []
+    },
+    "TextContent": {
+      "fields": ["_meta", "annotations", "text"],
+      "required": ["text"],
+      "constants": [],
+      "refs": ["Annotations"]
+    },
+    "TextResourceContents": {
+      "fields": ["_meta", "mimeType", "text", "uri"],
+      "required": ["text", "uri"],
+      "constants": [],
+      "refs": ["MediaType"]
+    },
+    "TitledMultiSelectItems": {
+      "fields": ["_meta", "anyOf"],
+      "required": ["anyOf"],
+      "constants": [],
+      "refs": ["EnumOption"]
+    },
+    "ToolCallCancelCapabilities": {
+      "fields": ["_meta"],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ToolCallCapabilities": {
+      "fields": ["_meta", "cancel"],
+      "required": [],
+      "constants": [],
+      "refs": ["ToolCallCancelCapabilities"]
+    },
+    "ToolCallContent": {
+      "fields": ["type"],
+      "required": ["type"],
+      "constants": ["content", "diff", "session", "terminal"],
+      "refs": ["Content", "Diff", "SessionReference", "Terminal"]
+    },
+    "ToolCallContentChunk": {
+      "fields": ["_meta", "content", "toolCallId"],
+      "required": ["content", "toolCallId"],
+      "constants": [],
+      "refs": ["ToolCallContent", "ToolCallId"]
+    },
+    "ToolCallId": {
+      "fields": [],
+      "required": [],
+      "constants": [],
+      "refs": []
+    },
+    "ToolCallLocation": {
+      "fields": ["_meta", "line", "path"],
+      "required": ["path"],
+      "constants": [],
+      "refs": ["AbsolutePath"]
+    },
+    "ToolCallPermissionSubject": {
+      "fields": ["_meta", "toolCall"],
+      "required": ["toolCall"],
+      "constants": [],
+      "refs": ["ToolCallUpdate"]
+    },
+    "ToolCallStatus": {
+      "fields": [],
+      "required": [],
+      "constants": ["cancelled", "completed", "failed", "in_progress", "paused", "pending"],
+      "refs": []
+    },
+    "ToolCallUpdate": {
+      "fields": [
+        "_meta",
+        "capabilities",
+        "content",
+        "kind",
+        "locations",
+        "name",
+        "rawInput",
+        "rawOutput",
+        "status",
+        "title",
+        "toolCallId"
+      ],
+      "required": ["toolCallId"],
+      "constants": [],
+      "refs": [
+        "ToolCallCapabilities",
+        "ToolCallContent",
+        "ToolCallId",
+        "ToolCallLocation",
+        "ToolCallStatus",
+        "ToolKind"
+      ]
+    },
+    "ToolKind": {
+      "fields": [],
+      "required": [],
+      "constants": ["delete", "edit", "execute", "fetch", "move", "other", "read", "search", "switch_mode", "think"],
+      "refs": []
+    },
+    "UnknownStateUpdate": {
+      "fields": ["_meta", "background"],
+      "required": [],
+      "constants": [],
+      "refs": ["BackgroundWork"]
+    },
+    "UnsupportedProtocolVersionErrorData": {
+      "fields": ["_meta", "requested", "supported"],
+      "required": ["requested", "supported"],
+      "constants": [],
+      "refs": ["ProtocolVersion"]
+    },
+    "UpdateSessionNotification": {
+      "fields": ["_meta", "sessionId", "update"],
+      "required": ["sessionId", "update"],
+      "constants": [],
+      "refs": ["SessionId", "SessionUpdate"]
+    },
+    "UsageUpdate": {
+      "fields": ["_meta", "cost", "size", "used"],
+      "required": [],
+      "constants": [],
+      "refs": ["Cost"]
+    },
+    "UserMessage": {
+      "fields": ["_meta", "content", "messageId"],
+      "required": ["messageId"],
+      "constants": [],
+      "refs": ["ContentBlock", "MessageId"]
+    }
+  }
+}

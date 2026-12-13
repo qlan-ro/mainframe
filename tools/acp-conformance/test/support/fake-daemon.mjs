@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+// Stands in for a built mainframe-daemon in the `run` self-test: it records
+// the environment the launcher gave it, then serves the mock agent on
+// DAEMON_PORT at the profile the launcher expects.
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPLY_TEXT } from '../../smoke/env.mjs';
+import { MockConnection } from './mock-agent.mjs';
+import { MockStore } from './mock-store.mjs';
+import { startWsServer } from './ws-server.mjs';
+
+writeFileSync(join(process.env.MAINFRAME_DATA_DIR, 'seen-env.json'), JSON.stringify(process.env));
+const store = new MockStore({ turnMs: 150, reply: REPLY_TEXT });
+const server = await startWsServer({
+  profile: 'mock-cli',
+  port: Number(process.env.DAEMON_PORT),
+  onConnection: (conn) => new MockConnection(conn, store),
+});
+process.on('SIGTERM', () => server.close().then(() => process.exit(0)));

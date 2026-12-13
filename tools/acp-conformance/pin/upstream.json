@@ -1,0 +1,26 @@
+{
+  "repository": "agentclientprotocol/agent-client-protocol",
+  "revision": "6cfd016aa671d049c7ae35a0354f09b68168050c",
+  "release": "schema 2.0.0-beta.7 (2026-12-11), stable manifest only",
+  "protocolVersion": 2,
+  "files": {
+    "schema.json": {
+      "upstreamPath": "schema/v2/schema.json",
+      "gitBlobSha1": "255fbae633234e2b685675b54edc90b11c9617a1",
+      "sha256": "6c644be6ba659c09916dfc18700348d64472ad0534da1c83c8ed104eeb178963",
+      "bytes": 424239
+    },
+    "meta.json": {
+      "upstreamPath": "schema/v2/meta.json",
+      "gitBlobSha1": "8ce6b3ef9d57de553caf78ad4fafb33d65519c73",
+      "sha256": "575caa94e4b3c9a40167e3d087939aed532749ad67b245a11df576a9573a7782",
+      "bytes": 983
+    },
+    "meta.unstable.json": {
+      "upstreamPath": "schema/v2/meta.unstable.json",
+      "gitBlobSha1": "be0e8eebc1a565df425379e257c8fdec4e803901",
+      "sha256": "bea0665ab6163f053eeee1d33fdb20b967a5d090297840a3ecb852f395ef5378",
+      "bytes": 1617
+    }
+  }
+}
