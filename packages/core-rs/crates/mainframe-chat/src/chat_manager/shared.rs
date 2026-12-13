@@ -3,7 +3,7 @@ use super::*;
 use mainframe_types::sync::LockExt as _;
 
 pub(crate) fn holds_turn_queue(adapter_id: &str) -> bool {
-    matches!(adapter_id, "claude" | "codex")
+    matches!(adapter_id, "claude" | "codex" | "agy")
 }
 
 pub(crate) fn is_working(chat: &Chat) -> bool {

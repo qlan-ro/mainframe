@@ -214,3 +214,86 @@ async fn default_run_returns_ok_false_for_a_nonexistent_binary() {
     .await;
     assert!(!r.ok);
 }
+
+fn gemini_app(root: &std::path::Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let exe = root.join("Gemini.app/Contents/Helpers/agy");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    std::fs::write(&exe, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    exe.display().to_string()
+}
+
+#[tokio::test]
+async fn a_working_path_wins_but_a_missing_or_broken_agy_uses_gemini() {
+    let apps = tempfile::tempdir().unwrap();
+    let helper = gemini_app(apps.path());
+    let roots = [apps.path().to_owned()];
+    for (name, works) in [(Some("agy"), true), (Some("agy"), false), (None, false)] {
+        let (dir, path) = path_with(name);
+        let runner = FnRunner::new(|cmd: &str, args: &[String]| {
+            if cmd == "/usr/bin/codesign" && args.last() == Some(&helper) {
+                ok("")
+            } else if has_version(args) && (cmd == helper || works) {
+                ok("1.5.5")
+            } else {
+                fail()
+            }
+        });
+        let result = detect("agy", &path, &runner, &roots).await;
+        let expected = if works {
+            dir.path().join("agy").display().to_string()
+        } else {
+            helper.clone()
+        };
+        assert_eq!(result.path, expected);
+        assert!(result.valid);
+        assert_eq!(result.source, ExecutableSource::Detected);
+        assert_eq!(result.version.as_deref(), Some("1.5.5"));
+        assert_eq!(runner.called_with(&helper, &["--version"]), !works);
+    }
+}
+
+#[tokio::test]
+async fn skips_unsigned_or_broken_helpers_and_tries_the_next_applications_folder() {
+    let (_dir, path) = path_with(None);
+    let apps = tempfile::tempdir().unwrap();
+    let roots = ["system", "user"].map(|name| apps.path().join(name));
+    let first = gemini_app(&roots[0]);
+    let second = gemini_app(&roots[1]);
+    for signed in [true, false] {
+        let runner = FnRunner::new(|cmd: &str, args: &[String]| {
+            if cmd == "/usr/bin/codesign" && (signed || args.last() == Some(&second)) {
+                ok("")
+            } else if cmd == second && has_version(args) {
+                ok("1.5.5")
+            } else {
+                fail()
+            }
+        });
+        assert!(!detect("agy", &path, &runner, &roots[..1]).await.valid);
+        assert_eq!(detect("agy", &path, &runner, &roots).await.path, second);
+        assert_eq!(runner.called_with(&first, &["--version"]), signed);
+    }
+}
+
+#[tokio::test]
+async fn a_broken_configured_agy_stays_visible_even_with_a_working_alternative() {
+    let (_dir, path) = path_with(Some("agy"));
+    let runner = FnRunner::new(|cmd: &str, _: &[String]| {
+        if cmd == "/missing/agy" {
+            fail()
+        } else {
+            ok("1.5.5")
+        }
+    });
+    let deps = ResolverDeps {
+        settings: &MemorySettings::default().with("provider", "agy.executablePath", "/missing/agy"),
+        run: &runner,
+        path: &path,
+    };
+    let result = resolve_adapter_executable("agy", &deps).await;
+    assert!(!result.valid);
+    assert_eq!(result.path, "/missing/agy");
+    assert_eq!(result.source, ExecutableSource::Config);
+}

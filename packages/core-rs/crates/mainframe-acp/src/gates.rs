@@ -202,9 +202,16 @@ pub fn parse_answer(
             if matches!(selected.kind, PermissionOptionKind::AllowAlways) {
                 rich.scope = rich.scope.or(Some(PermissionScope::Session));
             }
-            rich.updated_input = rich
-                .updated_input
-                .or_else(|| updated_input_from_option(selected));
+            let offered = updated_input_from_option(selected);
+            // An ACP agent needs the exact choice even when the UI echoes the original tool input.
+            if offered
+                .as_ref()
+                .is_some_and(|input| input.contains_key("acpOptionId"))
+            {
+                rich.updated_input = offered;
+            } else {
+                rich.updated_input = rich.updated_input.or(offered);
+            }
         }
         return Ok(rich);
     }

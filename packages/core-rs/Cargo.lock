@@ -1635,6 +1635,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mainframe-adapter-acp"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "mainframe-adapter-api",
+ "mainframe-runtime",
+ "mainframe-types",
+ "nanoid",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "mainframe-adapter-api"
 version = "0.0.0"
 dependencies = [
@@ -1994,6 +2009,7 @@ dependencies = [
  "html5ever",
  "ignore",
  "mainframe-acp",
+ "mainframe-adapter-acp",
  "mainframe-adapter-api",
  "mainframe-adapter-claude",
  "mainframe-adapter-codex",

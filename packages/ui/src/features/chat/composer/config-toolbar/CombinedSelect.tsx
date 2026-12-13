@@ -89,7 +89,7 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
         side="top"
         sideOffset={6}
         collisionPadding={8}
-        className="w-65 min-w-0 max-w-[calc(100dvw-1rem)]"
+        className={cn('min-w-0 max-w-[calc(100dvw-1rem)]', menu.adapters.length >= 3 ? 'w-72.5' : 'w-65')}
       >
         {disabled ? (
           <DropdownMenuLabel className="text-meta font-normal">{MODEL_LOCKED_HINT}</DropdownMenuLabel>

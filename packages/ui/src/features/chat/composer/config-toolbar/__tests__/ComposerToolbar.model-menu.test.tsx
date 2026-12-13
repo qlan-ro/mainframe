@@ -177,6 +177,17 @@ it('mid-turn the model stays readable and says why it is locked, but does not op
 });
 
 describe('provider tabs', () => {
+  it('keeps three provider labels short and identifies Antigravity by its full name', async () => {
+    const neon = { id: 'gemini-4-neon', label: 'Gemini 4 Neon', isDefault: true };
+    const google = { ...CLAUDE, id: 'agy', name: 'Google Antigravity', models: [neon] };
+    seedCatalog({ ...CLAUDE, name: 'Claude Code' }, CODEX, google);
+    renderToolbar();
+    await openModelMenu();
+    expect(providerTab('agy')).toHaveAccessibleName('Provider: Google Antigravity');
+    expect(providerTab('agy')).toHaveTextContent(/^Google$/);
+    expect(providerTab('claude')).toHaveTextContent(/^Claude$/);
+  });
+
   it('before the first message pick an installed provider, with its default model', async () => {
     const flash = { id: 'flash', label: 'Gemini Flash', description: 'Fast model', isDefault: true };
     const gemini = { ...CLAUDE, id: 'gemini', name: 'Gemini', models: [flash, { ...HAIKU, isDefault: false }] };
