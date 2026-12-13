@@ -1,11 +1,4 @@
-/**
- * Chat sessions over the ACP facade: `session/new` creates a chat and the
- * absolute daemon-side cwd every `session/resume` names, and `session/set_title`
- * renames a chat. The REST `getChat` after `session/new` is a bridge: the reply
- * carries only the session id and its home, while the sidebar and composer read
- * the full chat record.
- */
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, NewSessionResponse } from '@qlan-ro/mainframe-types';
 import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 import { newSessionRequest, sessionCwd, type SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/session-cwd';
 import { reloadProjects, useProjectsStore } from '../../store/projects';
@@ -21,15 +14,22 @@ async function projectPath(port: number, projectId: string): Promise<string | un
   return listedPath(projectId);
 }
 
-export async function createAcpSession(port: number, adapterId: string, draft: SessionDraft): Promise<Chat> {
+export async function createAcpSession(
+  port: number,
+  adapterId: string,
+  draft: SessionDraft,
+  onSetup?: (reply: NewSessionResponse) => void,
+): Promise<Chat> {
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
   const roots = {
     projectPath: draft.projectId === undefined || draft.worktree ? undefined : await projectPath(port, draft.projectId),
     scratchRoot: client.sessionCapabilities?.scratchRoot,
   };
-  const { sessionId } = await client.newSession(newSessionRequest(draft, roots));
-  return getChat(port, sessionId);
+  const reply = await client.newSession(newSessionRequest(draft, roots));
+  onSetup?.(reply);
+  // The sidebar needs fields outside the ACP setup reply.
+  return getChat(port, reply.sessionId);
 }
 
 /** Renames over `session/set_title`, active on this window or not. Resolves to the title the daemon stored. */

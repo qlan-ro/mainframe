@@ -1,11 +1,20 @@
 import { useCallback, useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
+import {
+  FEATURE_CONFIG_IDS,
+  SESSION_CONFIG_IDS,
+  type Chat,
+  type EffortLevel,
+  type ExecutionMode,
+  type FeatureKey,
+  type SessionConfigValue,
+} from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../../../store/chats';
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProviderSettingsStore } from '../../../store/provider-settings';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
-import { patchChatConfig, patchChatEffort, patchChatTuning } from './config-api';
+import { patchChatConfig } from './config-api';
+import { setChatOption } from '../../../lib/acp-session-config';
 import { useProviderSwitchSupport } from './useProviderSwitchSupport';
 import { useTuningDefaults } from './useTuningDefaults';
 import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
@@ -154,17 +163,37 @@ export function useComposerConfig(
     [isDraft, chat, chatId],
   );
 
+  // One setting to the live chat's ACP session; a refusal puts `revert` back and resolves false.
+  const send = useCallback(
+    (configId: string, value: SessionConfigValue, revert: Partial<Chat>, label: string) => {
+      if (!realChat) return Promise.resolve(false);
+      return setChatOption(realChat, configId, value).then(
+        () => true,
+        (err: unknown) => {
+          console.warn(`[composer] ${label} failed:`, err);
+          update(revert);
+          return false;
+        },
+      );
+    },
+    [realChat, update],
+  );
+
   const setModel = useCallback(
     (providerId: string, nextModelId: string) => {
       const prev = { adapterId: chat?.adapterId, model: chat?.model };
       update({ adapterId: providerId, model: nextModelId });
       if (isDraft) return;
+      if (realChat && providerId === realChat.adapterId) {
+        void send(SESSION_CONFIG_IDS.model, nextModelId, prev, 'setModel').then((ok) => ok && acknowledgeModel());
+        return;
+      }
       patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).then(acknowledgeModel, (err) => {
         console.warn('[composer] setModel failed:', err);
         update(prev);
       });
     },
-    [isDraft, chat, chatId, update],
+    [isDraft, chat, realChat, chatId, update, send],
   );
 
   const setProvider = useCallback(
@@ -197,12 +226,9 @@ export function useComposerConfig(
       const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
       update({ effort: next, ...(chat?.sessionEffort !== undefined && { sessionEffort: next }) });
       if (isDraft) return;
-      patchChatEffort(chatId, next).catch((err) => {
-        console.warn('[composer] setEffort failed:', err);
-        update(prev);
-      });
+      void send(SESSION_CONFIG_IDS.effort, next, prev, 'setEffort');
     },
-    [isDraft, chat, chatId, update],
+    [isDraft, chat, update, send],
   );
 
   const setPermission = useCallback(
@@ -210,12 +236,9 @@ export function useComposerConfig(
       const prev = (chat?.permissionMode ?? 'default') as ExecutionMode;
       update({ permissionMode: mode });
       if (isDraft) return;
-      patchChatConfig(chatId, { permissionMode: mode }).catch((err) => {
-        console.warn('[composer] setPermission failed:', err);
-        update({ permissionMode: prev });
-      });
+      void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'setPermission');
     },
-    [isDraft, chat, chatId, update],
+    [isDraft, chat, update, send],
   );
 
   const setFeature = useCallback(
@@ -223,23 +246,17 @@ export function useComposerConfig(
       const prev = chat?.[key] ?? null;
       update({ [key]: on });
       if (isDraft) return;
-      patchChatTuning(chatId, { [key]: on }).catch((err) => {
-        console.warn(`[composer] setFeature(${key}) failed:`, err);
-        update({ [key]: prev });
-      });
+      void send(FEATURE_CONFIG_IDS[key], on, { [key]: prev }, `setFeature(${key})`);
     },
-    [isDraft, chat, chatId, update],
+    [isDraft, chat, update, send],
   );
 
   const togglePlan = useCallback(() => {
     const next = !chat?.planMode;
     update({ planMode: next });
     if (isDraft) return;
-    patchChatConfig(chatId, { planMode: next }).catch((err) => {
-      console.warn('[composer] togglePlan failed:', err);
-      update({ planMode: !next });
-    });
-  }, [isDraft, chat, chatId, update]);
+    void send(SESSION_CONFIG_IDS.plan, next, { planMode: !next }, 'togglePlan');
+  }, [isDraft, chat, update, send]);
 
   const switchBlocked = switchSupported
     ? providerSwitchBlockedReason(realChat, activity, provider?.name ?? chat?.adapterId ?? 'The current provider')

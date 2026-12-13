@@ -4,7 +4,6 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +13,8 @@ use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
 use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
 use tracing::warn;
+
+use super::session_config::ConfigFeed;
 
 mod capabilities;
 mod delivery;
@@ -53,6 +54,8 @@ pub struct FacadeConnection {
     /// itself, and reclaiming there would reset the very count that stops a
     /// resync/retry loop.
     resume_failures: Mutex<HashMap<String, u32>>,
+    /// The config options each active session last received here.
+    config: ConfigFeed,
 }
 
 impl FacadeConnection {
@@ -71,27 +74,14 @@ impl FacadeConnection {
             active: Mutex::new(HashSet::new()),
             prompt_locks: mainframe_runtime::sync::KeyedMutex::default(),
             resume_failures: Mutex::new(HashMap::new()),
+            config: ConfigFeed::default(),
         }
     }
 
-    /// Take a place in this session's lock queue NOW, for a caller that will
-    /// await the guard from a spawned task. Tokio's mutex is fair in first-poll
-    /// order, and a spawned task is first polled whenever the runtime gets to
-    /// it — so two frames spawned back to back could acquire in either order.
-    /// Polling once here, on the socket loop, makes arrival order the
-    /// acquisition order.
+    /// Queue for this session's prompt lock on the socket loop, so arrival
+    /// order is acquisition order ([`SessionLockWait::enqueue`]).
     pub(crate) fn enqueue_prompt_lock(&self, session_id: &str) -> SessionLockWait {
-        // `unconstrained`: tokio's `Acquire::poll` checks the coop budget
-        // before the semaphore, so a spent budget would report Pending with
-        // no waiter registered — queued in name, last in line in fact.
-        let mut acquire = Box::pin(tokio::task::coop::unconstrained(
-            self.session_prompt_lock(session_id).lock_owned(),
-        ));
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        match acquire.as_mut().poll(&mut cx) {
-            std::task::Poll::Ready(guard) => SessionLockWait::Held(guard),
-            std::task::Poll::Pending => SessionLockWait::Queued(acquire),
-        }
+        SessionLockWait::enqueue(self.session_prompt_lock(session_id))
     }
 
     /// Acquire this session's prompt-serialization lock, creating it on
@@ -99,6 +89,10 @@ impl FacadeConnection {
     /// dispatch.
     pub(crate) fn session_prompt_lock(&self, session_id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.prompt_locks.get(session_id)
+    }
+
+    pub(crate) fn config_feed(&self) -> &ConfigFeed {
+        &self.config
     }
 
     /// Count one failed resume for `chat_id` and report how many in a row

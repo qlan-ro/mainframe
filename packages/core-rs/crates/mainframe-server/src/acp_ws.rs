@@ -11,6 +11,7 @@ mod dispatch;
 pub(crate) mod facade_conn;
 mod hub;
 mod ports;
+mod session_config;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -149,6 +150,7 @@ async fn handle_heartbeat_tick(sequence: u64, socket: &mut WebSocket) -> bool {
 async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: String) {
     let (client_id, connection, mut outbound) = ctx.chat.facade_hub.register(profile);
     let mut binary = connection.take_binary_frames();
+    let _config_watch = session_config::spawn_watch(&ctx, &connection);
 
     let daemon = DaemonInfo {
         version: ctx.core.version.clone(),

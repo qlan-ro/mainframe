@@ -106,7 +106,11 @@ it.each([
     await mocks.onSend?.('Label the seedlings', []);
   });
   expect(mocks.createSession).toHaveBeenNthCalledWith(2, 'original', projectId, adapterId, expect.any(Function));
-  expect(mocks.persistConfig).toHaveBeenLastCalledWith('retry', { adapterId }, expect.any(Function));
+  expect(mocks.persistConfig).toHaveBeenLastCalledWith(
+    { id: 'retry', projectId, adapterId },
+    { adapterId },
+    expect.any(Function),
+  );
   expect(mocks.setParams).toHaveBeenLastCalledWith({ chatId: 'retry' });
 });
 

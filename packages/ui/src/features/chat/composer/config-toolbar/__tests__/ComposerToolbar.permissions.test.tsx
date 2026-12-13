@@ -1,6 +1,6 @@
 /** The composer's permissions control and its stand-in in the combined chip, through the real toolbar. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, CLAUDE, openPermissions, PORT, renderToolbar, seedCatalog } from './toolbar-rig';
+import { api, CLAUDE, openPermissions, renderToolbar, seedCatalog } from './toolbar-rig';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
@@ -92,7 +92,7 @@ describe('the menu', () => {
     expect(screen.getByText(PLAN_NOTE).previousElementSibling).toHaveAttribute('role', 'separator');
     fireEvent.click(option('auto'));
 
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: 'auto' });
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'mode', 'auto');
   });
 });
 
@@ -108,7 +108,7 @@ it.each([
 
   cyclePermission();
 
-  expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: next });
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'mode', next);
   // The mode asked for, though the chat still carries the old one.
   expect(announcement).toHaveTextContent(`Permissions: ${label} · ⇧⇥ to switch`);
 });
@@ -139,9 +139,9 @@ describe('turning Unattended on', () => {
     await openPermissions();
     fireEvent.click(option('yolo'));
     const confirm = await screen.findByTestId('composer-unattended-confirm-confirm');
-    expect(api.setChatConfig).not.toHaveBeenCalled();
+    expect(api.setOption).not.toHaveBeenCalled();
     fireEvent.click(confirm);
 
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, `asked-from-${testId}`, { permissionMode: 'yolo' });
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', `asked-from-${testId}`, 'mode', 'yolo');
   });
 });

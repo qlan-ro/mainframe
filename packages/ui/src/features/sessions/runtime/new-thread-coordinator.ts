@@ -84,7 +84,7 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
     workflow.worktreeApplied = true;
   }
   requireOwnedWorkflow(localId, workflow);
-  await applyDraftTuning(port, workflow.chatId, cfg);
+  await applyDraftTuning(workflow.chatId, cfg);
   requireOwnedWorkflow(localId, workflow);
   clearDraftConfig(localId);
   useNewThreadReady.getState().clearReady(localId);

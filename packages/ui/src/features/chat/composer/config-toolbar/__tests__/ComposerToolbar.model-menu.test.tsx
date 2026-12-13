@@ -97,7 +97,7 @@ it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string;
   expect(screen.queryAllByTestId(/-tuning$/)).toHaveLength(effort ? 1 : 0);
 
   fireEvent.click(modelRow(chat.model!));
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 });
 
 it('folds older and endpoint models into sections below; a draft picks from any of them at once', async () => {
@@ -138,12 +138,12 @@ it('folds older and endpoint models into sections below; a draft picks from any 
     expect(getDraftConfig('__LOCALID_draft')?.model).toBe(id);
     expect(modelRow(id)).not.toHaveAttribute('aria-disabled');
   }
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 });
 
 it.each([
-  ['the inherited values', { effort: null }, 'Medium', 'unchecked', { fast: true }],
-  ["the chat's own", { effort: 'high', fast: true }, 'High', 'checked', { fast: false }],
+  ['the inherited values', { effort: null }, 'Medium', 'unchecked', true],
+  ["the chat's own", { effort: 'high', fast: true }, 'High', 'checked', false],
 ] as const)("lists the model's own efforts and options, set to %s", async (_case, tuning, level, fast, toggled) => {
   seedCatalog(claudeWith(TUNABLE));
   renderToolbar({ model: 'tunable', ...tuning });
@@ -157,7 +157,7 @@ it.each([
   expect(option).toHaveAttribute('data-state', fast);
 
   fireEvent.click(option);
-  expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', toggled);
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'fast', toggled);
   expect(screen.getByTestId('composer-provider-model-popover')).toBeInTheDocument();
 });
 

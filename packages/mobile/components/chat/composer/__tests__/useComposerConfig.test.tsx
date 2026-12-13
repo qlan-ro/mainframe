@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { chat, mockedPatchChatConfig, mockedPatchChatEffort } from './composer-config-rig';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { chat, mockedPatchChatConfig, mockedSetChatOption } from './composer-config-rig';
 import { renderHook, act } from '@testing-library/react';
 import { useChatsStore } from '../../../../store/chats';
 import { useAdaptersStore } from '../../../../store/adapters';
@@ -22,7 +22,7 @@ it('shows the reported mode and keeps Auto as the request when the snapshot chan
 });
 
 describe('useComposerConfig', () => {
-  it('sends exactly the adapterId and model fields to patchChatConfig on setModel', () => {
+  it('moves the chat to another provider over REST, with exactly the adapterId and model', () => {
     const { result } = renderHook(() => useComposerConfig('chat-1'));
 
     act(() => {
@@ -44,37 +44,32 @@ describe('useComposerConfig', () => {
     expect(useChatsStore.getState().chats[0]).toMatchObject({ adapterId: 'openai', model: 'gpt-5.5' });
   });
 
-  it('sends exactly the effort field to patchChatEffort on setEffort', () => {
+  it.each<[string, (config: ReturnType<typeof useComposerConfig>) => void, string, unknown]>([
+    ['setModel on its own provider', (c) => c.setModel('claude', 'claude-fixture'), 'model', 'claude-fixture'],
+    ['setEffort', (c) => c.setEffort('high'), 'effort', 'high'],
+    ['setPermission', (c) => c.setPermission('yolo'), 'mode', 'yolo'],
+    ['togglePlan', (c) => c.togglePlan(), 'plan', true],
+    ['setFeature', (c) => c.setFeature('adaptiveThinking', true), 'adaptive_thinking', true],
+  ])('%s sets one ACP option of the chat and nothing over REST', (_name, set, configId, value) => {
     const { result } = renderHook(() => useComposerConfig('chat-1'));
 
-    act(() => {
-      result.current.setEffort('high');
-    });
+    act(() => set(result.current));
 
-    expect(mockedPatchChatEffort).toHaveBeenCalledTimes(1);
-    expect(mockedPatchChatEffort).toHaveBeenCalledWith('chat-1', 'high');
+    expect(mockedSetChatOption).toHaveBeenCalledExactlyOnceWith(chat, configId, value);
+    expect(mockedPatchChatConfig).not.toHaveBeenCalled();
   });
 
-  it('sends exactly the permissionMode field to patchChatConfig on setPermission', () => {
+  it('puts the effort back when the session refuses it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    useChatsStore.setState({ chats: [{ ...chat, effort: 'low' }] });
+    mockedSetChatOption.mockRejectedValueOnce(
+      Object.assign(new Error('high is not a value of effort'), { code: -32602 }),
+    );
     const { result } = renderHook(() => useComposerConfig('chat-1'));
 
-    act(() => {
-      result.current.setPermission('yolo');
-    });
+    await act(async () => result.current.setEffort('high'));
 
-    expect(mockedPatchChatConfig).toHaveBeenCalledTimes(1);
-    expect(mockedPatchChatConfig).toHaveBeenCalledWith('chat-1', { permissionMode: 'yolo' });
-  });
-
-  it('sends exactly the planMode field to patchChatConfig on togglePlan', () => {
-    const { result } = renderHook(() => useComposerConfig('chat-1'));
-
-    act(() => {
-      result.current.togglePlan();
-    });
-
-    expect(mockedPatchChatConfig).toHaveBeenCalledTimes(1);
-    expect(mockedPatchChatConfig).toHaveBeenCalledWith('chat-1', { planMode: true });
+    await vi.waitFor(() => expect(useChatsStore.getState().chats[0]?.effort).toBe('low'));
   });
 
   it('reverts the optimistic update when the daemon patch rejects', async () => {

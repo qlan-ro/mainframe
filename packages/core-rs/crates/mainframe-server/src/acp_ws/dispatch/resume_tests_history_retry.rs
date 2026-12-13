@@ -1,6 +1,6 @@
 use super::*;
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn failed_resume_then_retry_replays_and_caches_history() {
     use std::sync::atomic::Ordering;
     let fixture = fixture(Paging::Declines).await;

@@ -48,7 +48,7 @@ export function DraftChat() {
           assertActiveServer();
           created.current = { serverEpoch, chat };
           useChatsStore.getState().addChat(chat);
-          await persistDraftConfig(chat.id, draft.config, assertActiveServer);
+          await persistDraftConfig(chat, draft.config, assertActiveServer);
           assertActiveServer();
           await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, metadata);
           assertActiveServer();

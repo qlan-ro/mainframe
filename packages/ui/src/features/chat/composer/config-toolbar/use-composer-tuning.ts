@@ -6,16 +6,19 @@ import { useSessionModel } from './use-session-model';
 
 import { useCallback, useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import type {
-  AdapterInfo,
-  AdapterModel,
-  Chat,
-  EffortLevel,
-  ExecutionMode,
-  FeatureKey,
-  SessionTuning,
+import {
+  FEATURE_CONFIG_IDS,
+  SESSION_CONFIG_IDS,
+  type AdapterInfo,
+  type AdapterModel,
+  type Chat,
+  type EffortLevel,
+  type ExecutionMode,
+  type FeatureKey,
+  type SessionConfigValue,
 } from '@qlan-ro/mainframe-types';
-import { setChatTuning, setChatConfig, type ChatConfigPatch } from '@/lib/api/chats';
+import { setChatConfig } from '@/lib/api/chats';
+import { setSessionOption } from '@/lib/daemon/acp-session-config';
 import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
 import { useSettingsStore } from '@/store/settings';
@@ -72,13 +75,8 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId ?? null;
   const port = extras?.port ?? null;
+  // Live writes target `chatConfig.id`, the daemon's own id, never the thread's `__LOCALID_*` placeholder.
   const realChat = extras?.state.chatConfig ?? null;
-  // The id every live-path PATCH must target. `chatConfig.id` is always the daemon's
-  // own id — never the __LOCALID_* placeholder — so prefer it over `chatId` whenever
-  // a real chat is known. This covers the controller's `chat.id.adopted` flip AND
-  // guards the (should-be-impossible) gap where chatConfig has arrived but chatId
-  // hasn't flipped yet: a live PATCH must never target a dead local id.
-  const patchChatId = realChat?.id ?? chatId;
 
   // Draft mode: a brand-new __LOCALID_* thread has no daemon chat yet. Bind the
   // toolbar to a Chat synthesized from the in-memory draft and route every setter
@@ -112,21 +110,32 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
   const guard = tuningWarning.guard;
 
+  // A live chat's settings go to its ACP session; the toolbar follows the chat record the daemon then broadcasts.
+  const setOption = useCallback(
+    (configId: string, value: SessionConfigValue, label: string): Promise<undefined> => {
+      if (realChat == null) return Promise.resolve(undefined);
+      return setSessionOption(realChat.adapterId, realChat.id, configId, value).then(
+        () => undefined,
+        (err: unknown) => {
+          console.warn(`[composer/useComposerTuning] ${label} failed`, { err });
+          throw err;
+        },
+      );
+    },
+    [realChat],
+  );
+
   const setEffort = useCallback(
     (effort: EffortLevel) => {
       if (draftMode && chatId) {
         patchDraftConfig(chatId, { effort });
         return;
       }
-      if (port == null || !patchChatId) return;
       guard({ kind: 'effort', to: effort }, () => {
-        const tuning: SessionTuning = { effort };
-        void setChatTuning(port, patchChatId, tuning).catch((err: unknown) =>
-          console.warn('[composer/useComposerTuning] setEffort failed', { err }),
-        );
+        void setOption(SESSION_CONFIG_IDS.effort, effort, 'setEffort').catch(() => {});
       });
     },
-    [draftMode, chatId, patchChatId, port, guard],
+    [draftMode, chatId, setOption, guard],
   );
 
   const setFeature = useCallback(
@@ -135,36 +144,11 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
         patchDraftConfig(chatId, { [key]: on });
         return;
       }
-      if (port == null || !patchChatId) return;
       guard({ kind: 'feature', key, to: on }, () => {
-        // Write ONLY the touched field — ultracode→xhigh coercion is a daemon resolver invariant.
-        const patch: SessionTuning = { [key]: on };
-        void setChatTuning(port, patchChatId, patch).catch((err: unknown) =>
-          console.warn(`[composer/useComposerTuning] setFeature(${key}) failed`, { err }),
-        );
+        void setOption(FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`).catch(() => {});
       });
     },
-    [draftMode, chatId, patchChatId, port, guard],
-  );
-
-  // adapter / model / permission all go through PATCH /config (or the draft).
-  const patchConfig = useCallback(
-    (patch: ChatConfigPatch, label: string, onSettled?: () => void) => {
-      if (port == null || !patchChatId) {
-        onSettled?.();
-        return;
-      }
-      const request = () => setChatConfig(port, patchChatId, patch);
-      void (label === 'setModel' && reconcileModelResponse ? reconcileModelResponse(patchChatId, request) : request())
-        .catch((err: unknown) => {
-          console.warn(`[composer/useComposerTuning] ${label} failed`, { err });
-          if (patch.model !== undefined) {
-            mfToast.error('Could not switch model', { description: err instanceof Error ? err.message : String(err) });
-          }
-        })
-        .finally(onSettled);
-    },
-    [patchChatId, port, reconcileModelResponse],
+    [draftMode, chatId, setOption, guard],
   );
 
   const setModel = useCallback(
@@ -174,10 +158,16 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
         return;
       }
       return guard({ kind: 'model', to: model }, () => {
-        patchConfig({ model }, 'setModel', onSettled);
+        const request = () => setOption(SESSION_CONFIG_IDS.model, model, 'setModel');
+        // The reply lists options, not the chat record, so the reconciler reads the record again.
+        void (realChat && reconcileModelResponse ? reconcileModelResponse(realChat.id, request) : request())
+          .catch((err: unknown) =>
+            mfToast.error('Could not switch model', { description: err instanceof Error ? err.message : String(err) }),
+          )
+          .finally(onSettled);
       });
     },
-    [draftMode, chatId, patchConfig, guard],
+    [draftMode, chatId, realChat, reconcileModelResponse, setOption, guard],
   );
   const setAdapter = useCallback(
     (id: string) => {
@@ -204,9 +194,13 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
         ? 'default'
         : (target?.models.find((candidate) => candidate.isDefault)?.id ?? 'default');
       const model = configuredModel && configuredModel !== 'default' ? configuredModel : defaultModel;
-      patchConfig({ adapterId: id, model }, 'setAdapter');
+      if (port == null || realChat == null) return;
+      // A session belongs to one provider's connection, so moving it to another stays on REST.
+      void setChatConfig(port, realChat.id, { adapterId: id, model }).catch((err: unknown) =>
+        console.warn('[composer/useComposerTuning] setAdapter failed', { err }),
+      );
     },
-    [adapters, draft, draftMode, chatId, patchConfig, port],
+    [adapters, draft, draftMode, chatId, realChat, port],
   );
   const setPermissionMode = useCallback(
     (mode: ExecutionMode) => {
@@ -214,9 +208,9 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
         patchDraftConfig(chatId, { permissionMode: mode });
         return;
       }
-      patchConfig({ permissionMode: mode }, 'setPermissionMode');
+      void setOption(SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode').catch(() => {});
     },
-    [draftMode, chatId, patchConfig],
+    [draftMode, chatId, setOption],
   );
   return {
     chat,

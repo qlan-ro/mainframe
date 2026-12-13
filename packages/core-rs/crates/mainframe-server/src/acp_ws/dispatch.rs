@@ -1,15 +1,11 @@
-//! Inbound frame routing for one facade connection. Classifies each WS text
-//! frame once (`rpc::parse_frame`), passes it through the handshake gate
-//! (`negotiation.rs`), then routes the session lifecycle (`session/new`,
-//! `list`, `resume`, `close`, `set_title`, `delete`), gate answers and history extensions to their
-//! stateful handlers. `session/prompt`, `session/cancel` and the
-//! unknown-method errors fall through to `mainframe_acp::dispatch_with_prompt`.
+//! Route session operations, permission answers and history requests after negotiation.
 
 use std::sync::Arc;
 
 use mainframe_acp::prompt::PromptPort;
 use mainframe_acp::rpc::{self, InboundFrame};
 use mainframe_acp::{DaemonInfo, dispatch_with_prompt};
+use mainframe_types::acp::config::SET_CONFIG_OPTION_METHOD;
 use mainframe_types::acp::extensions::SessionDetachParams;
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
 use tracing::error;
@@ -61,6 +57,10 @@ pub async fn handle_inbound(
         }
         InboundFrame::Request(request) if is_session_lifecycle(&request.method) => {
             route_lifecycle(request, ctx, connection, Arc::new(ports)).await;
+            None
+        }
+        InboundFrame::Request(request) if request.method == SET_CONFIG_OPTION_METHOD => {
+            super::session_config::start_set(request, ctx, connection);
             None
         }
         InboundFrame::Request(request) if is_history(&request.method) => {

@@ -1,6 +1,6 @@
 /** The mid-session tuning warning (#288): what asks first, what the dialog says, and what reaches the daemon. */
 import { describe, expect, it } from 'vitest';
-import { api, modelRow, modelTrigger, openModelMenu, PORT, renderToolbar, thread, extras } from './toolbar-rig';
+import { api, modelRow, modelTrigger, openModelMenu, renderToolbar, thread, extras } from './toolbar-rig';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 
@@ -12,28 +12,24 @@ const click = (part: 'confirm' | 'cancel' | 'suppress') =>
 const MODEL = {
   noun: 'model',
   pick: () => fireEvent.click(modelRow('opus')),
-  call: () => api.setChatConfig,
-  patch: { model: 'opus' },
+  set: ['model', 'opus'] as const,
   keepsMenu: false,
 };
 const EFFORT = {
   noun: 'effort',
   pick: () => fireEvent.click(screen.getByTestId('composer-model-sonnet-effort-max')),
-  call: () => api.setChatTuning,
-  patch: { effort: 'max' },
+  set: ['effort', 'max'] as const,
   keepsMenu: true,
 };
 const FEATURE = {
   noun: 'Ultracode',
   pick: () => fireEvent.click(screen.getByTestId('composer-model-sonnet-feature-ultracode')),
-  call: () => api.setChatTuning,
-  patch: { ultracode: true },
+  set: ['ultracode', true] as const,
   keepsMenu: true,
 };
 
 function expectNothingPatched() {
-  expect(api.setChatConfig).not.toHaveBeenCalled();
-  expect(api.setChatTuning).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 }
 
 describe('once the chat has messages', () => {
@@ -64,7 +60,7 @@ describe('once the chat has messages', () => {
     expect(screen.getByTestId('composer-tuning-warning-confirm')).toHaveTextContent(`Change ${row.noun}`);
     click('confirm');
     expect(dialog()).toBeNull();
-    expect(row.call()).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', row.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
   });
 
   it('a re-pick of the effort in effect asks nothing and goes through', async () => {
@@ -75,7 +71,7 @@ describe('once the chat has messages', () => {
     fireEvent.click(screen.getByTestId('composer-model-sonnet-effort-high'));
 
     expect(dialog()).toBeNull();
-    expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { effort: 'high' });
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'effort', 'high');
   });
 
   it('"Don\'t warn again" is kept only with a confirmation, and then nothing asks', async () => {
@@ -94,12 +90,13 @@ describe('once the chat has messages', () => {
     click('confirm');
     expect(useUiPrefs.getState().dontWarnOnTuningChange).toBe(true);
     expect(JSON.parse(localStorage.getItem('mf:ui-prefs')!).state.dontWarnOnTuningChange).toBe(true);
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', MODEL.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...MODEL.set);
 
     await openModelMenu();
     EFFORT.pick();
     expect(dialog()).toBeNull();
-    expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', EFFORT.patch);
+    expect(api.setOption).toHaveBeenLastCalledWith('claude', 'chat-a', ...EFFORT.set);
+    expect(api.setOption).toHaveBeenCalledTimes(2);
   });
 
   // The composer is not remounted on a switch, so a parked change could PATCH the chat the user left (R3).
@@ -117,7 +114,7 @@ describe('once the chat has messages', () => {
     await openModelMenu();
     MODEL.pick();
     click('confirm');
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-b', MODEL.patch);
+    expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-b', ...MODEL.set);
   });
 });
 
@@ -128,5 +125,5 @@ it.each([MODEL, EFFORT, FEATURE])('before the first message a $noun change appli
   row.pick();
 
   expect(dialog()).toBeNull();
-  expect(row.call()).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', row.patch);
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', ...row.set);
 });

@@ -7,7 +7,8 @@
  */
 import { AcpFacadeClient, acpSocketUrl, type ClientSocket } from '@qlan-ro/mainframe-client-core';
 import { newSessionRequest, sessionCwd } from '@qlan-ro/mainframe-client-core/sessions/session-cwd';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import { readConfigOptions } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import type { Chat, SessionConfigOption } from '@qlan-ro/mainframe-types';
 import { useProjectsStore } from '../store/projects';
 import { getChat, getProjects } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
@@ -80,15 +81,16 @@ export async function createSession(
   }
 }
 
-/** Makes `chat` active on this connection without a replay, so the daemon accepts its prompt. */
+/** Makes `chat` active on this connection without a replay, so the daemon accepts its requests; returns its settings. */
 export async function activateSession(
   client: AcpFacadeClient,
   chat: Chat,
   assertActiveServer: () => void,
-): Promise<void> {
+): Promise<SessionConfigOption[]> {
   const path = chat.noProject || chat.worktreePath ? undefined : await projectPath(chat.projectId, assertActiveServer);
   const cwd = sessionCwd(chat, path, client.sessionCapabilities?.scratchRoot);
   if (cwd === null) throw new Error('The session has no known working directory');
-  await client.resume({ sessionId: chat.id, cwd });
+  const reply = await client.resume({ sessionId: chat.id, cwd });
   assertActiveServer();
+  return readConfigOptions(reply.configOptions);
 }

@@ -28,7 +28,7 @@ import {
   type SessionCapabilitiesMeta,
 } from '@qlan-ro/mainframe-types';
 import * as sessions from './acp-session-requests';
-import type { ResumeArgs } from './acp-session-requests';
+import { setConfigOption, type ConfigValue } from './sessions/session-config';
 import {
   AcpCapabilityState,
   initializeRequest,
@@ -54,11 +54,11 @@ import {
 } from './acp-notification-router';
 import { RpcConnection } from './acp-rpc-connection';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
-export type { ReplayCursor, ResumeArgs };
+export type { ReplayCursor };
+export type { ResumeArgs } from './acp-session-requests';
 export type GapListener = () => void;
 
 export interface AcpFacadeClientDeps {
-  /** Resolved on every connection attempt so reconnects can follow a changed daemon target. */
   url: () => string;
   createSocket: ClientSocketFactory;
   clientInfo: { name: string; version: string };
@@ -182,8 +182,11 @@ export class AcpFacadeClient {
     return sessions.deleteSession(this.requireConnection(), this.capabilities.methods, { sessionId });
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
-  resume(args: ResumeArgs) {
+  resume(args: sessions.ResumeArgs) {
     return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities);
+  }
+  setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
+    return setConfigOption(this.requireConnection(), sessionId, configId, value);
   }
   historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
     return requestHistoryPage(this.requireConnection(), params, apply);

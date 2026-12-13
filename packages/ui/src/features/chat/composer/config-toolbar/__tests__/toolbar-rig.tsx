@@ -32,7 +32,8 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (s: { thread: typeof thread }) => unknown) => selector({ thread }),
 }));
 vi.mock('../../../runtime/chat-extras', () => ({ useChatExtras: () => ({ ...extras, state: { ...extras.state } }) }));
-vi.mock('@/lib/api/chats', () => ({ setChatTuning: vi.fn(), setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
+vi.mock('@/lib/api/chats', () => ({ setChatConfig: vi.fn(), switchChatProvider: vi.fn() }));
+vi.mock('@/lib/daemon/acp-session-config', () => ({ setSessionOption: vi.fn() }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings: vi.fn().mockResolvedValue({}) }));
 vi.mock('@/lib/api/adapters', () => ({
   getAdapters: vi.fn(),
@@ -42,13 +43,17 @@ vi.mock('@/lib/api/adapters', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 import { getCliDefaults, getEffectiveModel } from '@/lib/api/adapters';
-import { setChatConfig, setChatTuning, switchChatProvider } from '@/lib/api/chats';
+import { setChatConfig, switchChatProvider } from '@/lib/api/chats';
+import { setSessionOption } from '@/lib/daemon/acp-session-config';
 import { mfToast } from '@/lib/toast';
 import { ComposerToolbar, type ComposerToolbarHandle } from '../ComposerToolbar';
 
 export const api = {
+  /** `session/set_config_option` on the chat's connection: (adapterId, chatId, configId, value). */
+  setOption: vi.mocked(setSessionOption),
+  /** The record the controller reads again after a model switch settles. */
+  rereadChat: vi.fn<(chatId: string) => Chat | undefined>(),
   setChatConfig: vi.mocked(setChatConfig),
-  setChatTuning: vi.mocked(setChatTuning),
   switchChatProvider: vi.mocked(switchChatProvider),
   getEffectiveModel: vi.mocked(getEffectiveModel),
   getCliDefaults: vi.mocked(getCliDefaults),
@@ -107,9 +112,9 @@ beforeEach(() => {
   extras.queued = {};
   extras.state = { chatId: 'chat-a', chatConfig: null, contextUsage: null, runState: { type: 'idle' } };
   api.setChatConfig.mockReset();
-  api.setChatTuning.mockReset();
+  api.setOption.mockReset().mockResolvedValue([]);
+  api.rereadChat.mockReset();
   api.switchChatProvider.mockReset();
-  api.setChatTuning.mockResolvedValue(makeChat());
   api.setChatConfig.mockResolvedValue(undefined as unknown as Chat);
   api.getEffectiveModel.mockReset().mockResolvedValue(null);
   api.getCliDefaults.mockReset().mockResolvedValue({ model: null, effort: null });
@@ -136,7 +141,7 @@ export function renderToolbar(chat: Partial<Chat> | null = {}, variant: 'main' |
   };
   const rendered = extras.state.chatId;
   extras.reconcileModelResponse.mockImplementation(async (chatId, request) => {
-    const answer = await request();
+    const answer = (await request()) ?? api.rereadChat(chatId);
     if (answer && chatId === rendered && extras.state.chatId === rendered) broadcast(answer);
   });
   return { ...view, broadcast, cyclePermission: () => act(() => ref.current!.cyclePermission()) };
