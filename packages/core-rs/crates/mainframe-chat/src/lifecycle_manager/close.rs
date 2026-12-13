@@ -1,70 +1,126 @@
 use super::*;
+use crate::chat_manager::ArchiveError;
+use mainframe_services::workspace::WorktreeRemoval;
+
+/// The chat as the archive read it before stopping it, for the steps after.
+pub(crate) struct ArchiveStop {
+    chat: Option<Chat>,
+}
 
 impl ChatLifecycleManager {
-    /// Stops the chat's work and marks it archived. The in-memory per-chat
-    /// state is dropped afterwards by the facade's `ChatTeardown`.
-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
-        let cell = self.get_active(chat_id);
-        let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
+    /// The archive's first step: stops the chat's background tasks and then its
+    /// session. A session that will not stop keeps its handle, and nothing else
+    /// has been torn down.
+    pub(crate) async fn stop_for_archive(
+        &self,
+        chat_id: &str,
+    ) -> Result<ArchiveStop, ArchiveError> {
         let chat = self.chat_or_db(chat_id);
+        self.stop_with_tasks(chat_id).await.map_err(|source| {
+            ArchiveError::SessionWouldNotStop {
+                chat_id: chat_id.to_owned(),
+                source,
+            }
+        })?;
+        Ok(ArchiveStop { chat })
+    }
 
-        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+    /// Stops the chat's tasks while its session can still stop them itself, then the session.
+    pub(crate) async fn stop_with_tasks(&self, chat_id: &str) -> Result<(), AdapterError> {
+        let session = self
+            .get_active(chat_id)
+            .and_then(|cell| cell.lock_recover().session.clone());
         self.shared
             .deps
-            .kill_tasks_for_chat(
-                chat_id,
-                if delete_worktree {
-                    worktree_path.clone()
-                } else {
-                    None
-                },
-                session.clone(),
-            )
+            .kill_tasks_for_chat(chat_id, None, session)
             .await;
+        self.try_stop_chat(chat_id).await
+    }
 
-        if let Some(session) = &session
-            && let Err(err) = session.kill().await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on archive");
-        }
+    /// Marks the stopped chat archived. The in-memory per-chat state is dropped
+    /// afterwards by the facade's `ChatTeardown`. Returns what became of the
+    /// worktree when `delete_worktree` asked for its removal.
+    pub(crate) async fn finish_archive_chat(
+        &self,
+        chat_id: &str,
+        delete_worktree: bool,
+        stop: ArchiveStop,
+    ) -> Option<WorktreeRemoval> {
+        let ArchiveStop { chat } = stop;
         self.shared.orchestration.revoke(chat_id);
+        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+        let shared = match &worktree_path {
+            Some(path) if delete_worktree => {
+                self.shared
+                    .worktree_used_by_another_chat(chat_id, path)
+                    .await
+            }
+            _ => true,
+        };
+        if let Some(path) = worktree_path.clone().filter(|_| !shared) {
+            // Tracked tasks stopped with the session; this sweeps what else writes in the worktree.
+            self.shared
+                .deps
+                .kill_tasks_for_chat(chat_id, Some(path), None)
+                .await;
+        }
 
         let project_path = chat
             .as_ref()
             .and_then(|c| self.shared.deps.projects_get_path(&c.project_id));
-        let effective_path = worktree_path.clone().or_else(|| project_path.clone());
+        let effective_path = worktree_path.or_else(|| project_path.clone());
 
         self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
             .await;
 
+        let mut removal = None;
         if delete_worktree
             && let (Some(chat), Some(project_path)) = (&chat, &project_path)
-            && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
+            && let Some(wt) = &chat.worktree_path
         {
-            self.shared
-                .remove_archived_worktree(chat_id, project_path, wt, branch)
-                .await;
+            let branch = chat.branch_name.as_deref();
+            // Asked again: another chat can attach to the worktree while this one tears down.
+            removal = Some(if shared {
+                WorktreeRemoval::InUse
+            } else {
+                self.shared
+                    .remove_unshared_worktree(chat_id, project_path, wt, branch)
+                    .await
+            });
         }
 
         self.finish_archive(chat_id).await;
+        removal
     }
 
-    /// Stop a running session without ending the chat.
+    /// Stop a running session without ending the chat, dropping its handle even when it would not stop.
     pub(crate) async fn stop_chat(&self, chat_id: &str) {
+        if let Err(err) = self.try_stop_chat(chat_id).await {
+            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
+            self.shared.orchestration.revoke(chat_id);
+            if let Some(cell) = self.get_active(chat_id) {
+                cell.lock_recover().session = None;
+            }
+        }
+    }
+
+    /// Stop a running session without ending the chat. A session that would
+    /// not stop keeps its handle, so it still counts as running.
+    pub(crate) async fn try_stop_chat(&self, chat_id: &str) -> Result<(), AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
-            return;
+            return Ok(());
         };
         let session = cell.lock_recover().session.clone();
         let Some(session) = session else {
-            return;
+            return Ok(());
         };
-        if session.is_spawned()
-            && let Err(err) = crate::types::kill_expected(&cell, session.as_ref(), false).await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
+        // A Codex client closing toward an unconfirmed exit no longer counts as spawned.
+        if session.is_spawned() || session.is_closing() {
+            crate::types::kill_expected(&cell, session.as_ref(), false).await?;
         }
         self.shared.orchestration.revoke(chat_id);
         cell.lock_recover().session = None;
+        Ok(())
     }
 
     /// Stops the chat's session and marks it ended. The in-memory per-chat

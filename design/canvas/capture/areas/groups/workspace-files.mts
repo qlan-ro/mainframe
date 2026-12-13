@@ -5,8 +5,10 @@ import {
   parkPointer,
   seedWorkbench,
   stubUsage,
+  stub,
   WORKSPACE_FILES,
 } from '../../seed.mts';
+import { htmlFiles, htmlStates } from './workspace-html.mts';
 import { TAB_FILES, VIEWER_FILES, talkedSession, fileBesideTree } from './workspace-seed.mts';
 import type { CaptureArea } from '../../types.mts';
 
@@ -73,7 +75,7 @@ export const groups: CaptureArea['groups'] = [
     board: 'Workspace-Viewers',
     before: stubUsage,
     seed: async ({ page }) => {
-      const { chats } = await seedWorkbench(page, VIEWER_FILES);
+      const { chats } = await seedWorkbench(page, { ...VIEWER_FILES, ...htmlFiles });
       await openTab(page, chats.at(-1)!);
     },
     states: [
@@ -95,7 +97,7 @@ export const groups: CaptureArea['groups'] = [
         id: 'viewer-svg',
         caption: '**SVG.**',
         crop: [860, 0, 580, 640],
-        // The file picker leaves images out, so the tree opens it.
+        // Project search leaves images out, so the tree opens it.
         setup: async ({ page }) => {
           await page.getByTestId('workspace-files-open').click();
           await page.getByTestId('file-tree-row-logo.svg').dblclick();
@@ -105,6 +107,7 @@ export const groups: CaptureArea['groups'] = [
         },
         wait: 1_200,
       },
+      ...htmlStates,
     ],
   },
   {
@@ -187,11 +190,31 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'workspace-add-menu',
-        caption: '**The `+` menu.** A file, a terminal (⌘J), a URL (⌘T) or a launch configuration.',
+        caption: '**The `+` menu.** Browse the connected machine or search the active project by name.',
         crop: [780, 0, 660, 640],
         setup: async ({ page }) => {
           await page.getByTestId('workspace-tab-strip-add-empty').click();
           await page.getByTestId('workspace-add-menu-empty').waitFor();
+        },
+      },
+      {
+        id: 'workspace-file-picker',
+        caption:
+          '**Open file…** Select a file on the connected machine. Files outside the active checkout open read-only.',
+        crop: [390, 130, 660, 640],
+        setup: async ({ page }) => {
+          await stub(page, /\/api\/filesystem\/browse\?/, {
+            entries: [
+              { name: 'Code', path: '/studio/Code', type: 'directory' },
+              { name: 'Documents', path: '/studio/Documents', type: 'directory' },
+              { name: 'Downloads', path: '/studio/Downloads', type: 'directory' },
+              { name: 'checkout-notes.txt', path: '/studio/checkout-notes.txt', type: 'file' },
+              { name: 'latency.png', path: '/studio/latency.png', type: 'file' },
+            ],
+          });
+          await page.getByTestId('workspace-pane-open-file-empty').click();
+          await page.getByTestId('directory-picker-row-/studio/checkout-notes.txt').click();
+          await parkPointer(page);
         },
       },
       {

@@ -185,7 +185,7 @@ export function DegradedChatCard() {
                 return;
               }
               if (!chat.temporary) {
-                await archiveChat(port, chatId, true);
+                await archiveChat(port, chatId, false);
                 return;
               }
               stageDiscard(chatId);

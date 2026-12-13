@@ -11,9 +11,9 @@ pub(crate) fn convert_turns(
     children: &crate::history_load::Children,
     agents: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
-    let items: Vec<_> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
+    let items = turns.iter().flat_map(|t| &t.items);
     let mut messages =
-        crate::history_convert::convert_thread_items(&items, thread, children, agents);
+        crate::history_convert::convert_thread_items(items, thread, children, agents);
     let membership = membership(turns, thread);
     let steered: HashSet<_> = turns
         .iter()

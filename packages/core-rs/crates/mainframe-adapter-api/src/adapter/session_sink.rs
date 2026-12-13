@@ -68,6 +68,8 @@ pub trait SessionSink: Send + Sync {
     /// id matches what history reconstruction would assign it.
     fn on_compact(&self, vendor_id: Option<&str>);
     fn on_compact_start(&self);
+    /// Progress ended without evidence of a transcript boundary.
+    fn on_compact_reset(&self) {}
     fn on_context_usage(&self, usage: ContextUsage);
     fn on_plan_file(&self, file_path: &str);
     fn on_skill_file(&self, entry: SkillFileEntry);

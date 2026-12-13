@@ -75,18 +75,13 @@ fn scan_skill(
             .and_then(Value::as_str)
             .map(str::trim)
             .unwrap_or("");
-        if !skill_name.is_empty() {
-            let cached = st.skill_path_cache.get(skill_name).cloned();
-            let resolved = match cached {
-                Some(p) => p,
-                None => resolve_skill_path(
-                    Some(&session.project_path),
-                    skill_name,
-                    Some(&mut st.skill_path_cache),
-                ),
-            };
+        if let Some(path) = resolve_skill_path(
+            Some(&session.project_path),
+            skill_name,
+            Some(&mut st.skill_path_cache),
+        ) {
             sink.on_skill_file(SkillFileEntry {
-                path: resolved,
+                path,
                 display_name: skill_name.to_string(),
             });
         }

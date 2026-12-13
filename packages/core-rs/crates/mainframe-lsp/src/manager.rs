@@ -1,9 +1,9 @@
-//! One language-server child per `(projectId, language)`: single-flight spawn,
+//! One language-server child per project, language and root: single-flight spawn,
 //! the idle reaper, and the graceful shutdown (the LSP `shutdown` request and
 //! `exit` notification, then SIGTERM and SIGKILL).
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,16 +16,18 @@ use crate::registry::{LspRegistry, ResolvedCommand};
 
 mod handle;
 mod lifecycle;
+mod session;
+mod slot;
 mod spawn;
 
-pub(crate) use handle::ClientSlot;
 pub use handle::LspServerHandle;
+pub(crate) use slot::ClientSlot;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LspError {
-    #[error("project path {path} is not accessible: {source}")]
+    #[error("project path {} is not accessible: {source}", path.display())]
     PathNotFound {
-        path: String,
+        path: PathBuf,
         #[source]
         source: std::io::Error,
     },
@@ -80,8 +82,10 @@ impl Timeouts {
     }
 }
 
-fn key(project_id: &str, language: &str) -> String {
-    format!("{project_id}:{language}")
+/// A worktree chat's root differs from the project's, and its server must
+/// read that checkout. NUL cannot occur in an id or a path.
+fn key(project_id: &str, language: &str, root: &Path) -> String {
+    format!("{project_id}\0{language}\0{}", root.display())
 }
 
 pub(crate) struct ManagerState {
@@ -135,11 +139,11 @@ impl LspManager {
         &self,
         project_id: &str,
         language: &str,
-        project_path: &str,
+        project_path: &Path,
     ) -> Result<Arc<LspServerHandle>, LspError> {
         if let Err(source) = tokio::fs::metadata(project_path).await {
             return Err(LspError::PathNotFound {
-                path: project_path.to_owned(),
+                path: project_path.to_path_buf(),
                 source,
             });
         }
@@ -158,13 +162,16 @@ impl LspManager {
         LspClient::attach(Arc::clone(&self.state), Arc::clone(handle))
     }
 
+    /// Languages with a running server in any of the project's roots.
     pub fn active_languages(&self, project_id: &str) -> Vec<String> {
-        self.state
+        let languages: std::collections::BTreeSet<String> = self
+            .state
             .handles
             .iter()
             .filter(|entry| entry.value().project_id == project_id)
             .map(|entry| entry.value().language.clone())
-            .collect()
+            .collect();
+        languages.into_iter().collect()
     }
 
     /// Stops every server concurrently and refuses later spawns.
@@ -174,13 +181,18 @@ impl LspManager {
 }
 
 #[cfg(test)]
+pub(crate) const TEST_ROOT: &str = "/tmp";
+
+#[cfg(test)]
 impl LspManager {
     async fn get_or_spawn(
         &self,
         project_id: &str,
         language: &str,
     ) -> Result<Arc<LspServerHandle>, LspError> {
-        self.state.get_or_spawn(project_id, language, "/tmp").await
+        self.state
+            .get_or_spawn(project_id, language, Path::new(TEST_ROOT))
+            .await
     }
 
     async fn shutdown(&self, project_id: &str, language: &str) {
@@ -191,7 +203,10 @@ impl LspManager {
     }
 
     fn get_handle(&self, project_id: &str, language: &str) -> Option<Arc<LspServerHandle>> {
-        let handle = self.state.handles.get(&key(project_id, language));
+        let handle = self
+            .state
+            .handles
+            .get(&key(project_id, language, Path::new(TEST_ROOT)));
         handle.map(|entry| entry.value().clone())
     }
 }

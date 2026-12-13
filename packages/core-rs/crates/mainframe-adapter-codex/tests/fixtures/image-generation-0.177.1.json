@@ -1,0 +1,13 @@
+{
+  "type": "imageGeneration",
+  "id": "ig_sample",
+  "status": "completed",
+  "revisedPrompt": "Blue square",
+  "result": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+  "transparentBackground": false,
+  "failure": null,
+  "savedPath": "/tmp/codex-fixture/generated_images/thread_sample/ig_sample.png",
+  "generationId": "generation-sample",
+  "startedAtMs": 1700000000000,
+  "completedAtMs": 1700000010000
+}

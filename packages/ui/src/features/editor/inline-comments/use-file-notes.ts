@@ -9,7 +9,7 @@
  * actions, giving markdown/CSV/SVG file tabs one hook to own everything above
  * their mode toggle.
  */
-import { createElement, useCallback, useState, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useState, type ReactNode } from 'react';
 import { useInlineComments, type CommentEntry, type AddCommentParams } from './use-inline-comments';
 import { useReviewActions } from './use-review-actions';
 import { NotesSubmitBar } from './NotesSubmitBar';
@@ -29,6 +29,8 @@ export interface UseFileNotesResult {
   getNotesForLine: (line: number) => FileNote[];
   hasNoteOnLine: (line: number) => boolean;
 }
+
+export const SourceTabNotes = createContext<UseFileNotesResult | undefined>(undefined);
 
 export function useFileNotes(): UseFileNotesResult {
   const {

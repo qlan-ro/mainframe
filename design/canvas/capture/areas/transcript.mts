@@ -21,6 +21,8 @@ async function seedTurns({ page }: CaptureContext): Promise<void> {
     await sendMessage(page, turn);
     await waitForIdle(page);
   }
+  await page.getByTestId('chat-fileref-/atlas/src/quota/use-quota.ts').waitFor();
+  await page.getByTestId('chat-fileref-src/quota/codex.ts').waitFor();
   await parkPointer(page);
 }
 
@@ -39,9 +41,7 @@ async function sendWhenReady(page: Page, text: string): Promise<void> {
 }
 
 const header = (page: Page, index: number) => page.locator('[data-testid^="chat-work-toggle-"]').nth(index);
-/** The toggle of a run of calls (a folded group row), in page order. */
-const run = (page: Page, index: number) =>
-  page.locator('[data-testid^="chat-step-group-"][data-testid$="-toggle"]').nth(index);
+const checks = (page: Page) => page.getByTestId('chat-step-group-toolu_row_6-toggle');
 
 /**
  * The plain list. `showRunningSteps` is Settings › Chat › "Show steps while a turn runs", on by default: a running
@@ -119,7 +119,7 @@ const area: CaptureArea = {
             '**A run, open.** Each call has a glyph, verb, target and receipt; a command that says what it is for is named by that.',
           crop: COLUMN,
           setup: async ({ page }) => {
-            await run(page, 1).click();
+            await checks(page).click();
             await parkPointer(page);
           },
         },
@@ -128,7 +128,7 @@ const area: CaptureArea = {
           caption: '**Markers.** Skills, schedules, monitors, worktrees and notifications stay outside the fold.',
           crop: COLUMN,
           setup: async ({ page }) => {
-            await run(page, 1).click();
+            await checks(page).click();
             await page.getByTestId('chat-marker-skill').scrollIntoViewIfNeeded();
             await parkPointer(page);
           },
@@ -171,15 +171,9 @@ const area: CaptureArea = {
           crop: COLUMN,
           setup: async ({ page }) => {
             await openTurn(page, header(page, 1));
-            // The two edits are one run: open it, then the edits in it.
-            await run(page, 0).click();
-            await page
-              .locator('[data-testid^="chat-row-"] > [data-file-path$="codex.ts"] [aria-expanded]')
-              .first()
-              .click();
-            await page
-              .locator('[data-testid^="chat-row-"] > [data-file-path$="codex.test.ts"] [aria-expanded]')
-              .click();
+            await page.getByTestId('chat-step-group-toolu_row_4-toggle').click();
+            await page.getByTestId('chat-row-toolu_row_4-toggle').click();
+            await page.getByTestId('chat-row-toolu_row_5-toggle').click();
             await parkPointer(page);
           },
         },

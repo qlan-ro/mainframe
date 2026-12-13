@@ -76,7 +76,12 @@ it.each([
   ['continue', { transcriptMissing: true }, 'continueChatHere', [31415, 'chat-9']],
   ['recreate-worktree', WORKTREE, 'recreateChatWorktree', [31415, 'chat-9']],
   ['project-root', WORKTREE, 'continueChatInProjectRoot', [31415, 'chat-9']],
-  ['delete', { transcriptMissing: true }, 'archiveChat', [31415, 'chat-9', true]],
+  [
+    'delete',
+    { transcriptMissing: true, worktreePath: '/repo/.worktrees/feat-x' },
+    'archiveChat',
+    [31415, 'chat-9', false],
+  ],
 ] as const)('%s asks the daemon for it', async (action, chat, call, args) => {
   show(chat);
   await press(action);

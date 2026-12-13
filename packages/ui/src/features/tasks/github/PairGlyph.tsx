@@ -6,7 +6,7 @@
  * errored, or remotely unlinked). Ordinary sync activity is never amber.
  *
  * The pair is read from the sync store by `todo.id` — the pairing key is never
- * the reusable board number — so the card grows no prop for it.
+ * the board number — so the card grows no prop for it.
  *
  * Board-only since the 2026-10 redesign (the list view's row variant is gone);
  * the `tasks-card-*` prefix is no longer a choice between two surfaces.

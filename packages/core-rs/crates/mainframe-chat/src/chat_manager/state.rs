@@ -1,5 +1,6 @@
 use super::*;
 use crate::orchestration_hooks::OrchestrationSlot;
+use mainframe_db::chats::{ResultTotals, TurnResult};
 use mainframe_types::sync::LockExt as _;
 
 #[cfg(test)]
@@ -71,8 +72,6 @@ impl ChatShared {
             storage_errors: Mutex::new(HashMap::new()),
         })
     }
-
-    // ── queued-ref helpers ───────────────────────────────────────────────────
 
     /// The chat's queued refs, oldest-first (enqueue order): `queue_state`
     /// snapshots render in this order, so it is part of the wire contract.
@@ -176,9 +175,7 @@ impl ChatShared {
             .map(|c| c.lock_recover().chat.clone())
             .or_else(|| storage_event!(self, Some(chat_id); self.deps.chats_get(chat_id), None))
     }
-}
 
-impl ChatShared {
     pub(crate) fn update_and_emit(
         &self,
         chat: Chat,
@@ -235,6 +232,17 @@ impl ChatShared {
     ) -> PendingChatUpdate<'_> {
         self.best_effort(chat_id, self.deps.chats_update(chat_id, patch), ());
         PendingChatUpdate { shared: self }
+    }
+
+    pub(crate) fn prepare_claude_result(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        turn: &TurnResult,
+    ) -> (PendingChatUpdate<'_>, Option<ResultTotals>) {
+        let result = self.deps.record_claude_result(chat_id, session_id, turn);
+        let totals = self.best_effort(chat_id, result.map(Some), None);
+        (PendingChatUpdate { shared: self }, totals)
     }
 
     pub(crate) fn report_storage_error(

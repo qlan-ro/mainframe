@@ -151,6 +151,11 @@ impl AdapterSession for StubSession {
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.kills.fetch_add(1, Ordering::SeqCst);
+        if let Some(live) = &self.live
+            && live.refuse_kill.load(Ordering::SeqCst)
+        {
+            return Box::pin(async { Err(AdapterError::Timeout("the stub never stops")) });
+        }
         ok()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
@@ -172,6 +177,12 @@ impl AdapterSession for StubSession {
     }
     fn supports_steer(&self) -> bool {
         self.live.is_some()
+    }
+    fn ready_for_input(&self) -> bool {
+        !self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.not_ready.load(Ordering::SeqCst))
     }
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         let busy = self

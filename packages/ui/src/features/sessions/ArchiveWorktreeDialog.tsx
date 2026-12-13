@@ -35,7 +35,9 @@ export function ArchiveWorktreeDialog() {
         <AlertDialogHeader>
           <AlertDialogTitle>Archive session</AlertDialogTitle>
           <AlertDialogDescription>
-            This session has an associated worktree. Delete it too, or keep it on disk?
+            This session has an associated worktree. Delete it too, or keep it on disk? A worktree that another open
+            session uses, or that has uncommitted changes, is kept either way. If its branch has commits nowhere else,
+            the worktree goes but the branch stays.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

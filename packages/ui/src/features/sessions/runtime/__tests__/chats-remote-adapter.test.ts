@@ -5,10 +5,12 @@ import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
 import { archiveChat, discardChat, getChat, listChats, renameChat, unarchiveChat } from '@/lib/api/chats';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
+import { mfToast } from '@/lib/toast';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
 vi.mock('@/lib/api/chats');
+vi.mock('@/lib/toast', () => ({ mfToast: { warning: vi.fn() } }));
 
 const PORT = 31415;
 const CHAT = {
@@ -140,6 +142,7 @@ it.each(['archive', 'delete'] as const)('%s does what was staged for that chat, 
   const ids = ['plain', 'keeps-worktree', 'drops-worktree', 'temporary', 'ghost'];
   const run = async () => {
     vi.resetAllMocks();
+    vi.mocked(archiveChat).mockResolvedValue({ worktree: null });
     for (const id of ids) await adapter[verb](id);
     return { archived: vi.mocked(archiveChat).mock.calls, discarded: vi.mocked(discardChat).mock.calls };
   };
@@ -156,4 +159,26 @@ it.each(['archive', 'delete'] as const)('%s does what was staged for that chat, 
     discarded: [[PORT, 'temporary']],
   });
   expect(await run()).toEqual({ archived: ids.map((id) => [PORT, id, false]), discarded: [] });
+});
+
+it.each<[string, 'removed' | 'in_use' | null, unknown[][]]>([
+  [
+    'warns with the reason when the daemon kept the worktree',
+    'in_use',
+    [
+      [
+        'Worktree kept',
+        {
+          description: 'A session still runs in it. Delete it from the branch menu when nothing in it is needed.',
+        },
+      ],
+    ],
+  ],
+  ['says nothing when the worktree was removed', 'removed', []],
+  ['says nothing when no removal was asked for', null, []],
+])('archive %s', async (_what, worktree, warnings) => {
+  stageArchiveChoice('chat-1', { deleteWorktree: true });
+  vi.mocked(archiveChat).mockResolvedValueOnce({ worktree });
+  await makeChatsRemoteAdapter(PORT).archive('chat-1');
+  expect(vi.mocked(mfToast.warning).mock.calls).toEqual(warnings);
 });

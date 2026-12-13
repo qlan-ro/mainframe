@@ -36,8 +36,9 @@ async fn a_sub_agent_spanning_pages_is_one_card_equal_to_the_whole_read() {
     assert!(rendered.contains("CHILD STEP"), "{rendered}");
     assert_eq!(shape(&page.messages), shape(&whole));
     let requests = captured_requests(&capture);
+    assert!(requests_with_method(&requests, "thread/read").is_empty());
     assert_eq!(
         requests_with_method(&requests, "thread/turns/list").len(),
-        3
+        8
     );
 }

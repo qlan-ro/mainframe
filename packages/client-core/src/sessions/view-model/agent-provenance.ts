@@ -10,6 +10,7 @@ import {
   type TaskStatus,
 } from '@qlan-ro/mainframe-types';
 import type { SessionCustom, SessionItem } from './chat-to-thread-custom';
+import { isChildOf } from './fork-lineage';
 
 const UNTITLED = 'Untitled session';
 
@@ -56,11 +57,12 @@ export interface DelegatedTaskRow {
 /** A parent's delegated children, most recently active first, archived ones included. */
 export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: string): DelegatedTaskRow[] {
   const rows: DelegatedTaskRow[] = [];
-  const canonicalIds = new Set(items.map((item) => item.id));
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const parent = byId.get(parentChatId) ?? { id: parentChatId };
   for (const it of items) {
-    if (it.remoteId != null && it.remoteId !== it.id && canonicalIds.has(it.remoteId)) continue;
+    if (it.remoteId != null && it.remoteId !== it.id && byId.has(it.remoteId)) continue;
     const delegation = it.custom.delegation;
-    if (delegation == null || it.custom.parentChatId !== parentChatId) continue;
+    if (delegation == null || !isChildOf(it, parent)) continue;
     rows.push({
       taskId: delegation.taskId,
       itemId: it.id,

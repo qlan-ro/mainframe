@@ -21,9 +21,8 @@ import './file-tree.css';
 const ROW =
   'flex h-[26px] w-full items-center gap-1.5 rounded-sm pr-2 text-left text-small text-ink-secondary focus-visible:focus-line-inset';
 
-/** Emits `open-file`, adding `mode` only when it isn't the default preview — keeps existing exact-shape assertions green. */
 function emitOpenFile(path: string, mode: TabMode): void {
-  emitSurfaceIntent(mode === 'permanent' ? { type: 'open-file', path, mode } : { type: 'open-file', path });
+  emitSurfaceIntent({ type: 'open-file', path, resolved: true, mode });
 }
 
 interface NodeProps {

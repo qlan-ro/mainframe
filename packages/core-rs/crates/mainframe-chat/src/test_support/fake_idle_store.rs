@@ -120,26 +120,20 @@ macro_rules! idle_store_methods {
             crate::test_support::storage_call("idle_queue_discard");
             self.idle_take(chat_id, uuid, true)
         }
-        fn idle_queue_withdraw_result(
+        fn idle_queue_reconcile_result(
             &self,
             chat_id: &str,
             read: &mainframe_db::idle_compaction_queue::QueuedInput,
-            task_id: &str,
-            rest: Option<&mainframe_db::idle_compaction_queue::QueuedInput>,
-        ) -> Result<Option<String>, SeamError> {
-            crate::test_support::storage_call("idle_queue_withdraw_result");
-            let (chat_id, read, task_id) = (chat_id.to_owned(), read.clone(), task_id.to_owned());
-            let rest = rest.cloned();
+            action: mainframe_db::idle_compaction_queue::ResultAction,
+        ) -> Result<Option<mainframe_db::idle_compaction_queue::ResultChange>, SeamError> {
+            crate::test_support::storage_call("idle_queue_reconcile_result");
+            let (chat_id, read) = (chat_id.to_owned(), read.clone());
             self.idle_call(move |d| {
-                use mainframe_db::idle_compaction_queue::withdraw_result;
-                let attempt = read.attempt.as_deref();
-                withdraw_result(
+                mainframe_db::idle_compaction_queue::reconcile_result(
                     d.connection(),
                     &chat_id,
-                    &read.uuid,
-                    attempt,
-                    &task_id,
-                    rest.as_ref(),
+                    &read,
+                    action,
                 )
             })
         }

@@ -13,7 +13,7 @@ use mainframe_types::segment::{
 
 use crate::support::{chat_on, open, set_session};
 
-fn switch_to_codex(db: &DatabaseManager, chat_id: &str) -> SwitchCommit {
+pub(super) fn switch_to_codex(db: &DatabaseManager, chat_id: &str) -> SwitchCommit {
     let layout = db.segments.layout(chat_id).unwrap();
     let active = layout.active().unwrap();
     SwitchCommit {

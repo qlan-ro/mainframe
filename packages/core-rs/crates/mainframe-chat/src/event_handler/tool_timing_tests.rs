@@ -38,6 +38,10 @@ impl Fixture {
     }
 
     fn sink(&self, session: &str) -> Arc<dyn SessionSink> {
+        let cell = self.harness.shared.active("chat-shape").unwrap();
+        let mut active = crate::test_support::FakeSession::spawned();
+        active.session_id = Some(session.into());
+        cell.lock().unwrap().session = Some(Arc::new(active));
         self.handler.build_sink("chat-shape", Some(session.into()))
     }
 
@@ -121,7 +125,6 @@ fn tool_timing_sink_replacement_and_stale_exit_cannot_finish_new_sessions_calls(
     let resumed = fixture.sink("old");
     resumed.on_message(vec![tool("a")], None);
     let cell = fixture.harness.shared.active("chat-shape").unwrap();
-    cell.lock().unwrap().session = Some(Arc::new(crate::test_support::FakeSession::spawned()));
     let new = fixture.sink("sess");
     new.on_message(vec![tool("b")], None);
     fixture.at(1200);

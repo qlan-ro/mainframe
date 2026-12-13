@@ -7,12 +7,7 @@ impl SessionSinkImpl {
         };
         let chat = {
             let guard = cell.lock_recover();
-            if self.built_for_session_id.as_deref().is_some_and(|built| {
-                guard
-                    .session
-                    .as_ref()
-                    .is_none_or(|session| session.id() != built)
-            }) {
+            if !self.matches_session(&guard) {
                 return;
             }
             guard.chat.clone()
@@ -158,6 +153,7 @@ impl SessionSinkImpl {
         api_message_id: &str,
         content: Vec<MessageContent>,
     ) {
+        self.promote_working();
         if self.shared.maintenance.active(&self.chat_id) {
             return;
         }

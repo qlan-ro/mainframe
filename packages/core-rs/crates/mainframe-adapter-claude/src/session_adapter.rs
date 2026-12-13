@@ -2,7 +2,7 @@ use super::*;
 use tracing::Instrument as _;
 impl AdapterSession for ClaudeSession {
     fn supports_native_compaction(&self) -> bool {
-        true
+        self.compaction_start.lock_recover().reports_lifecycle()
     }
     fn cache_classification(&self) -> mainframe_adapter_api::idle_compaction::CacheClassification {
         self.cache_evidence.lock_recover().classification
@@ -127,7 +127,8 @@ impl AdapterSession for ClaudeSession {
         Box::pin((ClaudeSession::interrupt(self)).instrument(self.span.clone()))
     }
     fn model_requires_restart(&self, model: &str) -> bool {
-        self.is_endpoint_session() != cliproxy::split_endpoint(model).0.is_some()
+        let current = self.chosen_model.lock_recover();
+        cliproxy::requires_restart(self.is_endpoint_session(), current.as_deref(), model)
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
@@ -254,13 +255,15 @@ impl AdapterSession for ClaudeSession {
                 let skills = files
                     .skill_names
                     .into_iter()
-                    .map(|display_name| SkillFileEntry {
-                        path: crate::skill_path::resolve_skill_path(
-                            Some(&project),
-                            &display_name,
-                            None,
-                        ),
-                        display_name,
+                    .filter_map(|display_name| {
+                        Some(SkillFileEntry {
+                            path: crate::skill_path::resolve_skill_path(
+                                Some(&project),
+                                &display_name,
+                                None,
+                            )?,
+                            display_name,
+                        })
                     })
                     .collect();
                 mainframe_adapter_api::HistoryFiles {

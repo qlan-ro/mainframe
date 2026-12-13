@@ -37,6 +37,7 @@ pub(crate) type QueuedWriteGuards =
 pub struct ClaudeSession {
     pub(crate) maintenance_ids: Mutex<std::collections::HashSet<String>>,
     pub(crate) maintenance: mainframe_adapter_api::compaction_state::CompactionState,
+    pub(crate) compaction_start: Mutex<crate::compaction_start::CompactionStart>,
     pub(crate) cache_evidence: Mutex<crate::cache_classification::CacheEvidence>,
     pub(crate) quiescence: Arc<Mutex<crate::quiescence::Quiescence>>,
     span: tracing::Span,
@@ -61,15 +62,23 @@ pub struct ClaudeSession {
     weak_self: OnceLock<Weak<ClaudeSession>>,
     resolved_path: ResolvedPath,
     history_files: Mutex<Option<mainframe_adapter_api::CollectedHistoryFiles>>,
+    pub(crate) caches: SessionCaches,
+}
+
+#[derive(Default)]
+pub(crate) struct SessionCaches {
+    pub(crate) prompt_snapshot: crate::prompt_snapshot::PromptSnapshot,
     history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
 impl ClaudeSession {
-    pub(crate) fn with_history_index(
+    pub(crate) fn with_caches(
         mut self,
         index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
+        originals: Arc<crate::prompt_snapshot::OriginalPrompts>,
     ) -> Self {
-        self.history_index = index;
+        self.caches.prompt_snapshot.originals = originals;
+        self.caches.history_index = index;
         self
     }
 
@@ -82,15 +91,17 @@ impl ClaudeSession {
     ) -> Self {
         let id = nanoid!();
         let control = Arc::new(ControlRequestChannel::new(id.clone()));
-        let chat_id = options.chat_id.clone().unwrap_or_default();
+        let task_events = ClaudeTaskEvents::new(background_tasks, workflow_store);
+        let state = ClaudeSessionState::new(&options, task_events);
         ClaudeSession {
             maintenance_ids: Default::default(),
             maintenance: Default::default(),
+            compaction_start: Default::default(),
             cache_evidence: Default::default(),
             quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
             id,
-            project_path: options.project_path.clone(),
+            project_path: options.project_path,
             resume_session_id: options.chat_id,
             session_file_path: options.session_file_path,
             fork_source: options.fork_source,
@@ -102,32 +113,13 @@ impl ClaudeSession {
             chosen_model: Mutex::default(),
             applied_effort: Default::default(),
             shared: Arc::new(SharedSurface::starting()),
-            state: Arc::new(Mutex::new(ClaudeSessionState {
-                chat_id,
-                mainframe_chat_id: options.mainframe_chat_id,
-                real_project_path: options.project_path,
-                buffer: Vec::new(),
-                last_assistant_usage: None,
-                rejection_stop: Default::default(),
-                child: None,
-                active_stop_hooks: Default::default(),
-                active_tasks: HashMap::new(),
-                interrupt_timer: None,
-                skill_path_cache: HashMap::new(),
-                task_v2_events: Vec::new(),
-                task_v2_list_shown: false,
-                task_events: ClaudeTaskEvents::new(background_tasks, workflow_store),
-                partial: crate::partial_stream::PartialMessageState::default(),
-                seen_api_message_ids: std::collections::HashSet::new(),
-                presentation: Default::default(),
-                agent_facts: Default::default(),
-            })),
+            state: Arc::new(Mutex::new(state)),
             stdin_tx: Mutex::new(None),
             queued_write_guards: Default::default(),
             weak_self: OnceLock::new(),
             resolved_path,
             history_files: Mutex::default(),
-            history_index: None,
+            caches: Default::default(),
         }
     }
     pub fn init_weak(self: &Arc<Self>) {
@@ -221,6 +213,8 @@ mod adapter;
 mod compaction;
 #[path = "session_controls.rs"]
 mod controls;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[cfg(test)]
@@ -236,7 +230,7 @@ mod state;
 use controls::{execution_mode_cli, has_cancelled_flag, is_terminal_ctrl};
 pub use process::{ChildHandle, NullSink, Signal};
 #[cfg(test)]
-use spawn::{build_args, build_spawn_command};
+use spawn::build_spawn_command;
 pub use state::{ActiveTask, ClaudeSessionState};
 use state::{SharedSurface, now_ms, status_to_u8, u8_to_status};
 pub(crate) use state::{child_call, emit_child};

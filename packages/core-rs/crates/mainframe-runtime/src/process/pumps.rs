@@ -53,8 +53,28 @@ impl StdinWriter {
             .map_err(|_| StdinWriteError::Closed)
     }
 
+    /// Waits for room in the queue and holds it, so a caller can decide what
+    /// to send under its own lock and still queue it in that lock's order.
+    pub async fn reserve(&self) -> Result<StdinPermit<'_>, StdinWriteError> {
+        self.0
+            .reserve()
+            .await
+            .map(StdinPermit)
+            .map_err(|_| StdinWriteError::Closed)
+    }
+
     pub fn is_closed(&self) -> bool {
         self.0.is_closed()
+    }
+}
+
+/// Room for one write in a [`StdinWriter`] queue; dropping it unused frees
+/// the room.
+pub struct StdinPermit<'a>(mpsc::Permit<'a, Vec<u8>>);
+
+impl StdinPermit<'_> {
+    pub fn write(self, bytes: Vec<u8>) {
+        self.0.send(bytes);
     }
 }
 

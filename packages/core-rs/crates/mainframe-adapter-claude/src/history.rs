@@ -12,7 +12,7 @@ use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
     collect_subagent_assistant_blocks, collect_subagent_tool_results, inject_agent_children,
 };
-use crate::skill_path::resolve_skill_path;
+use crate::skill_path::{SkillLookup, resolve_skill_path};
 use crate::transcript::{SessionJsonlPath, get_session_jsonl_path, locate_claude_transcript};
 use mainframe_types::transcript::TranscriptLocation;
 
@@ -82,6 +82,7 @@ pub(crate) async fn load_history_with_index(
     load_discovered_history(
         session_id,
         &discovered,
+        Some(project_path),
         &get_session_jsonl_path(session_id, project_path).project_dir,
         true,
     )
@@ -102,9 +103,30 @@ pub(crate) async fn load_history_in_dir_with_index(
 ) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
     let discovered =
         history_discovery::discover_indexed_files_in_dir(session_id, project_dir, index).await;
-    load_discovered_history(session_id, &discovered, project_dir, true)
+    load_discovered_history(session_id, &discovered, None, project_dir, true)
         .await
         .map(|(messages, _)| messages)
+}
+
+// A fork repeats the launching call and receipt alongside the child's own blocks.
+fn remove_inherited_dispatch(entry: &mut Value, launch: Option<&str>) {
+    let explicit = entry["parentToolUseID"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let Some(parent) = explicit.as_deref().or(launch).filter(|id| !id.is_empty()) else {
+        return;
+    };
+    if let Some(blocks) = entry
+        .pointer_mut("/message/content")
+        .and_then(Value::as_array_mut)
+    {
+        blocks.retain(|block| match block["type"].as_str() {
+            Some("tool_use") => block["id"] != parent,
+            Some("tool_result") => block["tool_use_id"] != parent,
+            _ => true,
+        });
+    }
 }
 
 #[path = "history_child.rs"]
@@ -117,7 +139,7 @@ pub async fn load_workflow_agent(
     path: std::path::PathBuf,
 ) -> Result<std::sync::Arc<Vec<ChatMessage>>, mainframe_adapter_api::AdapterError> {
     let path = path.to_string_lossy().into_owned();
-    run_history_worker(move || history_child::load_file(path)).await?
+    run_history_worker(move || history_child::read(path)).await?
 }
 #[path = "history_agent_facts.rs"]
 pub(crate) mod history_agent_facts;
@@ -166,6 +188,9 @@ use history_prompt_groups::PromptGroups;
 mod load;
 use load::HistoryLoad;
 
+#[cfg(test)]
+#[path = "history_fork_tests.rs"]
+mod fork_tests;
 #[cfg(test)]
 #[path = "history_queue_tests.rs"]
 mod history_queue_tests;

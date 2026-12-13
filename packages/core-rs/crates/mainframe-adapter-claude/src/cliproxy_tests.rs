@@ -91,13 +91,25 @@ fn the_picker_names_and_ranks_every_model_the_proxy_serves() {
     assert_eq!(entry.supported_efforts, None);
     assert_eq!(entry.supports_fast, None);
     assert_eq!(entry.supports_adaptive_thinking, None);
-    assert_eq!(entry.context_window, None);
     assert_eq!(entry.is_default, None);
     assert_eq!(entry.is_older, None);
 }
 
+#[test]
+fn proxy_catalog_reports_only_known_context_windows() {
+    for (id, expected) in [
+        ("gpt-5.6-sol", Some(272_000)),
+        ("gpt-6.2-sol", Some(500_000)),
+        ("gpt-future", None),
+        ("kimi-k3", None),
+    ] {
+        let picker = to_adapter_models(&[model(id, None)]);
+        assert_eq!(picker[0].context_window, expected, "{id}");
+    }
+}
+
 /// Answers one request and returns what the client sent.
-async fn serve(status: &str, body: &str) -> (u16, tokio::task::JoinHandle<String>) {
+pub(crate) async fn serve(status: &str, body: &str) -> (u16, tokio::task::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let length = body.len();

@@ -5,6 +5,7 @@ import type { CreateQuery } from './http-port';
  * isLocalhost() bypass confirmed in packages/core/src/server/middleware/auth.ts).
  */
 import type {
+  ArchiveChatResult,
   Chat,
   ChatSegment,
   ClaudeWorkflowAgentFiles,
@@ -219,14 +220,11 @@ function chatDetails(http: ChatHttp) {
 }
 
 function chatArchiving(http: ChatHttp) {
-  /**
-   * Archive a chat.
-   * deleteWorktree defaults to TRUE server-side — only send the query param when false.
-   */
-  function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<void> {
-    const base = `${http.apiBase(port)}/api/chats/${chatId}/archive`;
-    const url = deleteWorktree ? base : `${base}?deleteWorktree=false`;
-    return http.requestEmpty('POST', url);
+  // The flag is always sent: daemons before the removal guard deleted the worktree when it was absent.
+  async function archiveChat(port: number, chatId: string, deleteWorktree: boolean): Promise<ArchiveChatResult> {
+    const url = `${http.apiBase(port)}/api/chats/${chatId}/archive?deleteWorktree=${deleteWorktree}`;
+    const result = await http.request<ArchiveChatResult | undefined>('POST', url);
+    return { worktree: result?.worktree ?? null };
   }
 
   /** Unarchive a chat (POST /api/chats/:id/unarchive). */

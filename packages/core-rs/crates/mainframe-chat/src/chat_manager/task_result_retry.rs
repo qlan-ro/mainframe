@@ -1,10 +1,8 @@
 //! A task result in the chat's queue: the user's retry of a stalled one,
 //! and withdrawing one its parent already read through a tool.
-use super::maintenance_queue_edit::MaintenanceEdit;
 use super::*;
-use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput, ResultAction};
 use mainframe_types::chat::ChatStatus;
-use mainframe_types::orchestration::QueuedTaskResult;
 
 impl ChatManager {
     /// Retries a stalled result: `held` where the orchestration holds it, else
@@ -45,7 +43,7 @@ impl ChatManager {
                 return Ok(Some(false));
             }
             if self
-                .provider_received_input(chat_id, uuid, &result_markers(&input))
+                .provider_received_input(chat_id, &input.uuid, &input.prepared_text)
                 .await?
             {
                 self.confirm_uncertain_input(chat_id, &input.message.id)
@@ -88,6 +86,15 @@ impl ChatManager {
             return Ok(Some(true));
         };
         if input.delivery != read.delivery || input.attempt != read.attempt {
+            return Ok(Some(false));
+        }
+        if input.delivery != DeliveryState::Unconfirmed
+            && self
+                .shared
+                .deps
+                .idle_queue_reconcile_result(chat_id, &input, ResultAction::CheckRetry)?
+                .is_none()
+        {
             return Ok(Some(false));
         }
         self.acquire_result_session(chat_id).await?;
@@ -140,65 +147,77 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        let carries = |input: &QueuedInput| input.task_results.iter().any(|r| r.task_id == task_id);
-        let Some(input) = self
+        for input in self.shared.deps.idle_queue_list(chat_id)? {
+            if input.task_result_title().is_none() || input.delivery == DeliveryState::Unconfirmed {
+                continue;
+            }
+            if !input.task_results.is_empty()
+                && !input.task_results.iter().any(|r| r.task_id == task_id)
+            {
+                continue;
+            }
+            if !wanted() {
+                return Ok(None);
+            }
+            let action = ResultAction::Acknowledge(task_id.to_owned());
+            let Some(change) = self
+                .shared
+                .deps
+                .idle_queue_reconcile_result(chat_id, &input, action)?
+            else {
+                continue;
+            };
+            self.update_result_view(chat_id, &input, change.remaining.as_ref());
+            info!(chat_id, task_id, "queued task result withdrawn");
+            return Ok(change.acknowledged_at);
+        }
+        Ok(None)
+    }
+
+    pub(super) fn claim_task_result(
+        &self,
+        chat_id: &str,
+        input: &mut QueuedInput,
+    ) -> Result<bool, SendError> {
+        let action = ResultAction::Dispatch(nanoid::nanoid!());
+        let Some(change) = self
             .shared
             .deps
-            .idle_queue_list(chat_id)?
-            .into_iter()
-            .find(|input| carries(input))
+            .idle_queue_reconcile_result(chat_id, input, action)?
         else {
-            return Ok(None);
+            return Ok(false);
         };
-        if input.delivery == DeliveryState::Unconfirmed || !wanted() {
-            return Ok(None);
+        if let Some(stalled) = change.stalled {
+            use mainframe_types::sync::LockExt as _;
+            self.shared
+                .messages
+                .lock_recover()
+                .append(chat_id, stalled.message);
         }
-        let Some(rest) = self.without_result(chat_id, &input, task_id) else {
-            return Ok(None);
+        let Some(row) = change.remaining else {
+            self.update_result_view(chat_id, input, None);
+            return Ok(false);
         };
-        let deps = &self.shared.deps;
-        let Some(at) = deps.idle_queue_withdraw_result(chat_id, &input, task_id, rest.as_ref())?
-        else {
-            return Ok(None);
-        };
-        match &rest {
-            Some(rest) => self.show_rewritten_input(chat_id, rest),
-            None => self.forget_queued_input(chat_id, &input),
+        if row.delivery != DeliveryState::Unconfirmed {
+            self.update_result_view(chat_id, input, Some(&row));
+            return Ok(false);
         }
-        info!(chat_id, task_id, "queued task result withdrawn");
+        if row.content != input.content {
+            self.update_result_view(chat_id, input, Some(&row));
+        }
+        *input = row;
+        Ok(true)
+    }
+
+    fn update_result_view(&self, chat_id: &str, read: &QueuedInput, rest: Option<&QueuedInput>) {
+        match rest {
+            Some(row) => self.show_rewritten_input(chat_id, row),
+            None => self.forget_queued_input(chat_id, read),
+        }
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         self.refresh_agent_lineage(chat_id);
-        Ok(Some(at))
     }
-
-    /// What stays of `input` without `task_id`'s result: `Some(None)` when the
-    /// whole row goes, `None` when the result cannot be taken out.
-    fn without_result(
-        &self,
-        chat_id: &str,
-        input: &QueuedInput,
-        task_id: &str,
-    ) -> Option<Option<QueuedInput>> {
-        if input.task_results.len() <= 1 {
-            let released = self.release_queued_write(chat_id, input) == MaintenanceEdit::Done;
-            return released.then_some(None);
-        }
-        let content = QueuedTaskResult::remove(&input.task_results, &input.content, task_id)?;
-        let mut rest = input.clone();
-        rest.task_results.retain(|r| r.task_id != task_id);
-        super::maintenance_queue_edit::edit_input(&mut rest, &content);
-        Some(Some(rest))
-    }
-}
-
-/// How the provider's transcript names the results a row carries.
-pub(super) fn result_markers(input: &QueuedInput) -> Vec<String> {
-    input
-        .result_tasks()
-        .iter()
-        .map(|result| format!("<mainframe-task-result task=\"{}\"", result.task_id))
-        .collect()
 }
 
 #[cfg(test)]
@@ -208,3 +227,7 @@ mod tests;
 #[cfg(test)]
 #[path = "task_result_settle_tests.rs"]
 mod settle_tests;
+
+#[cfg(test)]
+#[path = "task_result_replay_tests.rs"]
+mod replay_tests;

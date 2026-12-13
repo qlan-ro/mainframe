@@ -11,6 +11,7 @@
 )]
 
 pub mod adapter;
+pub mod codex_windows;
 pub mod compaction_state;
 mod error;
 mod external_sessions;

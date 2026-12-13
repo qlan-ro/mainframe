@@ -10,6 +10,7 @@ related_targets: ["src/layout/AppSidebar.tsx"]
 Keep the virtualised list scannable by project and status. The Chats header is 44 px tall. Its icon buttons and New session row are 32 px tall.
 
 - Keep each session on one line. Lead with the project letter. Replace the time with a spinner or "needs you" when applicable. Retain the project tile, including on busy rows. Use `sidebar-accent` for hover and `chrome-selected` for selection.
+- Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Wait for boot restore before showing the list, its empty state or the welcome screen. Use the composer’s selected project and branch for checkout, recent sessions and open tasks.
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.

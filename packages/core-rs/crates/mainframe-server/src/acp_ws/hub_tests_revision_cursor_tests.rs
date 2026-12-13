@@ -131,17 +131,18 @@ async fn resync_rotates_the_epoch() {
 }
 
 #[tokio::test]
-async fn a_finished_compaction_rotates_the_epoch_but_a_started_one_does_not() {
+async fn only_a_compaction_boundary_rotates_the_epoch() {
     let hub = hub();
     logged_chat(&hub, "chat-1");
     let original = hub.revision_boundary("chat-1").unwrap().epoch;
 
-    hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-        chat_id: "chat-1".to_string(),
-        phase: CompactionPhase::Started,
-    });
-    let after_started = hub.revision_boundary("chat-1").unwrap().epoch;
-    assert_eq!(original, after_started, "started must not rotate it");
+    for phase in [CompactionPhase::Started, CompactionPhase::Reset] {
+        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+            chat_id: "chat-1".to_string(),
+            phase,
+        });
+        assert_eq!(original, hub.revision_boundary("chat-1").unwrap().epoch);
+    }
 
     hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
         chat_id: "chat-1".to_string(),

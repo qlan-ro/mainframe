@@ -12,9 +12,9 @@ use crate::git_parse::{
 };
 use crate::project_lock::acquire_project_lock;
 
-/// Linked worktrees, keyed by the branch each has checked out.
+/// Linked worktrees, keyed by the branch each has checked out: (directory name, path).
 struct Worktrees {
-    dir_by_branch: HashMap<String, String>,
+    dir_by_branch: HashMap<String, (String, String)>,
     /// Directory names in `git worktree list` order, without duplicates.
     dir_names: Vec<String>,
 }
@@ -44,12 +44,14 @@ impl<E: GitExec> GitService<E> {
                 Some(t) => (Some(t.upstream), Some(t.ahead), Some(t.behind)),
                 None => (None, None, None),
             };
+            let checked_out = worktrees.dir_by_branch.get(&name).cloned();
             local.push(BranchInfo {
                 current: name == info.current,
                 tracking: upstream,
                 ahead,
                 behind,
-                worktree: worktrees.dir_by_branch.get(&name).cloned(),
+                worktree: checked_out.as_ref().map(|(dir, _)| dir.clone()),
+                worktree_path: checked_out.map(|(_, path)| path),
                 name,
             });
         }
@@ -96,7 +98,7 @@ impl<E: GitExec> GitService<E> {
             let branch = branch.strip_prefix("refs/heads/").unwrap_or(&branch);
             worktrees
                 .dir_by_branch
-                .insert(branch.to_string(), dir_name.clone());
+                .insert(branch.to_string(), (dir_name.clone(), entry.path.clone()));
             if !worktrees.dir_names.contains(&dir_name) {
                 worktrees.dir_names.push(dir_name);
             }

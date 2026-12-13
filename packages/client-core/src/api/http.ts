@@ -31,6 +31,8 @@ export class ApiRequestError extends Error {
     details: ApiErrorDetail[] = [],
     status = 0,
     readonly code?: string,
+    /** Sent back as `acknowledged` to accept exactly the losses a 409 named. */
+    readonly confirmToken?: string,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -108,7 +110,13 @@ export function createHttpClient(endpoint: Pick<ClientEndpoint, 'getBaseUrl' | '
 
 async function extractError(res: ClientResponse): Promise<ApiRequestError> {
   try {
-    const data = (await res.json()) as { error?: unknown; message?: unknown; errors?: unknown; code?: unknown };
+    const data = (await res.json()) as {
+      error?: unknown;
+      message?: unknown;
+      errors?: unknown;
+      code?: unknown;
+      confirmToken?: unknown;
+    };
     const text =
       typeof data.error === 'string'
         ? data.error
@@ -120,6 +128,7 @@ async function extractError(res: ClientResponse): Promise<ApiRequestError> {
       errorDetails(data.errors),
       res.status,
       typeof data.code === 'string' ? data.code : undefined,
+      typeof data.confirmToken === 'string' ? data.confirmToken : undefined,
     );
   } catch {
     /* not JSON */

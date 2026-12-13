@@ -108,7 +108,9 @@ fn mark_completed(messages: &mut [ChatMessage], card_id: &str) {
     }
 }
 
-pub(crate) fn spawn_prompts(items: &[ThreadItem]) -> HashMap<String, String> {
+pub(crate) fn spawn_prompts<'a>(
+    items: impl IntoIterator<Item = &'a ThreadItem>,
+) -> HashMap<String, String> {
     let mut prompts = HashMap::new();
     for item in items {
         if let ThreadItem::CollabAgentToolCall(call) = item

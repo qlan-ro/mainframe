@@ -5,10 +5,8 @@
  * being dragged, a finger) is reported so a move up during it is never taken for the browser's.
  */
 import type { ReleaseReason } from './scroll-owner-trace';
+import { listenForGestures } from './transcript-gestures';
 
-const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
-const DOWN_KEYS = new Set(['ArrowDown', 'PageDown', ' ']);
-const FIELDS = 'input, textarea, [contenteditable="true"]';
 /** A click on a disclosure (a row the reader opens) is the reader taking over: it reads what opens. Only one that is closed and opens a row: collapsing a row, or a menu's trigger, is not the reader taking over. */
 const DISCLOSURE = '[aria-expanded="false"]:not([aria-haspopup])';
 
@@ -24,25 +22,18 @@ export interface ScrollInputHandlers {
 }
 
 export function listenForScrollInput(viewport: HTMLElement, { release, down, end, press }: ScrollInputHandlers) {
-  const wheel = (event: WheelEvent) => (event.deltaY < 0 ? release('wheel') : event.deltaY > 0 && down());
-  const key = (event: KeyboardEvent) => {
-    if ((event.target as Element).closest(FIELDS)) return;
-    if (event.key === 'End') end();
-    else if (UP_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) release('key');
-    else if (DOWN_KEYS.has(event.key)) down();
-  };
-  let lastY: number | null = null;
-  const touchStart = (event: TouchEvent) => {
-    lastY = event.touches[0]?.clientY ?? null;
-  };
-  const touchMove = (event: TouchEvent) => {
-    const y = event.touches[0]?.clientY;
-    // A touchmove with no vertical movement (a sideways drag, a tap's jitter) scrolls nothing.
-    if (y === undefined || y === lastY) return;
-    // A finger moving up scrolls the content down.
-    if (lastY !== null && y < lastY) down();
-    else release('touch');
-    lastY = y;
+  const stop = listenForGestures(
+    viewport,
+    (direction, source) => {
+      if (source === 'end') end();
+      else if (direction === 'up') release(source);
+      else down();
+    },
+    true,
+  );
+  const selection = () => {
+    const range = document.getSelection();
+    if (range && !range.isCollapsed && viewport.contains(range.anchorNode)) release('selection');
   };
   const click = (event: MouseEvent) => {
     if ((event.target as Element).closest(DISCLOSURE)) release('disclosure');
@@ -50,19 +41,14 @@ export function listenForScrollInput(viewport: HTMLElement, { release, down, end
   // Only the primary button selects (a jsdom pointer event has no button).
   const pointerDown = (event: PointerEvent) => !(event.button > 0) && press(true);
   const pointerUp = () => press(false);
-  viewport.addEventListener('wheel', wheel, { passive: true });
-  viewport.addEventListener('touchstart', touchStart, { passive: true });
-  viewport.addEventListener('touchmove', touchMove, { passive: true });
-  viewport.addEventListener('keydown', key);
+  document.addEventListener('selectionchange', selection);
   viewport.addEventListener('click', click, true);
   viewport.addEventListener('pointerdown', pointerDown);
   window.addEventListener('pointerup', pointerUp);
   window.addEventListener('pointercancel', pointerUp);
   return () => {
-    viewport.removeEventListener('wheel', wheel);
-    viewport.removeEventListener('touchstart', touchStart);
-    viewport.removeEventListener('touchmove', touchMove);
-    viewport.removeEventListener('keydown', key);
+    document.removeEventListener('selectionchange', selection);
+    stop();
     viewport.removeEventListener('click', click, true);
     viewport.removeEventListener('pointerdown', pointerDown);
     window.removeEventListener('pointerup', pointerUp);

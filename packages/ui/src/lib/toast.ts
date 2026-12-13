@@ -100,6 +100,11 @@ function dismiss(id: string) {
   toast.dismiss(id);
 }
 
+function dismissIfActive(id: string) {
+  // Sonner retains dismissed IDs even for toasts that never existed.
+  if (toast.getToasts().some((item) => item.id === id)) toast.dismiss(id);
+}
+
 function success(title: string, opts?: MfToastOptions) {
   fire({ type: 'success', title, ...opts });
 }
@@ -120,4 +125,13 @@ function permission(title: string, opts?: MfToastOptions) {
   fire({ type: 'permission', title, ...opts });
 }
 
-export const mfToast = Object.assign(fire, { success, error, warning, info, permission, request, dismiss });
+export const mfToast = Object.assign(fire, {
+  success,
+  error,
+  warning,
+  info,
+  permission,
+  request,
+  dismiss,
+  dismissIfActive,
+});

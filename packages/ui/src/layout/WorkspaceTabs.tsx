@@ -99,6 +99,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         </div>
       )}
       <WorkspaceAddMenu
+        projectId={projectId}
         paneId={pane?.id}
         configs={configs}
         onLaunch={handleLaunch}

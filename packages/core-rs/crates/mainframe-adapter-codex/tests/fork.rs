@@ -124,8 +124,8 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
     let fake = write_fake_app_server(
         bin_dir.path(),
         &capture_path,
-        r#"    thread/read)
-      printf '{"id":%s,"result":{"thread":{"id":"parent-1","turns":[{"id":"turn-1","status":"completed","items":[]}]}}}\n' "$id"
+        r#"    thread/turns/list)
+      printf '{"id":%s,"result":{"data":[{"id":"turn-1","status":"completed","items":[]}],"nextCursor":null}}\n' "$id"
       ;;
     thread/fork)
       printf '{"id":%s,"result":{"thread":{"id":"fork-2","forkedFromId":"parent-1"},"model":"gpt-5.5"}}\n' "$id"
@@ -201,8 +201,8 @@ async fn an_unsent_forks_history_reads_the_source_thread_truncated_at_the_pinned
     let fake = write_fake_app_server(
         bin_dir.path(),
         &capture_path,
-        r#"    thread/read)
-      printf '{"id":%s,"result":{"thread":{"id":"parent-1","turns":[{"id":"turn-1","status":"completed","items":[{"type":"agentMessage","id":"msg-1","text":"ONE"}]},{"id":"turn-2","status":"completed","items":[{"type":"agentMessage","id":"msg-2","text":"TWO"}]}]}}}\n' "$id"
+        r#"    thread/turns/list)
+      printf '{"id":%s,"result":{"data":[{"id":"turn-2","status":"completed","items":[{"type":"agentMessage","id":"msg-2","text":"TWO"}]},{"id":"turn-1","status":"completed","items":[{"type":"agentMessage","id":"msg-1","text":"ONE"}]}],"nextCursor":null}}\n' "$id"
       ;;"#,
     );
 
@@ -232,7 +232,7 @@ async fn an_unsent_forks_history_reads_the_source_thread_truncated_at_the_pinned
     );
 
     let reqs = captured_requests(&capture_path);
-    let reads = requests_with_method(&reqs, "thread/read");
+    let reads = requests_with_method(&reqs, "thread/turns/list");
     assert_eq!(reads.len(), 1);
     assert_eq!(
         reads[0]["params"]["threadId"],
@@ -248,11 +248,11 @@ async fn a_sent_forks_history_reads_only_its_own_thread_once() {
     let fake = write_fake_app_server(
         bin_dir.path(),
         &capture_path,
-        r#"    thread/read)
+        r#"    thread/turns/list)
       if printf '%s' "$line" | grep -q '"threadId":"parent-1"'; then
         printf '{"id":%s,"error":{"code":-32600,"message":"must never read the parent once the fork has sent"}}\n' "$id"
       else
-        printf '{"id":%s,"result":{"thread":{"id":"own-1","turns":[{"id":"turn-5","status":"completed","items":[{"type":"agentMessage","id":"msg-5","text":"OWN"}]}]}}}\n' "$id"
+        printf '{"id":%s,"result":{"data":[{"id":"turn-5","status":"completed","items":[{"type":"agentMessage","id":"msg-5","text":"OWN"}]}],"nextCursor":null}}\n' "$id"
       fi
       ;;"#,
     );
@@ -280,7 +280,7 @@ async fn a_sent_forks_history_reads_only_its_own_thread_once() {
     assert_eq!(message_texts(&history), vec!["OWN".to_string()]);
 
     let reqs = captured_requests(&capture_path);
-    let reads = requests_with_method(&reqs, "thread/read");
+    let reads = requests_with_method(&reqs, "thread/turns/list");
     assert_eq!(
         reads.len(),
         1,

@@ -17,11 +17,11 @@ use mainframe_types::adapter::{ContextUsage, ControlRequest};
 use mainframe_types::chat::QueuedMessageRef;
 use mainframe_types::display::StreamingLeafKind;
 
-/// Compaction progress: `Started` when the CLI begins compacting, `Done`
-/// when the compaction summary lands in the transcript.
+/// Only `Done` confirms a change to the transcript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompactionPhase {
     Started,
+    Reset,
     Done,
 }
 

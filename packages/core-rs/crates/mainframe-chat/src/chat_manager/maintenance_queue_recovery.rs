@@ -22,7 +22,31 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    pub(super) fn persist_queue_attempt(
+    pub(super) fn begin_queue_turn(
+        &self,
+        chat_id: &str,
+        post: &Arc<Mutex<ActiveChat>>,
+        input: &mut QueuedInput,
+    ) -> Result<bool, SendError> {
+        if !self.may_dispatch(chat_id, input) {
+            return Ok(false);
+        }
+        if input.task_result_title().is_none() {
+            self.mark_turn_accepted(post, chat_id)?;
+            return self.persist_queue_attempt(chat_id, input);
+        }
+        if !self.claim_task_result(chat_id, input)? {
+            return Ok(false);
+        }
+        if let Err(error) = self.mark_turn_accepted(post, chat_id) {
+            input.set_delivery(DeliveryState::Pending);
+            self.shared.deps.idle_queue_put_back(chat_id, input)?;
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    fn persist_queue_attempt(
         &self,
         chat_id: &str,
         input: &mut QueuedInput,

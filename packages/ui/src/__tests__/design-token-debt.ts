@@ -40,7 +40,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/chat/gates/shared/GateShell.tsx: text-white': 1,
     'features/chat/parts/ImageLightbox.tsx: bg-black': 3,
     'features/chat/parts/ImageLightbox.tsx: text-white': 2,
-    'features/editor/HtmlEditorTab.tsx: bg-white': 1,
     'features/settings/SettingsSidebar.tsx: text-white': 1,
     'features/settings/SettingsSidebar.tsx: ring-black': 1,
     'features/settings/panes/about/AboutPane.tsx: text-white': 1,

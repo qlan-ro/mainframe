@@ -62,14 +62,6 @@ export function chatThread(page: Page) {
 }
 
 /**
- * The workspace surface (merged Files+Run, 2026-08-05).
- *
- * `openFilePicker` exists because the "open a file" affordance moved with the
- * merge: an empty workspace offers it as a row on the empty-state card, and a
- * workspace with tabs offers it inside the pane's `+` menu. Every spec that used
- * the old always-present `files-tab-strip-add` needs both branches.
- */
-/**
  * Idempotent "show the Files tree". The trigger is the workspace strip's own
  * Files button (`workspace-files-open` — the toolbar toggle is gone), which
  * only exists while the workspace surface is lit; light it first if needed.
@@ -108,16 +100,16 @@ export function workspace(page: Page) {
       await page.getByTestId(`workspace-add-menu-${paneId}`).waitFor({ timeout: 5_000 });
       return paneId;
     },
-    /** Open the file picker from whichever affordance the current state offers. */
+    /** Open project search from the empty card or the first pane’s + menu. */
     async openFilePicker(): Promise<void> {
       // The title bar's `+` is there either way; with nothing open the card is the
       // affordance the specs mean.
       if ((await page.locator(WORKSPACE.pane).count()) > 0) {
         const paneId = await this.openAddMenu();
-        await page.getByTestId(`workspace-pane-open-file-${paneId}`).click();
+        await page.getByTestId(`workspace-pane-search-files-${paneId}`).click();
         return;
       }
-      await page.getByTestId('workspace-picker-open-file').click();
+      await page.getByTestId('workspace-picker-search-files').click();
     },
   };
 }

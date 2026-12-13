@@ -145,9 +145,10 @@
  *     around it by asserting on title text and avatar PRESENCE (a `^=` prefix
  *     locator) rather than a specific numbered testid.
  *
- * Task-numbering note: todo `number` is `MAX(number)+1` PER PROJECT (todos plugin,
- * scoped to remaining rows) — deletions are deferred to the END of this file so
- * every earlier test can rely on stable, sequential numbers (1..5).
+ * Task-numbering note: todo `number` is issued once PER PROJECT and never reused
+ * after a delete (todos plugin high-water mark), so a todo created after the
+ * overflow fixture's #6 is deleted would be #7. Deletions are deferred to the END
+ * of this file so every earlier test can rely on stable, sequential numbers (1..5).
  */
 
 import { test, expect, type Page } from '@playwright/test';

@@ -215,7 +215,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
 | `POST /api/projects` | Register a project by path | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
-| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty` |
+| `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
 ### Files and Filesystem
 
@@ -311,7 +311,8 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `GET /api/chats` | List chats, filtered | `?project=` (project id), `?tags=` (CSV, each `[a-z0-9-]+`, ANDed), `?synthetic=` (CSV; `has-worktree` is the one recognized value) | `Chat[]` |
 | `GET /api/projects/{projectId}/chats` | List a project's chats | — | `Chat[]` |
 | `GET /api/chats/{id}` | Get one chat | — | `Chat` |
-| `POST /api/chats/{id}/archive` | Archive a chat | — | `ok_empty` |
+| `POST /api/chats/{id}/archive` | Archive a chat. `?deleteWorktree=true` also removes its worktree, but never one that another open chat uses or that holds unsaved work | — | `{ worktree }`: `null`, or what happened to the worktree (`removed`, `branch_kept`, `in_use`, `uncommitted_changes`, `unpushed_commits`, `refused`); `409` when the chat's or its side chat's session will not stop, and nothing is archived |
+| `POST /api/chats/{id}/discard` | Discard a temporary chat, and its side chat first | — | `ok_empty`; `404` for an unknown chat; `409` for a chat that is not temporary, or whose session will not stop, and the chat is kept |
 | `POST /api/chats/{id}/unarchive` | Unarchive a chat | — | `ok_empty` |
 | `GET /api/chats/{id}/messages` | Full message history | — | `ChatMessage[]` |
 | `GET /api/chats/{id}/pending-permission` | The chat's currently outstanding permission request, if any | — | `ControlRequest \| null` |
@@ -399,7 +400,7 @@ Source: `routes/worktree.rs`.
 | `POST /api/chats/{id}/disable-worktree` | Move a chat off its worktree, back to the project root | — | `ok_empty` |
 | `POST /api/chats/{id}/fork-worktree` | Fork the chat's session onto a new worktree | `{ baseBranch, branchName }` | `ok_empty`, `409` if the chat is mid-turn |
 | `POST /api/chats/{id}/attach-worktree` | Attach an existing worktree path to a chat | `{ worktreePath, branchName }` | `ok_empty` |
-| `POST /api/projects/{id}/git/delete-worktree` | Delete a worktree | `{ worktreePath?, branchName? }` | `ok_empty` |
+| `POST /api/projects/{id}/git/delete-worktree` | Delete a linked worktree of this project and the branch it has checked out. `worktreePath` must resolve to exactly one registered worktree whose own git directory names that path and whose git directory is this project's; a `branchName` that is not its checked-out branch is refused with `409` and nothing is deleted | `{ worktreePath, branchName?, acknowledged? }` | `{ branchKept }`: `true` when the worktree is gone but its branch stayed, because the branch moved after its commits were read, or another checkout has it, is rebasing it or is bisecting it. `400` for a path that is not this project's linked worktree, or that more than one registration resolves to. `409` whose `error` names the work the delete would lose and whose `confirmToken` names those exact staged objects, file contents, commits, branch commit and open sessions, and ignored files by path only (any change gives a new token). The delete goes ahead only when `acknowledged` is that `confirmToken`. It first stops the sessions, tasks, launches and tunnels of every chat in the worktree, then checks the registration and the losses again, and answers `409` without deleting when either changed or a session would not stop or still runs. `confirmToken` is `null` when git could not read the worktree, or when it holds work the token cannot name (repositories or worktrees nested in it, tracked or not, submodules, a paused rebase); then nothing can force the delete. A git failure to remove the worktree answers `409` and deletes nothing |
 
 ### Worktree Switch Offers
 

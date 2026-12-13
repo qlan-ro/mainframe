@@ -1,15 +1,15 @@
 use super::*;
 use crate::jsonrpc::JsonRpcHandlers;
+use serde_json::json;
 
-/// A stand-in app-server that answers every request with an empty thread, the
-/// way the CLI answers `thread/read` for a child it read from a rollout.
+/// A stand-in app-server that answers with an empty turn page.
 fn empty_thread_server() -> Arc<JsonRpcClient> {
     let child = tokio::process::Command::new("/bin/sh")
         .args([
             "-c",
             r#"while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-  printf '{"jsonrpc":"2.0","id":%s,"result":{"thread":{"id":"child","turns":[]}}}\n' "$id"
+  printf '{"jsonrpc":"2.0","id":%s,"result":{"data":[],"nextCursor":null}}\n' "$id"
 done"#,
         ])
         .stdin(std::process::Stdio::piped())
@@ -49,10 +49,15 @@ async fn only_a_compressed_rollout_of_the_child_itself_keeps_its_history_cacheab
     std::fs::write(&other, [1, 2, 3]).unwrap();
     let server = empty_thread_server();
     for (path, stamped) in [(&missing, false), (&other, false), (&rollout, true)] {
-        let (children, dependencies) =
-            load_children(&server, &["child-1".into()], &metadata(path), None)
-                .await
-                .unwrap();
+        let (children, dependencies) = load_children(
+            &server,
+            "test-codex",
+            &["child-1".into()],
+            &metadata(path),
+            None,
+            &mut HistoryImages::new(None),
+        )
+        .await;
         assert_eq!(children.items["child-1"].len(), 0, "{path:?}");
         assert_eq!(dependencies.is_some(), stamped, "{path:?}");
         let [stamp] = &dependencies.unwrap_or_default()[..] else {

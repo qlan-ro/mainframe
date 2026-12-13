@@ -190,7 +190,7 @@ async fn a_database_without_a_schema_version_is_brought_up_to_date_once() {
     ];
     assert_eq!(h.sql(tables, &[]).await, expected);
     let version = "SELECT json_quote(user_version) FROM pragma_user_version";
-    assert_eq!(h.sql(version, &[]).await, [2]);
+    assert_eq!(h.sql(version, &[]).await, [3]);
 }
 
 #[tokio::test]

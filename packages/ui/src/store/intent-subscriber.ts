@@ -1,40 +1,13 @@
-/**
- * store/intent-subscriber.ts
- *
- * Subscribes to `open-file` and `reveal-file` surface intents and drives the
- * tab store + layout store accordingly.
- *
- * This module is a PURE side-effect bridge between the intent bus and the two
- * stores. It must be mounted once (in SurfaceHost, or the app root) and never
- * re-subscribed on state changes — the callbacks capture live store state via
- * `getState()` calls, not via closure.
- *
- * Path normalization (F1 fix): before opening a tab the raw intent path is
- * normalized via `toFileRef` against the active bases (worktreePath /
- * projectPath, pushed into `useActiveBasesStore` by `useActiveBases`). This
- * gives all flavors — absolute tool-card paths, base-relative tree paths,
- * file:// LSP URIs — the same canonical relative key in the pane model.
- *
- * Behaviour mirrored from 04-engine.jsx openTargetWS:
- *  - open-file: openFileTab(path, intent.mode ?? 'preview') in the workspace's
- *    first pane (`openFileTab` lights the surface itself). `mode: 'permanent'`
- *    is how the file-tree's commit gestures (double-click, accelerator-click,
- *    middle-click, "Keep open") request a pinned tab instead of the default
- *    preview. When the intent carries a `line`/`character` position, also
- *    stashes a reveal target in useEditorStore so CmEditor can scroll to it on
- *    mount.
- *  - reveal-file: ensure the workspace is visible and stash the path in
- *    useFilesStore.revealTarget; FileTree auto-expands ancestors and scrolls.
- */
 import { pickViewerKind } from '@/features/viewers/viewer-kind';
-import { toFileRef } from '@/lib/files/file-ref';
+import { fileOpenPaths, isHtmlFile, toFileRef, type FileBases } from '@/lib/files/file-ref';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope } from './surface-intents';
+import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope, type SurfaceIntent } from './surface-intents';
 import { useLayoutStore } from './layout';
+import { filterRunByScope } from './run-scope-filter';
 import { useUiPrefs } from './ui-prefs';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from './workspace-files-panel';
-import { useEditorStore } from './editor';
+import { editorViewKey, useEditorStore } from './editor';
 import { useFilesStore } from './files';
 import { useOverlaysStore } from './overlays';
 import { useActiveBasesStore } from './active-bases-store';
@@ -53,13 +26,18 @@ function showInFileTree(path: string): void {
   useFilesStore.getState().setRevealTarget(path);
 }
 
+function scopedFileRef(rawPath: string, bases: FileBases) {
+  // The daemon resolves every relative read against the chat's worktree when it has one.
+  return toFileRef(rawPath, { worktreePath: bases.worktreePath ?? bases.projectPath });
+}
+
 async function revealScopedFile(rawPath: string, scope: FileRevealScope, isLatest: () => boolean): Promise<void> {
   const active = useActiveBasesStore.getState();
   const { tree, bases, scopeKey } = active;
   if (!tree || scopeKey !== scope.scopeKey || tree.daemonId !== scope.daemonId) return;
   const isCurrent = () =>
     isLatest() && useActiveBasesStore.getState().tree === tree && getActiveDaemon().id === tree.daemonId;
-  const ref = toFileRef(rawPath, { worktreePath: bases.worktreePath ?? bases.projectPath });
+  const ref = scopedFileRef(rawPath, bases);
   const segments = ref.relative.split('/');
   if (ref.isExternal || segments.some((piece) => !piece || piece === '.' || piece === '..')) return;
 
@@ -91,43 +69,42 @@ function activeScopeKey(): string | undefined {
 
 /** Derive the tab kind for a file path using the viewer router's classifier. */
 export function kindForPath(path: string): FileTabKind {
+  if (isHtmlFile(path)) return 'html';
   const vk = pickViewerKind(path);
   if (vk === 'code') return 'code';
   return 'viewer';
 }
 
-/**
- * Register the `open-file` / `reveal-file` subscribers.
- * Returns an unsubscribe function — call it on component unmount.
- *
- * Designed to be called once from `useEffect(() => { return subscribeToFileIntents(); }, [])`.
- */
+function openFile(intent: Extract<SurfaceIntent, { type: 'open-file' }>) {
+  const { bases, scopeKey } = useActiveBasesStore.getState();
+  const { path, alternatePath } = intent.resolved
+    ? { path: intent.path, alternatePath: undefined }
+    : fileOpenPaths(intent.path, bases);
+  const title = path.split('/').pop() ?? path;
+  const defaultKind = kindForPath(path);
+  const html = defaultKind === 'html';
+  const kind = html && (intent.source || typeof intent.line === 'number') ? 'code' : defaultKind;
+  const daemonId = html ? getActiveDaemon().id : undefined;
+  const layout = useLayoutStore.getState();
+  const pane = filterRunByScope(layout.run, scopeKey)?.panes[0];
+  layout.openFileTab(
+    { kind, path, alternatePath, title, scopeKey: scopeKey ?? undefined, daemonId },
+    html ? 'permanent' : (intent.mode ?? 'preview'),
+    pane?.id,
+  );
+  if (typeof intent.line === 'number') {
+    useEditorStore.getState().setRevealTarget(editorViewKey(path, scopeKey, bases), {
+      line: intent.line,
+      character: intent.character ?? 0,
+    });
+  }
+  emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
+}
+
 export function subscribeToFileIntents(): () => void {
   let revealRequest = 0;
   const unsubscribe = onSurfaceIntent((intent) => {
-    if (intent.type === 'open-file') {
-      const { path: rawPath, line, character } = intent;
-
-      // Normalize to canonical base-relative path (F1 fix).
-      const bases = useActiveBasesStore.getState().bases;
-      const ref = toFileRef(rawPath, bases);
-      const path = ref.relative;
-
-      const title = path.split('/').pop() ?? path;
-      const kind = kindForPath(path);
-
-      useLayoutStore
-        .getState()
-        .openFileTab({ kind, path, title, scopeKey: activeScopeKey() }, intent.mode ?? 'preview');
-
-      // Stash a reveal target if both line and character are provided.
-      if (typeof line === 'number' && typeof character === 'number') {
-        useEditorStore.getState().setRevealTarget(path, { line, character });
-      }
-
-      emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
-      return;
-    }
+    if (intent.type === 'open-file') return openFile(intent);
 
     if (intent.type === 'open-diff') {
       const { path: rawPath, original, modified } = intent;
@@ -157,7 +134,9 @@ export function subscribeToFileIntents(): () => void {
       if (intent.scope) {
         void revealScopedFile(intent.path, intent.scope, () => request === revealRequest);
       } else {
-        showInFileTree(toFileRef(intent.path, useActiveBasesStore.getState().bases).relative);
+        showInFileTree(
+          intent.resolved ? intent.path : toFileRef(intent.path, useActiveBasesStore.getState().bases).relative,
+        );
       }
       return;
     }

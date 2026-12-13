@@ -1,16 +1,15 @@
+use crate::image_generation_history::HistoryImages;
 use crate::jsonrpc::JsonRpcClient;
 use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
-use crate::session::de;
 use crate::thread_registry::AgentMetadata;
-use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
-use mainframe_adapter_api::{AdapterError, HistoryDependency};
-use serde_json::json;
+use crate::types::{ThreadItem, ThreadReadTurn};
+use mainframe_adapter_api::HistoryDependency;
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The child threads a history nests: each one's items, and its turns, from
-/// `thread/read` or the rollout's turn events (#467).
-#[derive(Clone, Default)]
+/// paged history or the rollout's turn events (#467).
+#[derive(Default)]
 pub(crate) struct Children {
     pub(crate) items: HashMap<String, Vec<ThreadItem>>,
     pub(crate) rollout_briefs: Option<HashMap<String, String>>,
@@ -26,20 +25,23 @@ impl Children {
 
 struct ChildHistory {
     items: Vec<ThreadItem>,
-    turns: Option<Vec<ThreadReadTurn>>,
+    turns: Vec<ThreadReadTurn>,
     source: Option<HistoryDependency>,
 }
 
 pub(super) async fn load_children(
     temp: &Arc<JsonRpcClient>,
+    executable: &str,
     ids: &[String],
     metadata: &HashMap<String, AgentMetadata>,
     rollout: Option<&RolloutReaderDeps>,
-) -> Result<(Children, Option<Vec<HistoryDependency>>), AdapterError> {
+    images: &mut HistoryImages<'_>,
+) -> (Children, Option<Vec<HistoryDependency>>) {
     let mut children = Children::default();
     let mut dependencies = Some(Vec::new());
     for id in ids {
-        let Some(child) = read_child(temp, id, metadata.get(id), rollout).await? else {
+        let Some(child) = read_child(temp, executable, id, metadata.get(id), rollout, images).await
+        else {
             dependencies = None;
             continue;
         };
@@ -51,65 +53,106 @@ pub(super) async fn load_children(
             }
             None => dependencies = None,
         }
-        if let Some(turns) = child.turns {
-            children.turns.insert(id.clone(), turns);
-        }
+        children.turns.insert(id.clone(), child.turns);
         children.items.insert(id.clone(), child.items);
     }
-    Ok((children, dependencies))
+    (children, dependencies)
 }
 
 async fn read_child(
     temp: &Arc<JsonRpcClient>,
+    executable: &str,
     id: &str,
     metadata: Option<&AgentMetadata>,
     deps: Option<&RolloutReaderDeps>,
-) -> Result<Option<ChildHistory>, AdapterError> {
+    images: &mut HistoryImages<'_>,
+) -> Option<ChildHistory> {
     let rollout = metadata.and_then(|m| m.rollout_path.as_deref());
-    if let Some(path) = rollout.filter(|path| !is_compressed(path)) {
-        let before = HistoryDependency::capture(path.into()).await;
-        if let Some(resolved) = resolve_rollout_path(path, Some(id), deps).await
-            && let Ok(raw) = tokio::fs::read_to_string(&resolved).await
-        {
-            let (items, turns) = rollout::child_turns(&raw, id);
-            if !items.is_empty() {
-                return Ok(Some(ChildHistory {
-                    items,
-                    turns: Some(turns),
-                    source: still_current(before).await,
-                }));
-            }
-        }
+    if let Some(path) = rollout.filter(|path| !is_compressed(path))
+        && let Some(history) = read_rollout(path, id, deps, temp, executable, images).await
+    {
+        return Some(history);
     }
-    // The CLI reads the rollout for us here, including a zstd-compressed one
-    // the text reader cannot. Stamping that file around the call keeps the
-    // child cacheable: the parent's own history comes from `thread/read` and
-    // is pinned to its rollout's stamp the same way.
+    // The rollout stamp keeps CLI-loaded compressed children cacheable.
     let before = match rollout {
         Some(path) if names_thread(path, id) => HistoryDependency::capture(path.into()).await,
         _ => None,
     };
-    let value = match temp
-        .request(
-            "thread/read",
-            Some(json!({ "threadId": id, "includeTurns": true })),
-        )
-        .await
-    {
+    let turns = match crate::history_complete::read_complete(temp, id, executable).await {
         Ok(value) => value,
         Err(error) => {
-            tracing::warn!(error = %error.0, child_id = id, "failed to read child thread, nesting will be skipped");
-            return Ok(None);
+            tracing::warn!(error = %error, child_id = id, "failed to read child thread, nesting will be skipped");
+            return None;
         }
     };
-    let result: ThreadReadResult = de(value)?;
-    let turns = result.thread.turns.unwrap_or_default();
-    let items = turns.iter().flat_map(|turn| turn.items.clone()).collect();
-    Ok(Some(ChildHistory {
+    let mut items: Vec<_> = turns.iter().flat_map(|turn| turn.items.clone()).collect();
+    images.load(items.iter_mut(), id, temp).await;
+    Some(ChildHistory {
         items,
-        turns: Some(turns),
+        turns,
         source: still_current(before).await,
-    }))
+    })
+}
+
+async fn read_rollout(
+    path: &str,
+    id: &str,
+    deps: Option<&RolloutReaderDeps>,
+    temp: &Arc<JsonRpcClient>,
+    executable: &str,
+    images: &mut HistoryImages<'_>,
+) -> Option<ChildHistory> {
+    let mut before = HistoryDependency::capture(path.into()).await;
+    let resolved = resolve_rollout_path(path, Some(id), deps).await?;
+    let raw = tokio::fs::read_to_string(resolved).await.ok()?;
+    let (mut items, turns) = rollout::child_turns(&raw, id);
+    drop(raw);
+    if items.is_empty() {
+        return None;
+    }
+    if items
+        .iter()
+        .any(|i| matches!(i, ThreadItem::ImageGeneration(_)))
+    {
+        match crate::history_complete::read_complete(temp, id, executable).await {
+            Ok(turns) => {
+                merge_images(&mut items, turns);
+                images.load(items.iter_mut(), id, temp).await;
+            }
+            Err(error) => {
+                tracing::warn!(chat_id = id, error = %error, "child images unavailable");
+                before = None;
+            }
+        }
+    }
+    Some(ChildHistory {
+        items,
+        turns,
+        source: still_current(before).await,
+    })
+}
+
+fn merge_images(items: &mut Vec<ThreadItem>, turns: Vec<ThreadReadTurn>) {
+    let mut completed: HashMap<_, _> = turns
+        .into_iter()
+        .flat_map(|t| t.items)
+        .filter_map(|item| match item {
+            ThreadItem::ImageGeneration(img) if img.status == "completed" => {
+                Some((img.id.clone(), img))
+            }
+            _ => None,
+        })
+        .collect();
+    items.retain_mut(|item| {
+        let ThreadItem::ImageGeneration(slot) = item else {
+            return true;
+        };
+        let Some(image) = completed.remove(&slot.id) else {
+            return false;
+        };
+        *slot = image;
+        true
+    });
 }
 
 async fn still_current(stamp: Option<HistoryDependency>) -> Option<HistoryDependency> {

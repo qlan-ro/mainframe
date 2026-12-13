@@ -13,6 +13,32 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Recolour scrollback on theme changes.
 
+## Open files
+
+With an active project, offer "Open file…" in the + menu and empty Workspace. Start in the connected daemon's home folder. Keep "Search project files…" beside it for name matches in the active checkout.
+
+- Enable Select only for files. Leave the layout alone until confirmation.
+- Cancel browsing on a daemon, project or worktree change. Ignore late folder listings, even when the new picker shows the same path.
+- Clear the listing and selection when navigation starts. If the folder lookup fails, keep Select disabled and let the user enter another location.
+
+## File tabs
+
+When the user clicks a transcript file link or chooses "Open file", focus the existing tab or open the file in the first visible Workspace pane, even in a split chat. Leave the Files panel as it is.
+
+- Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
+- Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
+- If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
+
+## HTML files
+
+Open HTML and HTM files in permanent browser tabs. Show the filename in the tab and the document path in a read-only address bar. Keep scripts off. Load the saved document and its permitted local styles and images when the tab first appears.
+
+- Check both the selected name and its destination before showing a preview or source. Both names must end in .html or .htm. Reject symlinks inside the checkout that point outside it. Reject aliases in blocked external folders.
+- Reload clears the preview and reads the saved file again. Show progress until the document appears. If it fails, show the reason in the tab and name the file in a toast. Reload or reopen to retry.
+- Open source and links with line numbers go to a separate editor. Keep unsaved changes there when reloading the preview. Outside the active project or worktree, source stays read-only.
+- When another path opens the same file, keep the tab and show the selected path and filename. Use that path for Open source and Reload.
+- Open in browser requires a loaded local file inside your home folder. Explain why the action is unavailable. If the browser fails to open, show the error in a toast.
+
 ## Agent tabs
 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
@@ -21,3 +47,12 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
+
+## Branch menu worktrees
+
+A worktree branch's submenu offers New Session on Worktree and Delete Worktree. Delete names the worktree by its listed path, so two worktrees with the same directory name stay distinct.
+
+- Confirm first with the path and "This cannot be undone". When the daemon answers with the work the delete would lose, show that text in a second destructive confirmation with "Delete anyway". That option sends back the daemon's token for exactly those losses.
+- When the daemon cannot check everything the delete would remove (nested repositories or worktrees, submodules, a paused rebase or an unreadable state), it sends no token. Show its message as an error and offer no "Delete anyway".
+- "Delete anyway" stops the sessions, tasks, launches and tunnels running in the worktree before removing it.
+- After a delete, toast its success. If the branch stayed because it moved during the delete or another checkout has it, add a warning that names the branch. Reload the branch list without an error toast, because the session may have run in the deleted worktree.

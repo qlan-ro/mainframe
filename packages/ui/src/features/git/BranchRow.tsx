@@ -65,6 +65,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false
         isCurrent={isCurrent}
         isRemote={isRemote}
         worktree={branch.worktree}
+        worktreePath={branch.worktreePath}
         actions={actions}
       />
     </DropdownMenuSub>

@@ -1,3 +1,4 @@
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-history-store';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { create } from 'zustand';
@@ -19,6 +20,8 @@ import {
 import {
   openFileTab as openFileTabReducer,
   promoteFileTab as promoteFileTabReducer,
+  resolveHtmlTab as resolveHtmlTabReducer,
+  type HtmlLocation,
   type OpenFileTarget,
 } from './run-pane-file-tabs';
 import { killAndDisposeCachedTerminals } from './terminal-cleanup';
@@ -77,6 +80,7 @@ export interface LayoutStore {
   openFileTab: (target: OpenFileTarget, mode: TabMode, paneId?: string) => string;
   /** Promote a preview tab to permanent (double-click / first edit). */
   promoteFileTab: (tabId: string) => void;
+  resolveHtmlTab: (tabId: string, path: string, location: HtmlLocation | null) => boolean;
   /** Append a tab (terminal/preview). False when an explicit `paneId` no longer exists (M6). */
   addRunTab: (tab: RunTab, paneId?: string) => boolean;
   /** Append a tab to a session's remembered workspace and light it, whether or not it is the active one. */
@@ -148,6 +152,16 @@ export const useLayoutStore = create<LayoutStore>()(
         const next = openFileTabReducer(run, target, mode, paneId);
         writeWorkspace({ layout: placeInLayout(layout, 'workspace'), run: next.run });
         return next.tabId;
+      },
+
+      resolveHtmlTab(tabId, path, location) {
+        const { layout, run } = get();
+        const tab = run?.panes.flatMap((pane) => pane.tabs).find((t) => t.id === tabId);
+        if (!run || !tab || tab.path !== path || tab.daemonId !== getActiveDaemon().id) return false;
+        if ((tab.scopeKey ?? null) !== useActiveBasesStore.getState().scopeKey) return false;
+        const next = resolveHtmlTabReducer(run, tab, location);
+        if (next.run !== run) writeWorkspace({ layout, run: next.run });
+        return next.tabId === tab.id;
       },
 
       promoteFileTab(tabId) {

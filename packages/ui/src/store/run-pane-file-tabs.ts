@@ -12,6 +12,7 @@
  *  - 'permanent' tabs accumulate; a preview never replaces one
  *  - double-clicking a tab, or the first edit, promotes preview → permanent
  */
+import type { WorkspaceHtmlSource } from '@qlan-ro/mainframe-types';
 import {
   activateRunTab,
   closeRunTab,
@@ -26,11 +27,11 @@ import {
 } from './run-pane';
 
 /** Kinds backed by a file path, and therefore carrying a preview/permanent mode. */
-export type FileTabKind = Extract<RunTabKind, 'code' | 'diff' | 'skill' | 'viewer'>;
+export type FileTabKind = Extract<RunTabKind, 'code' | 'diff' | 'skill' | 'viewer' | 'html'>;
 
-const FILE_KINDS: ReadonlySet<RunTabKind> = new Set<RunTabKind>(['code', 'diff', 'skill', 'viewer']);
+const FILE_KINDS: ReadonlySet<RunTabKind> = new Set<RunTabKind>(['code', 'diff', 'skill', 'viewer', 'html']);
 
-/** True for a file-backed tab (code/diff/skill/viewer). */
+/** True for a file-backed tab (code/diff/skill/viewer/html). */
 export function isFileTab(tab: RunTab): boolean {
   return FILE_KINDS.has(tab.kind);
 }
@@ -53,6 +54,8 @@ export function activeFileTab(run: RunState | null): RunTab | null {
 export interface OpenFileTarget {
   kind: FileTabKind;
   path: string;
+  alternatePath?: string;
+  daemonId?: string;
   title: string;
   /** Pre-resolved diff sides (a chat Edit card); absent means HEAD-vs-working. */
   original?: string;
@@ -76,15 +79,21 @@ function buildFileTab(target: OpenFileTarget, mode: TabMode): RunTab {
     mode,
     scopeKey: target.scopeKey,
   };
+  if (target.daemonId) tab.daemonId = target.daemonId;
   if (target.kind === 'diff') return { ...tab, original: target.original, modified: target.modified };
   return tab;
 }
 
 /** Identity of an open file tab: kind + path within one launch scope. */
-export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'scopeKey'>;
+export type FileTabIdentity = Pick<OpenFileTarget, 'kind' | 'path' | 'alternatePath' | 'scopeKey' | 'daemonId'>;
 
 function sameFile(target: FileTabIdentity): (t: RunTab) => boolean {
-  return (t) => t.kind === target.kind && t.path === target.path && (t.scopeKey ?? null) === (target.scopeKey ?? null);
+  return (t) =>
+    t.kind === target.kind &&
+    t.daemonId === target.daemonId &&
+    t.path != null &&
+    (t.path === target.path || t.path === target.alternatePath) &&
+    (t.scopeKey ?? null) === (target.scopeKey ?? null);
 }
 
 /**
@@ -108,10 +117,17 @@ export function findOpenFileTab(run: RunState | null, target: FileTabIdentity): 
  */
 function focusExisting(run: RunState, paneId: string, existing: RunTab, target: OpenFileTarget, mode: TabMode) {
   const nextMode: TabMode = mode === 'permanent' ? 'permanent' : (existing.mode ?? 'permanent');
-  const patched: RunTab =
-    target.kind === 'diff'
-      ? { ...existing, mode: nextMode, title: target.title, original: target.original, modified: target.modified }
-      : { ...existing, mode: nextMode };
+  const patched: RunTab = { ...existing, mode: nextMode };
+  if (target.kind === 'diff') {
+    patched.title = target.title;
+    patched.original = target.original;
+    patched.modified = target.modified;
+  } else if (existing.path !== target.path) {
+    patched.path = target.path;
+    patched.title = target.title;
+  } else {
+    patched.openRequest = (existing.openRequest ?? 0) + 1;
+  }
   const panes = run.panes.map((p) =>
     p.id === paneId ? { ...p, tabs: p.tabs.map((t) => (t.id === existing.id ? patched : t)) } : p,
   );
@@ -187,4 +203,30 @@ export function moveTabToPaneEdge(run: RunState, tabId: string, edge: RunDropEdg
   const detached = closeRunTab(run, from.id, tabId);
   if (!detached) return run;
   return moveTabToRun(detached, tab, edge);
+}
+
+export type HtmlLocation = Pick<WorkspaceHtmlSource, 'access' | 'absolutePath'>;
+
+export function resolveHtmlTab(run: RunState, tab: RunTab, location: HtmlLocation | null): OpenFileTabResult {
+  const htmlIdentity = location ? JSON.stringify([location.access, location.absolutePath]) : undefined;
+  if (tab.htmlIdentity === htmlIdentity) return { run, tabId: tab.id };
+  const duplicate = (t: RunTab) =>
+    t.kind === tab.kind &&
+    t.daemonId === tab.daemonId &&
+    t.scopeKey === tab.scopeKey &&
+    t.htmlIdentity === htmlIdentity;
+  const owner = htmlIdentity && run.panes.find((pane) => pane.tabs.some(duplicate));
+  if (owner) {
+    const existing = owner.tabs.find(duplicate)!;
+    const pending = run.panes.find((pane) => pane.tabs.includes(tab))!;
+    const next = closeRunTab(run, pending.id, tab.id)!;
+    if (pending.active !== tab.id) return { run: next, tabId: existing.id };
+    const target: OpenFileTarget = { kind: tab.kind === 'code' ? 'code' : 'html', path: tab.path!, title: tab.title };
+    return focusExisting(next, owner.id, existing, target, 'permanent');
+  }
+  const panes = run.panes.map((pane) => ({
+    ...pane,
+    tabs: pane.tabs.map((t) => (t === tab ? { ...tab, htmlIdentity } : t)),
+  }));
+  return { run: { ...run, panes }, tabId: tab.id };
 }

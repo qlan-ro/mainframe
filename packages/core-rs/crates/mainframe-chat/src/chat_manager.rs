@@ -79,6 +79,7 @@ mod maintenance_queue_close;
 mod maintenance_queue_edit;
 mod maintenance_queue_hold;
 mod maintenance_queue_pause;
+mod maintenance_queue_pause_end;
 mod maintenance_queue_payload;
 mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
@@ -103,11 +104,13 @@ mod tool_image;
 mod transcript_refresh;
 mod unarchive;
 mod update;
+mod worktree_users;
 
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError, TrustWorkspaceError,
+    ArchiveError, CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError,
+    TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
@@ -174,3 +177,5 @@ mod idle_test_session;
 mod idle_compaction_events;
 #[cfg(test)]
 mod idle_compaction_rejections;
+#[cfg(test)]
+mod idle_compaction_turn_race_tests;

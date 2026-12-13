@@ -6,7 +6,16 @@ use std::sync::atomic::Ordering;
 use mainframe_types::sync::LockExt as _;
 
 use super::FakeSession;
-use crate::AdapterError;
+use crate::{AdapterError, BoxFuture};
+
+pub(super) fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
+    Box::pin(async { Ok(()) })
+}
+
+pub(super) fn err<'a, T: Send + 'a>(msg: &str) -> BoxFuture<'a, Result<T, AdapterError>> {
+    let msg = msg.to_string();
+    Box::pin(async move { Err(AdapterError::Message(msg)) })
+}
 
 impl FakeSession {
     pub(super) async fn spawn_failure(&self, errno: i32) -> AdapterError {

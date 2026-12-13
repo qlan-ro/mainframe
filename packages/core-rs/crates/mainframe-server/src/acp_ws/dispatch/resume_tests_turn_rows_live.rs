@@ -179,3 +179,70 @@ async fn unattended_runs_keep_their_own_ends_for_a_client_that_attaches_later() 
         ]
     );
 }
+
+#[tokio::test]
+async fn resume_reports_current_compaction_even_after_missing_a_phase() {
+    use mainframe_chat::chat_surface::CompactionPhase::{Done, Reset, Started};
+    let ctx = AppCtx::test_ctx();
+    let hub = &ctx.chat.facade_hub;
+    let (_, connection, mut rx) = hub.register("mock-cli".into());
+    let emit = |phase| {
+        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+            chat_id: "chat-1".into(),
+            phase,
+        })
+    };
+    for (id, missed, expected) in [
+        (1, Started, "started"),
+        (2, Reset, "reset"),
+        (3, Done, "reset"),
+    ] {
+        emit(missed);
+        start_resume(
+            resume_request(id, "chat-1"),
+            &ctx,
+            &connection,
+            port(true, None),
+        );
+        let frames = drain(&mut rx).await;
+        let phases: Vec<_> = frames
+            .iter()
+            .filter(|f| f["method"] == "_mainframe.dev/compaction")
+            .map(|f| &f["params"]["phase"])
+            .collect();
+        assert_eq!(phases, [expected]);
+        connection.forget_chat("chat-1");
+        emit(Started);
+    }
+}
+
+#[tokio::test]
+async fn a_new_compaction_during_resume_survives_the_previous_boundary() {
+    use mainframe_chat::chat_surface::CompactionPhase::{Done, Started};
+    let ctx = AppCtx::test_ctx();
+    let hub = &ctx.chat.facade_hub;
+    let (_, connection, mut rx) = hub.register("mock-cli".into());
+    start_resume(
+        resume_request(1, "chat-1"),
+        &ctx,
+        &connection,
+        port(true, None),
+    );
+    for phase in [Done, Started] {
+        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+            chat_id: "chat-1".into(),
+            phase,
+        });
+    }
+    let mut frames = drain(&mut rx).await;
+    hub.flush_connection(&connection);
+    frames.extend(drain(&mut rx).await);
+    let live = frames
+        .iter()
+        .skip_while(|f| f["method"] != "_mainframe.dev/replay_complete");
+    let phases: Vec<_> = live
+        .filter(|f| f["method"] == "_mainframe.dev/compaction")
+        .map(|f| &f["params"]["phase"])
+        .collect();
+    assert_eq!(phases, ["done", "started"]);
+}

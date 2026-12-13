@@ -150,16 +150,31 @@ it('deletes a remote branch on the remote', async () => {
   expect(git.gitDeleteBranch).toHaveBeenCalledExactlyOnceWith(1, 'project', 'origin/main', { remote: true, chatId });
 });
 
-it('starts a session on a worktree branch, and deletes its worktree', async () => {
+it('starts a session on a worktree branch', async () => {
   await renderPopover();
   openFlyout('topic');
   click('submenu-new-session');
   expect(newSession).toHaveBeenCalledExactlyOnceWith('wt-dir', 'topic');
+});
 
+// The session may have run in the deleted worktree, so its branch list can no longer load.
+it.each<[name: string, branchKept: boolean, toasts: string[]]>([
+  ['with its branch', false, ["success: Deleted worktree 'wt-dir' (branch: topic)"]],
+  [
+    'keeping a branch that moved',
+    true,
+    ["success: Deleted worktree 'wt-dir' (branch: topic)", 'warning: Kept branch topic'],
+  ],
+])('deletes a worktree %s, without a failed reload toast', async (_name, branchKept, toasts) => {
+  git.deleteWorktree.mockResolvedValue({ branchKept });
+  await renderPopover();
+  git.getGitBranches.mockRejectedValue(new Error('scope unavailable'));
   openFlyout('topic');
   click('submenu-delete-worktree');
-  await waitFor(() => expect(raised).toEqual(["success: Deleted worktree 'wt-dir' (branch: topic)"]));
-  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic');
+  await waitFor(() => expect(git.getGitBranches).toHaveBeenCalledTimes(2));
+  await untilIdle();
+  expect(raised).toEqual(toasts);
+  expect(git.deleteWorktree).toHaveBeenCalledExactlyOnceWith(1, 'project', '/wt/wt-dir', 'topic', undefined);
 });
 
 it('closes the new-branch dialog on cancel, and keeps it open when git refuses the branch', async () => {

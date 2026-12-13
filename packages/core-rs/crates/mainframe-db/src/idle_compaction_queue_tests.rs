@@ -61,7 +61,7 @@ fn task_result_queue_write_rolls_back_when_delivery_update_fails() {
         INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at)
             VALUES ('c','p','claude','active','','');
         INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
-            VALUES ('task','c','child','completed',1,'owed','','');
+            VALUES ('task','c','task-child','completed',1,'owed','','');
         CREATE TEMP TRIGGER interrupted_delivery BEFORE UPDATE OF delivery ON delegated_tasks
             BEGIN SELECT RAISE(ABORT, 'interrupted delivery'); END;
     ").unwrap();
@@ -85,7 +85,7 @@ fn queued_task_settles_only_when_its_row_leaves_the_queue() {
         INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at)
             VALUES ('c','p','claude','active','','');
         INSERT INTO delegated_tasks(id,parent_chat_id,child_chat_id,status,depth,delivery,created_at,updated_at)
-            VALUES ('taken','c','a','completed',1,'owed','',''), ('discarded','c','b','completed',1,'owed','','');
+            VALUES ('taken','c','taken-child','completed',1,'owed','',''), ('discarded','c','discarded-child','completed',1,'owed','','');
     ").unwrap();
     for (task, leave, settled) in [
         (

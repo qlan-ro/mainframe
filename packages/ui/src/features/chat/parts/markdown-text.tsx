@@ -34,6 +34,8 @@ import { useInstructionChipForToken } from '../smart-actions/use-instruction-chi
 import { InstructionChip } from '../smart-actions/InstructionChip';
 import { FilePreviewMessage } from '../links/FilePreview';
 import { SmartLink } from '../smart-actions/SmartLink';
+import { remarkReplyPaths, REPLY_PATHS } from './reply-paths';
+import { ReplyPaths } from './ReplyPaths';
 import { MarkdownImage } from './MarkdownImage';
 import { urlTransform, remarkAppLinks } from './markdown-url-transform';
 import { MarkdownInlineCode, MarkdownPre } from './markdown-code';
@@ -45,16 +47,15 @@ import { GrowingTextContext, ParseCacheBlock } from './parse-cache-block';
 import { hasFootnoteSyntax, splitFootnoteBlocks } from './split-blocks';
 import { useSmoothText } from './use-smooth-text';
 
-// ── Instruction marker span ───────────────────────────────────────────────────
-// remarkSmartActions wraps each prose instruction in a span carrying its token.
-// Nothing else emits `span` (no raw HTML), so every other case is a passthrough.
+function InstructionToken({ token }: { token: string }) {
+  const chip = useInstructionChipForToken(token);
+  return chip ? <InstructionChip target={chip} /> : token;
+}
 
 function SmartActionSpan({ children, ...props }: React.ComponentProps<'span'>) {
-  const marker = (props as Record<string, unknown>)[INSTRUCTION_ATTR];
-  const chip = useInstructionChipForToken(typeof marker === 'string' ? marker : undefined);
-  if (chip) return <InstructionChip target={chip} />;
-  // Unresolved token: the text exactly as it arrived, with no wrapper element.
-  return <>{children}</>;
+  const { [INSTRUCTION_ATTR]: marker, [REPLY_PATHS]: scan } = props as Record<string, unknown>;
+  if (typeof marker === 'string') return <InstructionToken token={marker} />;
+  return scan && typeof children === 'string' ? <ReplyPaths text={children} /> : children;
 }
 
 // ── Component map ─────────────────────────────────────────────────────────────
@@ -113,7 +114,7 @@ export const markdownComponents = {
 // prose runs at the stock tracking its 13px body rung was measured for.
 export const MARKDOWN_ROOT_CLASS = 'aui-md';
 
-const REPLY_PLUGINS: PluggableList = [remarkGfm, remarkAppLinks, remarkSmartActions];
+const REPLY_PLUGINS: PluggableList = [remarkGfm, remarkAppLinks, remarkSmartActions, remarkReplyPaths];
 /** No raw HTML, so nothing to sanitise: HTML in a reply shows as text. */
 const NO_REHYPE_PLUGINS: PluggableList = [];
 const NO_LINK_SAFETY = { enabled: false };

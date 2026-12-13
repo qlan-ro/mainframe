@@ -31,7 +31,7 @@ it('heads a read with its file, language, wrap, Open in editor and Copy', async 
   expect(open).toHaveAttribute('data-transcript-desktop-action');
   expect(screen.getByRole('button', { name: 'Copy' })).not.toHaveAttribute('data-transcript-desktop-action');
   fireEvent.click(open);
-  expect(files.openFile).toHaveBeenCalledWith('src/total.ts', { line: 40, character: 0 });
+  expect(files.openFile).toHaveBeenCalledWith('src/total.ts', { source: true, line: 40, character: 0 });
   expect(files.revealFile).toHaveBeenCalledWith('src/total.ts');
   await copy();
   expect(writeText).toHaveBeenCalledWith('const count = 2;\nreturn count;');
