@@ -73,6 +73,7 @@ mainframe-db = { path = "crates/mainframe-db" }
 mainframe-git = { path = "crates/mainframe-git" }
 mainframe-github = { path = "crates/mainframe-github" }
 mainframe-display = { path = "crates/mainframe-display" }
+mainframe-adapter-acp = { path = "crates/mainframe-adapter-acp" }
 mainframe-adapter-api = { path = "crates/mainframe-adapter-api" }
 mainframe-adapter-claude = { path = "crates/mainframe-adapter-claude" }
 mainframe-adapter-codex = { path = "crates/mainframe-adapter-codex" }

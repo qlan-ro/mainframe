@@ -178,3 +178,19 @@ fn a_rich_answer_stands_on_its_request_id() {
         );
     }
 }
+
+#[test]
+fn a_rich_approval_preserves_the_specific_provider_choice() {
+    let offered = json!([{"optionId":"reviewed-2","name":"Allow in workspace","kind":"allow_once",
+        "_meta":{"_mainframe.dev":{"updatedInput":{"acpOptionId":"reviewed-2"}}}}]);
+    let response = answer(
+        offered,
+        "reviewed-2",
+        fixture("permission.response-rich")["_meta"].clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        response.updated_input.unwrap().get("acpOptionId"),
+        Some(&json!("reviewed-2"))
+    );
+}

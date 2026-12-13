@@ -15,7 +15,7 @@ impl ChatManager {
     /// history (Codex runs a temporary app-server per read).
     pub fn history_refresh_spawns_process(&self, chat_id: &str) -> bool {
         self.get_chat(chat_id)
-            .is_none_or(|chat| chat.adapter_id == "codex")
+            .is_none_or(|chat| matches!(chat.adapter_id.as_str(), "codex" | "agy"))
     }
 
     /// Reparses an idle chat's transcript from disk and rewrites its history

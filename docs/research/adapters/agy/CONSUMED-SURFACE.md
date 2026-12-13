@@ -1,0 +1,27 @@
+# Google Antigravity
+
+Install the [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) on the daemon host and sign in by running `agy` there. Mainframe detects `agy` on PATH. Select Google Antigravity and choose a model from your account. The agent checks your account's model access when the chat starts. Mainframe never substitutes a different model.
+
+| ID | Surface | Upstream artifact | Mainframe consumer | Coverage | Verified | Breakage symptom |
+|---|---|---|---|---|---|---|
+| AGY-FLAG-01 | CLI detection and stdio | `agy --version`, `agy acp` | `src/google.rs::google` | isolated CLI handshake | 1.5.29 | Provider unavailable |
+| AGY-FLAG-02 | Account models and effort variants | `agy models` | `src/google.rs::models` | google_lists_the_account_models_and_groups_their_efforts | 1.5.29 | Missing or duplicated models |
+| AGY-RPC-01 | Negotiation, sign-in required | `initialize`, error -32000 | `src/setup.rs::open`, `src/connection.rs::response` | isolated CLI handshake | 1.5.29 | Cannot start a chat |
+| AGY-RPC-02 | Model and mode | `session/set_config_option`, `session/set_mode` | `src/setup.rs::configure` | google_turn_streams_and_round_trips_permissions_and_typed_answers | scripted peer | Wrong model or permission mode |
+| AGY-RPC-05 | Model and thinking level | `model`, `thought_level` | `src/setup.rs::select` | a_grouped_model_uses_its_wire_value_and_confirms_each_thinking_level | 1.5.29 | Wrong model or effort |
+| AGY-RPC-03 | History and cancellation | `session/load`, `session/resume`, `session/cancel` | `src/setup.rs::open`, `src/connection.rs::cancel` | load_replays_history_and_resume_does_not_repeat_it | scripted peer | Duplicated history or a stuck prompt |
+| AGY-RPC-04 | Turns, permissions and questions | `session/prompt`, `session/update`, `session/request_permission`, `elicitation/create` | `src/stream.rs::update`, `src/gates.rs::request` | google_turn_streams_and_round_trips_permissions_and_typed_answers | scripted peer | Missing output or unanswered requests |
+
+## Scope
+
+At startup and on catalog refresh, Mainframe reads the tab-separated IDs and labels from `agy models`. The picker lists models in CLI order and groups recognized effort variants under their model. It uses the first model and the first listed effort per model as picker defaults. A chat with no explicit model follows the current ACP session model. The adapter checks each choice against the session options and requires confirmation when changing a setting.
+
+A live CLI 1.5.29 session confirmed Hydrogen at Low, Extra, Medium and High, then streamed a complete reply at High. Availability varies by account.
+
+Interactive, Auto-Edits, Plan and Auto use the agent's modes. Auto depends on local support. Choose Interactive if the agent declines Auto. Unattended is unsupported.
+
+[Permissions](https://agentclientprotocol.com/protocol/v1/tool-calls) carry the agent's own option IDs. [Form questions](https://agentclientprotocol.com/protocol/v1/elicitation) use Mainframe's question card. The client does not advertise URL elicitation, file access or client-run terminals. The CLI runs its own tools with the user's permissions.
+
+## Not consumed
+
+Fork, steering, quota, custom Antigravity instructions, nonpersistent chats and orchestration MCP are outside this integration. Replayed messages use the read time when the protocol supplies no timestamp.

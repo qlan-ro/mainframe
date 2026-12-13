@@ -34,6 +34,7 @@ export function providerAvatarId(adapterId: string): ProviderAvatarId {
       return 'claude';
     case 'codex':
       return 'openai';
+    case 'agy':
     case 'gemini':
       return 'gemini';
     case 'opencode':

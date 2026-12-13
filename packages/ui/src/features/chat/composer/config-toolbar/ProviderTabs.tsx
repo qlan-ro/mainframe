@@ -16,6 +16,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 
+function tabLabel(adapter: AdapterInfo, count: number): string {
+  if (count < 3) return adapter.name;
+  if (adapter.id === 'agy') return 'Google';
+  if (adapter.id === 'claude') return 'Claude';
+  return adapter.name;
+}
+
 export interface ProviderTabsProps {
   adapters: AdapterInfo[];
   /** The tab whose catalog is shown. */
@@ -52,12 +59,16 @@ export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, pe
               disabled={pending || !a.installed || blocked}
               className={cn(
                 'h-7 min-w-8 flex-1 gap-1.5 rounded-[7px] border-0 px-1.5 py-1 text-small/[20px] font-medium text-foreground dark:text-foreground data-active:bg-card group-data-[variant=default]/tabs-list:data-active:shadow-segment dark:data-active:bg-card',
+                adapters.length >= 3 && 'gap-1 px-1',
                 blocked && 'w-full',
               )}
             >
-              <ProviderDot adapterId={a.id} testId={`composer-adapter-logo-${a.id}`} className="size-[7px]" />
-              <span className="min-w-0 truncate">{a.name}</span>
-              {!a.installed && <Lock className="size-3 shrink-0" />}
+              {a.installed ? (
+                <ProviderDot adapterId={a.id} testId={`composer-adapter-logo-${a.id}`} className="size-[7px]" />
+              ) : (
+                <Lock className="size-3 shrink-0" />
+              )}
+              <span className="min-w-0 truncate">{tabLabel(a, adapters.length)}</span>
             </TabsTrigger>
           );
           if (!blocked) return trigger;
