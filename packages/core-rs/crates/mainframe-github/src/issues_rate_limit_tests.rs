@@ -13,7 +13,7 @@ async fn forbidden_with_retry_after_maps_to_rate_limited() {
     let err = get_issue_error(
         ResponseTemplate::new(403)
             .insert_header("Retry-After", "120")
-            .set_body_string("secondary rate limit"),
+            .set_body_string("Forbidden"),
         "tok",
     )
     .await;
