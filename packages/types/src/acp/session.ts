@@ -1,6 +1,6 @@
 /**
  * Session setup and lifecycle (`initialize`, `session/new|list|resume|close|
- * prompt|cancel`). Mirrors `mainframe-types/src/acp/session.rs`: client and
+ * prompt|cancel|set_title|delete`). Mirrors `mainframe-types/src/acp/session.rs`: client and
  * agent capabilities, MCP servers, system prompts, config options and
  * available commands stay opaque (`unknown`) because the facade reads only
  * the parts it acts on. Mainframe's own setup data rides
@@ -113,6 +113,36 @@ export type CloseSessionRequest = z.infer<typeof CloseSessionRequestSchema>;
 
 export const CloseSessionResponseSchema = z.object({ _meta: MetaSchema }).loose();
 export type CloseSessionResponse = z.infer<typeof CloseSessionResponseSchema>;
+
+/** Any session the profile can list, active on the connection or not. */
+export const SetSessionTitleRequestSchema = z
+  .object({
+    sessionId: z.string(),
+    title: z.string(),
+    _meta: MetaSchema,
+  })
+  .loose();
+export type SetSessionTitleRequest = z.infer<typeof SetSessionTitleRequestSchema>;
+
+export const SetSessionTitleResponseSchema = z
+  .object({
+    /** The title as stored, which may differ from the one sent. */
+    title: z.string(),
+    _meta: MetaSchema,
+  })
+  .loose();
+export type SetSessionTitleResponse = z.infer<typeof SetSessionTitleResponseSchema>;
+
+export const DeleteSessionRequestSchema = z
+  .object({
+    sessionId: z.string(),
+    _meta: MetaSchema,
+  })
+  .loose();
+export type DeleteSessionRequest = z.infer<typeof DeleteSessionRequestSchema>;
+
+export const DeleteSessionResponseSchema = z.object({ _meta: MetaSchema }).loose();
+export type DeleteSessionResponse = z.infer<typeof DeleteSessionResponseSchema>;
 
 export const PromptRequestSchema = z
   .object({

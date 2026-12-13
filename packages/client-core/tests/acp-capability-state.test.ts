@@ -5,6 +5,8 @@ import {
   negotiatedHeartbeatMs,
   parseCapabilities,
   parseSessionCapabilities,
+  parseSessionMethods,
+  readInitialize,
 } from '../src/acp-capability-state';
 
 const response = (capabilities: object): InitializeResponse => ({
@@ -36,6 +38,23 @@ it.each<[string, object, object | null]>([
   ['nothing for a malformed scratch root', { session: { _meta: { '_mainframe.dev': { scratchRoot: 7 } } } }, null],
 ])('reads %s', (_name, capabilities, expected) => {
   expect(parseSessionCapabilities(response(capabilities))).toEqual(expected);
+});
+
+it.each<[string, object, { title: boolean; delete: boolean }]>([
+  ['both standard methods', { session: { title: {}, delete: {} } }, { title: true, delete: true }],
+  ['neither without a session object', {}, { title: false, delete: false }],
+  [
+    'only capability objects, not flags',
+    { session: { title: true, delete: { _meta: {} } } },
+    { title: false, delete: true },
+  ],
+])('advertises %s', (_name, capabilities, expected) => {
+  expect(parseSessionMethods(response(capabilities))).toEqual(expected);
+});
+
+it('refuses an initialize reply on another protocol version', () => {
+  expect(() => readInitialize({ ...response({}), protocolVersion: 3 })).toThrow('unsupported protocol version 3');
+  expect(readInitialize(response({ session: { title: {} } })).methods).toEqual({ title: true, delete: false });
 });
 
 it.each<[string, MainframeCapabilities | null, number | null]>([

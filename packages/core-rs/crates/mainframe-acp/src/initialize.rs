@@ -67,6 +67,8 @@ fn requested_version(params: &Value) -> Result<ProtocolVersion, &'static str> {
 /// own features ride `_meta["_mainframe.dev"]` on the object they extend.
 fn agent_capabilities(daemon: &DaemonInfo, options: ClientOptions) -> Value {
     let mut session = Map::new();
+    session.insert("title".into(), json!({}));
+    session.insert("delete".into(), json!({}));
     if let Some(scratch_root) = &daemon.scratch_root {
         let meta = SessionCapabilitiesMeta {
             scratch_root: Some(scratch_root.clone()),

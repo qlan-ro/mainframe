@@ -11,6 +11,7 @@ import {
   TURN_ROWS_OPT_IN_KEY,
   WINDOWED_HISTORY_OPT_IN_KEY,
   type InitializeRequest,
+  InitializeResponseSchema,
   MainframeCapabilitiesSchema,
   type InitializeResponse,
   type MainframeCapabilities,
@@ -46,6 +47,38 @@ export function parseSessionCapabilities(response: InitializeResponse): SessionC
   return parsed.success ? parsed.data : null;
 }
 
+/** The optional standard session methods the daemon advertised as `capabilities.session.<name>` objects. */
+export interface SessionMethods {
+  title: boolean;
+  delete: boolean;
+}
+
+export function parseSessionMethods(response: InitializeResponse): SessionMethods {
+  const session = objectAt(response.capabilities, 'session');
+  return { title: objectAt(session, 'title') !== undefined, delete: objectAt(session, 'delete') !== undefined };
+}
+
+export interface Negotiation {
+  response: InitializeResponse;
+  capabilities: MainframeCapabilities | null;
+  session: SessionCapabilitiesMeta | null;
+  methods: SessionMethods;
+}
+
+/** Reads an `initialize` reply, refusing a protocol version this client does not speak. */
+export function readInitialize(result: unknown): Negotiation {
+  const response = InitializeResponseSchema.parse(result);
+  if (response.protocolVersion !== PINNED_PROTOCOL_VERSION) {
+    throw new Error(`[acp-client] daemon negotiated an unsupported protocol version ${response.protocolVersion}`);
+  }
+  return {
+    response,
+    capabilities: parseCapabilities(response),
+    session: parseSessionCapabilities(response),
+    methods: parseSessionMethods(response),
+  };
+}
+
 /** A heartbeat is sent only to a client that opted in, at the advertised cadence; anything else arms no watchdog. */
 export function negotiatedHeartbeatMs(capabilities: MainframeCapabilities | null): number | null {
   const interval = capabilities?.heartbeatIntervalMs;
@@ -55,6 +88,7 @@ export function negotiatedHeartbeatMs(capabilities: MainframeCapabilities | null
 export class AcpCapabilityState {
   private snapshot: MainframeCapabilities | null = null;
   private sessionSnapshot: SessionCapabilitiesMeta | null = null;
+  private methodsSnapshot: SessionMethods = { title: false, delete: false };
   private readonly listeners = new Set<CapabilitiesListener>();
   get current(): MainframeCapabilities | null {
     return this.snapshot;
@@ -62,9 +96,13 @@ export class AcpCapabilityState {
   get session(): SessionCapabilitiesMeta | null {
     return this.sessionSnapshot;
   }
-  replace(capabilities: MainframeCapabilities | null, session: SessionCapabilitiesMeta | null = null): void {
+  get methods(): SessionMethods {
+    return this.methodsSnapshot;
+  }
+  replace({ capabilities, session, methods }: Omit<Negotiation, 'response'>): void {
     this.snapshot = capabilities;
     this.sessionSnapshot = session;
+    this.methodsSnapshot = methods;
     this.listeners.forEach((listener) => listener(capabilities));
   }
   subscribe(listener: CapabilitiesListener): () => void {

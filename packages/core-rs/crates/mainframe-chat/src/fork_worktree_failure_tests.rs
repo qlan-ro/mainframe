@@ -10,8 +10,20 @@ async fn failed_worktree_creation_discards_the_fork() {
     deps.set_project_path(project.path().to_str().unwrap());
     let manager = ChatManager::new(deps.clone());
 
-    let result = manager.fork_to_worktree(&source.id, "missing-base", "feature").await;
+    let result = manager
+        .fork_to_worktree(&source.id, "missing-base", "feature")
+        .await;
 
-    assert!(matches!(result, Err(crate::chat_manager::ForkError::Config(_))));
-    assert_eq!(deps.chats_list("p1").unwrap().into_iter().map(|chat| chat.id).collect::<Vec<_>>(), [source.id]);
+    assert!(matches!(
+        result,
+        Err(crate::chat_manager::ForkError::Config(_))
+    ));
+    assert_eq!(
+        deps.chats_list("p1")
+            .unwrap()
+            .into_iter()
+            .map(|chat| chat.id)
+            .collect::<Vec<_>>(),
+        [source.id]
+    );
 }

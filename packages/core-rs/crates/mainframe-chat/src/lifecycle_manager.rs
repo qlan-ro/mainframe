@@ -31,6 +31,8 @@ mod load_history;
 mod release;
 mod spawn_prep;
 mod title;
+mod title_store;
+pub use title_store::normalize_title;
 mod transcript_ready;
 
 /// True when no chat OTHER than `exclude_chat_id` is still active (non-archived)
@@ -104,6 +106,7 @@ pub struct ChatLifecycleManager {
     /// no surface attached (most unit tests) is a no-op, not a construction
     /// obligation.
     chat_surface: Arc<OnceLock<Arc<dyn ChatSurface>>>,
+    titles: title_store::TitleRevisions,
 }
 
 impl ChatLifecycleManager {
@@ -118,6 +121,7 @@ impl ChatLifecycleManager {
             worktree_offers,
             guards: Arc::new(Mutex::new(Guards::default())),
             chat_surface: Arc::new(OnceLock::new()),
+            titles: Default::default(),
         }
     }
 

@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{
@@ -15,6 +16,8 @@ use mainframe_types::settings::ExecutionMode;
 #[derive(Default)]
 pub struct ToolTimingAdapter {
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
+    /// While set, interrupting or stopping a session fails.
+    pub fail_stop: Arc<AtomicBool>,
 }
 
 impl ToolTimingAdapter {
@@ -52,6 +55,7 @@ impl Adapter for ToolTimingAdapter {
             id: options.mainframe_chat_id,
             project_path: options.project_path,
             sink: Arc::clone(&self.sink),
+            fail_stop: Arc::clone(&self.fail_stop),
         })
     }
     fn kill_all(&self) {}
@@ -69,6 +73,16 @@ struct ToolTimingSession {
     id: String,
     project_path: String,
     sink: Arc<Mutex<Option<Arc<dyn SessionSink>>>>,
+    fail_stop: Arc<AtomicBool>,
+}
+
+impl ToolTimingSession {
+    fn stop_outcome(&self) -> Result<(), AdapterError> {
+        if self.fail_stop.load(Ordering::SeqCst) {
+            return Err(AdapterError::Message("the session refused to stop".into()));
+        }
+        Ok(())
+    }
 }
 
 impl AdapterSession for ToolTimingSession {
@@ -104,7 +118,8 @@ impl AdapterSession for ToolTimingSession {
         })
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async { Ok(()) })
+        let outcome = self.stop_outcome();
+        Box::pin(async move { outcome })
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
         None
@@ -125,7 +140,8 @@ impl AdapterSession for ToolTimingSession {
         Box::pin(async { Ok(()) })
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async { Ok(()) })
+        let outcome = self.stop_outcome();
+        Box::pin(async move { outcome })
     }
     fn set_model(&self, _model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { Ok(()) })

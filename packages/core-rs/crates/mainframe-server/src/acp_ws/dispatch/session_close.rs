@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_acp::{gate_request_id, rpc};
+use mainframe_acp::rpc;
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest};
 use serde_json::json;
 use tokio::sync::broadcast::{Receiver, error::RecvError};
@@ -17,6 +17,7 @@ use crate::ctx::AppCtx;
 
 use super::super::facade_conn::FacadeConnection;
 use super::params_session_id;
+use super::session_pending::PendingRequests;
 
 /// How long a close waits for a cancelled turn to report its end.
 const TURN_END_TIMEOUT: Duration = Duration::from_secs(10);
@@ -53,7 +54,7 @@ pub(super) fn start_close(
 
 async fn close(
     ctx: &AppCtx,
-    connection: &FacadeConnection,
+    connection: &Arc<FacadeConnection>,
     session_id: &str,
 ) -> Result<(), JsonRpcErrorObject> {
     release_pending(connection, session_id);
@@ -77,18 +78,18 @@ async fn close(
     Ok(())
 }
 
-/// The close cleanup point for requests this connection still holds open on
-/// the session: each permission request is withdrawn with `$/cancel_request`
-/// before the close replies.
-pub(super) fn release_pending(connection: &FacadeConnection, session_id: &str) {
-    for (_, gate) in connection.take_session_gates(session_id) {
-        let request_id = gate_request_id(&gate.request.request_id);
-        connection.send_json(&rpc::cancel_request_notification(&request_id));
-    }
+/// Withdraws what this connection still holds open on the session before the
+/// reply (see [`PendingRequests`]).
+pub(super) fn release_pending(connection: &Arc<FacadeConnection>, session_id: &str) {
+    PendingRequests::take(connection, session_id).withdraw();
 }
 
 /// Whether the session's turn ended before [`TURN_END_TIMEOUT`].
-async fn turn_ended(finished: &mut Receiver<String>, ctx: &AppCtx, session_id: &str) -> bool {
+pub(super) async fn turn_ended(
+    finished: &mut Receiver<String>,
+    ctx: &AppCtx,
+    session_id: &str,
+) -> bool {
     let wait = async {
         loop {
             match finished.recv().await {

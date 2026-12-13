@@ -54,10 +54,14 @@ import {
   ListSessionsResponseSchema,
   CloseSessionRequestSchema,
   CloseSessionResponseSchema,
+  DeleteSessionRequestSchema,
+  DeleteSessionResponseSchema,
   PromptRequestSchema,
   PromptResponseSchema,
   ResumeSessionRequestSchema,
   ResumeSessionResponseSchema,
+  SetSessionTitleRequestSchema,
+  SetSessionTitleResponseSchema,
 } from '../acp/session.js';
 import { RequestPermissionRequestSchema, RequestPermissionResponseSchema } from '../acp/permission.js';
 import { UpdateSessionNotificationSchema } from '../acp/update.js';
@@ -129,6 +133,10 @@ function schemaFor(name: string): z.ZodType {
   if (name.startsWith('session-list.response')) return ListSessionsResponseSchema;
   if (name.startsWith('session-close.request')) return CloseSessionRequestSchema;
   if (name.startsWith('session-close.response')) return CloseSessionResponseSchema;
+  if (name.startsWith('session-set-title.request')) return SetSessionTitleRequestSchema;
+  if (name.startsWith('session-set-title.response')) return SetSessionTitleResponseSchema;
+  if (name.startsWith('session-delete.request')) return DeleteSessionRequestSchema;
+  if (name.startsWith('session-delete.response')) return DeleteSessionResponseSchema;
   if (name.startsWith('session-prompt.request')) return PromptRequestSchema;
   if (name.startsWith('session-prompt.response')) return PromptResponseSchema;
   if (name.startsWith('session-cancel.notification')) return CancelSessionNotificationSchema;

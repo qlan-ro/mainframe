@@ -19,7 +19,6 @@ export const {
   trustWorkspace,
   getToolResultContent,
   listChats,
-  renameChat,
   pinChat,
   archiveChat,
   unarchiveChat,

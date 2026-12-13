@@ -122,6 +122,12 @@ pub enum ChatSurfaceEvent {
     ChatEnded {
         chat_id: String,
     },
+    /// The chat's stored title changed: a rename, or a title Mainframe
+    /// derived or generated.
+    TitleChanged {
+        chat_id: String,
+        title: String,
+    },
     /// The chat's derived display state was dropped (the idle display
     /// release, or the idle offload). Observers drop what they derived for it
     /// (the facade hub's revision log); a later resume rebuilds it.

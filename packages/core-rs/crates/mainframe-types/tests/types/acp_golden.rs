@@ -16,8 +16,9 @@ use mainframe_types::acp::extensions::{
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
 use mainframe_types::acp::session::{
-    CancelSessionNotification, InitializeRequest, InitializeResponse, NewSessionRequest,
-    NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse,
+    CancelSessionNotification, DeleteSessionRequest, DeleteSessionResponse, InitializeRequest,
+    InitializeResponse, NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse,
+    ResumeSessionRequest, ResumeSessionResponse, SetSessionTitleRequest, SetSessionTitleResponse,
 };
 use mainframe_types::acp::update::UpdateSessionNotification;
 
@@ -139,6 +140,22 @@ const PREFIXES: &[(&str, Check)] = &[
     (
         "session-resume.response",
         roundtrip_as::<ResumeSessionResponse>,
+    ),
+    (
+        "session-set-title.request",
+        roundtrip_as::<SetSessionTitleRequest>,
+    ),
+    (
+        "session-set-title.response",
+        roundtrip_as::<SetSessionTitleResponse>,
+    ),
+    (
+        "session-delete.request",
+        roundtrip_as::<DeleteSessionRequest>,
+    ),
+    (
+        "session-delete.response",
+        roundtrip_as::<DeleteSessionResponse>,
     ),
     ("session-update.", roundtrip_as::<UpdateSessionNotification>),
     (

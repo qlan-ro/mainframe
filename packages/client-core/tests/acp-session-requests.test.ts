@@ -3,10 +3,12 @@ import type { MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { RpcError } from '../src/acp-rpc-error';
 import {
   closeSession,
+  deleteSession,
   listAllSessions,
   newSession,
   resumeRequest,
   resumeSession,
+  setSessionTitle,
   type ResumeArgs,
 } from '../src/acp-session-requests';
 
@@ -84,6 +86,54 @@ describe('session/close', () => {
     });
     await expect(closeSession(connection, 'gone')).rejects.toMatchObject({ code: -32002, data: { sessionId: 'gone' } });
   });
+});
+
+const ADVERTISED = { title: true, delete: true };
+const unknownSession = () => {
+  throw new RpcError(-32002, 'session not found', { sessionId: 'gone' });
+};
+
+describe('session/set_title', () => {
+  it('sends the title as given and resolves to the one the daemon stored', async () => {
+    const { connection, requests } = daemon(() => ({ title: 'Fixture rename' }));
+    const request = { sessionId: 'seedlings', title: '  Fixture   rename ' };
+
+    await expect(setSessionTitle(connection, ADVERTISED, request)).resolves.toBe('Fixture rename');
+    expect(requests).toEqual([['session/set_title', request]]);
+  });
+
+  it('passes an unknown session’s -32002 through', async () => {
+    const { connection } = daemon(unknownSession);
+    const request = { sessionId: 'gone', title: 'x' };
+    await expect(setSessionTitle(connection, ADVERTISED, request)).rejects.toMatchObject({ code: -32002 });
+  });
+});
+
+describe('session/delete', () => {
+  it.each<[string, () => unknown]>([
+    ['the empty reply', () => ({})],
+    ['an unknown session’s -32002', unknownSession],
+  ])('resolves on %s', async (_name, answer) => {
+    const { connection, requests } = daemon(answer);
+    await deleteSession(connection, ADVERTISED, { sessionId: 'gone' });
+    expect(requests).toEqual([['session/delete', { sessionId: 'gone' }]]);
+  });
+
+  it('passes any other refusal through', async () => {
+    const { connection } = daemon(() => {
+      throw new RpcError(-32603, 'session could not be deleted');
+    });
+    await expect(deleteSession(connection, ADVERTISED, { sessionId: 'busy' })).rejects.toMatchObject({ code: -32603 });
+  });
+});
+
+it.each<[string, (connection: ReturnType<typeof daemon>['connection']) => Promise<unknown>]>([
+  ['session/set_title', (c) => setSessionTitle(c, { title: false, delete: true }, { sessionId: 's', title: 't' })],
+  ['session/delete', (c) => deleteSession(c, { title: true, delete: false }, { sessionId: 's' })],
+])('sends no %s the daemon did not advertise', async (method, call) => {
+  const { connection, requests } = daemon(() => ({}));
+  await expect(call(connection)).rejects.toThrow(method);
+  expect(requests).toEqual([]);
 });
 
 describe('session/resume', () => {

@@ -44,9 +44,6 @@ export const discardChat = (chatId: string) =>
 export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).archiveChat(0, chatId, deleteWorktree));
 
-export const renameChat = (chatId: string, title: string) =>
-  withDaemon((http) => createChatsApi(http, createQuery, (url) => url).renameChat(0, chatId, title));
-
 export const getChat = (chatId: string, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
 

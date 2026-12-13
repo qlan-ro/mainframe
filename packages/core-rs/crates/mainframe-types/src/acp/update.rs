@@ -8,8 +8,9 @@
 //!
 //! Scoped to the variants the chat facade's grammar (deltas, lifecycle,
 //! usage, replay) needs: message/thought chunks and upserts, tool-call
-//! updates/chunks, foreground-state transitions, usage, and the
-//! `replay_complete` marker that closes a `session/resume` replay.
+//! updates/chunks, foreground-state transitions, usage, the
+//! `replay_complete` marker that closes a `session/resume` replay, and
+//! session metadata changes.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -144,6 +145,28 @@ pub enum SessionUpdate {
     ToolCallUpdate(ToolCallUpdate),
     UsageUpdate(UsageUpdate),
     ReplayComplete(ReplayComplete),
+    SessionInfoUpdate(SessionInfoUpdate),
+}
+
+/// Session metadata that changed (schema `SessionInfoUpdate`): an omitted
+/// field is unchanged and `null` clears it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInfoUpdate {
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub title: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "crate::serde_util::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub updated_at: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
 }
 
 /// Ends the replay of one `session/resume` that asked for history: sent

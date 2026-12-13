@@ -28,6 +28,12 @@ Desktop and mobile both create chats with `session/new` (`createAcpSession` in `
 
 The sidebar still lists chats with REST `listChats`. `session/list` leaves out archived, temporary and automation chats, and it carries no pins, tags or badges. `listSessions` and `listAllSessions` in `client-core/acp-session-requests.ts` wrap the standard method for any caller that needs only resumable sessions.
 
+## Renaming and deleting
+
+Both apps rename with `session/set_title` on the chat's adapter connection: `renameAcpSession` in `ui/src/lib/daemon/acp-sessions.ts` and `renameSession` in `mobile/lib/rename-session.ts`. Each shows the title the daemon stored. Mobile shows the trimmed title at once and rolls it back if the call fails. `setSessionTitle` and `deleteSession` in `client-core` send nothing when the daemon did not advertise `capabilities.session.title` or `capabilities.session.delete`. A `-32002` for a delete counts as done.
+
+Neither app sends `session/delete`. Their "Delete chat" and archive actions archive over REST, and a temporary chat is discarded over REST. Both stay, because they differ from `session/delete`: an archive can be undone and can remove the worktree, and a discard erases the temporary chat's files.
+
 ## Attaching and replay
 
 The thread controller opens a replay window before it sends `session/resume`. The window buffers every frame of that session until the reply settles it.

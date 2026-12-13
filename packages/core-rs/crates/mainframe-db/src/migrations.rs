@@ -1,6 +1,6 @@
 use crate::DbError;
-use crate::migrate::run_versioned;
 pub use crate::migrate::{Migration, add_column_if_missing};
+use crate::migrate::{column, run_versioned};
 use rusqlite::Connection;
 mod base;
 mod orchestration;
@@ -13,15 +13,6 @@ mod v40_turn_bookmarks;
 mod v41_automation_delegates;
 mod v42_fork_segments;
 mod v43_chat_children;
-
-macro_rules! column {
-    ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
-        Migration {
-            version: $version,
-            up: |db| add_column_if_missing(db, $table, $column, $ddl),
-        }
-    };
-}
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -282,6 +273,13 @@ const MIGRATIONS: &[Migration] = &[
         version: 47,
         up: special::v47,
     },
+    // Set by `session/delete`: the row stays stored, and every chat read skips it.
+    column!(
+        48,
+        "chats",
+        "deleted_at",
+        "ALTER TABLE chats ADD COLUMN deleted_at TEXT"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {

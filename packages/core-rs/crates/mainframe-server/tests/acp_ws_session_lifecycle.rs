@@ -15,8 +15,8 @@ use mainframe_chat::chat_surface::ChatSurface;
 use serde_json::{Value, json};
 use support::WsClient;
 use support::facade::{
-    FacadeServer, activate, connect, read_until, request, revision_event, spawn_facade_server,
-    spawn_facade_server_with,
+    FacadeServer, activate, connect, interrupted, permission, read_until, request, revision_event,
+    spawn_facade_server, spawn_facade_server_with,
 };
 use support::tool_timing_adapter::ToolTimingAdapter;
 
@@ -158,22 +158,6 @@ async fn closing_an_idle_session_ends_its_membership_and_repeats_harmlessly() {
     let malformed = request(&mut ws, 6, "session/close", json!({})).await;
     assert_eq!(malformed["error"]["code"], json!(-32602));
     activate(&mut ws, &facade, &chat, 7).await;
-}
-
-fn permission(request_id: &str) -> mainframe_types::adapter::ControlRequest {
-    serde_json::from_value(json!({
-        "requestId": request_id, "toolName": "Bash", "toolUseId": "tool:1",
-        "input": { "command": "ls" }, "suggestions": []
-    }))
-    .unwrap()
-}
-
-fn interrupted() -> mainframe_types::adapter::SessionResult {
-    serde_json::from_value(json!({
-        "subtype": "interrupted", "total_cost_usd": 0.0,
-        "usage": { "input_tokens": 1, "output_tokens": 1 }
-    }))
-    .unwrap()
 }
 
 /// Close withdraws the open permission request, then replies only after the

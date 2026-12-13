@@ -55,6 +55,7 @@ mod capabilities;
 mod codex_idle_mapping_tests;
 mod config_api;
 pub(crate) mod construct;
+mod delete;
 mod delivery;
 mod deps;
 mod discard;
@@ -109,8 +110,8 @@ mod worktree_users;
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
 pub use deps::ChatManagerDeps;
 pub use errors::{
-    ArchiveError, CommandMeta, DiscardError, ForkError, RemoveProjectError, SendError,
-    TrustWorkspaceError,
+    ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, RemoveProjectError,
+    RenameError, SendError, TrustWorkspaceError,
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
@@ -132,7 +133,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // caller (enrich.rs, construct.rs) reaches them through this re-import via its
 // own `use super::*`, so removing this line would break the glob for them.
 use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
-use side_chat::is_side_chat;
+pub use side_chat::is_side_chat;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
 /// Insertion-ordered (FIFO): `queue_state` snapshots render in the order we

@@ -16,7 +16,7 @@ use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;
 
 use crate::ctx::AppCtx;
-use crate::respond::{ApiError, fail, ok};
+use crate::respond::{ApiError, fail, fail_or_internal, ok};
 use crate::routes::body::parse_body;
 use crate::routes::chat_discard::refuse_if_temporary;
 
@@ -173,15 +173,13 @@ async fn set_title(
     Path(id): Path<String>,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let title = match parse_body::<TitleBody>(&body).and_then(|b| b.title) {
-        Some(t) if !t.trim().is_empty() => t.trim().to_string(),
-        _ => return Err(ApiError::BadRequest("Title is required".into())),
-    };
-    {
-        let cm = &ctx.chat.chat_manager;
-        cm.rename_chat(&id, &title);
+    let title = parse_body::<TitleBody>(&body)
+        .and_then(|b| b.title)
+        .unwrap_or_default();
+    match ctx.chat.chat_manager.rename_chat(&id, &title) {
+        Ok(_) => Ok(ok(ctx.require_chat(&id).await?)),
+        Err(error) => Ok(fail_or_internal("rename chat", &error)),
     }
-    Ok(ok(ctx.require_chat(&id).await?))
 }
 
 #[derive(Deserialize)]

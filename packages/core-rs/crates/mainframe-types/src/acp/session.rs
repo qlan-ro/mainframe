@@ -1,5 +1,5 @@
 //! Session setup and lifecycle methods (`initialize`, `session/new|list|
-//! resume|close|prompt|cancel`), scoped to the chat facade's needs.
+//! resume|close|prompt|cancel|set_title|delete`), scoped to the chat facade's needs.
 //! `ClientCapabilities`/`AgentCapabilities`/`mcpServers`/`systemPrompt`/
 //! `configOptions`/`availableCommands`/`replayFrom` stay opaque
 //! `serde_json::Value`s: the facade validates the few parts it acts on at
@@ -181,6 +181,38 @@ pub struct ResumeSessionResponse {
     pub config_options: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub available_commands: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
+}
+
+/// `session/set_title`: the session need not be active on the connection.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetSessionTitleRequest {
+    pub session_id: SessionId,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
+}
+
+/// The title as stored, which may differ from the one requested.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetSessionTitleResponse {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteSessionRequest {
+    pub session_id: SessionId,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
+    pub meta: Option<Value>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeleteSessionResponse {
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }

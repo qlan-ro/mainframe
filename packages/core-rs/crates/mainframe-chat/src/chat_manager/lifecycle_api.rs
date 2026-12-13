@@ -230,25 +230,10 @@ impl ChatManager {
         Some(chat)
     }
 
-    pub fn rename_chat(&self, chat_id: &str, title: &str) {
-        let update = storage_event!(
-            self.shared, Some(chat_id);
-            self.shared.prepare_update(
-                chat_id,
-                &ChatPatch {
-                    title: Some(title.to_string()),
-                    ..Default::default()
-                },
-            )
-        );
-        if let Some(cell) = self.get_active(chat_id) {
-            cell.lock_recover().chat.title = Some(title.to_string());
-        }
-        if let Some(chat) =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
-        {
-            update.emit(chat, None);
-        }
+    /// A title a user or client chose, stored normalized. A title generated
+    /// before it never replaces it. Returns the stored title.
+    pub fn rename_chat(&self, chat_id: &str, title: &str) -> Result<String, RenameError> {
+        self.lifecycle.rename(chat_id, title)
     }
 
     pub async fn respond_to_permission(

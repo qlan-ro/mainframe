@@ -8,6 +8,7 @@
  *   before it invoked archive. Nothing is asked here: aui switches the active
  *   thread away the moment archive() is called, so a prompt at this depth ran
  *   after the user's selection had already moved.
+ * - rename goes over ACP `session/set_title` on the chat's adapter connection.
  * - generateTitle is a no-op empty stream — the daemon auto-titles; enqueuing
  *   would race it (invariant 4).
  * - initialize creates the daemon chat for a __LOCALID_* thread via the
@@ -28,13 +29,14 @@ import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { worktreeRemovalNotice } from '@qlan-ro/mainframe-client-core/sessions/worktree-removal';
 import { mfToast } from '@/lib/toast';
-import { listChats, getChat, renameChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
+import { listChats, getChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
 import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
 import { takeArchiveChoice, takeDiscard, takeLocalOnlyRemoval } from './archive-confirm-bridge';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
@@ -123,6 +125,7 @@ export function makeChatsRemoteAdapter(
   const { toMetadata, retain } = makeToMetadata();
   const daemonId = getActiveDaemon().id;
   const loadChats = makeLoadChats(port);
+  const adapterOf = new Map<string, string>();
   return {
     async list(): Promise<RemoteThreadListResponse> {
       const epoch = sessionListEpoch();
@@ -136,6 +139,8 @@ export function makeChatsRemoteAdapter(
       // guards (tab store, this adapter's own fetch below) recognize
       // it before anything tries to open it as a session (todo #344).
       recordSideChatsFromList(chats);
+      adapterOf.clear();
+      for (const chat of chats) adapterOf.set(chat.id, chat.adapterId);
       const threads = chats.map((chat) => toMetadata(chat));
       retain(new Set(chats.map((chat) => chat.id)));
       return { threads };
@@ -148,7 +153,7 @@ export function makeChatsRemoteAdapter(
       return toMetadata(chat, chat.automationRunId != null);
     },
     async rename(remoteId: string, newTitle: string): Promise<void> {
-      await renameChat(port, remoteId, newTitle);
+      await renameAcpSession(port, remoteId, newTitle, adapterOf.get(remoteId));
     },
     async archive(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);

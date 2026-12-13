@@ -31,7 +31,6 @@ const { rowRenders, listChatsMock } = vi.hoisted(() => ({
 vi.mock('@/lib/api/chats', () => ({
   listChats: listChatsMock,
   getChat: vi.fn(),
-  renameChat: vi.fn(),
   archiveChat: vi.fn(),
   discardChat: vi.fn(),
   unarchiveChat: vi.fn(),

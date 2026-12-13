@@ -29,7 +29,8 @@ const CHAT_SELECT_FIELDS: &str = concat!(
   temporary, vendor_session_ephemeral, \
   context_lost_at, scratch_path, \
   parent_chat_id, \
-  (SELECT s.id FROM chats s WHERE s.parent_chat_id = chats.id AND s.temporary = 1) AS sideChatId, \
+  (SELECT s.id FROM chats s WHERE s.parent_chat_id = chats.id AND s.temporary = 1 \
+     AND s.deleted_at IS NULL) AS sideChatId, \
   created_by_chat_id as createdByChatId, \
   (SELECT t.id || ' ' || t.role || ' ' || t.status FROM delegated_tasks t \
      WHERE t.child_chat_id = chats.id) AS delegation, \
@@ -45,6 +46,9 @@ const CHAT_SELECT_FIELDS: &str = concat!(
        AND t.status = 'running') AS hasRunningDelegatedTask"
 );
 
+/// Every chat read skips a row `session/delete` marked.
+const VISIBLE: &str = "chats.deleted_at IS NULL";
+
 #[derive(Debug, Clone, Default)]
 pub struct ChatListFilters {
     pub project_id: Option<String>,
@@ -59,7 +63,7 @@ pub struct ChatListFilters {
 impl ChatsRepository {
     pub fn list(&self, project_id: &str) -> Result<Vec<Chat>, DbError> {
         let sql = format!(
-            "SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE project_id = ? ORDER BY pinned DESC, updated_at DESC"
+            "SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE project_id = ? AND {VISIBLE} ORDER BY pinned DESC, updated_at DESC"
         );
         let mut chats = self.query_chats(&sql, rusqlite::params![project_id])?;
         self.populate_bulk_tags(&mut chats)?;
@@ -68,7 +72,7 @@ impl ChatsRepository {
 
     pub fn list_all(&self) -> Result<Vec<Chat>, DbError> {
         let sql = format!(
-            "SELECT {CHAT_SELECT_FIELDS} FROM chats ORDER BY pinned DESC, updated_at DESC, rowid DESC"
+            "SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {VISIBLE} ORDER BY pinned DESC, updated_at DESC, rowid DESC"
         );
         let mut chats = self.query_chats(&sql, [])?;
         self.populate_bulk_tags(&mut chats)?;
@@ -76,7 +80,7 @@ impl ChatsRepository {
     }
 
     pub fn list_filtered(&self, filters: &ChatListFilters) -> Result<Vec<Chat>, DbError> {
-        let mut where_clauses: Vec<String> = Vec::new();
+        let mut where_clauses: Vec<String> = vec![VISIBLE.to_string()];
         let mut params: Vec<SqlValue> = Vec::new();
 
         if !filters.include_archived {
@@ -86,6 +90,7 @@ impl ChatsRepository {
         where_clauses.push(
             "(automation_run_id IS NULL OR (parent_chat_id = created_by_chat_id AND NOT EXISTS (
                 SELECT 1 FROM chats parent WHERE parent.id = chats.parent_chat_id
+                  AND parent.deleted_at IS NULL
             )))"
             .to_string(),
         );
@@ -116,11 +121,7 @@ impl ChatsRepository {
             }
         }
 
-        let where_sql = if where_clauses.is_empty() {
-            String::new()
-        } else {
-            format!(" WHERE {}", where_clauses.join(" AND "))
-        };
+        let where_sql = format!(" WHERE {}", where_clauses.join(" AND "));
         let sql = format!(
             "SELECT {CHAT_SELECT_FIELDS} FROM chats{where_sql} ORDER BY pinned DESC, updated_at DESC"
         );
@@ -133,6 +134,7 @@ impl ChatsRepository {
         self.query_chat("id = ?", rusqlite::params![id])
     }
 
+    /// Deleted chats count too: their native sessions are not offered for import again.
     pub fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, DbError> {
         let mut stmt = self
             .db
@@ -162,7 +164,8 @@ impl ChatsRepository {
         condition: &str,
         params: P,
     ) -> Result<Option<Chat>, DbError> {
-        let sql = format!("SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {condition}");
+        let sql =
+            format!("SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE ({condition}) AND {VISIBLE}");
         let Some(mut chat) = self.query_chats(&sql, params)?.pop() else {
             return Ok(None);
         };

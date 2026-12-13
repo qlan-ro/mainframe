@@ -40,7 +40,7 @@ async fn a_generated_title_reaches_only_a_live_chat_with_the_setting_on() {
             cells.insert("c1".to_string(), cell.clone());
         }
 
-        mgr.do_generate_title("c1", "first message").await;
+        mgr.do_generate_title("c1", "first message", 0).await;
 
         let calls = deps.adapters.generate_title_calls.lock().unwrap().clone();
         assert_eq!(calls, vec!["first message"; asked], "{case}");

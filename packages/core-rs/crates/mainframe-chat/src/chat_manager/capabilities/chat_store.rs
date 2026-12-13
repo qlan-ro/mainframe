@@ -140,6 +140,9 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError>;
 
+    /// Whether this call soft-deleted the chat (`session/delete`).
+    fn chats_mark_deleted(&self, chat_id: &str) -> Result<bool, SeamError>;
+
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError>;
 
     fn record_claude_result(

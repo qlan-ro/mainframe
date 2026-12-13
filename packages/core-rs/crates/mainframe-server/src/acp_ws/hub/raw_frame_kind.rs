@@ -8,6 +8,7 @@ pub(super) enum RawFrameKind {
     Resync,
     Compaction,
     RetryStatus,
+    SessionInfo,
 }
 
 impl RawFrameKind {
@@ -19,6 +20,7 @@ impl RawFrameKind {
             RawFrameKind::Resync => "resync",
             RawFrameKind::Compaction => "compaction",
             RawFrameKind::RetryStatus => "retry_status",
+            RawFrameKind::SessionInfo => "session_info",
         }
     }
 }

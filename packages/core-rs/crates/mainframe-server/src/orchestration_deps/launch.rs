@@ -181,8 +181,10 @@ impl DaemonOrchestrationPort {
             self.chats.archive_chat(chat_id, false).await;
             return Err(PortError::Internal(format!("set plan mode: {err}")));
         }
-        if let Some(title) = &request.title {
-            self.chats.rename_chat(chat_id, title);
+        if let Some(title) = &request.title
+            && let Err(err) = self.chats.rename_chat(chat_id, title)
+        {
+            tracing::warn!(chat_id, error = %err, "naming the new chat failed");
         }
         let (id, creator) = (chat_id.to_string(), request.created_by_chat_id.clone());
         let parent = request.parent_chat_id.clone();
