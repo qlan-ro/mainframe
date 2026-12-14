@@ -32,7 +32,7 @@ it('redeems once on the original daemon without returning the ticket', async () 
   };
   const url = 'https://one.test/api/workspace-html';
   expect(calls).toEqual([
-    [url, { ...init, body: JSON.stringify({ ...target, purpose: 'preview' }) }],
+    [url, { ...init, body: JSON.stringify({ ...target, purpose: 'report' }) }],
     [url + '/' + grant.documentId, { ...init, body: JSON.stringify({ ticket: grant.ticket }) }],
   ]);
 });
@@ -70,4 +70,21 @@ it('stops before redemption on abort', async () => {
     return ok(grant);
   });
   await expect(api.getWorkspaceHtmlPreview(target, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+it('keeps interactive reports out of srcdoc and binds the host to the granting daemon', async () => {
+  let active = 'one';
+  const report = { html: '<button>Next</button>', images: {}, styles: {}, scripts: { 'app.js': 'draw()' } };
+  const api = createWorkspaceHtmlApi(
+    { getBaseUrl: () => 'https://' + active + '.test', getToken: () => null },
+    async (url) => {
+      active = 'two';
+      return url.endsWith(grant.documentId) ? Response.json(report) : ok(grant);
+    },
+  );
+  expect(await api.getWorkspaceHtmlPreview(target)).toEqual({
+    ...location,
+    report,
+    hostUrl: 'https://one.test/api/html-preview-document/workspace/host',
+  });
 });
