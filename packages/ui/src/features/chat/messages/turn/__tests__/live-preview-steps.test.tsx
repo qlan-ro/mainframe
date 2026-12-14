@@ -5,6 +5,9 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { isTextUnit, messageUnits } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units';
+import { scope } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
+import { call as callItem, convert, message as messageItem } from '../../../view-model/__tests__/acp-items';
 import { mergeLivePreview } from '../merge-resumed-records';
 import { useStreamedSteps } from '../use-streamed-steps';
 
@@ -87,6 +90,33 @@ it('moves each part’s turn stamp with it', () => {
   const [merged] = mergeLivePreview(saved, live, true);
   const { partTurns } = merged!.metadata.custom.mainframe as { partTurns: { role: string }[] };
   expect(partTurns.map(({ role }) => role)).toEqual(['work', 'work', 'answer']);
+});
+
+/** A Codex sub-agent's steps as the converter builds them: one `task:transcript` message, a part per item. */
+function transcript(...ids: string[]): TranscriptMessage[] {
+  const inTask = { parentToolCallId: 'task' };
+  const items = ids.map((id) => (id.startsWith('m') ? messageItem(id, id, inTask) : callItem(id, inTask)));
+  const [parent] = convert([callItem('task', { containerId: 'parent', subagent: true }), ...items]);
+  const card = parent!.content[0] as { messages: readonly TranscriptMessage[] };
+  return card.messages.filter(({ role }) => role === 'assistant');
+}
+
+it('keeps each text step’s key while the preview window slides', () => {
+  const saved = transcript('m1', 's1', 'm2');
+  const merged = [
+    ['s1', 'm2', 's2'],
+    ['m2', 's2', 'm3'],
+    ['s2', 'm3', 's3'],
+  ].map((ids) => mergeLivePreview(saved, transcript(...ids))[0]!);
+  const { partKeys } = merged[0]!.metadata.custom.mainframe as { partKeys: string[] };
+  expect(partKeys).toEqual(['m1#0', 's1#call', 'm2#0', 's2#call']);
+  const keyOf = new Map<string, string>();
+  for (const message of merged)
+    for (const unit of messageUnits(message, scope()).filter(isTextUnit)) {
+      keyOf.set(unit.itemId!, keyOf.get(unit.itemId!) ?? unit.key);
+      expect([unit.itemId, unit.key]).toEqual([unit.itemId, keyOf.get(unit.itemId!)]);
+    }
+  expect([...keyOf.keys()]).toEqual(['m1', 'm2', 'm3']);
 });
 
 interface Props {

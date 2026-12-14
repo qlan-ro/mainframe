@@ -354,7 +354,7 @@ test.describe('§composer running turn', () => {
     await closeTauriApp(app);
   });
 
-  test('typing while a turn runs offers one send arrow that queues, and keeps Stop', async () => {
+  test('typing while a turn runs swaps Stop for one send arrow that queues', async () => {
     const { page } = app;
     await sendMessage(page, 'Fix the reset');
     await expect(page.getByTestId('chat-composer-cancel')).toHaveAttribute('aria-label', 'Stop the turn');
@@ -362,7 +362,7 @@ test.describe('§composer running turn', () => {
     // The mock adapter cannot steer, so the empty field names only the queue.
     await expect(page.getByTestId('chat-composer-input')).toHaveAttribute('placeholder', 'Enter to queue');
     await page.getByTestId('chat-composer-input').fill('Also cover the DST case');
-    await expect(page.getByTestId('chat-composer-cancel')).toBeVisible();
+    await expect(page.getByTestId('chat-composer-cancel')).toHaveCount(0);
     await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
   });
 

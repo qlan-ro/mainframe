@@ -14,10 +14,12 @@ export function ResultText({
   part,
   renderPreview,
   preserveText,
+  lead,
 }: {
   part: ToolPart;
   renderPreview?: (content: string) => ReactNode;
   preserveText?: boolean;
+  lead?: ReactNode;
 }) {
   const chatId = useChatId();
   const { subagentId } = useTranscriptScope();
@@ -34,6 +36,7 @@ export function ResultText({
         truncatedContent={text}
         fullBytes={fullBytes}
         renderPreview={renderPreview}
+        lead={lead}
       />
     );
   return renderPreview ? renderPreview(text) : <pre className="whitespace-pre">{text}</pre>;

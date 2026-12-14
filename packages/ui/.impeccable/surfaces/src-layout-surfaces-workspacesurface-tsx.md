@@ -11,7 +11,7 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 
 - Preserve drafts on close. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
 - Preview captures and selected code become draft tiles. Only the user sends them.
-- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Recolour scrollback on theme changes.
+- Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
 
 ## Open files
 

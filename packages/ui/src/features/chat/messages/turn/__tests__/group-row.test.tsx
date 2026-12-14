@@ -3,7 +3,7 @@
  * phrases and counts; the whole row opens it, and its chevron follows the label.
  */
 import { fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ToolCallMessagePart } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { assistant, bash, denied, failed, running, text, tool, user } from './fixtures';
@@ -115,4 +115,31 @@ it.each([
   update(done(read('r1'), call()));
   expect(group('r1')).toHaveTextContent(actions?.length ? 'Read 2 files' : 'Read 1 file, ran 1 command');
   expect(title(row('b'))).toBe(settled);
+  expect(row('b')).toHaveAttribute('title', settled);
+});
+
+const compound = `/bin/zsh -lc 'cd examples && git status -sb | head -5; tail -4 build.log'`;
+it.each([
+  ['desktop', undefined, `Running ${compound}`, `Ran ${compound}`, `Failed to run ${compound}`],
+  ['touch', 'touch', ...Array(3).fill('Check Git status and read build.log')],
+])('names a bare command line on %s, live and settled, and keeps it in the body', (_on, density, ...titles) => {
+  const [going, settled, failure] = titles as string[];
+  if (density) document.documentElement.dataset.transcriptDensity = density;
+  onTestFinished(() => void delete document.documentElement.dataset.transcriptDensity);
+  const { update } = show(live(read('r1'), bash('b', compound, running)));
+  expect(title(group('r1'))).toBe(going);
+  fireEvent.click(group('r1'));
+  expect(row('b')).toHaveAttribute('title', going);
+  fireEvent.click(row('b'));
+  expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);
+  update(done(read('r1'), bash('b', compound)));
+  expect(group('r1')).toHaveAccessibleName('Done: Read 1 file, ran 1 command');
+  expect(title(row('b'))).toBe(settled);
+  expect(row('b')).toHaveAttribute('title', settled);
+  expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 0');
+  update(done(read('r1'), bash('b', compound, failed)));
+  expect(row('b')).toHaveAttribute('title', failure);
+  expect(line(row('b'))).toHaveAttribute('data-status', 'error');
+  expect(screen.getByTestId('chat-row-b-receipt')).toHaveTextContent('exit 1');
+  expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent(compound);
 });
