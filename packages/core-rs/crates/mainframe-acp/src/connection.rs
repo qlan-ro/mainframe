@@ -1,21 +1,19 @@
 //! Per-frame ACP facade dispatch: a pure function from one WS text frame to the
-//! reply (if any) to write back. Parameterized on `DaemonInfo` and a
-//! [`PromptPort`] rather than reading any daemon state directly, so this stays
-//! unit-testable without a socket — `mainframe-server`'s `acp_ws` module is the
-//! axum shell that owns the socket loop, peels off the stateful methods
-//! (`session/resume`, gate-answer responses), and routes every remaining frame
-//! through [`dispatch_with_prompt`].
+//! reply (if any) to write back. Parameterized on `DaemonInfo` rather than
+//! reading any daemon state directly, so this stays unit-testable without a
+//! socket — `mainframe-server`'s `acp_ws` module is the axum shell that owns
+//! the socket loop, peels off the stateful methods (the session lifecycle,
+//! the prompt lifecycle, gate-answer responses), and routes every remaining
+//! frame through [`dispatch_frame`].
 
 use mainframe_types::acp::jsonrpc::{
     JsonRpcErrorObject, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, error_codes,
 };
 
-use crate::prompt::{self, PromptPort};
 use crate::rpc::{self, InboundFrame};
 
 /// The daemon identity, heartbeat cadence and scratch root threaded in from
-/// `AppCtx` — the only state `initialize`'s response needs. `Clone` so a
-/// spawned prompt task can own its copy.
+/// `AppCtx` — the only state `initialize`'s response needs.
 #[derive(Clone)]
 pub struct DaemonInfo {
     pub version: String,
@@ -43,48 +41,17 @@ impl DispatchOutcome {
             negotiated: false,
         }
     }
-
-    fn answered(wire: String) -> Self {
-        Self {
-            reply: Some(wire),
-            negotiated: false,
-        }
-    }
-}
-
-/// Handle one inbound WS text frame, with `session/prompt`/`session/cancel`
-/// routed through a [`PromptPort`]: parse, then [`dispatch_with_prompt`].
-/// `Some` is the JSON to write back; notifications and
-/// daemon-initiated-request responses never get one, per JSON-RPC 2.0. The
-/// socket shell parses frames itself, so only tests drive whole frames.
-#[cfg(test)]
-pub(crate) async fn handle_frame_with_prompt(
-    text: &str,
-    daemon: &DaemonInfo,
-    port: &dyn PromptPort,
-    negotiated: bool,
-) -> Option<String> {
-    match rpc::parse_frame(text) {
-        Ok(frame) => {
-            dispatch_with_prompt(frame, daemon, port, negotiated)
-                .await
-                .reply
-        }
-        Err(error) => Some(to_wire(&rpc::error_response(None, error))),
-    }
 }
 
 /// Dispatch one already-classified frame. The live socket loop
-/// (`mainframe-server`'s `acp_ws`) peels off `session/resume` and gate-answer
-/// responses before falling through to this dispatcher, so it parses each
-/// frame once.
+/// (`mainframe-server`'s `acp_ws`) peels off the stateful methods before
+/// falling through to this dispatcher, so it parses each frame once.
 ///
 /// `negotiated` gates every method but `initialize`: until a handshake
 /// succeeds, every other request gets `-32600` and notifications are ignored.
-pub async fn dispatch_with_prompt(
+pub fn dispatch_frame(
     frame: InboundFrame,
     daemon: &DaemonInfo,
-    port: &dyn PromptPort,
     negotiated: bool,
 ) -> DispatchOutcome {
     if !negotiated && !is_initialize(&frame) {
@@ -94,13 +61,6 @@ pub async fn dispatch_with_prompt(
         };
     }
     match frame {
-        InboundFrame::Request(request) if request.method == "session/prompt" => {
-            DispatchOutcome::answered(to_wire(&prompt::dispatch_prompt(request, port).await))
-        }
-        InboundFrame::Notification(note) if note.method == "session/cancel" => {
-            prompt::dispatch_cancel(note.params, port).await;
-            DispatchOutcome::silent()
-        }
         InboundFrame::Request(request) => {
             let completes_handshake = request.method == "initialize";
             let response = dispatch_request(request, daemon);

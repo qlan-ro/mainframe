@@ -18,6 +18,7 @@ pub struct MessageCache {
     projections: HashMap<String, projection::ProjectionSlot>,
     /// Activity generations for the idle display release (`release.rs`).
     release: release::ReleaseState,
+    prompts: prompts::PromptWatches,
     now_epoch_ms: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
@@ -273,3 +274,6 @@ mod projection;
 
 mod release;
 pub(crate) use release::ReleaseOutcome;
+
+mod prompts;
+pub use prompts::{PromptPhase, PromptWatch};

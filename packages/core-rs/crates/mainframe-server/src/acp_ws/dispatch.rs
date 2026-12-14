@@ -1,14 +1,14 @@
-//! Route session operations, permission answers and history requests after negotiation.
+//! Route session operations, prompts, gate answers and history requests
+//! after negotiation. Unknown methods fall through to
+//! `mainframe_acp::dispatch_frame`.
 
 use std::sync::Arc;
 
-use mainframe_acp::prompt::PromptPort;
 use mainframe_acp::rpc::{self, InboundFrame};
-use mainframe_acp::{DaemonInfo, dispatch_with_prompt};
+use mainframe_acp::{DaemonInfo, dispatch_frame};
 use mainframe_types::acp::config::SET_CONFIG_OPTION_METHOD;
 use mainframe_types::acp::extensions::SessionDetachParams;
-use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
-use tracing::error;
+use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 
 use crate::ctx::AppCtx;
 
@@ -24,7 +24,6 @@ mod session_close;
 mod session_delete;
 mod session_list;
 mod session_new;
-mod session_pending;
 mod session_scope;
 mod session_title;
 use gate_answers::handle_gate_answer;
@@ -46,14 +45,14 @@ pub async fn handle_inbound(
             return Some(wire(&rpc::error_response(None, error)));
         }
     };
-    let ports = ManagerPorts::new(Some(ctx.chat.chat_manager.clone()));
-    let frame = match negotiation::admit(frame, daemon, &ports, connection).await {
+    let frame = match negotiation::admit(frame, daemon, connection) {
         Admission::Route(frame) => frame,
         Admission::Done(reply) => return reply,
     };
     if let Some(reply) = child_session::refuse(&frame) {
         return reply;
     }
+    let ports = ManagerPorts::new(Some(ctx.chat.chat_manager.clone()));
     match frame {
         InboundFrame::Response(response) => {
             handle_gate_answer(response, &ctx.chat.facade_hub, &ports, connection).await;
@@ -71,20 +70,14 @@ pub async fn handle_inbound(
             history::start(request, ctx, connection, Arc::new(ports));
             None
         }
-        InboundFrame::Notification(note) if note.method == "_mainframe.dev/session_detach" => {
-            handle_session_detach(note.params, ctx, connection);
+        InboundFrame::Request(request) if request.method == "session/prompt" => {
+            handle_prompt(request, ctx, connection)
+        }
+        InboundFrame::Notification(note) => {
+            handle_notification(note, ctx, connection);
             None
         }
-        frame @ (InboundFrame::Request(_) | InboundFrame::Notification(_))
-            if is_prompt_or_cancel(&frame) =>
-        {
-            handle_session_method(frame, daemon, Arc::new(ports), connection)
-        }
-        frame => {
-            dispatch_with_prompt(frame, daemon, &ports, true)
-                .await
-                .reply
-        }
+        frame => dispatch_frame(frame, daemon, true).reply,
     }
 }
 
@@ -113,14 +106,6 @@ fn is_history(method: &str) -> bool {
     )
 }
 
-fn is_prompt_or_cancel(frame: &InboundFrame) -> bool {
-    match frame {
-        InboundFrame::Request(request) => request.method == "session/prompt",
-        InboundFrame::Notification(note) => note.method == "session/cancel",
-        InboundFrame::Response(_) => false,
-    }
-}
-
 /// `session/resume` is checked inline, before it claims a stream, so a
 /// refused one leaves an active session untouched and arrival order holds.
 async fn route_lifecycle(
@@ -142,97 +127,43 @@ async fn route_lifecycle(
     }
 }
 
-/// `session/prompt` and `session/cancel` reach only a session a `session/new`
-/// or `session/resume` made active here: an inactive prompt gets `-32002`
-/// and an inactive cancel is ignored, as ACP requires.
-fn handle_session_method(
-    frame: InboundFrame,
-    daemon: &DaemonInfo,
-    ports: Arc<dyn PromptPort>,
+/// `session/prompt` reaches only a session a `session/new` or
+/// `session/resume` made active on this connection; another gets `-32002`.
+fn handle_prompt(
+    request: JsonRpcRequest,
+    ctx: &Arc<AppCtx>,
     connection: &Arc<FacadeConnection>,
 ) -> Option<String> {
-    let params = match &frame {
-        InboundFrame::Request(request) => request.params.as_ref(),
-        InboundFrame::Notification(note) => note.params.as_ref(),
-        InboundFrame::Response(_) => None,
-    };
-    let session_id = params_session_id(params);
+    let session_id = params_session_id(request.params.as_ref());
     if let Some(id) = session_id.as_deref().filter(|id| !connection.is_active(id)) {
-        return match frame {
-            InboundFrame::Request(request) => Some(wire(&rpc::error_response(
-                request.id,
-                rpc::session_not_found(id),
-            ))),
-            _ => None,
-        };
+        return Some(wire(&rpc::error_response(
+            request.id,
+            rpc::session_not_found(id),
+        )));
     }
-    spawn_session_method(
-        frame,
-        session_id,
-        daemon.clone(),
-        ports,
-        Arc::clone(connection),
-    );
+    ctx.chat.prompts.prompt(request, connection);
     None
 }
 
-/// The session methods run off the socket-loop task:
-/// a cold-chat start's adapter spawn can take seconds, and inlining it would
-/// stall every other frame on this connection — heartbeats, a call for a
-/// different chat, another chat's `session/update`.
-///
-/// Both take the SAME per-session lock, so calls for one session run in
-/// arrival order: concurrent prompts serialize because queue position
-/// depends on enqueue order, and a cancel cannot overtake the prompt it
-/// means to stop — inline, it reached `interrupt_chat` while the cold start
-/// was still inside `spawn()`, interrupting a turn that had not begun.
-fn spawn_session_method(
-    frame: InboundFrame,
-    session_id: Option<String>,
-    daemon: DaemonInfo,
-    ports: Arc<dyn PromptPort>,
-    connection: Arc<FacadeConnection>,
+/// Notifications get no reply. A `session/cancel` for a session that is not
+/// active here is ignored, as ACP requires, so it cannot stop another
+/// device's work.
+fn handle_notification(
+    note: JsonRpcNotification,
+    ctx: &Arc<AppCtx>,
+    connection: &Arc<FacadeConnection>,
 ) {
-    let negotiated = connection.is_negotiated();
-    // Queued here, on the socket loop, so arrival order is acquisition order.
-    let wait = session_id
-        .as_deref()
-        .map(|id| connection.enqueue_prompt_lock(id));
-    let request_id = match &frame {
-        InboundFrame::Request(request) => request.id.clone(),
-        _ => None,
-    };
-    tokio::spawn(async move {
-        let _guard = match wait {
-            Some(wait) => Some(wait.guard().await),
-            None => None,
-        };
-        let task_conn = Arc::clone(&connection);
-        // Its own task, so a panic in the dispatch cannot leave a
-        // `session/prompt` unanswered: its promise has no other end, and a
-        // connection-level heartbeat never reveals one missing reply.
-        let work = tokio::spawn(async move {
-            let outcome = dispatch_with_prompt(frame, &daemon, ports.as_ref(), negotiated).await;
-            if let Some(reply) = outcome.reply {
-                task_conn.send_raw(reply);
-            }
-        });
-        if let Err(err) = work.await {
-            error!(error = %err,
-                session_id = session_id.as_deref().unwrap_or("<none>"),
-                answered = request_id.is_some(),
-                "session method failed"
-            );
-            // A notification (`session/cancel`) has no id to answer under;
-            // the log is all it gets.
-            if let Some(id) = request_id {
-                connection.send_json(&rpc::error_response(
-                    Some(id),
-                    rpc::internal_error("session method failed"),
-                ));
+    match note.method.as_str() {
+        "session/cancel" => {
+            let session_id = params_session_id(note.params.as_ref());
+            if session_id.is_some_and(|id| connection.is_active(&id)) {
+                ctx.chat.prompts.cancel_session(note.params);
             }
         }
-    });
+        "$/cancel_request" => ctx.chat.prompts.cancel_request(note.params, connection),
+        "_mainframe.dev/session_detach" => handle_session_detach(note.params, ctx, connection),
+        _ => {}
+    }
 }
 
 /// The `sessionId` every session method carries in its params.

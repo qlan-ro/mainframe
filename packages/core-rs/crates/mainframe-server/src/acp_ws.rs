@@ -11,7 +11,9 @@ mod dispatch;
 pub(crate) mod facade_conn;
 mod hub;
 mod ports;
+mod prompts;
 mod session_config;
+mod turn_end;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -25,6 +27,7 @@ use mainframe_acp::{DaemonInfo, heartbeat_notification};
 use serde::Deserialize;
 
 pub use hub::{FACADE_THROTTLE_INTERVAL_MS, FacadeHub};
+pub use prompts::{PromptDesk, PromptPort};
 
 use crate::ctx::AppCtx;
 use crate::websocket::authenticate_ws_upgrade;
@@ -190,4 +193,5 @@ async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: Str
     }
 
     crate::chat_viewers::close_facade(&ctx, &client_id, &connection);
+    ctx.chat.prompts.connection_closed(&connection);
 }

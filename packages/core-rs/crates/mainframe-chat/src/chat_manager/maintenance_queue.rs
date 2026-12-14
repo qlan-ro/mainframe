@@ -41,6 +41,7 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         command: Option<&CommandMeta>,
+        message_id: Option<&str>,
     ) -> Result<Option<String>, SendError> {
         self.shared.restore_queue_pause(chat_id)?;
         if self.shared.queue_pauses.contains_key(chat_id)
@@ -59,8 +60,14 @@ impl ChatManager {
             return Ok(None);
         }
         self.end_pause_before_queueing_prompt(chat_id).await;
-        let message_id = self
-            .enqueue_maintenance_input(chat_id, content, attachment_ids, command.cloned())
+        let queued_id = self
+            .enqueue_input_as(
+                chat_id,
+                content,
+                attachment_ids,
+                command.cloned(),
+                message_id,
+            )
             .await?;
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
             self.lifecycle.start_chat(chat_id).await;
@@ -70,9 +77,10 @@ impl ChatManager {
         } else {
             self.shared.schedule_maintenance_drain(chat_id);
         }
-        Ok(Some(message_id))
+        Ok(Some(queued_id))
     }
 
+    #[cfg(test)]
     pub(super) async fn enqueue_maintenance_input(
         &self,
         chat_id: &str,
@@ -80,11 +88,29 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<String, SendError> {
+        self.enqueue_input_as(chat_id, content, attachment_ids, command, None)
+            .await
+    }
+
+    async fn enqueue_input_as(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        command: Option<CommandMeta>,
+        message_id: Option<&str>,
+    ) -> Result<String, SendError> {
         let outgoing = self
             .prepare_outgoing(chat_id, content, attachment_ids)
             .await;
-        let input =
-            self.build_maintenance_input(chat_id, content, attachment_ids, command, outgoing);
+        let input = self.build_maintenance_input(
+            chat_id,
+            content,
+            attachment_ids,
+            command,
+            outgoing,
+            message_id,
+        );
         let message = input.message.clone();
         let uuid = input.uuid.clone();
         self.shared.deps.idle_queue_put(chat_id, &input)?;

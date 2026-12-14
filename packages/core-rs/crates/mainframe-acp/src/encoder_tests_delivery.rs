@@ -50,6 +50,29 @@ fn only_the_open_segment_of_the_newest_sent_container_streams() {
     }
 }
 
+#[test]
+fn a_send_appears_only_once_inserted_under_the_id_its_prompt_answers_with() {
+    let image = json!({"type": "image", "mediaType": "image/png", "data": "iVBOR"});
+    let send = |metadata| {
+        container(
+            "u1",
+            "user",
+            json!([text("Run it"), image.clone()]),
+            metadata,
+        )
+    };
+    for hidden in [json!({"provisional": true}), json!({"queued": true})] {
+        assert!(
+            encode_container(&send(hidden.clone()), None).is_empty(),
+            "{hidden}"
+        );
+    }
+    let inserted = encode_container(&send(Value::Null), None);
+    let answered = crate::prompt::prompt_response("u1");
+    assert_eq!(inserted.len(), 1);
+    assert_eq!(answered["messageId"], inserted[0].id());
+}
+
 /// The container of a call that may have run, then an answer in `state`.
 fn tool_first(id: &str, done: bool, answer: Option<(&str, &str)>) -> DisplayMessage {
     let mut call = read("exec");

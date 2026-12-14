@@ -24,6 +24,7 @@ pub(super) fn emit_display_for(
     let delta = msgs.project_display(chat_id, overlay.as_ref(), categories, || {
         deps.display_projector(chat_id)
     });
+    msgs.settle_prompts(chat_id);
     // The streaming rule reads only the current last container (ordinal
     // `len - 1`), via the snapshot's cheap `read` peek — never a full
     // `materialize()` clone of settled history.

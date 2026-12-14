@@ -82,8 +82,8 @@ impl FacadeConnection {
         }
     }
 
-    /// Queue for this session's prompt lock on the socket loop, so arrival
-    /// order is acquisition order ([`SessionLockWait::enqueue`]).
+    /// Take a place in this session's lock queue NOW, on the socket loop, so
+    /// arrival order is acquisition order ([`SessionLockWait::enqueue`]).
     pub(crate) fn enqueue_prompt_lock(&self, session_id: &str) -> SessionLockWait {
         SessionLockWait::enqueue(self.session_prompt_lock(session_id))
     }
@@ -178,12 +178,6 @@ impl FacadeConnection {
         }
     }
 
-    /// A pre-serialized frame, sent unthrottled — a spawned `session/prompt`
-    /// reply, which belongs to no session's update FIFO.
-    pub(crate) fn send_raw(&self, payload: String) {
-        self.send_frame(payload);
-    }
-
     /// Dispatch one throttle-drained frame: an update through the normal
     /// `session/update` envelope, a raw frame as-is, or a revision-
     /// cursor boundary as `_mainframe.dev/cursor` — only for a
@@ -214,9 +208,9 @@ impl FacadeConnection {
     }
 
     /// Remember a delivered gate for answer correlation, without sending
-    /// anything — the send is a separate step (`send_raw`/`send_throttled`)
-    /// so the live raise path can throttle it while registration itself
-    /// stays unconditional and immediate.
+    /// anything — the send is a separate step (`send_throttled`) so the live
+    /// raise path can throttle it while registration itself stays
+    /// unconditional and immediate.
     pub(crate) fn register_gate(&self, chat_id: &str, request: &ControlRequest, kind: GateKind) {
         self.locked_gates().insert(
             rpc_id_string(&request.request_id),

@@ -1,0 +1,180 @@
+//! User messages awaiting insertion. A message is inserted once it is
+//! visible in the transcript; every display emission settles the watches
+//! under the same cache lock that produced it, so a watcher learns of the
+//! insertion together with the update that shows it. A message taken out of
+//! the queue, or whose chat ends first, settles its watch the same way.
+
+use std::collections::HashMap;
+
+use mainframe_types::chat::{ChatMessage, QueuedMessageRef};
+use tokio::sync::watch;
+
+use super::MessageCache;
+
+/// Where a watched user message stands.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PromptPhase {
+    /// Stored, not visible yet: queued, or provisional while the agent takes it.
+    Held,
+    /// Visible in the transcript, for good.
+    Inserted,
+    /// Taken out of the queue before it was inserted.
+    Removed,
+    /// Taken back for its sender, as the queue last held it.
+    Withdrawn(Box<QueuedMessageRef>),
+    /// Its chat ended before it was inserted.
+    Closed,
+}
+
+/// One message's watch, from [`MessageCache::watch_prompt`].
+pub struct PromptWatch(watch::Receiver<PromptPhase>);
+
+impl PromptWatch {
+    pub fn phase(&self) -> PromptPhase {
+        self.0.borrow().clone()
+    }
+
+    /// The phase it leaves [`PromptPhase::Held`] for. A manager dropped first
+    /// reads as the chat closing.
+    pub async fn settled(mut self) -> PromptPhase {
+        self.0
+            .wait_for(|phase| *phase != PromptPhase::Held)
+            .await
+            .map_or(PromptPhase::Closed, |phase| phase.clone())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct PromptWatches {
+    chats: HashMap<String, HashMap<String, watch::Sender<PromptPhase>>>,
+}
+
+impl PromptWatches {
+    fn end(&mut self, chat_id: &str, message_id: &str, phase: PromptPhase) {
+        let Some(watched) = self.chats.get_mut(chat_id) else {
+            return;
+        };
+        if let Some(sender) = watched.remove(message_id) {
+            sender.send_replace(phase);
+        }
+        if watched.is_empty() {
+            self.chats.remove(chat_id);
+        }
+    }
+}
+
+impl MessageCache {
+    /// Watch `message_id` of `chat_id`, which a send may not have stored yet.
+    pub fn watch_prompt(&mut self, chat_id: &str, message_id: &str) -> PromptWatch {
+        if self.prompt_phase(chat_id, message_id) == Some(PromptPhase::Inserted) {
+            return PromptWatch(watch::channel(PromptPhase::Inserted).1);
+        }
+        let sender = self
+            .prompts
+            .chats
+            .entry(chat_id.to_owned())
+            .or_default()
+            .entry(message_id.to_owned())
+            .or_insert_with(|| watch::channel(PromptPhase::Held).0);
+        PromptWatch(sender.subscribe())
+    }
+
+    /// `Inserted` when visible, `Held` when stored but hidden, `None` when
+    /// the chat's transcript has no such message.
+    pub fn prompt_phase(&self, chat_id: &str, message_id: &str) -> Option<PromptPhase> {
+        let message = self
+            .cache
+            .get(chat_id)?
+            .iter()
+            .rfind(|m| m.id == message_id)?;
+        Some(if is_hidden(message) {
+            PromptPhase::Held
+        } else {
+            PromptPhase::Inserted
+        })
+    }
+
+    /// Mark every watched message of `chat_id` that is now visible inserted.
+    pub(crate) fn settle_prompts(&mut self, chat_id: &str) {
+        let Some(watched) = self.prompts.chats.get_mut(chat_id) else {
+            return;
+        };
+        let messages = self.cache.get(chat_id).map_or(&[][..], Vec::as_slice);
+        watched.retain(|id, sender| {
+            let inserted = messages
+                .iter()
+                .rfind(|m| m.id == *id)
+                .is_some_and(|m| !is_hidden(m));
+            if inserted {
+                sender.send_replace(PromptPhase::Inserted);
+            }
+            !inserted
+        });
+        if watched.is_empty() {
+            self.prompts.chats.remove(chat_id);
+        }
+    }
+
+    /// Show a provisional send where it was stored, once its adapter took it.
+    pub(crate) fn reveal_prompt(&mut self, chat_id: &str, message_id: &str) -> bool {
+        let Some(messages) = self.cache.get_mut(chat_id) else {
+            return false;
+        };
+        let Some(pos) = messages.iter().rposition(|m| m.id == message_id) else {
+            return false;
+        };
+        let metadata = &mut messages[pos].metadata;
+        let revealed = metadata
+            .as_mut()
+            .is_some_and(|map| map.remove("provisional").is_some());
+        if metadata.as_ref().is_some_and(HashMap::is_empty) {
+            *metadata = None;
+        }
+        if revealed {
+            self.record_change(chat_id, mainframe_display::RawChange::Structural(pos));
+        }
+        revealed
+    }
+
+    /// Remove a queued message that will not be sent, settling its watch.
+    pub(crate) fn take_prompt(&mut self, chat_id: &str, message_id: &str) -> bool {
+        self.end_prompt(chat_id, message_id, PromptPhase::Removed)
+    }
+
+    /// [`Self::take_prompt`] for its sender's withdrawal: the watch carries
+    /// `queued`, what the queue last held.
+    pub(crate) fn withdraw_prompt(&mut self, chat_id: &str, queued: QueuedMessageRef) -> bool {
+        let message_id = queued.message_id.clone();
+        let phase = PromptPhase::Withdrawn(Box::new(queued));
+        self.end_prompt(chat_id, &message_id, phase)
+    }
+
+    fn end_prompt(&mut self, chat_id: &str, message_id: &str, phase: PromptPhase) -> bool {
+        let removed = self.remove_by_id(chat_id, message_id);
+        self.prompts.end(chat_id, message_id, phase);
+        removed
+    }
+
+    /// Settle a watch whose message is gone without being inserted.
+    pub(crate) fn drop_prompt(&mut self, chat_id: &str, message_id: &str) {
+        if self.prompt_phase(chat_id, message_id).is_none() {
+            self.prompts.end(chat_id, message_id, PromptPhase::Removed);
+        }
+    }
+
+    pub(crate) fn close_prompts(&mut self, chat_id: &str) {
+        for (_, sender) in self.prompts.chats.remove(chat_id).into_iter().flatten() {
+            sender.send_replace(PromptPhase::Closed);
+        }
+    }
+}
+
+/// Clients see neither a queued message nor a provisional send (the ACP
+/// encoder hides the same two).
+fn is_hidden(message: &ChatMessage) -> bool {
+    message.metadata.as_ref().is_some_and(|metadata| {
+        ["queued", "provisional"]
+            .iter()
+            .any(|key| metadata.get(*key).and_then(serde_json::Value::as_bool) == Some(true))
+    })
+}

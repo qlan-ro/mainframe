@@ -23,6 +23,8 @@ pub(crate) struct LiveStub {
     pub(crate) not_ready: AtomicBool,
     /// Sessions never confirm they stopped.
     pub(crate) refuse_kill: AtomicBool,
+    /// Sessions refuse the user's Stop, as a CLI that ignores the interrupt.
+    pub(crate) refuse_interrupt: AtomicBool,
 }
 
 impl LiveStub {

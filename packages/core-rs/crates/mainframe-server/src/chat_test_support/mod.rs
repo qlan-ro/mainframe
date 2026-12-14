@@ -224,6 +224,11 @@ impl AdapterSession for StubSession {
         ok()
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        if let Some(live) = &self.live
+            && live.refuse_interrupt.load(Ordering::SeqCst)
+        {
+            return Box::pin(async { Err(AdapterError::Timeout("the stub ignores the Stop")) });
+        }
         ok()
     }
     fn set_model(&self, _model: String) -> BoxFuture<'_, Result<(), AdapterError>> {

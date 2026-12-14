@@ -1,5 +1,6 @@
 //! A task result in the chat's queue: the user's retry of a stalled one,
 //! and withdrawing one its parent already read through a tool.
+use super::queued_message_actions::Removal;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput, ResultAction};
 use mainframe_types::chat::ChatStatus;
@@ -212,7 +213,7 @@ impl ChatManager {
     fn update_result_view(&self, chat_id: &str, read: &QueuedInput, rest: Option<&QueuedInput>) {
         match rest {
             Some(row) => self.show_rewritten_input(chat_id, row),
-            None => self.forget_queued_input(chat_id, read),
+            None => self.forget_queued_input(chat_id, read, Removal::Removed),
         }
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);

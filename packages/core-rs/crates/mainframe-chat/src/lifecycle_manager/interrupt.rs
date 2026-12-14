@@ -18,7 +18,7 @@ impl ChatLifecycleManager {
         if adapter == "codex" {
             return self.interrupt_codex(chat_id, &cell, session).await;
         }
-        self.interrupt_legacy(chat_id).await;
+        self.interrupt_legacy(chat_id).await?;
         Ok(InterruptOutcome::Stopped)
     }
 
@@ -83,14 +83,14 @@ impl ChatLifecycleManager {
             });
     }
 
-    async fn interrupt_legacy(&self, chat_id: &str) {
+    async fn interrupt_legacy(&self, chat_id: &str) -> Result<(), AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
-            return;
+            return Ok(());
         };
         let session = {
             let guard = cell.lock_recover();
             let Some(session) = guard.session.as_ref().filter(|s| s.is_spawned()) else {
-                return;
+                return Ok(());
             };
             session.clone()
         };
@@ -115,7 +115,7 @@ impl ChatLifecycleManager {
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
         self.track_interrupt_exit(chat_id, &cell);
         let outcome = session.interrupt().await;
-        self.conclude_stop(chat_id, outcome, withdrawn);
+        self.conclude_stop(chat_id, outcome, withdrawn)
     }
 
     fn track_interrupt_exit(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
@@ -139,21 +139,23 @@ impl ChatLifecycleManager {
         });
     }
 
-    /// A Stop that worked settles the gates it took; one that failed puts them back.
+    /// A Stop that worked settles the gates it took; one that failed puts them
+    /// back and fails, so its caller knows the turn goes on.
     fn conclude_stop(
         &self,
         chat_id: &str,
         outcome: Result<(), AdapterError>,
         withdrawn: Vec<mainframe_types::adapter::ControlRequest>,
-    ) {
+    ) -> Result<(), AdapterError> {
         let permissions = &self.shared.permissions;
         if let Err(err) = outcome {
             warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
             permissions.lock_recover().restore(chat_id, withdrawn);
-            return;
+            return Err(err);
         }
         let settled = permissions.lock_recover().settle(chat_id, withdrawn);
         self.settle_gates(chat_id, settled);
+        Ok(())
     }
 
     /// Gates the daemon stopped waiting on: every client still holding one is

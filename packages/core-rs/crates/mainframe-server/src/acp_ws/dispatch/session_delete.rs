@@ -1,23 +1,24 @@
 //! `session/delete`: a soft delete. The session stops on every connection as
 //! a `session/close` would stop it there, then no list, resume or prompt finds
-//! it again. Its worktree, branch, provider transcript and attachments stay.
-//! A session this profile cannot see, or one already deleted, replies `{}`.
-//! When the session will not stop, every connection keeps it active.
+//! it again. Every prompt it holds that is not inserted yet, from every
+//! connection, is withdrawn as closed, in order with the session's admissions.
+//! Its worktree, branch, provider transcript and attachments stay. A session
+//! this profile cannot see, or one already deleted, replies `{}`. When the
+//! session will not stop, every connection keeps it active, with the requests
+//! it holds open.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use mainframe_acp::rpc;
 use mainframe_chat::chat_manager::is_side_chat;
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest, error_codes};
 use mainframe_types::acp::session::DeleteSessionRequest;
-use mainframe_types::sync::LockExt as _;
 use serde_json::json;
 
 use crate::ctx::AppCtx;
 
-use super::super::facade_conn::FacadeConnection;
-use super::session_close::{release_pending, turn_ended};
-use super::session_pending::PendingRequests;
+use super::super::facade_conn::{FacadeConnection, SessionLockWait};
+use super::super::turn_end::TurnEnd;
 use super::session_scope::profile_chat;
 
 pub(super) fn start_delete(
@@ -33,11 +34,19 @@ pub(super) fn start_delete(
     };
     // Here, on the socket loop, so a prompt sent after the delete is refused.
     let was_active = connection.deactivate(&session_id);
+    // Both queued here too, so the delete cannot overtake an earlier prompt.
+    let place = ctx.chat.prompts.enter_gate(&session_id);
     let wait = connection.enqueue_prompt_lock(&session_id);
     let (ctx, connection) = (Arc::clone(ctx), Arc::clone(connection));
     tokio::spawn(async move {
         let _guard = wait.guard().await;
-        let response = match delete(&ctx, &connection, &session_id, was_active).await {
+        let deleting = Deleting {
+            requester: &connection,
+            session_id: &session_id,
+            was_active,
+            place,
+        };
+        let response = match delete(&ctx, deleting).await {
             Ok(()) => rpc::success_response(request.id, json!({})),
             Err(error) => rpc::error_response(request.id, error),
         };
@@ -45,12 +54,21 @@ pub(super) fn start_delete(
     });
 }
 
-async fn delete(
-    ctx: &AppCtx,
-    requester: &Arc<FacadeConnection>,
-    session_id: &str,
+/// One `session/delete`, with the gate place it took as it arrived.
+struct Deleting<'a> {
+    requester: &'a Arc<FacadeConnection>,
+    session_id: &'a str,
     was_active: bool,
-) -> Result<(), JsonRpcErrorObject> {
+    place: SessionLockWait,
+}
+
+async fn delete(ctx: &AppCtx, deleting: Deleting<'_>) -> Result<(), JsonRpcErrorObject> {
+    let Deleting {
+        requester,
+        session_id,
+        was_active,
+        place,
+    } = deleting;
     let mut peers = Vec::new();
     if was_active {
         peers.push(Arc::clone(requester));
@@ -61,56 +79,39 @@ async fn delete(
         )),
         Ok(_) => {
             peers.extend(ctx.chat.facade_hub.deactivate_session(session_id));
-            remove(ctx, session_id, &peers).await
+            // Once no connection admits a prompt for it, so this covers every one claimed.
+            let stop = ctx.chat.prompts.delete_session(session_id, place);
+            stop.run(stop_then_delete(ctx, session_id, &peers)).await
         }
         Err(error) if error.code == error_codes::RESOURCE_NOT_FOUND => Ok(()),
         Err(error) => Err(error),
     };
     if outcome.is_err() {
         for peer in &peers {
-            peer.activate(session_id);
+            peer.reactivate(session_id);
         }
     }
     outcome
 }
 
 /// Ends a running turn as `session/close` would, then deletes the session.
-/// What each connection holds open goes back to it when nothing stopped.
-async fn remove(
-    ctx: &AppCtx,
-    session_id: &str,
-    peers: &[Arc<FacadeConnection>],
-) -> Result<(), JsonRpcErrorObject> {
-    let held = Mutex::new(
-        peers
-            .iter()
-            .map(|peer| PendingRequests::take(peer, session_id))
-            .collect::<Vec<_>>(),
-    );
-    let outcome = stop_then_delete(ctx, session_id, peers, &held).await;
-    held.lock_recover()
-        .drain(..)
-        .for_each(PendingRequests::restore);
-    outcome
-}
-
+/// The stop withdraws the gates it settles from every connection; the rest
+/// are withdrawn once the session stopped.
 async fn stop_then_delete(
     ctx: &AppCtx,
     session_id: &str,
     peers: &[Arc<FacadeConnection>],
-    held: &Mutex<Vec<PendingRequests>>,
 ) -> Result<(), JsonRpcErrorObject> {
     let manager = &ctx.chat.chat_manager;
     let hub = &ctx.chat.facade_hub;
-    let mut finished = hub.subscribe_turn_finished();
+    let end = TurnEnd::watch(hub, manager, session_id);
     // A killed process ends its turn without reporting it, so the turn is interrupted first.
-    if manager.is_chat_working(session_id) {
+    if end.running() {
         if let Err(error) = manager.stop_chat(session_id).await {
             tracing::warn!(session_id, %error, "session/delete could not interrupt the turn");
             return Err(rpc::internal_error("session could not be stopped"));
         }
-        withdraw(held);
-        if !turn_ended(&mut finished, ctx, session_id).await {
+        if !end.ended(manager, session_id).await {
             tracing::warn!(
                 session_id,
                 "session/delete timed out waiting for the turn to end"
@@ -119,9 +120,8 @@ async fn stop_then_delete(
         }
     }
     let settled = async {
-        withdraw(held);
         for peer in peers {
-            release_pending(peer, session_id);
+            peer.withdraw_gates(peer.take_session_gates(session_id));
             hub.flush_connection(peer);
         }
     };
@@ -137,10 +137,4 @@ async fn stop_then_delete(
             Err(rpc::internal_error("session could not be deleted"))
         }
     }
-}
-
-fn withdraw(held: &Mutex<Vec<PendingRequests>>) {
-    held.lock_recover()
-        .drain(..)
-        .for_each(PendingRequests::withdraw);
 }

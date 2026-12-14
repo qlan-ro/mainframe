@@ -72,13 +72,16 @@ impl ChatManager {
     }
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
-    pub async fn interrupt_chat(&self, chat_id: &str) {
-        if let Err(error) = self.stop_chat(chat_id).await {
-            self.emit(DaemonEvent::Error {
-                chat_id: Some(chat_id.to_owned()),
-                error: error.to_string(),
-            });
-        }
+    /// False when the Stop failed, which is reported as an error event.
+    pub async fn interrupt_chat(&self, chat_id: &str) -> bool {
+        let Err(error) = self.stop_chat(chat_id).await else {
+            return true;
+        };
+        self.emit(DaemonEvent::Error {
+            chat_id: Some(chat_id.to_owned()),
+            error: error.to_string(),
+        });
+        false
     }
 
     /// Stops the chat's background tasks without stopping its session.

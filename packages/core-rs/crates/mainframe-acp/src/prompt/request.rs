@@ -1,0 +1,91 @@
+//! Validating `session/prompt`, `session/cancel` and `$/cancel_request`
+//! params. A prompt that fails here is never inserted.
+
+use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, PromptSendMeta};
+use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, RequestId};
+use mainframe_types::acp::prompt::{
+    CancelRequestNotification, IDEMPOTENCY_KEY_MAX_CHARS, PromptRequest,
+};
+use mainframe_types::acp::session::CancelSessionNotification;
+use serde_json::Value;
+
+use crate::rpc::invalid_params;
+
+/// A valid `session/prompt`: the text the agent receives and the Mainframe
+/// send context. The idempotency key is never echoed back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedPrompt {
+    pub session_id: String,
+    pub text: String,
+    pub idempotency_key: Option<String>,
+    pub send: PromptSendMeta,
+}
+
+pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorObject> {
+    let params = params.ok_or_else(|| invalid_params("session/prompt requires params"))?;
+    let request: PromptRequest =
+        serde_json::from_value(params).map_err(|error| invalid_params(&error.to_string()))?;
+    if let Some(key) = &request.idempotency_key
+        && !(1..=IDEMPOTENCY_KEY_MAX_CHARS).contains(&key.chars().count())
+    {
+        return Err(invalid_params("idempotencyKey must be 1 to 255 characters"));
+    }
+    if request.prompt.is_empty() {
+        return Err(invalid_params(
+            "prompt must hold at least one content block",
+        ));
+    }
+    let send = send_meta(request.meta.as_ref())?;
+    validate_command(&send)?;
+    let text = super::content::render(&request.prompt)?;
+    if text.trim().is_empty() && send.attachment_ids.as_ref().is_none_or(Vec::is_empty) {
+        return Err(invalid_params("prompt has no text"));
+    }
+    Ok(ParsedPrompt {
+        session_id: request.session_id,
+        text,
+        idempotency_key: request.idempotency_key,
+        send,
+    })
+}
+
+/// The session a `session/cancel` names. A malformed one is dropped: a
+/// notification gets no reply.
+pub fn parse_cancel(params: Option<Value>) -> Option<String> {
+    let note: CancelSessionNotification = serde_json::from_value(params?).ok()?;
+    Some(note.session_id)
+}
+
+/// The request a `$/cancel_request` names. A malformed one is dropped.
+pub fn parse_cancel_request(params: Option<Value>) -> Option<RequestId> {
+    let note: CancelRequestNotification = serde_json::from_value(params?).ok()?;
+    Some(note.request_id)
+}
+
+/// A plain ACP peer sends no Mainframe context; one that does must send it
+/// well formed, or a delivery preference could be silently ignored.
+fn send_meta(meta: Option<&Value>) -> Result<PromptSendMeta, JsonRpcErrorObject> {
+    let Some(context) = meta
+        .and_then(|meta| meta.get(MAINFRAME_META_NAMESPACE))
+        .filter(|context| !context.is_null())
+    else {
+        return Ok(PromptSendMeta::default());
+    };
+    serde_json::from_value(context.clone())
+        .map_err(|error| invalid_params(&format!("_meta[\"{MAINFRAME_META_NAMESPACE}\"]: {error}")))
+}
+
+/// A named command reaches the CLI as a slash invocation, so its name must
+/// stay a bare identifier.
+fn validate_command(send: &PromptSendMeta) -> Result<(), JsonRpcErrorObject> {
+    let Some(command) = &send.command else {
+        return Ok(());
+    };
+    if !mainframe_types::ids::is_safe_identifier(&command.name) {
+        return Err(invalid_params("command.name must match ^[a-zA-Z0-9_-]+$"));
+    }
+    if command.source.is_empty() {
+        return Err(invalid_params("command.source must be non-empty"));
+    }
+    Ok(())
+}

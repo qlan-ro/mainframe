@@ -1,8 +1,11 @@
 //! The stub's `Adapter` half: it registers, reports itself installed, and
 //! hands out `StubSession`s.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use mainframe_types::display::ToolCategories;
 
 use super::*;
 
@@ -75,4 +78,13 @@ impl Adapter for StubAdapter {
         })
     }
     fn kill_all(&self) {}
+    /// A live stub's `Task` launches sub-agents, as Claude's do.
+    fn get_tool_categories(&self) -> Option<ToolCategories> {
+        self.live.as_ref().map(|_| ToolCategories {
+            subagent: HashSet::from(["Task".to_owned()]),
+            explore: HashSet::new(),
+            hidden: HashSet::new(),
+            progress: HashSet::new(),
+        })
+    }
 }

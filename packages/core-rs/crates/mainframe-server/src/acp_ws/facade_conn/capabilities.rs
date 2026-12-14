@@ -72,6 +72,11 @@ impl FacadeConnection {
     pub(crate) fn is_turn_rows_opted_in(&self) -> bool {
         self.options().turn_rows
     }
+
+    /// Queue snapshots, and the draft of a withdrawn queued prompt.
+    pub(crate) fn is_queued_prompts_opted_in(&self) -> bool {
+        self.options().queued_prompts
+    }
 }
 
 #[cfg(test)]

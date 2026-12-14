@@ -88,6 +88,7 @@ impl ChatManager {
         if is_queued {
             return Ok(Some(message.id));
         }
+        self.reveal_send(chat_id, &message.id);
         self.event_handler
             .notify_chat_surface(self.shared.turn_started_event(chat_id));
         Ok(None)
@@ -141,6 +142,7 @@ impl ChatManager {
         }
         self.record_message_context(post, chat_id, content);
         if !is_queued {
+            self.reveal_send(chat_id, &message.id);
             self.event_handler
                 .notify_chat_surface(self.shared.turn_started_event(chat_id));
         }

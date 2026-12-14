@@ -58,7 +58,7 @@ pub use capabilities::{
 };
 pub use client_options::{ClientOptions, OptInNotification};
 pub use connection::{
-    DaemonInfo, DispatchOutcome, dispatch_with_prompt, initialize_required, initialize_too_late,
+    DaemonInfo, DispatchOutcome, dispatch_frame, initialize_required, initialize_too_late,
 };
 pub use encoder::delta::EncodedDelta;
 pub use encoder::{EncodedItem, ItemRole, encode};
@@ -67,7 +67,6 @@ pub use gates::{
     GateAnswerError, GateKind, deny as deny_gate, gate_request_id, parse_reply as parse_gate_reply,
     present as present_gate,
 };
-pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};
 pub use replay_previews::{FULL_RESULT_CONTAINERS, PREVIEW_BYTES, preview_ids, preview_item};
 pub use resume::{
