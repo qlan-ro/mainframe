@@ -135,7 +135,24 @@ export const Image = ({ source, testID, style }: BaseProps) => (
   <img data-testid={testID} src={(source as { uri?: string } | undefined)?.uri} style={flattenStyle(style)} alt="" />
 );
 
-export const StatusBar = () => null;
+export const StatusBar = Object.assign(() => null, {
+  setBarStyle: (_style: string, _animated?: boolean) => undefined,
+});
+
+type AppStateListener = (state: string) => void;
+const appStateListeners = new Set<AppStateListener>();
+// Tests call `AppState.emit(...)` to drive app-state transitions.
+export const AppState = {
+  currentState: 'active',
+  addEventListener: (_event: string, listener: AppStateListener) => {
+    appStateListeners.add(listener);
+    return { remove: () => appStateListeners.delete(listener) };
+  },
+  emit: (state: string) => {
+    AppState.currentState = state;
+    appStateListeners.forEach((listener) => listener(state));
+  },
+};
 
 // Tests set `AccessibilityInfo.reduceMotion` to drive the reduced-motion setting.
 export const AccessibilityInfo = {
