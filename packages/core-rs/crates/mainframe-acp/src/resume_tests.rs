@@ -12,3 +12,6 @@ mod turn_start;
 
 #[path = "resume_tests_deferred_seed.rs"]
 mod deferred_seed;
+
+#[path = "resume_tests_state_only.rs"]
+mod state_only;

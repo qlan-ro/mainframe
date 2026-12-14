@@ -11,7 +11,15 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 import { mfToast } from '@/lib/toast';
 import { deferred, STAGED } from './acp-plane-kit';
-import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, userMessageUpdate } from './acp-test-kit';
+import {
+  CHAT_ID,
+  compactionUpdate,
+  flushMicrotasks,
+  makeChat,
+  makeController,
+  makeMsg,
+  userMessageUpdate,
+} from './acp-test-kit';
 
 const SETTLE_MS = 50;
 const CREATED = { _meta: { '_mainframe.dev': { created: true } } };
@@ -104,8 +112,8 @@ it.each<[string, (rig: Rig) => unknown, { state: string; run: unknown; toasts?: 
   const rig = await loaded();
   rig.running();
   rig.says('a1');
-  rig.acpClient.emitCompaction(CHAT_ID, 'started');
-  rig.acpClient.emitCompaction(CHAT_ID, 'reset');
+  rig.acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'in_progress'));
+  rig.acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'failed'));
   rig.idle('end_turn');
 
   await meanwhile(rig);
@@ -118,7 +126,7 @@ it.each<[string, (rig: Rig) => unknown, { state: string; run: unknown; toasts?: 
 });
 
 it('keeps a send made while a replay was reporting the turn before it idle', async () => {
-  const rig = controller({ capabilities: { replayComplete: true } });
+  const rig = controller({ holdReplay: true });
   const loading = rig.ctrl.load();
   await flushMicrotasks();
   rig.idle('end_turn');
@@ -176,21 +184,26 @@ it('fails the run a send began, but not the one a failed steer was meant for', a
   const rig = await loaded();
   rig.running();
   rig.says('a1');
-  rig.acpClient.prompt = vi.fn().mockRejectedValue(new Error('offline'));
+  const refused = async () => {
+    await rig.ctrl.sendMessage(makeMsg('More'));
+    const { promptCalls } = rig.acpClient;
+    promptCalls[promptCalls.length - 1]!.refuse({ code: -32603, message: 'offline' });
+    await flushMicrotasks();
+  };
 
-  await expect(rig.ctrl.sendMessage(makeMsg('More'))).rejects.toThrow('offline');
+  await refused();
   expect(rig.state()).toBe('running');
   expect(rig.run()).toEqual({ after: null, confirmed: true });
 
   rig.idle('end_turn');
   await vi.advanceTimersByTimeAsync(SETTLE_MS);
-  await expect(rig.ctrl.sendMessage(makeMsg('More'))).rejects.toThrow('offline');
+  await refused();
   expect(rig.state()).toBe('error');
   expect(rig.run()).toBeNull();
 });
 
 it('does not guess where a run began that a load or a reconnect found under way', async () => {
-  const rig = controller({ capabilities: STAGED });
+  const rig = controller({ capabilities: STAGED, holdReplay: true });
   const loading = rig.ctrl.load();
   await flushMicrotasks();
   rig.asked('u1');
@@ -209,6 +222,6 @@ it('does not guess where a run began that a load or a reconnect found under way'
   rig.running();
   rig.acpClient.emitReplayComplete(CHAT_ID);
   await flushMicrotasks();
-  expect(rig.acpClient.resumeCalls[1]!.cursor).toEqual({ type: 'item', itemId: 'a1' });
+  expect(rig.acpClient.resumeCalls[1]!.cursor).toEqual({ type: '_mainframe.dev/item', itemId: 'a1' });
   expect(rig.run()).toEqual({ confirmed: true });
 });

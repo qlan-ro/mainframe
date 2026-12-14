@@ -1,9 +1,10 @@
-import type {
-  HistoryPageResult,
-  HistorySearchResult,
-  HistoryState,
-  HistoryWindow,
-  ReplayCursor,
+import {
+  REVISION_REPLAY_CURSOR,
+  type HistoryPageResult,
+  type HistorySearchResult,
+  type HistoryState,
+  type HistoryWindow,
+  type ReplayCursor,
 } from '@qlan-ro/mainframe-types';
 import type { HistoryHost, HistoryLoadState, HistoryPreferences, HistoryTrace } from './acp-history-ports';
 import { pageLiveHistory } from './acp-history-page';
@@ -111,7 +112,7 @@ export class AcpHistory {
 
   window(cursor: ReplayCursor): HistoryWindow {
     const turns = this.preferences.historyTurns();
-    return cursor.type === 'revision' ? { floorItemId: this.state.floorItemId, turns } : { turns };
+    return cursor.type === REVISION_REPLAY_CURSOR ? { floorItemId: this.state.floorItemId, turns } : { turns };
   }
 
   get loadGeneration(): number {

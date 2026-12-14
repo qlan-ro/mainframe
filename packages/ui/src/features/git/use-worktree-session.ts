@@ -3,13 +3,13 @@
  * switches the sessions runtime to it.
  *
  * The caller resolves `adapterId` from the active thread's `custom.adapterId`
- * (via activeSessionCustom) with `'claude'` as the fallback — it is REQUIRED by
- * createChat's CreateChatBody. Passed as an arg rather than read here so the
- * hook remains runtime-provider-free (simpler to test).
+ * (via activeSessionCustom) with `'claude'` as the fallback: it picks the ACP
+ * connection the session is created on. Passed as an arg rather than read here
+ * so the hook remains runtime-provider-free (simpler to test).
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { createChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { getProjectWorktrees } from '@/lib/api/git';
 import { resolveWorktree } from './worktree-resolve';
 
@@ -20,12 +20,11 @@ export function useWorktreeSession(port: number, projectId: string | undefined, 
       if (!projectId) return;
       const worktrees = await getProjectWorktrees(port, projectId);
       const wt = resolveWorktree(worktrees, { dirName: worktreeDirName, branchName });
-      if (!wt) return;
-      const chat = await createChat(port, {
+      const branch = branchName ?? wt?.branch;
+      if (!wt || !branch) return;
+      const chat = await createAcpSession(port, adapterId, {
         projectId,
-        adapterId,
-        worktreePath: wt.path,
-        ...(branchName ? { branchName } : {}),
+        worktree: { path: wt.path, branchName: branch },
       });
       await aui.threads.reload();
       // chat.id IS the remoteId; the reload resolves the new chat into a thread

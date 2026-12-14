@@ -17,6 +17,8 @@ export interface RunStart {
   readonly replayed?: boolean;
   /** Only this client's send says so. */
   readonly optimistic?: boolean;
+  /** The turn itself waits on the user (`requires_action`), not only its background work. */
+  readonly waiting?: boolean;
 }
 
 export function runStarted(state: ChatThreadState, start: RunStart): RunInProgress {

@@ -17,12 +17,12 @@ use mainframe_adapter_mock::MockCliAdapter;
 use serde_json::{Value, json};
 use support::WsClient;
 use support::barrier_adapter::BarrierAdapter;
-use support::facade::spawn_facade_server_with;
+use support::facade::{activate, spawn_facade_server_with};
 
 /// Read events until one satisfies `wanted`, discarding the rest (heartbeats
 /// interleave with everything else on this socket) — bounded so a genuine
-/// hang fails the test instead of hanging the suite.
-async fn read_until(ws: &mut WsClient, wanted: impl Fn(&Value) -> bool) -> Value {
+/// hang fails the test, naming the frame `what` it waited for.
+async fn read_until(ws: &mut WsClient, what: &str, wanted: impl Fn(&Value) -> bool) -> Value {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             let event = ws.read_event().await;
@@ -32,10 +32,10 @@ async fn read_until(ws: &mut WsClient, wanted: impl Fn(&Value) -> bool) -> Value
         }
     })
     .await
-    .expect("wanted frame did not arrive within the timeout")
+    .unwrap_or_else(|_| panic!("{what} did not arrive within the timeout"))
 }
 
-/// Connect and negotiate against a facade server.
+/// Connect and negotiate against a facade server, opted into heartbeats.
 async fn connect(facade: &support::facade::FacadeServer) -> WsClient {
     let mut ws = WsClient::connect(
         facade.server.addr,
@@ -46,10 +46,11 @@ async fn connect(facade: &support::facade::FacadeServer) -> WsClient {
     .unwrap();
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 0, "method": "initialize",
-        "params": { "protocolVersion": 2, "info": { "name": "x", "version": "1" } }
+        "params": { "protocolVersion": 2, "info": { "name": "x", "version": "1" },
+            "capabilities": { "_meta": { "_mainframe.dev": { "heartbeat": true } } } }
     }))
     .await;
-    let init_reply = read_until(&mut ws, |v| v["id"] == json!(0)).await;
+    let init_reply = read_until(&mut ws, "the initialize reply", |v| v["id"] == json!(0)).await;
     assert!(init_reply.get("result").is_some());
     ws
 }
@@ -68,21 +69,22 @@ async fn connect(facade: &support::facade::FacadeServer) -> WsClient {
 async fn a_cancel_for_the_same_session_lands_after_its_prompt_is_in_flight() {
     let (adapter, release) = BarrierAdapter::new();
     let interrupts = adapter.interrupt_log();
+    let entered = adapter.spawn_entered();
     let facade = spawn_facade_server_with(Arc::new(adapter), 50).await;
     let chat_a = facade.chat_id.clone();
     let mut ws = connect(&facade).await;
+    activate(&mut ws, &facade, &chat_a, 10).await;
 
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 1, "method": "session/prompt",
         "params": { "sessionId": chat_a, "prompt": [{ "type": "text", "text": "hi" }] }
     }))
     .await;
-    // The heartbeat proves the prompt is already in flight and the socket
-    // loop free, so the cancel below genuinely races it.
-    let _ = read_until(&mut ws, |v| {
-        v["method"] == json!("_mainframe.dev/heartbeat")
-    })
-    .await;
+    // A cancel that arrives before the prompt is admitted withdraws it, so it
+    // never spawns; wait until it is inside `spawn()`, holding the lock.
+    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+        .await
+        .expect("the prompt reached the adapter's spawn");
 
     ws.send_json(&json!({
         "jsonrpc": "2.0", "method": "session/cancel",
@@ -98,14 +100,17 @@ async fn a_cancel_for_the_same_session_lands_after_its_prompt_is_in_flight() {
         "jsonrpc": "2.0", "id": 2, "method": "definitely/not-a-method", "params": {}
     }))
     .await;
-    let _ = read_until(&mut ws, |v| v["id"] == json!(2)).await;
+    let _ = read_until(&mut ws, "the fencing request's reply", |v| {
+        v["id"] == json!(2)
+    })
+    .await;
     assert!(
         interrupts.lock_recover().is_empty(),
         "a cancel must not interrupt a turn its own prompt has not started yet"
     );
 
     let _ = release.send(());
-    let prompt_reply = read_until(&mut ws, |v| v["id"] == json!(1)).await;
+    let prompt_reply = read_until(&mut ws, "the prompt reply", |v| v["id"] == json!(1)).await;
     assert!(prompt_reply.get("result").is_some() || prompt_reply.get("error").is_some());
 
     mainframe_runtime::test_support::poll_until(
@@ -131,6 +136,7 @@ async fn a_slow_prompt_does_not_block_other_frames() {
     let chat_a = facade.chat_id.clone();
     let chat_b = facade.create_chat().await;
     let mut ws = connect(&facade).await;
+    activate(&mut ws, &facade, &chat_a, 10).await;
 
     // Chat A's prompt spawns a session whose adapter blocks indefinitely.
     ws.send_json(&json!({
@@ -140,21 +146,21 @@ async fn a_slow_prompt_does_not_block_other_frames() {
     .await;
 
     // The heartbeat still arrives — the socket loop is not stuck on A.
-    let heartbeat = read_until(&mut ws, |v| {
+    let heartbeat = read_until(&mut ws, "a heartbeat", |v| {
         v["method"] == json!("_mainframe.dev/heartbeat")
     })
     .await;
-    assert_eq!(heartbeat["params"]["sequence"], json!(1));
+    assert!(heartbeat["params"]["sequence"].as_u64().unwrap() >= 1);
 
     // A session/resume for the UNRELATED chat B answers promptly too — Stop
     // and every other session method keep working on every chat while A's
     // cold start is still in flight.
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 2, "method": "session/resume",
-        "params": { "sessionId": chat_b, "cwd": "/tmp" }
+        "params": { "sessionId": chat_b, "cwd": facade.cwd() }
     }))
     .await;
-    let resume_reply = read_until(&mut ws, |v| v["id"] == json!(2)).await;
+    let resume_reply = read_until(&mut ws, "chat B's resume reply", |v| v["id"] == json!(2)).await;
     assert!(
         resume_reply.get("result").is_some(),
         "a session/resume for a different chat must not wait on A's blocked prompt, got {resume_reply}"
@@ -162,7 +168,7 @@ async fn a_slow_prompt_does_not_block_other_frames() {
 
     // Releasing the barrier lets A's prompt reply finally land.
     let _ = release.send(());
-    let prompt_reply = read_until(&mut ws, |v| v["id"] == json!(1)).await;
+    let prompt_reply = read_until(&mut ws, "the prompt reply", |v| v["id"] == json!(1)).await;
     assert!(
         prompt_reply.get("result").is_some() || prompt_reply.get("error").is_some(),
         "A's prompt must still complete once released, got {prompt_reply}"
@@ -196,6 +202,7 @@ async fn a_resume_waits_for_its_sessions_prompt_while_the_loop_keeps_answering()
     let chat_a = facade.chat_id.clone();
     let chat_b = facade.create_chat().await;
     let mut ws = connect(&facade).await;
+    activate(&mut ws, &facade, &chat_a, 10).await;
 
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 1, "method": "session/prompt",
@@ -204,7 +211,7 @@ async fn a_resume_waits_for_its_sessions_prompt_while_the_loop_keeps_answering()
     .await;
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 3, "method": "session/resume",
-        "params": { "sessionId": chat_a, "cwd": "/tmp" }
+        "params": { "sessionId": chat_a, "cwd": facade.cwd() }
     }))
     .await;
 
@@ -213,57 +220,63 @@ async fn a_resume_waits_for_its_sessions_prompt_while_the_loop_keeps_answering()
     // queued behind an unread socket.
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 2, "method": "session/resume",
-        "params": { "sessionId": chat_b, "cwd": "/tmp" }
+        "params": { "sessionId": chat_b, "cwd": facade.cwd() }
     }))
     .await;
-    let unrelated = read_until(&mut ws, |v| v["id"] == json!(2)).await;
+    let unrelated = read_until(&mut ws, "chat B's resume reply", |v| v["id"] == json!(2)).await;
     assert!(unrelated.get("result").is_some());
     assert_absent(&mut ws, 300, |v| v["id"] == json!(3)).await;
 
     let _ = release.send(());
-    let resumed = read_until(&mut ws, |v| v["id"] == json!(3)).await;
+    let resumed = read_until(&mut ws, "chat A's resume reply", |v| v["id"] == json!(3)).await;
     assert!(
         resumed.get("result").is_some(),
         "the resume must complete once the prompt releases the session, got {resumed}"
     );
 }
 
-/// The `session/resume` reply precedes every frame of its own replay. The
-/// client resets its accumulator when the reply resolves, so a replay frame
-/// that arrived first would be wiped — and since T-review the whole burst is
-/// queued from a spawned task, which is exactly where that order could slip.
+/// ACP's resume order on the wire: the history, one `replay_complete`, the
+/// current `state_update`, then the reply. The whole burst is queued from a
+/// spawned task, which is exactly where that order could slip.
 #[tokio::test]
-async fn a_resume_reply_precedes_every_frame_of_its_own_replay() {
+async fn a_resume_sends_its_replay_complete_and_state_before_the_reply() {
     let facade = spawn_facade_server_with(Arc::new(MockCliAdapter::default()), 5_000).await;
     let chat = facade.chat_id.clone();
     let mut ws = connect(&facade).await;
 
     ws.send_json(&json!({
         "jsonrpc": "2.0", "id": 7, "method": "session/resume",
-        "params": { "sessionId": chat, "cwd": "/tmp" }
+        "params": { "sessionId": chat, "cwd": facade.cwd(), "replayFrom": { "type": "start" } }
     }))
     .await;
 
-    // Everything the resume produces, in wire order.
+    // Everything the resume produces up to its reply, in wire order.
     let mut seen: Vec<Value> = Vec::new();
-    let reply_at = tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let frame = ws.read_event().await;
             let is_reply = frame["id"] == json!(7);
             seen.push(frame);
             if is_reply {
-                return seen.len() - 1;
+                return;
             }
         }
     })
     .await
     .expect("the resume must reply");
 
+    let kinds: Vec<&str> = seen
+        .iter()
+        .map(|frame| {
+            frame["params"]["update"]["sessionUpdate"]
+                .as_str()
+                .unwrap_or("reply")
+        })
+        .collect();
     assert_eq!(
-        reply_at, 0,
-        "no frame may precede the reply on this socket: {seen:?}"
+        kinds,
+        ["replay_complete", "state_update", "reply"],
+        "{seen:?}"
     );
-    // And the replay does follow it, so the ordering above is not vacuous.
-    let trailing = read_until(&mut ws, |v| v["method"] == json!("session/update")).await;
-    assert_eq!(trailing["params"]["sessionId"], json!(chat));
+    assert_eq!(seen[0]["params"]["sessionId"], json!(chat));
 }

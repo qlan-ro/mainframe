@@ -94,9 +94,12 @@ fn failed_metadata_writes_preserve_live_updates_and_rate_limit_errors() {
     assert_eq!(chat.last_context_total_tokens, Some(420));
     assert_storage_events(
         &h.deps.events(),
-        &["error", "process.ready", "todos.updated", "chat.updated"],
+        &["error", "process.ready", "chat.updated"],
     );
-    assert!(surface.0.lock().unwrap().iter().any(|e| matches!(e,
+    let surface = surface.0.lock().unwrap();
+    assert!(surface.iter().any(|e| matches!(e,
+        ChatSurfaceEvent::TodosChanged { chat_id, todos } if chat_id == "c1" && todos.is_empty())));
+    assert!(surface.iter().any(|e| matches!(e,
         ChatSurfaceEvent::Usage { usage, .. } if usage.total_tokens == 420)));
 }
 

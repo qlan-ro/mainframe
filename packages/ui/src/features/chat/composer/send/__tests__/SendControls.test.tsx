@@ -1,6 +1,6 @@
 /**
  * The composer's right end (C8, C9): Send when idle; Stop while anything runs, naming and ending all of it;
- * Stop plus the Queue / Steer split once there is something to send into a running turn.
+ * Stop plus one send arrow once there is something to send into a running turn.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -24,7 +24,7 @@ const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.h
   return {
     useWorld: create<World>(() => ({})),
     cancel: vi.fn(),
-    tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn() },
+    tasks: { stopBackgroundTask: vi.fn(), cancelDelegatedTask: vi.fn(), listBackgroundTasks: vi.fn() },
     toast: { success: vi.fn(), error: vi.fn() },
     focusComposerOf: vi.fn(),
     shortcut: vi.fn<(id: string, run: () => void) => void>(),
@@ -36,6 +36,7 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../../segments/use-submit-composition', () => ({ useCanSubmit: () => useWorld().draft ?? false }));
 vi.mock('@/lib/api/background-tasks', () => tasks);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
+vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
 vi.mock('../../focus-composer', () => ({ focusComposerOf }));
 vi.mock('../../../orchestration/use-session-items', () => ({ useSessionItems: () => useWorld().delegated ?? [] }));
 vi.mock('@/features/sessions/view-model/agent-provenance', () => ({ delegatedTasksOf: (items: unknown) => items }));
@@ -50,6 +51,7 @@ vi.mock('../../../runtime/chat-extras', () => {
   return { useChatExtras, useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(useChatExtras()) };
 });
 
+import { childOf, connectTaskStops } from '@/features/session-panel/__tests__/task-stop-kit';
 import { useHeldQueue } from '../../queue/held-queue-store';
 import { SendControls } from '../SendControls';
 import { useComposerStop } from '../use-stop';
@@ -71,7 +73,12 @@ function show(world: World) {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  for (const request of [cancel, ...Object.values(tasks)]) request.mockResolvedValue(undefined);
+  for (const request of [cancel, tasks.stopBackgroundTask, tasks.cancelDelegatedTask])
+    request.mockResolvedValue(undefined);
+  // The daemon's list names the launch of each background task the chat's events count.
+  tasks.listBackgroundTasks.mockImplementation(async () =>
+    (useWorld.getState().tasks ?? []).map((kind) => ({ id: kind, kind, toolUseId: `call-${kind}`, status: 'running' })),
+  );
   useUiPrefs.setState({ enterWhileRunning: 'queue' });
   resetAdapters();
   const adapter = { description: '', installed: true, models: [] };
@@ -89,12 +96,11 @@ const buttons = () =>
   });
 
 describe('what it shows', () => {
-  const SPLIT = ['Queue message', 'Queue or steer'];
   it.each<[string, World, string[]]>([
     ['nothing to send', {}, ['(Send)']],
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Stop the turn', ...SPLIT]],
+    ['a running turn and a draft', { running: true, draft: true }, ['Stop the turn', 'Queue message']],
     ['a turn being stopped', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
     ['sub-agents alone', { delegated: TWO_AGENTS }, ['Stop 2 sub-agents']],
     ['sub-agents alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Stop 2 sub-agents', 'Send']],
@@ -134,15 +140,22 @@ describe('what it shows', () => {
 describe('Stop', () => {
   const click = () => fireEvent.click(screen.getByTestId('chat-composer-cancel'));
 
-  it('cancels the turn and every sub-agent, says so, and leaves the keyboard in its composer', async () => {
+  it('cancels the turn and every sub-agent, says so once they stopped, and leaves the keyboard in its composer', async () => {
+    const facade = await connectTaskStops();
+    facade.agent('chat-1', 'call-agent');
     show({ running: true, tasks: ['agent'], delegated: TWO_AGENTS.slice(0, 1) });
     click();
 
     expect(cancel).toHaveBeenCalledOnce();
-    expect(tasks.stopBackgroundTask).toHaveBeenCalledExactlyOnceWith('chat-1', 'agent');
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
     expect(focusComposerOf).toHaveBeenCalledExactlyOnceWith(screen.getByTestId('chat-composer-cancel'));
+    // The turn's cancel leaves a background agent running: it gets its own.
+    const own = { method: 'session/cancel', params: { sessionId: childOf('chat-1', 'call-agent') } };
+    await waitFor(() => expect(facade.cancels()).toEqual([own]));
+    expect(toast.success).not.toHaveBeenCalled();
+    facade.agentIdle('chat-1', 'call-agent');
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped · 2 sub-agents stopped'));
+    expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
   it('with only sub-agents running, cancels no turn, and takes back the held rows not yet sent', async () => {
@@ -154,7 +167,7 @@ describe('Stop', () => {
 
     expect(cancel).not.toHaveBeenCalled();
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledOnce();
-    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1')).toBe(false);
+    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1', 'key-m1')).toBe(false);
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped 1 sub-agent'));
   });
 
@@ -166,6 +179,19 @@ describe('Stop', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', { description: 'daemon gone' }),
     );
+  });
+
+  it('reports a sub-agent its chat’s connection does not offer to stop, and never kills it another way', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await connectTaskStops();
+    show({ tasks: ['agent'] });
+    click();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not stop everything', {
+        description: '“A sub-agent” can no longer be stopped here.',
+      }),
+    );
+    expect(tasks.stopBackgroundTask).not.toHaveBeenCalled();
   });
 
   it.each<[string, World]>([
@@ -196,43 +222,32 @@ describe('Stop', () => {
   });
 });
 
-describe('the Queue / Steer split', () => {
-  const openMenu = () => fireEvent.pointerDown(screen.getByTestId('chat-composer-send-options'), { button: 0 });
+describe('the send arrow while a turn runs', () => {
+  const arrow = () => screen.getByTestId('chat-composer-send-running');
 
-  it.each<[EnterWhileRunning, string, EnterWhileRunning, Record<EnterWhileRunning, string>]>([
-    ['queue', 'Queue message', 'steer', { queue: '↵', steer: '⌥↵' }],
-    ['steer', 'Steer: add to the running turn', 'queue', { queue: '⌥↵', steer: '↵' }],
-  ])('with %s preferred does that, and offers both in its menu', async (preferred, label, other, keys) => {
+  it.each<[EnterWhileRunning, string, string]>([
+    ['queue', 'Queue message', 'Alt+Enter to steer instead'],
+    ['steer', 'Steer: add to the running turn', 'Alt+Enter to queue instead'],
+  ])('with %s preferred does that, looks the same, and tells screen readers both keys', (preferred, name, other) => {
     useUiPrefs.setState({ enterWhileRunning: preferred });
     show({ running: true, draft: true });
 
-    const main = screen.getByTestId('chat-composer-send-running');
-    expect(main).toHaveAccessibleName(label);
-    expect(main).toHaveTextContent(new RegExp(`^${preferred}$`, 'i'));
-    fireEvent.click(main);
+    expect(arrow()).toHaveAccessibleName(name);
+    expect(arrow()).toHaveAccessibleDescription(other);
+    expect(arrow()).toHaveAttribute('aria-keyshortcuts', 'Enter');
+    expect(arrow()).toHaveTextContent('');
+    expect(screen.getByTestId('chat-composer-cancel')).toBeEnabled();
+    fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith(preferred);
-
-    openMenu();
-    expect(await screen.findByTestId('chat-composer-send-queue')).toHaveTextContent(
-      `QueueSend when the agent finishes${keys.queue}`,
-    );
-    expect(screen.getByTestId('chat-composer-send-steer')).toHaveTextContent(
-      `SteerAdd to the running turn without stopping it${keys.steer}`,
-    );
-    expect(screen.getByText('Choose what Enter does in Settings › Chat')).not.toHaveAttribute('role', 'menuitem');
-    fireEvent.click(screen.getByTestId(`chat-composer-send-${other}`));
-    expect(submit).toHaveBeenLastCalledWith(other);
   });
 
-  it('queues, and says why, for an agent that cannot take messages mid-turn', async () => {
+  it('queues, with no other way to offer, for an agent that cannot take messages mid-turn', () => {
     useUiPrefs.setState({ enterWhileRunning: 'steer' });
     show({ running: true, draft: true, adapterId: 'codex' });
-    expect(screen.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
 
-    openMenu();
-    expect(await screen.findByTestId('chat-composer-send-steer')).toHaveTextContent(
-      'SteerThis agent can’t take messages mid-turn, so it will queue',
-    );
-    expect(screen.queryByText('Choose what Enter does in Settings › Chat')).toBeNull();
+    expect(arrow()).toHaveAccessibleName('Queue message');
+    expect(arrow()).not.toHaveAccessibleDescription();
+    fireEvent.click(arrow());
+    expect(submit).toHaveBeenCalledExactlyOnceWith('queue');
   });
 });

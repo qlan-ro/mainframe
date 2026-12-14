@@ -1,15 +1,19 @@
 import {
   EMBED_VERSION,
   embedCommand,
+  embedFindCommand,
   embedRequestId,
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { ApiRequestError } from '@/lib/api/http';
+import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-batch';
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
 declare global {
   interface Window {
@@ -27,8 +31,26 @@ type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
 
 type Controller = Pick<
   AcpChatController,
-  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued'
+  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'
 >;
+type ChatState = ReturnType<Controller['getState']>;
+
+const queuedIds = (state: ChatState) => new Set(Object.values(state.interactions.queued).map((row) => row.messageId));
+
+/** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
+function heldRows(state: ChatState) {
+  const shown = inTranscript(state);
+  const now = Date.now();
+  return (useHeldQueue.getState().byChat[state.chatId] ?? [])
+    .map((row) => settled(row, now))
+    .filter((row) => !row.claim && !shown.has(row.messageId))
+    .map(shownHeld);
+}
+
+/** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */
+const isHeld = (state: ChatState, messageId: string) =>
+  !queuedIds(state).has(messageId) &&
+  (useHeldQueue.getState().byChat[state.chatId] ?? []).some((row) => row.messageId === messageId);
 
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
@@ -61,17 +83,28 @@ function observe(controller: Controller): () => void {
           pauseReason: delivery ? undefined : pauseReason,
           heldByWork,
         })),
+      heldRows: heldRows(state),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
+    commands.sync();
+    config.sync();
     const snapshot = JSON.stringify(event);
     if (lastState === snapshot) return;
     lastState = snapshot;
     post(event);
   };
+  const commands = sessionCommandsFeed(controller, post);
+  const config = sessionConfigFeed(controller, post);
   const unsubscribe = controller.subscribeState(publish);
+  const unsubscribeHeld = useHeldQueue.subscribe(publish);
   publish();
-  return unsubscribe;
+  return () => {
+    unsubscribe();
+    unsubscribeHeld();
+    commands.stop();
+    config.stop();
+  };
 }
 
 async function act(controller: Controller, command: EmbedComposerCommand) {
@@ -83,12 +116,25 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     return true;
   }
   if (!canSend(state)) return false;
+  if (command.type === 'send-held') {
+    // Sends exactly the rows the phone showed when the user pressed Send, or none if they changed.
+    const outcome = await controller.sendHeld(command.rows[0]!.messageId, command.rows);
+    return outcome === 'changed' ? ('held_changed' as const) : true;
+  }
+  if (command.type !== 'send' && isHeld(state, command.messageId)) return actOnHeld(state.chatId, command);
   if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
   if (command.type === 'edit-queued') {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
   return submit(controller, command);
+}
+
+function actOnHeld(chatId: string, command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
+  const held = useHeldQueue.getState();
+  if (command.type === 'edit-queued') return held.edit(chatId, command.messageId, command.text);
+  held.remove(chatId, command.messageId);
+  return true;
 }
 
 async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
@@ -112,7 +158,6 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
         sourceId: null,
         runConfig: command.steer ? withSteer(undefined) : undefined,
       },
-      command.command,
       true,
     );
     return true;
@@ -125,14 +170,25 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
   }
 }
 
+/** Find follows typing, so it is fire-and-forget: no result, and it never waits behind a send. */
+function routeFind(input: unknown, controller: Controller | undefined, find?: FindHandler) {
+  const command = embedFindCommand.safeParse(input);
+  if (command.success && controller?.getState().chatId === command.data.chatId) find?.(command.data);
+  return command.success;
+}
+
+type FindHandler = (command: z.output<typeof embedFindCommand>) => void;
+
 export function installBridge({
   init,
   initialConfig,
   openChat,
+  find,
 }: {
   initialConfig?: z.output<typeof embedConfig>;
   init: (config: z.output<typeof embedConfig>) => Controller;
   openChat: (chatId: string) => Controller;
+  find?: FindHandler;
 }) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -143,6 +199,7 @@ export function installBridge({
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
+    if (routeFind(input, controller, find)) return;
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
@@ -170,7 +227,7 @@ export function installBridge({
           ok = true;
         } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
           const outcome = await act(controller, command);
-          if (outcome === 'send_failed') return { ok: false, code: outcome };
+          if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
           ok = outcome;
         }
       }

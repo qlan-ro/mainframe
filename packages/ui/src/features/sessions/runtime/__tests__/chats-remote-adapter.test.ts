@@ -2,7 +2,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
-import { archiveChat, discardChat, getChat, listChats, renameChat, unarchiveChat } from '@/lib/api/chats';
+import { archiveChat, discardChat, getChat, listChats, unarchiveChat } from '@/lib/api/chats';
+import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { mfToast } from '@/lib/toast';
@@ -10,6 +11,7 @@ import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
 vi.mock('@/lib/api/chats');
+vi.mock('@/lib/daemon/acp-sessions');
 vi.mock('@/lib/toast', () => ({ mfToast: { warning: vi.fn() } }));
 
 const PORT = 31415;
@@ -127,10 +129,16 @@ it('opens a temporary chat, refuses a side chat, and hides an automation chat un
   expect((await adapter.list()).threads[0]?.custom).not.toHaveProperty('hiddenAutomationChat');
 });
 
-it('renames and unarchives on the daemon, and leaves the title to it', async () => {
+it('renames over ACP on the listed chat’s adapter, unarchives on the daemon, and leaves the title to it', async () => {
   const adapter = makeChatsRemoteAdapter(PORT);
+  await adapter.rename('unlisted', 'Draft title');
+  list.mockResolvedValueOnce([CHAT]);
+  await adapter.list();
   await adapter.rename('chat-1', 'New title');
-  expect(renameChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1', 'New title');
+  expect(vi.mocked(renameAcpSession).mock.calls).toEqual([
+    [PORT, 'unlisted', 'Draft title', undefined],
+    [PORT, 'chat-1', 'New title', CHAT.adapterId],
+  ]);
   await adapter.unarchive('chat-1');
   expect(unarchiveChat).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-1');
   const title = await adapter.generateTitle('chat-1', []);

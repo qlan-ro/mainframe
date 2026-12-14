@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isActiveTurnState } from '../acp/state.js';
 import { SessionUpdateSchema, UpdateSessionNotificationSchema } from '../acp/update.js';
 
 function running(meta?: unknown) {
@@ -7,7 +8,7 @@ function running(meta?: unknown) {
 
 function startedAtMs(update: unknown): number | undefined {
   const parsed = SessionUpdateSchema.parse(update);
-  if (parsed.sessionUpdate !== 'state_update' || parsed.state !== 'running') throw new Error('not a running update');
+  if (parsed.sessionUpdate !== 'state_update' || !isActiveTurnState(parsed)) throw new Error('not a running update');
   return parsed._meta?.['_mainframe.dev']?.startedAtMs;
 }
 

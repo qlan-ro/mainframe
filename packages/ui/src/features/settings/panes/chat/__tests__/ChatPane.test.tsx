@@ -15,7 +15,7 @@ it('sends on Enter from the queue unless the user picks Steer, and explains the 
   expect(queue).toBeChecked();
   expect(steer).not.toBeChecked();
   expect(
-    screen.getByText('Enter sends when the agent finishes. ⌥↵ adds the message to the running turn instead.'),
+    screen.getByText('Enter sends when the agent finishes. Alt+Enter adds the message to the running turn instead.'),
   ).toBeInTheDocument();
 
   fireEvent.click(steer);
@@ -23,7 +23,7 @@ it('sends on Enter from the queue unless the user picks Steer, and explains the 
   expect(steer).toBeChecked();
   expect(
     screen.getByText(
-      'Enter adds the message to the running turn without stopping it. ⌥↵ sends it when the agent finishes instead.',
+      'Enter adds the message to the running turn without stopping it. Alt+Enter sends it when the agent finishes instead.',
     ),
   ).toBeInTheDocument();
 });

@@ -226,3 +226,6 @@ async fn fallback_signals_while_holding_the_turn() {
 
 #[path = "session_tests_lifecycle_tests_interrupt_cancel.rs"]
 mod cancel;
+
+#[path = "session_tests_lifecycle_tests_interrupt_scope.rs"]
+mod scope;

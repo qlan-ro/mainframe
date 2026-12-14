@@ -45,6 +45,7 @@ Open HTML and HTM files in permanent browser tabs. Show the filename in the tab 
 Open Activity agents with their live transcript steps and status. Use the task title and Codex nickname or "Codex agent". A Claude resume opens the original agent, shows its report on completion and refreshes saved steps.
 
 - Offer the full history, including nested saved agents. Restore top-level tabs after reload. Reopen nested tabs from their parent. Keep live steps during permission requests.
+- The header Stop of a Claude agent tab follows the Activity row's rules: it shows only while the daemon offers a stop for the agent on this window's connection, and it confirms only once the agent is seen to end.
 - Share saved pages with the inline card. Retain up to three pages, show loading and offer Retry after errors or cleared pages. Use Earlier and Later messages to reach dropped pages.
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.

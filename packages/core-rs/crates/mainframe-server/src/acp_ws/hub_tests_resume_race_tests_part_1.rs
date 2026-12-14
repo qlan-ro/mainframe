@@ -20,11 +20,14 @@ async fn reset_session_seeds_replayed_state_so_live_updates_continue_as_deltas()
         );
     });
 
-    // The reply, the replay closure's frame, and the closing replay_complete
-    // marker all left inside the reset.
+    // The replay closure's frame, then the reply, both inside the reset.
     let frames = drain(&mut rx);
-    assert_eq!(frames.len(), 3, "{frames:?}");
-    assert_eq!(frames[2]["method"], json!("_mainframe.dev/replay_complete"));
+    assert_eq!(frames.len(), 2, "{frames:?}");
+    assert_eq!(frames[1]["id"], json!(1));
+    assert!(
+        conn.is_active("chat-1"),
+        "the reply makes the session active"
+    );
 
     // A live revision after the seed emits only the suffix.
     hub.on_chat_surface_event(revision("chat-1", "Hello world"));
@@ -72,11 +75,7 @@ async fn a_revision_after_a_resume_deltas_against_the_replay() {
             ),
         );
     });
-    assert_eq!(
-        drain(&mut rx).len(),
-        3,
-        "reply + one replay upsert + replay_complete"
-    );
+    assert_eq!(drain(&mut rx).len(), 2, "one replay upsert + the reply");
 
     // A revision carrying exactly what the resume just delivered must not
     // re-send it — the seeded state already matches.
@@ -91,7 +90,7 @@ async fn a_revision_after_a_resume_deltas_against_the_replay() {
 /// chat ended) while the resume's snapshot await was still in flight. The
 /// completing resume must not resurrect the attachment — the daemon would
 /// then encode and push that chat's updates to a connection whose listeners
-/// are gone — but the reply must still settle the client's promise.
+/// are gone — but the request still settles, with `-32002`.
 #[tokio::test]
 async fn a_detach_during_the_snapshot_await_is_not_undone_by_the_resume() {
     let hub = hub();
@@ -115,25 +114,22 @@ async fn a_detach_during_the_snapshot_await_is_not_undone_by_the_resume() {
         "no replay for a session nobody is listening to"
     );
     let frames = drain(&mut rx);
-    assert_eq!(
-        frames.len(),
-        2,
-        "the reply, then the closing replay_complete: {frames:?}"
-    );
+    assert_eq!(frames.len(), 1, "only the refusal: {frames:?}");
     assert_eq!(frames[0]["id"], json!(9));
-    assert_eq!(frames[1]["method"], json!("_mainframe.dev/replay_complete"));
+    assert_eq!(frames[0]["error"]["code"], json!(-32002));
+    assert_eq!(frames[0]["error"]["data"]["sessionId"], json!("chat-1"));
+    assert!(!conn.is_active("chat-1"));
 
     // And the fan-out stays silent, as it would for any unattached chat.
     hub.on_chat_surface_event(revision("chat-1", "Hello world"));
     assert!(drain(&mut rx).is_empty());
 }
 
-/// The full resume order is reply, replay (item creates ending with the turn
-/// state), `queue_state`, `replay_complete`, then whatever the `AwaitingSeed`
-/// window buffered — the marker sits exactly between the replay's own tail and
-/// the catch-up it never overtakes.
+/// The full resume order is the replay (item creates ending with the turn
+/// state), the reply, the after-reply frames, then whatever the
+/// `AwaitingSeed` window buffered — the catch-up never overtakes the reply.
 #[tokio::test]
-async fn replay_complete_follows_queue_state_and_precedes_catch_up() {
+async fn the_reply_follows_the_replay_and_precedes_the_follow_up_and_catch_up() {
     let hub = hub();
     let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
 
@@ -143,7 +139,15 @@ async fn replay_complete_follows_queue_state_and_precedes_catch_up() {
     assert!(drain(&mut rx).is_empty());
 
     let items = mainframe_acp::encoder::encode_containers(&[display_message("m1", "Hello")], None);
-    hub.reset_session(&conn, "chat-1", seed(&items, &reply(1)), |c| {
+    let reply = reply(1);
+    let mut seed = seed(&items, &reply);
+    seed.after_reply = Some(Box::new(|c| {
+        c.send_json(&mainframe_acp::queue_state_notification(
+            "chat-1",
+            Vec::new(),
+        ));
+    }));
+    hub.reset_session(&conn, "chat-1", seed, |c| {
         c.send_update(
             "chat-1",
             mainframe_types::acp::update::SessionUpdate::AgentMessage(
@@ -165,45 +169,39 @@ async fn replay_complete_follows_queue_state_and_precedes_catch_up() {
                 mainframe_types::acp::update::SessionState::Idle(
                     mainframe_types::acp::update::IdleStateUpdate {
                         stop_reason: None,
-                        meta: None,
+                        ..mainframe_types::acp::update::IdleStateUpdate::default()
                     },
                 ),
             ),
         );
-        c.send_json(&mainframe_acp::queue_state_notification(
-            "chat-1",
-            Vec::new(),
-        ));
     });
 
     let frames = drain(&mut rx);
-    assert_eq!(frames.len(), 6, "{frames:?}");
-    assert_eq!(frames[0]["id"], json!(1), "reply");
+    assert_eq!(frames.len(), 5, "{frames:?}");
     assert_eq!(
-        frames[1]["params"]["update"]["sessionUpdate"],
+        frames[0]["params"]["update"]["sessionUpdate"],
         json!("agent_message"),
         "item create"
     );
     assert_eq!(
-        frames[2]["params"]["update"]["sessionUpdate"],
+        frames[1]["params"]["update"]["sessionUpdate"],
         json!("state_update"),
         "the replay's trailing turn state"
     );
+    assert_eq!(frames[2]["id"], json!(1), "reply");
     assert_eq!(frames[3]["method"], json!("_mainframe.dev/queue_state"));
-    assert_eq!(frames[4]["method"], json!("_mainframe.dev/replay_complete"));
     assert_eq!(
-        frames[5]["params"]["update"]["sessionUpdate"],
+        frames[4]["params"]["update"]["sessionUpdate"],
         json!("agent_message_chunk"),
-        "the buffered revision's catch-up frame, behind the marker"
+        "the buffered revision's catch-up frame, behind the reply"
     );
 }
 
-/// The replay and the catch-up run behind the reply, so the flag the resume
-/// failure path reads must already be set when the replay runs: a panic in
-/// there would otherwise answer -32603 for an id that has its result, and
-/// drop a Live slot the client is streaming against.
+/// The reply follows the replay, so the flag the resume failure path reads
+/// is still unset while the replay runs: a panic in there leaves the request
+/// unanswered, and the failure path must answer it.
 #[tokio::test]
-async fn the_reply_is_marked_sent_before_the_replay_runs() {
+async fn the_reply_is_marked_sent_only_after_the_replay_runs() {
     let hub = hub();
     let (_id, conn, _rx) = hub.register("mock-cli".to_string());
 
@@ -219,13 +217,14 @@ async fn the_reply_is_marked_sent_before_the_replay_runs() {
     );
 
     assert!(
-        seen_by_the_replay.load(Ordering::SeqCst),
-        "the reply left before the replay, so the flag owes it the same order"
+        !seen_by_the_replay.load(Ordering::SeqCst),
+        "the reply leaves after the replay, so the flag follows the same order"
     );
+    assert!(replied.load(Ordering::SeqCst), "the reply went out");
 }
 
-/// The slot-gone arm replies too — the client's promise settles even when its
-/// own detach won the race — so it owes the same flag.
+/// The slot-gone arm answers too — the client's promise settles even when
+/// its own detach won the race — so it owes the same flag.
 #[tokio::test]
 async fn a_reply_to_a_dropped_session_is_marked_sent_too() {
     let hub = hub();

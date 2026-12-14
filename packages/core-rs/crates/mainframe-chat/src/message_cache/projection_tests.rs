@@ -87,9 +87,9 @@ fn describe(change: &RawChange) -> String {
     }
 }
 
-fn strip_except(cache: &mut MessageCache, chat: &str, retained: &[&str]) -> bool {
+fn drop_unconfirmed(cache: &mut MessageCache, chat: &str, retained: &[&str]) -> bool {
     let retained = retained.iter().map(|id| id.to_string()).collect();
-    cache.strip_queued_except(chat, &retained)
+    cache.drop_unconfirmed(chat, &retained)
 }
 
 #[test]
@@ -112,10 +112,10 @@ fn every_mutation_journals_what_the_projector_must_refold() {
         ("strip and move", "from 2", "a t q2* q1"),
         ("strip and move, unknown", "", untouched),
         ("strip and move, unknown chat", "", untouched),
-        ("strip", "from 2", "a t q1 q2"),
-        ("strip, q1 retained", "from 3", "a t q1* q2"),
-        ("strip, all retained", "", untouched),
-        ("strip, unknown chat", "", untouched),
+        ("drop unconfirmed", "from 2", "a t"),
+        ("drop unconfirmed, q1 retained", "from 3", "a t q1*"),
+        ("drop unconfirmed, all retained", "", untouched),
+        ("drop unconfirmed, unknown chat", "", untouched),
     ] {
         let mut cache = MessageCache::with_clock(Arc::new(|| 1000));
         for message in [msg("a"), tool_call("t"), queued("q1"), queued("q2")] {
@@ -151,10 +151,10 @@ fn every_mutation_journals_what_the_projector_must_refold() {
             "strip and move" => cache.strip_queued_and_move_to_end("c1", "q1"),
             "strip and move, unknown" => cache.strip_queued_and_move_to_end("c1", "x"),
             "strip and move, unknown chat" => cache.strip_queued_and_move_to_end("x", "a"),
-            "strip" => strip_except(&mut cache, "c1", &[]),
-            "strip, q1 retained" => strip_except(&mut cache, "c1", &["q1"]),
-            "strip, all retained" => strip_except(&mut cache, "c1", &["q1", "q2"]),
-            "strip, unknown chat" => strip_except(&mut cache, "x", &[]),
+            "drop unconfirmed" => drop_unconfirmed(&mut cache, "c1", &[]),
+            "drop unconfirmed, q1 retained" => drop_unconfirmed(&mut cache, "c1", &["q1"]),
+            "drop unconfirmed, all retained" => drop_unconfirmed(&mut cache, "c1", &["q1", "q2"]),
+            "drop unconfirmed, unknown chat" => drop_unconfirmed(&mut cache, "x", &[]),
             _ => unreachable!("{case}"),
         };
 

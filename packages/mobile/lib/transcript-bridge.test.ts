@@ -91,3 +91,39 @@ it('accepts navigation only with valid source and destination chat IDs', () => {
   expect(decode({ ...event, targetChatId: 'https://example.com' })).toBeUndefined();
   expect(decode({ ...event, chatId: undefined })).toBeUndefined();
 });
+
+it('accepts a session command list, or null once the session left, only with a chat ID and named commands', () => {
+  const event = { version: 1, type: 'commands', chatId: 'chat-1' };
+  const command = { name: 'review', description: 'Review', hint: 'arguments (optional)', origin: { source: 'skill' } };
+  for (const commands of [[command], [], null]) {
+    expect(decodeEmbedEvent(JSON.stringify({ ...event, commands }))).toEqual({ ...event, commands });
+  }
+  for (const invalid of [
+    event,
+    { ...event, chatId: undefined, commands: [] },
+    { ...event, commands: [{ ...command, name: '' }] },
+    { ...event, commands: [{ ...command, description: undefined }] },
+    { ...event, commands: 'review' },
+  ]) {
+    expect(decodeEmbedEvent(JSON.stringify(invalid))).toBeUndefined();
+  }
+});
+
+it('validates the find state the transcript reports for the native find bar', () => {
+  const state = {
+    type: 'find-state',
+    chatId: 'chat-1',
+    available: true,
+    open: true,
+    query: 'lantern',
+    current: 2,
+    total: 5,
+    loading: false,
+    truncated: false,
+  };
+  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, error: 'Search failed' })).toMatchObject({ error: 'Search failed' });
+  expect(decode({ ...state, total: -1 })).toBeUndefined();
+  expect(decode({ ...state, chatId: 'bad id' })).toBeUndefined();
+  expect(decode({ ...state, available: undefined })).toBeUndefined();
+});

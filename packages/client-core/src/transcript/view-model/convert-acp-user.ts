@@ -19,6 +19,7 @@ import type { MainframeMessageMeta } from './message-meta';
 import type { TranscriptMessageLike } from './transcript-message';
 import { parseSandboxCaptureBlock, type CaptureRow } from './parse-captures';
 import { parseReviewComment } from './parse-review-comment';
+import { inlineResourceLinks } from './inline-resource-links';
 
 /**
  * Safely extract the user-turn mainframe fields from the raw metadata map,
@@ -109,13 +110,14 @@ function fileAttachmentsFrom(mf: Record<string, unknown>, rawMeta: unknown): Nat
 
 /** Build the user message from a user message item's blocks + raw metadata map. */
 export function convertUserContainer(
-  blocks: readonly ContentBlock[],
+  typed: readonly ContentBlock[],
   rawMeta: unknown,
   base: { id: string; createdAt: Date },
   /** The daemon's turn stamp of the prompt's item (todo #467). */
   turn?: TurnItemMeta,
 ): TranscriptMessageLike {
   const mf: Record<string, unknown> = { ...coerceUserMeta(rawMeta), ...(turn && { turn }) };
+  const blocks = inlineResourceLinks(typed);
 
   // The capture sentinel decides image routing, and it always rides the
   // message's (first) text block — parse it up front so images that follow

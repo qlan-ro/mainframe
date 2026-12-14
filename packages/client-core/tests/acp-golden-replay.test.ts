@@ -95,18 +95,16 @@ async function replay(name: string, full: boolean) {
     runtime,
   );
   const outcomes: string[] = [];
-  client.onSessionUpdate((id, update) => {
-    if (id === sessionId) outcomes.push(store.apply(update, stage).kind);
-  });
-  client.onTurnRow((id, row) => {
-    if (id === sessionId) store.applyTurnRow(row, stage);
-  });
   let completed = false;
-  client.onReplayComplete((id, aborted) => {
-    if (id !== sessionId || aborted) return;
+  client.onSessionUpdate((id, update) => {
+    if (id !== sessionId) return;
+    if (update.sessionUpdate !== 'replay_complete') return void outcomes.push(store.apply(update, stage).kind);
     const published = store.publish(stage);
     if (!full) expect(published).toBeNull();
     completed = true;
+  });
+  client.onTurnRow((id, row) => {
+    if (id === sessionId) store.applyTurnRow(row, stage);
   });
   try {
     await connect(client, socket);

@@ -59,7 +59,7 @@ export function ComposerChip(props: ComposerChipProps) {
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const iconOnly = hideLabel || !label;
   const prefix = testID === 'composer-chip-permission' && hideLabel ? 'Permission mode:' : undefined;
-  const touchLabel = [prefix, label, suffix].filter(Boolean).join(' ');
+  const touchLabel = [prefix, label, suffix && `· ${suffix}`].filter(Boolean).join(' ');
 
   return (
     <Pressable
@@ -102,30 +102,38 @@ function ChipLabel({
   hideSuffix,
   tokens: t,
 }: ComposerChipProps & { tokens: ChipTokens }) {
-  const canShrink = touch && shrink;
   const suffixStyle = { color: t.text3, fontSize: 13, fontWeight: '500' as const };
+  if (!label || hideLabel)
+    return !touch && suffix ? <Text numberOfLines={1} style={suffixStyle}>{`· ${suffix}`}</Text> : null;
+  const labelText = (
+    <Text
+      numberOfLines={1}
+      style={{
+        flexShrink: touch && shrink ? 1 : 0,
+        color: active ? t.accent : t.text,
+        fontSize: 13,
+        fontWeight: '600',
+        letterSpacing: -0.1,
+      }}
+    >
+      {label}
+    </Text>
+  );
+  if (!touch)
+    return (
+      <>
+        {labelText}
+        {suffix ? <Text numberOfLines={1} style={suffixStyle}>{`· ${suffix}`}</Text> : null}
+      </>
+    );
+  if (!shrink || !suffix || hideSuffix) return labelText;
+  // Stacked so a narrow toolbar shortens the model name, never the effort word.
   return (
-    <>
-      {label && !hideLabel ? (
-        <Text
-          numberOfLines={1}
-          style={{
-            flexShrink: canShrink ? 1 : 0,
-            color: active ? t.accent : t.text,
-            fontSize: 13,
-            fontWeight: '600',
-            letterSpacing: -0.1,
-          }}
-        >
-          {label}
-          {canShrink && suffix && !hideSuffix ? <Text style={suffixStyle}>{` ${suffix}`}</Text> : null}
-        </Text>
-      ) : null}
-      {!touch && suffix ? (
-        <Text numberOfLines={1} style={suffixStyle}>
-          {suffix}
-        </Text>
-      ) : null}
-    </>
+    <View style={{ flexShrink: 1, minWidth: 0 }}>
+      {labelText}
+      <Text numberOfLines={1} style={{ color: t.text3, fontSize: 11.5, fontWeight: '500', lineHeight: 14 }}>
+        {suffix}
+      </Text>
+    </View>
   );
 }

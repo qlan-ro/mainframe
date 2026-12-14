@@ -9,7 +9,16 @@ vi.mock('../../../../lib/api/chats', () => ({
 
 import { STAGED } from './acp-plane-kit';
 import { getChat, resumeChat } from '../../../../lib/api/chats';
-import { CHAT_ID, flushMicrotasks, makeChat, makeController, makeMsg, type FakeAcpClient } from './acp-test-kit';
+import {
+  CHAT_ID,
+  compactionUpdate,
+  flushMicrotasks,
+  makeChat,
+  makeController,
+  makeMsg,
+  SESSION_CWD,
+  type FakeAcpClient,
+} from './acp-test-kit';
 
 const DRAFT = '__LOCALID_abc';
 const REMOTE = 'chat-real-1';
@@ -41,40 +50,44 @@ it('stops streaming a chat that leaves the screen, and picks up where it was set
   await flushMicrotasks();
   expect(acpClient.resumeCalls.map(({ cursor }) => cursor)).toEqual([
     { type: 'start' },
-    { type: 'item', itemId: 'm1' },
+    { type: '_mainframe.dev/item', itemId: 'm1' },
   ]);
 });
 
-it.each(['started', 'reset'] as const)(
-  'uses the resumed compaction phase %s while the turn keeps running',
-  async (phase) => {
-    const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: STAGED });
-    const replay = async (progress: 'started' | 'reset') => {
-      await flushMicrotasks();
-      acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
-      acpClient.emitCompaction(CHAT_ID, progress);
-      acpClient.emitReplayComplete(CHAT_ID);
-      await flushMicrotasks();
-    };
-    const loading = ctrl.load();
-    await replay('started');
-    await loading;
-    expect(ctrl.getState().compacting).toBe(true);
-    ctrl.setActive(false);
-    acpClient.emitCompaction(CHAT_ID, 'done');
-    ctrl.setActive(true);
-    await replay(phase);
-    expect(ctrl.getState()).toMatchObject({ compacting: phase === 'started', runState: { type: 'running' } });
-  },
-);
+it.each([
+  ['still running', true],
+  ['over', false],
+] as const)('shows a compaction after a resume only while the daemon restates it: %s', async (_, running) => {
+  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: STAGED, holdReplay: true });
+  const resume = async (compacting: boolean) => {
+    await flushMicrotasks();
+    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+    acpClient.emitReplayComplete(CHAT_ID);
+    await flushMicrotasks();
+    if (compacting) acpClient.emitUpdate(CHAT_ID, compactionUpdate('cmp_1', 'in_progress'));
+  };
+  const loading = ctrl.load();
+  await resume(true);
+  await loading;
+  expect(ctrl.getState().compacting).toBe(true);
+  ctrl.setActive(false);
+  ctrl.setActive(true);
+  await resume(running);
+  expect(ctrl.getState()).toMatchObject({ compacting: running, runState: { type: 'running' } });
+});
 
-it('can prompt from a chat that was never on screen', async () => {
+it('prompts from a chat that was never on screen once a state-only resume made it active', async () => {
   const { ctrl, acpClient } = makeController(CHAT_ID, { active: false });
+  const order: string[] = [];
+  const { resume } = acpClient;
+  acpClient.resume = (args) => (order.push('resume'), resume(args));
+  acpClient.prompts.start.mockImplementationOnce(async () => (order.push('prompt'), { messageId: 'm-1' }));
   await ctrl.load();
   await ctrl.sendMessage(makeMsg('hi'));
 
-  expect(acpClient.resumeCalls).toEqual([]);
-  expect(acpClient.promptCalls).toHaveLength(1);
+  expect(order).toEqual(['resume', 'prompt']);
+  expect(acpClient.resumeCalls).toEqual([{ sessionId: CHAT_ID, cursor: undefined, cwd: SESSION_CWD }]);
+  expect(acpClient.prompts.start).toHaveBeenCalledTimes(1);
 });
 
 it('streams while either the main thread or a workspace tab shows the chat', async () => {
@@ -126,11 +139,11 @@ it('asks the daemon nothing about a draft, then loads it dormant under the id it
 });
 
 it('attaches an active draft when it adopts its id, through the handoff that deactivates it meanwhile', async () => {
-  const { ctrl, acpClient } = makeController(DRAFT, { capabilities: { replayComplete: true } });
+  const { ctrl, acpClient } = makeController(DRAFT, { holdReplay: true });
   expect(acpClient.resumeCalls).toEqual([]);
   ctrl.setRemoteId(REMOTE);
   await flushMicrotasks();
-  const start = { sessionId: REMOTE, cursor: { type: 'start' } };
+  const start = { sessionId: REMOTE, cursor: { type: 'start' }, cwd: SESSION_CWD };
   expect(acpClient.resumeCalls).toEqual([start]);
 
   // The draft's view unmounts and the chat's mounts while the first replay is still open.
@@ -147,7 +160,7 @@ it('attaches an active draft when it adopts its id, through the handoff that dea
 });
 
 it('stays loaded when a gap overtakes the first replay', async () => {
-  const { ctrl, acpClient } = makeController(CHAT_ID, { capabilities: { replayComplete: true } });
+  const { ctrl, acpClient } = makeController(CHAT_ID, { holdReplay: true });
   const loading = ctrl.load();
   await flushMicrotasks();
 

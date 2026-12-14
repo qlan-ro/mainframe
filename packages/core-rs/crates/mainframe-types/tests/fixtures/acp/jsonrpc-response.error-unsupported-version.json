@@ -3,10 +3,13 @@
   "jsonrpc": "2.0",
   "id": 1,
   "error": {
-    "code": -32001,
-    "message": "unsupported protocol version",
+    "code": -32022,
+    "message": "Unsupported protocol version",
     "data": {
-      "supported": [2]
+      "requested": 1,
+      "supported": [
+        2
+      ]
     }
   }
 }

@@ -47,6 +47,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   readBackgroundTaskOutput: state.output,
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: state.toast }));
+vi.mock('@/lib/daemon/acp-clients', () => import('./task-stop-kit'));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtras: () => ({ state: { historyWindow: state.history }, loadEarlier: state.loadEarlier }),
 }));
@@ -61,9 +62,12 @@ vi.mock('@/features/workspace-chat/workflow-agent-tabs', () => ({ openWorkflowAg
 import { ActivitySection } from '../ActivitySection';
 import { usePanelControl } from '../panel-control-store';
 import { resetStops } from '../use-stop';
+import { connectTaskStops, type TaskStopConnection } from './task-stop-kit';
 
 export const source = { messageId: 'message-1', toolCallId: 'call-1' };
 export const task = { id: 'bg-1', toolUseId: 'call-1' } as BackgroundTask;
+/** The chat's facade connection, on which the daemon announced `task` as a tool call it can cancel. */
+export let stops: TaskStopConnection;
 export const delegated = { taskId: 't-1', itemId: 'child' } as NonNullable<ActivityEntry['delegated']>;
 
 export const row = (id: string, overrides: Partial<ActivityEntry> = {}): ActivityEntry => ({
@@ -93,7 +97,7 @@ export const earlier = () => screen.getByTestId('session-panel-activity-earlier'
 export const button = (name: string) => screen.getByRole('button', { name });
 export const floats = () => usePanelControl.getState().overlayOpen.main;
 
-beforeEach(() => {
+beforeEach(async () => {
   resetStops();
   vi.resetAllMocks();
   Object.assign(state, { adapterId: 'claude', chatId: 'chat-1', history: undefined, run: undefined });
@@ -105,4 +109,6 @@ beforeEach(() => {
   state.stop.mockResolvedValue(undefined);
   state.cancel.mockResolvedValue(undefined);
   usePanelControl.setState({ overlayOpen: { main: true } });
+  stops = await connectTaskStops();
+  stops.task('chat-1', task.id);
 });

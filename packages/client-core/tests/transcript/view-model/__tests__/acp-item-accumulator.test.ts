@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { AcpItemAccumulator } from '../../../../src/transcript/view-model/acp-item-accumulator';
+import { entityKey } from '../../../../src/transcript/view-model/entity-key';
 
 function textBlock(text: string) {
   return { type: 'text' as const, text };
@@ -216,7 +217,7 @@ describe('AcpItemAccumulator — ordering and session-level state', () => {
     acc.apply({ sessionUpdate: 'usage_update', used: 100, size: 200000 });
 
     expect(acc.latestTurnState).toEqual(state);
-    expect(acc.latestUsage).toEqual({ sessionUpdate: 'usage_update', used: 100, size: 200000 });
+    expect(acc.latestUsage).toEqual({ used: 100, size: 200000 });
     expect(acc.itemsInOrder).toEqual([]);
   });
 
@@ -449,7 +450,7 @@ describe('AcpItemAccumulator — a window that pages both ways', () => {
     const acc = new AcpItemAccumulator();
     acc.prepend(page('m3', 'm4'));
     acc.prepend(page('m1', 'm2'));
-    expect(acc.trimFrom('m3')).toEqual(['m3', 'm4']);
+    expect(acc.trimFrom('m3')).toEqual([entityKey('agent_message', 'm3'), entityKey('agent_message', 'm4')]);
     expect(order(acc)).toEqual(['m1', 'm2']);
     expect(acc.has('m4')).toBe(false);
     acc.append(page('m3', 'm4'));

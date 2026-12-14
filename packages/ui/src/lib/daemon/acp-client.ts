@@ -11,6 +11,7 @@ export class AcpFacadeClient extends CoreClient {
         url: deps.url ?? (() => defaultUrl(profile)),
         createSocket: deps.createSocket ?? defaultSocketFactory,
         clientInfo: deps.clientInfo ?? { name: 'mainframe-ui', version: '0.0.0' },
+        forms: deps.forms ?? true,
       },
       browserAcpRuntime(),
     );

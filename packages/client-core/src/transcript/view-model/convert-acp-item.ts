@@ -20,7 +20,8 @@
  * with what changed, not with the transcript's length.
  */
 import { MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-types';
-import type { AccumulatedItem } from './acp-item-accumulator';
+import type { AccumulatedItem, EntityKey } from './acp-item-accumulator';
+import { entityTypeOf, type EntityType } from './entity-key';
 import { convertContainer, type NormalizeMessages, type ChildrenMap, type ParsedItem } from './convert-acp-container';
 import { parseItemMeta } from './parse-item-meta';
 import type { TranscriptMessageLike } from './transcript-message';
@@ -34,6 +35,32 @@ interface CacheEntry {
   /** Every item object this message was built from — the container's own items and, transitively, its tool calls' children. */
   readonly deps: readonly AccumulatedItem[];
   readonly message: TranscriptMessageLike;
+}
+
+/** Which kind keeps the bare wire ID when items of several kinds share one and carry no container. */
+const FALLBACK_RANK: Partial<Record<EntityType, number>> = {
+  user_message: 0,
+  agent_message: 1,
+  tool_call: 2,
+  agent_thought: 3,
+};
+
+function rankOf(item: AccumulatedItem): number {
+  return FALLBACK_RANK[entityTypeOf(item)] ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** Each wire ID's best-ranked kind among the items that fall back to their own ID as container. */
+function fallbackOwners(parsed: readonly ParsedItem[]): Map<string, number> {
+  const owners = new Map<string, number>();
+  for (const { item, meta } of parsed) {
+    if (meta.parentToolCallId !== undefined || meta.containerId !== undefined) continue;
+    owners.set(item.id, Math.min(owners.get(item.id) ?? Number.MAX_SAFE_INTEGER, rankOf(item)));
+  }
+  return owners;
+}
+
+function fallbackContainerId(item: AccumulatedItem, owners: ReadonlyMap<string, number>): string {
+  return owners.get(item.id) === rankOf(item) ? item.id : `${item.id}#${entityTypeOf(item)}`;
 }
 
 function sameDeps(a: readonly AccumulatedItem[], b: readonly AccumulatedItem[]): boolean {
@@ -59,7 +86,7 @@ export class TranscriptConverter {
 
   constructor(private readonly normalizeMessages: NormalizeMessages) {}
 
-  convert(items: readonly AccumulatedItem[], createdAtFor: (id: string) => Date): TranscriptMessageLike[] {
+  convert(items: readonly AccumulatedItem[], createdAtFor: (key: EntityKey) => Date): TranscriptMessageLike[] {
     const { containers, children } = this.group(items);
     const next = new Map<string, CacheEntry>();
     const messages: TranscriptMessageLike[] = [];
@@ -90,8 +117,9 @@ export class TranscriptConverter {
   private group(items: readonly AccumulatedItem[]): Grouped {
     const children = new Map<string, ParsedItem[]>();
     const containers = new Map<string, ParsedItem[]>();
-    for (const item of items) {
-      const parsed = this.parse(item);
+    const all = items.map((item) => this.parse(item));
+    const owners = fallbackOwners(all);
+    for (const parsed of all) {
       const parentId = parsed.meta.parentToolCallId;
       if (parentId !== undefined) {
         const list = children.get(parentId) ?? [];
@@ -99,7 +127,7 @@ export class TranscriptConverter {
         children.set(parentId, list);
         continue;
       }
-      const containerId = parsed.meta.containerId ?? item.id;
+      const containerId = parsed.meta.containerId ?? fallbackContainerId(parsed.item, owners);
       const list = containers.get(containerId) ?? [];
       list.push(parsed);
       containers.set(containerId, list);
@@ -111,7 +139,7 @@ export class TranscriptConverter {
 /** One-shot conversion with no cache — the stateless entry tests and the nested-transcript builders use. */
 export function convertAcpItems(
   items: readonly AccumulatedItem[],
-  createdAtFor: (id: string) => Date,
+  createdAtFor: (key: EntityKey) => Date,
   normalizeMessages: NormalizeMessages,
 ): TranscriptMessageLike[] {
   return new TranscriptConverter(normalizeMessages).convert(items, createdAtFor);

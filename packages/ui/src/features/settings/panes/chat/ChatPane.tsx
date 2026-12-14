@@ -9,6 +9,8 @@ import {
 } from '@/store/ui-prefs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { alternateEnterLabel } from '@/features/chat/composer/send/delivery-hint';
+import { isMacPlatform } from '@/features/shortcuts/platform';
 import { PickerRow } from '../general/AppearanceControls';
 import { ToggleRow } from '../shared/ToggleRow';
 
@@ -22,10 +24,11 @@ const SCROLLERS: { id: TranscriptScroller; label: string }[] = [
   { id: 'shadcn', label: 'shadcn Message Scroller' },
 ];
 
-const ENTER_HELP: Record<EnterWhileRunning, string> = {
-  queue: 'Enter sends when the agent finishes. ⌥↵ adds the message to the running turn instead.',
-  steer: 'Enter adds the message to the running turn without stopping it. ⌥↵ sends it when the agent finishes instead.',
-};
+function enterHelp(mode: EnterWhileRunning, alternate: string): string {
+  return mode === 'queue'
+    ? `Enter sends when the agent finishes. ${alternate} adds the message to the running turn instead.`
+    : `Enter adds the message to the running turn without stopping it. ${alternate} sends it when the agent finishes instead.`;
+}
 
 function HistoryTurnsRow() {
   const id = useId();
@@ -89,7 +92,7 @@ export function ChatPane() {
           prefix="settings-chat-enter-running"
           onSelect={setEnter}
         />
-        <p className="text-xs text-muted-foreground">{ENTER_HELP[enter]}</p>
+        <p className="text-xs text-muted-foreground">{enterHelp(enter, alternateEnterLabel(isMacPlatform()))}</p>
         <ToggleRow
           label="Mentions and commands as chips (preview)"
           description="A picked file, command or session becomes one chip. The caret steps over it and Backspace deletes it whole. The text sent to the agent does not change."

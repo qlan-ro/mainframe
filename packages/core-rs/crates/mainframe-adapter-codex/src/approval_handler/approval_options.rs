@@ -1,12 +1,9 @@
 //! Adapter-supplied option lists for Codex `ControlRequest`s: approvals offer
-//! accept/acceptForSession/decline; `requestUserInput` offers its own real
-//! question choices — no synthetic decline (decline is scoped to approvals
-//! only; a generic client declines a question via `session/cancel`, the
-//! ACP-mandated path).
+//! accept/acceptForSession/decline, and a plan exit offers Codex's own
+//! choices. A question offers none: the facade builds its choices from the
+//! question itself.
 
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::permission::{PermissionOption, PermissionOptionKind};
-use serde_json::json;
 
 /// `item/commandExecution/requestApproval` and `item/fileChange/requestApproval`'s
 /// fixed triad. Option ids are Codex's own decision strings, so `resolve`
@@ -32,36 +29,6 @@ pub(crate) fn approval_triad() -> Vec<PermissionOption> {
             meta: None,
         },
     ]
-}
-
-/// `AskUserQuestion`'s options: one per flattened Codex choice that carries
-/// a label, all `AllowOnce` — selecting any offered choice picks an answer,
-/// never a decline. Each option's meta carries `updatedInput.answers`
-/// keyed by the question text, which `question_answers` reads as an older
-/// client's text-keyed answer (it reaches a single question).
-pub(crate) fn ask_user_question_options(
-    request_id: &str,
-    question_text: &str,
-    flat_labels: &[String],
-) -> Vec<PermissionOption> {
-    if unanswerable("AskUserQuestion", request_id, flat_labels) {
-        return Vec::new();
-    }
-    flat_labels
-        .iter()
-        .enumerate()
-        .filter(|(_, label)| !label.trim().is_empty())
-        .map(|(i, label)| PermissionOption {
-            option_id: format!("choice-{i}"),
-            name: label.clone(),
-            kind: PermissionOptionKind::AllowOnce,
-            meta: Some(json!({
-                MAINFRAME_META_NAMESPACE: {
-                    "updatedInput": { "answers": { question_text: label } }
-                }
-            })),
-        })
-        .collect()
 }
 
 /// `ExitPlanMode`'s options: one per labelled Codex choice. `resolve`'s
@@ -126,16 +93,12 @@ mod tests {
             (vec!["   ", kept], vec![("choice-1", kept)]),
         ] {
             let labels: Vec<String> = labels.into_iter().map(str::to_owned).collect();
-            for options in [
-                exit_plan_mode_options("req_1", &labels),
-                ask_user_question_options("req_1", "Which file?", &labels),
-            ] {
-                let offered: Vec<_> = options
-                    .iter()
-                    .map(|option| (option.option_id.as_str(), option.name.as_str()))
-                    .collect();
-                assert_eq!(offered, expected, "{labels:?}");
-            }
+            let options = exit_plan_mode_options("req_1", &labels);
+            let offered: Vec<_> = options
+                .iter()
+                .map(|option| (option.option_id.as_str(), option.name.as_str()))
+                .collect();
+            assert_eq!(offered, expected, "{labels:?}");
         }
     }
 }

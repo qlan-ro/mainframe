@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 
@@ -35,6 +36,7 @@ function fixture(chatId: string, ready: boolean) {
     sendMessage: vi.fn(),
     editQueued: vi.fn(),
     cancelQueued: vi.fn().mockResolvedValue(true),
+    sendHeld: vi.fn(),
   };
 }
 
@@ -103,12 +105,11 @@ it('sends a repeated request once, with its images and steer', async () => {
         ],
         runConfig: { custom: { mainframeSteer: true } },
       }),
-      undefined,
       true,
     ],
   ]);
   await command({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
-  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), undefined, true);
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), true);
 });
 
 it('edits and removes a queued message of the open chat only, and says when it is gone', async () => {
@@ -141,4 +142,70 @@ it('answers a refused send with `send_failed` only once the transcript owns the 
   expect(await command({ ...send, requestId: 'send' })).toEqual({ ok: false, code: 'send_failed' });
   sendMessage.mockRejectedValueOnce(error);
   expect(await command({ ...send, requestId: 'other' })).toEqual({ ok: false });
+});
+
+it('shows what a Stop or a lost reply gave back, keeps its edits and removal here, and sends it again on request', async () => {
+  localStorage.clear();
+  const held = useHeldQueue.getState();
+  const row = (id: string, second: number) => ({ messageId: id, content: id, timestamp: `t${second}` });
+  held.hold('first', row('back', 1));
+  held.hold('first', row('in-after-all', 2));
+  held.hold('first', row('on-its-way', 3));
+  held.claimFrom('first', 'on-its-way', 'press');
+  held.hold('first', row('maybe-in', 4), { unconfirmed: true });
+  const controller = await openReadyChat();
+  controller.state.messages = [{ id: 'in-after-all' }];
+  held.edit('first', 'back', 'back, reworded');
+
+  expect(publish.mock.lastCall![0]).toMatchObject({
+    heldRows: [
+      { messageId: 'back', content: 'back, reworded' },
+      { messageId: 'maybe-in', unconfirmed: true },
+    ],
+  });
+  expect(publish.mock.lastCall![0].heldRows[0]).not.toHaveProperty('unconfirmed');
+  expect(await command({ type: 'edit-queued', chatId: 'first', messageId: 'back', text: 'again' })).toEqual({
+    ok: true,
+  });
+  expect(useHeldQueue.getState().byChat.first?.[0]).toMatchObject({ messageId: 'back', content: 'again' });
+  const shown = [
+    { messageId: 'back', content: 'again' },
+    { messageId: 'maybe-in', content: 'maybe-in', unconfirmed: true },
+  ];
+  expect(await command({ type: 'send-held', chatId: 'first', rows: shown })).toEqual({ ok: true });
+  expect(await command({ type: 'send-held', chatId: 'first', rows: [] })).toEqual({ ok: false });
+  controller.sendHeld.mockResolvedValueOnce('changed');
+  expect(await command({ type: 'send-held', chatId: 'first', rows: shown })).toEqual({
+    ok: false,
+    code: 'held_changed',
+  });
+  expect(await command({ type: 'remove-queued', chatId: 'first', messageId: 'back' })).toEqual({ ok: true });
+
+  expect(controller.sendHeld.mock.calls).toEqual([
+    ['back', shown],
+    ['back', shown],
+  ]);
+  expect(controller.editQueued).not.toHaveBeenCalled();
+  expect(controller.cancelQueued).not.toHaveBeenCalled();
+  expect(useHeldQueue.getState().byChat.first?.map(({ messageId }) => messageId)).toEqual([
+    'in-after-all',
+    'on-its-way',
+    'maybe-in',
+  ]);
+});
+
+it('hands find commands for the open chat to the native find bar handler without a result', async () => {
+  const controller = fixture('first', true);
+  const find = vi.fn();
+  installBridge({ init: () => controller, openChat: () => controller, find });
+  expect(await command({ type: 'init', config })).toEqual({ ok: true });
+  const published = publish.mock.calls.length;
+
+  await receive({ version: 1, type: 'find', chatId: 'first', action: 'query', query: 'lantern' });
+  await receive({ version: 1, type: 'find', chatId: 'other', action: 'next' });
+  await receive({ version: 1, type: 'find', chatId: 'first', action: 'jump' });
+
+  expect(find).toHaveBeenCalledOnce();
+  expect(find).toHaveBeenCalledWith(expect.objectContaining({ action: 'query', query: 'lantern' }));
+  expect(publish).toHaveBeenCalledTimes(published);
 });

@@ -14,15 +14,33 @@ use std::sync::Arc;
 
 use mainframe_display::DisplayDelta;
 use mainframe_types::adapter::{ContextUsage, ControlRequest};
-use mainframe_types::chat::QueuedMessageRef;
+use mainframe_types::chat::{QueuedMessageRef, TodoItem};
 use mainframe_types::display::StreamingLeafKind;
 
-/// Only `Done` confirms a change to the transcript.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One context compaction's lifecycle. `id` names the compaction from its
+/// start, and the boundary marker that completes it carries the same id. Only
+/// `Completed` confirms a change to the transcript.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompactionPhase {
-    Started,
-    Reset,
-    Done,
+    Started {
+        id: String,
+    },
+    /// The boundary landed. `id` is the started compaction it completes; `None`
+    /// when no start was reported, and the marker then names itself.
+    Completed {
+        id: Option<String>,
+    },
+    /// It ended without a boundary.
+    Ended {
+        id: String,
+        end: CompactionEnd,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompactionEnd {
+    Failed,
+    Cancelled,
 }
 
 /// Why a turn ended. `Error` covers both an adapter-reported failure
@@ -33,6 +51,8 @@ pub enum TurnStopReason {
     Completed,
     Cancelled,
     Error,
+    /// The turn is over, but not how it ended: a run found stale.
+    Unknown,
 }
 
 /// One chat-surface event. `chat_id` is on every variant so a single
@@ -73,13 +93,23 @@ pub enum ChatSurfaceEvent {
         delta: DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     },
+    /// `background`: the request comes from work that runs apart from the
+    /// turn, so the turn does not wait on it.
     GateRaised {
         chat_id: String,
         request: ControlRequest,
+        background: bool,
     },
     GateResolved {
         chat_id: String,
         request_id: String,
+    },
+    /// The running turn waits on no gate any more: the last one it waited on
+    /// was answered or withdrawn, and any request still open belongs to
+    /// background work. A Stop, the turn's end or the session's exit settles
+    /// gates without it.
+    ForegroundResumed {
+        chat_id: String,
     },
     /// The CLI's `api_error` retry; `reason` is the adapter's raw error text,
     /// not a categorized taxonomy.
@@ -91,6 +121,11 @@ pub enum ChatSurfaceEvent {
     Compaction {
         chat_id: String,
         phase: CompactionPhase,
+    },
+    /// Live, informational and never history: dropped when nobody is attached.
+    Notice {
+        chat_id: String,
+        notice: mainframe_types::acp::update::Notice,
     },
     /// The transcript was wiped server-side (plan-mode clear-context). A
     /// facade client re-resumes to converge its accumulator.
@@ -122,11 +157,32 @@ pub enum ChatSurfaceEvent {
     ChatEnded {
         chat_id: String,
     },
+    /// The provider replaced the chat's step list; an empty list clears it.
+    TodosChanged {
+        chat_id: String,
+        todos: Vec<TodoItem>,
+    },
+    /// The chat's stored title changed: a rename, or a title Mainframe
+    /// derived or generated.
+    TitleChanged {
+        chat_id: String,
+        title: String,
+    },
     /// The chat's derived display state was dropped (the idle display
     /// release, or the idle offload). Observers drop what they derived for it
     /// (the facade hub's revision log); a later resume rebuilds it.
     DisplayReleased {
         chat_id: String,
+    },
+    /// The session's runtime advertised a different set of slash commands.
+    CommandsChanged {
+        chat_id: String,
+    },
+    /// The chat now runs on `adapter_id`, already stored: from here on its
+    /// session belongs to that adapter's profile alone.
+    AdapterChanged {
+        chat_id: String,
+        adapter_id: String,
     },
 }
 
@@ -146,5 +202,7 @@ pub(crate) fn notify(surface: Option<&Arc<dyn ChatSurface>>, event: ChatSurfaceE
     }
 }
 
+#[path = "chat_surface_debug.rs"]
+mod debug;
 #[path = "chat_surface_format.rs"]
 mod format;

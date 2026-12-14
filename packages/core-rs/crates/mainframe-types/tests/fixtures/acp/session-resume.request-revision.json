@@ -3,7 +3,7 @@
   "sessionId": "chat_9f2a3b1c",
   "cwd": "/Users/dev/code/mainframe",
   "replayFrom": {
-    "type": "revision",
+    "type": "_mainframe.dev/revision",
     "epoch": "ep_4b7f9c21",
     "revision": 17
   }

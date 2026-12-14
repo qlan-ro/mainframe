@@ -4,6 +4,6 @@
   "update": {
     "sessionUpdate": "state_update",
     "state": "idle",
-    "stopReason": "_mainframe.dev/error"
+    "stopReason": "error"
   }
 }

@@ -13,8 +13,8 @@ import { ItemMetaSchema, MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-typ
 
 const GATE_ID_PREFIX = 'gate-';
 
-/** Strips the `gate-{requestId}` wrapper `gate_request_id` (Rust) applies — the same scheme `handleGateResolved` unwraps. */
-function requestIdFromRpcId(rpcId: JsonRpcRequestId): string {
+/** Strips the `gate-{requestId}` wrapper `gate_request_id` (Rust) applies to a gate's JSON-RPC id. */
+export function requestIdFromRpcId(rpcId: JsonRpcRequestId): string {
   const raw = String(rpcId);
   return raw.startsWith(GATE_ID_PREFIX) ? raw.slice(GATE_ID_PREFIX.length) : raw;
 }
@@ -25,7 +25,7 @@ function synthesizeControlRequest(rpcId: JsonRpcRequestId, request: RequestPermi
   const meta = ItemMetaSchema.safeParse(toolCall?._meta?.[MAINFRAME_META_NAMESPACE]);
   return {
     requestId,
-    toolName: toolCall?.title ?? '(unknown tool)',
+    toolName: toolCall?.name ?? toolCall?.title ?? '(unknown tool)',
     toolUseId: (meta.success ? meta.data.sourceToolCallId : undefined) ?? toolCall?.toolCallId ?? requestId,
     input: {},
     suggestions: [],

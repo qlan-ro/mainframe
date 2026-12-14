@@ -51,10 +51,10 @@ async fn check_first_window(ctx: &AppCtx, chat_id: &str, frames: &[Value]) -> St
     let meta = &reply["result"]["_meta"]["_mainframe.dev"];
     assert_eq!(meta["history"]["hasMore"], json!(true));
     let floor = floor_of(&reply["result"]);
-    let completes = |frame: &&Value| frame["method"] == json!("_mainframe.dev/replay_complete");
+    let completes =
+        |frame: &&Value| frame["params"]["update"]["sessionUpdate"] == json!("replay_complete");
     assert_eq!(frames.iter().filter(completes).count(), 1);
     let marker = frames.iter().position(|frame| completes(&frame)).unwrap();
-    assert!(frames[marker]["params"].get("aborted").is_none());
     let replay = named(&frames[..marker]);
     let count = meta["itemCount"].as_u64().unwrap() as usize;
     assert_eq!(replay.len(), count, "one create per counted item");

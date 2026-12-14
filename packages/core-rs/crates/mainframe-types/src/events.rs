@@ -1,11 +1,5 @@
-//! The daemon WebSocket wire contract: `DaemonEvent` (server→client) and
-//! `ClientEvent` (client→server). Both are internally tagged on `type`; tag
-//! values are copied verbatim (dotted / colon-delimited) via per-variant
-//! `#[serde(rename = ...)]`, and struct-variant fields are camelCased via
-//! `rename_all_fields`. The chat transcript/gate dialect that used to live
-//! here is retired. Only the ACP facade (`crate::acp`, `/acp/{profile}`) carries chat traffic.
-
-use serde::{Deserialize, Serialize};
+//! The side-band WebSocket contract: `DaemonEvent` (server→client) and `ClientEvent` (client→server),
+//! tagged on `type` with camelCased fields. Chat traffic rides only the ACP facade (`crate::acp`).
 
 use crate::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, DetectedPr, ProviderQuota,
@@ -14,20 +8,16 @@ use crate::automation::{
     AutomationCompletedStatus, AutomationInteractionSummary, AutomationNotificationLinks,
     AutomationRunSummary,
 };
-use crate::background_task::BackgroundTask;
-use crate::chat::{Chat, TodoItem};
-use crate::claude_workflow::ClaudeWorkflowRun;
-use crate::cli_update::ProviderCliStatus;
-use crate::launch::LaunchProcessStatus;
-use crate::plugin::UiZone;
 use crate::worktree_offer::{WorktreeOfferOutcome, WorktreeSwitchOffer};
+use crate::{background_task::BackgroundTask, chat::Chat, claude_workflow::ClaudeWorkflowRun};
+use crate::{cli_update::ProviderCliStatus, launch::LaunchProcessStatus, plugin::UiZone};
+use serde::{Deserialize, Serialize};
 
 mod client;
 mod payload;
+mod scope;
 pub use client::ClientEvent;
 pub use payload::*;
-
-// ─── DaemonEvent (server→client) ─────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
@@ -48,16 +38,13 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.bookmarks_changed")]
     ChatBookmarksChanged { chat_id: String },
+    /// Archived, deleted, discarded or project removed; connection-global so every client drops it.
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
-    /// Idle whole-chat offload: the daemon released the chat's CLI process, cached history,
-    /// and registry cell as one unit. Connection-global (see `DaemonEvent::is_connection_global`)
-    /// so a client reaches every subscriber, not only one subscribed to this chat.
+    /// Idle offload of the CLI process, cached history and registry cell; connection-global.
     #[serde(rename = "chat.offloaded")]
     ChatOffloaded { chat_id: String },
-    /// A delegated task's status, work state, or delivery changed. Carries no
-    /// top-level `chatId`, so every client sees it (a parent's row and its
-    /// tasks chip update without subscribing to the child).
+    /// No top-level `chatId`: every client updates a parent's row without subscribing to the child.
     #[serde(rename = "delegated_task.updated")]
     DelegatedTaskUpdated {
         task: crate::orchestration::DelegatedTask,
@@ -181,23 +168,13 @@ pub enum DaemonEvent {
         adapter_id: String,
         models: Vec<AdapterModel>,
         models_revision: i64,
-        /// The probe's install verdict. Boot serves `/api/adapters` from the
-        /// static seed (`installed: false`) when the probe outruns the 2s cap,
-        /// so this event is a client's only correction until it reconnects.
-        /// Optional on the wire: a client may be talking to a daemon older
-        /// than the field, and then keeps the flag it already has.
+        /// The probe's verdict; corrects a boot seed served after the 2s cap. Absent from older daemons.
         #[serde(skip_serializing_if = "Option::is_none")]
         installed: Option<bool>,
-        /// The adapter's current capabilities, attached whenever this
-        /// event fires — including a fire triggered only by a capability or
-        /// `fork_unavailable_reason` change, with no catalog change at all — so a
-        /// client sees the freshest known values without waiting for its next
-        /// `/api/adapters` poll or reconnect. `None` only when talking to a daemon
-        /// older than this field.
+        /// Sent on every fire, even one with no catalog change; `None` only from older daemons.
         #[serde(skip_serializing_if = "Option::is_none")]
         capabilities: Option<AdapterCapabilities>,
-        /// Mirrors `AdapterInfo.fork_unavailable_reason`, attached
-        /// under the same "whenever this event fires" rule as `capabilities`.
+        /// Mirrors `AdapterInfo.fork_unavailable_reason`, sent like `capabilities`.
         #[serde(skip_serializing_if = "Option::is_none")]
         fork_unavailable_reason: Option<String>,
     },
@@ -211,11 +188,6 @@ pub enum DaemonEvent {
     ArtifactPublished { url: String },
     #[serde(rename = "provider.cli.updated")]
     ProviderCliUpdated { status: ProviderCliStatus },
-    #[serde(rename = "todos.updated")]
-    TodosUpdated {
-        chat_id: String,
-        todos: Vec<TodoItem>,
-    },
     #[serde(rename = "chat.prDetected")]
     ChatPrDetected { chat_id: String, pr: DetectedPr },
     #[serde(rename = "worktree.offer.raised")]
@@ -283,8 +255,7 @@ pub enum DaemonEvent {
         chat_id: String,
         run: ClaudeWorkflowRun,
     },
-    // ── Automations v2 (contract §4 — all five are chatId-less) ─────────────
-    /// A6 — emitted on run start, EVERY leaf-step terminal transition, park, and finalize.
+    /// Automation events carry no `chatId`. A6: emitted on run start, EVERY leaf-step terminal transition, park, and finalize.
     #[serde(rename = "automation.run.updated")]
     AutomationRunUpdated { run: AutomationRunSummary },
     #[serde(rename = "automation.interaction.created")]
@@ -296,8 +267,7 @@ pub enum DaemonEvent {
         interaction_id: String,
         run_id: String,
     },
-    /// One WS event serves both chaining selectors: the `automation.finished`/`automation.failed`
-    /// triggers filter this by `status` — they are NOT separate events.
+    /// The `automation.finished`/`automation.failed` triggers both filter this event by `status`.
     #[serde(rename = "automation.completed")]
     AutomationCompleted {
         automation_id: String,
@@ -314,10 +284,7 @@ pub enum DaemonEvent {
         body: String,
         links: AutomationNotificationLinks,
     },
-    /// A standalone, run-less notification — `POST /api/notifications`.
-    /// Distinct from `automation.notification`, whose
-    /// `runId`/`automationId` a caller outside a run doesn't have (e.g.
-    /// `lane_apply.py`, a plain script posting from loopback).
+    /// A run-less notification from `POST /api/notifications`, for callers with no run ids.
     #[serde(rename = "notification.created")]
     NotificationCreated {
         title: String,
@@ -326,5 +293,3 @@ pub enum DaemonEvent {
         links: Option<NotificationLinks>,
     },
 }
-
-mod scope;

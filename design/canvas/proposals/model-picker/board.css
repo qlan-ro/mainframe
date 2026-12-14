@@ -1,0 +1,50 @@
+body {
+  margin: 0;
+}
+.board {
+  position: relative;
+  padding: 36px 48px 48px;
+  background: #f3f3f5;
+}
+.board[data-mode='dark'] {
+  background: #101011;
+}
+.board > h1 {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.board > h1 + p {
+  margin-top: 4px;
+  color: var(--meta);
+  max-width: 900px;
+}
+.board h2 {
+  margin: 36px 0 14px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px 28px;
+}
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.state > p {
+  min-height: 36px;
+  max-width: var(--w, 340px);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+.state > p b {
+  font-weight: 600;
+  color: var(--ink);
+}

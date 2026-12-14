@@ -3,9 +3,7 @@ import { TranscriptContainer } from '../components/chat/embed/TranscriptHost';
 import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Uniwind, useUniwind } from 'uniwind';
-import { StatusBar } from 'react-native';
-import { MV_DARK, MV_LIGHT } from '../theme/tokens';
+import { Uniwind } from 'uniwind';
 import { getAuthToken, getDaemonUrl, subscribeUnauthorized } from '../lib/auth';
 import { router } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -13,6 +11,8 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { registerForPushNotifications, setupNotificationHandlers } from '../lib/notifications';
 import { useAppInit } from '../hooks/useAppInit';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
+import { ThemedStatusBar } from '../components/ThemedStatusBar';
+import { RootStack } from '../components/RootStack';
 import { ToastHost } from '../components/ui/toast';
 import { settingsHydrated, useSettingsStore } from '../store/settings';
 
@@ -30,8 +30,6 @@ export default function RootLayout() {
 }
 
 function ConnectedLayout() {
-  const scheme = useUniwind().theme;
-  const theme = scheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [ready, setReady] = useState(false);
   const appearance = useSettingsStore((s) => s.appearance);
 
@@ -74,15 +72,9 @@ function ConnectedLayout() {
         sheets of its own, so it has to be inside the provider too.
       */}
       <BottomSheetModalProvider>
-        <StatusBar barStyle={theme.statusLight ? 'light-content' : 'dark-content'} />
+        <ThemedStatusBar />
         <TranscriptContainer>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.windowBg } }}>
-            <Stack.Screen name="welcome" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="chat/[chatId]" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="sandbox" options={{ animation: 'slide_from_right' }} />
-          </Stack>
+          <RootStack />
         </TranscriptContainer>
         <ConnectionOverlay />
         <ToastHost />

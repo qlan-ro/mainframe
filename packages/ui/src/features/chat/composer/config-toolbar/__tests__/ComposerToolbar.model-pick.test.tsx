@@ -1,11 +1,10 @@
 /** Picking a model or a provider: the menu stays open and locked until the daemon answers. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   api,
   CLAUDE,
   CODEX,
   deferred,
-  extras,
   makeChat,
   modelRow,
   modelTrigger,
@@ -20,16 +19,21 @@ import {
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import { RpcError } from '@qlan-ro/mainframe-client-core';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 
 const menu = () => screen.queryByTestId('composer-provider-model-popover');
 const isLocked = (id: string) => modelRow(id).getAttribute('aria-disabled') === 'true';
 
-/** The next model PATCH, answered by hand. */
+/** The next model switch, answered by hand with the record the daemon then holds. */
 function holdPatch() {
-  const answer = deferred<Chat>();
-  api.setChatConfig.mockReturnValueOnce(answer.promise);
-  return (chat: Partial<Chat>) => act(async () => answer.resolve(makeChat(chat)));
+  const answer = deferred<[]>();
+  api.setOption.mockReturnValueOnce(answer.promise);
+  return (chat: Partial<Chat>) =>
+    act(async () => {
+      api.rereadChat.mockReturnValueOnce(makeChat(chat));
+      answer.resolve([]);
+    });
 }
 
 it('a pick locks the menu until its own request settles, then the new model can be tuned', async () => {
@@ -38,6 +42,7 @@ it('a pick locks the menu until its own request settles, then the new model can 
   const { broadcast } = renderToolbar();
   await openModelMenu();
   act(() => {
+    modelRow('opus').focus();
     fireEvent.keyDown(modelRow('opus'), { key: 'Enter' });
     fireEvent.click(modelRow('default'));
   });
@@ -51,14 +56,14 @@ it('a pick locks the menu until its own request settles, then the new model can 
   expect(modelRow('opus')).toHaveFocus();
   await user.hover(modelTrigger());
   expect(modelRow('opus')).toHaveFocus();
-  expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { model: 'opus' });
+  expect(api.setOption).toHaveBeenCalledExactlyOnceWith('claude', 'chat-a', 'model', 'opus');
   expect(isLocked('opus')).toBe(true);
   expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
   expect(modelTrigger()).toHaveTextContent('Sonnet 4.5');
   expect(providerTab('claude')).toBeDisabled();
   fireEvent.click(screen.getByTestId('composer-model-sonnet-effort-max'));
   fireEvent.click(screen.getByTestId('composer-model-sonnet-feature-ultracode'));
-  expect(api.setChatTuning).not.toHaveBeenCalled();
+  expect(api.setOption).toHaveBeenCalledOnce();
 
   // Another client's change is not this pick's answer.
   broadcast({ model: 'default' });
@@ -69,11 +74,13 @@ it('a pick locks the menu until its own request settles, then the new model can 
   expect(modelRow('opus')).toHaveAccessibleName('Opus 5, selected');
   expect(isLocked('opus')).toBe(false);
   fireEvent.click(screen.getByTestId('composer-model-opus-effort-max'));
-  expect(api.setChatTuning).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { effort: 'max' });
+  expect(api.setOption).toHaveBeenLastCalledWith('claude', 'chat-a', 'effort', 'max');
+  expect(api.setOption).toHaveBeenCalledTimes(2);
 });
 
 it('a refused pick says why and unlocks the menu on the old model', async () => {
-  api.setChatConfig.mockRejectedValueOnce(new Error('Model is not available'));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  api.setOption.mockRejectedValueOnce(new RpcError(-32602, 'Model is not available'));
   renderToolbar();
   await openModelMenu();
   fireEvent.click(modelRow('opus'));
@@ -129,13 +136,15 @@ it.each([true, false])("another provider's model switches the chat in place (dae
   renderToolbar();
   await openModelMenu();
 
-  fireEvent.mouseDown(providerTab('codex'));
-  expect(screen.getByText('Codex models')).toBeInTheDocument();
+  fireEvent.click(providerTab('codex'));
+  expect(screen.getByTestId('composer-provider-note')).toHaveTextContent(
+    'Picking a model switches this chat to Codex. It gets the history with your next message.',
+  );
   expect(api.switchChatProvider).not.toHaveBeenCalled();
 
   fireEvent.click(modelRow('gpt'));
   expect(api.switchChatProvider).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { adapterId: 'codex', model: 'gpt' });
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
   expect(screen.queryByTestId('composer-tuning-warning')).toBeNull();
   expect(providerTab('codex')).toHaveAttribute('aria-selected', 'true');
   expect(screen.queryByTestId('composer-model-gpt-tuning')).toBeNull();
@@ -150,53 +159,33 @@ it.each([true, false])("another provider's model switches the chat in place (dae
   expect(providerTab('codex')).toBeEnabled();
 });
 
-it.each<[string, () => Promise<unknown> | void]>([
-  ['Escape', () => userEvent.keyboard('{Escape}')],
-  ['an outside click', () => void fireEvent.pointerDown(document.body, { button: 0 })],
-  ['the trigger', () => userEvent.click(modelTrigger())],
-])('a pick of the current model leaves the menu open until %s, which returns focus', async (_how, dismiss) => {
+it.each<[string, () => Promise<unknown> | void, boolean]>([
+  ['Escape', () => userEvent.keyboard('{Escape}'), true],
+  ['the trigger', () => userEvent.click(modelTrigger()), true],
+  // Non-modal: the focus stays where the click put it, such as the message field.
+  ['an outside click', () => userEvent.pointer({ keys: '[MouseLeft]', target: document.body }), false],
+])('a pick of the current model leaves the menu open until %s', async (_how, dismiss, returnsFocus) => {
   renderToolbar();
   await openModelMenu();
   fireEvent.click(modelRow('sonnet'));
   expect(menu()).toBeVisible();
-  expect(api.setChatConfig).not.toHaveBeenCalled();
+  expect(api.setOption).not.toHaveBeenCalled();
 
   await dismiss();
 
   expect(menu()).toBeNull();
-  await waitFor(() => expect(modelTrigger()).toHaveFocus());
+  if (returnsFocus) await waitFor(() => expect(modelTrigger()).toHaveFocus());
 });
 
-it('the combined menu stays open for a model pick and closes on a permission pick', async () => {
-  api.setChatConfig.mockResolvedValueOnce(makeChat({ model: 'opus' }));
+it('the combined menu stays open for a model pick and a permission change', async () => {
+  api.rereadChat.mockReturnValueOnce(makeChat({ model: 'opus' }));
   renderToolbar();
-  fireEvent.pointerDown(screen.getByTestId('composer-model-permission-select'), { button: 0 });
+  fireEvent.click(screen.getByTestId('composer-model-permission-select'));
   fireEvent.click(modelRow('opus'));
   expect(await screen.findByTestId('composer-model-opus-tuning')).toBeVisible();
 
   fireEvent.click(screen.getByTestId('composer-permission-mode-select-option-acceptEdits'));
 
-  expect(screen.queryByTestId('composer-model-opus-tuning')).toBeNull();
-  expect(api.setChatConfig).toHaveBeenLastCalledWith(PORT, 'chat-a', { permissionMode: 'acceptEdits' });
-});
-
-it('names the running model beside the saved one, and asks again after a switch or a new run', async () => {
-  const both = () => screen.queryByTestId('composer-model-current');
-  api.getEffectiveModel.mockResolvedValue('opus');
-  const { broadcast } = renderToolbar({ processState: 'idle' });
-  await waitFor(() => expect(modelTrigger()).toHaveTextContent('Opus 5'));
-  expect(api.getEffectiveModel).toHaveBeenCalledWith(PORT, 'claude', 'proj-1', 'chat-a');
-  await openModelMenu();
-  expect(both()).toHaveTextContent('Current: Opus 5Selected: Sonnet 4.5');
-  expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
-
-  api.getEffectiveModel.mockResolvedValue(null);
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toHaveTextContent('Current: unavailableSelected: private-model'));
-
-  api.getEffectiveModel.mockResolvedValue('private-model');
-  extras.state.runState = { type: 'running' };
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toBeNull());
-  expect(modelTrigger()).toHaveTextContent('private-model');
+  expect(screen.getByTestId('composer-model-opus-tuning')).toBeVisible();
+  expect(api.setOption).toHaveBeenLastCalledWith('claude', 'chat-a', 'mode', 'acceptEdits');
 });

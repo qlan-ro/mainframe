@@ -215,6 +215,7 @@ impl ChatConfigManager {
         let adapter_changed = adapter_id
             .as_ref()
             .is_some_and(|a| *a != current.adapter_id);
+        let model = model.map(canonical_model);
         let model_changed = model_changed(current.model.as_deref(), model.as_deref());
         let mode_changed = permission_mode.is_some_and(|pm| {
             current.permission_mode != Some(pm)

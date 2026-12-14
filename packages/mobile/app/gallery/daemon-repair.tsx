@@ -6,7 +6,7 @@ import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
 
 const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
 
-/** Full-screen frost overlay when the active server ("Old laptop") needs re-pairing. */
+/** Full-screen opaque overlay when the active server ("Old laptop") needs re-pairing. */
 export default function GalleryDaemonRepair() {
   useForceColorScheme('light');
   useSeedServers(MV_DAEMONS_SEED, 'oldbox');

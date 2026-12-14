@@ -126,6 +126,43 @@ impl SessionSinkImpl {
         self.shared.deps.on_provider_quota(adapter_id, quota);
     }
 
+    pub(super) fn handle_available_commands(
+        &self,
+        commands: Vec<mainframe_types::command::ProviderCommand>,
+    ) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        {
+            let mut active = cell.lock_recover();
+            let Some(session_id) = active.session.as_ref().map(|s| s.id().to_owned()) else {
+                return;
+            };
+            let catalog = Some(crate::types::ProviderCatalog {
+                session_id,
+                commands,
+            });
+            if !self.matches_session(&active) || active.provider_commands == catalog {
+                return;
+            }
+            active.provider_commands = catalog;
+        }
+        self.notify_surface(ChatSurfaceEvent::CommandsChanged {
+            chat_id: self.chat_id.clone(),
+        });
+    }
+
+    /// The exiting session's catalog no longer says what a prompt can run.
+    pub(super) fn clear_provider_commands(&self, cell: Option<&Mutex<ActiveChat>>) {
+        let cleared =
+            cell.is_some_and(|cell| cell.lock_recover().provider_commands.take().is_some());
+        if cleared {
+            self.notify_surface(ChatSurfaceEvent::CommandsChanged {
+                chat_id: self.chat_id.clone(),
+            });
+        }
+    }
+
     pub(super) fn handle_api_retry(&self, attempt: i64, reason: Option<String>) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;

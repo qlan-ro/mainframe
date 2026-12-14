@@ -71,7 +71,7 @@ fn a_marker_with_no_carrier_waits_and_turn_end_clears_it() {
 
     // The turn ends before any upsert appears: the marker must not survive
     // into the next turn's unrelated revision.
-    let _ = stream.on_turn_finished(StopReason::EndTurn, 20);
+    let _ = stream.on_turn_finished(Some(StopReason::EndTurn), 20);
     // m1 vanishing clears it alongside m2's creation; neither frame may
     // carry the dropped marker. The clear's own `_meta: null` is the clear
     // signal, not a payload, so assert on the flattened meta.

@@ -55,8 +55,9 @@ test('opening waits for the measured chat replay rather than another chat', asyn
     socket.on('message', () => {
       const frame = (sessionId: string) =>
         JSON.stringify({
-          method: '_mainframe.dev/replay_complete',
-          params: { sessionId },
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId, update: { sessionUpdate: 'replay_complete' } },
         });
       socket.send(frame('other'));
       setTimeout(() => socket.send(frame('target')), 120);

@@ -94,10 +94,6 @@ pub enum StreamingLeafKind {
 /// with `MessageContent` while deserialization is unambiguous.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "Inline display nodes avoid allocating every non-leaf content block; command metadata is already boxed"
-)]
 pub enum DisplayContent {
     Leaf(LeafContent),
     Node(DisplayNode),

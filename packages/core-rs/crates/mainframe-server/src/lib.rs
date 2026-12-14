@@ -18,6 +18,7 @@ pub mod chat_deps;
 pub mod chat_seams;
 #[cfg(test)]
 pub(crate) mod chat_test_support;
+mod chat_tuning;
 mod chat_viewers;
 mod cli_defaults;
 pub mod cli_update;
@@ -45,7 +46,7 @@ pub mod websocket;
 pub mod ws_file_watch;
 pub mod ws_schemas;
 
-pub use acp_ws::FacadeHub;
+pub use acp_ws::{FacadeHub, spawn_background_bridge};
 pub use automations_deps::build_automations_engine;
 pub use chat_deps::{ChatManagerParams, build_chat_manager};
 pub use chat_seams::{

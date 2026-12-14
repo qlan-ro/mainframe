@@ -31,9 +31,10 @@ impl ChatShared {
     }
 
     pub(super) fn participates_in_dispatch(&self, chat_id: &str, input: &QueuedInput) -> bool {
-        input.participates_in_dispatch()
-            || (input.delivery == DeliveryState::Unconfirmed
-                && self.awaiting_queue_echo(chat_id, input))
+        !input.parked
+            && (input.participates_in_dispatch()
+                || (input.delivery == DeliveryState::Unconfirmed
+                    && self.awaiting_queue_echo(chat_id, input)))
     }
 }
 

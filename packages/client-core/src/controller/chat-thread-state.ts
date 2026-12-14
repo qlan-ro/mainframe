@@ -11,19 +11,25 @@ import type { HistoryLoadState } from './acp-history';
  *  - runState — facade `state_update` frames + legacy chat.updated
  *    isRunning (both derive from the same ChatManager truth) + the
  *    optimistic send
- *  - interactions.permissions — facade `session/request_permission` /
- *    `gate_resolved`, still keyed by `ControlRequest.requestId`
+ *  - interactions.permissions — facade `session/request_permission`,
+ *    `elicitation/create` and their `$/cancel_request`, still keyed by
+ *    `ControlRequest.requestId`
  *  - interactions.queued — facade `_mainframe.dev/queue_state` snapshots
  *    (full replacements, live and post-resume)
- *  - pendingUserMessages — optimistic send, reconciled on echo (the
- *    `local.message.*` sub-reducer lives with the reconcile matcher in
- *    `chat-reconcile.ts`)
+ *  - pendingUserMessages — optimistic send, until its prompt's outcome (the
+ *    `local.message.*` sub-reducer lives in `chat-reconcile.ts`)
  *  - the environment slice (chat config, background tasks, workflow runs,
  *    worktree offers) — side-band `/` WS events, reduced in
  *    `chat-environment-state.ts`
  */
 import type { TranscriptMessageLike } from '../transcript/view-model/transcript-message';
-import type { ControlRequest, PermissionOption, PromptSendMeta, QueuedMessageRef } from '@qlan-ro/mainframe-types';
+import type {
+  ControlRequest,
+  PermissionOption,
+  PlanContent,
+  PromptSendMeta,
+  QueuedMessageRef,
+} from '@qlan-ro/mainframe-types';
 import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEvent } from './chat-environment-state';
 import type { LocalMessageEvent } from './chat-reconcile';
 import type { LocalAttachmentPreview } from './local-attachments';
@@ -46,9 +52,16 @@ export interface PendingUserMessage {
   retainAttachmentsForRetry?: true;
   /** The send metadata a retry must re-carry. */
   sendMeta?: PromptSendMeta;
+  /** The `session/prompt` idempotency key: a Retry sends the same message under it, so the daemon inserts it once. */
+  idempotencyKey?: string;
+  /** The id the daemon gives the message this key sends: its steered queue row or transcript message is this send. */
+  messageId?: string;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
-  steerAttachmentIds?: readonly string[];
+  /** Its uploaded attachments: every attempt carries these ids, a Retry included, so the prompt stays the same. */
+  attachmentIds?: readonly string[];
+  /** A written attempt got no answer that rules out the agent having it: the message may be in already. */
+  deliveryUnknown?: true;
   /** The composer's attachment bytes, previewed while the send is in flight. */
   attachments?: LocalAttachmentPreview[];
   /** A draft's first message: its copy in `unsent-store.ts`. */
@@ -77,10 +90,13 @@ export interface ChatPermissionEntry {
 
 export type LoadState = { type: 'idle' } | { type: 'loading' } | { type: 'ready' } | { type: 'error'; error: unknown };
 
-/** `startedAtMs` is the daemon's start of the current turn, when it reports one (survives reload and reopen). */
+/**
+ * `startedAtMs` is the daemon's start of the current turn, when it reports one (survives reload and reopen).
+ * `waiting`: the turn itself waits on the user; a gate of background work leaves it running.
+ */
 export type RunState =
   | { type: 'idle' }
-  | { type: 'running'; startedAtMs?: number }
+  | { type: 'running'; startedAtMs?: number; waiting?: true }
   | { type: 'cancelling'; startedAtMs?: number }
   | { type: 'error'; error: unknown };
 
@@ -133,6 +149,8 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
   readonly compactionCount: number;
   /** A provider call is being retried (`_mainframe.dev/retry_status`) — transient, scoped to the running turn. `maxAttempts` is absent when the provider gave none. */
   readonly retry: { readonly attempt: number; readonly maxAttempts?: number } | null;
+  /** The session's plans (`plan_update`/`plan_removed`), one per `planId`. Presentation only: no plan answers a gate. */
+  readonly plans: readonly PlanContent[];
 }
 
 // ---------------------------------------------------------------------------
@@ -170,6 +188,7 @@ export type ChatStateEvent =
   | { type: 'compact.done' }
   | { type: 'retry.status'; attempt: number; maxAttempts?: number }
   | { type: 'retry.cleared' }
+  | { type: 'plans.updated'; plans: readonly PlanContent[] }
   | LocalMessageEvent
   | EnvironmentEvent;
 
@@ -199,6 +218,7 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     compacting: false,
     compactionCount: 0,
     retry: null,
+    plans: [],
     ...createEnvironmentSlice(),
   };
 }

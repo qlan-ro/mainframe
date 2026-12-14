@@ -21,7 +21,7 @@ use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 use mainframe_types::events::DaemonEvent;
 use tokio::net::TcpListener;
 
-use super::TestServer;
+use super::{TestServer, WsClient};
 
 /// A live facade session ready to drive: `chat_id` belongs to a real project
 /// row, and `profile` is the adapter id its `/acp/{profile}` route serves.
@@ -33,25 +33,27 @@ pub struct FacadeServer {
 }
 
 impl FacadeServer {
+    /// The working directory every chat of this server reports: its project's root.
+    pub fn cwd(&self) -> String {
+        self.server.ctx.core.data_dir.to_string_lossy().into_owned()
+    }
+
     /// A second chat under the same project/adapter — `acp_ws_slow_prompt.rs`'s
     /// cold-start-vs-cancel ordering test needs two independent sessions.
     pub async fn create_chat(&self) -> String {
-        let project_id = self.project_id.clone();
-        let profile = self.profile.clone();
-        self.server
-            .ctx
-            .core
-            .db
-            .call(move |d| {
-                d.chats.create(&mainframe_types::chat::NewChat {
-                    project_id,
-                    adapter_id: profile,
-                    ..Default::default()
-                })
-            })
-            .await
-            .unwrap()
-            .id
+        self.add_chat(&self.project_id, &self.profile, false).await
+    }
+
+    /// A chat row written straight to the database, for any project or adapter.
+    pub async fn add_chat(&self, project_id: &str, adapter_id: &str, temporary: bool) -> String {
+        let chat = mainframe_types::chat::NewChat {
+            project_id: project_id.to_string(),
+            adapter_id: adapter_id.to_string(),
+            temporary,
+            ..Default::default()
+        };
+        let db = &self.server.ctx.core.db;
+        db.call(move |d| d.chats.create(&chat)).await.unwrap().id
     }
 }
 
@@ -81,6 +83,7 @@ pub async fn spawn_facade_server_with(
     adapter_registry.register(adapter);
     let tracker = Arc::new(BackgroundTaskTracker::new());
     let facade_hub = Arc::new(mainframe_server::FacadeHub::default());
+    mainframe_server::spawn_background_bridge(&facade_hub, &tracker);
     let quota_tx = broadcast.clone();
     let quota = Arc::new(QuotaManager::new(QuotaManagerDeps {
         settings: Arc::new(MemorySettings::default()),
@@ -203,4 +206,94 @@ pub fn revision_event(chat_id: &str, text: &str) -> mainframe_chat::chat_surface
         },
         streaming: None,
     }
+}
+
+/// Open `/acp/{profile}` and negotiate with `options` as the Mainframe
+/// opt-ins, returning the socket and the `initialize` result.
+pub async fn connect(
+    facade: &FacadeServer,
+    options: serde_json::Value,
+) -> (WsClient, serde_json::Value) {
+    let path = format!("/acp/{}", facade.profile);
+    let mut ws = WsClient::connect(facade.server.addr, &path, None)
+        .await
+        .unwrap();
+    ws.send_json(&serde_json::json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": { "protocolVersion": 2, "info": { "name": "plain", "version": "1" },
+            "capabilities": { "_meta": { "_mainframe.dev": options } } }
+    }))
+    .await;
+    let reply = read_until(&mut ws, |frame| frame["id"] == serde_json::json!(0)).await;
+    (ws, reply["result"].clone())
+}
+
+/// Send one request and return its reply, discarding the frames before it.
+pub async fn request(
+    ws: &mut WsClient,
+    id: i64,
+    method: &str,
+    params: serde_json::Value,
+) -> serde_json::Value {
+    let frame =
+        serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
+    ws.send_json(&frame).await;
+    read_until(ws, |frame| frame["id"] == serde_json::json!(id)).await
+}
+
+/// Make `chat_id` active on `ws` with a history-free `session/resume` under
+/// request id `id`, discarding every frame through its reply. A connection
+/// that opted into no notifications gets nothing after it unless a gate is open.
+pub async fn activate(ws: &mut WsClient, facade: &FacadeServer, chat_id: &str, id: i64) {
+    ws.send_json(&serde_json::json!({
+        "jsonrpc": "2.0", "id": id, "method": "session/resume",
+        "params": { "sessionId": chat_id, "cwd": facade.cwd() }
+    }))
+    .await;
+    let reply = read_until(ws, |frame| frame["id"] == serde_json::json!(id)).await;
+    assert!(reply.get("result").is_some(), "activation failed: {reply}");
+}
+
+/// Read frames until one satisfies `wanted`, failing after five seconds.
+pub async fn read_until(
+    ws: &mut WsClient,
+    mut wanted: impl FnMut(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let frame = ws.read_event().await;
+            if wanted(&frame) {
+                return frame;
+            }
+        }
+    })
+    .await
+    .expect("the wanted frame arrives")
+}
+
+/// A `Bash` permission request under `request_id`.
+pub fn permission(request_id: &str) -> mainframe_types::adapter::ControlRequest {
+    serde_json::from_value(serde_json::json!({
+        "requestId": request_id, "toolName": "Bash", "toolUseId": "tool:1",
+        "input": { "command": "ls" }, "suggestions": []
+    }))
+    .unwrap()
+}
+
+/// The result an interrupted turn ends with.
+pub fn interrupted() -> mainframe_types::adapter::SessionResult {
+    turn_result("interrupted")
+}
+
+/// The result a turn that did its work ends with.
+pub fn completed() -> mainframe_types::adapter::SessionResult {
+    turn_result("success")
+}
+
+fn turn_result(subtype: &str) -> mainframe_types::adapter::SessionResult {
+    serde_json::from_value(serde_json::json!({
+        "subtype": subtype, "total_cost_usd": 0.0,
+        "usage": { "input_tokens": 1, "output_tokens": 1 }
+    }))
+    .unwrap()
 }

@@ -36,7 +36,6 @@ async fn command_history_after_error(error: AdapterError) -> (SendError, Vec<Cha
             None,
             Some(CommandMeta {
                 name: "test".into(),
-                source: "mainframe".into(),
                 args: Some("test".into()),
             }),
         )

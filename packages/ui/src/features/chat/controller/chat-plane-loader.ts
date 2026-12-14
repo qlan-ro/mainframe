@@ -38,6 +38,8 @@ export interface ChatLoaderHost {
   resolveClient(profile: string): AcpClientHandle;
   /** Bind the plane to the client — no subscription, no wire traffic. */
   bindPlane(client: AcpClientHandle): void;
+  /** Stop streaming the chat on the bound client, as leaving its tab does. */
+  unbindPlane(): void;
   /** Subscribe the plane (session/resume + listeners) — only while active. */
   reactivatePlane(client: AcpClientHandle, retryHistory?: boolean): Promise<void>;
 }
@@ -45,6 +47,11 @@ export interface ChatLoaderHost {
 export class ChatPlaneLoader {
   private loadPromise: Promise<void> | null = null;
   private client: AcpClientHandle | null = null;
+  /** The adapter profile `client` serves, and the one the chat was last seen on. */
+  private profile: string | null = null;
+  private wanted: string | null = null;
+  private moving: Promise<void> | null = null;
+  private relocating: Promise<void> | null = null;
 
   constructor(private readonly host: ChatLoaderHost) {}
 
@@ -99,9 +106,67 @@ export class ChatPlaneLoader {
     const client = host.resolveClient(profile);
     await client.ensureConnected();
     if (host.isDisposed()) return;
-    this.client = client;
-    host.bindPlane(client);
+    this.bind(client, profile);
     if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
+  }
+
+  /**
+   * The chat runs on `profile` now, and the daemon dropped it from every
+   * connection of the old one: the plane moves to the new profile's client
+   * and, while active, resumes there. The latest call wins; a load or move in
+   * flight finishes first, and may already bind `profile` itself.
+   */
+  follow(profile: string): Promise<void> {
+    this.wanted = profile;
+    return this.settle();
+  }
+
+  private settle(): Promise<void> {
+    const pending = this.loadPromise ?? this.moving;
+    if (pending) return pending.then(() => this.settle());
+    const profile = this.wanted;
+    if (!this.client || !profile || profile === this.profile || this.host.isDisposed()) return Promise.resolve();
+    const move = this.move(profile).finally(() => {
+      if (this.moving === move) this.moving = null;
+    });
+    this.moving = move;
+    return move;
+  }
+
+  /** A resume found the session gone from this profile, so the chat may run on another adapter now. */
+  relocate(): Promise<void> {
+    this.relocating ??= this.reread().finally(() => {
+      this.relocating = null;
+    });
+    return this.relocating;
+  }
+
+  private async reread(): Promise<void> {
+    const chat = await getChat(this.host.getPort(), this.host.getDaemonId()).catch(() => undefined);
+    if (!chat || this.host.isDisposed() || chat.adapterId === this.profile) return;
+    this.host.dispatch({ type: 'chat.config.updated', chat });
+  }
+
+  private async move(profile: string): Promise<void> {
+    try {
+      const client = this.host.resolveClient(profile);
+      await client.ensureConnected();
+      if (this.host.isDisposed()) return;
+      this.bind(client, profile);
+      if (!this.host.isActive()) return;
+      await this.subscribeWhileActive(client, false);
+      this.host.dispatch({ type: 'history.ready' });
+    } catch (error) {
+      if (!this.host.isDisposed()) this.host.dispatch({ type: 'history.failed', error });
+    }
+  }
+
+  /** The old profile's client no longer streams the chat, so the plane leaves it before binding. */
+  private bind(client: AcpClientHandle, profile: string): void {
+    if (this.profile !== null && this.profile !== profile) this.host.unbindPlane();
+    this.client = client;
+    this.profile = profile;
+    this.host.bindPlane(client);
   }
 
   /**
@@ -140,7 +205,8 @@ export class ChatConfigReconciler {
     if (event.type === 'chat.config.updated') this.configVersion += 1;
   }
 
-  async reconcile(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
+  /** `onAccepted` runs once the session took the pick, unless the chat, daemon or a newer pick moved on; the re-read follows. */
+  async reconcile(chatId: string, request: () => Promise<Chat | undefined>, onAccepted?: () => void): Promise<void> {
     const matches = () =>
       !this.isDisposed() && this.host.getDaemonId() === chatId && getActiveDaemon().id === this.targetId;
     const usable = (chat: Chat | undefined): chat is Chat =>
@@ -152,6 +218,7 @@ export class ChatConfigReconciler {
     const requestId = ++this.modelRequests;
     const response = await request();
     if (!matches()) return;
+    if (requestId === this.modelRequests) onAccepted?.();
     // A response is only current when nothing else has changed or is changing the chat; otherwise ask the daemon.
     const current = this.configVersion === atStart && requestId === this.modelRequests && usable(response);
     const version = ++this.configVersion;

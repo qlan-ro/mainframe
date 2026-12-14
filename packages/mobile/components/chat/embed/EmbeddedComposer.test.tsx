@@ -1,14 +1,16 @@
-import { fireEvent, render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
+import { Alert } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Composer } from '../Composer';
 import { EmbeddedComposer } from './EmbeddedComposer';
+import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
 const { request, adapter, run } = vi.hoisted(() => ({
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
-  run: { stopping: false },
+  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
 }));
 
 vi.mock('../../../store/adapters', () => ({
@@ -30,6 +32,7 @@ vi.mock('./TranscriptHost', () => ({
         { messageId: 'message-1', content: 'First draft' },
         { messageId: 'message-2', content: 'Second draft' },
       ],
+      heldRows: run.heldRows,
       queuedCount: 2,
       running: true,
       stopping: run.stopping,
@@ -45,7 +48,7 @@ vi.mock('../Composer', () => ({
     <div>
       {isEditing && <span>Editing</span>}
       <input aria-label="Draft" value={prefillText ?? ''} readOnly />
-      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], undefined, true)}>Steer</button>}
+      {canSteer && <button onClick={() => void onSend('Check the rain plan', [], true)}>Steer</button>}
       <button onClick={() => void onSend('Revised draft', [])}>Submit draft</button>
     </div>
   ),
@@ -54,10 +57,12 @@ vi.mock('../Composer', () => ({
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   run.stopping = false;
+  run.heldRows = [];
 });
 
-it('prefills the selected queued message and submits its edit', async () => {
-  const { getByRole, getByText, queryByText } = render(<EmbeddedComposer chatId="chat-1" />);
+it('prefills the selected queued message and submits its edit', () => {
+  const { getByRole, getByText } = render(<EmbeddedComposer chatId="chat-1" />);
+  fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Edit queued message 2' }));
 
   expect(getByText('Editing')).toBeTruthy();
@@ -72,12 +77,12 @@ it('prefills the selected queued message and submits its edit', async () => {
     messageId: 'message-2',
     text: 'Revised draft',
   });
-  await waitFor(() => expect(queryByText('Editing')).toBeNull());
 });
 
 it('removes the selected queued message', () => {
   const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
 
+  fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
   fireEvent.click(getByRole('button', { name: 'Remove queued message 1' }));
 
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
@@ -85,6 +90,31 @@ it('removes the selected queued message', () => {
     chatId: 'chat-1',
     messageId: 'message-1',
   });
+});
+
+it('lists what a Stop or a lost reply gave back before the queue, and sends it again or removes it', () => {
+  run.heldRows = [
+    { messageId: 'q-1', content: 'Withdrawn draft' },
+    { messageId: 'q-2', content: 'Withdrawn too' },
+    { messageId: 'q-3', content: 'Its reply was lost', unconfirmed: true },
+  ];
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+  fireEvent.click(getByRole('button', { name: 'Show queued messages' }));
+
+  expect(getAllByText('Not sent')).toHaveLength(2);
+  expect(getAllByText('May have been sent')).toHaveLength(1);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(5);
+  fireEvent.click(getByRole('button', { name: 'Send all 3 held messages, 1 may have been sent' }));
+  const buttons = alert.mock.calls[0]?.[2] ?? [];
+  act(() => buttons.find((button) => button.text === 'Send all 3')?.onPress?.());
+  fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
+
+  expect(request.mock.calls).toEqual([
+    ['chat-1', { type: 'send-held', chatId: 'chat-1', rows: run.heldRows }],
+    ['chat-1', { type: 'remove-queued', chatId: 'chat-1', messageId: 'q-2' }],
+  ]);
+  alert.mockRestore();
 });
 
 it('sends an explicit steer through the active chat bridge', () => {
@@ -95,7 +125,6 @@ it('sends an explicit steer through the active chat bridge', () => {
     text: 'Check the rain plan',
     steer: true,
     images: [],
-    command: undefined,
   });
 });
 
@@ -106,4 +135,19 @@ it.each([
   run.stopping = stopping;
   const { queryByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId } as Chat} />);
   expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+});
+
+it.each([
+  ['the held rows changed before the page could claim them', new HeldBatchChanged(), 'Held messages changed'],
+  ['the page could not confirm the send', new Error('unconfirmed'), 'Could not send the message'],
+])('tells the user when %s', async (_what, error, title) => {
+  run.heldRows = [{ messageId: 'q-1', content: 'Withdrawn draft' }];
+  request.mockRejectedValueOnce(error);
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+
+  await act(async () => fireEvent.click(getByRole('button', { name: 'Send the message that was not sent' })));
+
+  expect(alert.mock.calls.map(([said]) => said)).toEqual([title]);
+  alert.mockRestore();
 });

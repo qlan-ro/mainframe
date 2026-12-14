@@ -1,10 +1,21 @@
 import {
   EMBED_VERSION,
+  embedFindState,
   embedMessageActions,
   embedOpenSession,
+  embedHeldRows,
   embedQueueRows,
+  embedSessionCommands,
+  embedSessionConfig,
   httpUrl,
+  type EmbedResultCode,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+
+const RESULT_CODES: readonly unknown[] = [
+  'queued_message_gone',
+  'send_failed',
+  'held_changed',
+] satisfies EmbedResultCode[];
 
 export function embedNavigationAllowed(document: string, url: string) {
   return url === document;
@@ -21,11 +32,14 @@ export function embedExternalLink(value: string, document: string, endpoint: str
   }
 }
 
-type BridgeEvent =
+export type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
+  | ReturnType<typeof embedSessionCommands.parse>
+  | ReturnType<typeof embedSessionConfig.parse>
+  | ReturnType<typeof embedFindState.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -38,6 +52,7 @@ type BridgeEvent =
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: ReturnType<typeof embedQueueRows.parse>;
+      heldRows?: ReturnType<typeof embedHeldRows.parse>;
     };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
@@ -52,6 +67,12 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedMessageActions.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
+      case 'commands':
+        return embedSessionCommands.safeParse(event).data;
+      case 'config':
+        return embedSessionConfig.safeParse(event).data;
+      case 'find-state':
+        return embedFindState.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
@@ -59,8 +80,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'result':
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
-          (event.code === undefined ||
-            (!event.ok && (event.code === 'queued_message_gone' || event.code === 'send_failed')))
+          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code)))
           ? event
           : undefined;
       case 'chat-state':
@@ -75,7 +95,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           Number.isSafeInteger(event.queuedCount) &&
           event.queuedCount >= 0 &&
           (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
-          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success)
+          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success) &&
+          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success)
           ? event
           : undefined;
     }
@@ -94,7 +115,22 @@ export type BridgeFailure =
   | 'open-chat';
 
 export type CommandOutcome =
-  'accepted' | 'send_failed' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+  | 'accepted'
+  | 'send_failed'
+  | 'queued_message_gone'
+  | 'held_changed'
+  | 'rejected'
+  | 'timeout'
+  | 'page-reset'
+  | 'unavailable';
+
+/** The held rows a Send was bound to changed, or a Stop overtook it: nothing was sent. */
+export class HeldBatchChanged extends Error {
+  constructor() {
+    super('The held messages changed before they could be sent.');
+    this.name = 'HeldBatchChanged';
+  }
+}
 
 export function commandDiagnostic(type: string, outcome: CommandOutcome, started: number) {
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
@@ -113,4 +149,5 @@ export const emptyTranscriptState = {
   stopping: false,
   contextPercent: undefined as number | undefined,
   queueRows: [] as ReturnType<typeof embedQueueRows.parse>,
+  heldRows: [] as ReturnType<typeof embedHeldRows.parse>,
 };

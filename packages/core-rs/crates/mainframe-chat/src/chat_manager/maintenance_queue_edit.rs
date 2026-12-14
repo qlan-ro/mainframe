@@ -1,3 +1,4 @@
+use super::queued_message_actions::Removal;
 use super::*;
 use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::sync::LockExt as _;
@@ -13,15 +14,37 @@ pub(super) enum MaintenanceEdit {
     Sent,
 }
 
+/// What [`ChatManager::edit_maintenance_input`] does to a queued input.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum QueueEdit<'a> {
+    /// New text, and what that text runs.
+    Rewrite(&'a str, Option<&'a Invocation>),
+    Remove(Removal),
+    /// A withdrawal, only while a Stop keeps the input parked.
+    Reclaim,
+}
+
 impl ChatManager {
-    /// Stores `input` with `content` in place of its text, keeping its delivery.
+    /// Stores `input` with `content` in place of its text, running
+    /// `invocation` instead of what its old text named, to be delivered
+    /// again. An input whose delivery is uncertain is refused.
     fn rewrite_queued_input(
         &self,
         chat_id: &str,
         input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
         content: &str,
+        invocation: Option<&Invocation>,
     ) -> Result<(), SendError> {
-        input.edit_content(content);
+        if input.delivery == DeliveryState::Unconfirmed {
+            return Err(AdapterError::Unavailable(
+                "Delivery is uncertain. Resolve this queued prompt before editing it.",
+            )
+            .into());
+        }
+        input.set_delivery(DeliveryState::Pending);
+        let (command, skill) =
+            super::maintenance_queue_payload::queued_invocation(invocation.cloned());
+        input.edit_content(content, command, skill);
         self.shared.deps.idle_queue_put(chat_id, input)?;
         self.show_rewritten_input(chat_id, input);
         Ok(())
@@ -62,7 +85,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         message_id: &str,
-        content: Option<&str>,
+        edit: QueueEdit<'_>,
     ) -> Result<MaintenanceEdit, SendError> {
         let _lock = self
             .handoff_locks
@@ -78,24 +101,25 @@ impl ChatManager {
             return Ok(MaintenanceEdit::NotQueued);
         };
         let retry = input.delivery == DeliveryState::Rejected;
-        if let Some(content) = content {
-            if input.delivery == DeliveryState::Unconfirmed {
-                return Err(AdapterError::Unavailable(
-                    "Delivery is uncertain. Resolve this queued prompt before editing it.",
-                )
-                .into());
+        let removal = match edit {
+            QueueEdit::Rewrite(content, invocation) => {
+                self.rewrite_queued_input(chat_id, &mut input, content, invocation)?;
+                None
             }
-            input.set_delivery(DeliveryState::Pending);
-            self.rewrite_queued_input(chat_id, &mut input, content)?;
-        } else {
-            let outcome = self.dismiss_maintenance_input(chat_id, &input)?;
+            QueueEdit::Reclaim if !input.parked => return Ok(MaintenanceEdit::NotQueued),
+            QueueEdit::Reclaim => Some(Removal::Withdrawn),
+            QueueEdit::Remove(removal) => Some(removal),
+        };
+        if let Some(removal) = removal {
+            let outcome = self.dismiss_maintenance_input(chat_id, &input, removal)?;
             if outcome != MaintenanceEdit::Done {
                 return Ok(outcome);
             }
         }
+        let removed = removal.is_some();
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
-        if content.is_none()
+        if removed
             || retry
             || !self
                 .get_chat(chat_id)
@@ -142,6 +166,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        removal: Removal,
     ) -> Result<MaintenanceEdit, SendError> {
         let outcome = self.release_queued_write(chat_id, input);
         if outcome != MaintenanceEdit::Done {
@@ -150,7 +175,7 @@ impl ChatManager {
         if !self.shared.deps.idle_queue_discard(chat_id, &input.uuid)? {
             return Ok(MaintenanceEdit::Vanished);
         }
-        self.forget_queued_input(chat_id, input);
+        self.forget_queued_input(chat_id, input, removal);
         Ok(MaintenanceEdit::Done)
     }
 
@@ -177,11 +202,9 @@ impl ChatManager {
         &self,
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        removal: Removal,
     ) {
-        self.shared
-            .messages
-            .lock_recover()
-            .remove_by_id(chat_id, &input.message.id);
-        self.remove_queued_ref(chat_id, &input.uuid);
+        let queued = self.take_queued_ref(chat_id, &input.uuid);
+        self.settle_taken_prompt(chat_id, &input.message.id, removal, queued);
     }
 }

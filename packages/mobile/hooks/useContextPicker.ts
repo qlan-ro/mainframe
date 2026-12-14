@@ -3,6 +3,8 @@ import { getCommands, getSkills, getAgents, searchFiles, resolveSessionTranscrip
 import type { CustomCommand, Skill, AgentConfig } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
 import { useProjectsStore } from '../store/projects';
+import { useSessionCommandsStore } from '../store/session-commands';
+import { slashListFromSession } from '@qlan-ro/mainframe-client-core/sessions/slash-list';
 import { MV_ADAPTERS } from '../theme/tokens';
 import { withoutTaskChats } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import { chatToSessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
@@ -46,7 +48,6 @@ interface UseContextPickerResult {
   triggerQuery: string;
   selectItem: (item: PickerItem) => string;
   close: () => void;
-  resolveCommand: (name: string) => { name: string; source: string } | null;
   /** Draft text → wire text: chat mentions become `@session[label]` plus their transcript reference lines. */
   expandSessionReferences: (text: string) => string;
 }
@@ -77,6 +78,11 @@ export function useContextPicker({
   /** label → transcript path for the chat mentions in the current draft. */
   const refsRef = useRef(new Map<string, string>());
   const fetchedRef = useRef(false);
+  const listed = useSessionCommandsStore((s) => (s.chatId === chatId ? s.commands : null));
+  const slash = useMemo(
+    () => (listed ? slashListFromSession(listed, skills) : { commands, skills }),
+    [listed, commands, skills],
+  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Fetch commands + skills + agents once per session
@@ -173,7 +179,7 @@ export function useContextPicker({
     const q = triggerQuery.toLowerCase();
 
     if (filterMode === 'skills') {
-      const skillItems: PickerItem[] = skills
+      const skillItems: PickerItem[] = slash.skills
         .filter((s) => {
           const inv = s.invocationName ?? s.name;
           return inv.toLowerCase().includes(q) || s.displayName.toLowerCase().includes(q);
@@ -188,7 +194,7 @@ export function useContextPicker({
           scope: s.scope,
           source: s.adapterId,
         }));
-      const cmdItems: PickerItem[] = commands
+      const cmdItems: PickerItem[] = slash.commands
         .filter((c) => c.name.toLowerCase().includes(q))
         .slice(0, 5)
         .map((c) => ({
@@ -233,7 +239,7 @@ export function useContextPicker({
     }
 
     return [];
-  }, [filterMode, triggerQuery, skills, commands, agents, fileResults, chatMatches, transcriptPaths, projectNames]);
+  }, [filterMode, triggerQuery, slash, agents, fileResults, chatMatches, transcriptPaths, projectNames]);
 
   const selectItem = useCallback(
     (item: PickerItem): string => {
@@ -261,17 +267,6 @@ export function useContextPicker({
 
   const close = useCallback(() => setDismissed(true), []);
 
-  const resolveCommand = useCallback(
-    (name: string): { name: string; source: string } | null => {
-      const cmd = commands.find((c) => c.name === name);
-      if (cmd) return { name: cmd.name, source: cmd.source };
-      const skill = skills.find((s) => (s.invocationName ?? s.name) === name);
-      if (skill) return { name: skill.invocationName ?? skill.name, source: skill.adapterId };
-      return null;
-    },
-    [commands, skills],
-  );
-
   const expandSessionReferences = useCallback((draft: string): string => {
     const refs = refsRef.current;
     if (refs.size === 0) return draft;
@@ -282,5 +277,5 @@ export function useContextPicker({
     return prependSessionReferences(body, paths);
   }, []);
 
-  return { isOpen, items, filterMode, triggerQuery, selectItem, close, resolveCommand, expandSessionReferences };
+  return { isOpen, items, filterMode, triggerQuery, selectItem, close, expandSessionReferences };
 }

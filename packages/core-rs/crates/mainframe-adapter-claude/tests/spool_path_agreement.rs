@@ -69,6 +69,7 @@ async fn recorded_task_output_path_passes_the_spool_check() {
             description: None,
             task_type: None,
             workflow_name: None,
+            is_backgrounded: None,
         },
         TaskStartedCtx {
             vendor_session_id: "sess-agree".to_string(),

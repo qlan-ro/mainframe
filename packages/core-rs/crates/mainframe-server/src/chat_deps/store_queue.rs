@@ -1,10 +1,26 @@
-//! The maintenance queue's compare-and-set put-back, kept out of `store.rs`.
+//! The maintenance queue's writes, kept out of `store.rs`.
 use super::*;
 use mainframe_db::idle_compaction_queue::QueuedInput;
 
 pub(super) fn idle_queue_chat_ids(db: &Db) -> Result<std::collections::HashSet<String>, SeamError> {
     db.call_blocking(|d| mainframe_db::idle_compaction_queue::chat_ids(d.connection()))
         .map_err(SeamError::new)
+}
+
+pub(super) fn set_pause(db: &Db, chat_id: &str, reason: Option<&str>) -> Result<(), SeamError> {
+    let (chat_id, reason) = (chat_id.to_owned(), reason.map(str::to_owned));
+    db.call_blocking(move |d| {
+        mainframe_db::idle_compaction_queue::set_pause(d.connection(), &chat_id, reason.as_deref())
+    })
+    .map_err(SeamError::new)
+}
+
+pub(super) fn put(db: &Db, chat_id: &str, input: &QueuedInput) -> Result<(), SeamError> {
+    let (chat_id, input) = (chat_id.to_owned(), input.clone());
+    db.call_blocking(move |d| {
+        mainframe_db::idle_compaction_queue::put(d.connection(), &chat_id, &input)
+    })
+    .map_err(SeamError::new)
 }
 
 /// See [`ChatStore::idle_queue_put_back`].

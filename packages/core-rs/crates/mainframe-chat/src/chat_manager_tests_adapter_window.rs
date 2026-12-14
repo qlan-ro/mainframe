@@ -241,10 +241,12 @@ async fn a_full_load_that_restores_a_permission_gate_resyncs_and_the_next_resume
 
     assert_eq!(surface.0.load(Ordering::SeqCst), 1);
     let replay = manager.get_resume_snapshot("c1").await;
-    assert_eq!(
-        replay.pending.map(|gate| gate.tool_use_id).as_deref(),
-        Some("pending-call")
-    );
+    let gates: Vec<_> = replay
+        .pending
+        .iter()
+        .map(|g| g.tool_use_id.as_str())
+        .collect();
+    assert_eq!(gates, ["pending-call"]);
 }
 
 #[tokio::test]

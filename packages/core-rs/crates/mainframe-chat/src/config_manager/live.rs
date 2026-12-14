@@ -1,4 +1,5 @@
 use super::*;
+use crate::segments::switch_rules::is_default_model;
 
 impl ChatConfigManager {
     pub(crate) fn new(
@@ -123,29 +124,14 @@ impl ChatConfigManager {
         };
         let was_spawned = self.detach_session(cell).await?;
 
-        let mut updates = ChatPatch::default();
         let mut chat = cell.lock_recover().chat.clone();
-        {
-            if let Some(adapter_id) = changes.adapter_id {
-                updates.adapter_id = Some(adapter_id.clone());
-                chat.adapter_id = adapter_id;
-            }
-            if let Some(model) = changes.model {
-                updates.model = Some(model.clone());
-                chat.model = Some(model);
-            }
-            if let Some(mode) = changes.permission_mode {
-                updates.permission_mode = Some(mode);
-                chat.permission_mode = Some(mode);
-            }
-            if let Some(plan) = changes.plan_mode {
-                updates.plan_mode = Some(plan);
-                chat.plan_mode = Some(plan);
-            }
-        }
+        let updates = store_changes(&mut chat, changes);
         let result = self.shared.prepare_update(chat_id, &updates);
         if result.is_ok() {
             cell.lock_recover().chat = chat.clone();
+            if let Some(adapter_id) = &updates.adapter_id {
+                self.lifecycle.notify_adapter_changed(chat_id, adapter_id);
+            }
         }
         let result = result.map(|update| update.emit(chat, None));
         // start_chat waits for offload claims, including our own.
@@ -157,6 +143,28 @@ impl ChatConfigManager {
     }
 }
 
+/// The patch that stores `changes`, which are applied to `chat` too.
+fn store_changes(chat: &mut mainframe_types::chat::Chat, changes: ConfigUpdate) -> ChatPatch {
+    let mut updates = ChatPatch::default();
+    if let Some(adapter_id) = changes.adapter_id {
+        updates.adapter_id = Some(adapter_id.clone());
+        chat.adapter_id = adapter_id;
+    }
+    if let Some(model) = changes.model {
+        updates.model = Some(model.clone());
+        chat.model = Some(model);
+    }
+    if let Some(mode) = changes.permission_mode {
+        updates.permission_mode = Some(mode);
+        chat.permission_mode = Some(mode);
+    }
+    if let Some(plan) = changes.plan_mode {
+        updates.plan_mode = Some(plan);
+        chat.plan_mode = Some(plan);
+    }
+    updates
+}
+
 async fn apply_model(
     chat_id: &str,
     cell: &Arc<Mutex<ActiveChat>>,
@@ -166,7 +174,12 @@ async fn apply_model(
 ) -> Option<ConfigError> {
     let mut model_error = None;
     if let Some(model) = model {
-        match session.set_model(model.clone()).await {
+        let result = if runs_cli_model(cell, &model) {
+            Ok(())
+        } else {
+            session.set_model(model.clone()).await
+        };
+        match result {
             Ok(()) => {
                 updates.model = Some(model.clone());
                 cell.lock_recover().chat.model = Some(model);
@@ -178,4 +191,10 @@ async fn apply_model(
         }
     }
     model_error
+}
+
+/// An explicit default alias for a chat that started on the CLI's own model needs no switch.
+fn runs_cli_model(cell: &Mutex<ActiveChat>, model: &str) -> bool {
+    let active = cell.lock_recover();
+    is_default_model(Some(model)) && active.chat.model.is_none() && active.inherited_model.is_none()
 }

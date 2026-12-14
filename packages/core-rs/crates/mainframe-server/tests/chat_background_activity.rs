@@ -132,7 +132,7 @@ async fn chat_updated_broadcast_carries_background_activity_for_every_kind() {
     seed(&h, "w-1", BackgroundWorkKind::Workflow, "deploy");
 
     let mut rx = h.broadcast.subscribe();
-    h.manager.rename_chat(&h.chat_id, "renamed");
+    h.manager.rename_chat(&h.chat_id, "renamed").unwrap();
 
     let chat = tokio::time::timeout(Duration::from_secs(5), async {
         loop {

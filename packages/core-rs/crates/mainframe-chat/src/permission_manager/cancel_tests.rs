@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn request(request_id: &str) -> ControlRequest {
+pub(super) fn request(request_id: &str) -> ControlRequest {
     ControlRequest {
         request_id: request_id.to_string(),
         tool_name: "Bash".to_string(),
@@ -22,9 +22,10 @@ fn a_cancelled_id_is_remembered_in_its_own_chat_until_the_chat_is_forgotten() {
     }
     manager.enqueue("chat-2", request("r2"));
 
-    assert_eq!(manager.cancel("chat-1", "r2"), CancelOutcome::Queued);
-    assert_eq!(manager.shift("chat-1", "r1"), Some(request("r3")));
-    assert_eq!(manager.get_pending("chat-2"), Some(&request("r2")));
+    assert_eq!(manager.cancel("chat-1", "r2"), CancelOutcome::Waiting);
+    assert_eq!(manager.cancel("chat-1", "r2"), CancelOutcome::Unknown);
+    assert_eq!(manager.pending("chat-1"), [request("r1"), request("r3")]);
+    assert_eq!(manager.pending("chat-2"), [request("r2")]);
     assert!(!manager.was_cancelled("chat-2", "r2"));
 
     manager.clear("chat-1");
@@ -47,16 +48,16 @@ fn history_restores_only_a_top_level_tool_nobody_holds_live() {
         request_id: String::new(),
         ..request("restored")
     };
-    for (case, tool, parent, live, pending) in [
-        ("a tool call", "Bash", None, None, Some(placeholder)),
-        ("a nested call", "Bash", Some("agent"), None, None),
-        ("a question", "AskUserQuestion", None, None, None),
+    for (case, tool, parent, live, shown) in [
+        ("a tool call", "Bash", None, None, vec![placeholder.clone()]),
+        ("a nested call", "Bash", Some("agent"), None, vec![]),
+        ("a question", "AskUserQuestion", None, None, vec![]),
         (
             "a live request",
             "Bash",
             None,
             Some(request("live")),
-            Some(request("live")),
+            vec![request("live")],
         ),
     ] {
         let message = serde_json::from_value(serde_json::json!({
@@ -68,12 +69,14 @@ fn history_restores_only_a_top_level_tool_nobody_holds_live() {
         let mut manager = PermissionManager::new();
         if let Some(live) = live {
             manager.enqueue("chat-1", live);
+            manager.mark_raised("chat-1", "live");
         }
 
         manager.restore_pending_permission("chat-1", &[message]);
 
-        assert_eq!(manager.get_pending("chat-1"), pending.as_ref(), "{case}");
+        assert_eq!(manager.pending("chat-1"), shown, "{case}");
+        assert_eq!(manager.raised("chat-1"), shown, "{case}");
         assert_eq!(manager.cancel("chat-1", ""), CancelOutcome::Unknown);
-        assert_eq!(manager.get_pending("chat-1"), pending.as_ref(), "{case}");
+        assert_eq!(manager.raised("chat-1"), shown, "{case}");
     }
 }

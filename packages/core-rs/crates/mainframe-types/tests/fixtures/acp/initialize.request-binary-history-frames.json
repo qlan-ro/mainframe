@@ -6,15 +6,16 @@
     "title": "Mainframe",
     "version": "2.7.0"
   },
-  "capabilities": {},
-  "_meta": {
-    "_mainframe.dev": {
-      "revisionCursors": true,
-      "replayResultPreviews": true,
-      "compressedReplay": true,
-      "windowedHistory": true,
-      "lazyToolImages": true,
-      "binaryHistoryFrames": true
+  "capabilities": {
+    "_meta": {
+      "_mainframe.dev": {
+        "revisionCursors": true,
+        "replayResultPreviews": true,
+        "compressedReplay": true,
+        "windowedHistory": true,
+        "lazyToolImages": true,
+        "binaryHistoryFrames": true
+      }
     }
   }
 }

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use super::render::{escape, strip_marker};
 use super::tool_items::{MapCtx, latest_todo_write, tool_item, tool_outcomes};
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
-use mainframe_types::content::LeafContent;
+use mainframe_types::content::{LeafContent, markdown_link};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
@@ -120,6 +120,9 @@ pub(crate) fn is_subagent_block(content: &MessageContent) -> bool {
             }
             | LeafContent::SkillLoaded {
                 parent_tool_use_id, ..
+            }
+            | LeafContent::ResourceLink {
+                parent_tool_use_id, ..
             },
         ) => parent_tool_use_id,
         MessageContent::Node(
@@ -158,6 +161,9 @@ fn user_text(msg: &ChatMessage) -> Option<String> {
                 parts.push(attachment_placeholders(strip_marker(text)));
             }
             MessageContent::Leaf(LeafContent::Image { .. }) => parts.push("[image]".to_string()),
+            MessageContent::Leaf(LeafContent::ResourceLink {
+                uri, name, title, ..
+            }) => parts.push(markdown_link(title.as_deref().unwrap_or(name), uri)),
             _ => {}
         }
     }

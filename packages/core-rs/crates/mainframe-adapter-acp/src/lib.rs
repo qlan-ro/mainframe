@@ -5,10 +5,12 @@
 )]
 
 mod catalog;
+mod commands;
 mod connection;
 mod forms;
 mod gates;
 mod google;
+mod plan;
 mod session;
 mod setup;
 mod stream;

@@ -6,6 +6,9 @@
 
 use super::*;
 
+#[path = "chat_manager_tests_rename.rs"]
+mod rename;
+
 const PROVISIONAL: &str = "Fix the flaky test (fork)";
 
 fn fork_pending() -> PendingForkState {

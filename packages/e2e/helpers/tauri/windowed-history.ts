@@ -3,9 +3,11 @@ import { rmSync } from 'node:fs';
 import { expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { assertOwnDaemon, daemonFetch, startDaemon, stopDaemon } from '../../fixtures/daemon.js';
 import { writeWindowedHistoryRecording, WINDOWED_RECORDING_KEY } from '../../fixtures/windowed-history.js';
-import { createHeadlessProject, createHeadlessChat, cleanupHeadlessProject } from './headless-chat.js';
-import { openSocket, sendJson, collectFrames, closeSocket } from './raw-ws-client.js';
-import { initializeRequest, promptRequest } from './facade-protocol-support.js';
+import { createHeadlessProject, cleanupHeadlessProject } from './headless-chat.js';
+import { sendJson, collectFrames, closeSocket } from './raw-ws-client.js';
+import { openSession, promptRequest } from './facade-protocol-support.js';
+
+type MainframeMeta = { _meta?: Record<string, Record<string, unknown>> };
 
 export async function seedWindowedHistory() {
   const recordingsDir = writeWindowedHistoryRecording();
@@ -13,14 +15,15 @@ export async function seedWindowedHistory() {
   let project: Awaited<ReturnType<typeof createHeadlessProject>> | undefined;
   try {
     project = await createHeadlessProject();
-    const chatId = await createHeadlessChat(project.projectId, 'mock-cli', 'acceptEdits');
-    const socket = await openSocket('/acp/mock-cli');
+    const { ws: socket, sessionId: chatId } = await openSession(
+      project.projectPath,
+      {},
+      { permissionMode: 'acceptEdits' },
+    );
     try {
       const frames = collectFrames(socket);
-      sendJson(socket, initializeRequest(1));
-      await frames.next((frame) => frame.id === 1);
-      sendJson(socket, promptRequest(2, chatId, 'Fixture setup'));
-      await frames.next((frame) => frame.id === 2);
+      sendJson(socket, promptRequest(3, chatId, 'Fixture setup'));
+      await frames.next((frame) => frame.id === 3);
       await frames.next((frame) => JSON.stringify(frame).includes('"state":"idle"'));
       await expect
         .poll(async () => {
@@ -104,10 +107,10 @@ export class HistoryWire {
       const frame = JSON.parse(message.toString()) as {
         id?: unknown;
         method?: string;
-        params?: { _meta?: Record<string, Record<string, unknown>> };
+        params?: { capabilities?: MainframeMeta };
       };
       if (this.legacy && frame.method === 'initialize') {
-        const meta = frame.params?._meta?.['_mainframe.dev'];
+        const meta = frame.params?.capabilities?._meta?.['_mainframe.dev'];
         if (meta) {
           delete meta.windowedHistory;
           if (this.uncompressedLegacy) {
@@ -126,13 +129,15 @@ export class HistoryWire {
   }
 
   private receive(client: WebSocketRoute, message: string | Buffer): void {
-    const frame = JSON.parse(message.toString()) as { id?: unknown; method?: string };
-    if (frame.method === '_mainframe.dev/replay_complete') {
-      const params = (frame as { params?: { sessionId?: string; aborted?: boolean } }).params;
-      if (params?.sessionId && !params.aborted) {
-        this.replaysCompleted.set(params.sessionId, (this.replaysCompleted.get(params.sessionId) ?? 0) + 1);
-        for (const listener of this.replayListeners) listener();
-      }
+    const frame = JSON.parse(message.toString()) as {
+      id?: unknown;
+      method?: string;
+      params?: { sessionId?: string; update?: { sessionUpdate?: string } };
+    };
+    const sessionId = frame.params?.sessionId;
+    if (frame.params?.update?.sessionUpdate === 'replay_complete' && sessionId) {
+      this.replaysCompleted.set(sessionId, (this.replaysCompleted.get(sessionId) ?? 0) + 1);
+      for (const listener of this.replayListeners) listener();
     }
     const batch = frame as { params?: { data?: string; encoding?: string } };
     this.resumeBytes +=
@@ -142,8 +147,8 @@ export class HistoryWire {
     if (this.held.length || (this.holdPage && this.pageIds.has(frame.id))) {
       this.held.push(() => client.send(message));
     } else if (this.legacy && !frame.method) {
-      const reply = frame as { result?: { _meta?: Record<string, Record<string, unknown>> } };
-      const capabilities = reply.result?._meta?.['_mainframe.dev'];
+      const reply = frame as { result?: { capabilities?: MainframeMeta } };
+      const capabilities = reply.result?.capabilities?._meta?.['_mainframe.dev'];
       if (capabilities) {
         delete capabilities.windowedHistory;
         delete capabilities.historySearch;

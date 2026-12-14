@@ -57,11 +57,10 @@ export async function installHistoryPaintProbe(page: Page): Promise<void> {
         this.addEventListener('message', (event: MessageEvent<unknown>) => {
           if (typeof event.data !== 'string') return;
           const frame = JSON.parse(event.data) as {
-            method?: string;
-            params?: { sessionId?: string; aborted?: boolean };
+            params?: { sessionId?: string; update?: { sessionUpdate?: string } };
           };
           const id = frame.params?.sessionId;
-          if (frame.method === '_mainframe.dev/replay_complete' && id && !frame.params?.aborted)
+          if (frame.params?.update?.sessionUpdate === 'replay_complete' && id)
             window.historyPaintProbe.replays[id] = (window.historyPaintProbe.replays[id] ?? 0) + 1;
         });
       }

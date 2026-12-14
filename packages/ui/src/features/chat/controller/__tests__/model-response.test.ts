@@ -67,14 +67,20 @@ it('keeps the model when the re-read names another chat, or the active daemon ch
   expect(getChat).toHaveBeenCalledOnce();
 
   const daemon = getActiveDaemon();
+  const accepted = vi.fn();
   try {
-    await ctrl.reconcileModelResponse(CHAT_ID, async () => {
-      setActiveDaemon({ ...daemon, id: 'other' });
-      return makeChat({ model: 'opus' });
-    });
+    await ctrl.reconcileModelResponse(
+      CHAT_ID,
+      async () => {
+        setActiveDaemon({ ...daemon, id: 'other' });
+        return makeChat({ model: 'opus' });
+      },
+      accepted,
+    );
   } finally {
     setActiveDaemon(daemon);
   }
+  expect(accepted).not.toHaveBeenCalled();
   expect(config()?.model).toBe('sonnet');
   expect(getChat).toHaveBeenCalledOnce();
 });
@@ -88,10 +94,12 @@ function twoPicks({ ctrl }: ReturnType<typeof setup>) {
       accept = () => resolve(makeChat({ model }));
       refuse = () => reject(new Error('refused'));
     });
-    const reconciled = ctrl.reconcileModelResponse(CHAT_ID, () => request);
+    const accepted = vi.fn();
+    const reconciled = ctrl.reconcileModelResponse(CHAT_ID, () => request, accepted);
     return {
       accept,
       refuse,
+      accepted,
       done: reconciled.then(
         () => 'accepted',
         (error: Error) => error.message,
@@ -117,6 +125,8 @@ it.each([
     older.accept();
     await older.done;
     expect(rig.config()?.model).toBe(after);
+    expect(older.accepted).not.toHaveBeenCalled();
+    expect(newer.accepted).toHaveBeenCalledTimes(outcome === 'accepted' ? 1 : 0);
   },
 );
 

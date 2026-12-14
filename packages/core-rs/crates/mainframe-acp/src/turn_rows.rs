@@ -58,6 +58,10 @@ fn item_frame(update: &SessionUpdate) -> Option<(&str, Option<&Value>)> {
             tool.tool_call_id.as_str(),
             tool.meta.as_ref().and_then(Option::as_ref),
         )),
+        SessionUpdate::CompactionUpdate(compaction) => Some((
+            compaction.compaction_id.as_str(),
+            compaction.meta.as_ref().and_then(Option::as_ref),
+        )),
         _ => None,
     }
 }

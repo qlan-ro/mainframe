@@ -1,0 +1,49 @@
+{
+  "about": "Observed on 2026-12-13: a mainframe-daemon debug build of main at 0a572cd47, run by `run` in mock mode with both fixture roots registered. A record to compare migration builds against, never a pass criterion: an integrated build passes only when `run` without --known-failures exits 0. `blockedBy` marks a scenario stopped by a missing prerequisite before its own checks; a change of kind fails a comparison run.",
+  "baseline": "0a572cd47dceeb9afa439c9efcd03411577a60c6",
+  "groups": ["standard"],
+  "failures": {
+    "transport.pairing-boundary": {
+      "reason": "The boundary held (401 without and with a bad token, 101 paired, 404 for an unknown profile); the closing session/list answered -32601.",
+      "blockedBy": "session/list"
+    },
+    "init.pre-init-rejected": {
+      "reason": "A request before initialize got -32002 'initialize required' instead of -32600."
+    },
+    "init.version-negotiation": {
+      "reason": "Requested version 99 was refused with -32001 'unsupported protocol version' instead of negotiating down to 2."
+    },
+    "init.repeat-rules": {
+      "reason": "initialize twice before any other request succeeded; session/list then answered -32601, so the repeat-after-request rule was not reached.",
+      "blockedBy": "session/list"
+    },
+    "rpc.unknown-methods": {
+      "reason": "Both unknown requests got -32601 and unknown notifications went unanswered; the closing session/list answered -32601.",
+      "blockedBy": "session/list"
+    },
+    "session.new": {
+      "reason": "session/new answered -32601 'method not found: session/new'."
+    },
+    "session.unregistered-cwd": {
+      "reason": "session/new answered -32601 instead of refusing an unregistered cwd with -32602."
+    },
+    "session.list": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "session.inactive-rejected": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "prompt.insert-idle": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "prompt.idempotent-retry": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "prompt.while-busy": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "prompt.content-rules": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "prompt.cancel": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "resume.replay-from-start": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "resume.without-replay": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "resume.rejections": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "session.close": { "reason": "session/new answered -32601.", "blockedBy": "session/new" },
+    "session.title": {
+      "reason": "initialize does not advertise capabilities.session.title; checked before any session is needed."
+    },
+    "session.delete": {
+      "reason": "initialize does not advertise capabilities.session.delete; checked before any session is needed."
+    },
+    "session.commands-config": { "reason": "session/new answered -32601.", "blockedBy": "session/new" }
+  }
+}

@@ -144,6 +144,7 @@ fn recovered_task(
         summary: (!running).then(|| "recovered after daemon restart".to_string()),
         usage: None,
         recovered: Some(true),
+        foreground: false,
         workflow_name: None,
         run_id: None,
     }

@@ -29,6 +29,13 @@ it.each<[string, string | number, object, unknown, Partial<ControlRequest>]>([
     { requestId: 'r', toolName: 'Write', toolUseId: 'tu-7' },
   ],
   [
+    'a tool call with a programmatic name beside its title',
+    'gate-r',
+    toolCall({ toolCallId: 'tu-8', name: 'Bash', title: 'Run the tests' }),
+    undefined,
+    { requestId: 'r', toolName: 'Bash', toolUseId: 'tu-8' },
+  ],
+  [
     'a namespaced tool call',
     'gate-r',
     toolCall({ toolCallId: 'tool:exec', title: 'Read', _meta: { '_mainframe.dev': { sourceToolCallId: 'exec' } } }),

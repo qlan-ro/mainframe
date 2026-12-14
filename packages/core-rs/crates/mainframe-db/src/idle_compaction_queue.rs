@@ -1,7 +1,7 @@
 use crate::DbError;
-use mainframe_types::chat::{ChatMessage, MessageContent};
-use mainframe_types::content::LeafContent;
+use mainframe_types::chat::ChatMessage;
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::skill::SkillInvocation;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +16,9 @@ pub struct QueuedInput {
     pub images: Vec<QueuedImage>,
     pub attachment_ids: Option<Vec<String>>,
     pub command: Option<QueuedCommand>,
+    /// A skill the turn also runs (`AdapterSession::send_skill_message`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<SkillInvocation>,
     pub message: ChatMessage,
     /// The dispatch attempt that last marked the row Unconfirmed. A late
     /// update from that attempt applies only while the row still carries it
@@ -25,6 +28,10 @@ pub struct QueuedInput {
     /// Task results whose tasks stay `queued` until the row leaves; empty on older rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub task_results: Vec<QueuedTaskResult>,
+    /// A Stop took the prompt back while nobody waited to hear it: it stays
+    /// for the user, never goes out on its own and holds no other row back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parked: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,30 +57,6 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
-    pub fn edit_content(&mut self, content: &str) {
-        if !self.content.is_empty()
-            && let Some(MessageContent::Leaf(LeafContent::Text { text, .. })) =
-                self.message.content.last()
-            && text == &self.content
-        {
-            self.message.content.pop();
-        }
-        if !content.is_empty() {
-            self.message
-                .content
-                .push(MessageContent::Leaf(LeafContent::Text {
-                    text: content.to_owned(),
-                    parent_tool_use_id: None,
-                }));
-        }
-        self.prepared_text = match (self.text_prefix.is_empty(), content.is_empty()) {
-            (true, _) => content.to_owned(),
-            (false, true) => self.text_prefix.clone(),
-            (false, false) => format!("{}\n\n{content}", self.text_prefix),
-        };
-        self.content = content.to_owned();
-    }
-
     pub fn task_result_title(&self) -> Option<&str> {
         self.message
             .metadata
@@ -219,8 +202,9 @@ pub fn replace(
 }
 
 /// Puts `input` back only while its row is still Unconfirmed by the dispatch
-/// attempt `input` carries: an edit, a retry or a settled delivery since then
-/// wins. `false` when the row moved on, is gone, or `input` has no attempt.
+/// attempt `input` carries: an edit, a retry, a settled delivery or a Stop
+/// that parked it since then wins. `false` when the row moved on, is gone, or
+/// `input` has no attempt.
 pub fn put_back(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<bool, DbError> {
     let Some(attempt) = input.attempt.as_deref() else {
         return Ok(false);
@@ -228,7 +212,8 @@ pub fn put_back(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<b
     Ok(db.execute(
         "UPDATE idle_compaction_queue SET payload=?4 WHERE chat_id=?1 AND uuid=?2
         AND json_extract(payload,'$.attempt')=?3
-        AND json_extract(payload,'$.delivery')='unconfirmed'",
+        AND json_extract(payload,'$.delivery')='unconfirmed'
+        AND coalesce(json_extract(payload,'$.parked'),0)=0",
         params![chat_id, input.uuid, attempt, serde_json::to_string(input)?],
     )? == 1)
 }
@@ -275,6 +260,8 @@ fn take(db: &Connection, chat_id: &str, uuid: &str, delivery: &str) -> Result<bo
     Ok(true)
 }
 
+#[path = "idle_compaction_queue_edit.rs"]
+mod edit;
 #[path = "idle_compaction_queue_results.rs"]
 mod results;
 pub use results::put_task_result;

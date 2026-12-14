@@ -10,10 +10,12 @@ related_targets: ["src/features/palette","src/features/setup-advisor","src/featu
 Change one preference at a time. Pair each row's control with a short explanation. Label previews "(preview)", default them off and restore the original behaviour when disabled.
 
 - **Notifications.** Worktree offers and Delegated chat results start on. Save both switches on this desktop profile across projects. Task Complete and permission choices stay independent.
-- **Chat → Composer.** Enter while running chooses between Queue and Steer. Mentions and commands as chips is a preview.
+- **Chat → Composer.** Enter while running chooses between Queue and Steer. Explain what Enter does for the selected preference and name the alternate shortcut shown in the composer, ⌥ Enter on Mac or Alt+Enter on Windows and Linux. Mentions and commands as chips is a preview.
 - **Chat → Transcript.** Set history size, whether to show individual steps during a turn (on by default), and the scroller. Plain transcript list is the default. Switching to shadcn Message Scroller takes effect in the open chat.
 - **Provider settings.** Show where Default Effort comes from. Codex inherits from config or the model default. Other providers inherit the model default.
 
 ## Command palette
+
+The skills catalogue can include commands that a running session does not offer. In the composer, use the session’s slash list as soon as it arrives, even when the list is empty. Drafts use the project and provider catalogue until the session opens.
 
 With an active project, `>open file` offers "Open file…" and opens the same file picker as Workspace. A plain query still searches sessions and project files.

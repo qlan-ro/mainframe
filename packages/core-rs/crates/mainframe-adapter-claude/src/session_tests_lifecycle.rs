@@ -177,7 +177,7 @@ async fn a_message_the_full_stdin_queue_cannot_take_is_an_error() {
     s.set_stdin_for_test(Some(tx));
 
     let error = s
-        .send_command("compact".to_string(), String::new())
+        .send_message("next".to_string(), Vec::new(), None)
         .await
         .unwrap_err();
 

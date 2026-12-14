@@ -7,19 +7,23 @@ mod history;
 mod prompt;
 mod replay;
 mod retry;
+mod session_setup;
 mod turn;
 mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
     BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams,
-    MainframeCapabilities, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
-    RevisionCursor,
+    HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MainframeCapabilities,
+    QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, RESYNC_OPT_IN_KEY,
+    RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
+    TRANSCRIPT_CLEARED_OPT_IN_KEY,
 };
 pub use history::*;
 pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
+pub use session_setup::*;
 pub use turn::*;
 pub use turn_completion::*;
 
@@ -145,17 +149,6 @@ pub struct RetryMarker {
     pub reason: Option<String>,
 }
 
-/// Queued-prompt state: an ordinary accepted prompt's
-/// `PromptResponse._meta["_mainframe.dev"]` carries this while the prompt
-/// waits for its turn. No `queue.*` frame family exists on the facade.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct QueuedPromptState {
-    pub position: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_id: Option<String>,
-}
-
 /// The rich permission answer: today's `ControlResponse`
 /// semantics (input mutation, suggestion rules, execution mode, clear
 /// context), reused verbatim per the single-canonical-type rule rather than
@@ -191,17 +184,6 @@ pub struct StructuredDiff {
 #[serde(rename_all = "camelCase")]
 pub struct HeartbeatParams {
     pub sequence: u64,
-}
-
-/// `_mainframe.dev/compaction`'s params: live compaction progress for a
-/// session (`chat.compacting`/`chat.compactDone`'s facade successor). The
-/// transcript's durable compaction marker rides `ItemMeta::is_compacted`;
-/// this notification only drives the in-flight indicator.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CompactionParams {
-    pub session_id: String,
-    pub phase: CompactionWirePhase,
 }
 
 /// `_mainframe.dev/queue_state`'s params: the FULL queued-prompt snapshot
@@ -256,27 +238,11 @@ pub struct ResyncParams {
 /// complete first state".
 pub const ITEM_CREATED_META_KEY: &str = "created";
 
-/// [`CompactionParams::phase`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CompactionWirePhase {
-    Started,
-    Reset,
-    Done,
-}
-
-/// Params for the daemon's custom `_mainframe.dev/gate_resolved` notification:
-/// pushed to every attached connection still holding the
-/// gate when it resolves elsewhere — another facade client's answer, a
-/// legacy-surface answer, or the CLI cancelling it — so a pending gate clears
-/// immediately instead of on the next resume. `requestId` is the JSON-RPC id
-/// the gate's `session/request_permission` traveled under (`gate-{id}`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GateResolvedParams {
-    pub session_id: String,
-    pub request_id: String,
-}
+/// The `_meta["_mainframe.dev"]` key naming the task behind an item,
+/// `{ taskId, kind }`: on the tool call Mainframe starts for a task no
+/// terminal or child session shows, and on a child's `subagent_update` while
+/// the child offers `cancel`.
+pub const BACKGROUND_TASK_META_KEY: &str = "backgroundTask";
 
 /// The marker a truncated tool-result text block carries in its own
 /// `_meta["_mainframe.dev"]`: the legacy display

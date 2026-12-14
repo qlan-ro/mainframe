@@ -1,17 +1,18 @@
 /**
  * On a draft's first send two seams create its chat: our `onNew`, and the thread list's `initialize` that
- * assistant-ui drives. Each `createChat` answers with a new id, so a second create shows as an orphan too.
+ * assistant-ui drives. Each `createAcpSession` answers with a new id, so a second create shows as an orphan too.
  */
-import { aui, flush, mount, openDraft, PORT, prompt } from './sessions-runtime-fixture';
+import { aui, flush, mount, openDraft, PORT, promptRequests } from './sessions-runtime-fixture';
 import { act } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { createChat, getChat } from '@/lib/api/chats';
+import { getChat } from '@/lib/api/chats';
+import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { chatControllerRegistry } from '../chat-controller-registry';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 
 const append = (text: string) => aui().threads.thread('main').append(text);
 const initialize = () => aui().threads.item('main').initialize();
-const promptedChats = () => prompt.mock.calls.map(([chatId]) => chatId as string);
+const promptedChats = () => promptRequests().map(({ sessionId }) => sessionId);
 
 async function firstSend(run: () => unknown = () => Promise.all([append('hello'), initialize()])) {
   mount();
@@ -36,7 +37,7 @@ it.each<[string, () => unknown]>([
   expect(controller.getDaemonId()).toBe(remoteId);
   expect(chatControllerRegistry.get(remoteId)).toBe(controller);
   expect(await makeChatsRemoteAdapter(PORT).initialize(localId)).toEqual({ remoteId, externalId: undefined });
-  expect(createChat).toHaveBeenCalledTimes(1);
+  expect(createAcpSession).toHaveBeenCalledTimes(1);
 });
 
 it.each([false, true])('loads and sends after offload with a preexisting controller: %s', async (preexisting) => {
@@ -61,6 +62,6 @@ it.each([false, true])('loads and sends after offload with a preexisting control
   expect(getChat).toHaveBeenCalledWith(PORT, remoteId);
 
   await act(async () => append('follow-up'));
-  expect(createChat).toHaveBeenCalledTimes(1);
+  expect(createAcpSession).toHaveBeenCalledTimes(1);
   expect(promptedChats()).toEqual([remoteId, remoteId]);
 });

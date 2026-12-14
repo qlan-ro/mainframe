@@ -7,8 +7,8 @@
 //!   dequeues it (no facade `queue.*` frame family needed — the daemon side
 //!   of that guarantee is this gap between the two events).
 //! - criterion 6: `interrupt_chat` (what a `session/cancel` port impl calls)
-//!   ends the turn with a cancelled stop reason and leaves no answerable gate
-//!   behind.
+//!   ends the turn with a cancelled stop reason, withdraws its gate from every
+//!   client once, and leaves nothing a late answer could resume.
 //!
 //! `mainframe-acp`'s own `PromptPort`/`dispatch_prompt`/`dispatch_cancel`
 //! tests cover the wire-frame shape with a hand-written fake port; a full
@@ -103,11 +103,10 @@ async fn a_command_sent_mid_turn_reports_no_queue_position() {
 
     mgr.send_message(
         "c1",
-        "/compact",
+        "/launch-config",
         None,
         Some(CommandMeta {
-            name: "compact".to_string(),
-            source: "claude".to_string(),
+            name: "launch-config".to_string(),
             args: None,
         }),
     )
@@ -190,11 +189,12 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
     let deps = FakeDeps::arc();
     let surface = RecordingSurface::arc();
     let mgr = ChatManager::new(deps).with_chat_surface(surface.clone());
+    let session = RecSession::new("c1", false, true);
     seed_active(
         &mgr,
         "c1",
         working_chat("c1", Some("t"), true),
-        RecSession::new("c1", false, true),
+        session.clone(),
     );
     let sink = mgr.event_handler.build_sink("c1", None);
     sink.on_permission(ControlRequest {
@@ -213,7 +213,7 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
             .any(|e| matches!(e, ChatSurfaceEvent::GateRaised { .. }))
     );
 
-    mgr.interrupt_chat("c1").await;
+    mgr.interrupt_chat("c1").await.unwrap();
     // The CLI's SIGINT-triggered result arrives after the interrupt.
     sink.on_result(SessionResult {
         total_cost_usd: Some(0.0),
@@ -235,16 +235,43 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
         "interrupt_chat's mark_interrupted flows into on_result's stop reason"
     );
 
-    // The gate `interrupt_chat` cleared is no longer tracked: cancelling it
-    // now is a no-op (`CancelOutcome::Unknown`), so no second `GateResolved`
-    // follows the raise.
+    // The interrupt resolved the gate on the surface; the CLI's own
+    // cancellation that follows finds nothing left to resolve or resume.
     sink.on_permission_cancelled("req_1");
-    let resolved_count = surface
+    let settled: Vec<_> = surface
         .events()
-        .iter()
-        .filter(|e| matches!(e, ChatSurfaceEvent::GateResolved { .. }))
-        .count();
-    assert_eq!(resolved_count, 0, "interrupt_chat already cleared the gate");
+        .into_iter()
+        .filter_map(|e| match e {
+            ChatSurfaceEvent::GateResolved { request_id, .. } => Some(request_id),
+            ChatSurfaceEvent::ForegroundResumed { .. } => Some("resumed".into()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settled, vec!["req_1".to_string()], "withdrawn once");
+
+    let _ = mgr
+        .respond_to_permission("c1", allow("req_1", "toolu_1"))
+        .await;
+    assert!(
+        session.responded_calls.lock().unwrap().is_empty(),
+        "a late answer to the withdrawn gate reached the CLI"
+    );
+}
+
+fn allow(request_id: &str, tool_use_id: &str) -> ControlResponse {
+    ControlResponse {
+        request_id: request_id.into(),
+        tool_use_id: tool_use_id.into(),
+        tool_name: Some("Bash".into()),
+        behavior: ControlBehavior::Allow,
+        updated_input: None,
+        question_answers: None,
+        updated_permissions: None,
+        message: None,
+        execution_mode: None,
+        clear_context: None,
+        scope: None,
+    }
 }
 
 #[path = "chat_manager_tests_chat_surface_wiring_lifecycle_tests.rs"]

@@ -50,7 +50,8 @@ for line in sys.stdin:
         response["response"] = {"applied": {"model": model}}
     elif control["subtype"] == "set_model":
         selected = control["model"]
-        if selected == "rejected-model":
+        refused = root / "refused-model"
+        if selected == "rejected-model" or (refused.exists() and selected == refused.read_text()):
             response = {"request_id": request["request_id"], "subtype": "error", "error": "Model unavailable"}
         else:
             model = aliases.get(selected, selected)

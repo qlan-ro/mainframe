@@ -183,6 +183,7 @@ async fn idle_compaction_running_background_tasks_and_agents_block_dispatch() {
             summary: None,
             usage: None,
             recovered: None,
+            foreground: false,
             workflow_name: None,
             run_id: None,
         }];

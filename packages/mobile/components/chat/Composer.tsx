@@ -1,12 +1,14 @@
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
+import { UnconfirmedSend } from '../../lib/unconfirmed-send';
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
-import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
+import { Alert, View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT, MV_SHADOWS, hexAlpha } from '../../theme/tokens';
 import { AttachmentSheet } from './AttachmentSheet';
+import { KeyboardDock } from './KeyboardDock';
 import { ImageLightbox } from './ImageLightbox';
 import { ContextPickerList } from './ContextPickerList';
 import type { QueuedDraft } from './composer/queued-draft';
@@ -15,13 +17,14 @@ import { EditingBanner } from './composer/EditingBanner';
 import { QuotePill } from './composer/QuotePill';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
+import { useKeyboardUp } from '../../hooks/useKeyboardUp';
+import { useQueuedEditDraft } from './composer/useQueuedEditDraft';
 import { useComposerConfig } from './composer/useComposerConfig';
 import { PasteInputWrapper } from './composer/PasteInputWrapper';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
 import { useComposerQuoteStore } from '../../store/composer-quote';
 import { formatQuotedMessage } from '../../lib/message-text';
-import { parseCommandMetadata } from '../../lib/composer-command';
 
 export interface SelectedImage {
   uri: string;
@@ -33,12 +36,8 @@ export interface SelectedImage {
 const cardShadowOpacity = { light: 0.05, dark: 0.25 };
 
 interface ComposerProps {
-  onSend: (
-    text: string,
-    images: SelectedImage[],
-    metadata?: { command?: { name: string; source: string; args?: string } },
-    steer?: boolean,
-  ) => void | Promise<void>;
+  /** A slash command goes as typed: the server runs one named at the start of the text. */
+  onSend: (text: string, images: SelectedImage[], steer?: boolean) => void | Promise<void>;
   shared?: boolean;
   canSteer?: boolean;
   contextPercent?: number;
@@ -54,12 +53,15 @@ interface ComposerProps {
   prefillText?: string | null;
   onPrefillConsumed?: () => void;
   isEditing?: boolean;
-  onCancelEdit?: () => void;
-  /** A turn is running: an empty composer's send slot becomes Stop. */
+  /** Ends the edit: on cancel, and once a save is confirmed while that edit is untouched. */
+  onEndEdit?: () => void;
+  /** A turn is running: an empty composer's send slot, or one whose send is pending, becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
+  /** An ordinary send, not a queued edit save, is out and unanswered. */
+  onSendPendingChange?: (pending: boolean) => void;
 }
 
 export const Composer = memo(function Composer({
@@ -79,10 +81,11 @@ export const Composer = memo(function Composer({
   prefillText,
   onPrefillConsumed,
   isEditing,
-  onCancelEdit,
+  onEndEdit,
   isWorking,
   isStopping,
   onStop,
+  onSendPendingChange,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -95,38 +98,28 @@ export const Composer = memo(function Composer({
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
   const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
-  const [keyboardUp, setKeyboardUp] = useState(false);
-
-  // KeyboardAvoidingView pads by the full keyboard height, which already covers the
+  // The keyboard dock pads by the full keyboard height, which already covers the
   // home indicator — keeping the safe-area inset too would float the bar above the keys.
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardUp(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardUp(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const keyboardUp = useKeyboardUp();
 
   const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 
-  useEffect(() => {
-    if (prefillText != null) {
-      setText(prefillText);
-      onPrefillConsumed?.();
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
-  }, [prefillText, onPrefillConsumed]);
-
-  useEffect(() => {
-    if (!copiedDraft) return;
-    setText((current) => [current, copiedDraft.text].filter(Boolean).join('\n\n'));
-    setImages((current) => [...current, ...copiedDraft.images]);
-    onCopiedDraftConsumed?.();
-    inputRef.current?.focus();
-  }, [copiedDraft, onCopiedDraftConsumed, setImages]);
+  const focusInput = useCallback(() => inputRef.current?.focus(), []);
+  const edit = useQueuedEditDraft({
+    isEditing: Boolean(isEditing),
+    prefillText,
+    onPrefillConsumed,
+    copiedDraft,
+    onCopiedDraftConsumed,
+    text,
+    images,
+    setText,
+    setImages,
+    focus: focusInput,
+  });
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
@@ -148,15 +141,22 @@ export const Composer = memo(function Composer({
   const handleSend = async (steer?: boolean) => {
     if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
+    setSending(true);
+    const ordinary = !isEditing;
+    if (ordinary) onSendPendingChange?.(true);
     const trimmed = text.trim();
-    const metadata = parseCommandMetadata(trimmed, picker.resolveCommand);
+    const mark = edit.mark();
 
     try {
       const content = picker.expandSessionReferences(formatQuotedMessage(quote, trimmed));
-      if (steer) await onSend(content, images, metadata, true);
-      else await onSend(content, images, metadata);
-      setText((current) => (current === text ? '' : current));
-      if (!isEditing) setImages((current) => current.filter((image) => !images.includes(image)));
+      if (steer) await onSend(content, images, true);
+      else await onSend(content, images);
+      if (isEditing && !edit.isUntouched(mark)) return;
+      if (isEditing) onEndEdit?.();
+      else {
+        setText((current) => (current === text ? '' : current));
+        setImages((current) => current.filter((image) => !images.includes(image)));
+      }
       if (useComposerQuoteStore.getState().quote === quote) clearQuote();
     } catch (error) {
       if (
@@ -165,16 +165,20 @@ export const Composer = memo(function Composer({
         error.status === 409 &&
         error.code === 'queued_message_gone'
       ) {
-        onCancelEdit?.();
+        if (!edit.isOpen(mark)) return void Alert.alert('This message was already sent.');
+        edit.keepEdit();
+        onEndEdit?.();
         Alert.alert('This message was already sent. Your edit is still in the composer.');
         return;
       }
       Alert.alert(
-        isEditing ? 'Queued edit failed' : 'Send failed',
+        error instanceof UnconfirmedSend ? 'Not confirmed' : isEditing ? 'Queued edit failed' : 'Send failed',
         error instanceof Error ? error.message : 'Try again.',
       );
     } finally {
       sendingRef.current = false;
+      setSending(false);
+      if (ordinary) onSendPendingChange?.(false);
     }
   };
 
@@ -187,7 +191,7 @@ export const Composer = memo(function Composer({
     <>
       {picker.isOpen && <ContextPickerList items={picker.items} onSelect={handleSelectItem} />}
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+      <KeyboardDock>
         <View
           style={{
             paddingHorizontal: shared ? 8 : 12,
@@ -207,14 +211,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
-            {isEditing ? (
-              <EditingBanner
-                onCancel={() => {
-                  onCancelEdit?.();
-                  setText('');
-                }}
-              />
-            ) : null}
+            {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
 
@@ -269,10 +266,11 @@ export const Composer = memo(function Composer({
               isWorking={isWorking}
               isStopping={isStopping}
               onStop={onStop}
+              isSending={sending}
             />
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardDock>
 
       <ComposerSheets config={config} active={activeSheet} onClose={() => setActiveSheet(null)} />
 

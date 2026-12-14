@@ -52,16 +52,22 @@ function reduceLifecycle(state: ChatThreadState, event: LifecycleEvent): ChatThr
         ? state
         : { ...state, messages: [], turnRows: new Map(), run: null, retry: null };
     case 'run.started': {
+      const known = state.runState.type === 'running' ? state.runState : undefined;
       // A later start frame without a time (a local send, a reconnect) keeps the known start of the same run.
-      const known = state.runState.type === 'running' ? state.runState.startedAtMs : undefined;
-      const startedAtMs = event.startedAtMs ?? known;
+      const startedAtMs = event.startedAtMs ?? known?.startedAtMs;
+      // A local send changes nothing of what the turn waits on: only the daemon's next state does.
+      const waiting = event.optimistic ? known?.waiting : event.waiting;
       // A retry belongs to its turn: only a start that continues a running turn keeps it.
-      const retry = state.runState.type === 'running' ? state.retry : null;
+      const retry = known ? state.retry : null;
       return {
         ...state,
         retry,
         run: runStarted(state, event),
-        runState: startedAtMs === undefined ? { type: 'running' } : { type: 'running', startedAtMs },
+        runState: {
+          type: 'running',
+          ...(startedAtMs !== undefined && { startedAtMs }),
+          ...(waiting && { waiting: true as const }),
+        },
       };
     }
     case 'run.cancelling': {
@@ -123,7 +129,8 @@ function reduceInteraction(state: ChatThreadState, event: InteractionEvent): Cha
 function reduceDelegated(state: ChatThreadState, event: LocalMessageEvent | EnvironmentEvent): ChatThreadState {
   switch (event.type) {
     case 'local.message.queued':
-    case 'local.steer.uploaded':
+    case 'local.message.uploaded':
+    case 'local.message.keyed':
     case 'local.message.reconciled':
     case 'local.message.failed':
     case 'local.message.attachments_restored':
@@ -190,6 +197,11 @@ export function reduceChatThreadState(state: ChatThreadState, event: ChatStateEv
         : { ...state, authoritativeItemStreaming: event.authoritativeItemStreaming };
     case 'chat.id.adopted':
       return state.chatId === event.chatId ? state : { ...state, chatId: event.chatId };
+    case 'plans.updated': {
+      // Every replay reports its plans; an unchanged set must not move `extras`.
+      const same = state.plans.length === event.plans.length && state.plans.every((plan, i) => plan === event.plans[i]);
+      return same ? state : { ...state, plans: event.plans };
+    }
     case 'context.usage': {
       // The adapter repeats unchanged totals; a fresh slice would move `extras`
       // and re-render every consumer for nothing.

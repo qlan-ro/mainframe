@@ -2,9 +2,11 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
 /**
  * SessionListRouter — maps daemon WS chat events to sessions-list actions.
  *
- * chat.created / chat.ended (archive signal) / chat.updated → reload() re-runs
- *   adapter.list(). reload() is idempotent + dedups by chat id, so two-window
- *   ordering stays drift-free (spec §11). chat.updated reloads rather than
+ * chat.created / chat.ended / chat.updated → reload() re-runs adapter.list().
+ *   chat.ended reaches every window, viewing the chat or not, once the chat
+ *   leaves the lists (archive, delete, discard, project removal).
+ *   reload() is idempotent + dedups by chat id, so two-window ordering stays
+ *   drift-free (spec §11). chat.updated reloads rather than
  *   surgically patching custom because @assistant-ui/react@0.14.14 exposes no
  *   mutate-one-thread API (D6 deviation — see plan Phase 7 header).
  * chat.prDetected → reload. The Summary PR row, the session-row PR glyph and
@@ -73,7 +75,7 @@ export class SessionListRouter {
     if (this.disposed) return;
     switch (event.type) {
       case 'chat.ended':
-        // Deleted or closed: nothing it held may outlive it.
+        // Gone from the lists: nothing it held may outlive it.
         useHeldQueue.getState().clearChat(event.chatId);
         dropUnsentOf(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);

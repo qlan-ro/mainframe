@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { chat, mockedPatchChatConfig } from './composer-config-rig';
+import { chat, mockedSetChatOption } from './composer-config-rig';
 import { render, fireEvent, act } from '@testing-library/react';
 import React from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -61,7 +61,7 @@ describe('the effort options of a live chat after "Use CLI setting"', () => {
       const live: Chat = { ...chat, adapterId, model: 'small', sessionEffort: 'low', processState: 'idle' };
       useChatsStore.setState({ chats: [live] });
       let accept!: () => void;
-      mockedPatchChatConfig.mockReturnValueOnce(new Promise<Chat>((resolve) => (accept = () => resolve(live))));
+      mockedSetChatOption.mockReturnValueOnce(new Promise((resolve) => (accept = () => resolve([]))));
       vi.mocked(getCliDefaults).mockResolvedValue({ model: 'small', effort: 'low' });
       const { container, getByTestId } = render(<Sheet />);
 

@@ -6,7 +6,9 @@ use mainframe_types::background_task::{
 };
 
 /// Broadcast payload for the `background_task.started` / `.updated` / `.ended`
-/// events, each carrying the chat id and the task.
+/// events, each carrying the chat id and the task. `Abandoned` is an end
+/// nobody reported: the provider went away, so the task is recorded as
+/// stopped without knowing whether it did.
 #[derive(Debug, Clone)]
 pub enum TaskEvent {
     Started {
@@ -18,6 +20,10 @@ pub enum TaskEvent {
         task: BackgroundTask,
     },
     Ended {
+        chat_id: String,
+        task: BackgroundTask,
+    },
+    Abandoned {
         chat_id: String,
         task: BackgroundTask,
     },
@@ -45,4 +51,16 @@ pub struct TerminalUpdate {
     pub output_path: String,
     pub summary: String,
     pub usage: Option<BackgroundTaskUsage>,
+}
+
+impl TerminalUpdate {
+    /// A stop Mainframe records itself, with no output path or usage to add.
+    pub fn stopped(summary: &str) -> Self {
+        Self {
+            status: BackgroundTaskStatus::Stopped,
+            output_path: String::new(),
+            summary: summary.to_string(),
+            usage: None,
+        }
+    }
 }

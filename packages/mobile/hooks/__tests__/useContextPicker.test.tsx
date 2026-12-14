@@ -10,8 +10,9 @@ vi.mock('../../lib/api', () => ({
   resolveSessionTranscripts: vi.fn(),
 }));
 
-import { getAgents, resolveSessionTranscripts, searchFiles } from '../../lib/api';
+import { getAgents, getCommands, getSkills, resolveSessionTranscripts, searchFiles } from '../../lib/api';
 import { useChatsStore } from '../../store/chats';
+import { clearSessionCommands, setSessionCommands } from '../../store/session-commands';
 import { useContextPicker, type PickerItem } from '../useContextPicker';
 
 function chat(id: string, title: string, extra: Record<string, unknown> = {}): Chat {
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getAgents).mockResolvedValue([]);
   vi.mocked(searchFiles).mockResolvedValue([]);
+  clearSessionCommands();
   useChatsStore.setState({
     chats: [
       chat('current', 'This chat'),
@@ -73,6 +75,70 @@ describe('quoted file mentions', () => {
   it('searches with the text inside an open quote', async () => {
     setup('see @"my dir/a b');
     await waitFor(() => expect(searchFiles).toHaveBeenCalledWith('p1', 'my dir/a b', 20));
+  });
+});
+
+describe('slash commands', () => {
+  const restSkill = {
+    id: 'claude:review',
+    adapterId: 'claude',
+    name: 'review',
+    displayName: 'Review PRs',
+    description: 'From the skills list',
+    scope: 'project',
+    filePath: '/repo/.claude/skills/review/SKILL.md',
+    content: '',
+  };
+  const listed = [
+    { name: 'launch-config', description: 'Generate launch.json', origin: { source: 'mainframe' } },
+    { name: 'compact', description: 'Compact context', origin: { source: 'provider', adapterId: 'claude' } },
+    { name: 'review', description: 'Listed', origin: { source: 'skill', adapterId: 'claude', scope: 'project' } },
+    { name: 'fmt', description: 'Format', origin: { source: 'skill', adapterId: 'claude', displayName: 'Fmt' } },
+  ];
+  const offered = (items: PickerItem[]) => items.map((i) => [i.type, i.name, 'source' in i ? i.source : '']);
+
+  beforeEach(() => {
+    vi.mocked(getCommands).mockResolvedValue([{ name: 'rest-only', description: 'REST', source: 'mainframe' }]);
+    vi.mocked(getSkills).mockResolvedValue([restSkill] as never);
+  });
+
+  it('offers the session list once the open chat has one, keeping the richer skill record', async () => {
+    const { result } = setup('/');
+    await waitFor(() => expect(getSkills).toHaveBeenCalled());
+    act(() => setSessionCommands('current', listed));
+
+    await waitFor(() =>
+      expect(offered(result.current.items)).toEqual([
+        ['command', 'launch-config', 'mainframe'],
+        ['command', 'compact', 'claude'],
+        ['skill', 'review', 'claude'],
+        ['skill', 'fmt', 'claude'],
+      ]),
+    );
+    expect(result.current.items).toContainEqual(expect.objectContaining({ name: 'review', displayName: 'Review PRs' }));
+    expect(result.current.selectItem(result.current.items[3]!)).toBe('/fmt ');
+  });
+
+  it.each<[string, () => void]>([
+    ['only another chat has a session list', () => setSessionCommands('other', listed)],
+    ['the open chat’s session left the page’s connection', () => setSessionCommands('current', null)],
+  ])('keeps the project lists while %s', async (_case, hold) => {
+    hold();
+    const { result } = setup('/');
+    await waitFor(() =>
+      expect(offered(result.current.items)).toEqual([
+        ['command', 'rest-only', 'mainframe'],
+        ['skill', 'review', 'claude'],
+      ]),
+    );
+  });
+
+  it('offers nothing when the open chat’s session lists no commands', async () => {
+    setSessionCommands('current', []);
+    const { result } = setup('/');
+    await waitFor(() => expect(getSkills).toHaveBeenCalled());
+    await act(async () => {});
+    expect(result.current.items).toEqual([]);
   });
 });
 

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use mainframe_types::acp::jsonrpc::RequestId;
 use mainframe_types::acp::update::{SessionState as WireSessionState, SessionUpdate};
+use mainframe_types::adapter::ControlRequest;
 use mainframe_types::display::{
     DisplayContent, DisplayMessage, DisplayMessageType, StreamingLeafKind,
 };
@@ -49,7 +50,7 @@ fn control_request(request_id: &str) -> ControlRequest {
 #[derive(Default)]
 struct FakePort {
     messages: Vec<DisplayMessage>,
-    pending: Option<ControlRequest>,
+    pending: Vec<ControlRequest>,
     running: bool,
     started_at_ms: Option<i64>,
     streaming: Option<StreamingLeafKind>,
@@ -191,16 +192,6 @@ async fn a_replay_create_carries_the_marker() {
 }
 
 #[tokio::test]
-async fn an_absent_cursor_behaves_like_start() {
-    let port = FakePort {
-        messages: vec![dmsg("dmsg_1", vec![text("hello")])],
-        ..FakePort::default()
-    };
-    let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
-    assert_eq!(replay.updates.len(), 2);
-}
-
-#[tokio::test]
 async fn a_known_cursor_replays_only_items_after_it() {
     let port = FakePort {
         messages: vec![
@@ -211,7 +202,7 @@ async fn a_known_cursor_replays_only_items_after_it() {
     };
     let (_response, replay) = dispatch_resume(
         resume_request(Some(
-            json!({ "type": "item", "itemId": "message:0:top:dmsg_1" }),
+            json!({ "type": "_mainframe.dev/item", "itemId": "message:0:top:dmsg_1" }),
         )),
         &port,
         None,
@@ -232,7 +223,9 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
         ..FakePort::default()
     };
     let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({ "type": "item", "itemId": "never-seen" }))),
+        resume_request(Some(
+            json!({ "type": "_mainframe.dev/item", "itemId": "never-seen" }),
+        )),
         &port,
         None,
     )
@@ -249,38 +242,28 @@ async fn an_unknown_cursor_gets_a_full_replay_with_the_compaction_marker() {
     assert_eq!(result["_meta"]["_mainframe.dev"]["fullReplay"], json!(true));
 }
 
+/// Every open gate rides the replay for redelivery, oldest first, and the
+/// running turn they hold closes the replay as `requires_action` with the
+/// turn's own start.
 #[tokio::test]
-async fn a_malformed_cursor_shape_is_treated_as_unknown_not_a_request_error() {
+async fn open_gates_are_carried_and_report_the_turn_as_requiring_action() {
     let port = FakePort {
-        messages: vec![dmsg("dmsg_1", vec![text("hello")])],
-        ..FakePort::default()
-    };
-    let (response, replay) = dispatch_resume(
-        resume_request(Some(json!({ "type": "not-a-real-cursor-type" }))),
-        &port,
-        None,
-    )
-    .await;
-
-    assert!(matches!(
-        response.outcome,
-        mainframe_types::acp::jsonrpc::JsonRpcOutcome::Result { .. }
-    ));
-    assert_eq!(replay.updates.len(), 2, "still replays, just as a full one");
-}
-
-#[tokio::test]
-async fn an_open_gate_is_redelivered_as_a_request_permission_request() {
-    let port = FakePort {
-        pending: Some(control_request("req_1")),
+        pending: vec![control_request("req_1"), control_request("req_2")],
+        running: true,
+        started_at_ms: Some(1_700_000_000_000),
         ..FakePort::default()
     };
     let (_response, replay) = dispatch_resume(resume_request(None), &port, None).await;
 
-    let request = replay
-        .pending_permission_request
-        .expect("open gate must be redelivered");
-    assert_eq!(request.method, "session/request_permission");
-    let params = request.params.unwrap();
-    assert_eq!(params["sessionId"], json!("chat_1"));
+    let gates: Vec<_> = replay.pending_gates.iter().map(|g| &g.request_id).collect();
+    assert_eq!(gates, ["req_1", "req_2"], "every open gate is redelivered");
+    let Some(SessionUpdate::StateUpdate(WireSessionState::RequiresAction(state))) =
+        replay.updates.last()
+    else {
+        panic!(
+            "the replay closes with requires_action: {:?}",
+            replay.updates.last()
+        );
+    };
+    assert_eq!(state.started_at_ms(), Some(1_700_000_000_000));
 }

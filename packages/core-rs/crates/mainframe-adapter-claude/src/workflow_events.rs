@@ -18,6 +18,8 @@ use crate::session::ClaudeSessionState;
 pub struct TaskUpdatedPayload {
     pub task_id: String,
     pub status: String,
+    /// `patch.is_backgrounded`: true once the task runs apart from the turn.
+    pub is_backgrounded: Option<bool>,
 }
 
 /// Reads `task_id` from the top level and `status` from `patch` only — the CLI
@@ -29,13 +31,18 @@ pub fn task_updated_payload(event: &Value) -> TaskUpdatedPayload {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let status = event
-        .get("patch")
+    let patch = event.get("patch");
+    let status = patch
         .and_then(|p| p.get("status"))
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    TaskUpdatedPayload { task_id, status }
+    let is_backgrounded = patch.and_then(|p| p.get("is_backgrounded"));
+    TaskUpdatedPayload {
+        task_id,
+        status,
+        is_backgrounded: is_backgrounded.and_then(Value::as_bool),
+    }
 }
 
 /// The identity learned from a `Workflow` tool result (`type:

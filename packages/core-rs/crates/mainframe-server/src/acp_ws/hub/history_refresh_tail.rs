@@ -92,7 +92,7 @@ impl ResumePort for StoredHistory {
             ResumeSnapshot {
                 messages: self.0.clone(),
                 streaming: None,
-                pending: None,
+                pending: Vec::new(),
             }
         })
     }
@@ -102,7 +102,7 @@ impl ResumePort for StoredHistory {
         _session_id: &'a str,
         read: SnapshotReader<'a>,
     ) -> BoxFuture<'a, SnapshotReply> {
-        Box::pin(async move { Ok(read(&self.0, None, None)) })
+        Box::pin(async move { Ok(read(&self.0, None, Vec::new())) })
     }
 
     fn is_running(&self, _session_id: &str) -> bool {

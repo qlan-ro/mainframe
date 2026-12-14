@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::extensions::RevisionCursor as WireRevisionCursor;
-use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
+use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::session::{ResumeSessionRequest, ResumeSessionResponse};
 use mainframe_types::acp::update::{
     IdleStateUpdate, RunningStateUpdate, SessionState as WireSessionState, SessionUpdate,
@@ -15,7 +15,6 @@ use serde_json::Value;
 #[cfg(test)]
 use crate::encoder;
 use crate::encoder::EncodedItem;
-use crate::gates;
 use crate::replay_previews;
 use crate::revision_log::RevisionLog;
 use crate::rpc;
@@ -26,26 +25,44 @@ mod seed_copy;
 pub use seed_copy::SeedCopy;
 mod legacy;
 mod revision;
+mod state_only;
 mod windowed;
 
 pub use mainframe_types::BoxFuture;
-/// The cursor `ResumeSessionRequest.replayFrom` carries — an opaque `Value` on
-/// the vendored wire type, so the scheme is defined here. `Start` always
-/// full-replays; `Item` resumes after the named stable item; `Revision` names a
-/// server-issued epoch/revision boundary, resolved against the chat's
-/// `RevisionLog` when the connection opted into revision cursors and the chat
-/// has one — otherwise treated the same as an unknown `Item` cursor (a full
-/// replay, not a request error).
+/// The cursor `ResumeSessionRequest.replayFrom` carries. `Start` is ACP's
+/// full replay; the custom types start with `_` as ACP requires. `Item`
+/// resumes after the named stable item; `Revision` names a server-issued
+/// epoch/revision boundary, resolved against the chat's `RevisionLog` when
+/// there is one and otherwise answered with a full replay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "type",
-    rename_all = "snake_case",
-    rename_all_fields = "camelCase"
-)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum ReplayCursor {
+    #[serde(rename = "start")]
     Start,
+    #[serde(rename = "_mainframe.dev/item")]
     Item { item_id: String },
+    #[serde(rename = "_mainframe.dev/revision")]
     Revision { epoch: String, revision: u64 },
+}
+
+/// `replayFrom` as a cursor: absent or null asks for no history; a type this
+/// connection may not use, or a malformed one, is an invalid-params error.
+pub fn parse_replay_from(
+    replay_from: Option<&Value>,
+    revision_cursors: bool,
+) -> Result<Option<ReplayCursor>, JsonRpcErrorObject> {
+    let Some(value) = replay_from.filter(|value| !value.is_null()) else {
+        return Ok(None);
+    };
+    match serde_json::from_value::<ReplayCursor>(value.clone()) {
+        Ok(ReplayCursor::Revision { .. }) if !revision_cursors => Err(rpc::invalid_params(
+            "replayFrom type _mainframe.dev/revision was not negotiated",
+        )),
+        Ok(cursor) => Ok(Some(cursor)),
+        Err(err) => Err(rpc::invalid_params(&format!(
+            "unsupported replayFrom: {err}"
+        ))),
+    }
 }
 
 pub use mainframe_types::resume::ResumeSnapshot;
@@ -93,7 +110,9 @@ pub async fn dispatch_resume_with(
         Ok(resume) => resume,
         Err(response) => return (response, ResumeReplay::empty()),
     };
-
+    if resume.replay_from.is_none() {
+        return state_only::dispatch(id, resume, port, revision_log).await;
+    }
     if options.windowed_history && !uses_item_cursor(&resume) {
         return windowed::dispatch(id, resume, port, revision_log, options).await;
     }
@@ -107,7 +126,7 @@ fn uses_item_cursor(resume: &ResumeSessionRequest) -> bool {
         .as_ref()
         .and_then(|value| value.get("type"))
         .and_then(Value::as_str)
-        == Some("item")
+        == Some("_mainframe.dev/item")
 }
 
 /// `Err` carries the ready error response — the caller only needs to pair
@@ -120,17 +139,33 @@ fn parse_resume_params(request: JsonRpcRequest) -> Result<ResumeSessionRequest, 
             rpc::invalid_params("session/resume requires params"),
         ));
     };
-    serde_json::from_value(params)
-        .map_err(|err| rpc::error_response(id, rpc::invalid_params(&err.to_string())))
+    let refuse = |error| rpc::error_response(id.clone(), error);
+    let resume: ResumeSessionRequest = serde_json::from_value(params)
+        .map_err(|err| refuse(rpc::invalid_params(&err.to_string())))?;
+    parse_replay_from(resume.replay_from.as_ref(), true).map_err(refuse)?;
+    Ok(resume)
 }
 
 /// The replay's closing `state_update`: `running` carries the daemon's
-/// recorded turn start (never a per-connection `now`), `idle` clears it.
-fn running_state(port: &dyn ResumePort, session_id: &str) -> SessionUpdate {
-    turn_state_update(
-        port.is_running(session_id)
-            .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id))),
-    )
+/// recorded turn start (never a per-connection `now`), `requires_action` the
+/// same while a `pending` gate holds the turn, `idle` clears it.
+fn running_state(
+    port: &dyn ResumePort,
+    session_id: &str,
+    pending: &[ControlRequest],
+) -> SessionUpdate {
+    let gated = pending
+        .iter()
+        .any(|gate| !port.gate_runs_apart(session_id, gate));
+    let running = port
+        .is_running(session_id)
+        .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id)));
+    match running {
+        Some(running) if gated => {
+            SessionUpdate::StateUpdate(WireSessionState::RequiresAction(running))
+        }
+        running => turn_state_update(running),
+    }
 }
 
 fn turn_state_update(running: Option<RunningStateUpdate>) -> SessionUpdate {
@@ -139,17 +174,9 @@ fn turn_state_update(running: Option<RunningStateUpdate>) -> SessionUpdate {
     } else {
         WireSessionState::Idle(IdleStateUpdate {
             stop_reason: None,
-            meta: None,
+            ..IdleStateUpdate::default()
         })
     })
-}
-
-fn build_pending_permission_request(session_id: &str, request: &ControlRequest) -> JsonRpcRequest {
-    gates::build_request(
-        session_id,
-        gates::gate_request_id(&request.request_id),
-        request,
-    )
 }
 
 fn success_response(
@@ -160,6 +187,7 @@ fn success_response(
 ) -> JsonRpcResponse {
     let response = ResumeSessionResponse {
         config_options: None,
+        available_commands: None,
         meta: Some(resume_meta(item_count, full_replay, cursor)),
     };
     let result = serde_json::to_value(response).unwrap_or(Value::Null);

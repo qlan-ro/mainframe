@@ -1,0 +1,17 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "update": {
+    "sessionUpdate": "compaction_update",
+    "compactionId": "cmp_V1StGXR8",
+    "status": "completed",
+    "_meta": {
+      "_mainframe.dev": {
+        "timestamp": "2026-12-14T03:30:00.000Z",
+        "containerId": "4f1c2a9e-boundary",
+        "kind": "system",
+        "created": true
+      }
+    }
+  }
+}

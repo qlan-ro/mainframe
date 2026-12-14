@@ -81,19 +81,15 @@ impl ChatPermissionHandler {
     }
 
     pub async fn get_pending_permission(&self, chat_id: &str) -> Option<ControlRequest> {
-        self.pending_permission_as_known(chat_id)
+        self.shared.first_gate(chat_id)
     }
 
-    /// The pending gate as already known, with no transcript load. For
-    /// callers that just loaded the history themselves — `get_messages`
-    /// restores a pending permission from it, so a second load would only
-    /// repeat that work (a cold chat's whole JSONL, twice per resume).
-    pub(crate) fn pending_permission_as_known(&self, chat_id: &str) -> Option<ControlRequest> {
-        self.shared
-            .permissions
-            .lock_recover()
-            .get_pending(chat_id)
-            .cloned()
+    /// Every request clients are shown, oldest first, as already known: no
+    /// transcript load. For callers that just loaded the history themselves —
+    /// `get_messages` restores a pending permission from it, so a second load
+    /// would only repeat that work (a cold chat's whole JSONL, twice per resume).
+    pub(crate) fn pending_permissions_as_known(&self, chat_id: &str) -> Vec<ControlRequest> {
+        self.shared.permissions.lock_recover().raised(chat_id)
     }
 
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {

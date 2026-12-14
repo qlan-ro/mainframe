@@ -16,9 +16,9 @@ export class HistoryPerformanceWire {
           if (!legacy || typeof data !== 'string') return super.send(data);
           const frame = JSON.parse(data) as {
             method?: string;
-            params?: { _meta?: Record<string, Record<string, unknown>> };
+            params?: { capabilities?: { _meta?: Record<string, Record<string, unknown>> } };
           };
-          const meta = frame.params?._meta?.['_mainframe.dev'];
+          const meta = frame.params?.capabilities?._meta?.['_mainframe.dev'];
           if (frame.method === 'initialize' && meta) {
             delete meta.windowedHistory;
             if (legacy === 'uncompressed') {
@@ -46,10 +46,10 @@ export class HistoryPerformanceWire {
   private receive(message: string): void {
     const frame = JSON.parse(message) as {
       method?: string;
-      params?: { sessionId?: string; aborted?: boolean; data?: string };
+      params?: { sessionId?: string; data?: string; update?: { sessionUpdate?: string } };
     };
     const params = frame.params;
-    if (frame.method === '_mainframe.dev/replay_complete' && params?.sessionId && !params.aborted) {
+    if (params?.update?.sessionUpdate === 'replay_complete' && params.sessionId) {
       const id = params.sessionId;
       this.replaysCompleted.set(id, (this.replaysCompleted.get(id) ?? 0) + 1);
     }

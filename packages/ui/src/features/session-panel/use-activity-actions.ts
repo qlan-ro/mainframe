@@ -8,17 +8,13 @@ import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import {
-  cancelDelegatedTask,
-  readBackgroundTaskOutput,
-  stopBackgroundTask,
-  type BackgroundTaskOutput,
-} from '@/lib/api/background-tasks';
+import { cancelDelegatedTask, readBackgroundTaskOutput, type BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
 import { focusPendingRequest } from './activity-source';
 import { usePanelControl, type PanelColumnId } from './panel-control-store';
 import type { ActivityJumps } from './use-activity-jump';
-import { backgroundStopKey, delegatedStopKey, useStop } from './use-stop';
+import { taskStop, useTaskStops } from './task-stop';
+import { backgroundStopKey, delegatedStopKey, useStop, type StopRequest } from './use-stop';
 
 export interface ActivityActions {
   onActivate: () => void;
@@ -30,13 +26,17 @@ export interface ActivityActions {
   stopping: boolean;
 }
 
-/** Undefined when this work can't be stopped on its own. */
-export function stopRequest(row: ActivityEntry, chatId: string, adapterId: string | undefined) {
+/** Undefined when this work can't be stopped on its own. A caller renders again with `useTaskStops`. */
+export function stopRequest(
+  row: ActivityEntry,
+  chatId: string,
+  adapterId: string | undefined,
+): StopRequest | undefined {
   if (!isOngoing(row.state)) return undefined;
   const { task, delegated } = row;
   // A resumed child is a chat of its own again; its finished task can't be cancelled.
   if (delegated) return delegated.resumedState ? undefined : () => cancelDelegatedTask(chatId, delegated.taskId);
-  return task && !task.recovered && adapterId === 'claude' ? () => stopBackgroundTask(chatId, task.id) : undefined;
+  return task ? taskStop(adapterId, chatId, task) : undefined;
 }
 
 export const stopKeyOf = ({ delegated, task }: ActivityEntry, chatId: string): string =>
@@ -118,6 +118,7 @@ export function useActivityActions(
 ): ActivityActions {
   const activate = useActivateActivity(chatId);
   const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+  useTaskStops(adapterId);
   const { onStop, stopping } = useStop(row.title, stopRequest(row, chatId, adapterId), stopKeyOf(row, chatId));
   const readOutput = useReadOutput(row, chatId);
   const jump = () => jumps.jump(row);

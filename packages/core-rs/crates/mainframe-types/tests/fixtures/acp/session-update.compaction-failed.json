@@ -1,0 +1,14 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "update": {
+    "sessionUpdate": "compaction_update",
+    "compactionId": "cmp_V1StGXR8",
+    "status": "failed",
+    "_meta": {
+      "_mainframe.dev": {
+        "created": true
+      }
+    }
+  }
+}

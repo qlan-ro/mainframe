@@ -1,4 +1,5 @@
 mod branch_base;
+mod deletion;
 mod fork_input;
 mod fork_insert;
 mod json_columns;

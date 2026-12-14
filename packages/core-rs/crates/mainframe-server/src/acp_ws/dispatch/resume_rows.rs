@@ -91,10 +91,11 @@ pub(super) fn prepare(
         SnapshotRows {
             generation: source.generation,
             last_turn: turn_rows::last_turn_id(&replay.containers),
-            open_gate: replay
-                .pending_gate
-                .as_ref()
-                .map(|gate| gate.request_id.as_str()),
+            open_gates: replay
+                .pending_gates
+                .iter()
+                .map(|gate| gate.request_id.as_str())
+                .collect(),
             running: source.ports.is_running(session_id),
         },
     );

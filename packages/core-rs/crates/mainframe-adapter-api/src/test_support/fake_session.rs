@@ -203,13 +203,6 @@ impl AdapterSession for FakeSession {
             err("set_plan_mode failed")
         }
     }
-    fn send_command(
-        &self,
-        _command: String,
-        _args: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        ok()
-    }
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin(async { Ok(false) })
     }

@@ -4,9 +4,9 @@
  * does (T1c). Without a provider nothing is known, and no agent reads as running.
  */
 import { createContext, useContext, useMemo } from 'react';
+import { taskStop, useTaskStops } from '@/features/session-panel/task-stop';
 import { backgroundStopKey, useStop } from '@/features/session-panel/use-stop';
 import { ownTasks, stoppableTask } from '@/features/workspace-chat/agent-status';
-import { stopBackgroundTask } from '@/lib/api/background-tasks';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { readAgentWork, type AgentWork, type AgentWorld } from './agent-work';
 import { useTranscriptScope } from './transcript-scope';
@@ -28,8 +28,9 @@ export function useAgentWork(part: ToolPart): AgentWork {
 export function useAgentStop(toolCallId: string, title: string) {
   const { chatId } = useTranscriptScope();
   const { tasks, live, adapterId } = useContext(Context);
+  useTaskStops(adapterId);
   const task = chatId === undefined ? undefined : stoppableTask(ownTasks(tasks, toolCallId), live, adapterId);
-  return useStop(title, task && (() => stopBackgroundTask(chatId!, task.id)), backgroundStopKey(chatId, task));
+  return useStop(title, task && taskStop(adapterId, chatId!, task), backgroundStopKey(chatId, task));
 }
 
 export type { AgentWorld } from './agent-work';

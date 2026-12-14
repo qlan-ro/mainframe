@@ -17,6 +17,7 @@ fn todo(content: &str, status: TodoStatus) -> TodoItem {
         content: content.to_string(),
         status,
         active_form: format!("{content}ing"),
+        priority: None,
     }
 }
 

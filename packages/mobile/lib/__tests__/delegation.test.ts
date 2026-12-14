@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { backHref, taskChipLabel } from '../delegation';
+import { backHref } from '../delegation';
 
 function chat(id: string, minute: number, extra: Record<string, unknown> = {}): Chat {
   return {
@@ -17,12 +17,6 @@ const child = (id: string, minute: number, status: string, extra: Record<string,
     delegation: { taskId: `task-${id}`, role: 'review', status },
     ...extra,
   });
-
-it('words the header chip', () => {
-  expect(taskChipLabel({ running: 2, waiting: 1, done: 0 })).toBe('2 tasks running · 1 waiting');
-  expect(taskChipLabel({ running: 0, waiting: 1, done: 3 })).toBe('1 task waiting');
-  expect(taskChipLabel({ running: 0, waiting: 0, done: 1 })).toBe('1 task done');
-});
 
 describe('backHref', () => {
   it('returns a task chat to the chat that delegated it', () => {

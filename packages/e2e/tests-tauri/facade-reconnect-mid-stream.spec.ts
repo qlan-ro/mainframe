@@ -11,8 +11,8 @@
  * ~13s turn that is unambiguously still running while the client reconnects.
  *
  * Two observations on one daemon and one chat:
- *   - wire: a second, raw `/acp/{profile}` connection resumes mid-turn. The first
- *     `state_update` the replay produces is `running` (`resume.rs::
+ *   - wire: a second, raw `/acp/{profile}` connection replays mid-turn. The
+ *     `state_update` between `replay_complete` and the reply is `running` (`resume.rs::
  *     turn_state_update`) — a client that reconnects mid-turn must not be told the
  *     session is idle. The raw socket only resumes, so it consumes no recording
  *     marker and cannot perturb the turn the app is driving.
@@ -28,12 +28,13 @@ import { chatThread } from '../helpers/tauri/page-objects.js';
 import { installWsControl, type WsControl } from '../helpers/tauri/ws-control.js';
 import { sendJson, collectFrames, collectUntilQuiet, closeSocket } from '../helpers/tauri/raw-ws-client.js';
 import {
+  START,
   resumeRequest,
   updates,
   itemId,
   mainframeMeta,
   connectAndInitialize,
-  expectReplayClosedAfterQueueState,
+  expectReplayComplete,
 } from '../helpers/tauri/facade-protocol-support.js';
 
 /** Wide enough that the recording's 1s-apart chunk marks survive the clamp. */
@@ -84,11 +85,11 @@ test.describe('§facade-reconnect mid-stream', () => {
     // (chunks land 1s apart, so it never goes quiet first) spans the replay plus
     // at least one live chunk behind it.
     const captured = collectUntilQuiet(raw, 2_500, 2_500);
-    sendJson(raw, resumeRequest(2, chatId));
+    sendJson(raw, resumeRequest(2, chatId, project.projectPath, START));
     const reply = await frames.next((f) => f['id'] === 2);
     expect(reply['error']).toBeUndefined();
 
-    // The replay's trailing state transition. Anything already streaming must
+    // The replay's state snapshot, sent before the reply. Anything already streaming must
     // come back as `running` — an `idle` here is the regression (the client
     // would drop its running indicator and stop smoothing the tail).
     const stateFrame = await frames.next(
@@ -99,12 +100,12 @@ test.describe('§facade-reconnect mid-stream', () => {
     const state = (stateFrame['params'] as { update?: { state?: string } }).update?.state;
     expect(state).toBe('running');
 
-    // Spec Decision 38: replay_complete closes the replay right after queue_state,
-    // and the live stream continues behind it. The tail keeps growing as updates
-    // to an item the replay already created, never as a second create.
+    // replay_complete closes the replay before the reply, and the live stream
+    // continues behind it. The tail keeps growing as updates to an item the
+    // replay already created, never as a second create.
     const ordered = await captured;
     await closeSocket(raw);
-    const markerIndex = expectReplayClosedAfterQueueState(ordered, chatId, 2);
+    const markerIndex = expectReplayComplete(ordered, chatId, 2);
     const replayedIds = new Set(updates(ordered.slice(0, markerIndex)).map(itemId));
     const live = updates(ordered.slice(markerIndex + 1)).filter((f) => itemId(f) !== undefined);
     expect(live.length, 'a live chunk must arrive behind replay_complete').toBeGreaterThan(0);
