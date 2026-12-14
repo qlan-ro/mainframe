@@ -4,7 +4,7 @@
 //! and `ChatEnded` dropping the log. Shares `tests.rs`'s fixtures via
 //! `use super::*`.
 
-use mainframe_chat::chat_surface::CompactionPhase;
+use mainframe_chat::chat_surface::{CompactionEnd, CompactionPhase};
 
 use super::*;
 
@@ -130,26 +130,33 @@ async fn resync_rotates_the_epoch() {
     assert_ne!(before, after);
 }
 
+/// A cursor taken while a compaction ran must not resume past its end, so
+/// every end rotates the epoch; its start does not.
 #[tokio::test]
-async fn only_a_compaction_boundary_rotates_the_epoch() {
-    let hub = hub();
-    logged_chat(&hub, "chat-1");
-    let original = hub.revision_boundary("chat-1").unwrap().epoch;
-
-    for phase in [CompactionPhase::Started, CompactionPhase::Reset] {
-        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+async fn only_the_end_of_a_compaction_rotates_the_epoch() {
+    let started = || CompactionPhase::Started { id: "a".into() };
+    for end in [
+        CompactionPhase::Completed {
+            id: Some("a".into()),
+        },
+        CompactionPhase::Ended {
+            id: "a".into(),
+            end: CompactionEnd::Failed,
+        },
+    ] {
+        let hub = hub();
+        logged_chat(&hub, "chat-1");
+        let original = hub.revision_boundary("chat-1").unwrap().epoch;
+        let phase = |phase| ChatSurfaceEvent::Compaction {
             chat_id: "chat-1".to_string(),
             phase,
-        });
+        };
+        hub.on_chat_surface_event(phase(started()));
         assert_eq!(original, hub.revision_boundary("chat-1").unwrap().epoch);
+        hub.on_chat_surface_event(phase(end.clone()));
+        let after = hub.revision_boundary("chat-1").unwrap().epoch;
+        assert_ne!(original, after, "{end:?}");
     }
-
-    hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-        chat_id: "chat-1".to_string(),
-        phase: CompactionPhase::Done,
-    });
-    let after_done = hub.revision_boundary("chat-1").unwrap().epoch;
-    assert_ne!(original, after_done, "done must rotate it");
 }
 
 #[tokio::test]

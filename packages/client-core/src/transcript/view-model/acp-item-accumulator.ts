@@ -7,7 +7,7 @@ import {
   APPLIED_CREATED,
   IGNORED,
   isCreationFrame,
-  isRenderedItem,
+  renderedItem,
   NEEDS_REPLAY,
   type AccumulatedEntity,
   type AccumulatedItem,
@@ -52,7 +52,7 @@ export class AcpItemAccumulator {
 
   /** The entities the transcript renders, in timeline order. */
   get itemsInOrder(): AccumulatedItem[] {
-    return this.entitiesInOrder.filter(isRenderedItem);
+    return this.entitiesInOrder.flatMap((entity) => renderedItem(entity) ?? []);
   }
 
   /** Every timeline entity, including session messages and compactions. */
@@ -88,7 +88,7 @@ export class AcpItemAccumulator {
       this.entities.set(key, entity);
       this.dropped.delete(key);
     }
-    return incoming.filter(isRenderedItem);
+    return incoming.flatMap((entity) => renderedItem(entity) ?? []);
   }
 
   prepend(updates: SessionUpdate[]): AccumulatedItem[] {
@@ -129,6 +129,10 @@ export class AcpItemAccumulator {
 
   hasKey(key: EntityKey): boolean {
     return this.entities.has(key);
+  }
+
+  get(key: EntityKey): AccumulatedEntity | undefined {
+    return this.entities.get(key);
   }
 
   /** The earliest entity with this wire ID, so a cut never drops a same-ID entity above it. */

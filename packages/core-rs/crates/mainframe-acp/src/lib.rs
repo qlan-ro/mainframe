@@ -20,6 +20,7 @@ pub mod binary_frame;
 mod capabilities;
 pub mod children;
 mod client_options;
+pub mod compaction;
 mod connection;
 mod container_index;
 pub mod encoder;
@@ -52,8 +53,8 @@ pub mod turn_rows;
 pub mod turn_window;
 
 pub use capabilities::{
-    DEFAULT_HEARTBEAT_INTERVAL_MS, compaction_notification, cursor_notification,
-    heartbeat_notification, mainframe_capabilities, queue_state_notification, resync_notification,
+    DEFAULT_HEARTBEAT_INTERVAL_MS, cursor_notification, heartbeat_notification,
+    mainframe_capabilities, queue_state_notification, resync_notification,
     retry_status_notification, transcript_cleared_notification,
 };
 pub use client_options::{ClientOptions, OptInNotification};

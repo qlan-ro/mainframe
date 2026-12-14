@@ -45,8 +45,10 @@ fn stderr_reports_failures_and_keeps_notices_out_of_them() {
     let error = |line: &str| vec![("on_error", json!(line))];
     let untrusted = "Ignoring 4 permissions.allow entries from .claude/settings.local.json: this workspace has not been trusted. Run Claude Code interactively here once...";
     let connectors = "⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY or another auth source is set and takes precedence over your claude.ai login · Unset it to load your organization's connectors";
-    let connectors_notice =
-        "Claude account connectors are unavailable while using API or proxy authentication.";
+    let notice = |severity: &str, title: &str| {
+        vec![("on_notice", json!({"severity": severity, "title": title}))]
+    };
+    let managed = "Claude reported a managed settings notice. Check /status for details.";
     let model =
         r#"[claude-code:unrecognized_model] {"model":"gpt-6-astra","query_source":"compact"}"#;
     let mut cases = vec![
@@ -58,16 +60,20 @@ fn stderr_reports_failures_and_keeps_notices_out_of_them() {
         ),
         (
             connectors,
-            vec![("on_cli_message", json!(connectors_notice))],
+            notice(
+                "info",
+                "Claude account connectors are unavailable while using API or proxy authentication.",
+            ),
         ),
         (model, vec![]),
         (
             "Two Claude Code config files exist: this run uses /h/.claude/.config.json, not /h/.claude.json.",
-            vec![(
-                "on_cli_message",
-                json!("Claude found two config files and is using only one of them."),
-            )],
+            notice(
+                "warning",
+                "Claude found two config files and is using only one of them.",
+            ),
         ),
+        ("Managed settings notices:", notice("info", managed)),
     ];
     for failure in [
         "Something went wrong",

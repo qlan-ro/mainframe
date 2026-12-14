@@ -64,10 +64,6 @@ pub struct MainframeCapabilities {
     /// (`_mainframe.dev/turn_rows`, `_mainframe.dev/turn_update`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_rows: Option<bool>,
-    /// Whether `_mainframe.dev/compaction` is available, to a connection that
-    /// opts in with [`COMPACTION_PROGRESS_OPT_IN_KEY`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compaction_progress: Option<bool>,
     /// Whether `_mainframe.dev/resync` is available, to a connection that opts
     /// in with [`RESYNC_OPT_IN_KEY`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,8 +119,6 @@ pub const LAZY_TOOL_IMAGES_OPT_IN_KEY: &str = "lazyToolImages";
 pub const QUEUED_PROMPTS_OPT_IN_KEY: &str = "queuedPrompts";
 /// `_mainframe.dev/retry_status`. The retry marker in item `_meta` needs no key.
 pub const RETRY_MARKERS_OPT_IN_KEY: &str = "retryMarkers";
-/// `_mainframe.dev/compaction`.
-pub const COMPACTION_PROGRESS_OPT_IN_KEY: &str = "compactionProgress";
 /// `_mainframe.dev/resync`.
 pub const RESYNC_OPT_IN_KEY: &str = "resync";
 /// `_mainframe.dev/transcript_cleared`.

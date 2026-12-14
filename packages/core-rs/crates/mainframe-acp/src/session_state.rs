@@ -123,11 +123,16 @@ impl SessionState {
 
     /// Forget the message and thought items among `gone` and return their
     /// clearing upserts, in id order so multi-item clears are stable. Tool
-    /// calls stay held (see [`Self::diff`]).
+    /// calls and compactions, which ACP cannot remove, stay held (see [`Self::diff`]).
     fn clear_vanished(&mut self, gone: impl IntoIterator<Item = String>) -> Vec<SessionUpdate> {
         let mut vanished: Vec<String> = gone
             .into_iter()
-            .filter(|id| !matches!(self.items.get(id), Some(EncodedItem::ToolCall { .. })))
+            .filter(|id| {
+                self.items.get(id).is_none_or(|item| {
+                    !matches!(item, EncodedItem::ToolCall { .. })
+                        && crate::compaction::marker_id(item).is_none()
+                })
+            })
             .collect();
         vanished.sort();
         vanished
@@ -144,6 +149,16 @@ impl SessionState {
 /// only), and anything else is an explicit revision, never a repeat of what the
 /// client already has.
 fn revise_update(prev: &EncodedItem, new: &EncodedItem) -> Vec<SessionUpdate> {
+    use crate::compaction::{marker_id, marker_revised};
+    if let (Some(id), Some(_)) = (marker_id(prev), marker_id(new)) {
+        return marker_revised(id, prev, new, meta_patch)
+            .into_iter()
+            .collect();
+    }
+    revise_item(prev, new)
+}
+
+fn revise_item(prev: &EncodedItem, new: &EncodedItem) -> Vec<SessionUpdate> {
     match (prev, new) {
         (
             EncodedItem::Message {

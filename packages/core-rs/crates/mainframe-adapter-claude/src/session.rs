@@ -211,6 +211,9 @@ mod tests;
 mod adapter;
 #[path = "session_compaction.rs"]
 mod compaction;
+#[path = "session_compaction_progress.rs"]
+mod compaction_progress;
+pub(crate) use compaction_progress::CompactionProgress;
 #[path = "session_controls.rs"]
 mod controls;
 #[path = "session_interrupt.rs"]

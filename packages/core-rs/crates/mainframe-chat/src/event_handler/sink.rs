@@ -157,6 +157,7 @@ impl SessionSink for SessionSinkImpl {
         self.handle_permission_cancelled(request_id);
     }
     fn on_result(&self, data: SessionResult) {
+        self.forget_live_compaction();
         self.handle_result(data);
     }
     fn on_queued_processed(&self, uuid: &str) {
@@ -170,6 +171,7 @@ impl SessionSink for SessionSinkImpl {
     }
 
     fn on_exit(&self, _code: Option<i32>) {
+        self.forget_live_compaction();
         self.handle_exit(_code);
     }
     fn on_error(&self, error: mainframe_adapter_api::AdapterError) {
@@ -179,10 +181,13 @@ impl SessionSink for SessionSinkImpl {
         self.handle_compact(vendor_id);
     }
     fn on_compact_start(&self) {
-        self.handle_compact_progress(CompactionPhase::Started);
+        self.handle_compact_start();
     }
     fn on_compact_reset(&self) {
-        self.handle_compact_progress(CompactionPhase::Reset);
+        self.handle_compact_reset();
+    }
+    fn on_notice(&self, notice: mainframe_types::acp::update::Notice) {
+        self.handle_notice(notice);
     }
     fn on_context_usage(&self, usage: ContextUsage) {
         self.handle_context_usage(usage);

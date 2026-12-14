@@ -13,8 +13,8 @@ mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
-    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPACTION_PROGRESS_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY,
-    CursorParams, HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MainframeCapabilities,
+    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams,
+    HEARTBEAT_OPT_IN_KEY, LAZY_TOOL_IMAGES_OPT_IN_KEY, MainframeCapabilities,
     QUEUED_PROMPTS_OPT_IN_KEY, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, RESYNC_OPT_IN_KEY,
     RETRY_MARKERS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
     TRANSCRIPT_CLEARED_OPT_IN_KEY,
@@ -186,17 +186,6 @@ pub struct HeartbeatParams {
     pub sequence: u64,
 }
 
-/// `_mainframe.dev/compaction`'s params: live compaction progress for a
-/// session (`chat.compacting`/`chat.compactDone`'s facade successor). The
-/// transcript's durable compaction marker rides `ItemMeta::is_compacted`;
-/// this notification only drives the in-flight indicator.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CompactionParams {
-    pub session_id: String,
-    pub phase: CompactionWirePhase,
-}
-
 /// `_mainframe.dev/queue_state`'s params: the FULL queued-prompt snapshot
 /// for a session, pushed on every queue change and after each resume. A
 /// snapshot (never a delta) so a reconnecting client cannot hold stale
@@ -248,15 +237,6 @@ pub struct ResyncParams {
 /// carries it, so its presence exactly means "this frame is the item's
 /// complete first state".
 pub const ITEM_CREATED_META_KEY: &str = "created";
-
-/// [`CompactionParams::phase`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CompactionWirePhase {
-    Started,
-    Reset,
-    Done,
-}
 
 /// The marker a truncated tool-result text block carries in its own
 /// `_meta["_mainframe.dev"]`: the legacy display

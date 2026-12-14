@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { attachedRig, chunk, planeRig } from './acp-plane-kit';
-import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
+import { CHAT_ID, compactionUpdate, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 
 const OPTIONS = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' as const }];
 const control = (requestId: string) => ({
@@ -51,10 +51,39 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   ],
   ['the queue', (client, id) => client.emitQueueState(id, [queued]), [{ type: 'queued.snapshot', refs: [queued] }]],
   ['an emptied queue', (client, id) => client.emitQueueState(id, []), [{ type: 'queued.snapshot', refs: [] }]],
-  ['a compaction', (client, id) => client.emitCompaction(id, 'started'), [{ type: 'compact.started' }]],
-  ['a status reset', (client, id) => client.emitCompaction(id, 'reset'), [{ type: 'compact.reset' }]],
-  ['its boundary', (client, id) => client.emitCompaction(id, 'done'), [{ type: 'compact.done' }]],
-  ['a cleared transcript', (client, id) => client.emitTranscriptCleared(id), [{ type: 'transcript.cleared' }]],
+  [
+    'a compaction that ends without its boundary, shown nowhere in the transcript',
+    (client, id) => {
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'in_progress'));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'failed'));
+    },
+    [
+      { type: 'compact.started' },
+      { type: 'transcript.updated', messages: [] },
+      { type: 'compact.reset' },
+      { type: 'transcript.updated', messages: [] },
+    ],
+  ],
+  [
+    'a compaction’s boundary, counted once and shown as its marker',
+    (client, id) => {
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'in_progress'));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'completed', { kind: 'system' }));
+      client.emitUpdate(id, compactionUpdate('cmp_1', 'completed', { kind: 'system' }));
+    },
+    [
+      { type: 'compact.started' },
+      { type: 'transcript.updated', messages: [] },
+      { type: 'compact.done' },
+      { type: 'transcript.updated', messages: [{ id: 'cmp_1', role: 'system' }] },
+      { type: 'transcript.updated', messages: [{ id: 'cmp_1', role: 'system' }] },
+    ],
+  ],
+  [
+    'a cleared transcript, whose replay drops the compaction indicator until the daemon restates it',
+    (client, id) => client.emitTranscriptCleared(id),
+    [{ type: 'transcript.cleared' }, { type: 'compact.reset' }],
+  ],
   [
     'a provider retry',
     (client, id) => client.emitRetryStatus(id, { attempt: 2, maxAttempts: 5 }),

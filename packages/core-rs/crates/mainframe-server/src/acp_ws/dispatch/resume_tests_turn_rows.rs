@@ -164,7 +164,6 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
             "session/update",
             "reply",
             "session/request_permission",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
         ]
     );
@@ -250,7 +249,6 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
             "session/update",
             "session/update",
             "reply",
-            "_mainframe.dev/compaction",
             "_mainframe.dev/queue_state",
         ],
         "{second:?}"

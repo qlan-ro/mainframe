@@ -88,9 +88,9 @@ fn take_state(updates: &mut Vec<SessionUpdate>) -> Option<SessionUpdate> {
 }
 
 /// What follows the reply: ACP sends pending permission requests after
-/// `replay_complete`. An opted-in client then gets compaction progress and
-/// the queue snapshot, last and even when empty, as its only stale-queued-turn
-/// eviction.
+/// `replay_complete`, then the compaction still running. An opted-in client
+/// then gets the queue snapshot, last and even when empty, as its only
+/// stale-queued-turn eviction.
 fn after_reply<'a>(
     ctx: &'a AppCtx,
     session_id: &'a str,
@@ -102,13 +102,9 @@ fn after_reply<'a>(
         if let Some(control) = &replay.pending_gate {
             hub.redeliver_gate(conn, session_id, control);
         }
-        conn.send_opted_in(
-            OptInNotification::Compaction,
-            &mainframe_acp::compaction_notification(
-                session_id,
-                hub.compaction_progress(session_id),
-            ),
-        );
+        if let Some(running) = hub.running_compaction(session_id) {
+            conn.send_update(session_id, running);
+        }
         conn.send_opted_in(
             OptInNotification::QueueState,
             &mainframe_acp::queue_state_notification(session_id, queued),

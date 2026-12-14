@@ -77,7 +77,6 @@ it('opts in through the client capabilities’ _meta, binary history only where 
     heartbeat: true,
     queuedPrompts: true,
     retryMarkers: true,
-    compactionProgress: true,
     resync: true,
     transcriptCleared: true,
     binaryHistoryFrames: true,

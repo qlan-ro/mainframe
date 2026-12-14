@@ -180,71 +180,94 @@ async fn unattended_runs_keep_their_own_ends_for_a_client_that_attaches_later() 
     );
 }
 
+/// Each `compaction_update` as its ID and status.
+fn compactions(frames: &[Value]) -> Vec<(String, String)> {
+    let updates = frames.iter().map(|frame| &frame["params"]["update"]);
+    updates
+        .filter(|update| update["sessionUpdate"] == "compaction_update")
+        .map(|update| {
+            let field = |key: &str| update[key].as_str().unwrap().to_string();
+            (field("compactionId"), field("status"))
+        })
+        .collect()
+}
+
+fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
+    let pairs = expected
+        .iter()
+        .map(|(id, status)| (id.to_string(), status.to_string()));
+    pairs.collect()
+}
+
 #[tokio::test]
-async fn resume_reports_current_compaction_even_after_missing_a_phase() {
-    use mainframe_chat::chat_surface::CompactionPhase::{Done, Reset, Started};
+async fn a_resume_restates_only_the_compaction_still_running() {
+    use mainframe_chat::chat_surface::CompactionPhase::{Completed, Ended, Started};
     let ctx = AppCtx::test_ctx();
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
-    connection.mark_notifications_opted_in();
-    let emit = |phase| {
-        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-            chat_id: "chat-1".into(),
-            phase,
-        })
+    let failed = Ended {
+        id: "cmp_1".into(),
+        end: mainframe_chat::chat_surface::CompactionEnd::Failed,
     };
-    for (id, missed, expected) in [
-        (1, Started, "started"),
-        (2, Reset, "reset"),
-        (3, Done, "reset"),
-    ] {
-        emit(missed);
+    let completed = Completed {
+        id: Some("cmp_2".into()),
+    };
+    #[rustfmt::skip]
+    let cases = [
+        ("running", vec![Started { id: "cmp_1".into() }], pairs(&[("cmp_1", "in_progress")])),
+        ("failed", vec![failed], vec![]),
+        ("completed", vec![Started { id: "cmp_2".into() }, completed], vec![]),
+    ];
+    for (id, (case, missed, expected)) in (1..).zip(cases) {
+        for phase in missed {
+            hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+                chat_id: "chat-1".into(),
+                phase,
+            });
+        }
         start_resume(
             resume_request(id, "chat-1"),
             &ctx,
             &connection,
             port(true, None),
         );
-        let frames = drain(&mut rx).await;
-        let phases: Vec<_> = frames
-            .iter()
-            .filter(|f| f["method"] == "_mainframe.dev/compaction")
-            .map(|f| &f["params"]["phase"])
-            .collect();
-        assert_eq!(phases, [expected]);
+        assert_eq!(compactions(&drain(&mut rx).await), expected, "{case}");
         connection.forget_chat("chat-1");
-        emit(Started);
     }
 }
 
+/// Progress raised while a resume is in flight is restated once by the
+/// resume, and never lands after the compaction it describes has ended.
 #[tokio::test]
-async fn a_new_compaction_during_resume_survives_the_previous_boundary() {
-    use mainframe_chat::chat_surface::CompactionPhase::{Done, Started};
+async fn progress_raised_during_a_resume_never_outlives_its_compaction() {
+    use mainframe_chat::chat_surface::CompactionPhase::{Completed, Ended, Started};
     let ctx = AppCtx::test_ctx();
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
-    connection.mark_notifications_opted_in();
+    let emit = |phase| {
+        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
+            chat_id: "chat-1".into(),
+            phase,
+        })
+    };
     start_resume(
         resume_request(1, "chat-1"),
         &ctx,
         &connection,
         port(true, None),
     );
-    for phase in [Done, Started] {
-        hub.on_chat_surface_event(ChatSurfaceEvent::Compaction {
-            chat_id: "chat-1".into(),
-            phase,
-        });
-    }
+    emit(Started { id: "cmp_a".into() });
+    emit(Completed {
+        id: Some("cmp_a".into()),
+    });
+    emit(Started { id: "cmp_b".into() });
     let mut frames = drain(&mut rx).await;
+    emit(Ended {
+        id: "cmp_b".into(),
+        end: mainframe_chat::chat_surface::CompactionEnd::Cancelled,
+    });
     hub.flush_connection(&connection);
     frames.extend(drain(&mut rx).await);
-    let live = frames
-        .iter()
-        .skip_while(|f| f["method"] != "_mainframe.dev/queue_state");
-    let phases: Vec<_> = live
-        .filter(|f| f["method"] == "_mainframe.dev/compaction")
-        .map(|f| &f["params"]["phase"])
-        .collect();
-    assert_eq!(phases, ["done", "started"]);
+    let expected = [("cmp_b", "in_progress"), ("cmp_b", "cancelled")];
+    assert_eq!(compactions(&frames), pairs(&expected));
 }

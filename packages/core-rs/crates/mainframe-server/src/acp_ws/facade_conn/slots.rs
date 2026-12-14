@@ -60,6 +60,9 @@ pub(crate) enum StreamOp {
         payload: String,
         gate_rpc_id: Option<String>,
     },
+    /// A frame stating live progress. A resume's follow-up restates the current
+    /// value, so its catch-up drops one buffered before it; a page load keeps it.
+    Progress(String),
     /// A serialized `_mainframe.dev/turn_update`: delivered only to a
     /// connection that opted into turn rows, through the same FIFO as the
     /// items, so a turn's end never overtakes its last chunk.

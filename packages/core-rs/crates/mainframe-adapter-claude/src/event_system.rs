@@ -11,7 +11,7 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
     match subtype {
         Some("init") => handle_init(session, event, sink),
         Some("compact_boundary") if event["parent_tool_use_id"].is_null() => {
-            session.state.lock_recover().compacting = false;
+            session.complete_compaction();
             sink.on_compact(event.get("uuid").and_then(Value::as_str));
         }
         Some("hook_started" | "hook_response") if event["hook_event"] == "Stop" => {

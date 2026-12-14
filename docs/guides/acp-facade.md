@@ -73,7 +73,6 @@ An extension that changes what the daemon sends stays off until you opt in under
 | `lazyToolImages` | Tool images as references to fetch. |
 | `queuedPrompts` | `_mainframe.dev/queue_state`, and the `draft` on a withdrawn queued prompt's `-32800` (see [Queued prompts](#queued-prompts)). |
 | `retryMarkers` | `_mainframe.dev/retry_status` while a provider call is retried. The retry marker in item `_meta` needs no key. |
-| `compactionProgress` | `_mainframe.dev/compaction`. |
 | `resync` | `_mainframe.dev/resync`. |
 | `transcriptCleared` | `_mainframe.dev/transcript_cleared`. |
 
@@ -282,6 +281,8 @@ The daemon coalesces updates per connection every 100 ms, so several chunks for 
 | `usage_update` | `used?`, `size?`, `cost?` | Context-window occupancy. Each field patches on its own. |
 | `subagent_update` | a child's `sessionId`, patch fields `title`, `description`, `state`, `cwd` | Announces a child session or updates it. See "Subagents". |
 | `session_message`, `session_message_chunk` | `messageId`, `senderSessionId?`, `recipientSessionId?`, `content` | A message a child session received. See "Subagents". |
+| `compaction_update` | `compactionId`, patch fields `status`, `summary`, `error` | Create or patch one compaction. See "Compaction". |
+| `notice` | `severity`, `title`, `description?` | Nothing to store. See "Notices". |
 
 ### Items and ids
 
@@ -315,11 +316,26 @@ A subagent the daemon can identify runs in a child session of its own (see "Suba
 
 ### Display metadata
 
-Every item carries `_meta["_mainframe.dev"]` with what the core grammar has no field for: `timestamp`, `containerId` (the chat message the item belongs to, so you can group items back into messages), `kind: "system" | "error"` with `errorText`, `isCompacted`, `skillLoaded`, `groupId` (tool calls the daemon groups together share the first member's id), `subagent: true` on a task launch, `messageMeta` (the raw message metadata map: attachments, command, cost, turn duration), and `streaming: true` on exactly the one item the partial-message overlay currently backs. `streaming` rides the same diff as the committing text and clears there, or the item is cleared outright on abort; drive your own per-part "is this still generating" indicator from it, never from an item's position in the transcript. All of it is optional to consume.
+Every item carries `_meta["_mainframe.dev"]` with what the core grammar has no field for: `timestamp`, `containerId` (the chat message the item belongs to, so you can group items back into messages), `kind: "system" | "error"` with `errorText`, `skillLoaded`, `groupId` (tool calls the daemon groups together share the first member's id), `subagent: true` on a task launch, `messageMeta` (the raw message metadata map: attachments, command, cost, turn duration), and `streaming: true` on exactly the one item the partial-message overlay currently backs. `streaming` rides the same diff as the committing text and clears there, or the item is cleared outright on abort; drive your own per-part "is this still generating" indicator from it, never from an item's position in the transcript. All of it is optional to consume.
 
 ### Usage
 
 `usage_update` carries `used` and `size` in tokens, `cost` when known, and `_meta["_mainframe.dev"].percentage`, the CLI's own occupancy figure. Prefer the percentage for a context gauge; the CLI reserves part of the window, so `used / size` reads low.
+
+### Compaction
+
+Context compaction arrives as the standard `compaction_update`. Each compaction has its own `compactionId`, never reused. Its first frame carries `_meta["_mainframe.dev"].created: true` and fixes its place in the transcript.
+
+- While the agent compacts, the daemon sends `status: "in_progress"`. This is progress, not run state; the turn's state still comes from `state_update`.
+- When the transcript boundary lands, the same compaction becomes `completed`. It stays in the transcript, and every replay sends it as one completed frame with the marker's display metadata (`kind: "system"`, `timestamp`, `containerId`; an idle compaction adds `compaction` and `actionable: false`).
+- A compaction that ends without a boundary ends as `cancelled` after a stop or interrupt, and as `failed` otherwise (the provider gave up, or the turn ended first). Those ends are live only: a replay never sends them.
+- No adapter supplies a summary the user may see, so the daemon sends no `summary` and no `compaction_summary_chunk`.
+
+After a `session/resume` reply the daemon restates a compaction still running as a created `in_progress` frame, whatever `replayFrom` asked for. Clear your compaction indicator when a resume starts and set it again from that frame. The end of every compaction rotates the revision epoch.
+
+### Notices
+
+A standard `notice` carries transient information from the provider, such as Claude Code reporting that it found two config files. Notices are live only: never replayed, never stored, and never something the user must act on; those stay errors and gates. Show one as a toast or ignore it. `severity` is `info`, `warning` or `error`; treat a value you do not know as `info`.
 
 ### Plans
 
@@ -454,7 +470,7 @@ Any other value gets `-32602` and replays nothing. An unknown item id (for examp
 
 `itemCount` is the size of the daemon's full snapshot. If you asked for history, hold items, and get `itemCount: 0`, the daemon has no history for that chat yet; keep what you have rather than blanking.
 
-Frames follow ACP's order. Before the reply come the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), one standard `session/update` with `sessionUpdate: "replay_complete"`, and a `state_update` with the current state. Without history only the `state_update` comes. After the reply come the open gate if there is one, `_mainframe.dev/compaction` and `_mainframe.dev/queue_state` if you opted into them, and then what happened live during the replay. The daemon holds those live changes back until then, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
+Frames follow ACP's order. Before the reply come the item updates (each carrying the `created` marker when `itemCreationMarkers` is advertised), one standard `session/update` with `sessionUpdate: "replay_complete"`, and a `state_update` with the current state. Without history only the `state_update` comes. After the reply come the open gate if there is one, the `compaction_update` of a compaction still running, `_mainframe.dev/queue_state` if you opted into it, and then what happened live during the replay. The daemon holds those live changes back until then, so you never see a live delta for an item before its replayed base. Stable ids make the replay idempotent on top of a partial accumulator.
 
 `replay_complete` closes the history of exactly one resume. Build the replay off-screen, in a staging accumulator instead of your visible transcript, and publish it in one step when `replay_complete` arrives, instead of letting the visible thread redraw frame by frame. If delivery fails before the reply, the reply is a `-32603` error and no `replay_complete` comes: discard the staged replay and keep what you had visible. With the `resync` opt-in, a `_mainframe.dev/resync` for the same session usually follows, and you retry from there. A failure after the reply sends only the resync.
 
@@ -483,7 +499,7 @@ Store that `cursor` durably and resume with it next time instead of an item curs
               "replayFrom": { "type": "_mainframe.dev/revision", "epoch": "ep_4b7f9c21", "revision": 18 } } }
 ```
 
-Within the same epoch and a revision the daemon has retained, the reply's replay is exactly the changes since then — edits, meta-only patches, and clears for anything deleted, not just creates for anything new — plus the new `cursor`. An unknown epoch or a revision outside the retained range falls back to a full replay with `fullReplay: true`, the same signal a stale item cursor gives you. Epochs rotate (a transcript clear, a resync, a finished compaction) and invalidate every cursor from the old one outright — do not try to reuse a stored cursor across an epoch change; resume from `start` instead and let the reply hand you a fresh one.
+Within the same epoch and a revision the daemon has retained, the reply's replay is exactly the changes since then — edits, meta-only patches, and clears for anything deleted, not just creates for anything new — plus the new `cursor`. An unknown epoch or a revision outside the retained range falls back to a full replay with `fullReplay: true`, the same signal a stale item cursor gives you. Epochs rotate (a transcript clear, a resync, the end of a compaction) and invalidate every cursor from the old one outright — do not try to reuse a stored cursor across an epoch change; resume from `start` instead and let the reply hand you a fresh one.
 
 While attached, a `_mainframe.dev/cursor` notification advances your durable cursor:
 
@@ -531,13 +547,12 @@ An opted-in connection then receives each resume's replayed items as a few `_mai
 
 `data` is the standard base64 of a zlib-deflated JSON array of `count` `session/update` payloads in replay order; batches for one reply arrive in order, and all of them precede its `replay_complete`, which comes as an ordinary `session/update` like the `state_update` after it. Inflate, parse, and apply each update exactly as you would a single `session/update`. Inflate synchronously, or otherwise make sure a batch is fully applied before you handle the frames behind it — `replay_complete` is next on the wire. A batch you cannot decode must be dropped whole, never applied in part. Live frames are never batched. Without the opt-in the wire is byte-identical to before.
 
-Three more notifications ask you to resync or show progress. Each needs its opt-in key: `transcriptCleared`, `resync` and `compactionProgress`.
+Two more notifications ask you to resync. Each needs its opt-in key: `transcriptCleared` and `resync`.
 
 | Notification | Params | What to do |
 |---|---|---|
 | `_mainframe.dev/transcript_cleared` | `{ sessionId }` | The daemon wiped the transcript (plan mode's clear-context). Drop your local items and resume from start. |
 | `_mainframe.dev/resync` | `{ sessionId }` | The daemon's view of this chat diverged from what you hold (it rebuilt the chat's cache from the transcript with a different result, typically after an idle reload, or a resume delivery failed on the daemon's side). This is not cache retention — the daemon keeps a loaded chat's whole transcript, with no per-chat cap. Resume from start without wiping first; that resume is itself a staged replay, so your visible transcript stays put until it publishes. |
-| `_mainframe.dev/compaction` | `{ sessionId, phase: "started" \| "done" }` | Show a compaction indicator. The durable marker is `isCompacted` on the item. |
 
 Back off between consecutive resync-driven resumes (the desktop client starts at one second and caps at thirty). A resume that fails repeatably on the daemon triggers a resync only once per failure streak, so a naive client does not loop, but a polite one still waits.
 

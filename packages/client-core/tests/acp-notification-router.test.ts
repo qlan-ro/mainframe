@@ -14,7 +14,6 @@ const SUBSCRIBE: Record<
   'session/update': (router, listener) => router.onSessionUpdate(listener),
   '_mainframe.dev/queue_state': (router, listener) => router.onQueueState(listener),
   '_mainframe.dev/transcript_cleared': (router, listener) => router.onTranscriptCleared(listener),
-  '_mainframe.dev/compaction': (router, listener) => router.onCompaction(listener),
   '_mainframe.dev/retry_status': (router, listener) => router.onRetryStatus(listener),
   '_mainframe.dev/resync': (router, listener) => router.onResync(listener),
   '_mainframe.dev/cursor': (router, listener) => router.onCursor(listener),
@@ -61,8 +60,6 @@ it.each<[NotificationMethod, params: object, args: unknown[]]>([
   ['_mainframe.dev/heartbeat', { sequence: 7 }, [7]],
   ['_mainframe.dev/queue_state', { sessionId: 'c', refs: [REF] }, ['c', [REF]]],
   ['_mainframe.dev/transcript_cleared', { sessionId: 'c' }, ['c']],
-  ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'started' }, ['c', 'started']],
-  ['_mainframe.dev/compaction', { sessionId: 'c', phase: 'reset' }, ['c', 'reset']],
   [
     '_mainframe.dev/retry_status',
     { sessionId: 'c', attempt: 2, maxAttempts: 5, reason: 'Reconnecting... 2/5' },
@@ -100,8 +97,8 @@ it('drops an unknown method silently, and a malformed one naming the failing pat
   const { notify, deliveries } = rig();
   notify('_mainframe.dev/unknown', {});
   expect(warn).not.toHaveBeenCalled();
-  notify('_mainframe.dev/compaction', { sessionId: 'c', phase: 'not-a-phase' });
-  expect(warn).toHaveBeenCalledWith('[acp-client] dropped malformed compaction at phase');
+  notify('_mainframe.dev/retry_status', { sessionId: 'c', attempt: 'soon' });
+  expect(warn).toHaveBeenCalledWith('[acp-client] dropped malformed retry_status at attempt');
   expect(deliveries).toEqual([]);
 });
 

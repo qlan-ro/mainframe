@@ -21,7 +21,6 @@ import type {
   SessionUpdate,
 } from '@qlan-ro/mainframe-types';
 import type {
-  CompactionListener,
   CursorListener,
   ElicitationRequestListener,
   PermissionRequestListener,
@@ -68,7 +67,6 @@ export interface FakeAcpClient extends AcpClientHandle {
   emitPermissionRequest: PermissionRequestListener;
   emitElicitationRequest: ElicitationRequestListener;
   emitRequestCancelled: RequestCancelledListener;
-  emitCompaction: CompactionListener;
   emitRetryStatus: RetryStatusListener;
   emitTranscriptCleared: TranscriptClearedListener;
   emitQueueState: QueueStateListener;
@@ -114,7 +112,6 @@ export function makeFakeAcpClient(
   const permission = channel<Parameters<PermissionRequestListener>>();
   const elicitation = channel<Parameters<ElicitationRequestListener>>();
   const requestCancelled = channel<Parameters<RequestCancelledListener>>();
-  const compaction = channel<Parameters<CompactionListener>>();
   const retryStatus = channel<Parameters<RetryStatusListener>>();
   const transcriptCleared = channel<Parameters<TranscriptClearedListener>>();
   const queueState = channel<Parameters<QueueStateListener>>();
@@ -172,7 +169,6 @@ export function makeFakeAcpClient(
     onPermissionRequest: permission.on,
     onElicitationRequest: elicitation.on,
     onRequestCancelled: requestCancelled.on,
-    onCompaction: compaction.on,
     onRetryStatus: retryStatus.on,
     onTranscriptCleared: transcriptCleared.on,
     onQueueState: queueState.on,
@@ -190,7 +186,6 @@ export function makeFakeAcpClient(
     emitPermissionRequest: permission.emit,
     emitElicitationRequest: elicitation.emit,
     emitRequestCancelled: requestCancelled.emit,
-    emitCompaction: compaction.emit,
     emitRetryStatus: retryStatus.emit,
     emitTranscriptCleared: transcriptCleared.emit,
     emitQueueState: queueState.emit,
@@ -248,6 +243,12 @@ export function makeCompleteAttachment(name: string): NonNullable<AppendMessage[
 
 export async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+/** A compaction's complete state, as the daemon creates or restates it. */
+export function compactionUpdate(compactionId: string, status: string, meta: object = {}): SessionUpdate {
+  const _meta = { '_mainframe.dev': { created: true, ...meta } };
+  return { sessionUpdate: 'compaction_update', compactionId, status, _meta };
 }
 
 export function userMessageUpdate(messageId: string, text: string): SessionUpdate {

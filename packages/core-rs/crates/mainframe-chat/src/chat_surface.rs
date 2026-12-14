@@ -17,12 +17,30 @@ use mainframe_types::adapter::{ContextUsage, ControlRequest};
 use mainframe_types::chat::{QueuedMessageRef, TodoItem};
 use mainframe_types::display::StreamingLeafKind;
 
-/// Only `Done` confirms a change to the transcript.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One context compaction's lifecycle. `id` names the compaction from its
+/// start, and the boundary marker that completes it carries the same id. Only
+/// `Completed` confirms a change to the transcript.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompactionPhase {
-    Started,
-    Reset,
-    Done,
+    Started {
+        id: String,
+    },
+    /// The boundary landed. `id` is the started compaction it completes; `None`
+    /// when no start was reported, and the marker then names itself.
+    Completed {
+        id: Option<String>,
+    },
+    /// It ended without a boundary.
+    Ended {
+        id: String,
+        end: CompactionEnd,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompactionEnd {
+    Failed,
+    Cancelled,
 }
 
 /// Why a turn ended. `Error` covers both an adapter-reported failure
@@ -97,6 +115,11 @@ pub enum ChatSurfaceEvent {
     Compaction {
         chat_id: String,
         phase: CompactionPhase,
+    },
+    /// Live, informational and never history: dropped when nobody is attached.
+    Notice {
+        chat_id: String,
+        notice: mainframe_types::acp::update::Notice,
     },
     /// The transcript was wiped server-side (plan-mode clear-context). A
     /// facade client re-resumes to converge its accumulator.

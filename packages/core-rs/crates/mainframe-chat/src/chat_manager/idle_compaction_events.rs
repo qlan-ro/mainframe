@@ -95,6 +95,10 @@ fn assert_silent_callbacks(
     sink.on_compact_start();
     sink.on_compact(Some("unmatched"));
     sink.on_cli_message("internal");
+    sink.on_notice(mainframe_types::acp::update::Notice::new(
+        mainframe_types::acp::update::NoticeSeverity::Info,
+        "internal",
+    ));
     sink.on_api_retry(1, None);
     sink.on_attention_request("internal");
     sink.on_context_usage(ContextUsage {

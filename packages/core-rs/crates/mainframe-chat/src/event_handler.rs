@@ -136,6 +136,7 @@ impl EventHandler {
             chat_id: chat_id.to_string(),
             built_for_session_id,
             force_stopping: AtomicBool::new(false),
+            live_compaction: Mutex::new(None),
             pending_claude_init: Mutex::new(None),
             completion_text: Mutex::new(None),
             messages: self.messages.clone(),
@@ -181,6 +182,7 @@ impl EventHandler {
 
 struct SessionSinkImpl {
     force_stopping: AtomicBool,
+    live_compaction: Mutex<Option<sink_compaction::LiveCompaction>>,
     pending_claude_init: Mutex<Option<mainframe_db::chats::PendingClaudeInit>>,
     completion_text: Mutex<Option<String>>,
     chat_id: String,
@@ -234,6 +236,7 @@ pub use push::PushOut;
 mod display_emission;
 use display_emission::emit_display_for;
 mod sink;
+mod sink_compaction;
 mod sink_exit;
 mod sink_messages;
 mod sink_metadata;

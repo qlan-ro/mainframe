@@ -77,6 +77,30 @@ export function isRenderedItem(entity: AccumulatedEntity): entity is Accumulated
   return entity.kind === 'message' || entity.kind === 'thought' || entity.kind === 'tool-call';
 }
 
+const markers = new WeakMap<AccumulatedCompactionItem, AccumulatedMessageItem>();
+
+/** A completed compaction shows as the transcript's compaction marker; any other status shows nothing. */
+export function renderedItem(entity: AccumulatedEntity): AccumulatedItem | undefined {
+  if (isRenderedItem(entity)) return entity;
+  if (entity.kind !== 'compaction' || entity.status !== 'completed') return undefined;
+  let marker = markers.get(entity);
+  if (!marker) {
+    marker = compactionMarker(entity);
+    markers.set(entity, marker);
+  }
+  return marker;
+}
+
+function compactionMarker(entity: AccumulatedCompactionItem): AccumulatedMessageItem {
+  const namespace = entity.meta?.[MAINFRAME_META_NAMESPACE];
+  const own = typeof namespace === 'object' && namespace !== null ? namespace : {};
+  const meta = { ...entity.meta, [MAINFRAME_META_NAMESPACE]: { ...own, isCompacted: true } };
+  const marker: AccumulatedMessageItem = { kind: 'message', role: 'agent', id: entity.id, content: [], meta };
+  if (entity.origin) marker.origin = entity.origin;
+  if (entity.sessionId !== undefined) marker.sessionId = entity.sessionId;
+  return marker;
+}
+
 export interface AcpItemAccumulatorOptions {
   /** True once the daemon advertises `itemCreationMarkers` (`MainframeCapabilities`). */
   strictCreation?: boolean;

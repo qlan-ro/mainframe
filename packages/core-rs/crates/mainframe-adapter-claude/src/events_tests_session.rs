@@ -46,31 +46,47 @@ fn session_and_control_events_reach_only_their_callbacks() {
     }
 }
 
+/// Claude clears `compacting` before it streams the boundary; `None` is an exit.
 #[test]
-fn exit_without_a_result_resets_only_an_unfinished_compaction() {
-    let start = system("status", json!({"status": "compacting"}));
-    let reset = system("status", json!({"status": null}));
-    let boundary = system("compact_boundary", json!({"uuid": "boundary"}));
+fn a_compaction_ends_without_a_boundary_only_once_the_stream_moves_on() {
+    let start = Some(system("status", json!({"status": "compacting"})));
+    let reset = Some(system("status", json!({"status": null})));
+    let boundary = Some(system("compact_boundary", json!({"uuid": "boundary"})));
+    let hook = Some(system(
+        "hook_response",
+        json!({"hook_event": "SessionStart"}),
+    ));
+    let output = Some(json!({"type": "stream_event"}));
     let started = ("on_compact_start", Value::Null);
     let cleared = ("on_compact_reset", Value::Null);
     let done = ("on_compact", json!("boundary"));
-    for (case, last, expected) in [
-        ("active", None, cleared.clone()),
-        ("already reset", Some(reset), cleared),
-        ("completed", Some(boundary), done),
-    ] {
+    #[rustfmt::skip]
+    let cases = [
+        ("exit while active", vec![None], vec![cleared.clone()]),
+        ("exit after the status cleared", vec![reset.clone(), None], vec![cleared.clone()]),
+        ("boundary after the status cleared", vec![reset.clone(), hook, boundary.clone(), None], vec![done.clone()]),
+        ("boundary while active", vec![boundary, None], vec![done]),
+        ("output after the status cleared", vec![reset.clone(), output.clone(), output, None], vec![cleared.clone()]),
+        ("a new start after the status cleared", vec![reset, start.clone(), None], vec![cleared.clone(), started.clone(), cleared]),
+    ];
+    for (case, events, expected) in cases {
         let (session, sink) = (session(), RecordingSink::default());
-        feed(&session, &sink, start.clone());
-        if let Some(event) = last {
-            feed(&session, &sink, event);
+        for event in [start.clone()]
+            .into_iter()
+            .chain(events)
+            .chain([start.clone()])
+        {
+            match event {
+                Some(event) => feed(&session, &sink, event),
+                None => session.process_exited(&sink),
+            }
         }
-        session.process_exited(&sink);
-        feed(&session, &sink, start.clone());
-        assert_eq!(
-            sink.0.into_inner().unwrap(),
-            [started.clone(), expected, started.clone()],
-            "{case}"
-        );
+        let expected: Vec<_> = [started.clone()]
+            .into_iter()
+            .chain(expected)
+            .chain([started.clone()])
+            .collect();
+        assert_eq!(sink.0.into_inner().unwrap(), expected, "{case}");
     }
 }
 

@@ -118,7 +118,6 @@ impl FacadeConnection {
         self.opt_in(|options| {
             options.queued_prompts = true;
             options.retry_markers = true;
-            options.compaction_progress = true;
             options.resync = true;
             options.transcript_cleared = true;
         });

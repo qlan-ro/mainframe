@@ -87,7 +87,6 @@ export const MainframeCapabilitiesSchema = z
     richPermissionAnswers: z.boolean().optional(),
     queuedPrompts: z.boolean().optional(),
     retryMarkers: z.boolean().optional(),
-    compactionProgress: z.boolean().optional(),
     resync: z.boolean().optional(),
     transcriptCleared: z.boolean().optional(),
     /** The `_mainframe.dev/heartbeat` cadence, sent only to a client that opted in with `HEARTBEAT_OPT_IN_KEY`. */

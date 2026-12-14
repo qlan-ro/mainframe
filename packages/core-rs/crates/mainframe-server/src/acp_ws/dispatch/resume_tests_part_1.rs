@@ -154,7 +154,9 @@ fn frame_kind(frame: &Value) -> String {
     match frame["method"].as_str() {
         Some("session/update") => format!(
             "update:{}",
-            frame["params"]["update"]["sessionUpdate"].as_str().unwrap_or("?")
+            frame["params"]["update"]["sessionUpdate"]
+                .as_str()
+                .unwrap_or("?")
         ),
         Some(method) => method.to_string(),
         None => "reply".to_string(),
@@ -180,7 +182,11 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
                 connection.mark_notifications_opted_in();
             }
             let mut request = resume_request(1, "chat-1");
-            let params = request.params.as_mut().and_then(Value::as_object_mut).unwrap();
+            let params = request
+                .params
+                .as_mut()
+                .and_then(Value::as_object_mut)
+                .unwrap();
             if cursor == json!("absent") {
                 params.remove("replayFrom");
             } else {
@@ -194,10 +200,13 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
                 expected.insert(0, "update:replay_complete");
             }
             if opted_in {
-                expected.extend(["_mainframe.dev/compaction", "_mainframe.dev/queue_state"]);
+                expected.push("_mainframe.dev/queue_state");
             }
             assert_eq!(kinds, expected, "history: {history}, opted in: {opted_in}");
-            assert!(connection.is_active("chat-1"), "the reply makes the session active");
+            assert!(
+                connection.is_active("chat-1"),
+                "the reply makes the session active"
+            );
         }
     }
 }
@@ -208,11 +217,18 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
 async fn a_failure_before_the_reply_sends_no_replay_complete() {
     let ctx = AppCtx::test_ctx();
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
-    start_resume(resume_request(7, "chat-1"), &ctx, &connection, Arc::new(PanickingPort));
+    start_resume(
+        resume_request(7, "chat-1"),
+        &ctx,
+        &connection,
+        Arc::new(PanickingPort),
+    );
 
     let frames = drain(&mut rx).await;
     assert!(
-        !frames.iter().any(|f| frame_kind(f) == "update:replay_complete"),
+        !frames
+            .iter()
+            .any(|f| frame_kind(f) == "update:replay_complete"),
         "no replay was sent, so none is closed: {frames:?}"
     );
     assert!(!connection.is_active("chat-1"));
