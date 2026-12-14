@@ -19,7 +19,7 @@ import { CHAT_ID, flushMicrotasks, makeChat, makeController } from '@/features/c
 import { installBridge } from './native-bridge';
 
 const config = { version: 1, endpoint: 'http://localhost:3000', token: 'fixture', chatId: CHAT_ID };
-const posted: { type: string; requestId?: string; ok?: boolean; code?: string }[] = [];
+const posted: { type: string; requestId?: string; ok?: boolean; code?: string; runState?: string }[] = [];
 const results = () => posted.filter((event) => event.type === 'result').map(({ requestId, ok }) => ({ requestId, ok }));
 
 beforeEach(() => {
@@ -50,6 +50,7 @@ it.each([
   const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
   const send = receive({ type: 'send', requestId: 'send', chatId: CHAT_ID, text: 'Look at this', images: [image] });
   await flushMicrotasks();
+  expect(posted.filter((event) => event.type === 'chat-state').pop()).toMatchObject({ runState: 'running' });
   await receive({ type: 'stop', requestId: 'stop', chatId: CHAT_ID });
   expect(results()).toEqual([
     { requestId: 'init', ok: true },

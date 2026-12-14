@@ -51,7 +51,7 @@ interface ComposerProps {
   onPrefillConsumed?: () => void;
   isEditing?: boolean;
   onCancelEdit?: () => void;
-  /** A turn is running: an empty composer's send slot becomes Stop. */
+  /** A turn is running: an empty composer's send slot, or one whose send is pending, becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
@@ -91,6 +91,7 @@ export const Composer = memo(function Composer({
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
   const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
   const [keyboardUp, setKeyboardUp] = useState(false);
@@ -144,6 +145,7 @@ export const Composer = memo(function Composer({
   const handleSend = async (steer?: boolean) => {
     if (!hasContent || sendDisabled || sendingRef.current) return;
     sendingRef.current = true;
+    setSending(true);
     const trimmed = text.trim();
 
     try {
@@ -170,6 +172,7 @@ export const Composer = memo(function Composer({
       );
     } finally {
       sendingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -264,6 +267,7 @@ export const Composer = memo(function Composer({
               isWorking={isWorking}
               isStopping={isStopping}
               onStop={onStop}
+              isSending={sending}
             />
           </View>
         </View>

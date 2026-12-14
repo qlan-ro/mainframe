@@ -77,6 +77,29 @@ describe('ComposerToolbar send slot', () => {
     expect(getByTestId('composer-stopping')).toBeTruthy();
     expect(queryByTestId('composer-stop')).toBeNull();
   });
+
+  it.each([
+    { name: 'a running turn shows Stop', props: { isWorking: true }, slot: 'composer-stop', disabled: false },
+    {
+      name: 'a stopping turn shows the disabled Stopping state',
+      props: { isWorking: true, isStopping: true },
+      slot: 'composer-stopping',
+      disabled: true,
+    },
+    {
+      name: 'an edit save keeps its confirm, disabled',
+      props: { isWorking: true, isEditing: true },
+      slot: 'composer-send',
+      disabled: true,
+    },
+    { name: 'an idle chat keeps Send, disabled', props: {}, slot: 'composer-send', disabled: true },
+  ])('while a send with a retained draft is pending, $name and offers no Steer', ({ props, slot, disabled }) => {
+    const { getByTestId, queryByRole } = toolbar({ ...props, hasContent: true, isSending: true, onSteer: vi.fn() });
+
+    expect(getByTestId('composer-primary-actions').firstElementChild).toBe(getByTestId(slot));
+    expect(getByTestId(slot)).toHaveProperty('disabled', disabled);
+    expect(queryByRole('button', { name: 'Steer' })).toBeNull();
+  });
 });
 
 it('marks the permission chip when Claude reports a different mode', () => {
