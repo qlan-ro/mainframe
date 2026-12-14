@@ -21,7 +21,10 @@ impl ChildProjection {
                 self.work.tasks[index].task = task;
                 index
             }
-            None => self.add_task(task),
+            None => match self.add_task(task) {
+                Some(index) => index,
+                None => return,
+            },
         };
         if let Shape::Child(child) = self.work.tasks[index].shape {
             self.children[child].launch.ended = None;

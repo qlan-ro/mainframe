@@ -2,7 +2,9 @@
 //! from the foreground turn, shown as the terminal, tool call or child session
 //! it is. An item is announced before a `background` snapshot lists it and
 //! finalized before one drops it. Work whose end was never observed gets no
-//! final status: the lists go unreported until the root runs again.
+//! final status: the lists go unreported until the root runs again. A task
+//! the turn waits on shows only as the child it runs, which offers `cancel`
+//! but is never listed.
 
 use std::collections::{HashMap, HashSet};
 
@@ -73,8 +75,8 @@ pub(super) struct Work {
     sent: HashMap<Scope, Option<Vec<BackgroundWork>>>,
     /// The root's last state, as reported before any list was added.
     root_state: Option<SessionState>,
-    /// Children told they can be cancelled.
-    cancellable: HashSet<usize>,
+    /// Children told they can be cancelled, and the task each one stops.
+    cancellable: HashMap<usize, String>,
     /// Launches of background shells: item id → the session it is in.
     shells: HashMap<String, Scope>,
     /// The terminals each shell launch started, for its content.
@@ -132,7 +134,9 @@ impl ChildProjection {
             output,
         } in seed.tasks
         {
-            let index = self.add_task(task);
+            let Some(index) = self.add_task(task) else {
+                continue;
+            };
             let task = &mut self.work.tasks[index];
             task.sent = offset + output.len() as u64;
             task.held = Some(output);
@@ -170,13 +174,20 @@ impl ChildProjection {
                     (CancelTarget::ToolCall(id), Shape::Call) => id == call_id(&task.task.id),
                     (CancelTarget::Terminal(id), Shape::Terminal) => id == task.task.id,
                     (CancelTarget::Session, Shape::Child(child)) => {
-                        Some(child) == scope && self.work.cancellable.contains(&child)
+                        Some(child) == scope
+                            && self.work.cancellable.get(&child) == Some(&task.task.id)
                     }
                     _ => false,
                 }
                 && (target == CancelTarget::Session || self.scope_of(task) == scope)
         })?;
         Some(task.task.id.clone())
+    }
+
+    /// Whether this connection was told of `session_id`: the root, or one of
+    /// its children announced here.
+    pub fn is_announced(&self, session_id: &str) -> bool {
+        self.scope_named(session_id).is_some()
     }
 
     fn scope_named(&self, session_id: &str) -> Option<Scope> {
@@ -190,7 +201,8 @@ impl ChildProjection {
         Some(Some(child))
     }
 
-    fn add_task(&mut self, task: BackgroundTask) -> usize {
+    /// Work the turn waits on shows only as the child it runs.
+    fn add_task(&mut self, task: BackgroundTask) -> Option<usize> {
         let shape = match task.kind {
             BackgroundWorkKind::Bash => Shape::Terminal,
             BackgroundWorkKind::Agent => self
@@ -200,6 +212,9 @@ impl ChildProjection {
                 .map_or(Shape::Call, Shape::Child),
             BackgroundWorkKind::Workflow | BackgroundWorkKind::Other => Shape::Call,
         };
+        if task.foreground && !matches!(shape, Shape::Child(_)) {
+            return None;
+        }
         self.work.tasks.push(Task {
             task,
             shape,
@@ -207,7 +222,7 @@ impl ChildProjection {
             sent: 0,
             held: None,
         });
-        self.work.tasks.len() - 1
+        Some(self.work.tasks.len() - 1)
     }
 
     fn task_index(&self, task_id: &str) -> Option<usize> {
@@ -237,10 +252,21 @@ impl ChildProjection {
         task.recovered != Some(true)
     }
 
+    /// A task runs `child` apart from the turn.
     pub(super) fn backed(&self, child: usize) -> bool {
         self.work
             .tasks
             .iter()
-            .any(|task| task.shape == Shape::Child(child))
+            .any(|task| task.shape == Shape::Child(child) && !task.task.foreground)
+    }
+
+    /// The task `child`'s `cancel` stops: one it runs on that can be stopped.
+    fn stoppable(&self, child: usize) -> Option<&BackgroundTask> {
+        let task = self
+            .work
+            .tasks
+            .iter()
+            .find(|task| task.shape == Shape::Child(child) && self.cancellable(&task.task))?;
+        Some(&task.task)
     }
 }

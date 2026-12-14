@@ -77,7 +77,18 @@ function launch(socket: FakeSocket, id: string, { linked = true, cancellable = t
     send(socket, ROOT, { sessionUpdate: 'subagent_update', sessionId: child(id), capabilities: { cancel: {} } });
 }
 
-/** A shell and a workflow of the chat, agents A and B, a shell agent A runs, and agents that offer no stop. */
+/** An agent after a resume that sent no history: its child offers the stop and names its task, and no launch names it. */
+function resumed(socket: FakeSocket, id: string) {
+  send(socket, ROOT, { sessionUpdate: 'subagent_update', sessionId: child(id), state: { state: 'running' } });
+  send(socket, ROOT, {
+    sessionUpdate: 'subagent_update',
+    sessionId: child(id),
+    capabilities: { cancel: {} },
+    _meta: mf({ backgroundTask: { taskId: `task-${id}`, kind: 'agent' } }),
+  });
+}
+
+/** A shell and a workflow of the chat, agents A, B and E, a shell agent A runs, and agents that offer no stop. */
 async function announced(): Promise<FakeSocket> {
   const socket = await connect();
   send(socket, ROOT, {
@@ -98,6 +109,7 @@ async function announced(): Promise<FakeSocket> {
   launch(socket, 'B');
   launch(socket, 'C', { linked: false });
   launch(socket, 'D', { cancellable: false });
+  resumed(socket, 'E');
   send(socket, child('A'), { sessionUpdate: 'terminal_update', terminalId: 'bash-2', capabilities: { cancel: {} } });
   return socket;
 }
@@ -124,14 +136,28 @@ it.each<[string, WorkTask, WorkTarget | undefined, string?]>([
     { type: 'tool_call', sessionId: ROOT, toolCallId: 'task:wf-1' },
   ],
   ['an agent, by the child its launch names', agent('A'), { type: 'subagent', sessionId: child('A') }],
+  [
+    'an agent whose launch was never sent, by the task its child names',
+    agent('E'),
+    { type: 'subagent', sessionId: child('E') },
+  ],
   ['nothing never announced', { id: 'bash-9', kind: 'bash' }, undefined],
   ['nothing for an agent whose launch named no child', agent('C'), undefined],
   ['nothing for a child that offers no stop', agent('D'), undefined],
-  ['nothing for an agent named without its launch', { id: 'task-A', kind: 'agent' }, undefined],
+  ['nothing for an agent neither a launch nor a child names', { id: 'task-A', kind: 'agent' }, undefined],
   ['nothing of another chat', { id: 'bash-1', kind: 'bash' }, undefined, 'chat-2'],
 ])('resolves a task to what was announced for it: %s', async (_name, task, target, root = ROOT) => {
   await announced();
   expect(client.work.targetFor(root, task)).toEqual(target);
+});
+
+it('forgets the task a child named once it withdraws the stop', async () => {
+  const socket = await announced();
+  const withdrawn = { sessionUpdate: 'subagent_update', sessionId: child('E'), capabilities: null };
+  send(socket, ROOT, { ...withdrawn, _meta: { '_mainframe.dev': null } });
+  expect(client.work.targetFor(ROOT, agent('E'))).toBeUndefined();
+  send(socket, ROOT, { sessionUpdate: 'subagent_update', sessionId: child('E'), capabilities: { cancel: {} } });
+  expect(client.work.targetFor(ROOT, agent('E'))).toBeUndefined();
 });
 
 it('stops one item on the session that reports it, and nothing else', async () => {

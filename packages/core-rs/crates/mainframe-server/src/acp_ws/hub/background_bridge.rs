@@ -2,7 +2,8 @@
 //! apart from the turn becomes a fact for the chat's reporting connections,
 //! and each such shell's spool file is read on a short tick, its output
 //! always ahead of its end. A task its launching call waits on is part of
-//! the turn, and becomes background work only once it moves there.
+//! the turn, and becomes background work only once it moves there. An agent
+//! the turn waits on is followed too, so its child can offer a stop.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -47,7 +48,7 @@ impl FacadeHub {
     pub(crate) async fn on_task_event(&self, event: TaskEvent) {
         match event {
             TaskEvent::Started { chat_id, task } | TaskEvent::Updated { chat_id, task } => {
-                if task.status != BackgroundTaskStatus::Running || task.foreground {
+                if task.status != BackgroundTaskStatus::Running || !followed(&task) {
                     return;
                 }
                 let path = spool_output(&task).await;
@@ -96,6 +97,10 @@ impl FacadeHub {
             },
         );
     }
+}
+
+fn followed(task: &BackgroundTask) -> bool {
+    !task.foreground || task.kind == BackgroundWorkKind::Agent
 }
 
 /// A shell's spool file, once it is shown to be one.

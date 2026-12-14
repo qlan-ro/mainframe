@@ -241,5 +241,8 @@ mod tests_work;
 #[path = "children_tests_work_children.rs"]
 mod tests_work_children;
 #[cfg(test)]
+#[path = "children_tests_work_stop.rs"]
+mod tests_work_stop;
+#[cfg(test)]
 #[path = "children_tests_work_support.rs"]
 mod tests_work_support;

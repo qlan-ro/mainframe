@@ -4,11 +4,13 @@
 //! (`mainframe_acp::children`).
 
 use mainframe_acp::EncodedItem;
-use mainframe_acp::children::{CancelTarget, ChildProjection, ScopedUpdate, WorkFact, WorkSeed};
-use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
+use mainframe_acp::children::{
+    CancelTarget, ChildProjection, ScopedUpdate, WorkFact, WorkSeed, root_of,
+};
+use mainframe_types::acp::update::{Notice, SessionUpdate, UpdateSessionNotification};
 use mainframe_types::sync::LockExt as _;
 
-use super::FacadeConnection;
+use super::{FacadeConnection, SessionSlot};
 
 impl FacadeConnection {
     fn with_children<R>(&self, chat_id: &str, apply: impl FnOnce(&mut ChildProjection) -> R) -> R {
@@ -99,6 +101,28 @@ impl FacadeConnection {
         });
     }
 
+    /// A notice about `session_id` for this client alone, while the session
+    /// is active and announced here. Notices are live only, so one that
+    /// meets a resume in flight is dropped.
+    pub(crate) fn send_notice(&self, session_id: &str, notice: Notice) {
+        let chat_id = root_of(session_id);
+        let sessions = self.locked_sessions();
+        let live = matches!(sessions.get(chat_id), Some(SessionSlot::Live(_)));
+        if !live || !self.is_active(chat_id) {
+            return;
+        }
+        self.with_children(chat_id, |children| {
+            if children.is_announced(session_id) {
+                let update = SessionUpdate::Notice(notice);
+                self.send_scoped(vec![ScopedUpdate {
+                    session_id: session_id.to_string(),
+                    update,
+                }]);
+            }
+        });
+        drop(sessions);
+    }
+
     pub(super) fn forget_children(&self, chat_id: &str) {
         self.children.lock_recover().remove(chat_id);
     }
@@ -116,3 +140,7 @@ impl FacadeConnection {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "children_tests.rs"]
+mod tests;

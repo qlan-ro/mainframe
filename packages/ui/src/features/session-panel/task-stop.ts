@@ -1,8 +1,9 @@
 /**
  * Stop for one background task of a chat. A task the daemon announced as cancellable on the chat's
  * facade connection stops over ACP: `terminal/cancel`, `tool_call/cancel`, or `session/cancel` on
- * its child. Foreground work keeps the REST kill, since the daemon puts none of it on ACP. Work
- * that ended, withdrew its stop, or was announced on a connection or resume that is gone offers no
+ * its child, which a foreground agent's child offers too. Other foreground work, a shell or an
+ * agent with no child, keeps the REST kill, since the daemon puts none of it on ACP. Work that
+ * ended, withdrew its stop, or was announced on a connection or resume that is gone offers no
  * Stop, and is never stopped another way.
  */
 import { useSyncExternalStore } from 'react';

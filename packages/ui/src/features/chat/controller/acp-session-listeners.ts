@@ -59,7 +59,7 @@ function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListene
     ...(unsubscribeSnapshotStart ? [unsubscribeSnapshotStart] : []),
     client.onSessionUpdate((sessionId, frame) => {
       if (frame.sessionUpdate === 'notice') {
-        if (sessionId === chatId()) host.onNotice?.(frame);
+        if (chatOwns(client, chatId(), sessionId)) host.onNotice?.(frame);
         return;
       }
       const update = frameForChat(client, chatId(), sessionId, frame);

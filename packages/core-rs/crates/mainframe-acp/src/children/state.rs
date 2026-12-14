@@ -5,7 +5,7 @@
 //! root's turn ending while the child's end was never seen (`unknown`).
 
 use mainframe_types::acp::update::{
-    RunningStateUpdate, SessionState, SessionUpdate, SubagentUpdate, UnknownStateUpdate,
+    RunningStateUpdate, SessionState, SessionUpdate, StopReason, SubagentUpdate, UnknownStateUpdate,
 };
 
 use super::ChildProjection;
@@ -96,9 +96,12 @@ impl ChildProjection {
         ends
     }
 
+    /// A cancelled end stands until the child works again: a stopped
+    /// launch then fails, reporting the same stop.
     pub(super) fn apply_end(&mut self, child: usize, end: End, out: &mut Vec<ScopedUpdate>) {
         match end {
             End::Reopened => self.children[child].launch.ended = None,
+            End::Ended(_) if self.children[child].launch.ended == Some(StopReason::Cancelled) => {}
             End::Ended(reason) => {
                 self.children[child].launch.ended = Some(reason);
                 self.transition(child, idle(reason), out);

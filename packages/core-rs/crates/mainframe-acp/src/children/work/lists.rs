@@ -2,9 +2,7 @@
 //! announced before a snapshot lists them, and a session's state goes out
 //! again whenever its list changes.
 
-use mainframe_types::acp::update::{
-    BackgroundWork, CancelCapabilities, SessionState, SessionUpdate, SubagentUpdate,
-};
+use mainframe_types::acp::update::{BackgroundWork, SessionState, SessionUpdate};
 
 use super::super::ChildProjection;
 use super::super::frame::ScopedUpdate;
@@ -156,27 +154,20 @@ impl ChildProjection {
         }
     }
 
-    /// A child offers `cancel` while a task it runs on can be stopped.
+    /// A child offers `cancel`, naming the task it stops, while a task it
+    /// runs on can be stopped.
     fn sync_capabilities(&mut self, out: &mut Vec<ScopedUpdate>) {
         for child in 0..self.children.len() {
-            let wanted =
-                self.children[child].announced
-                    && self.work.tasks.iter().any(|task| {
-                        task.shape == Shape::Child(child) && self.cancellable(&task.task)
-                    });
-            if wanted == self.work.cancellable.contains(&child) {
+            let announced = self.children[child].announced;
+            let task = announced.then(|| self.stoppable(child).cloned()).flatten();
+            if task.as_ref().map(|task| &task.id) == self.work.cancellable.get(&child) {
                 continue;
             }
-            if wanted {
-                self.work.cancellable.insert(child);
-            } else {
-                self.work.cancellable.remove(&child);
-            }
-            let update = SessionUpdate::SubagentUpdate(SubagentUpdate {
-                session_id: self.children[child].id.clone(),
-                capabilities: Some(wanted.then(CancelCapabilities::cancellable)),
-                ..SubagentUpdate::default()
-            });
+            match &task {
+                Some(task) => self.work.cancellable.insert(child, task.id.clone()),
+                None => self.work.cancellable.remove(&child),
+            };
+            let update = frames::child_stop(&self.children[child].id, task.as_ref());
             let parent = self.session_of(self.children[child].parent).to_string();
             out.push(ScopedUpdate::new(&parent, update));
         }
