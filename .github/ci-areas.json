@@ -42,5 +42,12 @@
     "^docs/research/adapters/",
     "^\\.(agents|claude)/skills/changelog-watch(/|$)",
     "^packages/ui/src/features/(chat/gates/build-control-response\\.ts|settings/panes/providers/CodexTuningDefaults\\.tsx)$"
+  ],
+  "acp-conformance": [
+    "^packages/core-rs/",
+    "^tools/acp-conformance/(?!README\\.md$)"
+  ],
+  "acp-harness": [
+    "^tools/acp-conformance/(?!README\\.md$)"
   ]
 }

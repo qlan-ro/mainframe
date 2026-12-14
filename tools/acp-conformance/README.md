@@ -170,6 +170,21 @@ node --test --test-concurrency=1 --test-timeout=240000 test/*.test.mjs
 
 The tests need no daemon and no network. `test/support/` holds a minimal RFC 6455 server and a conformant mock agent that, like Mainframe, creates sessions only in registered projects. For each fixture group it runs the same flow as the daemon recordings: shared gates, form or permission questions, plan proposals and an announced child session. All 30 scenarios pass against it in both profiles. Sixteen deliberate defects each fail their scenario with the rule they break and turn into `xfail` when listed. Examples are a gate left open on the other connection, a cancel that keeps its gates, a late answer that resumes work, a form sent to a plain client, a plan that settles on display or is never removed, a child named before its announcement, a child replay without its marker, and a child that accepts requests. A listed scenario that passes fails the run. Table rows cover the blocked status: unlisted it fails the run, listed as blocked it is `xfail`, and a change of kind in either direction fails. The guard tests cover each refusal. `env.test.mjs` runs `run` end to end against a stand-in daemon executable, with scenarios from two fixture groups, so it starts one daemon per group. It then checks the isolated environment, the system-only `PATH`, that both fixture roots were registered before the client ran, that every provider stub refuses and logs, and that a fictional secret in the parent environment never reaches the daemon. The smoke suite takes a few minutes, because the mock turns take real time and each defect runs its scenario twice.
 
+## In CI
+
+The `ACP conformance: schema pin and mock daemon` job in `.github/workflows/suites.yml` runs on every push to `main`. On a pull request it runs when `.github/ci-areas.json` selects the `acp-conformance` area, which happens for any change under `packages/core-rs/` or under this directory other than this README. It runs on Node 24 and Ubuntu, and it fails the required checks when any of these steps fails:
+
+1. `verify`: a vendored file differs from the pin, `pin/inventory.json` no longer matches the schema, or a named update lacks a valid example.
+2. The self-tests, only when the `acp-harness` area is selected, which is the case for this directory but not for a daemon-only change. They use no daemon.
+3. `cargo build --locked -p mainframe-daemon`, a debug build with its own cache, saved only from `main`. The `Daemon: tests` binary is not reused, because that build turns on test-only features.
+4. `run --enhanced fixtures/enhancements.example.json`, without `--known-failures`: every fixture group in both profiles. Any `fail`, `blocked` or frame that breaks the pinned schema fails the job, and nothing under `baselines/` is consulted. On failure the job uploads the report and each kept root's `daemon.log` and `provider-stub-calls.log` as the `acp-conformance` artifact.
+
+CI makes no network request to upstream or to a provider. The daemon replays the fictional recordings behind the stubs, and CI never runs `drift --rev` or `upgrade`. Some things stay manual:
+
+- **New upstream revisions.** Nothing in CI notices that ACP published a newer revision. To move the pin, run `drift --rev <sha>`, then `upgrade --rev <sha> --release "<label>"` once the drift is reviewed. Then update the examples, scenarios and expectations the drift names. CI checks the new pin from then on.
+- **The Ajv cross-check.** That self-test runs only where Ajv 8 resolves from the working directory, and no workspace package depends on Ajv directly. The job installs nothing, so the test skips in CI. When you change `lib/validator.mjs`, run it where Ajv resolves and confirm it did not skip.
+- **Extension opt-ins.** `fixtures/enhancements.example.json` decides what the enhanced profile negotiates. A new `_mainframe.dev/*` opt-in is tested only once it is added there.
+
 ## Limits
 
 - At `9aae653df`, a debug build passed all 30 scenarios in both profiles on 2026-12-14. Each fixture group took one daemon, and the stubs refused only `claude --version` and `codex --version`.
