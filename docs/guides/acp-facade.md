@@ -172,7 +172,7 @@ The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every conn
 | `configId` | Type | Category | Values |
 |---|---|---|---|
 | `model` | select | `model` | `default` first: the provider's model, named in its label when Mainframe knows it. Then the adapter's catalog, grouped as `current`, `group-…` and `older` when the catalog groups models. A stored model the catalog no longer lists stays as a value. |
-| `effort` | select | `thought_level` | The running model's efforts, lowest first. `default` when Mainframe does not know the effort. Only `xhigh` while Ultracode is on. Absent when the model has no effort control. |
+| `effort` | select | `thought_level` | `default` first, which clears a chosen effort so the model's default applies, then the running model's efforts, lowest first. `currentValue` is the effort the session runs, or `default` when Mainframe does not know it. Only `xhigh` while Ultracode is on. Absent when the model has no effort control. |
 | `fast` | boolean | `speed` | Only for a model that supports it. |
 | `ultracode` | boolean | `model_config` | Only for a model that supports it. On forces `xhigh`. |
 | `adaptive_thinking` | boolean | `model_config` | Only for a model that supports it. |
