@@ -11,7 +11,8 @@ vi.mock('@/lib/api/settings', () => ({ getProviderSettings }));
 
 import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
-import { initializeDraft, reinitializeDraftAdapter } from '../initialize-draft';
+import { initializeDraft, reinitializeDraftAdapter, type DraftChoice } from '../initialize-draft';
+import { startingEffort } from '@/features/chat/composer/config-toolbar/model-picker/picker-effort';
 
 const ID = '__LOCALID_1';
 const adapter = (id: string, installed: boolean, models: AdapterModel[]): AdapterInfo => ({
@@ -252,5 +253,34 @@ describe('reinitializeDraftAdapter', () => {
 
     expect(getDraftConfig(ID)).toStrictEqual({ ...SNAPSHOT, planMode: false, effort: 'medium' });
     expect(state().ready).toBe(true);
+  });
+
+  const OPUS_55: AdapterModel = {
+    id: 'claude-opus-5-5',
+    label: 'Opus 5.5',
+    supportsUltracode: true,
+    supportedEfforts: ['low', 'medium', 'high', 'xhigh'],
+  };
+  const OPUS_46: AdapterModel = {
+    id: 'claude-opus-4-6',
+    label: 'Opus 4.6',
+    supportedEfforts: ['low', 'medium', 'high'],
+  };
+  const claude: ProviderConfig = { defaultModel: OPUS_55.id, defaultEffort: 'low', defaultUltracode: 'true' };
+
+  it.each<[string, DraftChoice, Partial<DraftCfg>]>([
+    ['by name, at the effort its preview shows', { model: OPUS_46.id }, { effort: 'low', ultracode: false }],
+    ['with a bar, at that bar', { model: OPUS_46.id, effort: 'medium' }, { effort: 'medium', ultracode: false }],
+    ['the default model, as Settings has it', { model: OPUS_55.id }, { effort: 'xhigh', ultracode: true }],
+  ])('resolves a model chosen while loading %s', async (_how, choice, expected) => {
+    open({ ...SNAPSHOT, adapterId: 'codex', model: 'gpt-5', effort: null });
+    getProviderSettings.mockResolvedValue({ claude });
+    const catalog = [adapter('claude', true, [OPUS_55, OPUS_46]), adapters[1]!];
+    const draft = await reinitializeDraftAdapter({ ...args, adapters: catalog, adapterId: 'claude', choice });
+
+    expect(draft).toMatchObject({ adapterId: 'claude', model: choice.model, ...expected });
+    if (choice.effort) return;
+    const target = choice.model === OPUS_46.id ? OPUS_46 : OPUS_55;
+    expect(startingEffort('claude', target, claude).level).toBe(draft.effort);
   });
 });

@@ -5,7 +5,7 @@
  * model at that level, as one change. Another provider's row switches the chat in place mid-chat
  * (one request, effort included), or picks that provider before the first message. While a pick
  * is out the picker waits; only that pick's answer ends the wait. A draft never waits: its latest
- * pick outranks one still loading.
+ * pick outranks one still loading, even a pick that changes nothing.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { EffortLevel } from '@qlan-ro/mainframe-types';
@@ -13,13 +13,7 @@ import { currentEffort, rowEffort } from './picker-effort';
 import type { PickerRow } from './picker-catalog';
 import type { ModelPickerProps } from './picker-props';
 
-export function usePickerPick(
-  props: ModelPickerProps,
-  activeId: string,
-  currentModelId: string,
-  /** After a switch settles, either way: the picker shows the chat's provider again. */
-  onSwitched: () => void,
-) {
+function useOutstandingPick(draftMode: boolean | undefined) {
   const [pending, setPending] = useState<string | null>(null);
   const out = useRef<object | null>(null);
   useEffect(
@@ -33,13 +27,25 @@ export function usePickerPick(
   const begin = (key: string) => {
     const token = {};
     out.current = token;
-    if (!props.draftMode) setPending(key);
+    if (!draftMode) setPending(key);
     return () => {
       if (out.current !== token) return;
       out.current = null;
       setPending(null);
     };
   };
+  const busy = () => out.current != null && !draftMode;
+  return { pending, begin, busy };
+}
+
+export function usePickerPick(
+  props: ModelPickerProps,
+  activeId: string,
+  currentModelId: string,
+  /** After a switch settles, either way: the picker shows the chat's provider again. */
+  onSwitched: () => void,
+) {
+  const { pending, begin, busy } = useOutstandingPick(props.draftMode);
 
   const elsewhere = (row: PickerRow, effort?: EffortLevel) => {
     if (props.locked && props.switchBlockedReason) return;
@@ -56,15 +62,15 @@ export function usePickerPick(
     );
   };
 
-  const busy = () => out.current != null && !props.draftMode;
-
   const pick = (row: PickerRow, level?: EffortLevel | null) => {
     if (busy()) return;
     const { chat, providerDefaults } = props;
     if (row.adapterId !== activeId) return elsewhere(row, level ?? undefined);
     if (row.model.id === currentModelId) {
       const now = currentEffort(chat, row.model, providerDefaults);
-      if (level && (level !== now.level || now.inherited)) props.setEffort(level);
+      if (level && (level !== now.level || now.inherited)) return props.setEffort(level);
+      // Nothing to write, but the pick still outranks another provider a draft is loading.
+      if (props.draftMode) void props.setAdapter(activeId);
       return;
     }
     const given = rowEffort(chat, row.model, providerDefaults);

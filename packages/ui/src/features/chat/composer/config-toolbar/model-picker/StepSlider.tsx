@@ -48,11 +48,10 @@ const named = (index: number, count: number, shown: number) =>
 const compactName = (index: number, count: number, shown: number) =>
   (index === 0 || index === count - 1) && Math.abs(index - shown) > 1;
 
-export function StepSlider(props: StepSliderProps) {
-  const { stops, value, look = 'set', disabled = false } = props;
+function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boolean) {
+  const { stops, value, disabled = false } = props;
   const count = stops.length;
   const index = stops.findIndex((stop) => stop.id === value);
-  const locked = look === 'locked';
   const slider = useStepSlider({
     count,
     index,
@@ -60,7 +59,7 @@ export function StepSlider(props: StepSliderProps) {
     resendsSame: look === 'inherit',
     commit: (to) => props.onCommit(stops[to]!.id),
   });
-  const { track, handlers, drag, asked } = slider;
+  const { drag, asked } = slider;
   const { onAsk } = props;
   const askedId = asked == null ? null : (stops[asked]?.id ?? null);
   useEffect(() => onAsk?.(askedId), [askedId, onAsk]);
@@ -68,9 +67,18 @@ export function StepSlider(props: StepSliderProps) {
   const askIndex = asked ?? (pendingIndex >= 0 ? pendingIndex : -1);
   const shown = drag != null ? Math.round(drag * (count - 1)) : askIndex >= 0 ? askIndex : index;
   const applied = drag != null ? stops[shown] : stops[index];
-  const tone = applied?.tone;
-  const progress = drag ?? at(index, count);
+  return { ...slider, count, index, askIndex, shown, applied, progress: drag ?? at(index, count) };
+}
 
+export function StepSlider(props: StepSliderProps) {
+  const { stops, look = 'set', disabled = false } = props;
+  const locked = look === 'locked';
+  const { track, handlers, drag, asked, count, index, askIndex, shown, applied, progress } = useSliderPosition(
+    props,
+    look,
+    locked,
+  );
+  const tone = applied?.tone;
   return (
     <div data-testid={props.testId} data-look={look} className="group/step">
       <div
@@ -95,44 +103,11 @@ export function StepSlider(props: StepSliderProps) {
         {...handlers}
       >
         {(look === 'set' || look === 'locked' || drag != null) && index >= 0 && (
-          <i
-            aria-hidden
-            className={cn(
-              'absolute inset-y-0 left-0 w-[calc(25px+(100%-25px)*var(--i))] rounded-[13px]',
-              tone
-                ? 'bg-warning-surface ring-1 ring-warning-border ring-inset'
-                : 'bg-linear-to-r from-picker-fill-from to-picker-fill-to',
-              drag == null && 'transition-[width] duration-150 ease-out motion-reduce:transition-none',
-            )}
-          />
+          <Fill tone={tone} dragging={drag != null} />
         )}
-        {stops.map((stop, i) => (
-          <i
-            key={stop.id}
-            aria-hidden
-            style={pos(at(i, count))}
-            className={cn(KNOB, ON_TRACK, stop.icon ? 'text-picker-mark' : 'text-picker-stop')}
-          >
-            {stop.icon ?? <span className="size-1 rounded-full bg-picker-stop" />}
-            {drag != null && i === index && shown !== index && (
-              <span className="absolute inset-0 rounded-[7px] border border-picker-stop" />
-            )}
-          </i>
-        ))}
+        <StopMarks stops={stops} index={index} shown={shown} dragging={drag != null} />
         {askIndex >= 0 && drag == null && (
-          <i
-            aria-hidden
-            data-testid={`${props.testId}-ask`}
-            style={pos(at(askIndex, count))}
-            className={cn(
-              KNOB,
-              ON_TRACK,
-              'border-[1.5px]',
-              stops[askIndex]!.tone ? 'border-warning-dot text-warning' : 'border-picker-ink text-picker-ink',
-            )}
-          >
-            {stops[askIndex]!.icon}
-          </i>
+          <AskKnob testId={`${props.testId}-ask`} stop={stops[askIndex]!} place={at(askIndex, count)} />
         )}
         {index >= 0 && look !== 'unknown' && (
           <Thumb look={look} tone={tone} dragging={drag != null} icon={applied?.icon} />
@@ -140,6 +115,62 @@ export function StepSlider(props: StepSliderProps) {
       </div>
       <Names {...props} count={count} shown={look === 'unknown' ? -1 : shown} tone={tone} />
     </div>
+  );
+}
+
+function Fill({ tone, dragging }: { tone?: string; dragging: boolean }) {
+  return (
+    <i
+      aria-hidden
+      className={cn(
+        'absolute inset-y-0 left-0 w-[calc(25px+(100%-25px)*var(--i))] rounded-[13px]',
+        tone
+          ? 'bg-warning-surface ring-1 ring-warning-border ring-inset'
+          : 'bg-linear-to-r from-picker-fill-from to-picker-fill-to',
+        !dragging && 'transition-[width] duration-150 ease-out motion-reduce:transition-none',
+      )}
+    />
+  );
+}
+
+interface StopMarksProps {
+  stops: SliderStop[];
+  index: number;
+  shown: number;
+  dragging: boolean;
+}
+
+function StopMarks({ stops, index, shown, dragging }: StopMarksProps) {
+  return stops.map((stop, i) => (
+    <i
+      key={stop.id}
+      aria-hidden
+      style={pos(at(i, stops.length))}
+      className={cn(KNOB, ON_TRACK, stop.icon ? 'text-picker-mark' : 'text-picker-stop')}
+    >
+      {stop.icon ?? <span className="size-1 rounded-full bg-picker-stop" />}
+      {dragging && i === index && shown !== index && (
+        <span className="absolute inset-0 rounded-[7px] border border-picker-stop" />
+      )}
+    </i>
+  ));
+}
+
+function AskKnob({ testId, stop, place }: { testId: string; stop: SliderStop; place: number }) {
+  return (
+    <i
+      aria-hidden
+      data-testid={testId}
+      style={pos(place)}
+      className={cn(
+        KNOB,
+        ON_TRACK,
+        'border-[1.5px]',
+        stop.tone ? 'border-warning-dot text-warning' : 'border-picker-ink text-picker-ink',
+      )}
+    >
+      {stop.icon}
+    </i>
   );
 }
 

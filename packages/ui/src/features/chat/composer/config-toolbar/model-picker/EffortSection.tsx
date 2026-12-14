@@ -5,7 +5,7 @@
  * default" gives it up; an inherited one is dashed and says who set it. Ultracode locks the level.
  * A model with no levels, or one, keeps the same height so nothing below moves.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { AdapterModel, EffortLevel } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
@@ -36,7 +36,6 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
   const { level, locked, inherited } = currentEffort(chat, model, providerDefaults);
   const look: SliderLook = locked ? 'locked' : level == null ? 'unknown' : inherited ? 'inherit' : 'set';
   const waiting = props.tuningPending?.kind === 'effort' ? props.tuningPending.to : null;
-  const fallback = defaultEffort(chat, model, providerDefaults);
   const origin = effortOrigin(chat, providerDefaults, provider);
 
   const side = locked ? (
@@ -46,6 +45,44 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
   ) : inherited || level == null ? (
     origin
   ) : (
+    <ResetEffort props={props} model={model} origin={origin} busy={busy} />
+  );
+
+  return (
+    <div
+      data-testid={`composer-model-${model.id}-tuning`}
+      aria-busy={busy || undefined}
+      className={cn(
+        'group/tune flex min-h-[94px] flex-col px-3 pt-[9px] pb-[11px]',
+        busy && 'pointer-events-none opacity-50',
+      )}
+    >
+      <EffortHeading mark={{ adapterId: chat.adapterId, group }} label={model.label} side={levels.length > 1 && side} />
+      {levels.length < 2 ? (
+        <NoLevels testId={`composer-model-${model.id}-effort`} levels={levels} />
+      ) : (
+        <StepSlider
+          testId={`composer-model-${model.id}-effort`}
+          stopTestIdPrefix={`composer-model-${model.id}-effort-`}
+          label={`Effort for ${model.label}`}
+          stops={levels.map((id) => ({ id, label: effortName(id) }))}
+          value={level}
+          look={look}
+          pending={waiting}
+          disabled={busy}
+          onAsk={(asked) => setAsking(asked != null)}
+          onCommit={(id) => props.setEffort(id as EffortLevel)}
+        />
+      )}
+    </div>
+  );
+}
+
+type ResetEffortProps = Pick<EffortSectionProps, 'props' | 'model' | 'busy'> & { origin: string };
+
+function ResetEffort({ props, model, origin, busy }: ResetEffortProps) {
+  const fallback = defaultEffort(props.chat, model, props.providerDefaults);
+  return (
     <button
       type="button"
       data-testid={`composer-model-${model.id}-effort-reset`}
@@ -62,50 +99,40 @@ export function EffortSection({ props, model, provider, group, busy }: EffortSec
       Use default
     </button>
   );
+}
 
+interface EffortHeadingProps {
+  mark: { adapterId: string; group?: string };
+  label: string;
+  /** Who set the level, or how to give it up; false when the model has no scale. */
+  side: ReactNode;
+}
+
+function EffortHeading({ mark, label, side }: EffortHeadingProps) {
   return (
-    <div
-      data-testid={`composer-model-${model.id}-tuning`}
-      aria-busy={busy || undefined}
-      className={cn(
-        'group/tune flex min-h-[94px] flex-col px-3 pt-[9px] pb-[11px]',
-        busy && 'pointer-events-none opacity-50',
-      )}
-    >
-      <div className="mb-[7px] flex h-5 items-center gap-2 text-meta text-picker-sub">
-        <span className="flex min-w-0 flex-1 items-center gap-[5px]">
-          <PickerMark mark={{ adapterId: chat.adapterId, group }} size={15} className="text-picker-mark" />
-          <span data-testid="composer-model-caption" className="min-w-0 truncate text-row font-medium">
-            {model.label}
-          </span>
+    <div className="mb-[7px] flex h-5 items-center gap-2 text-meta text-picker-sub">
+      <span className="flex min-w-0 flex-1 items-center gap-[5px]">
+        <PickerMark mark={mark} size={15} className="text-picker-mark" />
+        <span data-testid="composer-model-caption" className="min-w-0 truncate text-row font-medium">
+          {label}
         </span>
-        {levels.length > 1 && (
-          <span data-testid="composer-model-effort-origin" className="shrink-0">
-            {side}
-          </span>
-        )}
-      </div>
-      {levels.length < 2 ? (
-        <div data-testid={`composer-model-${model.id}-effort`} data-look="off">
-          <div className="flex h-[25px] items-center justify-center rounded-[13px] bg-picker-track text-meta text-picker-sub">
-            {levels.length === 0 ? 'No effort levels' : `${effortName(levels[0]!)} is the only level`}
-          </div>
-          <div className="mt-1.5 h-4" />
-        </div>
-      ) : (
-        <StepSlider
-          testId={`composer-model-${model.id}-effort`}
-          stopTestIdPrefix={`composer-model-${model.id}-effort-`}
-          label={`Effort for ${model.label}`}
-          stops={levels.map((id) => ({ id, label: effortName(id) }))}
-          value={level}
-          look={look}
-          pending={waiting}
-          disabled={busy}
-          onAsk={(asked) => setAsking(asked != null)}
-          onCommit={(id) => props.setEffort(id as EffortLevel)}
-        />
+      </span>
+      {side !== false && (
+        <span data-testid="composer-model-effort-origin" className="shrink-0">
+          {side}
+        </span>
       )}
+    </div>
+  );
+}
+
+function NoLevels({ testId, levels }: { testId: string; levels: EffortLevel[] }) {
+  return (
+    <div data-testid={testId} data-look="off">
+      <div className="flex h-[25px] items-center justify-center rounded-[13px] bg-picker-track text-meta text-picker-sub">
+        {levels.length === 0 ? 'No effort levels' : `${effortName(levels[0]!)} is the only level`}
+      </div>
+      <div className="mt-1.5 h-4" />
     </div>
   );
 }

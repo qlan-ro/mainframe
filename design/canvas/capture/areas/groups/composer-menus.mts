@@ -27,7 +27,7 @@ export const groups: CaptureGroup[] = [
         await page.getByTestId('composer-branch-picker').click();
         await page.getByTestId('composer-branch-new-worktree').click();
       }),
-      menu('model-draft', '**Model, before the first message**: a tab picks the provider.', async ({ page }) => {
+      menu('model-draft', '**Before the first message**, choose a provider by its icon.', async ({ page }) => {
         await page.getByTestId('composer-model-select').click();
       }),
       menu(
@@ -59,7 +59,7 @@ export const groups: CaptureGroup[] = [
       {
         id: 'model-session',
         caption:
-          '**Model, in a session**: a tab only browses. Picking another provider’s model switches in place (C5).',
+          '**During a chat**, browse providers by icon. Choosing a model switches the chat to its provider (C5).',
         crop: around(420),
         wait: 500,
         setup: async ({ page, vars }) => {
@@ -70,10 +70,14 @@ export const groups: CaptureGroup[] = [
           await page.getByTestId('composer-model-select').click();
         },
       },
-      menu('model-other', '**Another provider’s tab**, browsed.', async ({ page }) => {
-        await page.getByTestId('composer-model-select').click();
-        await page.getByTestId('composer-adapter-select-option-mock-cli-b').click();
-      }),
+      menu(
+        'model-other',
+        '**Browsing another provider** keeps the current model until you choose one.',
+        async ({ page }) => {
+          await page.getByTestId('composer-model-select').click();
+          await page.getByTestId('composer-adapter-select-option-mock-cli-b').click();
+        },
+      ),
       menu(
         'worktree',
         '**Where it runs** (K8): isolate the session in a worktree.',

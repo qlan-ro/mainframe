@@ -57,54 +57,44 @@ export interface ComposerTuningHook {
 }
 
 /**
- * Resolves the current chat + its model from the adapter registry, then exposes
- * config mutators. Returns null values until the config is loaded.
- *
- * A live chat's controls show the settings its session lists, falling back to the chat record
- * until the session is set up on this window's connection.
+ * The chat the toolbar binds to. A brand-new `__LOCALID_*` thread has no daemon chat yet, so it binds
+ * to a Chat synthesized from the in-memory draft; the daemon chat is still created only on first send.
+ * A live chat shows the settings its session lists, falling back to the record until the session is set up.
  */
-export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
+function useBoundChat() {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId ?? null;
-  const port = extras?.port ?? null;
   // Live writes target `chatConfig.id`, the daemon's own id, never the thread's `__LOCALID_*` placeholder.
   const realChat = extras?.state.chatConfig ?? null;
-
-  // Draft mode: a brand-new __LOCALID_* thread has no daemon chat yet. Bind the
-  // toolbar to a Chat synthesized from the in-memory draft and route every setter
-  // to patchDraftConfig — the daemon chat is still created only on first send (D3).
   const isLocalDraft = chatId != null && chatId.startsWith('__LOCALID_') && realChat == null;
   const draft = useDraftConfig(isLocalDraft ? chatId : null);
-  const draftMode = isLocalDraft && draft != null;
-  const reconcileModelResponse = extras?.reconcileModelResponse;
-  const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);
   const view = useSessionConfig(realChat);
   const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
   const chat: Chat | null = liveChat ?? (chatId != null && draft != null ? synthesizeDraftChat(chatId, draft) : null);
   // The record's lookups keep its session state; only the model they resolve follows the list.
   const recordChat = realChat && liveChat !== realChat ? { ...realChat, model: chat?.model } : chat;
+  return { extras, chatId, realChat, draft, draftMode: isLocalDraft && draft != null, view, chat, recordChat };
+}
 
-  // Live run-state from the assistant-ui thread — stays accurate mid-run
-  // (unlike the REST snapshot in `chat.isRunning` which is fetched once).
+/** Resolves the bound chat and its model from the adapter registry, then exposes its config mutators. */
+export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
+  const { extras, chatId, realChat, draft, draftMode, view, chat, recordChat } = useBoundChat();
+  const port = extras?.port ?? null;
+  const reconcileModelResponse = extras?.reconcileModelResponse;
+  const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);
+
+  // Live run-state from the assistant-ui thread: `chat.isRunning` is a REST snapshot fetched once.
   const isRunning = useAuiState((s: { thread: { isRunning: boolean } }) => s.thread.isRunning);
   const hasMessages = useAuiState((s: { thread: { messages: readonly unknown[] } }) => s.thread.messages.length > 0);
 
   const catalog: AdapterInfo | null = chat != null ? (adapters.find((a) => a.id === chat.adapterId) ?? null) : null;
-
   const providerDefaults = useTuningDefaults(port, recordChat);
-  const session = useSessionModel(
-    port,
-    catalog,
-    recordChat,
-    extras?.state,
-    providerDefaults,
-    draftMode ? draft : undefined,
-  );
+  const draftCfg = draftMode ? draft : undefined;
+  const session = useSessionModel(port, catalog, recordChat, extras?.state, providerDefaults, draftCfg);
   const { adapter, model, nextModel, runningModel } = withSessionCatalog(session, view);
 
   const contextTokens = extras?.state.contextUsage?.totalTokens ?? null;
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
-
   const setters = useTuningSetters({
     adapters,
     port,

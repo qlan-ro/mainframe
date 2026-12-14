@@ -79,6 +79,22 @@ it.each<[string, () => void, number[], Record<string, unknown>]>([
     [0],
     { adapterId: 'claude', model: 'opus', effort: 'high' },
   ],
+  [
+    'the checked model, picked again by name',
+    () => searchAndPick('sonnet'),
+    [0],
+    { adapterId: 'claude', model: 'sonnet', effort: 'high' },
+  ],
+  [
+    'the checked model, at the bar it already has',
+    () => {
+      fireEvent.change(screen.getByTestId('composer-model-search'), { target: { value: 'sonnet' } });
+      fireEvent.pointerMove(modelRow('sonnet'));
+      fireEvent.click(screen.getByTestId('composer-model-sonnet-bar-high'));
+    },
+    [0],
+    { adapterId: 'claude', model: 'sonnet', effort: 'high' },
+  ],
 ])('after the Codex tile, the draft keeps %s', async (_case, then, order, expected) => {
   renderToolbar(null);
   await openModelMenu();

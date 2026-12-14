@@ -38,38 +38,9 @@ export function PickerFooter({ props, model, catalog, busy, permissionsOpen, onP
   const { requested, requestedPlanning } = props.permissions;
   return (
     <div data-testid="composer-model-footer" className="flex h-[41px] shrink-0 items-center gap-2 pr-3 pl-3.5">
-      {offered.map((f) => {
-        const able = model[f.capability] === true;
-        const on = able && effectiveFeature(props.chat, props.providerDefaults, f.key);
-        const { label, desc } = FEATURE_LABELS[f.key];
-        return (
-          <button
-            key={f.key}
-            type="button"
-            aria-pressed={on}
-            disabled={!able || busy}
-            title={able ? `${label}: ${desc}` : `${model.label} has no ${label}`}
-            data-testid={`composer-model-${model.id}-feature-${f.key}`}
-            onClick={() => props.setFeature(f.key, !on)}
-            className={cn(
-              CHIP,
-              'bg-picker-chip enabled:hover:text-picker-ink disabled:opacity-50',
-              on ? 'text-picker-ink' : '@max-[340px]/picker:gap-0 @max-[340px]/picker:px-1.5',
-              on && f.key === 'fast' && 'bg-picker-fast ring-[1.5px] ring-picker-fast-ring',
-            )}
-          >
-            <span
-              className={cn(
-                'flex',
-                on ? (f.key === 'fast' ? 'text-picker-fast-ink' : 'text-picker-ink') : 'text-picker-mark',
-              )}
-            >
-              {ICONS[f.key]()}
-            </span>
-            <span className={cn(!on && '@max-[340px]/picker:sr-only')}>{SHORT[f.key]}</span>
-          </button>
-        );
-      })}
+      {offered.map((feature) => (
+        <FeatureChip key={feature.key} props={props} model={model} feature={feature} busy={busy} />
+      ))}
       {onPermissions && (
         <>
           <span className="flex-1" />
@@ -97,6 +68,45 @@ export function PickerFooter({ props, model, catalog, busy, permissionsOpen, onP
         </>
       )}
     </div>
+  );
+}
+
+interface FeatureChipProps {
+  props: ModelPickerProps;
+  model: AdapterModel;
+  feature: (typeof TUNABLE_FEATURES)[number];
+  busy: boolean;
+}
+
+function FeatureChip({ props, model, feature: f, busy }: FeatureChipProps) {
+  const able = model[f.capability] === true;
+  const on = able && effectiveFeature(props.chat, props.providerDefaults, f.key);
+  const { label, desc } = FEATURE_LABELS[f.key];
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={!able || busy}
+      title={able ? `${label}: ${desc}` : `${model.label} has no ${label}`}
+      data-testid={`composer-model-${model.id}-feature-${f.key}`}
+      onClick={() => props.setFeature(f.key, !on)}
+      className={cn(
+        CHIP,
+        'bg-picker-chip enabled:hover:text-picker-ink disabled:opacity-50',
+        on ? 'text-picker-ink' : '@max-[340px]/picker:gap-0 @max-[340px]/picker:px-1.5',
+        on && f.key === 'fast' && 'bg-picker-fast ring-[1.5px] ring-picker-fast-ring',
+      )}
+    >
+      <span
+        className={cn(
+          'flex',
+          on ? (f.key === 'fast' ? 'text-picker-fast-ink' : 'text-picker-ink') : 'text-picker-mark',
+        )}
+      >
+        {ICONS[f.key]()}
+      </span>
+      <span className={cn(!on && '@max-[340px]/picker:sr-only')}>{SHORT[f.key]}</span>
+    </button>
   );
 }
 

@@ -43,7 +43,7 @@ function shownSource(sources: PickerSource[], shownId: string, activeId: string,
   return ownOnly && own ? { ...own, models: sources.flatMap((source) => source.models) } : (own ?? empty);
 }
 
-export function usePickerView(props: ModelPickerProps) {
+function usePickerCatalog(props: ModelPickerProps) {
   const { activeId, active, currentModelId, modelLabel, reportDetail } = activeModel(props);
   const favourites = useModelFavourites((s) => s.keys);
   const providers = useSettingsStore((s) => s.providers);
@@ -52,11 +52,25 @@ export function usePickerView(props: ModelPickerProps) {
     const all = pickerSources(props.adapters, active, currentModelId);
     return ownOnly ? all.filter((source) => source.adapterId === activeId) : all;
   }, [props.adapters, active, currentModelId, ownOnly, activeId]);
-  const selectedKey = rowKey(activeId, currentModelId);
   const home = sources.find(
     (source) => source.adapterId === activeId && source.models.some((m) => m.id === currentModelId),
   );
-  const homeId = home?.id ?? activeId;
+  const searchable =
+    props.locked && props.switchBlockedReason ? sources.filter((s) => s.adapterId === activeId) : sources;
+  /** What picking a row by its name gives. Another provider's row starts on that provider's own
+   *  effort: known for a draft, set by its saved snapshot or defaults once a chat runs. */
+  const effortOf = (row: PickerRow): RowEffort => {
+    if (row.adapterId === activeId) return rowEffort(props.chat, row.model, props.providerDefaults);
+    return props.draftMode ? startingEffort(row.adapterId, row.model, providers[row.adapterId]) : UNKNOWN_EFFORT;
+  };
+  const selectedKey = rowKey(activeId, currentModelId);
+  const shown = { activeId, currentModelId, modelLabel, reportDetail, sources, selectedKey, effortOf, favourites };
+  return { shown, home, ownOnly, searchable };
+}
+
+export function usePickerView(props: ModelPickerProps) {
+  const { shown, home, ownOnly, searchable } = usePickerCatalog(props);
+  const { activeId, currentModelId, sources, selectedKey, favourites } = shown;
   const [browse, setBrowse] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hi, setHi] = useState<string | null>(null);
@@ -65,9 +79,7 @@ export function usePickerView(props: ModelPickerProps) {
     () => home?.models.some((m) => m.id === currentModelId && m.isOlder) ?? false,
   );
 
-  const shownId = ownOnly ? activeId : (browse ?? homeId);
-  const searchable =
-    props.locked && props.switchBlockedReason ? sources.filter((s) => s.adapterId === activeId) : sources;
+  const shownId = ownOnly ? activeId : (browse ?? home?.id ?? activeId);
   const sections: PickerSection[] = query.trim()
     ? [{ id: 'hits', rows: searchRows(searchable, query) }]
     : shownId === FAVOURITES
@@ -76,12 +88,6 @@ export function usePickerView(props: ModelPickerProps) {
   const stops = listStops(sections, olderOpen);
   /** The list's way in: the lit stop, else the selected one, else the first, whichever is listed. */
   const anchor = [hi, selectedKey].find((key) => key != null && stops.includes(key)) ?? stops[0] ?? null;
-  /** What picking a row by its name gives. Another provider's row starts on that provider's own
-   *  effort: known for a draft, set by its saved snapshot or defaults once a chat runs. */
-  const effortOf = (row: PickerRow): RowEffort => {
-    if (row.adapterId === activeId) return rowEffort(props.chat, row.model, props.providerDefaults);
-    return props.draftMode ? startingEffort(row.adapterId, row.model, providers[row.adapterId]) : UNKNOWN_EFFORT;
-  };
   const [rows] = useState(() => Math.min(Math.max(stops.length, ROWS_MIN), ROWS_MAX));
   /** A query lights its first hit, so Enter picks it. */
   const search = (next: string) => {
@@ -92,13 +98,9 @@ export function usePickerView(props: ModelPickerProps) {
   const rowOf = (key: string | null): PickerRow | undefined =>
     key ? sections.flatMap((section) => section.rows).find((row) => row.key === key) : undefined;
 
+  const listing = { sections, stops, anchor, rows, rowOf };
   return {
-    activeId,
-    currentModelId,
-    modelLabel,
-    reportDetail,
-    sources,
-    selectedKey,
+    ...shown,
     shownId,
     browse,
     setBrowse,
@@ -110,13 +112,7 @@ export function usePickerView(props: ModelPickerProps) {
     setSweep,
     olderOpen,
     setOlderOpen,
-    sections,
-    stops,
-    anchor,
-    rows,
-    rowOf,
-    effortOf,
-    favourites,
+    ...listing,
   };
 }
 

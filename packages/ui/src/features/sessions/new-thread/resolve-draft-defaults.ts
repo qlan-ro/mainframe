@@ -8,9 +8,10 @@ export function resolveDraftDefaults(
   adapter: AdapterInfo,
   provider?: ProviderConfig,
   cliModel?: string | null,
+  modelId: string | undefined = provider?.defaultModel,
 ): DraftCfg {
   const catalog = withCliModel(adapter, cliModel);
-  const model = selectedModel(catalog, provider?.defaultModel);
+  const model = selectedModel(catalog, modelId);
   if (!model) throw new Error('Cannot initialize draft: adapter has no models');
 
   const features: Record<FeatureKey, boolean> = {

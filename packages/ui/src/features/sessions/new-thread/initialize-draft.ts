@@ -65,7 +65,7 @@ export async function reinitializeDraftAdapter(
     const providers = await getProviderSettings(args.port);
     const adapter = args.adapters.find((candidate) => candidate.id === args.adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${args.adapterId} is unavailable`);
-    const resolved = await resolveSnapshot(args, adapter, providers[args.adapterId]);
+    const resolved = await resolveSnapshot(args, adapter, providers[args.adapterId], args.choice?.model);
     const initialization = useNewThreadReady.getState().getInitialization(args.localId);
     const current = getDraftConfig(args.localId);
     if (initialization.attempt !== attempt || !current) return current ?? resolved;
@@ -98,6 +98,8 @@ async function resolveSnapshot(
   args: InitializeDraftArgs,
   adapter: AdapterInfo,
   provider?: ProviderConfig,
+  /** A model the user chose: features and effort follow its capabilities, not the default's. */
+  model?: string,
 ): Promise<DraftCfg> {
   const inherited = !provider?.defaultModel || provider.defaultModel === 'default';
   const cliModel =
@@ -108,7 +110,7 @@ async function resolveSnapshot(
         })
       : null;
   return {
-    ...resolveDraftDefaults(args.projectId, adapter, provider, cliModel),
+    ...resolveDraftDefaults(args.projectId, adapter, provider, cliModel, model),
     ...(cliModel ? { cliModel } : {}),
   };
 }
