@@ -75,7 +75,7 @@ pub(super) fn push_leaf(accum: &mut accum::Accum, leaf: &LeafContent, container:
                 end_utf16: start + utf16_len(text),
             }
         }
-        LeafContent::Image { .. } => PresentationTarget::Block {
+        LeafContent::Image { .. } | LeafContent::ResourceLink { .. } => PresentationTarget::Block {
             content_block_index: accum.blocks.len(),
         },
         _ => return,

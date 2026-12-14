@@ -19,7 +19,11 @@ pub enum PromptRoute {
 }
 
 pub struct PromptSubmission {
+    /// What the agent reads.
     pub text: String,
+    /// What the user message shows: the typed text and resource links, in
+    /// order. Nothing here is fetched.
+    pub content: Vec<LeafContent>,
     pub attachment_ids: Option<Vec<String>>,
     pub command: Option<CommandMeta>,
     pub route: PromptRoute,
@@ -107,8 +111,12 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         let text = submission.text.as_str();
         let attachments = submission.attachment_ids.as_deref();
+        let message = NewMessage {
+            id: Some(id),
+            blocks: Some(&submission.content),
+        };
         if submission.command.is_none() && submission.route != PromptRoute::Hold {
-            let delivery = Delivery::Steer { id: Some(id) };
+            let delivery = Delivery::Steer(message);
             match self.steer_with(chat_id, text, attachments, delivery).await {
                 Ok(()) => return Ok(()),
                 // Only a steer that never reached the agent may go out again.
@@ -121,7 +129,7 @@ impl ChatManager {
             }
         }
         let command = submission.command.clone();
-        self.send_turn(chat_id, text, attachments, command, false, Some(id))
+        self.send_turn(chat_id, text, attachments, command, false, message)
             .await
             .map(|_| ())
     }

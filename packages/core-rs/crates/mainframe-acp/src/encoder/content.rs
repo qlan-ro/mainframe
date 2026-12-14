@@ -112,17 +112,10 @@ fn handle_leaf(
             presentation::push_leaf(accum, leaf, container);
             push_text(&mut accum.blocks, thinking);
         }
-        LeafContent::Image {
-            media_type, data, ..
-        } => {
+        LeafContent::Image { .. } | LeafContent::ResourceLink { .. } => {
             let accum = message.claim(out, container);
             presentation::push_leaf(accum, leaf, container);
-            accum.blocks.push(ContentBlock::Image {
-                data: data.clone(),
-                mime_type: media_type.clone(),
-                uri: None,
-                meta: None,
-            });
+            accum.blocks.extend(media_block(leaf));
         }
         LeafContent::SkillLoaded {
             skill_name,
@@ -136,6 +129,37 @@ fn handle_leaf(
                 content: content.clone(),
             });
         }
+    }
+}
+
+fn media_block(leaf: &LeafContent) -> Option<ContentBlock> {
+    match leaf {
+        LeafContent::Image {
+            media_type, data, ..
+        } => Some(ContentBlock::Image {
+            data: data.clone(),
+            mime_type: media_type.clone(),
+            uri: None,
+            meta: None,
+        }),
+        LeafContent::ResourceLink {
+            uri,
+            name,
+            title,
+            description,
+            mime_type,
+            size,
+            ..
+        } => Some(ContentBlock::ResourceLink {
+            uri: uri.clone(),
+            name: name.clone(),
+            title: title.clone(),
+            description: description.clone(),
+            mime_type: mime_type.clone(),
+            size: *size,
+            meta: None,
+        }),
+        _ => None,
     }
 }
 

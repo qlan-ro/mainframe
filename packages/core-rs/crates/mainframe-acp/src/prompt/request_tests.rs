@@ -1,5 +1,6 @@
 use mainframe_types::acp::extensions::PromptDelivery;
 use mainframe_types::acp::jsonrpc::error_codes::INVALID_PARAMS;
+use mainframe_types::content::LeafContent;
 use serde_json::{Value, json};
 
 use super::*;
@@ -55,10 +56,47 @@ fn the_agent_receives_every_block_in_order_as_one_text() {
             json!([link("c.md", none.clone())]),
             "[c.md](file:///w/c.md)",
         ),
+        (
+            "brackets in a label and spaces in a URI stay one link",
+            json!([{"type": "resource_link", "uri": "file:///w/my (1).md", "name": "a [b]"}]),
+            "[a \\[b\\]](<file:///w/my (1).md>)",
+        ),
     ] {
         let parsed = parse_prompt(params(prompt, json!({}))).unwrap();
         assert_eq!(parsed.text, expected, "{case}");
     }
+}
+
+#[test]
+fn the_user_message_keeps_text_and_links_in_prompt_order() {
+    let described = json!({
+        "title": "Notes", "description": "Review notes", "mimeType": "text/markdown",
+        "size": 12, "annotations": {"priority": 1}, "_meta": {"x.dev/k": 1},
+    });
+    let prompt = json!([
+        text("Compare "),
+        text(""),
+        text("both"),
+        link("a.md", described),
+        link("b.md", json!({"title": null})),
+        text("."),
+    ]);
+    let parsed = parse_prompt(params(prompt, json!({}))).unwrap();
+    let leaf = |value| serde_json::from_value::<LeafContent>(value).unwrap();
+    let expected = [
+        leaf(json!({"type": "text", "text": "Compare both"})),
+        leaf(json!({
+            "type": "resource_link", "uri": "file:///w/a.md", "name": "a.md", "title": "Notes",
+            "description": "Review notes", "mimeType": "text/markdown", "size": 12,
+        })),
+        leaf(json!({"type": "resource_link", "uri": "file:///w/b.md", "name": "b.md"})),
+        leaf(json!({"type": "text", "text": "."})),
+    ];
+    assert_eq!(parsed.content, expected);
+    assert_eq!(
+        parsed.text,
+        "Compare both [Notes](file:///w/a.md) [b.md](file:///w/b.md)."
+    );
 }
 
 #[test]
@@ -119,6 +157,18 @@ fn a_malformed_or_unsupported_prompt_is_invalid_params() {
             json!([{"type": "resource_link", "name": "a"}]),
             json!({}),
             "needs a string \"uri\"",
+        ),
+        (
+            "link title not a string",
+            json!([link("a.md", json!({"title": 7}))]),
+            json!({}),
+            "\"title\" must be a string",
+        ),
+        (
+            "link size negative",
+            json!([link("a.md", json!({"size": -1}))]),
+            json!({}),
+            "\"size\" must be a non-negative integer",
         ),
         (
             "empty key",

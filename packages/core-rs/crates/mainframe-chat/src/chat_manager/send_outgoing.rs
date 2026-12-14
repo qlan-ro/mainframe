@@ -10,11 +10,14 @@ pub(super) struct Outgoing {
 }
 
 impl ChatManager {
+    /// `blocks`, when given, is what the user message shows in place of
+    /// `content`; the agent still reads `content`.
     pub(super) async fn prepare_outgoing(
         &self,
         chat_id: &str,
         content: &str,
         attachment_ids: Option<&[String]>,
+        blocks: Option<&[LeafContent]>,
     ) -> Outgoing {
         let ProcessedAttachments {
             images,
@@ -27,12 +30,7 @@ impl ChatManager {
             }
             _ => ProcessedAttachments::default(),
         };
-        if !content.is_empty() {
-            message_content.push(MessageContent::Leaf(LeafContent::Text {
-                text: content.to_string(),
-                parent_tool_use_id: None,
-            }));
-        }
+        message_content.extend(typed_content(content, blocks));
         let text = if !text_prefix.is_empty() {
             if content.is_empty() {
                 text_prefix.join("\n")
@@ -48,5 +46,18 @@ impl ChatManager {
             message_content,
             text,
         }
+    }
+}
+
+/// The user message's typed part: `blocks` in order, or else `content` as
+/// one text block.
+pub(super) fn typed_content(content: &str, blocks: Option<&[LeafContent]>) -> Vec<MessageContent> {
+    match blocks {
+        Some(blocks) => blocks.iter().cloned().map(MessageContent::Leaf).collect(),
+        None if content.is_empty() => Vec::new(),
+        None => vec![MessageContent::Leaf(LeafContent::Text {
+            text: content.to_string(),
+            parent_tool_use_id: None,
+        })],
     }
 }

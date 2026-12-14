@@ -123,6 +123,7 @@ fn submission(prompt: &ParsedPrompt, message_id: Option<String>) -> PromptSubmis
     let send = &prompt.send;
     PromptSubmission {
         text: prompt.text.clone(),
+        content: prompt.content.clone(),
         attachment_ids: send.attachment_ids.clone(),
         command: send.command.as_ref().map(|command| CommandMeta {
             name: command.name.clone(),

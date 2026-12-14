@@ -42,6 +42,8 @@ mod acp_ws_gates;
 mod acp_ws_integration;
 #[path = "acp_ws_negotiation_gate.rs"]
 mod acp_ws_negotiation_gate;
+#[path = "acp_ws_resource_links.rs"]
+mod acp_ws_resource_links;
 #[path = "acp_ws_session_config.rs"]
 mod acp_ws_session_config;
 #[path = "acp_ws_session_config_refusal.rs"]

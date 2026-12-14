@@ -190,36 +190,10 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
     use mainframe_types::chat::MessageContentNode as N;
     let pid = Some(pid.to_string());
     match block {
-        MessageContent::Leaf(LeafContent::Text { text, .. }) => {
-            MessageContent::Leaf(LeafContent::Text {
-                text,
-                parent_tool_use_id: pid,
-            })
+        MessageContent::Leaf(mut leaf) => {
+            *leaf.parent_tool_use_id_mut() = pid;
+            MessageContent::Leaf(leaf)
         }
-        MessageContent::Leaf(LeafContent::Thinking { thinking, .. }) => {
-            MessageContent::Leaf(LeafContent::Thinking {
-                thinking,
-                parent_tool_use_id: pid,
-            })
-        }
-        MessageContent::Leaf(LeafContent::Image {
-            media_type, data, ..
-        }) => MessageContent::Leaf(LeafContent::Image {
-            media_type,
-            data,
-            parent_tool_use_id: pid,
-        }),
-        MessageContent::Leaf(LeafContent::SkillLoaded {
-            skill_name,
-            path,
-            content,
-            ..
-        }) => MessageContent::Leaf(LeafContent::SkillLoaded {
-            skill_name,
-            path,
-            content,
-            parent_tool_use_id: pid,
-        }),
         MessageContent::Node(N::ToolUse {
             id,
             name,

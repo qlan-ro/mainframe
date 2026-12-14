@@ -47,7 +47,7 @@ impl PlanHost for PlanHostImpl {
                 ));
             };
             manager
-                .send_turn(chat_id, content, None, None, true, None)
+                .send_turn(chat_id, content, None, None, true, NewMessage::default())
                 .await
                 .map(|_| ())
                 .map_err(SendError::into_adapter_error)

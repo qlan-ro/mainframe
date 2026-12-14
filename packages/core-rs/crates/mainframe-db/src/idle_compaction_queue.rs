@@ -50,13 +50,17 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
+    /// A rewrite replaces everything the user typed. A resource link has no
+    /// text to rewrite, so it goes with the text around it.
     pub fn edit_content(&mut self, content: &str) {
-        if !self.content.is_empty()
-            && let Some(MessageContent::Leaf(LeafContent::Text { text, .. })) =
-                self.message.content.last()
+        let blocks = &mut self.message.content;
+        if blocks.iter().any(is_resource_link) {
+            blocks.retain(|block| !is_typed(block));
+        } else if !self.content.is_empty()
+            && let Some(MessageContent::Leaf(LeafContent::Text { text, .. })) = blocks.last()
             && text == &self.content
         {
-            self.message.content.pop();
+            blocks.pop();
         }
         if !content.is_empty() {
             self.message
@@ -136,6 +140,17 @@ impl QueuedInput {
         let metadata = self.message.metadata.get_or_insert_default();
         metadata.insert("queueDelivery".into(), serde_json::json!(state));
     }
+}
+
+fn is_resource_link(block: &MessageContent) -> bool {
+    matches!(
+        block,
+        MessageContent::Leaf(LeafContent::ResourceLink { .. })
+    )
+}
+
+fn is_typed(block: &MessageContent) -> bool {
+    is_resource_link(block) || matches!(block, MessageContent::Leaf(LeafContent::Text { .. }))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

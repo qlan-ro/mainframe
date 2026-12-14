@@ -1,5 +1,6 @@
 use super::*;
 use crate::chat_manager::send_entry::LiveSession;
+use crate::chat_manager::send_outgoing::typed_content;
 
 impl ChatManager {
     /// Command dispatch: store and emit the user's text, title the chat, hand the
@@ -11,7 +12,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         handoff: Option<&str>,
-        message_id: Option<&str>,
+        typed: NewMessage<'_>,
     ) -> Result<(), SendError> {
         // A command dispatched while another turn is already running is not a
         // turn start — a turn is already in progress. Only a command sent to a
@@ -20,13 +21,10 @@ impl ChatManager {
             post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         let message = self.store_user_message(
             chat_id,
-            vec![MessageContent::Leaf(LeafContent::Text {
-                text: content.to_string(),
-                parent_tool_use_id: None,
-            })],
+            typed_content(content, typed.blocks),
             HashMap::from([("provisional".to_owned(), serde_json::json!(true))]),
             None,
-            message_id.map(str::to_owned),
+            typed.id.map(str::to_owned),
         );
         self.assign_initial_title(post, chat_id, content);
 

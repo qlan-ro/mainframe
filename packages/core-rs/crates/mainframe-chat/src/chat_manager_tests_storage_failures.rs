@@ -47,7 +47,8 @@ async fn failed_steer_mentions_do_not_fail_delivered_steer() {
     *deps.store.write_failure.lock().unwrap() = Some("write failed".into());
     let cell = mgr.get_active("chat-1").unwrap();
     let live: Arc<dyn AdapterSession> = session.clone();
-    mgr.send_plain_text(&cell, &live, "chat-1", "hello", None, Delivery::Steer { id: None })
+    let steer = Delivery::Steer(NewMessage::default());
+    mgr.send_plain_text(&cell, &live, "chat-1", "hello", None, steer)
         .await
         .unwrap();
     assert_eq!(session.steer_calls.lock().unwrap().as_slice(), &["hello"]);
@@ -71,10 +72,7 @@ async fn failed_archive_list_preserves_shared_scope_and_still_tears_down() {
             .iter()
             .any(|e| matches!(e, DaemonEvent::ChatEnded { chat_id } if chat_id == "chat-1"))
     );
-    assert_storage_events(
-        &deps.events(),
-        &["error", "chat.ended"],
-    );
+    assert_storage_events(&deps.events(), &["error", "chat.ended"]);
     mgr.dispose();
 }
 
