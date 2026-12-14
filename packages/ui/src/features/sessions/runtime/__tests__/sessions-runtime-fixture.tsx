@@ -12,7 +12,13 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 vi.mock('@/lib/api/chats');
 vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('@/lib/api/projects', () => ({ getProjects: vi.fn(async () => []) }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }));
+const toast = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
+  dismissIfActive: vi.fn(),
+}));
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {

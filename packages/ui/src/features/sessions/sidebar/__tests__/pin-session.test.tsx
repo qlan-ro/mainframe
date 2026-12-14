@@ -1,5 +1,14 @@
 /** Pin and Unpin from the sidebar, over the real sessions runtime and a fake daemon that keeps each chat's pin (#627). */
-import { aui, flush, mount, openDraft, send, switchTo, type } from '../../runtime/__tests__/sessions-runtime-fixture';
+import {
+  aui,
+  flush,
+  mount,
+  openDraft,
+  send,
+  switchTo,
+  toast,
+  type,
+} from '../../runtime/__tests__/sessions-runtime-fixture';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -70,6 +79,11 @@ async function clickPin(title: string, label: 'Pin' | 'Unpin') {
   expect(aui().threads.getState().mainThreadId).toBe(selected);
 }
 
+const rowIdOf = (chatId: string) =>
+  aui()
+    .threads.getState()
+    .threadItems.find((t) => t.remoteId === chatId)!.id;
+
 async function startNewChat() {
   await openDraft();
   await type('hello');
@@ -99,15 +113,72 @@ it.each([
   save('chat-other');
   await reload();
   await switchTo('chat-other');
-  await switchTo(
-    aui()
-      .threads.getState()
-      .threadItems.find((t) => t.remoteId === chatId)!.id,
-  );
+  expect(groupOf(chatId)).toBe('Pinned');
+  await switchTo(rowIdOf(chatId));
+  expect(groupOf(chatId)).toBe('Pinned');
+
+  // What a turn changes on the daemon copy, short of the pin.
+  save(chatId, { ...daemon.get(chatId), updatedAt: new Date(Date.now() + 60_000).toISOString(), totalCost: 0.42 });
+  await reload();
+  expect(groupOf(chatId)).toBe('Pinned');
+  save(chatId, { ...daemon.get(chatId), displayStatus: 'working', isRunning: true });
   await reload();
   expect(groupOf(chatId)).toBe('Pinned');
 
   await clickPin(chatId, 'Unpin');
   expect(pinChat).toHaveBeenLastCalledWith(expect.anything(), chatId, false);
   expect(groupOf(chatId)).toBe('Today');
+});
+
+const lastAction = (notice: typeof toast.error) =>
+  (notice.mock.lastCall![1] as { action: { onClick: () => void } }).action;
+
+it.each([
+  ['Pin', true, 'Couldn’t pin the chat', 'Today'],
+  ['Unpin', false, 'Couldn’t unpin the chat', 'Pinned'],
+] as const)('%s that the daemon rejects stays put, says so and retries', async (label, pinned, title, group) => {
+  save('chat-saved', { pinned: !pinned });
+  mount(sidebar);
+  await flush();
+  vi.mocked(pinChat).mockRejectedValueOnce(new Error('HTTP 500: sqlite busy'));
+
+  await clickPin('chat-saved', label);
+  expect(groupOf('chat-saved')).toBe(group);
+  expect(toast.warning).not.toHaveBeenCalled();
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  expect(toast.error).toHaveBeenCalledWith(title, {
+    id: 'pin-chat-chat-saved',
+    description: 'The change wasn’t saved. Check that Mainframe is connected, then try again.',
+    action: { label: 'Try again', onClick: expect.any(Function) },
+  });
+
+  await act(async () => lastAction(toast.error).onClick());
+  await flush();
+  expect(groupOf('chat-saved')).toBe(group === 'Today' ? 'Pinned' : 'Today');
+  expect(toast.dismissIfActive).toHaveBeenCalledWith('pin-chat-chat-saved');
+  expect(toast.error).toHaveBeenCalledTimes(1);
+});
+
+it('a pin saved before the list fails to refresh is reported as saved, never as failed', async () => {
+  save('chat-saved');
+  mount(sidebar);
+  await flush();
+  vi.mocked(listChats).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+  await clickPin('chat-saved', 'Pin');
+  expect(daemon.get('chat-saved')!.pinned).toBe(true);
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(toast.warning).toHaveBeenCalledTimes(1);
+  expect(toast.warning).toHaveBeenCalledWith('Chat pinned', {
+    id: 'pin-chat-chat-saved',
+    description: 'The chat list didn’t refresh, so the chat may still show in its old group.',
+    action: { label: 'Refresh', onClick: expect.any(Function) },
+  });
+
+  await act(async () => lastAction(toast.warning).onClick());
+  await flush();
+  expect(groupOf('chat-saved')).toBe('Pinned');
+  expect(toast.dismissIfActive).toHaveBeenCalledWith('pin-chat-chat-saved');
+  expect(toast.warning).toHaveBeenCalledTimes(1);
+  expect(toast.error).not.toHaveBeenCalled();
 });

@@ -1,11 +1,11 @@
 /** Pin/unpin/tags/archive/fork actions for one session row — extracted from `SessionRow.tsx`. */
 import { useAui } from '@assistant-ui/react';
-import { pinChat } from '@/lib/api/chats';
 import { useAdaptersStore } from '@/store/adapters';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { forkAvailability, type ForkAvailability } from '../view-model/fork-availability';
 import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useTagPopoverTarget } from '../tags/use-tag-popover-target';
+import { setChatPinned } from './pin-chat-action';
 import { useArchiveSession } from './use-archive-session';
 import { useForkChat } from '../use-fork-chat';
 
@@ -28,11 +28,7 @@ export function useRowActions(item: SessionItem): RowActions {
   const adapter = useAdaptersStore((s) => s.byId[item.custom.adapterId]);
 
   const setPinned = (pinned: boolean) => {
-    void pinChat(port, chatId, pinned)
-      .then(() => aui.threads.reload())
-      .catch((e: unknown) => {
-        console.warn('[SessionRow] pinChat failed', e);
-      });
+    void setChatPinned({ port, chatId, pinned, reload: () => aui.threads.reload() });
   };
 
   return {
