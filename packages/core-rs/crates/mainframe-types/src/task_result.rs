@@ -8,35 +8,74 @@ pub fn task_results(text: &str) -> Vec<String> {
         .collect()
 }
 
-const OPEN: &str = "<mainframe-task-result ";
 const CLOSE: &str = "</mainframe-task-result>";
 
-/// [`task_results`], with the status each result carries. A result's text can
-/// quote the markers, so a block ends only where the message does or where
-/// another valid opening follows a closing tag; the TypeScript client agrees.
+/// [`task_results`], with the status each result carries. A result's text
+/// can quote the markers: a nested block opens on its own line inside it, and
+/// a closing tag within a later line is text. A closing tag that starts its
+/// line, or shares the block's opening line, ends the block, and anything but
+/// another block after it makes the message the user's own words. The
+/// TypeScript client agrees.
 pub fn task_result_statuses(text: &str) -> Vec<(String, String)> {
     let text = text.trim_matches(is_js_whitespace);
-    if !text.starts_with(OPEN) || !text.ends_with(CLOSE) {
-        return Vec::new();
+    let mut results = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let Some((tag, len)) = opening(&text[at..]) else {
+            return Vec::new();
+        };
+        let Some(close) = block_end(text, at + len) else {
+            return Vec::new();
+        };
+        results.push(tag);
+        at = text.len()
+            - text[close + CLOSE.len()..]
+                .trim_start_matches(is_js_whitespace)
+                .len();
     }
-    let opens: Vec<_> = text
-        .match_indices(OPEN)
-        .filter(|&(at, _)| {
-            at == 0
-                || text[..at]
-                    .trim_end_matches(is_js_whitespace)
-                    .ends_with(CLOSE)
-        })
-        .filter_map(|(at, _)| opening(&text[at..]).map(|tag| (at, tag)))
-        .collect();
-    match opens.first() {
-        Some((0, _)) => opens.into_iter().map(|(_, tag)| tag).collect(),
-        _ => Vec::new(),
-    }
+    results
 }
 
-/// The task and status of the valid opening tag `text` starts with.
-fn opening(text: &str) -> Option<(String, String)> {
+/// Where the block whose body starts at `from` closes, or `None` when it
+/// never does or prose follows its boundary.
+fn block_end(text: &str, from: usize) -> Option<usize> {
+    let mut depth = 1usize;
+    let mut scanned = from;
+    let mut opening_line = true;
+    for (offset, _) in text[from..].match_indices('<') {
+        let at = from + offset;
+        // Only the stretch since the previous '<' is searched, so long lines stay linear.
+        let own_line = text[scanned..at].rfind('\n').is_some_and(|newline| {
+            opening_line = false;
+            text[scanned + newline..at].chars().all(is_js_whitespace)
+        });
+        scanned = at;
+        let tag = &text[at..];
+        if !tag.starts_with(CLOSE) {
+            if own_line && opening(tag).is_some() {
+                depth += 1;
+            }
+            continue;
+        }
+        depth -= 1;
+        if depth > 0 {
+            continue;
+        }
+        let boundary = own_line || opening_line;
+        let rest = text[at + CLOSE.len()..].trim_start_matches(is_js_whitespace);
+        if rest.is_empty() || (boundary && opening(rest).is_some()) {
+            return Some(at);
+        }
+        if boundary {
+            return None;
+        }
+        depth = 1;
+    }
+    None
+}
+
+/// The task and status of the valid opening tag `text` starts with, and the tag's length.
+fn opening(text: &str) -> Option<((String, String), usize)> {
     let open = text.strip_prefix("<mainframe-task-result task=\"")?;
     let (task, after) = open.split_once('"')?;
     let after = after.strip_prefix(" chat=\"")?;
@@ -47,7 +86,7 @@ fn opening(text: &str) -> Option<(String, String)> {
         Some(after) => after.split_once('"').map(|(e, rest)| (Some(e), rest))?,
         None => (None, after),
     };
-    after.strip_prefix('>')?;
+    let len = text.len() - after.strip_prefix('>')?.len();
     let valid_id = |id: &str, max: usize| {
         (1..=max).contains(&id.len())
             && id
@@ -60,7 +99,7 @@ fn opening(text: &str) -> Option<(String, String)> {
         && valid_id(chat, 64)
         && valid_word(status)
         && effort.is_none_or(valid_word))
-    .then(|| (task.to_string(), status.to_string()))
+    .then(|| ((task.to_string(), status.to_string()), len))
 }
 
 // ECMAScript WhiteSpace and LineTerminator characters used by String.prototype.trim.

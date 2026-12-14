@@ -87,12 +87,16 @@ Attachment, send and stop targets are 44 pt. During a run, an empty composer
 offers Stop. A draft can be queued or steered into the run.
 
 Fold active tasks, pending messages from other chats and queued drafts into
-separate trays above the composer. Hide completed task counts. Report new
-task results in toasts and keep stalled deliveries actionable. Keep Send now
+separate trays above the composer. Hide completed task counts. Show a toast
+above the keyboard when a task finishes in the visible chat. Fold multiple
+stalled results into a scrollable list with Retry and Hide. Keep Send now
 or Resume visible on a folded paused queue. Expand it for the full text and
 44 pt Edit, Copy and Remove controls.
 
-Quotes from the embedded transcript appear in the native draft. If a queued
-message leaves the queue before an edit is saved, the composer exits edit mode
-and keeps the edited text in the draft. The Transcript Embed artboard covers
+Quotes from the embedded transcript appear in the native draft. Restore the
+draft, images and quote after saving or cancelling a queued edit. If the
+message goes out while the user is editing, append the unsaved edit to the
+restored draft.
+
+The Transcript Embed artboard covers
 the WebView boundary. The composer and queue sit outside that boundary.
