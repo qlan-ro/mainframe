@@ -1,24 +1,20 @@
 import { useCallback, useMemo, useReducer } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import type { EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import {
-  FEATURE_CONFIG_IDS,
-  SESSION_CONFIG_IDS,
-  type Chat,
-  type EffortLevel,
-  type ExecutionMode,
-  type FeatureKey,
-  type SessionConfigValue,
-} from '@qlan-ro/mainframe-types';
+  withSessionCaps,
+  withSessionConfig,
+  withSessionModels,
+} from '@qlan-ro/mainframe-client-core/sessions/session-config-view';
 import { useChatsStore } from '../../../store/chats';
 import { useAdaptersStore } from '../../../store/adapters';
 import { useProviderSettingsStore } from '../../../store/provider-settings';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
-import { patchChatConfig } from './config-api';
-import { setChatOption } from '../../../lib/acp-session-config';
 import { useProviderSwitchSupport } from './useProviderSwitchSupport';
 import { useTuningDefaults } from './useTuningDefaults';
+import { useConfigSetters } from './useConfigSetters';
+import { useSessionConfigView } from './useSessionConfigView';
 import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
-import { switchProviderWithConfirm } from '../../../lib/switch-provider';
 import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
 import {
   buildProviders,
@@ -95,11 +91,16 @@ export function useComposerConfig(
   const realChat = useChatsStore(useShallow((s) => s.chats.find((c) => c.id === chatId)));
   const draftChat = useDraftSessionStore((s) => s.config);
   const draftProjectId = useDraftSessionStore((s) => s.projectId);
-  const chat = isDraft ? draftChat : realChat;
+  const view = useSessionConfigView(chatId, isDraft ? undefined : realChat?.adapterId);
+  const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
+  const chat = isDraft ? draftChat : liveChat;
   const adapters = useAdaptersStore((s) => s.adapters);
   const allSettings = useProviderSettingsStore((s) => s.settings);
 
-  const providers = useMemo(() => buildProviders(adapters), [adapters]);
+  const providers = useMemo(() => {
+    const own = realChat?.adapterId;
+    return buildProviders(view ? adapters.map((a) => (a.id === own ? withSessionModels(a, view) : a)) : adapters);
+  }, [adapters, view, realChat?.adapterId]);
   const hasHistory =
     !isDraft && (activity.hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
   const switchSupported = useProviderSwitchSupport(chatId, hasHistory && providers.length > 1);
@@ -108,8 +109,13 @@ export function useComposerConfig(
   const modelId = chat?.model;
   // The optimistic model is in the store before the session runs it, so its defaults are read again once it does.
   const [modelSwitches, acknowledgeModel] = useReducer((n: number) => n + 1, 0);
+  // The record's lookups keep its session state; only the model they resolve follows the list.
+  const recordChat = useMemo(
+    () => (realChat && view ? { ...realChat, model: liveChat?.model } : chat),
+    [realChat, view, liveChat, chat],
+  );
   const providerDefaults = useTuningDefaults(
-    chat,
+    recordChat,
     (isDraft ? draftProjectId : realChat?.projectId) ?? undefined,
     modelSwitches,
   );
@@ -121,12 +127,18 @@ export function useComposerConfig(
   );
 
   const provider = match?.provider ?? providers.find((p) => p.id === adapterId);
-  const model = match?.model;
+  const model = useMemo(
+    () => (match?.model && view ? withSessionCaps(match.model, view) : match?.model),
+    [match, view],
+  );
   const supportedEfforts = model?.supportedEfforts ?? [];
 
   // Mirrors the daemon resolver, including the ultracode lock.
   const effortDisplay = displayEffort(chat ?? {}, model ?? { id: '', label: '' }, providerDefaults);
-  const modelKnown = supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
+  // A session lists efforts only for the model it runs.
+  const modelKnown = view
+    ? view.effort !== undefined
+    : supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
   const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
   const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
@@ -151,118 +163,23 @@ export function useComposerConfig(
     [chat, model?.id, modelKnown, providerDefaults],
   );
 
-  const update = useCallback(
-    (patch: Partial<Chat>) => {
-      if (isDraft) {
-        useDraftSessionStore.getState().update(patch);
-        return;
-      }
-      if (!chat) return;
-      useChatsStore.getState().updateChat({ ...patch, id: chatId });
-    },
-    [isDraft, chat, chatId],
-  );
-
-  // One setting to the live chat's ACP session; a refusal puts `revert` back and resolves false.
-  const send = useCallback(
-    (configId: string, value: SessionConfigValue, revert: Partial<Chat>, label: string) => {
-      if (!realChat) return Promise.resolve(false);
-      return setChatOption(realChat, configId, value).then(
-        () => true,
-        (err: unknown) => {
-          console.warn(`[composer] ${label} failed:`, err);
-          update(revert);
-          return false;
-        },
-      );
-    },
-    [realChat, update],
-  );
-
-  const setModel = useCallback(
-    (providerId: string, nextModelId: string) => {
-      const prev = { adapterId: chat?.adapterId, model: chat?.model };
-      update({ adapterId: providerId, model: nextModelId });
-      if (isDraft) return;
-      if (realChat && providerId === realChat.adapterId) {
-        void send(SESSION_CONFIG_IDS.model, nextModelId, prev, 'setModel').then((ok) => ok && acknowledgeModel());
-        return;
-      }
-      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).then(acknowledgeModel, (err) => {
-        console.warn('[composer] setModel failed:', err);
-        update(prev);
-      });
-    },
-    [isDraft, chat, realChat, chatId, update, send],
-  );
-
-  const setProvider = useCallback(
-    (providerId: string) => {
-      if (providerId === provider?.id) return;
-      const next = resolveModel(providers, providerId, undefined, allSettings[providerId]?.defaultModel);
-      if (!next?.model) return;
-      setModel(providerId, next.model.id);
-    },
-    [provider?.id, providers, allSettings, setModel],
-  );
-
-  const switchProvider = useCallback(
-    (providerId: string, nextModelId: string) => {
-      const from = providers.find((p) => p.id === chat?.adapterId);
-      const to = providers.find((p) => p.id === providerId);
-      void switchProviderWithConfirm({
-        chatId,
-        fromName: from?.name ?? chat?.adapterId ?? 'The current provider',
-        toAdapterId: providerId,
-        toName: to?.name ?? providerId,
-        model: nextModelId,
-      });
-    },
-    [providers, chat?.adapterId, chatId],
-  );
-
-  const setEffort = useCallback(
-    (next: EffortLevel) => {
-      const prev = { effort: chat?.effort ?? null, sessionEffort: chat?.sessionEffort };
-      update({ effort: next, ...(chat?.sessionEffort !== undefined && { sessionEffort: next }) });
-      if (isDraft) return;
-      void send(SESSION_CONFIG_IDS.effort, next, prev, 'setEffort');
-    },
-    [isDraft, chat, update, send],
-  );
-
-  const setPermission = useCallback(
-    (mode: ExecutionMode) => {
-      const prev = (chat?.permissionMode ?? 'default') as ExecutionMode;
-      update({ permissionMode: mode });
-      if (isDraft) return;
-      void send(SESSION_CONFIG_IDS.mode, mode, { permissionMode: prev }, 'setPermission');
-    },
-    [isDraft, chat, update, send],
-  );
-
-  const setFeature = useCallback(
-    (key: FeatureKey, on: boolean) => {
-      const prev = chat?.[key] ?? null;
-      update({ [key]: on });
-      if (isDraft) return;
-      void send(FEATURE_CONFIG_IDS[key], on, { [key]: prev }, `setFeature(${key})`);
-    },
-    [isDraft, chat, update, send],
-  );
-
-  const togglePlan = useCallback(() => {
-    const next = !chat?.planMode;
-    update({ planMode: next });
-    if (isDraft) return;
-    void send(SESSION_CONFIG_IDS.plan, next, { planMode: !next }, 'togglePlan');
-  }, [isDraft, chat, update, send]);
+  const setters = useConfigSetters({
+    chatId,
+    isDraft,
+    chat,
+    realChat,
+    live: view !== undefined,
+    providers,
+    provider,
+    allSettings,
+    acknowledgeModel,
+  });
 
   const switchBlocked = switchSupported
     ? providerSwitchBlockedReason(realChat, activity, provider?.name ?? chat?.adapterId ?? 'The current provider')
     : null;
 
-  const reported = isDraft ? undefined : realChat?.effectivePermissionMode;
+  const reported = isDraft ? undefined : chat?.effectivePermissionMode;
   const requested = chat?.planMode ? 'plan' : permissionMode;
   const label = (mode: NonNullable<typeof reported>) => (mode === 'plan' ? 'Planning' : permDef(mode).label);
 
@@ -289,12 +206,6 @@ export function useComposerConfig(
     providerLocked: hasHistory && (!switchSupported || switchBlocked !== null),
     providerLockNote: switchBlocked,
     providerSwitchable: hasHistory && switchSupported && switchBlocked === null,
-    setModel,
-    setProvider,
-    switchProvider,
-    setEffort,
-    setPermission,
-    setFeature,
-    togglePlan,
+    ...setters,
   };
 }

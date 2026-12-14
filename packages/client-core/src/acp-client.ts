@@ -26,7 +26,7 @@ import {
   type SessionCapabilitiesMeta,
 } from '@qlan-ro/mainframe-types';
 import * as sessions from './acp-session-requests';
-import { setConfigOption, type ConfigValue } from './sessions/session-config';
+import { SessionConfigStore, setConfigOption, type ConfigValue } from './sessions/session-config';
 import {
   AcpCapabilityState,
   initializeRequest,
@@ -69,6 +69,7 @@ export class AcpFacadeClient {
   readonly prompts = new AcpPrompts(() => this.requireConnection());
   /** The slash commands of each session set up on this client. */
   readonly commands: SessionCommandStore;
+  readonly config: SessionConfigStore;
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
@@ -89,6 +90,7 @@ export class AcpFacadeClient {
       this.children,
     );
     this.commands = new SessionCommandStore((listener) => this.router.onSessionUpdate(listener));
+    this.config = new SessionConfigStore((listener) => this.router.onSessionUpdate(listener));
   }
   get mainframeCapabilities(): MainframeCapabilities | null {
     return this.capabilities.current;
@@ -161,11 +163,11 @@ export class AcpFacadeClient {
   }
   /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
-    if (!this.connected) return;
-    this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
+    this.config.forget(sessionId);
+    if (this.connected) this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
   }
   newSession(request: NewSessionRequest) {
-    return sessions.newSession(this.requireConnection(), request, this.commands);
+    return sessions.newSession(this.requireConnection(), request, this);
   }
   listSessions(request?: ListSessionsRequest) {
     return sessions.listSessions(this.requireConnection(), request);
@@ -175,7 +177,7 @@ export class AcpFacadeClient {
   }
   /** Stops the session's work and ends its membership here, unlike `detach`. */
   closeSession(sessionId: string): Promise<void> {
-    return sessions.closeSession(this.requireConnection(), sessionId);
+    return sessions.closeSession(this.requireConnection(), sessionId, this);
   }
   /** Any session of this profile, active here or not. Resolves to the stored title, which the caller should show. */
   setSessionTitle(sessionId: string, title: string): Promise<string> {
@@ -183,14 +185,14 @@ export class AcpFacadeClient {
   }
   /** Unlike `closeSession`, the session is gone for good, on every connection; an unknown one counts as deleted. */
   deleteSession(sessionId: string): Promise<void> {
-    return sessions.deleteSession(this.requireConnection(), this.capabilities.methods, { sessionId });
+    return sessions.deleteSession(this.requireConnection(), this.capabilities.methods, { sessionId }, this);
   }
   /** Makes the session active on this connection; history frames, if asked for, arrive before the reply. */
   resume(args: sessions.ResumeArgs) {
-    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this.commands);
+    return sessions.resumeSession(this.requireConnection(), args, this.mainframeCapabilities, this);
   }
   setConfigOption(sessionId: string, configId: string, value: ConfigValue) {
-    return setConfigOption(this.requireConnection(), sessionId, configId, value);
+    return setConfigOption(this.requireConnection(), sessionId, configId, value, this.config);
   }
   historyPage(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown> {
     return requestHistoryPage(this.requireConnection(), params, apply);
@@ -250,6 +252,7 @@ export class AcpFacadeClient {
     this.connection = connection;
     this.inbound.reset();
     this.children.reset();
+    this.config.clear();
     this.prompts.negotiate(response, negotiated.capabilities?.queuedPrompts === true);
     this.generation += 1;
     this.backoff.reset();

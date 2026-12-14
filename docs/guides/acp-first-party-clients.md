@@ -76,6 +76,21 @@ Each `AcpFacadeClient` keeps the commands of its sessions in `commands` (`Sessio
 - **Desktop:** once a chat's session is set up, the `/` picker lists that session's commands. `slashListFromSession` in `client-core/sessions/slash-list.ts` maps them, and a skill the project's skills list also has keeps that richer record. A draft chat has no session yet, so its picker uses `GET /api/commands` and the skills route.
 - **Mobile:** the embedded transcript page holds the chat's facade connection, so it posts the list to the native composer as a `commands` bridge event (`embedSessionCommands` in `client-core/embed/bridge.ts`). The native picker uses that list for the open chat and falls back to the REST lists before the first event and in a draft.
 
+## Session settings
+
+Each `AcpFacadeClient` keeps the settings list of its active sessions in `config` (`SessionConfigStore` in `client-core/sessions/session-config.ts`). The `session/new`, `session/resume` and `session/set_config_option` replies fill a session's list inside the reply's own frame handler, and each `config_option_update` replaces it. The daemon sends a chat's update before its setter reply on the same connection, so a reply never undoes a later update. A session's list is dropped after a detach, `session/close`, `session/delete` or a `-32002`, and every list is dropped on a new connection, until the session is set up there again.
+
+`readSessionConfig` and `withSessionConfig` in `client-core/sessions/session-config-view.ts` read a list into chat fields. ACP leaves three things to the chat record and the provider catalog:
+
+- **Requested plan mode.** When the CLI reports the mode that was requested, the list cannot tell the two apart. The record says whether the CLI has reported a mode, and keeps the requested plan mode once it has.
+- **Model details.** The list names the model and the efforts and features it offers. Labels, descriptions and context windows come from the catalog (`withSessionModels`, `withSessionCaps`). A model only the session lists shows under its ACP name.
+- **Other providers.** The list covers the chat's own provider, so the provider tabs keep the catalogs of the others.
+
+Each client shows the list where it holds the session:
+
+- **Desktop:** the composer toolbar shows the list of the chat's session on the window's connection (`useSessionConfig` in `ui/src/features/chat/composer/config-toolbar/use-session-config.ts`). Until the session is set up there, and in a draft, it shows the chat record and the catalog. A change waits for the list the session sends back. A new chat's draft settings go out after `session/new` answers (`applySetupConfig` in `ui/src/lib/daemon/acp-session-config.ts`), and only the values that differ from the list are sent. If a reconnect came between the two, the client first sends a state-only `session/resume` under the chat's current cwd, which replays nothing and creates no session.
+- **Mobile:** the embedded page posts the open chat's list to the native composer as a `config` bridge event (`embedSessionConfig` in `client-core/embed/bridge.ts`). The event names the provider whose connection listed it, and carries `null` once the session leaves that connection. The native controls use a list only for the open chat on that provider, and a page that starts again clears it. A change made on the phone shows at once over the list (`holdConfigValue` in `mobile/store/session-config.ts`) and goes out over a short-lived connection. The page's next list settles it, and a refusal puts the list's value back. The short-lived connection's reply is not shown, because it is not ordered against the page's lists and can arrive after a newer one.
+
 ## Gates
 
 The desktop advertises `capabilities.elicitation.form`, so the agent's questions reach it as forms; mobile's short-lived native connections advertise none and show no gates, because its chat thread is the embedded desktop UI. `client-core` tracks each request the daemon sends until it is answered:

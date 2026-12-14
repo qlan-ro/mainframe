@@ -4,7 +4,7 @@ import { mfToast } from '@/lib/toast';
 import { useProviderSwitch, type ProviderSwitchRequest } from './use-provider-switch';
 import { useSessionModel } from './use-session-model';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import {
   FEATURE_CONFIG_IDS,
@@ -17,6 +17,7 @@ import {
   type FeatureKey,
   type SessionConfigValue,
 } from '@qlan-ro/mainframe-types';
+import { withSessionConfig } from '@qlan-ro/mainframe-client-core/sessions/session-config-view';
 import { setChatConfig } from '@/lib/api/chats';
 import { setSessionOption } from '@/lib/daemon/acp-session-config';
 import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
@@ -27,6 +28,7 @@ import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
 import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
+import { useSessionConfig, withSessionCatalog } from './use-session-config';
 
 // ---------------------------------------------------------------------------
 // useAdapters — the shared store selector (seeded/kept fresh at the app root;
@@ -57,6 +59,8 @@ export interface ComposerTuningHook {
   setPermissionMode: (mode: ExecutionMode) => void;
   /** True while bound to a `__LOCALID_*` draft with no daemon chat yet. */
   draftMode: boolean;
+  /** True while the controls show the settings the chat's session lists. */
+  live: boolean;
   disabled: boolean;
   /** True once the thread has any message — the trigger for the mid-session warning. */
   hasMessages: boolean;
@@ -69,7 +73,8 @@ export interface ComposerTuningHook {
  * Resolves the current chat + its model from the adapter registry, then exposes
  * config mutators. Returns null values until the config is loaded.
  *
- * Live controls read the server's chat configuration.
+ * A live chat's controls show the settings its session lists, falling back to the chat record
+ * until the session is set up on this window's connection.
  */
 export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const extras = useChatExtras();
@@ -87,7 +92,11 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const adapterInitializations = useRef(new Set<string>());
   const reconcileModelResponse = extras?.reconcileModelResponse;
   const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);
-  const chat: Chat | null = realChat ?? (chatId != null && draft != null ? synthesizeDraftChat(chatId, draft) : null);
+  const view = useSessionConfig(realChat);
+  const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
+  const chat: Chat | null = liveChat ?? (chatId != null && draft != null ? synthesizeDraftChat(chatId, draft) : null);
+  // The record's lookups keep its session state; only the model they resolve follows the list.
+  const recordChat = realChat && liveChat !== realChat ? { ...realChat, model: chat?.model } : chat;
 
   // Live run-state from the assistant-ui thread — stays accurate mid-run
   // (unlike the REST snapshot in `chat.isRunning` which is fetched once).
@@ -96,21 +105,22 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
 
   const catalog: AdapterInfo | null = chat != null ? (adapters.find((a) => a.id === chat.adapterId) ?? null) : null;
 
-  const providerDefaults = useTuningDefaults(port, chat);
-  const { adapter, model, runningModel } = useSessionModel(
+  const providerDefaults = useTuningDefaults(port, recordChat);
+  const session = useSessionModel(
     port,
     catalog,
-    chat,
+    recordChat,
     extras?.state,
     providerDefaults,
     draftMode ? draft : undefined,
   );
+  const { adapter, model, runningModel } = withSessionCatalog(session, view);
 
   const contextTokens = extras?.state.contextUsage?.totalTokens ?? null;
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
   const guard = tuningWarning.guard;
 
-  // A live chat's settings go to its ACP session; the toolbar follows the chat record the daemon then broadcasts.
+  // A live chat's settings go to its ACP session, and the toolbar shows the list it sends back.
   const setOption = useCallback(
     (configId: string, value: SessionConfigValue, label: string): Promise<undefined> => {
       if (realChat == null) return Promise.resolve(undefined);
@@ -225,6 +235,7 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     setAdapter,
     setPermissionMode,
     draftMode,
+    live: view !== undefined,
     disabled: isRunning,
     hasMessages,
     contextTokens,

@@ -1,7 +1,7 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { draftConfigValues, readConfigOptions } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import { createAcpSession } from '../../../lib/daemon/acp-sessions';
-import { applySetupConfig, rememberSetupConfig } from '../../../lib/daemon/acp-session-config';
+import { applySetupConfig } from '../../../lib/daemon/acp-session-config';
 import { enableWorktree } from '../../../lib/api/git';
 import { mfToast } from '../../../lib/toast';
 import type { DraftCfg } from './draft-config';
@@ -20,9 +20,9 @@ export function requireInitializedDraft(localId: string, cfg: DraftCfg): Initial
   return cfg as InitializedDraft;
 }
 
-/** The draft's settings on the new chat, through `session/set_config_option` on the connection that created it. */
-export function applyDraftTuning(chatId: string, cfg: InitializedDraft): Promise<void> {
-  return applySetupConfig(cfg.adapterId, chatId, draftConfigValues(cfg));
+/** The draft's settings on the new chat, through `session/set_config_option` on its adapter's connection. */
+export function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
+  return applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg));
 }
 
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {
@@ -42,16 +42,11 @@ export async function applyPendingWorktree(port: number, chatId: string, cfg: Dr
 export function createDraftChat(port: number, cfg: InitializedDraft): Promise<Chat> {
   const useWorktree = cfg.projectId != null && cfg.temporary !== true;
   const { worktreePath: path, branchName } = cfg;
-  return createAcpSession(
-    port,
-    cfg.adapterId,
-    {
-      ...(cfg.projectId != null && { projectId: cfg.projectId }),
-      ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
-      model: cfg.model,
-      permissionMode: cfg.permissionMode,
-      ...(cfg.temporary === true && { temporary: true }),
-    },
-    (reply) => rememberSetupConfig(reply.sessionId, readConfigOptions(reply.configOptions)),
-  );
+  return createAcpSession(port, cfg.adapterId, {
+    ...(cfg.projectId != null && { projectId: cfg.projectId }),
+    ...(useWorktree && path !== undefined && branchName !== undefined && { worktree: { path, branchName } }),
+    model: cfg.model,
+    permissionMode: cfg.permissionMode,
+    ...(cfg.temporary === true && { temporary: true }),
+  });
 }

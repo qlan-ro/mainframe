@@ -1,4 +1,4 @@
-import type { Chat, NewSessionResponse } from '@qlan-ro/mainframe-types';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import type { AcpSessionClientPort } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 import { newSessionRequest, sessionCwd, type SessionDraft } from '@qlan-ro/mainframe-client-core/sessions/session-cwd';
 import { reloadProjects, useProjectsStore } from '../../store/projects';
@@ -14,12 +14,7 @@ async function projectPath(port: number, projectId: string): Promise<string | un
   return listedPath(projectId);
 }
 
-export async function createAcpSession(
-  port: number,
-  adapterId: string,
-  draft: SessionDraft,
-  onSetup?: (reply: NewSessionResponse) => void,
-): Promise<Chat> {
+export async function createAcpSession(port: number, adapterId: string, draft: SessionDraft): Promise<Chat> {
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
   const roots = {
@@ -27,7 +22,6 @@ export async function createAcpSession(
     scratchRoot: client.sessionCapabilities?.scratchRoot,
   };
   const reply = await client.newSession(newSessionRequest(draft, roots));
-  onSetup?.(reply);
   // The sidebar needs fields outside the ACP setup reply.
   return getChat(port, reply.sessionId);
 }

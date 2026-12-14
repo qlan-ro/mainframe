@@ -1,19 +1,21 @@
 /**
  * The desktop's session settings over ACP, on the chat's profile connection where its session is
- * active. A new chat's list from `session/new` is held until its draft's settings are applied,
- * so only the values that differ are sent.
+ * active. The connection keeps every active session's list, so a new chat's draft sends only the
+ * values that differ from it.
  */
 import type { SessionConfigOption, SessionConfigValue } from '@qlan-ro/mainframe-types';
-import { applyConfigValues, type ConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import {
+  SESSION_NOT_FOUND,
+  applyConfigValues,
+  rpcErrorCode,
+  type ConfigValues,
+} from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import { getChat } from '../api/chats';
+import type { AcpFacadeClient } from './acp-client';
 import { getAcpFacadeClient } from './acp-clients';
+import { resolveChatCwd } from './acp-sessions';
 
-const setupLists = new Map<string, SessionConfigOption[]>();
-
-export function rememberSetupConfig(sessionId: string, options: SessionConfigOption[]): void {
-  setupLists.set(sessionId, options);
-}
-
-/** Rejects with the daemon's `RpcError`; `-32602` means nothing changed and `message` says why. */
+/** Rejects with the daemon's error; `-32602` means nothing changed and `message` says why. */
 export async function setSessionOption(
   adapterId: string,
   sessionId: string,
@@ -22,19 +24,38 @@ export async function setSessionOption(
 ): Promise<SessionConfigOption[]> {
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
-  const options = await client.setConfigOption(sessionId, configId, value);
-  if (setupLists.has(sessionId)) setupLists.set(sessionId, options);
-  return options;
+  return client.setConfigOption(sessionId, configId, value);
 }
 
-/** Brings a new chat to the values its draft chose; a retry starts from the last list it heard. */
-export async function applySetupConfig(adapterId: string, sessionId: string, values: ConfigValues): Promise<void> {
-  const options = setupLists.get(sessionId);
-  if (options === undefined) throw new Error(`No session settings are known for chat ${sessionId}`);
-  await applyConfigValues(
-    (configId, value) => setSessionOption(adapterId, sessionId, configId, value),
-    options,
-    values,
-  );
-  setupLists.delete(sessionId);
+/**
+ * Brings a new chat to the values its draft chose. A reconnect since `session/new` leaves the
+ * session inactive on the new connection, so it rejoins there with a state-only resume first.
+ */
+export async function applySetupConfig(
+  port: number,
+  adapterId: string,
+  chatId: string,
+  values: ConfigValues,
+): Promise<void> {
+  try {
+    await applyOnce(port, adapterId, chatId, values);
+  } catch (error) {
+    // The connection changed between reading the list and sending a value.
+    if (rpcErrorCode(error) !== SESSION_NOT_FOUND) throw error;
+    await applyOnce(port, adapterId, chatId, values);
+  }
+}
+
+async function applyOnce(port: number, adapterId: string, chatId: string, values: ConfigValues): Promise<void> {
+  const client = getAcpFacadeClient(adapterId);
+  await client.ensureConnected();
+  const options = client.config.get(chatId) ?? (await rejoin(port, client, chatId));
+  await applyConfigValues((configId, value) => client.setConfigOption(chatId, configId, value), [...options], values);
+}
+
+/** No replay and no prompt: the session only becomes active here again, under its current cwd. */
+async function rejoin(port: number, client: AcpFacadeClient, chatId: string): Promise<readonly SessionConfigOption[]> {
+  const cwd = await resolveChatCwd(port, await getChat(port, chatId), client);
+  await client.resume({ sessionId: chatId, cwd });
+  return client.config.get(chatId) ?? [];
 }

@@ -42,6 +42,8 @@ export interface ModelMenuProps {
   setFeature: (key: FeatureKey, on: boolean) => void;
   /** Hides the provider tabs (side chats: the adapter is a copy of the parent's). */
   hideProviderSwitch?: boolean;
+  /** True when `model` carries the controls the chat's session lists. */
+  live?: boolean;
 }
 
 interface ActiveModel {
@@ -130,7 +132,7 @@ function ModelMenuBody(props: ModelMenuProps) {
   const catalog = partitionModels(modelRows(shown, browsingOther ? '' : currentModelId));
   // A chat that names no model keeps the one its live session holds, whatever the provider default says since.
   const held = runningModel ?? (chat.sessionEffort === undefined ? model : null);
-  const tuned = browsingOther ? null : chat.model ? model : held;
+  const tuned = browsingOther ? null : props.live || chat.model ? model : held;
 
   const onPickModel = (id: string): boolean => {
     if (pendingPick.current || (!browsingOther && id === currentModelId)) return true;

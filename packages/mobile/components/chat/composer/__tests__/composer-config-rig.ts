@@ -20,6 +20,7 @@ import { patchChatConfig } from '../config-api';
 import { setChatOption } from '../../../../lib/acp-session-config';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { useChatsStore } from '../../../../store/chats';
+import { clearSessionConfig } from '../../../../store/session-config';
 
 export const chat: Chat = {
   id: 'chat-1',
@@ -45,4 +46,5 @@ beforeEach(() => {
   mockedSetChatOption.mockClear();
   useChatsStore.setState({ chats: [chat], processes: new Map() });
   useAdaptersStore.setState({ adapters: [] });
+  clearSessionConfig();
 });

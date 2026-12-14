@@ -29,7 +29,6 @@ vi.mock('@assistant-ui/react', () => ({
 vi.mock('../../../../lib/daemon/acp-sessions', () => ({ createAcpSession: vi.fn() }));
 vi.mock('../../../../lib/daemon/acp-session-config', () => ({
   applySetupConfig: vi.fn(),
-  rememberSetupConfig: vi.fn(),
 }));
 vi.mock('../../../../lib/api/chats', () => ({
   archiveChat: vi.fn().mockResolvedValue(undefined),

@@ -102,6 +102,7 @@ export function ComposerToolbar({
     setAdapter: tuning.setAdapter,
     setModel: tuning.setModel,
     draftMode: tuning.draftMode,
+    live: tuning.live,
     setEffort: tuning.setEffort,
     setFeature: tuning.setFeature,
     hideProviderSwitch: variant === 'side',
