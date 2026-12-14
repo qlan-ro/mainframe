@@ -142,3 +142,19 @@ it('answers a refused send with `send_failed` only once the transcript owns the 
   sendMessage.mockRejectedValueOnce(error);
   expect(await command({ ...send, requestId: 'other' })).toEqual({ ok: false });
 });
+
+it('hands find commands for the open chat to the native find bar handler without a result', async () => {
+  const controller = fixture('first', true);
+  const find = vi.fn();
+  installBridge({ init: () => controller, openChat: () => controller, find });
+  expect(await command({ type: 'init', config })).toEqual({ ok: true });
+  const published = publish.mock.calls.length;
+
+  await receive({ version: 1, type: 'find', chatId: 'first', action: 'query', query: 'lantern' });
+  await receive({ version: 1, type: 'find', chatId: 'other', action: 'next' });
+  await receive({ version: 1, type: 'find', chatId: 'first', action: 'jump' });
+
+  expect(find).toHaveBeenCalledOnce();
+  expect(find).toHaveBeenCalledWith(expect.objectContaining({ action: 'query', query: 'lantern' }));
+  expect(publish).toHaveBeenCalledTimes(published);
+});

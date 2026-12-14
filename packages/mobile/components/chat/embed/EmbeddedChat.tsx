@@ -1,8 +1,9 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { EmbeddedComposer } from './EmbeddedComposer';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
@@ -10,6 +11,7 @@ import { DelegatedTasksBar } from '../DelegatedTasksBar';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
+import { ChatFindBar } from '../ChatFindBar';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
@@ -42,7 +44,8 @@ export function EmbeddedChat({
   const hostName = useId();
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
-  const { activate, state, failure, retry } = useTranscriptHost();
+  const { activate, state, failure, retry, find } = useTranscriptHost();
+  const search = useChatFind(chatId, find);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
@@ -53,14 +56,76 @@ export function EmbeddedChat({
 
   return (
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
-      <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
+      <ChatHeader
+        openedTask={openedTask}
+        chat={chat}
+        isWorking={state.chatId === chatId && state.running}
+        onSearch={search.available && !search.searching ? search.open : undefined}
+      />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <DelegatedTasksBar chatId={chatId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
       {!readOnly && <AgentOutboxChip chatId={chatId} />}
-      {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
+      <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
     </SafeAreaView>
   );
+}
+
+function ChatDock({
+  chatId,
+  chat,
+  readOnly,
+  search,
+  command,
+}: {
+  chatId: string;
+  chat: Chat | undefined;
+  readOnly: boolean;
+  search: ReturnType<typeof useChatFind>;
+  command: ReturnType<typeof useTranscriptHost>['find']['command'];
+}) {
+  return (
+    <>
+      {search.searching && (
+        <ChatFindBar
+          state={search.state}
+          onQuery={(query) => command(chatId, 'query', query)}
+          onStep={(direction) => command(chatId, direction)}
+          onClose={search.close}
+        />
+      )}
+      {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
+      <View style={search.searching ? styles.hidden : undefined}>
+        {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
+      </View>
+    </>
+  );
+}
+
+function useChatFind(chatId: string, find: ReturnType<typeof useTranscriptHost>['find']) {
+  const [searching, setSearching] = useState(false);
+  const { command } = find;
+  const state = find.state?.chatId === chatId ? find.state : null;
+  const open = useCallback(() => {
+    setSearching(true);
+    command(chatId, 'query', '');
+  }, [chatId, command]);
+  const close = useCallback(() => {
+    Keyboard.dismiss();
+    setSearching(false);
+    command(chatId, 'close');
+  }, [chatId, command]);
+  const searchingRef = useRef(searching);
+  useEffect(() => {
+    searchingRef.current = searching;
+  }, [searching]);
+  useEffect(
+    () => () => {
+      if (searchingRef.current) command(chatId, 'close');
+    },
+    [chatId, command],
+  );
+  return { searching, state, available: state?.available === true, open, close };
 }
 
 function TranscriptRouteSlot({
@@ -93,6 +158,7 @@ function TranscriptRouteSlot({
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
   // Leave the iOS edge recognizer room beside the WebView's scroll view.
   transcript: { position: 'absolute', top: 0, bottom: 0, start: Platform.OS === 'ios' ? 12 : 0, end: 0 },
 });

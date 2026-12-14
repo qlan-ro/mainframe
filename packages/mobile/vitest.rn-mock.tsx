@@ -27,6 +27,8 @@ type TextInputProps = {
   keyboardType?: string;
   textContentType?: string;
   maxFontSizeMultiplier?: number;
+  accessibilityLabel?: string;
+  onSubmitEditing?: () => void;
 };
 
 // RN accepts array styles (`style={[a, b]}`) everywhere; the DOM `style` prop needs a
@@ -139,6 +141,7 @@ export const StatusBar = () => null;
 export const AccessibilityInfo = {
   reduceMotion: false,
   isReduceMotionEnabled: async () => AccessibilityInfo.reduceMotion,
+  announceForAccessibility: (_message: string) => {},
   addEventListener: (_event: string, _handler: (value: boolean) => void) => ({ remove: () => {} }),
 };
 
@@ -214,11 +217,17 @@ export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement
       editable,
       placeholder,
       maxFontSizeMultiplier,
+      accessibilityLabel,
+      onSubmitEditing,
     },
     ref,
   ) => {
     const shared = {
       'data-testid': testID,
+      'aria-label': accessibilityLabel,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter') onSubmitEditing?.();
+      },
       'data-max-font-scale': maxFontSizeMultiplier,
       value: value ?? '',
       placeholder,
@@ -244,6 +253,13 @@ export const TextInput = React.forwardRef<HTMLTextAreaElement | HTMLInputElement
   },
 );
 TextInput.displayName = 'TextInput';
+
+export const KeyboardAvoidingView = ({ children }: BaseProps) => <div>{children}</div>;
+
+export const Keyboard = {
+  dismiss: () => {},
+  addListener: (_event: string, _handler: () => void) => ({ remove: () => {} }),
+};
 
 export const StyleSheet = {
   create: <T extends object>(styles: T): T => styles,

@@ -91,7 +91,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
             <ChatThreadLoadingSpinner />
             <div
               ref={setContent}
-              className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-4 ${shadcn ? '' : 'pb-4'}`}
+              className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-(--mf-edge-fade-size) ${shadcn ? '' : 'pb-(--mf-edge-fade-size)'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />
               <TranscriptWidthHandle side="right" rootRef={rootRef} />

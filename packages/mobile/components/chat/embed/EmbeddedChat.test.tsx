@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
 import { MV_LIGHT } from '../../../theme/tokens';
 
-const { activate, focus, focused, release, retry } = vi.hoisted(() => ({
+const { activate, focus, focused, release, retry, host } = vi.hoisted(() => ({
+  host: { failure: 'startup-timeout' as string | null, find: null as object | null, command: vi.fn() },
   activate: vi.fn(),
   focus: vi.fn(),
   focused: vi.fn(() => true),
@@ -15,6 +17,7 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children, style }: { children: React.ReactNode; style: React.CSSProperties }) => (
     <div style={style}>{children}</div>
   ),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -32,17 +35,50 @@ vi.mock('../../../store/chats', () => ({
 vi.mock('../DelegatedTasksBar', () => ({ DelegatedTasksBar: () => null }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
-vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
+vi.mock('../ChatHeader', () => ({
+  ChatHeader: ({ onSearch }: { onSearch?: () => void }) =>
+    onSearch ? (
+      <button type="button" onClick={onSearch}>
+        Find in chat
+      </button>
+    ) : null,
+}));
+vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../ReadOnlyFooter', () => ({ ReadOnlyFooter: () => null }));
-vi.mock('./EmbeddedComposer', () => ({ EmbeddedComposer: () => null }));
+vi.mock('./EmbeddedComposer', () => ({
+  EmbeddedComposer: () => {
+    const [draft, setDraft] = useState('');
+    return <textarea aria-label="Reply" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+  },
+}));
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     activate,
     state: { chatId: '', running: false },
-    failure: 'startup-timeout',
+    failure: host.failure,
     retry,
+    find: { state: host.find, command: host.command },
   }),
 }));
+
+beforeEach(() => {
+  host.failure = 'startup-timeout';
+  host.find = null;
+  host.command.mockReset();
+});
+
+const findState = (chatId: string, available = true) => ({
+  version: 1,
+  type: 'find-state',
+  chatId,
+  available,
+  open: false,
+  query: '',
+  current: 0,
+  total: 0,
+  loading: false,
+  truncated: false,
+});
 
 it('explains the startup timeout and retries from the button', () => {
   render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
@@ -80,4 +116,42 @@ it('disables touches in a covered transcript slot without removing it', () => {
   view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
   expect(view.getByTestId('transcript-slot')).toBe(slot);
   expect(slot.parentElement).toHaveAttribute('data-pointer-events', 'none');
+});
+
+it('offers find only once this chat reports a daemon that can search its whole history', () => {
+  host.failure = null;
+  host.find = findState('other-chat');
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(screen.queryByRole('button', { name: 'Find in chat' })).toBeNull();
+  host.find = findState('fictional-garden', false);
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(screen.queryByRole('button', { name: 'Find in chat' })).toBeNull();
+  host.find = findState('fictional-garden');
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(screen.getByRole('button', { name: 'Find in chat' })).toBeTruthy();
+});
+
+it('puts the find bar in the composer place while searching and gives the draft back on Done', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.change(screen.getByLabelText('Reply'), { target: { value: 'Half-written reply' } });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'query', '');
+  expect(screen.queryByRole('button', { name: 'Find in chat' })).toBeNull();
+  expect(screen.getByLabelText('Reply').closest('[style*="display: none"]')).not.toBeNull();
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'lantern' } });
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'query', 'lantern');
+  fireEvent.click(screen.getByRole('button', { name: 'Next match' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
+  expect(screen.queryByLabelText('Find in chat', { selector: 'input' })).toBeNull();
+  expect(screen.getByLabelText('Reply')).toHaveValue('Half-written reply');
+  expect(screen.getByLabelText('Reply').closest('[style*="display: none"]')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  view.unmount();
+  expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
 });

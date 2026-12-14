@@ -82,6 +82,28 @@ export const embedCommand = z
 type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
+export const embedFindCommand = z.object({
+  version,
+  type: z.literal('find'),
+  chatId,
+  action: z.enum(['query', 'next', 'prev', 'close']),
+  query: z.string().max(1000).optional(),
+});
+
+export const embedFindState = z.object({
+  version,
+  type: z.literal('find-state'),
+  chatId,
+  available: z.boolean(),
+  open: z.boolean(),
+  query: z.string(),
+  current: z.number().int().min(0),
+  total: z.number().int().min(0),
+  loading: z.boolean(),
+  truncated: z.boolean(),
+  error: z.string().optional(),
+});
+
 export const embedMessageActions = z.object({
   version,
   type: z.literal('message-actions'),
@@ -94,6 +116,7 @@ export const embedMessageActions = z.object({
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedOpenSession>
+  | z.output<typeof embedFindState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }

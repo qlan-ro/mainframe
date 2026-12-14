@@ -15,6 +15,7 @@ import { EditingBanner } from './composer/EditingBanner';
 import { QuotePill } from './composer/QuotePill';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
+import { useKeyboardUp } from '../../hooks/useKeyboardUp';
 import { useComposerConfig } from './composer/useComposerConfig';
 import { PasteInputWrapper } from './composer/PasteInputWrapper';
 import { useContextPicker } from '../../hooks/useContextPicker';
@@ -97,18 +98,9 @@ export const Composer = memo(function Composer({
   const sendingRef = useRef(false);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
-  const [keyboardUp, setKeyboardUp] = useState(false);
-
   // KeyboardAvoidingView pads by the full keyboard height, which already covers the
   // home indicator — keeping the safe-area inset too would float the bar above the keys.
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardUp(true));
-    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardUp(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
+  const keyboardUp = useKeyboardUp();
 
   const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 

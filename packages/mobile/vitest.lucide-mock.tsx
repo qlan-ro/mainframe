@@ -18,5 +18,7 @@ export const ImageOff = Icon;
 export const Wrench = Icon;
 export const Plug = Icon;
 export const ChevronLeft = Icon;
+export const Search = Icon;
+export const CircleX = Icon;
 
 export default Icon;

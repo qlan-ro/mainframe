@@ -1,5 +1,6 @@
 import {
   EMBED_VERSION,
+  embedFindState,
   embedMessageActions,
   embedOpenSession,
   embedQueueRows,
@@ -24,6 +25,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 type BridgeEvent =
   | ReturnType<typeof embedMessageActions.parse>
   | ReturnType<typeof embedOpenSession.parse>
+  | ReturnType<typeof embedFindState.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' | 'send_failed' }
   | { type: 'open-link'; url: string }
@@ -52,6 +54,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedMessageActions.safeParse(event).data;
       case 'open-session':
         return embedOpenSession.safeParse(event).data;
+      case 'find-state':
+        return embedFindState.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
