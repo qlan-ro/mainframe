@@ -63,6 +63,8 @@ A send has one idempotency key, and each attempt of it carries that key under a 
 - **Refused**: an error answer, or a prompt that was never written. The bubble offers Retry and says "Failed to send", or "Not confirmed" when the answer does not rule out that the agent got it.
 - **Uncertain**: the connection closed after the prompt was written and before any answer. The daemon may have inserted it or may still hold it. Another device may also have stopped or removed it, which leaves the key unused. The client never sends it again on its own, after a reconnect or a reload. The bubble says "Not confirmed" and offers Retry.
 
+If the sender disconnected before Stop, the daemon keeps its queued message and attachments marked “Stopped”. Reconnecting leaves them there. The queue's Resume action releases them. Retrying the same key while the message is still stopped returns the latest draft to the composer without sending it.
+
 Retry sends the same prompt under the same key, down to the uploaded attachment ids. The daemon keeps uploads until the chat is deleted, so nothing is uploaded twice. A daemon that has the key answers with its message, or the retry joins the held prompt. The UI never promises that a retry runs once, because a daemon may forget the key of a command it handled itself. A changed message or a new send gets a new key, so two identical messages are two prompts.
 
 A held row stores the key its prompt went out under, so sending it again after a lost reply or a reload carries the same key. Editing its text drops the key. A Stop is written before any send made while it is on its way.

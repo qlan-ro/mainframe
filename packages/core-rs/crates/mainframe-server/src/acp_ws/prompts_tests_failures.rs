@@ -61,6 +61,18 @@ impl PromptPort for Failing {
         Box::pin(async {})
     }
 
+    fn park<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async {})
+    }
+
+    fn reclaim<'a>(&'a self, _: &'a str, _: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
+
+    fn pending_stop(&self, _: &str) -> Option<mainframe_chat::chat_manager::PendingStop> {
+        None
+    }
+
     fn stop<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }

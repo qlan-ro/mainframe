@@ -127,7 +127,7 @@ The list holds this adapter's chats, newest activity first, 50 to a page. Archiv
 { "jsonrpc": "2.0", "id": 4, "method": "session/close", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
-The session stops being active at once, so your later prompts for it are refused. Like `session/cancel`, the close withdraws every prompt the session holds that is not inserted yet, from every device: yours get `-32800` with `withdrawn: "closed"`, other devices' get `withdrawn: "session_cancel"`. The close then waits for your earlier requests on the session and for prompts already being admitted, stops its turn, delegated children and background tasks, withdraws each permission request or form this connection still holds for it with `$/cancel_request { requestId }`, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` can arrive before or after the close's reply. Nothing else arrives for the session after the reply. Prompts other devices send after the close wait for the stopped turn to end, then run. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds. It then stays active on this connection with the requests it still holds, so you can close it again; the prompts the close withdrew stay withdrawn.
+The session stops being active at once, so your later prompts for it are refused. Like `session/cancel`, the close withdraws every prompt the session holds that is not inserted yet, from every device: yours get `-32800` with `withdrawn: "closed"`, other devices' get `withdrawn: "session_cancel"`. A prompt whose sender has disconnected is parked instead, as with `session/cancel` (see [Send a prompt](#send-a-prompt)), and stays in the chat's queue. The close then waits for your earlier requests on the session and for prompts already being admitted, stops its turn, delegated children and background tasks, withdraws each permission request or form this connection still holds for it with `$/cancel_request { requestId }`, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` can arrive before or after the close's reply. Nothing else arrives for the session after the reply. Prompts other devices send after the close wait for the stopped turn to end, then run. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds. It then stays active on this connection with the requests it still holds, so you can close it again; the prompts the close withdrew stay withdrawn.
 
 `_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
 
@@ -152,7 +152,7 @@ Every connection where the session is active gets a `session/update` with `{ "se
 { "jsonrpc": "2.0", "id": 6, "method": "session/delete", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
-Any connection can delete a session of its adapter, whether the session is active there or not. The daemon first does on every connection what `session/close` does there. The session stops being active everywhere, every prompt it holds that is not inserted yet, from any connection, gets `-32800` with `withdrawn: "closed"`, a running turn is cancelled and its last updates go out, and each permission request a connection holds for it is withdrawn with `$/cancel_request`. Then the session leaves `session/list`, and `session/resume`, `session/prompt` and `session/set_title` for it get `-32002`. The reply is `{}`. Deleting the session again, or deleting an unknown session or one of another adapter, also replies `{}` and changes nothing. A side chat gets `-32602`, since it goes with its parent.
+Any connection can delete a session of its adapter, whether the session is active there or not. The daemon first does on every connection what `session/close` does there. The session stops being active everywhere, every prompt it holds that is not inserted yet, from any connection, gets `-32800` with `withdrawn: "closed"`, a running turn is cancelled and its last updates go out, and each permission request a connection holds for it is withdrawn with `$/cancel_request`. Then the session leaves `session/list`, and `session/resume`, `session/prompt` and `session/set_title` for it get `-32002`. Prompts a Stop parked go with it. The reply is `{}`. Deleting the session again, or deleting an unknown session or one of another adapter, also replies `{}` and changes nothing. A side chat gets `-32602`, since it goes with its parent.
 
 The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. The prompts the delete withdrew stay withdrawn, but a permission request is withdrawn only once its turn has stopped. Retry the delete.
 
@@ -198,7 +198,7 @@ Prompts follow the ACP [prompt lifecycle](https://agentclientprotocol.com/protoc
 
 The `user_message` update for that message carries the same `messageId`, and either may arrive first. The reply does not mean the turn finished; read run state from `state_update`.
 
-While a turn runs, a new prompt waits in the chat's queue and its reply waits with it. Prompts are inserted in the order they arrived, however long that takes, so give `session/prompt` a long timeout or none. A waiting prompt is listed in `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)), not in the transcript. `session/cancel` withdraws waiting prompts, and the desktop app's Stop sends that same `session/cancel`.
+While a turn runs, a new prompt waits in the chat's queue. The daemon answers `session/prompt` when it inserts that message, so give the call a long timeout or none. Clients that opt into [queue updates](#queued-prompts) see waiting prompts in `_mainframe.dev/queue_state`. The desktop Stop button sends `session/cancel`. It withdraws waiting prompts and keeps a stopped copy of queued input whose sender disconnected.
 
 `idempotencyKey` (optional, 1 to 255 characters) makes a retry safe:
 
@@ -248,6 +248,12 @@ Send `session/cancel` to stop the current turn. This notification has no reply. 
 
 Cancellation applies across devices. Every earlier prompt still waiting for insertion gets `-32800` with `withdrawn: "session_cancel"`, even if Stop fails. Inserted prompts keep their replies. Later prompts wait until the turn ends or Stop fails. If Stop fails, the daemon restores the previous pause settings for input queued outside ACP. The daemon ignores cancellation from a connection where the session is inactive.
 
+If the sender disconnected and no other connection is waiting for the reply, the daemon keeps the queued prompt and its attachments. This parked prompt appears in `queue_state` with `pauseReason: "Stopped"`. It stays unsent across reconnects and daemon restarts, even if Stop failed. Later prompts can still run. Editing it keeps it parked. Removing it discards it.
+
+The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts in order. Retrying a parked prompt with the same `idempotencyKey` instead removes it from the queue and returns the missed `-32800` withdrawal. A client that opted into `queuedPrompts` also gets the latest edited draft. A client without that option should retain its own copy.
+
+The daemon pauses dispatch as soon as it receives `session/cancel`. This prevents a finishing turn from releasing a queued message while Stop is still taking effect.
+
 ```json
 { "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
@@ -257,7 +263,7 @@ A cancel that stops the turn, or finds nothing to stop, raises no notice. Two ou
 - **The provider process had to be closed.** Codex closes its app-server when a turn does not stop within five seconds. The turn still ends `cancelled` once, and a compaction it was running ends `cancelled` once. The next prompt starts the provider again.
 - **The Stop failed and the turn goes on.** No `idle` is sent. Right after the notice, the turn's current `state_update` is sent again: `running`, or `requires_action` while it waits on a gate. If you showed the turn as stopping, show it running again and let the user send `session/cancel` again. Take the state from that `state_update`, not from the notice text. When Codex closed its app-server but could not confirm the process exited, the Stop counts as failed; if the process exits later, the turn ends `cancelled` then.
 
-To withdraw one waiting prompt, send `$/cancel_request` with its request id. Every attempt waiting on that prompt's key gets `-32800`. An inserted prompt or an unknown id is left alone. Closing the connection withdraws nothing: waiting prompts stay queued, and a retry with the same key picks up the wait.
+To withdraw one waiting prompt, send `$/cancel_request` with its request id. Every attempt waiting on that prompt's key gets `-32800`. An inserted prompt or an unknown id is left alone. Closing the connection withdraws nothing: waiting prompts stay queued, and a retry with the same key picks up the wait. If a Stop parked the prompt meanwhile, the retry gets its withdrawal instead.
 
 ```json
 { "jsonrpc": "2.0", "method": "$/cancel_request", "params": { "requestId": 2 } }
@@ -491,7 +497,11 @@ Prompts that wait for a running turn sit in a queue the daemon owns, whichever c
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. If the agent's process ends first, the ref goes and no item follows. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. An edit keeps the message id, so a `session/prompt` waiting on it is answered when the edited message is inserted. A delete answers the waiting request with `-32800` and `withdrawn: "removed"`, without a `draft`; its client restores the text as a draft.
+Replace your local queue with `refs` each time. A prompt parked after a Stop carries `pauseReason: "Stopped"` on its own ref. Later prompts can still run. The queue's Resume action (`POST /api/chats/{id}/queue/resume`) releases parked prompts. Resuming the ACP session does not release them.
+
+A ref with `"steered": true` means the agent has yet to acknowledge a steer. When it does, the transcript item carries `messageMeta.steered` until the daemon rebuilds history from the provider's transcript. If the process exits first, the ref disappears and no item follows.
+
+To edit or remove a queued message, use `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. Editing keeps the message id, so the daemon answers the waiting `session/prompt` request when it inserts the edited message. Deletion returns `-32800` and `withdrawn: "removed"` without a draft.
 
 ## Stay in sync
 

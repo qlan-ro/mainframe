@@ -73,14 +73,11 @@ impl PromptDesk {
                 Some(slash) => resolver.invocation(session, slash).await,
                 None => None,
             };
-            let admission = self.enter(&prompt, invocation).await;
-            if let Ok(PromptAdmission::Held(message_id, _)) = &admission {
-                let withdrawn = self.ledger.lock_recover().held(session, id, message_id);
-                if withdrawn.is_some() {
-                    self.port.withdraw(session, message_id).await;
-                }
+            let entered = self.enter(&prompt, invocation).await;
+            if let Ok((PromptAdmission::Held(message_id, _), found)) = &entered {
+                self.held(session, id, message_id, *found).await;
             }
-            admission
+            entered.map(|(admission, _)| admission)
         };
         let outcome = match admission {
             Ok(PromptAdmission::Inserted(message_id)) => Outcome::Inserted(message_id),
@@ -90,22 +87,38 @@ impl PromptDesk {
         self.finish(session, id, outcome);
     }
 
+    /// The prompt's admission, and whether it is a message its key found.
     async fn enter(
         &self,
         prompt: &ParsedPrompt,
         invocation: Option<Invocation>,
-    ) -> Result<PromptAdmission, SendError> {
+    ) -> Result<(PromptAdmission, bool), SendError> {
         let session = prompt.session_id.as_str();
         let key = prompt.idempotency_key.as_deref();
         let message_id = key.map(|key| keyed_message_id(session, key));
         if let Some(message_id) = &message_id
             && let Some(admission) = self.port.status(session, message_id).await?
         {
-            return Ok(admission);
+            return Ok((admission, true));
         }
-        self.port
-            .submit(session, submission(prompt, invocation, message_id))
-            .await
+        let submission = submission(prompt, invocation, message_id);
+        let admission = self.port.submit(session, submission).await?;
+        Ok((admission, false))
+    }
+
+    /// Admission holds `message_id`: a withdrawal asked for meanwhile is
+    /// carried out, and a retry whose key `found` it parked by a Stop this
+    /// desk did not record (a restart came between) takes it back, as that
+    /// Stop would have for it.
+    async fn held(&self, session: &str, id: SubmissionId, message_id: &str, found: bool) {
+        let take = self.ledger.lock_recover().held(session, id, message_id);
+        if let Some(take) = take {
+            return self.take_back(session, message_id, take).await;
+        }
+        if found && self.port.reclaim(session, message_id).await {
+            let cancel = PromptWithdrawal::SessionCancel;
+            self.ledger.lock_recover().withdraw(session, id, cancel);
+        }
     }
 }
 

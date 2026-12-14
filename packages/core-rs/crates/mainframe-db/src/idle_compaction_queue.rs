@@ -28,6 +28,10 @@ pub struct QueuedInput {
     /// Task results whose tasks stay `queued` until the row leaves; empty on older rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub task_results: Vec<QueuedTaskResult>,
+    /// A Stop took the prompt back while nobody waited to hear it: it stays
+    /// for the user, never goes out on its own and holds no other row back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub parked: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,8 +202,9 @@ pub fn replace(
 }
 
 /// Puts `input` back only while its row is still Unconfirmed by the dispatch
-/// attempt `input` carries: an edit, a retry or a settled delivery since then
-/// wins. `false` when the row moved on, is gone, or `input` has no attempt.
+/// attempt `input` carries: an edit, a retry, a settled delivery or a Stop
+/// that parked it since then wins. `false` when the row moved on, is gone, or
+/// `input` has no attempt.
 pub fn put_back(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<bool, DbError> {
     let Some(attempt) = input.attempt.as_deref() else {
         return Ok(false);
@@ -207,7 +212,8 @@ pub fn put_back(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<b
     Ok(db.execute(
         "UPDATE idle_compaction_queue SET payload=?4 WHERE chat_id=?1 AND uuid=?2
         AND json_extract(payload,'$.attempt')=?3
-        AND json_extract(payload,'$.delivery')='unconfirmed'",
+        AND json_extract(payload,'$.delivery')='unconfirmed'
+        AND coalesce(json_extract(payload,'$.parked'),0)=0",
         params![chat_id, input.uuid, attempt, serde_json::to_string(input)?],
     )? == 1)
 }

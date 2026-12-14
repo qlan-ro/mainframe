@@ -35,6 +35,7 @@ fn input(uuid: &str) -> QueuedInput {
         },
         attempt: None,
         task_results: Vec::new(),
+        parked: false,
     }
 }
 pub(super) fn task_result(uuid: &str, task_id: &str) -> QueuedInput {
@@ -180,7 +181,9 @@ fn durable_fifo_keeps_payload_and_updates_without_reordering() {
 
 #[test]
 fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
-    let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let db = DatabaseManager::open(&path).unwrap();
     db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','')",[]).unwrap();
     db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p','claude','active','','')",[]).unwrap();
     let mut sent = input("one");
@@ -199,6 +202,13 @@ fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
         list(db.connection(), "c").unwrap()[0].delivery,
         DeliveryState::Pending
     );
+    let mut parked = sent;
+    parked.parked = true;
+    assert!(replace(db.connection(), "c", "one", &parked).unwrap());
+    drop(db);
+    let db = DatabaseManager::open(&path).unwrap();
+    assert!(!put_back(db.connection(), "c", &back).unwrap(), "revived");
+    assert_eq!(list(db.connection(), "c").unwrap(), vec![parked]);
 }
 
 #[test]

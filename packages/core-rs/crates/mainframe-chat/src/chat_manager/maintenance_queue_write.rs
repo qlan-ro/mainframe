@@ -77,9 +77,9 @@ impl QueueWriteGate {
         self.armed.insert(input.uuid.clone(), input.clone());
     }
     /// Cancel, Stop or a failed dispatch took `uuid` back: no final check
-    /// admits it.
-    pub(crate) fn disarm(&mut self, uuid: &str) {
-        self.armed.remove(uuid);
+    /// admits it. Whether one still could.
+    pub(crate) fn disarm(&mut self, uuid: &str) -> bool {
+        self.armed.remove(uuid).is_some()
     }
 }
 

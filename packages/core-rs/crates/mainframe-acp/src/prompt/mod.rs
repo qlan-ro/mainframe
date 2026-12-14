@@ -16,7 +16,7 @@ use mainframe_types::acp::session::PromptResponse;
 use serde_json::{Value, json};
 
 pub use errors::{prompt_cancelled, prompt_refused};
-pub use ledger::{Claim, PromptLedger, Settlement, SubmissionId};
+pub use ledger::{Claim, PromptLedger, Settlement, SubmissionId, TakeBack};
 pub use request::{ParsedPrompt, parse_cancel, parse_cancel_request, parse_prompt};
 pub use slash::SlashInvocation;
 
