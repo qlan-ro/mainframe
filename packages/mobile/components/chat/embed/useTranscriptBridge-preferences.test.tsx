@@ -84,3 +84,43 @@ it('brings a page up to a choice made while its init was on the way', async () =
   expect(view.types()).toEqual(['init', 'preferences']);
   expect(view.written().at(-1)).toMatchObject({ showRunningSteps: true });
 });
+
+it.each(['before', 'after'])('restores grouping when the viewer reverses %s a lost reply times out', async (when) => {
+  const view = await page(false);
+  await view.choose(true);
+  if (when === 'before') await view.choose(false);
+  await act(async () => vi.advanceTimersByTimeAsync(35_000));
+  if (when === 'after') await view.choose(false);
+  expect(view.written().slice(1)).toMatchObject([
+    { type: 'preferences', showRunningSteps: true },
+    { type: 'preferences', showRunningSteps: false },
+  ]);
+  await view.ack('preferences');
+  await view.emit(chatState());
+  expect(view.written()).toHaveLength(3);
+});
+
+it('keeps an unanswered choice on the old page from triggering a resend on the new one', async () => {
+  const view = await page(false);
+  await view.choose(true);
+  await view.choose(false, 'reloaded');
+  await view.emit({ type: 'ready' });
+  await view.ack('init');
+  await view.emit(chatState());
+  expect(view.types()).toEqual(['init', 'preferences', 'init']);
+  expect(view.written().at(-1)).toMatchObject({ config: { showRunningSteps: false } });
+});
+
+it('delivers another change made while the page confirms the restored choice', async () => {
+  const view = await page(false);
+  await view.choose(true);
+  await act(async () => vi.advanceTimersByTimeAsync(35_000));
+  await view.choose(false);
+  await view.choose(true);
+  await view.ack('preferences');
+  expect(view.written().slice(1)).toMatchObject([
+    { showRunningSteps: true },
+    { showRunningSteps: false },
+    { showRunningSteps: true },
+  ]);
+});
