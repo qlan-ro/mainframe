@@ -40,6 +40,8 @@ export interface ToolResultExpandProps {
   truncatedContent: string;
   fullBytes: number;
   renderPreview?: (content: string) => ReactNode;
+  /** Printed ahead of the full output once it loads. */
+  lead?: ReactNode;
 }
 
 type FetchState = 'idle' | 'loading' | 'error';
@@ -51,6 +53,7 @@ export function ToolResultExpand({
   truncatedContent,
   fullBytes,
   renderPreview,
+  lead,
 }: ToolResultExpandProps) {
   const host = useHost();
   const [full, setFull] = useRetainedValue<string | null>(`full-output:${chatId}:${toolUseId}`, null);
@@ -89,7 +92,7 @@ export function ToolResultExpand({
       onExpand={expand}
     />
   ) : (
-    <ExpandedToolResult content={full} onCollapse={() => setFull(null)} />
+    <ExpandedToolResult content={full} lead={lead} onCollapse={() => setFull(null)} />
   );
 }
 
@@ -97,10 +100,24 @@ const buttonClass = cn(
   'text-xs text-muted-foreground hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50',
 );
 
-function ExpandedToolResult({ content, onCollapse }: { content: string; onCollapse: () => void }) {
+function ExpandedToolResult({
+  content,
+  lead,
+  onCollapse,
+}: {
+  content: string;
+  lead?: ReactNode;
+  onCollapse: () => void;
+}) {
   return (
     <div className="flex flex-col gap-1">
-      <pre className="text-xs wrap-break-word whitespace-pre-wrap text-foreground">{content}</pre>
+      <pre
+        data-testid="tool-result-expand-full"
+        className="text-xs wrap-break-word whitespace-pre-wrap text-foreground"
+      >
+        {lead}
+        {content}
+      </pre>
       <button data-testid="tool-result-expand-collapse" type="button" className={buttonClass} onClick={onCollapse}>
         Collapse
       </button>

@@ -1,5 +1,6 @@
 /** What a tool's row opens on, by kind. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
+import { isTouchTranscript } from '../../transcript-density';
 import { ToolResultImageThumbs, resolveResultText, resultImages } from '../shared';
 import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 import {
@@ -10,12 +11,11 @@ import {
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
-import { BackgroundOutput } from './BackgroundOutput';
 import { CodeBody } from './CodeBody';
 import { DiffBody } from './DiffBody';
 import { ResultBlock, ResultText } from './ResultText';
+import { ShellBody } from './ShellBody';
 import { BodyNote, KeyValue, Surface } from './Surface';
-import { TerminalBody } from './TerminalBody';
 import { WebBody } from './WebBody';
 import { parseRead, plainLines } from './code-lines';
 import { useOpenEdit } from '../use-open-edit';
@@ -33,6 +33,8 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
     case 'write':
       return Boolean(argText(part, 'content'));
     case 'shell':
+      // On touch the row names a command in words, so its body shows the command line even before it prints.
+      if (isTouchTranscript() && status !== 'awaiting-approval') return true;
       return background || runsInBackground(part) || status === 'success' || status === 'failed';
     case 'mcp':
     case 'unknown':
@@ -83,33 +85,6 @@ function EditBody({ part, status }: ToolBodyProps) {
     <ResultBlock part={part} failed={false} testId="chat-edit-raw" />
   ) : (
     <BodyNote testId="chat-edit-unavailable">Diff unavailable</BodyNote>
-  );
-}
-
-function ShellBody({ part, status }: ToolBodyProps) {
-  const { text, truncated } = resolveResultText(part.result);
-  const background = useBackgroundStart(part.toolCallId) !== undefined || runsInBackground(part);
-  const command = argText(part, 'command') || argText(part, 'input');
-  const description = argText(part, 'description');
-  return (
-    <>
-      {description && (
-        <p data-testid="chat-bash-description" className="mb-1.5 text-meta/5.5 text-muted-foreground">
-          {description}
-        </p>
-      )}
-      {background ? (
-        <BackgroundOutput toolCallId={part.toolCallId} command={command} launch={text} />
-      ) : truncated ? (
-        <ResultText part={part} renderPreview={(output) => <TerminalBody id={part.toolCallId} output={output} />} />
-      ) : (
-        <TerminalBody
-          id={part.toolCallId}
-          command={command}
-          output={text || (status === 'running' ? '' : '(no output)')}
-        />
-      )}
-    </>
   );
 }
 

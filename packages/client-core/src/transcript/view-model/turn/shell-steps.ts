@@ -1,22 +1,9 @@
-/** Just enough shell to name a command line by its steps. Nothing is run or expanded. Pure. */
+/** Just enough shell to split a command line into its steps. Nothing is run or expanded. Pure. */
 
 export interface ShellStep {
   readonly words: readonly string[];
-  /** Fed by the step before it (`git status | head`): a filter of that step's output. */
+  /** Fed by the step before it through a pipe. */
   readonly piped: boolean;
-}
-
-const WRAPPER = /^(?:\S*\/)?(?:ba|da|k|z)?sh\s+(?:-[a-z]+\s+)*?-[a-z]*c[a-z]*\s+([\s\S]+)$/;
-
-/** `/bin/zsh -lc 'cd a && make'` → `cd a && make`. */
-export function unwrapShell(command: string): string {
-  let script = command.trim();
-  for (let match = WRAPPER.exec(script); match; match = WRAPPER.exec(script)) {
-    const inner = shellSteps(match[1]!)?.[0]?.words[0];
-    if (inner === undefined) return script;
-    script = inner.trim();
-  }
-  return script;
 }
 
 class Splitter {

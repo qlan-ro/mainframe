@@ -121,7 +121,7 @@ it.each([
 const compound = `/bin/zsh -lc 'cd examples && git status -sb | head -5; tail -4 build.log'`;
 it.each([
   ['desktop', undefined, `Running ${compound}`, `Ran ${compound}`, `Failed to run ${compound}`],
-  ['touch', 'touch', ...Array(3).fill('Check git status and read the end of build.log')],
+  ['touch', 'touch', ...Array(3).fill('Check Git status and read build.log')],
 ])('names a bare command line on %s, live and settled, and keeps it in the body', (_on, density, ...titles) => {
   const [going, settled, failure] = titles as string[];
   if (density) document.documentElement.dataset.transcriptDensity = density;

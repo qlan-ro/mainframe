@@ -149,7 +149,7 @@ describe('a command that says what it is for', () => {
 describe('a bare command line on a touch screen', () => {
   const touch = { describeCommands: true };
   const compound = `/bin/zsh -lc 'cd examples && git status -sb | head -5; tail -4 build.log'`;
-  const words = { verb: 'Check', target: 'git status and read the end of build.log', mono: false };
+  const words = { verb: 'Check', target: 'Git status and read build.log', mono: false };
 
   it.each<[string, ToolStatus, Partial<ReturnType<typeof row>>]>([
     ['running', 'running', { ...words, receipt: undefined }],
