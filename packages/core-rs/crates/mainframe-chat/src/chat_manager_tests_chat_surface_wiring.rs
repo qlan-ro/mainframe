@@ -214,7 +214,7 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
             .any(|e| matches!(e, ChatSurfaceEvent::GateRaised { .. }))
     );
 
-    mgr.interrupt_chat("c1").await;
+    mgr.interrupt_chat("c1").await.unwrap();
     // The CLI's SIGINT-triggered result arrives after the interrupt.
     sink.on_result(SessionResult {
         total_cost_usd: Some(0.0),

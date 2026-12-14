@@ -1,6 +1,6 @@
 //! A fresh process can resume a previous vendor session.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 /// Process-wide (not per-adapter) so a fresh `TestAdapter` built to model a
@@ -35,9 +35,18 @@ pub struct TestAdapter {
     /// actually received, in order (proves the spawn seam carries the flag
     /// exactly when the capability is on).
     pub spawn_no_persistence: Arc<Mutex<Vec<Option<bool>>>>,
+    /// Every session's spawned flag, so a test can end its CLI.
+    spawned: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
 }
 
 impl TestAdapter {
+    /// Every session's CLI exits unexpectedly, leaving its chat untouched.
+    pub fn exit_sessions(&self) {
+        for spawned in self.spawned.lock().unwrap().iter() {
+            spawned.store(false, Ordering::SeqCst);
+        }
+    }
+
     pub fn new(no_persistence: bool) -> Arc<Self> {
         Self::build(ADAPTER_ID, no_persistence, None)
     }
@@ -61,6 +70,7 @@ impl TestAdapter {
             spawn_ids: Arc::new(Mutex::new(Vec::new())),
             project_paths: Arc::new(Mutex::new(Vec::new())),
             spawn_no_persistence: Arc::new(Mutex::new(Vec::new())),
+            spawned: Arc::default(),
         })
     }
 }
@@ -97,13 +107,15 @@ impl Adapter for TestAdapter {
             .lock()
             .unwrap()
             .push(options.project_path.clone());
+        let spawned = Arc::new(AtomicBool::new(false));
+        self.spawned.lock().unwrap().push(Arc::clone(&spawned));
         Arc::new(TestSession {
             adapter_id: self.adapter_id,
             sink: self.sink.clone(),
             process_id: format!("process-{n}"),
             vendor_id: id,
             project_path: options.project_path,
-            spawned: std::sync::atomic::AtomicBool::new(false),
+            spawned,
             spawn_no_persistence: self.spawn_no_persistence.clone(),
         })
     }
@@ -121,7 +133,7 @@ struct TestSession {
     /// than reusing a live session), but a `send_message`-driven respawn within
     /// the SAME manager (the "next send after a CLI exit" path) needs a session
     /// that actually reports spawned once `spawn()` has run.
-    spawned: std::sync::atomic::AtomicBool,
+    spawned: Arc<AtomicBool>,
     /// Shared with the owning `TestAdapter` — `spawn` records into it.
     spawn_no_persistence: Arc<Mutex<Vec<Option<bool>>>>,
 }
@@ -176,10 +188,6 @@ impl AdapterSession for TestSession {
         ok()
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        // A real CLI exits on SIGINT; model the same "session gone, chat
-        // untouched" shape an unexpected exit leaves for `send_message`'s
-        // `!session_is_spawned` respawn guard.
-        self.spawned.store(false, Ordering::SeqCst);
         ok()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {

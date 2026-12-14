@@ -11,10 +11,10 @@ use super::super::facade_conn::StreamOp;
 use super::FacadeHub;
 use super::row_states::{ChatRows, SnapshotRows, TurnUpdates};
 
-fn turn_end(reason: StopReason) -> TurnEnd {
+fn turn_end(reason: Option<StopReason>) -> TurnEnd {
     match reason {
-        StopReason::Cancelled => TurnEnd::Stopped,
-        StopReason::Error | StopReason::Refusal => TurnEnd::Error,
+        Some(StopReason::Cancelled) => TurnEnd::Stopped,
+        Some(StopReason::Error | StopReason::Refusal) => TurnEnd::Error,
         _ => TurnEnd::Finished,
     }
 }
@@ -48,7 +48,7 @@ impl FacadeHub {
 
     /// The end belongs to the turn the chat's display shows last now: the
     /// one the run ran in.
-    pub(super) fn rows_turn_finished(&self, chat_id: &str, reason: StopReason) {
+    pub(super) fn rows_turn_finished(&self, chat_id: &str, reason: Option<StopReason>) {
         let turn = self.row_states.displayed_last_turn(chat_id);
         self.change_rows(chat_id, |rows| rows.turn_finished(turn, turn_end(reason)));
     }

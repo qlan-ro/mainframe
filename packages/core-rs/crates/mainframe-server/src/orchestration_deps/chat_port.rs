@@ -247,18 +247,16 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         chat_id: &'a str,
     ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
         Box::pin(async move {
-            if !self
+            let codex = self
                 .chats
                 .get_chat(chat_id)
-                .is_some_and(|chat| chat.adapter_id == "codex")
-            {
-                self.chats.interrupt_chat(chat_id).await;
-                return Ok(mainframe_types::adapter::InterruptOutcome::Stopped);
-            }
-            self.chats
-                .stop_chat(chat_id)
-                .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .is_some_and(|chat| chat.adapter_id == "codex");
+            let stopped = if codex {
+                self.chats.stop_chat(chat_id).await
+            } else {
+                self.chats.interrupt_chat(chat_id).await
+            };
+            stopped.map_err(|err| PortError::Internal(err.to_string()))
         })
     }
 

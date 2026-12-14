@@ -19,11 +19,12 @@ use tracing::debug;
 use super::super::facade_conn::{LazyFullEncoding, StreamOp};
 use super::FacadeHub;
 
-fn stop_reason(reason: TurnStopReason) -> StopReason {
+fn stop_reason(reason: TurnStopReason) -> Option<StopReason> {
     match reason {
-        TurnStopReason::Completed => StopReason::EndTurn,
-        TurnStopReason::Cancelled => StopReason::Cancelled,
-        TurnStopReason::Error => StopReason::Error,
+        TurnStopReason::Completed => Some(StopReason::EndTurn),
+        TurnStopReason::Cancelled => Some(StopReason::Cancelled),
+        TurnStopReason::Error => Some(StopReason::Error),
+        TurnStopReason::Unknown => None,
     }
 }
 

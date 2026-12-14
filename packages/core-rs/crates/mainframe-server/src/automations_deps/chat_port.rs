@@ -116,7 +116,7 @@ impl AgentChatPort for ChatManagerPort {
 
     fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
-            self.chats.interrupt_chat(chat_id).await;
+            let _ = self.chats.interrupt_chat(chat_id).await; /* expected */
         })
     }
 

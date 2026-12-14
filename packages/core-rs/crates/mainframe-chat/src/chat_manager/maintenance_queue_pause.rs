@@ -140,6 +140,36 @@ impl ChatShared {
 }
 
 impl ChatManager {
+    /// Holds the queue for a Stop; true when the Stop added the pause, which
+    /// it then takes back if it fails. Callers hold `queue-control`.
+    pub(super) fn pause_for_stop(&self, chat_id: &str) -> Result<bool, SendError> {
+        let added = self.shared.restore_queue_pause(chat_id).is_ok()
+            && !self.shared.queue_pauses.contains_key(chat_id);
+        let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
+        if outcome.changed {
+            self.notify_queue_changed(chat_id);
+        }
+        outcome.save_result?;
+        Ok(added)
+    }
+
+    /// A failed Stop leaves its turn running, so its pause would only stall
+    /// what waits behind that turn. Callers hold `queue-control`.
+    pub(super) fn end_failed_stop_pause(&self, chat_id: &str) {
+        if let Err(error) = self.shared.deps.idle_queue_set_pause(chat_id, None) {
+            tracing::warn!(chat_id, %error, "a failed Stop's queue pause stays");
+            return;
+        }
+        self.shared.with_queue_write_gate(chat_id, |_| {
+            self.shared.queue_pauses.remove(chat_id);
+            self.shared.drop_pause_overrides(chat_id);
+        });
+        self.notify_queue_changed(chat_id);
+        if !self.shared.queued_for_chat(chat_id).is_empty() {
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
+    }
+
     /// Resume ends a pause. The head still waits for the provider to be
     /// quiet; only Send now (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
