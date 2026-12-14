@@ -16,7 +16,11 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { setChatConfig, setChatTuning, type ChatConfigPatch } from '@/lib/api/chats';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { cancelDraftReplacement, reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
+import {
+  cancelDraftReplacement,
+  reinitializeDraftAdapter,
+  type DraftChoice,
+} from '@/features/sessions/new-thread/initialize-draft';
 import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
 import { mfToast } from '@/lib/toast';
@@ -51,9 +55,13 @@ function startingModel(adapters: AdapterInfo[], id: string): string {
   return adapters.find((candidate) => candidate.id === id)?.models.find((model) => model.isDefault)?.id ?? 'default';
 }
 
-export function useTuningSetters(ctx: TuningSetterContext) {
-  const { adapters, draft, port, patchChatId, draftId, guard, reconcileModelResponse } = ctx;
-  /** Drafts with an adapter still loading: a later choice outranks it. */
+function draftChoice(model?: string, effort?: EffortLevel): DraftChoice | undefined {
+  if (!model) return undefined;
+  return effort ? { model, effort } : { model };
+}
+
+/** Draft writes, where a later choice outranks an adapter still loading. */
+function useDraftWrites(adapters: AdapterInfo[]) {
   const loading = useRef(new Map<string, object>());
   /** A tuning choice on the draft's own adapter makes a load still out lose, so it cannot overwrite the choice. */
   const settleDraft = useCallback((id: string) => {
@@ -66,7 +74,33 @@ export function useTuningSetters(ctx: TuningSetterContext) {
     },
     [settleDraft],
   );
+  const switchDraftAdapter = useCallback(
+    (draftId: string, draft: DraftCfg, port: number, id: string, choice?: DraftChoice): Promise<void> => {
+      if (id === draft.adapterId) {
+        if (choice) patchDraft(draftId, choice);
+        else settleDraft(draftId);
+        return Promise.resolve();
+      }
+      const token = {};
+      loading.current.set(draftId, token);
+      const args = { localId: draftId, projectId: draft.projectId, port, defaultAdapterId: null, adapters };
+      return reinitializeDraftAdapter({ ...args, adapterId: id, choice })
+        .then(() => undefined)
+        .catch((err: unknown) =>
+          console.warn('[composer/useComposerTuning] setAdapter draft initialization failed', { err }),
+        )
+        .finally(() => {
+          if (loading.current.get(draftId) === token) loading.current.delete(draftId);
+        });
+    },
+    [adapters, patchDraft, settleDraft],
+  );
+  return { settleDraft, patchDraft, switchDraftAdapter };
+}
 
+type LiveContext = Pick<TuningSetterContext, 'port' | 'patchChatId' | 'reconcileModelResponse'>;
+
+function useLiveWrites({ port, patchChatId, reconcileModelResponse }: LiveContext) {
   const tune = useCallback(
     (tuning: SessionTuning, label: string) => {
       if (port == null || !patchChatId) return Promise.resolve(false);
@@ -110,7 +144,14 @@ export function useTuningSetters(ctx: TuningSetterContext) {
     },
     [port, patchChatId],
   );
+  return { tune, patchConfig, followWithEffort };
+}
 
+type DraftWrites = ReturnType<typeof useDraftWrites>;
+type LiveWrites = ReturnType<typeof useLiveWrites>;
+
+function useTuningChoices(ctx: TuningSetterContext, { patchDraft }: DraftWrites, { tune }: LiveWrites) {
+  const { draftId, port, patchChatId, guard } = ctx;
   const setEffort = useCallback(
     (effort: EffortLevel | null) => {
       if (draftId) return patchDraft(draftId, { effort });
@@ -129,7 +170,13 @@ export function useTuningSetters(ctx: TuningSetterContext) {
     },
     [draftId, guard, tune, port, patchChatId, patchDraft],
   );
+  return { setEffort, setFeature };
+}
 
+function useConfigChoices(ctx: TuningSetterContext, drafts: DraftWrites, live: LiveWrites) {
+  const { adapters, draft, port, draftId, guard } = ctx;
+  const { patchDraft, switchDraftAdapter } = drafts;
+  const { patchConfig, followWithEffort } = live;
   const setModel = useCallback(
     (model: string, { effort, onStart, onSettled }: ModelPickOptions = {}) => {
       if (draftId) return patchDraft(draftId, effort ? { model, effort } : { model });
@@ -147,29 +194,13 @@ export function useTuningSetters(ctx: TuningSetterContext) {
   const setAdapter = useCallback(
     (id: string, model?: string, effort?: EffortLevel): Promise<void> => {
       if (draftId && draft && port != null) {
-        const choice = model ? (effort ? { model, effort } : { model }) : undefined;
-        if (id === draft.adapterId) {
-          if (choice) patchDraft(draftId, choice);
-          else settleDraft(draftId);
-          return Promise.resolve();
-        }
-        const token = {};
-        loading.current.set(draftId, token);
-        const args = { localId: draftId, projectId: draft.projectId, port, defaultAdapterId: null, adapters };
-        return reinitializeDraftAdapter({ ...args, adapterId: id, choice })
-          .then(() => undefined)
-          .catch((err: unknown) =>
-            console.warn('[composer/useComposerTuning] setAdapter draft initialization failed', { err }),
-          )
-          .finally(() => {
-            if (loading.current.get(draftId) === token) loading.current.delete(draftId);
-          });
+        return switchDraftAdapter(draftId, draft, port, id, draftChoice(model, effort));
       }
       return patchConfig({ adapterId: id, model: model ?? startingModel(adapters, id) }, 'setAdapter').then((took) =>
         followWithEffort(took, effort),
       );
     },
-    [adapters, draft, draftId, patchConfig, port, followWithEffort, patchDraft, settleDraft],
+    [adapters, draft, draftId, patchConfig, port, followWithEffort, switchDraftAdapter],
   );
 
   const setPermissionMode = useCallback(
@@ -179,6 +210,11 @@ export function useTuningSetters(ctx: TuningSetterContext) {
     },
     [draftId, patchConfig],
   );
+  return { setModel, setAdapter, setPermissionMode };
+}
 
-  return { setEffort, setFeature, setModel, setAdapter, setPermissionMode };
+export function useTuningSetters(ctx: TuningSetterContext) {
+  const drafts = useDraftWrites(ctx.adapters);
+  const live = useLiveWrites(ctx);
+  return { ...useTuningChoices(ctx, drafts, live), ...useConfigChoices(ctx, drafts, live) };
 }
