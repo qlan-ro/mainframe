@@ -65,6 +65,7 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       isDisposed: () => this.disposed,
       sendRevision: () => this.sendRevision,
+      onSessionNotFound: () => void this.loader.relocate(),
     });
     this.actionHost = {
       getPort: () => this.port,
@@ -110,6 +111,7 @@ export class AcpChatController {
     dispatch: (event: ChatStateEvent) => this.dispatch(event),
     resolveClient: (profile: string) => this.resolveClient(profile),
     bindPlane: (client: AcpClientHandle) => this.plane.bindClient(client),
+    unbindPlane: () => this.plane.detach(),
     reactivatePlane: (client: AcpClientHandle, retryHistory?: boolean) => this.reactivatePlane(client, retryHistory),
   };
 
@@ -272,7 +274,15 @@ export class AcpChatController {
   public reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
     return this.config.reconcile(chatId, request);
   }
+  /** A `chat.updated` heard outside this chat's side-band: a move to another adapter applies even unsubscribed. */
+  public observeChat(chat: Chat): void {
+    if (chat.id !== this.daemonId || !this.state.chatConfig || chat.adapterId === this.state.chatConfig.adapterId)
+      return;
+    this.config.observe({ type: 'chat.config.updated', chat });
+    this.dispatch({ type: 'chat.config.updated', chat });
+  }
   private dispatch(event: ChatStateEvent): void {
+    if (event.type === 'chat.config.updated') void this.loader.follow(event.chat.adapterId);
     if (event.type === 'run.started' && event.optimistic) this.sendRevision += 1;
     if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
     if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {

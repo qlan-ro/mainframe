@@ -123,29 +123,14 @@ impl ChatConfigManager {
         };
         let was_spawned = self.detach_session(cell).await?;
 
-        let mut updates = ChatPatch::default();
         let mut chat = cell.lock_recover().chat.clone();
-        {
-            if let Some(adapter_id) = changes.adapter_id {
-                updates.adapter_id = Some(adapter_id.clone());
-                chat.adapter_id = adapter_id;
-            }
-            if let Some(model) = changes.model {
-                updates.model = Some(model.clone());
-                chat.model = Some(model);
-            }
-            if let Some(mode) = changes.permission_mode {
-                updates.permission_mode = Some(mode);
-                chat.permission_mode = Some(mode);
-            }
-            if let Some(plan) = changes.plan_mode {
-                updates.plan_mode = Some(plan);
-                chat.plan_mode = Some(plan);
-            }
-        }
+        let updates = store_changes(&mut chat, changes);
         let result = self.shared.prepare_update(chat_id, &updates);
         if result.is_ok() {
             cell.lock_recover().chat = chat.clone();
+            if let Some(adapter_id) = &updates.adapter_id {
+                self.lifecycle.notify_adapter_changed(chat_id, adapter_id);
+            }
         }
         let result = result.map(|update| update.emit(chat, None));
         // start_chat waits for offload claims, including our own.
@@ -155,6 +140,28 @@ impl ChatConfigManager {
         }
         result.map_err(ConfigError::from)
     }
+}
+
+/// The patch that stores `changes`, which are applied to `chat` too.
+fn store_changes(chat: &mut mainframe_types::chat::Chat, changes: ConfigUpdate) -> ChatPatch {
+    let mut updates = ChatPatch::default();
+    if let Some(adapter_id) = changes.adapter_id {
+        updates.adapter_id = Some(adapter_id.clone());
+        chat.adapter_id = adapter_id;
+    }
+    if let Some(model) = changes.model {
+        updates.model = Some(model.clone());
+        chat.model = Some(model);
+    }
+    if let Some(mode) = changes.permission_mode {
+        updates.permission_mode = Some(mode);
+        chat.permission_mode = Some(mode);
+    }
+    if let Some(plan) = changes.plan_mode {
+        updates.plan_mode = Some(plan);
+        chat.plan_mode = Some(plan);
+    }
+    updates
 }
 
 async fn apply_model(

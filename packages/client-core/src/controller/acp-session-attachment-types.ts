@@ -92,6 +92,8 @@ export interface AcpSessionAttachmentHost {
   resolveSessionCwd(client: AcpSessionClientPort): Promise<string>;
   onResumeStarted?(): void;
   onSubscriptionConfirmed?(): void;
+  /** A `session/resume` got `-32002`: this connection's profile no longer holds the session. */
+  onSessionNotFound?(): void;
   /** A live `notice`: transient information about the session, never replayed. */
   onNotice?(notice: Extract<SessionUpdate, { sessionUpdate: 'notice' }>): void;
   /** How many sends this client has started; buffered replay frames keep the count from when they arrived. */

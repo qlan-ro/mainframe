@@ -29,6 +29,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '../runtime/use-thread-items';
+import { chatControllerRegistry } from '../runtime/chat-controller-registry';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '../../../lib/daemon/ws-client';
 import { getHost } from '../../../lib/host';
@@ -131,7 +132,10 @@ export function useSessionListRouter(): void {
 
     const router = createSessionListRouter(daemonWs, {
       onReload: scheduleReload,
-      onChatUpdated: (_chat: Chat) => scheduleReload(),
+      onChatUpdated: (chat: Chat) => {
+        chatControllerRegistry.get(chat.id)?.observeChat(chat);
+        scheduleReload();
+      },
       onMarkUnread: (id) => {
         // Skip marking unread when the notification is for the active thread —
         // the active-thread effect already clears unread on focus, so marking

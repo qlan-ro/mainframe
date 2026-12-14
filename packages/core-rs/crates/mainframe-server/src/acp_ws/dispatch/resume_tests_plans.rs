@@ -105,7 +105,7 @@ async fn a_resume_sends_the_current_plans_before_its_reply() {
             Vec::new()
         };
         let chat_id = chat_with_steps(&ctx, steps).await;
-        let (_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".into());
+        let (_id, connection, mut rx) = ctx.chat.facade_hub.register("claude".into());
         let mut request = resume_request(1, &chat_id);
         request.params.as_mut().unwrap()["replayFrom"] = cursor.clone();
         let port = PlanGatePort(plans.then(plan_gate));
