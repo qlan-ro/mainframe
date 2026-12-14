@@ -53,6 +53,10 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 
 ## Touch mode
 
+On iPhone, the embedded transcript shows questions and approvals above
+the native composer. The desktop model picker stays out of the phone bundle.
+When no request is open, the transcript footer leaves no gap above the input.
+
 The embed opts into touch density at the document root. Live gates can use the
 available viewport height with a strip of transcript above. Actions pin to the
 bottom on taller viewports and scroll with the card when space is limited.
