@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Alert } from 'react-native';
 import type { ComponentProps } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ComposerToolbar } from '../composer/ComposerToolbar';
+import type { AttachmentSheet } from '../AttachmentSheet';
+import { ApiRequestError } from '../../../lib/api';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { Composer } from '../Composer';
 import { KeyboardDock } from '../KeyboardDock';
@@ -19,17 +22,15 @@ vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
 }));
-vi.mock('expo-image-picker', () => ({}));
+vi.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: async () => ({
+    canceled: false,
+    assets: [{ uri: 'file:///fern.jpg', base64: 'ZmVybg==', mimeType: 'image/jpeg', fileName: 'fern.jpg' }],
+  }),
+}));
 vi.mock('../composer/pasted-images', () => ({ imagesFromPaste: async () => [] }));
-vi.mock('../../../lib/api', () => ({
-  ApiRequestError: class ApiRequestError extends Error {
-    constructor(
-      public status: number,
-      public code?: string,
-    ) {
-      super(`HTTP ${status}`);
-    }
-  },
+vi.mock('../../../lib/api', async () => ({
+  ApiRequestError: (await import('@qlan-ro/mainframe-client-core/api/http')).ApiRequestError,
 }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: { adapters: [] }) => unknown) => select({ adapters: [] }),
@@ -39,13 +40,25 @@ vi.mock('../composer/ComposerSheets', () => ({ ComposerSheets: () => null }));
 vi.mock('../composer/PasteInputWrapper', () => ({
   PasteInputWrapper: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock('../AttachmentSheet', () => ({ AttachmentSheet: () => null }));
+vi.mock('../AttachmentSheet', () => ({
+  AttachmentSheet: ({ visible, onPickPhoto }: ComponentProps<typeof AttachmentSheet>) =>
+    visible ? (
+      <button type="button" onClick={onPickPhoto}>
+        Photo library
+      </button>
+    ) : null,
+}));
 vi.mock('../ImageLightbox', () => ({ ImageLightbox: () => null }));
 vi.mock('../composer/ComposerToolbar', () => ({
-  ComposerToolbar: ({ onSend, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
-    <button type="button" onClick={onSend}>
-      {isEditing ? 'Save edit' : 'Send'}
-    </button>
+  ComposerToolbar: ({ onSend, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
+    <>
+      <button type="button" onClick={onAttach}>
+        Attach
+      </button>
+      <button type="button" onClick={onSend}>
+        {isEditing ? 'Save edit' : 'Send'}
+      </button>
+    </>
   ),
 }));
 vi.mock('./TranscriptHost', () => ({
@@ -59,6 +72,7 @@ vi.mock('./TranscriptHost', () => ({
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   useComposerQuoteStore.setState({ quote: null });
+  vi.spyOn(Alert, 'alert').mockReset();
 });
 
 const draftField = () => screen.getByTestId('composer-input');
@@ -71,4 +85,79 @@ it.each([
   const { container } = render(ui());
   expect(avoiding(container)).toHaveLength(1);
   expect(avoiding(container)[0]).toContainElement(draftField());
+});
+
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const editRow = (n: number) => {
+  click('Show queued messages');
+  click(`Edit queued message ${n}`);
+};
+
+async function writeDraft() {
+  render(<EmbeddedComposer chatId="garden" />);
+  fireEvent.change(draftField(), { target: { value: 'Half-written note' } });
+  act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
+  click('Attach');
+  click('Photo library');
+  await waitFor(() => expect(screen.getByTestId('composer-thumbs')).toBeTruthy());
+}
+
+function expectDraft(text: string) {
+  expect(screen.queryByTestId('composer-cancel-edit')).toBeNull();
+  expect(draftField()).toHaveValue(text);
+  expect(screen.getByTestId('composer-quote-pill').textContent).toContain('The frost came early');
+  expect(screen.getAllByTestId(/^composer-thumbs-item-/)).toHaveLength(1);
+}
+
+it('sets the draft, its quote and its image aside while a queued message is edited', async () => {
+  await writeDraft();
+  editRow(2);
+  expect(draftField()).toHaveValue('Repot the basil');
+  expect(screen.queryByTestId('composer-quote-pill')).toBeNull();
+  expect(screen.queryByTestId('composer-thumbs')).toBeNull();
+});
+
+it.each([
+  { name: 'cancelling', end: () => fireEvent.click(screen.getByTestId('composer-cancel-edit')) },
+  { name: 'saving', end: () => click('Save edit') },
+  {
+    name: 'removing the edited message',
+    end: () => {
+      click('Show queued messages');
+      click('Remove queued message 2');
+    },
+  },
+  {
+    name: 'switching to another message and cancelling',
+    end: () => {
+      editRow(1);
+      expect(draftField()).toHaveValue('Water the ferns');
+      fireEvent.click(screen.getByTestId('composer-cancel-edit'));
+    },
+  },
+])('gives the draft back after $name', async ({ end }) => {
+  await writeDraft();
+  editRow(2);
+  fireEvent.change(draftField(), { target: { value: 'Repot the basil and the mint' } });
+  end();
+  await waitFor(() => expectDraft('Half-written note'));
+});
+
+it('keeps editing after a failed save and still gives the draft back afterwards', async () => {
+  request.mockResolvedValueOnce(false);
+  await writeDraft();
+  editRow(2);
+  click('Save edit');
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Queued edit failed', expect.any(String)));
+  expect(draftField()).toHaveValue('Repot the basil');
+  fireEvent.click(screen.getByTestId('composer-cancel-edit'));
+  expectDraft('Half-written note');
+});
+
+it('keeps both the draft and the edit when the queued message was already sent', async () => {
+  request.mockRejectedValueOnce(new ApiRequestError('Gone', [], 409, 'queued_message_gone'));
+  await writeDraft();
+  editRow(2);
+  click('Save edit');
+  await waitFor(() => expectDraft('Half-written note\n\nRepot the basil'));
 });

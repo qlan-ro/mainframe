@@ -44,8 +44,9 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
             });
           }}
           onRemove={(row) => {
-            void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
-              Alert.alert('Could not remove queued message'),
+            void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).then(
+              () => setEditing((current) => (current?.messageId === row.messageId ? null : current)),
+              () => Alert.alert('Could not remove queued message'),
             );
           }}
         />

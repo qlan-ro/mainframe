@@ -302,6 +302,9 @@ export const Dimensions = { get: () => ({ width: 390, height: 844, scale: 3, fon
 
 export const Platform = { OS: 'ios', select: (obj: Record<string, unknown>) => obj.ios ?? obj.default };
 
+// Tests spy on `Alert.alert` to see what the user was told.
+export const Alert = { alert: (_title: string, _message?: string) => {} };
+
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
 export const Linking = { openURL: async (_url: string) => undefined };
