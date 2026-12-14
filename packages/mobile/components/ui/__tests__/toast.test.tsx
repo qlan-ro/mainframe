@@ -8,6 +8,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { ToastHost } from '../toast';
 import { useToastStore, showToast } from '../../../store/toast';
+import { Keyboard } from '../../../vitest.rn-mock';
 
 describe('ToastHost', () => {
   beforeEach(() => {
@@ -68,5 +69,18 @@ describe('ToastHost', () => {
       vi.advanceTimersByTime(100);
     });
     expect(queryByTestId('toast')).toBeNull();
+  });
+
+  it('stays above the keyboard while the user types', () => {
+    const { getByTestId } = render(<ToastHost />);
+    act(() => {
+      Keyboard.emit('keyboardWillShow', { endCoordinates: { height: 336, screenY: 508 } });
+      showToast('"Fictional review" · Done');
+    });
+    const overlay = getByTestId('toast').parentElement as HTMLElement;
+    expect(parseFloat(overlay.style.bottom)).toBeGreaterThan(336);
+
+    act(() => Keyboard.emit('keyboardWillHide'));
+    expect(parseFloat(overlay.style.bottom)).toBeLessThan(336);
   });
 });

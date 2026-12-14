@@ -47,7 +47,7 @@ export function EmbeddedChat({
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry, find } = useTranscriptHost();
   const search = useChatFind(chatId, find);
-  useTaskResultToasts(chatId);
+  useTaskResultToasts(chatId, focused);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
