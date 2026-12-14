@@ -10,8 +10,8 @@ import {
   lenientArray,
   type AvailableCommand,
   type CommandOrigin,
-  type SessionUpdate,
 } from '@qlan-ro/mainframe-types';
+import { SessionListStore, type UpdateSource } from './session-list-store';
 
 export interface SlashCommand {
   name: string;
@@ -20,8 +20,6 @@ export interface SlashCommand {
   /** Absent when the server says nothing about where the command comes from. */
   origin?: CommandOrigin;
 }
-
-type UpdateSource = (listener: (sessionId: string, update: SessionUpdate) => void) => () => void;
 
 const CommandListSchema = lenientArray(AvailableCommandSchema);
 
@@ -51,29 +49,11 @@ export function matchSlashCommand(
   return { name: match[1]!, ...(input ? { input } : {}) };
 }
 
-export class SessionCommandStore {
-  private readonly lists = new Map<string, SlashCommand[]>();
-  private readonly listeners = new Set<() => void>();
-
+export class SessionCommandStore extends SessionListStore<SlashCommand> {
   constructor(updates: UpdateSource) {
+    super(readSlashCommands);
     updates((sessionId, update) => {
-      if (update.sessionUpdate === 'available_commands_update') this.replace(sessionId, update.availableCommands);
+      if (update.sessionUpdate === 'available_commands_update') this.update(sessionId, update.availableCommands);
     });
-  }
-
-  /** `raw` is the session's complete list, as a setup reply or an update carries it. */
-  replace(sessionId: string, raw: unknown): void {
-    this.lists.set(sessionId, readSlashCommands(raw));
-    for (const listener of this.listeners) listener();
-  }
-
-  /** Undefined until the session has been set up on this connection. */
-  get(sessionId: string): readonly SlashCommand[] | undefined {
-    return this.lists.get(sessionId);
-  }
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
   }
 }

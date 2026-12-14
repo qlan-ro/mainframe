@@ -3,7 +3,8 @@
  * `session/list`, `session/resume`, `session/close`, `session/set_title` and
  * `session/delete`. A refusal rejects with the daemon's `RpcError` (`-32602`
  * for a bad cwd, cursor or title, `-32002` for an unknown or inactive
- * session), so callers branch on `code`, never on text.
+ * session), so callers branch on `code`, never on text. Close and delete count
+ * a `-32002` as done, as the protocol asks.
  */
 import {
   CloseSessionResponseSchema,
@@ -28,17 +29,10 @@ import {
 } from '@qlan-ro/mainframe-types';
 import type { SessionMethods } from './acp-capability-state';
 import type { RpcConnection } from './acp-rpc-connection';
-import { RpcError } from './acp-rpc-error';
-import type { SessionCommandStore } from './sessions/session-commands';
-import { SESSION_NOT_FOUND, type SessionConfigStore } from './sessions/session-config';
+import { isSessionNotFound } from './sessions/session-config';
+import { forgetSessionLists, installSessionLists, type SessionLists } from './sessions/session-list-store';
 
 type Requester = Pick<RpcConnection, 'sendRequest'>;
-
-/** Where a setup reply's lists go; a session that leaves the connection drops its settings. */
-export interface SessionLists {
-  commands?: SessionCommandStore;
-  config?: SessionConfigStore;
-}
 
 export interface ResumeArgs {
   sessionId: string;
@@ -52,7 +46,7 @@ export interface ResumeArgs {
   onReply?: (response: ResumeSessionResponse) => void;
 }
 
-/** `lists` take the reply's lists inside the reply's frame handler, before any update for the session. */
+/** `lists` take the reply's lists, replacing any they held, before any update for the session. */
 export async function newSession(
   connection: Requester,
   request: NewSessionRequest,
@@ -61,8 +55,7 @@ export async function newSession(
   let parsed: NewSessionResponse | undefined;
   const raw = await connection.sendRequest('session/new', request, (result) => {
     parsed = NewSessionResponseSchema.parse(result);
-    lists?.commands?.replace(parsed.sessionId, parsed.availableCommands);
-    lists?.config?.replace(parsed.sessionId, parsed.configOptions);
+    installSessionLists(lists, parsed.sessionId, parsed);
   });
   return parsed ?? NewSessionResponseSchema.parse(raw);
 }
@@ -89,10 +82,22 @@ export async function listAllSessions(
   return sessions;
 }
 
-/** Stops the session's work and ends its membership on this connection; the saved session stays resumable. */
+/**
+ * Stops the session's work and ends its membership on this connection; the saved session stays
+ * resumable. A session the daemon does not know, or that is not active here, counts as closed.
+ */
 export async function closeSession(connection: Requester, sessionId: string, lists?: SessionLists): Promise<void> {
-  CloseSessionResponseSchema.parse(await connection.sendRequest('session/close', { sessionId }));
-  lists?.config?.forget(sessionId);
+  await settleUnlessUnknown(connection.sendRequest('session/close', { sessionId }), CloseSessionResponseSchema.parse);
+  forgetSessionLists(lists, sessionId);
+}
+
+/** Parses the reply; a `-32002` resolves as if the session were already gone, and any other refusal rejects. */
+async function settleUnlessUnknown(reply: Promise<unknown>, parse: (result: unknown) => unknown): Promise<void> {
+  try {
+    parse(await reply);
+  } catch (error) {
+    if (!isSessionNotFound(error)) throw error;
+  }
 }
 
 function requireAdvertised(methods: SessionMethods, name: keyof SessionMethods, method: string): void {
@@ -117,12 +122,8 @@ export async function deleteSession(
   lists?: SessionLists,
 ): Promise<void> {
   requireAdvertised(methods, 'delete', 'session/delete');
-  try {
-    DeleteSessionResponseSchema.parse(await connection.sendRequest('session/delete', request));
-  } catch (error) {
-    if (!(error instanceof RpcError && error.code === SESSION_NOT_FOUND)) throw error;
-  }
-  lists?.config?.forget(request.sessionId);
+  await settleUnlessUnknown(connection.sendRequest('session/delete', request), DeleteSessionResponseSchema.parse);
+  forgetSessionLists(lists, request.sessionId);
 }
 
 function windowedReplay(capabilities: MainframeCapabilities | null): boolean {
@@ -157,8 +158,7 @@ export async function resumeSession(
   let parsed: ResumeSessionResponse | undefined;
   const raw = await connection.sendRequest('session/resume', resumeRequest(args, capabilities), (result) => {
     parsed = ResumeSessionResponseSchema.parse(result);
-    lists?.commands?.replace(args.sessionId, parsed.availableCommands);
-    lists?.config?.replace(args.sessionId, parsed.configOptions);
+    installSessionLists(lists, args.sessionId, parsed);
     args.onReply?.(parsed);
   });
   return parsed ?? ResumeSessionResponseSchema.parse(raw);

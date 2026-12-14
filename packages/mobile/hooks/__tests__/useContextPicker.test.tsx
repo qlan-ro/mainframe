@@ -12,7 +12,7 @@ vi.mock('../../lib/api', () => ({
 
 import { getAgents, getCommands, getSkills, resolveSessionTranscripts, searchFiles } from '../../lib/api';
 import { useChatsStore } from '../../store/chats';
-import { setSessionCommands, useSessionCommandsStore } from '../../store/session-commands';
+import { clearSessionCommands, setSessionCommands } from '../../store/session-commands';
 import { useContextPicker, type PickerItem } from '../useContextPicker';
 
 function chat(id: string, title: string, extra: Record<string, unknown> = {}): Chat {
@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getAgents).mockResolvedValue([]);
   vi.mocked(searchFiles).mockResolvedValue([]);
-  useSessionCommandsStore.setState({ chatId: null, commands: [] });
+  clearSessionCommands();
   useChatsStore.setState({
     chats: [
       chat('current', 'This chat'),
@@ -119,8 +119,11 @@ describe('slash commands', () => {
     expect(result.current.selectItem(result.current.items[3]!)).toBe('/fmt ');
   });
 
-  it('keeps the project lists while only another chat has a session list', async () => {
-    setSessionCommands('other', listed);
+  it.each<[string, () => void]>([
+    ['only another chat has a session list', () => setSessionCommands('other', listed)],
+    ['the open chat’s session left the page’s connection', () => setSessionCommands('current', null)],
+  ])('keeps the project lists while %s', async (_case, hold) => {
+    hold();
     const { result } = setup('/');
     await waitFor(() =>
       expect(offered(result.current.items)).toEqual([
@@ -128,6 +131,14 @@ describe('slash commands', () => {
         ['skill', 'review', 'claude'],
       ]),
     );
+  });
+
+  it('offers nothing when the open chat’s session lists no commands', async () => {
+    setSessionCommands('current', []);
+    const { result } = setup('/');
+    await waitFor(() => expect(getSkills).toHaveBeenCalled());
+    await act(async () => {});
+    expect(result.current.items).toEqual([]);
   });
 });
 
