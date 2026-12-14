@@ -19,7 +19,7 @@ fn turn_updates(frames: &[Value]) -> Vec<Value> {
 
 #[tokio::test]
 async fn live_turn_updates_reach_only_a_turn_rows_client() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (_, items, mut items_rx) = hub.register("mock-cli".to_string());
     let (_, rows, mut rows_rx) = hub.register("mock-cli".to_string());
@@ -91,7 +91,7 @@ fn inflate(data: &str) -> Value {
 
 #[tokio::test]
 async fn a_compressed_rows_snapshot_carries_the_same_rows_in_batches() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (_, plain, mut plain_rx) = hub.register("mock-cli".to_string());
     plain.mark_turn_rows_opted_in();
@@ -140,7 +140,7 @@ fn revision(messages: Vec<mainframe_types::display::DisplayMessage>) -> ChatSurf
 /// end is recorded against its own turn, so the first keeps its stop.
 #[tokio::test]
 async fn unattended_runs_keep_their_own_ends_for_a_client_that_attaches_later() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let all = transcript();
     let run = |stop_reason| {
@@ -203,7 +203,7 @@ fn pairs(expected: &[(&str, &str)]) -> Vec<(String, String)> {
 #[tokio::test]
 async fn a_resume_restates_only_the_compaction_still_running() {
     use mainframe_chat::chat_surface::CompactionPhase::{Completed, Ended, Started};
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
     let failed = Ended {
@@ -242,7 +242,7 @@ async fn a_resume_restates_only_the_compaction_still_running() {
 #[tokio::test]
 async fn progress_raised_during_a_resume_never_outlives_its_compaction() {
     use mainframe_chat::chat_surface::CompactionPhase::{Completed, Ended, Started};
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".into());
     let emit = |phase| {

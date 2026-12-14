@@ -46,8 +46,8 @@ use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use tracing::error;
 
 /// `check_resume` read the chat before this resume claimed it, so a provider
-/// switch in between dropped no claim here. Read once the claim exists, a
-/// chat now on another adapter gives the claim up.
+/// switch or delete in between dropped no claim here. Read once the claim
+/// exists, a chat this profile can no longer serve gives the claim up.
 pub(super) async fn refuse_moved(
     ctx: &AppCtx,
     connection: &FacadeConnection,
@@ -57,13 +57,11 @@ pub(super) async fn refuse_moved(
     let Some(session_id) = session_id else {
         return false;
     };
-    let id = session_id.to_string();
-    let stored = ctx.core.db.call(move |db| db.chats.get(&id)).await;
-    if !matches!(stored, Ok(Some(chat)) if chat.adapter_id != connection.profile) {
+    let Err(refusal) = super::super::session_scope::profile_chat(ctx, connection, session_id).await
+    else {
         return false;
-    }
-    let gone = rpc::session_not_found(session_id);
-    connection.send_json(&rpc::error_response(request.id.clone(), gone));
+    };
+    connection.send_json(&rpc::error_response(request.id.clone(), refusal));
     connection.forget_chat(session_id);
     true
 }
