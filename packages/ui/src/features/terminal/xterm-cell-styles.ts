@@ -8,11 +8,7 @@ interface TerminalInternals {
   _core?: { _renderService?: { _renderer?: { value?: { _rowFactory?: DomRowFactory } } } };
 }
 
-/**
- * xterm 6's DOM renderer writes per-cell colours (minimum contrast, truecolour, selection) as a
- * `style` attribute, which WebKit drops under the desktop's nonce style policy. CSSOM writes pass.
- * terminal-cell-colours.test.tsx fails if an xterm upgrade moves this hook.
- */
+// WebKit accepts CSSOM writes under the desktop nonce policy but drops xterm's style attributes.
 export function writeCellStylesThroughCssom(term: Terminal): void {
   const factory = (term as unknown as TerminalInternals)._core?._renderService?._renderer?.value?._rowFactory;
   if (typeof factory?._addStyle !== 'function') return;

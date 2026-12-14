@@ -1,7 +1,7 @@
 /** Real xterm cell colours under the desktop style policy, which drops `style` attribute writes. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { contrast, resolveOklch, toRgba } from '@/styles/__tests__/css-color';
-import { disposeCachedTerminal, getOrCreate } from '../terminal-cache';
+import { disposeCachedTerminal } from '../terminal-cache-lifecycle';
 
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 
@@ -16,7 +16,9 @@ beforeEach(() => {
   const metrics = { width: 7, fontBoundingBoxAscent: 11, fontBoundingBoxDescent: 3 };
   const context = new Proxy({}, { get: (_, key) => (key === 'measureText' ? () => metrics : () => undefined) });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }));
+  vi.stubGlobal('matchMedia', () =>
+    Object.assign(new EventTarget(), { matches: false, addListener() {}, removeListener() {} }),
+  );
 });
 
 afterEach(() => {
@@ -28,20 +30,27 @@ afterEach(() => {
 });
 
 const lines = {
-  'pasted command in reverse video': '\x1b[7mgit clone repo\x1b[27m',
-  'blue URL inside reverse video': '\x1b[7mopen \x1b[34mhttps://example.com\x1b[39m now\x1b[27m',
-  'blue URL in plain text': 'open \x1b[34mhttps://example.com\x1b[39m now',
+  'pasted command in reverse video': { line: '\x1b[7mgit clone repo\x1b[27m', text: 'git clone repo' },
+  'blue URL inside reverse video': {
+    line: '\x1b[7mopen \x1b[34mhttps://example.com\x1b[39m now\x1b[27m',
+    text: 'open https://example.com now',
+  },
+  'blue URL in plain text': {
+    line: 'open \x1b[34mhttps://example.com\x1b[39m now',
+    text: 'open https://example.com now',
+  },
 };
 
 const cases = (['light', 'dark'] as const).flatMap((mode) =>
-  Object.entries(lines).flatMap(([name, line]) => [
-    { mode, name, line, selected: false },
-    { mode, name: `selected ${name}`, line, selected: true },
+  Object.entries(lines).flatMap(([name, { line, text }]) => [
+    { mode, name, line, text, selected: false },
+    { mode, name: `selected ${name}`, line, text, selected: true },
   ]),
 );
 
-it.each(cases)('keeps $name readable in $mode', async ({ mode, line, selected }) => {
+it.each(cases)('keeps $name readable in $mode', async ({ mode, line, text, selected }) => {
   root.classList.toggle('dark', mode === 'dark');
+  const { getOrCreate } = await import('../terminal-cache');
   const { wrapper, term } = getOrCreate('colours');
   document.body.append(wrapper);
   await new Promise<void>((done) => term.write(line, done));
@@ -49,7 +58,7 @@ it.each(cases)('keeps $name readable in $mode', async ({ mode, line, selected })
 
   const row = () => wrapper.querySelector('.xterm-rows > div')!;
   await vi.waitFor(() => {
-    expect(row().textContent).toContain('o');
+    expect(row().textContent!.trimEnd()).toBe(text);
     if (selected) expect(row().querySelector('.xterm-decoration-top')).not.toBeNull();
   });
 
