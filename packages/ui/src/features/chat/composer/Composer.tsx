@@ -7,7 +7,8 @@
  *
  * Native ~90%: Root/Input own the draft + submit. The card holds, top to
  * bottom, the queue (C10), the draft's attachments and quotes, the field, and
- * the toolbar: `+`, model, permissions, Context button, Stop / Send (C4).
+ * the toolbar: `+` and permissions on the left; the context ring, model, Stop
+ * and Send on the right (C4).
  *
  * Mounted in the thread's sticky footer, a plain div. It is deliberately not
  * `ThreadPrimitive.ViewportFooter`, whose height aui would count as "at bottom"
@@ -33,19 +34,20 @@ import { ComposerSegments } from './segments/ComposerSegments';
 import { useComposerSegments } from './segments/segment-store';
 import { useSubmitComposition } from './segments/use-submit-composition';
 import { SendControls } from './send/SendControls';
-import { useEnterMode } from './send/use-enter-mode';
+import { runningHint } from './send/delivery-hint';
+import { useCanSteer, useEnterMode } from './send/use-enter-mode';
+import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
 import { TopStrip } from './strips/TopStrip';
 
-/** What an empty field says (C7). */
+/** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean): string {
   const isRunning = useAuiState((s) => s.thread.isRunning);
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
+  const canSteer = useCanSteer();
   if (hasLiveQuote) return 'Add a message…';
-  if (isRunning) {
-    return enter === 'steer' ? 'Steer the agent, ⌥↵ to queue…' : 'Queue a message for when the agent finishes…';
-  }
+  if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
@@ -161,7 +163,7 @@ function ComposerCard({
             </InputGroupAddon>
 
             {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-            <div className="relative max-h-48 overflow-y-auto">
+            <div className="relative max-h-48 min-h-13 overflow-y-auto @max-[400px]/composer:min-h-0">
               <ComposerField
                 bridge={chipField}
                 textareaRef={textareaRef}
@@ -179,13 +181,12 @@ function ComposerCard({
               className="min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
             >
               <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
-              <ComposerToolbar ref={toolbarRef} variant={variant} />
-              <span className="min-w-0 flex-1" aria-hidden />
-              {/* In narrow composers this group wraps onto its own row, so nothing truncates. */}
-              <div className="flex shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
-                <ComposerContext />
-                <SendControls submit={submit} />
-              </div>
+              <ComposerToolbar
+                ref={toolbarRef}
+                variant={variant}
+                context={<ComposerContext />}
+                actions={<SendControls submit={submit} />}
+              />
             </InputGroupAddon>
           </InputGroup>
         </ComposerPrimitive.AttachmentDropzone>

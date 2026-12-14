@@ -27,7 +27,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `chat-composer-edit-save`
 - `chat-composer-edit-toolbar`
 - `chat-composer-frame`
-- `chat-composer-send-running`
 - `chat-composer-toolbar`
 - `chat-context-not-preserved-${…}`
 - `chat-context-not-preserved-dismiss-${…}`

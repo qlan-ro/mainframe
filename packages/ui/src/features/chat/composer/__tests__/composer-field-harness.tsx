@@ -18,9 +18,22 @@ import { ComposerEditProvider } from '../edit/composer-edit-context';
 
 export const cyclePermission = vi.fn();
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
-  ComposerToolbar: ({ ref }: { ref?: React.Ref<{ cyclePermission: () => void }> }) => {
+  ComposerToolbar: ({
+    ref,
+    context,
+    actions,
+  }: {
+    ref?: React.Ref<{ cyclePermission: () => void }>;
+    context?: React.ReactNode;
+    actions?: React.ReactNode;
+  }) => {
     useImperativeHandle(ref, () => ({ cyclePermission }));
-    return null;
+    return (
+      <>
+        {context}
+        {actions}
+      </>
+    );
   },
 }));
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));

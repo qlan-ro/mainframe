@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -80,7 +79,6 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
                 className="size-1.5 shrink-0 rounded-full bg-warning"
               />
             )}
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[385px]/composer:hidden" />
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>

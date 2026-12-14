@@ -132,11 +132,12 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
       <PopoverTrigger asChild>
         <Button
           ref={trigger}
+          aria-label={`Context ${displayPercent}% used`}
           aria-describedby={descriptionId}
-          variant="outline"
-          size="xs"
+          variant="ghost"
+          size="icon-sm"
           data-testid="composer-context-percent"
-          className={cn('px-1.5 text-meta tabular-nums focus-visible:focus-line-inset', tone)}
+          className={cn('size-7 rounded-md hover:bg-sidebar-accent focus-visible:focus-line', tone)}
           {...pointer}
           onFocus={focus}
           onClick={activate}
@@ -147,7 +148,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
             }
           }}
         >
-          {displayPercent}% context
+          <ContextRing percent={displayPercent} />
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -171,6 +172,29 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
         {full && <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
       </PopoverContent>
     </Popover>
+  );
+}
+
+const RING_RADIUS = 6;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** The usage as a 16px ring: a faint track, filled clockwise from the top (#625). */
+function ContextRing({ percent }: { percent: number }) {
+  const filled = (Math.min(100, Math.max(0, percent)) / 100) * RING_LENGTH;
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
+      <circle cx="8" cy="8" r={RING_RADIUS} fill="none" strokeWidth="2" className="stroke-current opacity-20" />
+      <circle
+        cx="8"
+        cy="8"
+        r={RING_RADIUS}
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={`${filled} ${RING_LENGTH}`}
+        className={cn('stroke-current', filled === 0 && 'hidden')}
+      />
+    </svg>
   );
 }
 

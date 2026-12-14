@@ -2,13 +2,12 @@
 
 /**
  * The composer's model control: provider dot, model name, effort as a dimmed
- * suffix ("Opus 4.5 High", C5). While a turn runs the model is locked but the
+ * suffix ("Opus 4.5 High", C5), as plain text with no chevron (#626). While a turn runs the model is locked but the
  * label stays readable: `aria-disabled`, not `disabled`, so the tooltip that
  * says why still opens.
  */
 
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ProviderDot } from '@/features/shared/ProviderDot';
 import { modelSelectionHint } from '@/lib/cli-model';
@@ -55,7 +54,6 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>
-            <ChevronDown className={cn('size-3 shrink-0 text-muted-foreground', disabled && 'hidden')} />
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>

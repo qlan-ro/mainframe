@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 it.each<[string, Partial<Scene>, string | null]>([
-  ['an empty local draft', { id: '__LOCALID_draft', saved: null }, '0% context'],
+  ['an empty local draft', { id: '__LOCALID_draft', saved: null }, 'Context 0% used'],
   ['a draft whose first send is creating the chat', { id: '__LOCALID_sending', saved: null, empty: false }, null],
   ['an empty draft the daemon already knows', { id: '__LOCALID_adopting' }, null],
   ['an empty chat without a report', { id: 'side-chat' }, null],
@@ -90,22 +90,25 @@ it.each<[string, Partial<Scene>, string | null]>([
   [
     'a reopened chat with saved totals',
     { saved: { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 } },
-    '95% context',
+    'Context 95% used',
   ],
 ])('reads the gauge for %s', async (_case, next, name) => {
   show(next);
 
-  expect(screen.queryAllByRole('button').map((el) => el.textContent)).toEqual(name ? [name] : []);
+  // A ring, not a label: the percentage is the button's name, never its text.
+  expect(screen.queryAllByRole('button').map((el) => [el.getAttribute('aria-label'), el.textContent])).toEqual(
+    name ? [[name, '']] : [],
+  );
   expect(getContextBreakdown).not.toHaveBeenCalled();
 });
 
 it.each([
-  [79, '79% context', 'text-muted-foreground!', false],
-  [80, '80% context', 'text-warning!', false],
-  [94, '94% context', 'text-warning!', false],
+  [79, 'Context 79% used', 'text-muted-foreground!', false],
+  [80, 'Context 80% used', 'text-warning!', false],
+  [94, 'Context 94% used', 'text-warning!', false],
   // The label rounds up; Compact waits for a real 95.
-  [94.6, '95% context', 'text-warning!', false],
-  [95, '95% context', 'text-crit!', true],
+  [94.6, 'Context 95% used', 'text-warning!', false],
+  [95, 'Context 95% used', 'text-crit!', true],
 ])('at %s %% reads "%s" in %s, and offers Compact: %s', async (percent, name, ink, compact) => {
   show(at(percent));
   await open();

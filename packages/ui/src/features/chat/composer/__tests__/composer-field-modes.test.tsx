@@ -77,8 +77,8 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean }, string]>([
     ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
     ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
-    ['mid-run', { started: true, running: true }, {}, 'Queue a message for when the agent finishes…'],
-    ['mid-run with steer preferred', { running: true }, { steer: true }, 'Steer the agent, ⌥↵ to queue…'],
+    ['mid-run', { started: true, running: true }, {}, 'Enter to queue · Alt+Enter to steer'],
+    ['mid-run with steer preferred', { running: true }, { steer: true }, 'Enter to steer · Alt+Enter to queue'],
     ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
   ])('placeholder %s', async (_when, props, { steer, quote }, expected) => {
     if (steer) useUiPrefs.setState({ enterWhileRunning: 'steer' });

@@ -1,6 +1,6 @@
 /**
  * The composer's right end (C8, C9): Send when idle; Stop while anything runs, naming and ending all of it;
- * Stop plus the Queue / Steer split once there is something to send into a running turn.
+ * Stop plus one send arrow once there is something to send into a running turn.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -89,12 +89,11 @@ const buttons = () =>
   });
 
 describe('what it shows', () => {
-  const SPLIT = ['Queue message', 'Queue or steer'];
   it.each<[string, World, string[]]>([
     ['nothing to send', {}, ['(Send)']],
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Stop the turn', ...SPLIT]],
+    ['a running turn and a draft', { running: true, draft: true }, ['Stop the turn', 'Queue message']],
     ['a turn being stopped', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
     ['sub-agents alone', { delegated: TWO_AGENTS }, ['Stop 2 sub-agents']],
     ['sub-agents alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Stop 2 sub-agents', 'Send']],
@@ -196,43 +195,32 @@ describe('Stop', () => {
   });
 });
 
-describe('the Queue / Steer split', () => {
-  const openMenu = () => fireEvent.pointerDown(screen.getByTestId('chat-composer-send-options'), { button: 0 });
+describe('the send arrow while a turn runs', () => {
+  const arrow = () => screen.getByTestId('chat-composer-send-running');
 
-  it.each<[EnterWhileRunning, string, EnterWhileRunning, Record<EnterWhileRunning, string>]>([
-    ['queue', 'Queue message', 'steer', { queue: '↵', steer: '⌥↵' }],
-    ['steer', 'Steer: add to the running turn', 'queue', { queue: '⌥↵', steer: '↵' }],
-  ])('with %s preferred does that, and offers both in its menu', async (preferred, label, other, keys) => {
+  it.each<[EnterWhileRunning, string, string]>([
+    ['queue', 'Queue message', 'Alt+Enter to steer instead'],
+    ['steer', 'Steer: add to the running turn', 'Alt+Enter to queue instead'],
+  ])('with %s preferred does that, looks the same, and tells screen readers both keys', (preferred, name, other) => {
     useUiPrefs.setState({ enterWhileRunning: preferred });
     show({ running: true, draft: true });
 
-    const main = screen.getByTestId('chat-composer-send-running');
-    expect(main).toHaveAccessibleName(label);
-    expect(main).toHaveTextContent(new RegExp(`^${preferred}$`, 'i'));
-    fireEvent.click(main);
+    expect(arrow()).toHaveAccessibleName(name);
+    expect(arrow()).toHaveAccessibleDescription(other);
+    expect(arrow()).toHaveAttribute('aria-keyshortcuts', 'Enter');
+    expect(arrow()).toHaveTextContent('');
+    expect(screen.getByTestId('chat-composer-cancel')).toBeEnabled();
+    fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith(preferred);
-
-    openMenu();
-    expect(await screen.findByTestId('chat-composer-send-queue')).toHaveTextContent(
-      `QueueSend when the agent finishes${keys.queue}`,
-    );
-    expect(screen.getByTestId('chat-composer-send-steer')).toHaveTextContent(
-      `SteerAdd to the running turn without stopping it${keys.steer}`,
-    );
-    expect(screen.getByText('Choose what Enter does in Settings › Chat')).not.toHaveAttribute('role', 'menuitem');
-    fireEvent.click(screen.getByTestId(`chat-composer-send-${other}`));
-    expect(submit).toHaveBeenLastCalledWith(other);
   });
 
-  it('queues, and says why, for an agent that cannot take messages mid-turn', async () => {
+  it('queues, with no other way to offer, for an agent that cannot take messages mid-turn', () => {
     useUiPrefs.setState({ enterWhileRunning: 'steer' });
     show({ running: true, draft: true, adapterId: 'codex' });
-    expect(screen.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
 
-    openMenu();
-    expect(await screen.findByTestId('chat-composer-send-steer')).toHaveTextContent(
-      'SteerThis agent can’t take messages mid-turn, so it will queue',
-    );
-    expect(screen.queryByText('Choose what Enter does in Settings › Chat')).toBeNull();
+    expect(arrow()).toHaveAccessibleName('Queue message');
+    expect(arrow()).not.toHaveAccessibleDescription();
+    fireEvent.click(arrow());
+    expect(submit).toHaveBeenCalledExactlyOnceWith('queue');
   });
 });

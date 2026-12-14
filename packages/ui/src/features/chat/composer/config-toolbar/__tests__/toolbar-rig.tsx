@@ -3,7 +3,7 @@
  * the thread runtime are fakes. Import it before anything that loads the toolbar, so its mocks
  * are registered first.
  */
-import { createRef } from 'react';
+import { createRef, type ReactNode } from 'react';
 import { beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
@@ -116,11 +116,15 @@ beforeEach(() => {
 });
 
 /** Renders the toolbar for `chat`; null is a chat whose config has not loaded. */
-export function renderToolbar(chat: Partial<Chat> | null = {}, variant: 'main' | 'side' = 'main') {
+export function renderToolbar(
+  chat: Partial<Chat> | null = {},
+  variant: 'main' | 'side' = 'main',
+  slots: { context?: ReactNode; actions?: ReactNode } = {},
+) {
   const ref = createRef<ComposerToolbarHandle>();
   const ui = () => (
     <TooltipProvider>
-      <ComposerToolbar ref={ref} variant={variant} />
+      <ComposerToolbar ref={ref} variant={variant} {...slots} />
     </TooltipProvider>
   );
   if (chat) {
