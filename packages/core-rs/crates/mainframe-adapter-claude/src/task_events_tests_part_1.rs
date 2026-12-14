@@ -18,6 +18,7 @@ fn started(task_id: &str, tool_use_id: &str, description: &str) -> TaskStartedPa
         description: Some(description.to_string()),
         task_type: None,
         workflow_name: None,
+        is_backgrounded: None,
     }
 }
 
@@ -184,6 +185,7 @@ fn started_typed(task_id: &str, task_type: Option<&str>) -> TaskStartedPayload {
         description: Some("x".to_string()),
         task_type: task_type.map(str::to_string),
         workflow_name: None,
+        is_backgrounded: None,
     }
 }
 
@@ -266,6 +268,7 @@ async fn falls_back_to_bash_when_task_type_missing_but_bash_tool_use_captured() 
             description: Some("dev".to_string()),
             task_type: None,
             workflow_name: None,
+            is_backgrounded: None,
         },
         ctx(),
     );

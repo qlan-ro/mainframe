@@ -14,6 +14,7 @@ pub mod prompt;
 pub mod session;
 pub mod tool_call;
 pub mod update;
+mod update_background;
 mod update_children;
 mod update_events;
 

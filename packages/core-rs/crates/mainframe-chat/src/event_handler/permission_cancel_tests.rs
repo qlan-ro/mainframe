@@ -107,6 +107,7 @@ fn cancelling_the_active_request_resolves_it_and_promotes_the_next() {
             ChatSurfaceEvent::GateRaised {
                 chat_id: "chat-1".to_string(),
                 request: request("r2"),
+                background: false,
             },
         ]
     );

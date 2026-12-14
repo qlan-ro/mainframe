@@ -85,6 +85,30 @@ describe('terminals and child sessions', () => {
     expect(replaced.session.terminals.get('t')).toMatchObject({ output: ['eg=='], exitStatus: { exitCode: 0 } });
   });
 
+  it('keeps the newest 64 KiB of a terminal at most, until an upsert replaces or clears it', () => {
+    const bytes = (fill: string, size: number) => Buffer.alloc(size, fill);
+    const chunk = (data: Buffer) => ({
+      sessionUpdate: 'terminal_output_chunk',
+      terminalId: 't',
+      data: data.toString('base64'),
+    });
+    const kept = (session: { terminals: Map<string, { output: string[] }> }) =>
+      Buffer.concat(session.terminals.get('t')!.output.map((data) => Buffer.from(data, 'base64')));
+    const head = bytes('a', 40 * 1024 + 1);
+    const tail = bytes('b', 40 * 1024);
+    const { session, acc } = applied(chunk(head), chunk(tail));
+    const held = kept(session);
+    expect(held.length).toBeLessThanOrEqual(64 * 1024);
+    expect(held.length).toBeGreaterThan(64 * 1024 - 3);
+    expect(held.equals(Buffer.concat([head, tail]).subarray(-held.length))).toBe(true);
+    acc.apply(
+      SessionUpdateSchema.parse({ sessionUpdate: 'terminal_update', terminalId: 't', output: { data: 'eg==' } }),
+    );
+    expect(kept(acc.session).toString()).toBe('z');
+    acc.apply(SessionUpdateSchema.parse({ sessionUpdate: 'terminal_update', terminalId: 't', output: null }));
+    expect(acc.session.terminals.get('t')!.output).toEqual([]);
+  });
+
   it('patches a child session, where a null state means unconfirmed', () => {
     const { session } = applied(
       { sessionUpdate: 'subagent_update', sessionId: 'child', title: 'Search', state: { state: 'running' } },

@@ -24,7 +24,11 @@ pub struct Turn {
 /// A turn running on a plain `owner`'s prompt, with `peer` active on the same
 /// session under `peer_capabilities`, its standard client capabilities.
 pub async fn running(peer_capabilities: Value) -> Turn {
-    let adapter = Arc::new(ToolTimingAdapter::default());
+    running_on(ToolTimingAdapter::default(), peer_capabilities).await
+}
+
+pub async fn running_on(adapter: ToolTimingAdapter, peer_capabilities: Value) -> Turn {
+    let adapter = Arc::new(adapter);
     let facade = spawn_facade_server_with(adapter.clone(), 50).await;
     let chat = facade.chat_id.clone();
     let mut owner = initialize(&facade, json!({})).await;
@@ -120,6 +124,21 @@ pub async fn quiet(ws: &mut WsClient) -> Vec<Value> {
         frames.push(frame);
     }
     frames
+}
+
+/// Every frame up to and including the first that `wanted` accepts.
+pub async fn frames_until(ws: &mut WsClient, wanted: impl Fn(&Value) -> bool) -> Vec<Value> {
+    let mut frames = Vec::new();
+    read_until(ws, |frame| {
+        frames.push(frame.clone());
+        wanted(frame)
+    })
+    .await;
+    frames
+}
+
+pub fn position(frames: &[Value], wanted: impl Fn(&Value) -> bool) -> usize {
+    frames.iter().position(wanted).expect("the frame was sent")
 }
 
 /// Every answer the agent got for `request_id`, in order.

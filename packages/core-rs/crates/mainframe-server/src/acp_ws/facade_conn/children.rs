@@ -4,7 +4,7 @@
 //! (`mainframe_acp::children`).
 
 use mainframe_acp::EncodedItem;
-use mainframe_acp::children::{ChildProjection, ScopedUpdate};
+use mainframe_acp::children::{CancelTarget, ChildProjection, ScopedUpdate, WorkFact, WorkSeed};
 use mainframe_types::acp::update::{SessionUpdate, UpdateSessionNotification};
 use mainframe_types::sync::LockExt as _;
 
@@ -13,10 +13,41 @@ use super::FacadeConnection;
 impl FacadeConnection {
     fn with_children<R>(&self, chat_id: &str, apply: impl FnOnce(&mut ChildProjection) -> R) -> R {
         let mut projections = self.children.lock_recover();
-        let projection = projections
-            .entry(chat_id.to_string())
-            .or_insert_with(|| ChildProjection::new(chat_id));
+        let projection = projections.entry(chat_id.to_string()).or_insert_with(|| {
+            let mut projection = ChildProjection::new(chat_id);
+            if self.reports_background() {
+                projection.report_background();
+            }
+            projection
+        });
         apply(projection)
+    }
+
+    /// A fact about the chat's background work, as the frames it means here.
+    pub(super) fn send_work(&self, chat_id: &str, fact: WorkFact) {
+        self.with_children(chat_id, |children| {
+            self.send_scoped(children.on_work(fact));
+        });
+    }
+
+    /// The gate `rpc_id` closed: the child that asked goes on, unless it
+    /// still waits on another.
+    pub(super) fn send_settled(&self, chat_id: &str, rpc_id: &str) {
+        self.with_children(chat_id, |children| {
+            self.send_scoped(children.on_settled(rpc_id));
+        });
+    }
+
+    /// The task to stop for a client's cancel of `target` on `session_id`.
+    pub(crate) fn cancel_target(
+        &self,
+        chat_id: &str,
+        session_id: &str,
+        target: CancelTarget<'_>,
+    ) -> Option<String> {
+        self.with_children(chat_id, |children| {
+            children.cancel_target(session_id, target)
+        })
     }
 
     /// Send one update of `chat_id`, and the child frames it implies, each on
@@ -37,9 +68,18 @@ impl FacadeConnection {
         });
     }
 
-    /// A resume starts over: the client drops what it held of the children.
-    pub(crate) fn reset_children(&self, chat_id: &str, containers: &[Vec<EncodedItem>]) {
-        self.with_children(chat_id, |children| children.reset(containers));
+    /// A resume starts over: the client drops what it held of the children,
+    /// and learns the running work with the current state.
+    pub(crate) fn reset_children(
+        &self,
+        chat_id: &str,
+        containers: &[Vec<EncodedItem>],
+        work: WorkSeed,
+    ) {
+        self.with_children(chat_id, |children| {
+            children.reset(containers);
+            children.seed_work(work);
+        });
     }
 
     pub(crate) fn begin_child_replay(&self, chat_id: &str) {

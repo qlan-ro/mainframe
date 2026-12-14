@@ -26,6 +26,7 @@ mod session_list;
 mod session_new;
 mod session_scope;
 mod session_title;
+mod work_cancel;
 use gate_answers::handle_gate_answer;
 use negotiation::Admission;
 use resume::start_resume;
@@ -49,9 +50,10 @@ pub async fn handle_inbound(
         Admission::Route(frame) => frame,
         Admission::Done(reply) => return reply,
     };
-    if let Some(reply) = child_session::refuse(&frame) {
-        return reply;
-    }
+    let frame = match child_session::screen(frame, ctx, connection) {
+        Ok(frame) => frame,
+        Err(reply) => return reply,
+    };
     let ports = ManagerPorts::new(Some(ctx.chat.chat_manager.clone()));
     match frame {
         InboundFrame::Response(response) => {

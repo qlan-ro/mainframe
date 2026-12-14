@@ -19,7 +19,6 @@ use mainframe_acp::{AnswerOutcome, GateRegistry};
 use mainframe_chat::chat_surface::ChatSurface;
 use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::adapter::ControlRequest;
-use tokio::sync::mpsc;
 use tracing::debug;
 
 use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
@@ -40,6 +39,9 @@ mod rows;
 mod session_info;
 pub use fanout::{AfterReply, ResumeSeed};
 mod adapter_window;
+mod background;
+mod background_bridge;
+pub use background_bridge::spawn_background_bridge;
 mod history;
 mod history_refresh;
 mod history_tail;
@@ -61,6 +63,7 @@ pub struct FacadeHub {
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
     foreground: foreground::Foreground,
+    background: background::BackgroundRegistry,
     proposals: plans::Proposals,
     /// The chat id of every finished turn, for a `session/close` waiting on one.
     turn_finished: tokio::sync::broadcast::Sender<String>,
@@ -86,34 +89,11 @@ impl FacadeHub {
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
             foreground: foreground::Foreground::default(),
+            background: background::BackgroundRegistry::default(),
             proposals: plans::Proposals::default(),
             turn_finished: tokio::sync::broadcast::channel(64).0,
             commands_changed: tokio::sync::broadcast::channel(64).0,
         }
-    }
-
-    pub fn register(
-        &self,
-        profile: String,
-    ) -> (
-        String,
-        Arc<FacadeConnection>,
-        mpsc::UnboundedReceiver<String>,
-    ) {
-        let (tx, rx) = mpsc::unbounded_channel();
-        let connection = Arc::new(FacadeConnection::new(profile, tx));
-        let client_id = nanoid::nanoid!();
-        self.connections
-            .insert(client_id.clone(), Arc::clone(&connection));
-        (client_id, connection, rx)
-    }
-
-    pub(crate) fn unregister(&self, client_id: &str) {
-        self.connections.remove(client_id);
-    }
-
-    pub fn connection_count(&self) -> usize {
-        self.connections.len()
     }
 
     /// The `ChatSurface` upcast `build_chat_manager` wants — here so the
@@ -217,7 +197,8 @@ impl FacadeHub {
         let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
         let catch_up = seed.catch_up(&mut stream, previous, connection);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
-        connection.reset_children(chat_id, seed.containers);
+        let work = self.work_seed(connection, chat_id);
+        connection.reset_children(chat_id, seed.containers, work);
         replay(connection);
         connection.activate(chat_id);
         connection.send_json(seed.reply);

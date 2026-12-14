@@ -26,6 +26,20 @@ impl ChildProjection {
         if !entry.announced || self.replay.is_some() || entry.reported.as_ref() == Some(&state) {
             return;
         }
+        self.children[child].reported = Some(state.clone());
+        self.emit_child_state(child, state, out);
+    }
+
+    /// The child's state on the child, mirrored on its parent, each with the
+    /// child's background list.
+    pub(super) fn emit_child_state(
+        &mut self,
+        child: usize,
+        state: SessionState,
+        out: &mut Vec<ScopedUpdate>,
+    ) {
+        let state = self.stamp(Some(child), state);
+        let entry = &self.children[child];
         let parent = self.session_of(entry.parent).to_string();
         let id = entry.id.clone();
         let mirror = SessionUpdate::SubagentUpdate(SubagentUpdate {
@@ -34,11 +48,7 @@ impl ChildProjection {
             ..SubagentUpdate::default()
         });
         out.push(ScopedUpdate::new(&parent, mirror));
-        out.push(ScopedUpdate::new(
-            &id,
-            SessionUpdate::StateUpdate(state.clone()),
-        ));
-        self.children[child].reported = Some(state);
+        out.push(ScopedUpdate::new(&id, SessionUpdate::StateUpdate(state)));
     }
 
     /// What a child with live activity is doing: idle once its end was seen.
@@ -113,8 +123,7 @@ impl ChildProjection {
     /// The root's state is about to go out. After a replay, each announced
     /// child's current state goes first. When the root's turn ends, a child
     /// still reported working whose end was never seen becomes `unknown`,
-    /// unless it runs in the background; once the root resumes after a
-    /// request, a child that waited on one is working again.
+    /// unless it runs in the background.
     pub(super) fn on_root_state(&mut self, state: &SessionState, out: &mut Vec<ScopedUpdate>) {
         self.root_running = matches!(
             state,
@@ -132,7 +141,6 @@ impl ChildProjection {
                 ) if !entry.launch.is_background() => {
                     SessionState::Unknown(UnknownStateUpdate::default())
                 }
-                (SessionState::Running(_), Some(SessionState::RequiresAction(_))) => running(),
                 _ => continue,
             };
             self.transition(child, next, out);
@@ -151,6 +159,7 @@ impl ChildProjection {
             let state = match entry.launch.ended {
                 Some(reason) => idle(reason),
                 None if self.root_running && !entry.launch.is_background() => running(),
+                None if self.backed(child) => running(),
                 None => continue,
             };
             self.transition(child, state, out);
@@ -158,6 +167,6 @@ impl ChildProjection {
     }
 }
 
-fn running() -> SessionState {
+pub(super) fn running() -> SessionState {
     SessionState::Running(RunningStateUpdate::default())
 }

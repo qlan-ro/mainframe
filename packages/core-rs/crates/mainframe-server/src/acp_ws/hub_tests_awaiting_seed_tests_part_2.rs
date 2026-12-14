@@ -13,6 +13,7 @@ async fn a_gate_resolved_since_the_snapshot_is_not_redelivered_by_the_replay() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control.clone(),
+        background: false,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
         chat_id: "chat-1".to_string(),

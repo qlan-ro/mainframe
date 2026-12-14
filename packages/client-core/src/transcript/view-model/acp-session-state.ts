@@ -33,12 +33,17 @@ export interface SessionInfoSnapshot {
 type TerminalUpdate = SessionUpdateOf<'terminal_update'>;
 type SubagentUpdate = SessionUpdateOf<'subagent_update'>;
 
+/** The most output kept per terminal, in decoded bytes; the oldest goes first. */
+const KEPT_TERMINAL_BYTES = 64 * 1024;
+
 export interface TerminalSnapshot {
   terminalId: string;
   command?: string;
   cwd?: string;
   /** Independently base64-encoded output segments in arrival order; `terminal_update.output` replaces them. */
   output: string[];
+  /** Decoded bytes `output` holds. */
+  outputBytes: number;
   exitStatus?: NonNullable<TerminalUpdate['exitStatus']>;
   size?: NonNullable<TerminalUpdate['size']>;
   capabilities?: NonNullable<TerminalUpdate['capabilities']>;
@@ -103,7 +108,7 @@ export class AcpSessionState {
         return true;
       case 'terminal_output_chunk': {
         const terminal = this.terminal(update.terminalId);
-        this.terminals.set(update.terminalId, { ...terminal, output: [...terminal.output, update.data] });
+        this.terminals.set(update.terminalId, { ...terminal, ...withOutput(terminal, update.data) });
         return true;
       }
       case 'subagent_update': {
@@ -117,7 +122,7 @@ export class AcpSessionState {
   }
 
   private terminal(terminalId: string): TerminalSnapshot {
-    return this.terminals.get(terminalId) ?? { terminalId, output: [] };
+    return this.terminals.get(terminalId) ?? { terminalId, ...NO_OUTPUT };
   }
 
   reset(): void {
@@ -150,17 +155,47 @@ function patchInfo(prior: SessionInfoSnapshot, update: SessionUpdateOf<'session_
 }
 
 function patchTerminal(prior: TerminalSnapshot, update: TerminalUpdate): TerminalSnapshot {
-  const output = update.output === undefined ? prior.output : update.output === null ? [] : [update.output.data];
   return {
     terminalId: prior.terminalId,
     command: patchField(prior.command, update.command),
     cwd: patchField(prior.cwd, update.cwd),
-    output,
+    ...keptOutput(prior, update.output),
     exitStatus: patchField(prior.exitStatus, update.exitStatus),
     size: patchField(prior.size, update.size),
     capabilities: patchField(prior.capabilities, update.capabilities),
     meta: patchMeta(prior.meta, update._meta),
   };
+}
+
+type KeptOutput = Pick<TerminalSnapshot, 'output' | 'outputBytes'>;
+
+const NO_OUTPUT: KeptOutput = { output: [], outputBytes: 0 };
+
+/** An `output` patch: omitted keeps, `null` clears, a value replaces. */
+function keptOutput(prior: KeptOutput, output: TerminalUpdate['output']): KeptOutput {
+  if (output === undefined) return { output: prior.output, outputBytes: prior.outputBytes };
+  return output === null ? NO_OUTPUT : withOutput(NO_OUTPUT, output.data);
+}
+
+/** `segment` appended, the oldest bytes dropped past the bound. */
+function withOutput(prior: KeptOutput, segment: string): KeptOutput {
+  const output = [...prior.output, segment];
+  let outputBytes = prior.outputBytes + decodedSize(segment);
+  while (outputBytes > KEPT_TERMINAL_BYTES) {
+    const first = output[0]!;
+    // Four base64 characters are three bytes, so a cut between groups still decodes.
+    const cut = Math.ceil((outputBytes - KEPT_TERMINAL_BYTES) / 3) * 4;
+    const rest = cut < first.length ? first.slice(cut) : '';
+    outputBytes -= decodedSize(first) - decodedSize(rest);
+    if (rest) output[0] = rest;
+    else output.shift();
+  }
+  return { output, outputBytes };
+}
+
+function decodedSize(segment: string): number {
+  const padding = segment.endsWith('==') ? 2 : segment.endsWith('=') ? 1 : 0;
+  return Math.floor(segment.length / 4) * 3 - padding;
 }
 
 function patchSubagent(prior: SubagentSnapshot, update: SubagentUpdate): SubagentSnapshot {

@@ -1,13 +1,38 @@
 //! A client observes a child session and answers the requests the agent sends
-//! for it, nothing more. No child advertises `cancel`, so `session/cancel` for
-//! one is ignored, and every request that names one is refused with `-32602`.
-//! Answers to the agent's requests are responses and never reach this check.
+//! for it. Stopping a child or one of its items goes through the item's own
+//! `cancel` (`work_cancel.rs`); every other request that names a child is
+//! refused with `-32602`, and any other notification is ignored. Answers to
+//! the agent's requests are responses and never reach this check.
+
+use std::sync::Arc;
 
 use mainframe_acp::children::is_child_session;
 use mainframe_acp::rpc::{self, InboundFrame};
 
+use crate::ctx::AppCtx;
+
+use super::super::facade_conn::FacadeConnection;
+use super::work_cancel;
+
+/// Start a stop of one item, refuse any other frame that names a child, and
+/// pass the rest on. `Err` holds the reply to write, if any.
+pub(super) fn screen(
+    frame: InboundFrame,
+    ctx: &Arc<AppCtx>,
+    connection: &Arc<FacadeConnection>,
+) -> Result<InboundFrame, Option<String>> {
+    if work_cancel::is_work_cancel(&frame) {
+        work_cancel::start(frame, ctx, connection);
+        return Err(None);
+    }
+    match refuse(&frame) {
+        Some(reply) => Err(reply),
+        None => Ok(frame),
+    }
+}
+
 /// `Some` when `frame` names a child session: the reply to write, if any.
-pub(super) fn refuse(frame: &InboundFrame) -> Option<Option<String>> {
+fn refuse(frame: &InboundFrame) -> Option<Option<String>> {
     let (id, method, params) = match frame {
         InboundFrame::Request(request) => {
             (Some(request.id.clone()), &request.method, &request.params)

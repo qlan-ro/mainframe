@@ -58,12 +58,14 @@ impl PartialEq for ChatSurfaceEvent {
                 Self::GateRaised {
                     chat_id: a,
                     request: ra,
+                    background: ba,
                 },
                 Self::GateRaised {
                     chat_id: b,
                     request: rb,
+                    background: bb,
                 },
-            ) => a == b && ra == rb,
+            ) => a == b && ra == rb && ba == bb,
             (
                 Self::GateResolved {
                     chat_id: a,
@@ -206,10 +208,15 @@ impl std::fmt::Debug for ChatSurfaceEvent {
                 .field("delta.stats", &delta.stats)
                 .field("streaming", streaming)
                 .finish(),
-            Self::GateRaised { chat_id, request } => f
+            Self::GateRaised {
+                chat_id,
+                request,
+                background,
+            } => f
                 .debug_struct("GateRaised")
                 .field("chat_id", chat_id)
                 .field("request", request)
+                .field("background", background)
                 .finish(),
             Self::GateResolved {
                 chat_id,

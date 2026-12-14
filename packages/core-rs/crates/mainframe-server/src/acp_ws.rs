@@ -27,7 +27,7 @@ use axum::response::{IntoResponse, Response};
 use mainframe_acp::{DaemonInfo, heartbeat_notification};
 use serde::Deserialize;
 
-pub use hub::{FACADE_THROTTLE_INTERVAL_MS, FacadeHub};
+pub use hub::{FACADE_THROTTLE_INTERVAL_MS, FacadeHub, spawn_background_bridge};
 pub use prompts::{PromptDesk, PromptPort};
 pub use session_commands::SessionCommands;
 
@@ -149,11 +149,33 @@ async fn handle_heartbeat_tick(sequence: u64, socket: &mut WebSocket) -> bool {
     socket.send(Message::Text(payload.into())).await.is_err()
 }
 
+/// Register a connection on the hub, told whether the profile's provider
+/// reports its background work.
+fn register(
+    ctx: &AppCtx,
+    profile: String,
+) -> (
+    String,
+    Arc<FacadeConnection>,
+    tokio::sync::mpsc::UnboundedReceiver<String>,
+) {
+    let reports_background = ctx
+        .core
+        .adapter_registry
+        .get(&profile)
+        .is_some_and(|adapter| adapter.reports_background_work());
+    let registered = ctx.chat.facade_hub.register(profile);
+    if reports_background {
+        registered.1.report_background();
+    }
+    registered
+}
+
 /// Drive one accepted facade connection: register it on the hub, then
 /// `select!` between inbound frames, hub-pushed outbound frames, the
 /// heartbeat ticker, and the throttle flush tick until either side closes.
 async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: String) {
-    let (client_id, connection, mut outbound) = ctx.chat.facade_hub.register(profile);
+    let (client_id, connection, mut outbound) = register(&ctx, profile);
     let mut binary = connection.take_binary_frames();
     let _config_watch = session_config::spawn_watch(&ctx, &connection);
 

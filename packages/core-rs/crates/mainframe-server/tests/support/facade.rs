@@ -83,6 +83,7 @@ pub async fn spawn_facade_server_with(
     adapter_registry.register(adapter);
     let tracker = Arc::new(BackgroundTaskTracker::new());
     let facade_hub = Arc::new(mainframe_server::FacadeHub::default());
+    mainframe_server::spawn_background_bridge(&facade_hub, &tracker);
     let quota_tx = broadcast.clone();
     let quota = Arc::new(QuotaManager::new(QuotaManagerDeps {
         settings: Arc::new(MemorySettings::default()),
@@ -281,8 +282,17 @@ pub fn permission(request_id: &str) -> mainframe_types::adapter::ControlRequest 
 
 /// The result an interrupted turn ends with.
 pub fn interrupted() -> mainframe_types::adapter::SessionResult {
+    turn_result("interrupted")
+}
+
+/// The result a turn that did its work ends with.
+pub fn completed() -> mainframe_types::adapter::SessionResult {
+    turn_result("success")
+}
+
+fn turn_result(subtype: &str) -> mainframe_types::adapter::SessionResult {
     serde_json::from_value(serde_json::json!({
-        "subtype": "interrupted", "total_cost_usd": 0.0,
+        "subtype": subtype, "total_cost_usd": 0.0,
         "usage": { "input_tokens": 1, "output_tokens": 1 }
     }))
     .unwrap()

@@ -77,6 +77,15 @@ impl FacadeConnection {
     pub(crate) fn is_queued_prompts_opted_in(&self) -> bool {
         self.options().queued_prompts
     }
+
+    /// Set once, as the socket opens, from the profile's adapter.
+    pub(crate) fn report_background(&self) {
+        self.reports_background.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn reports_background(&self) -> bool {
+        self.reports_background.load(Ordering::Relaxed)
+    }
 }
 
 #[cfg(test)]

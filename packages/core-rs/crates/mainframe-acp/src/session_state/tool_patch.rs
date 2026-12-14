@@ -43,6 +43,7 @@ pub(super) fn tool_call_patch(prev: &EncodedItem, new: &EncodedItem) -> SessionU
         locations: None,
         raw_input: diff_field(pri, nri),
         raw_output: None,
+        capabilities: None,
         meta: if pc == nc {
             meta_patch(pm, nm)
         } else {

@@ -8,10 +8,9 @@ use mainframe_types::chat::MessageContent;
 use serde_json::{Value, json};
 
 use crate::gate_support::{
-    Turn, allow_once, answers_for, behaviors, choose, initialize, is_permission, is_withdrawal,
-    quiet, running,
+    Turn, allow_once, answers_for, behaviors, choose, frames_until, initialize, is_permission,
+    is_withdrawal, position, quiet, running,
 };
-use crate::support::WsClient;
 use crate::support::facade::{read_until, request};
 
 const PROMPT: &str = "Find why the integration tests fail";
@@ -50,21 +49,6 @@ fn session(frame: &Value) -> &str {
 
 fn kind(frame: &Value) -> &str {
     update(frame)["sessionUpdate"].as_str().unwrap_or_default()
-}
-
-/// Every frame up to and including the first that `wanted` accepts.
-async fn frames_until(ws: &mut WsClient, wanted: impl Fn(&Value) -> bool) -> Vec<Value> {
-    let mut frames = Vec::new();
-    read_until(ws, |frame| {
-        frames.push(frame.clone());
-        wanted(frame)
-    })
-    .await;
-    frames
-}
-
-fn position(frames: &[Value], wanted: impl Fn(&Value) -> bool) -> usize {
-    frames.iter().position(wanted).expect("the frame was sent")
 }
 
 /// A running turn whose sub-agent has started one tool call.

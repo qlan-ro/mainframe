@@ -36,10 +36,7 @@ pub trait PromptPort: Send + Sync {
     /// Takes a held message back; one that went out, or may have, stays.
     fn withdraw<'a>(&'a self, session: &'a str, message_id: &'a str) -> BoxFuture<'a, ()>;
 
-    /// Stops the session's foreground work, as the user's Stop does, and
-    /// returns once the stopped turn has ended, the wait for it ran out or
-    /// the Stop failed. A Stop that closed the provider, or failed with the
-    /// turn still running, is reported to the session's clients.
+    /// Stops the foreground turn and reports forced or failed Stops through ACP notices.
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
 }
 
@@ -107,7 +104,7 @@ impl PromptPort for ChatPort {
         Box::pin(async move {
             let end = TurnEnd::watch(&self.hub, &self.manager, session);
             let turn = self.hub.foreground_turn(session);
-            match self.manager.stop_chat(session).await {
+            match self.manager.stop_turn(session).await {
                 Ok(outcome) => {
                     if outcome == InterruptOutcome::ForceStopped {
                         self.hub.report_forced_stop(session);

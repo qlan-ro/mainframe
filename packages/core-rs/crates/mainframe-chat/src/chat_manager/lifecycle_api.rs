@@ -1,6 +1,7 @@
 //! Lifecycle and permission delegations off the `ChatManager` facade.
 use super::*;
 use crate::chat_teardown::TeardownMode;
+use crate::lifecycle_manager::StopScope;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -109,13 +110,28 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Everything).await
+    }
+
+    pub async fn stop_turn(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Turn).await
+    }
+
+    async fn stop(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
         let hold = self.hold_queue_for_stop(chat_id)?;
         self.lifecycle.orchestration().stopping(chat_id).await;
-        let stopped = self.lifecycle.interrupt_chat(chat_id).await;
+        let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
         self.settle_stop(chat_id, hold, stopped.is_ok()).await;
         Ok(stopped?)
     }

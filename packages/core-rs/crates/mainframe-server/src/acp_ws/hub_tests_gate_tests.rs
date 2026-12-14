@@ -14,6 +14,7 @@ async fn a_raised_gate_is_delivered_to_attached_connections_and_correlatable() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-9"),
+        background: false,
     });
 
     let frames = drain(&mut rx);
@@ -46,6 +47,7 @@ async fn gate_resolution_is_pushed_to_holders_but_not_to_the_answerer() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-1"),
+        background: false,
     });
     drain(&mut rx_a);
     drain(&mut rx_b);
@@ -85,6 +87,7 @@ async fn a_legacy_surface_resolution_is_pushed_to_every_holder() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-2"),
+        background: false,
     });
     drain(&mut rx_a);
     drain(&mut rx_b);
@@ -114,6 +117,7 @@ async fn chat_ended_drops_gate_bookkeeping_and_per_connection_session_state() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-3"),
+        background: false,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
         chat_id: "chat-1".to_string(),
@@ -122,6 +126,7 @@ async fn chat_ended_drops_gate_bookkeeping_and_per_connection_session_state() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-4"),
+        background: false,
     });
     drain(&mut rx);
     assert_eq!(
@@ -170,6 +175,7 @@ async fn every_connection_that_receives_a_gate_also_holds_it_pending() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-4"),
+        background: false,
     });
 
     for (frames, conn) in [(drain(&mut rx_a), &conn_a), (drain(&mut rx_b), &conn_b)] {

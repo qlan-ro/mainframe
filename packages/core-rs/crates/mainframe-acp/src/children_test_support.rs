@@ -29,6 +29,7 @@ pub(super) fn launch(call: &str, input: Value, parent: Option<&str>) -> SessionU
         locations: None,
         raw_input: Some(Some(input)),
         raw_output: None,
+        capabilities: None,
         meta: namespace(fields),
     })
 }
@@ -60,6 +61,7 @@ pub(super) fn child_tool(call: &str, parent: &str) -> SessionUpdate {
         locations: None,
         raw_input: Some(Some(json!({ "command": "cargo test" }))),
         raw_output: None,
+        capabilities: None,
         meta: namespace(json!({ "created": true, "parentToolCallId": format!("tool:{parent}") })),
     })
 }
@@ -86,6 +88,7 @@ pub(super) fn status(call: &str, status: ToolCallStatus, result: Option<&str>) -
         locations: None,
         raw_input: None,
         raw_output: None,
+        capabilities: None,
         meta: None,
     })
 }
@@ -97,7 +100,7 @@ pub(super) fn root_state(state: SessionState) -> SessionUpdate {
 pub(super) fn idle(reason: StopReason) -> SessionState {
     SessionState::Idle(IdleStateUpdate {
         stop_reason: Some(reason),
-        meta: None,
+        ..IdleStateUpdate::default()
     })
 }
 

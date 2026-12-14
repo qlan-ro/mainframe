@@ -29,6 +29,12 @@ pub trait ResumePort: Send + Sync {
 
     fn is_running(&self, session_id: &str) -> bool;
 
+    /// Whether the waiting `request` comes from work that runs apart from the
+    /// session's turn, so the turn does not wait on it.
+    fn gate_runs_apart(&self, _session_id: &str, _request: &ControlRequest) -> bool {
+        false
+    }
+
     /// Wall-clock epoch ms at which the session's current turn started, as the
     /// daemon recorded it; `None` when idle or unknown. Read only while
     /// `is_running`, so every connection's replay carries the same value.

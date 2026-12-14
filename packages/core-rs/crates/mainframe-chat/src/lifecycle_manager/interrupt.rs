@@ -1,9 +1,27 @@
-use mainframe_types::adapter::InterruptOutcome;
+use mainframe_types::adapter::{ControlRequest, InterruptOutcome};
 
 use super::*;
+use crate::permission_manager::Withdrawal;
+
+/// What a Stop ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StopScope {
+    /// The turn and every task the chat runs.
+    Everything,
+    /// The turn and the tasks it waits on: work running apart from it goes on.
+    Turn,
+}
 
 impl ChatLifecycleManager {
     pub async fn interrupt_chat(&self, chat_id: &str) -> Result<InterruptOutcome, AdapterError> {
+        self.interrupt_scoped(chat_id, StopScope::Everything).await
+    }
+
+    pub(crate) async fn interrupt_scoped(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
+    ) -> Result<InterruptOutcome, AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
             return Ok(InterruptOutcome::NothingToStop);
         };
@@ -18,7 +36,7 @@ impl ChatLifecycleManager {
         if adapter == "codex" {
             return self.interrupt_codex(chat_id, &cell, session).await;
         }
-        self.interrupt_legacy(chat_id, &cell, session).await
+        self.interrupt_legacy(chat_id, &cell, session, scope).await
     }
 
     async fn interrupt_codex(
@@ -89,18 +107,24 @@ impl ChatLifecycleManager {
         chat_id: &str,
         cell: &Arc<Mutex<ActiveChat>>,
         session: Arc<dyn mainframe_adapter_api::AdapterSession>,
+        scope: StopScope,
     ) -> Result<InterruptOutcome, AdapterError> {
         let working = cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         let maintenance =
             self.shared.maintenance.active(chat_id) || !working && !session.ready_for_input();
         if !working && !maintenance {
-            return Ok(InterruptOutcome::NothingToStop);
+            return Ok(self.stop_idle(chat_id, scope).await);
         }
         self.pause_interrupted_queue(chat_id, session.adapter_id());
+        let turn = (scope == StopScope::Turn).then(|| self.shared.turn_requests(chat_id));
+        let covers = |request: &ControlRequest| {
+            let id = &request.request_id;
+            turn.as_ref().is_none_or(|turn| turn.contains(id))
+        };
         // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
         let (withdrawn, marked) = {
             let mut perms = self.shared.permissions.lock_recover();
-            let withdrawn = perms.withdraw(chat_id);
+            let withdrawn = perms.withdraw(chat_id, covers);
             let marked = !maintenance && perms.mark_interrupted(chat_id);
             if maintenance {
                 perms.clear_interrupted(chat_id);
@@ -110,7 +134,10 @@ impl ChatLifecycleManager {
 
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
         self.track_interrupt_exit(chat_id, cell);
-        let outcome = session.interrupt().await;
+        let outcome = match scope {
+            StopScope::Everything => session.interrupt().await,
+            StopScope::Turn => session.interrupt_foreground().await,
+        };
         if outcome.is_err() && marked {
             self.shared
                 .permissions
@@ -119,6 +146,16 @@ impl ChatLifecycleManager {
         }
         self.conclude_stop(chat_id, outcome, withdrawn)?;
         Ok(InterruptOutcome::Stopped)
+    }
+
+    /// With no turn running, a Stop of everything still ends the chat's live
+    /// background tasks; a Stop of the turn alone has nothing to do.
+    async fn stop_idle(&self, chat_id: &str, scope: StopScope) -> InterruptOutcome {
+        if scope == StopScope::Turn || self.shared.deps.tracker_list_live(chat_id).is_empty() {
+            return InterruptOutcome::NothingToStop;
+        }
+        self.kill_tasks(chat_id).await;
+        InterruptOutcome::Stopped
     }
 
     fn track_interrupt_exit(&self, chat_id: &str, cell: &Arc<Mutex<ActiveChat>>) {
@@ -148,17 +185,28 @@ impl ChatLifecycleManager {
         &self,
         chat_id: &str,
         outcome: Result<(), AdapterError>,
-        withdrawn: Vec<mainframe_types::adapter::ControlRequest>,
+        withdrawn: Withdrawal,
     ) -> Result<(), AdapterError> {
         let permissions = &self.shared.permissions;
         if let Err(err) = outcome {
             warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
-            permissions.lock_recover().restore(chat_id, withdrawn);
+            let exposed = permissions.lock_recover().restore(chat_id, withdrawn);
+            self.raise_exposed(chat_id, exposed);
             return Err(err);
         }
-        let settled = permissions.lock_recover().settle(chat_id, withdrawn);
+        let (settled, exposed) = permissions.lock_recover().settle(chat_id, withdrawn);
         self.settle_gates(chat_id, settled);
+        self.raise_exposed(chat_id, exposed);
         Ok(())
+    }
+
+    /// A kept request that the Stop moved to the front goes out as the gate.
+    fn raise_exposed(&self, chat_id: &str, exposed: Option<ControlRequest>) {
+        if let Some(request) = exposed {
+            self.shared.permission_push(chat_id, &request.tool_name);
+            let raised = self.shared.gate_raised(chat_id, request);
+            self.event_handler.notify_chat_surface(raised);
+        }
     }
 
     /// Gates the daemon stopped waiting on: every client still holding one is

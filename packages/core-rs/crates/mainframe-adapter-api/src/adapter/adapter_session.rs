@@ -161,6 +161,11 @@ pub trait AdapterSession: Send + Sync {
                 .map(|()| mainframe_types::adapter::InterruptOutcome::Stopped)
         })
     }
+    /// Stop the turn, leaving work that runs apart from it going. An adapter
+    /// that cannot tell the two apart stops everything.
+    fn interrupt_foreground(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.interrupt()
+    }
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }

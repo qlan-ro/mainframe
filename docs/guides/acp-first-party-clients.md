@@ -97,6 +97,19 @@ The question card renders a form from the `ControlRequest` in its `_meta`, as be
 
 Neither client sends a request for a child session.
 
+## Background work
+
+The activity bar still lists background work from the side-band `background.*` events and REST, and stopping a task still calls the REST kill route. Neither client sends `tool_call/cancel` or `terminal/cancel` yet. `client-core` keeps the ACP data without showing the work twice:
+
+- `AcpRunState` acts on a state only when its foreground changes, so a state repeated for a new `background` list neither restarts the run nor ends it again.
+- The tool call the daemon starts for a task (`_meta["_mainframe.dev"].backgroundTask`) stays in the accumulator but is not a rendered item. It never shows in the thread or becomes a resume cursor.
+- `toolCallResult` leaves a launching call's `terminal` and `session` entries out of its result.
+- `AcpSessionState.terminals` keeps the newest 64 KiB of each terminal's output.
+- A child's `terminal_update` and `state_update`, its own `background` list included, never reach the root.
+- A background agent's permission request keeps its card on the root chat when a Stop cancels the turn and when the turn ends, and the root never reads `requires_action` for it.
+
+Stop follows the same split. While a turn runs, the desktop's Stop sends `session/cancel`, which stops the turn and leaves background shells, agents and workflows running. While the chat is idle, the desktop's Stop on a Claude chat calls the REST `interrupt` route, which still stops everything.
+
 ## Leaving a session
 
 When the desktop stops showing a thread, for example because its tab closed, it sends `_mainframe.dev/session_detach`. The chat's turn keeps running. Neither client sends `session/close`: on the daemon it also stops the turn, child agents and background tasks. `closeSession` in `client-core` is available to a caller that means to stop the session.

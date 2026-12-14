@@ -8,13 +8,13 @@ use serde_json::Value;
 use super::content::{ContentBlock, MessageId};
 use super::patch;
 use super::session::SessionId;
-use super::update::SessionState;
+use super::update::{BackgroundWork, CancelCapabilities, SessionState};
 
 /// Announces a child on its immediate parent, then patches it (schema
 /// `SubagentUpdate`). Every field but `session_id` is a patch: omitted leaves
-/// it unchanged and `null` clears it. Mainframe never grants `capabilities`,
-/// so a client may not mutate a child, and `cwd` is set only when it differs
-/// from the parent's.
+/// it unchanged and `null` clears it. `capabilities` grants only `cancel`,
+/// while a stoppable task backs the child, and `cwd` is set only when it
+/// differs from the parent's.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentUpdate {
@@ -23,6 +23,8 @@ pub struct SubagentUpdate {
     pub title: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "patch::is_absent", with = "patch")]
     pub description: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "patch::is_absent", with = "patch")]
+    pub capabilities: Option<Option<CancelCapabilities>>,
     /// The child's own `state_update`, mirrored without `sessionUpdate`.
     #[serde(default, skip_serializing_if = "patch::is_absent", with = "patch")]
     pub state: Option<Option<SessionState>>,
@@ -63,6 +65,8 @@ pub struct SessionMessage {
 /// foreground work. Not an outcome; a later state replaces it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UnknownStateUpdate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Vec<BackgroundWork>>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }

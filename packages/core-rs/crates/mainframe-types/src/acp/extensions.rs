@@ -238,6 +238,10 @@ pub struct ResyncParams {
 /// complete first state".
 pub const ITEM_CREATED_META_KEY: &str = "created";
 
+/// The `_meta["_mainframe.dev"]` key on the tool call Mainframe starts for a
+/// background task no terminal or child session shows: `{ taskId, kind }`.
+pub const BACKGROUND_TASK_META_KEY: &str = "backgroundTask";
+
 /// The marker a truncated tool-result text block carries in its own
 /// `_meta["_mainframe.dev"]`: the legacy display
 /// pipeline's `truncated`/`fullBytes` pair (`truncate_tool_content`), which

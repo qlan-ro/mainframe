@@ -64,6 +64,7 @@ mod errors;
 mod external_facade;
 mod fork_api;
 mod fork_sweep;
+mod gate_owner;
 mod handoff_resolve;
 mod handoff_send;
 mod history;
@@ -183,3 +184,5 @@ mod idle_compaction_events;
 mod idle_compaction_rejections;
 #[cfg(test)]
 mod idle_compaction_turn_race_tests;
+#[cfg(test)]
+mod idle_stop_tests;

@@ -29,6 +29,13 @@ pub struct ToolTimingAdapter {
     pub responses: Arc<Mutex<Vec<ControlResponse>>>,
     pub shelf: Arc<skill_shelf::SkillShelf>,
     sent: Arc<Mutex<Vec<Sent>>>,
+    /// Reports background work, the way the Claude adapter does.
+    pub reports_background: bool,
+    /// Every background task the session was asked to stop, in order.
+    pub stopped: Arc<Mutex<Vec<String>>>,
+    /// Every interrupt, in order: `everything`, or `turn` for one that leaves
+    /// background work running.
+    pub interrupts: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl ToolTimingAdapter {
@@ -48,6 +55,9 @@ impl Adapter for ToolTimingAdapter {
     }
     fn name(&self) -> &str {
         "Tool timing CLI"
+    }
+    fn reports_background_work(&self) -> bool {
+        self.reports_background
     }
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
@@ -74,6 +84,8 @@ impl Adapter for ToolTimingAdapter {
             fail_stop: Arc::clone(&self.fail_stop),
             responses: Arc::clone(&self.responses),
             sent: Arc::clone(&self.sent),
+            stopped: Arc::clone(&self.stopped),
+            interrupts: Arc::clone(&self.interrupts),
         })
     }
     fn kill_all(&self) {}
@@ -97,9 +109,16 @@ struct ToolTimingSession {
     fail_stop: Arc<AtomicBool>,
     responses: Arc<Mutex<Vec<ControlResponse>>>,
     sent: Arc<Mutex<Vec<Sent>>>,
+    stopped: Arc<Mutex<Vec<String>>>,
+    interrupts: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl ToolTimingSession {
+    fn interrupted(&self, scope: &'static str) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.interrupts.lock().unwrap().push(scope);
+        let outcome = self.stop_outcome();
+        Box::pin(async move { outcome })
+    }
     fn stop_outcome(&self) -> Result<(), AdapterError> {
         if self.fail_stop.load(Ordering::SeqCst) {
             return Err(AdapterError::Message("the session refused to stop".into()));
@@ -175,8 +194,10 @@ impl AdapterSession for ToolTimingSession {
         Box::pin(async { Ok(()) })
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let outcome = self.stop_outcome();
-        Box::pin(async move { outcome })
+        self.interrupted("everything")
+    }
+    fn interrupt_foreground(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.interrupted("turn")
     }
     fn set_model(&self, _model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { Ok(()) })
@@ -207,12 +228,13 @@ impl AdapterSession for ToolTimingSession {
     }
     fn stop_background_task(
         &self,
-        _task_id: String,
+        task_id: String,
     ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
+        self.stopped.lock().unwrap().push(task_id);
         Box::pin(async {
             Ok(StopBackgroundTaskResult {
-                ok: false,
-                error: Some("unsupported".to_string()),
+                ok: true,
+                error: None,
             })
         })
     }

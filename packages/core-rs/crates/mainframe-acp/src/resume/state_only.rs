@@ -22,10 +22,10 @@ pub(super) async fn dispatch(
         log.lock_recover().seed_containers(&containers);
     }
     let items: Vec<EncodedItem> = containers.iter().flatten().cloned().collect();
-    let gated = snapshot.pending.is_some();
+    let state = running_state(port, &resume.session_id, snapshot.pending.as_ref());
     let response = success_response(id, 0, false, None);
     let replay = ResumeReplay {
-        updates: vec![running_state(port, &resume.session_id, gated)],
+        updates: vec![state],
         pending_gate: snapshot.pending,
         items,
         containers,

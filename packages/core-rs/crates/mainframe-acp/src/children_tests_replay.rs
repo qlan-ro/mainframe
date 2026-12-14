@@ -55,6 +55,7 @@ fn a_replay_announces_children_then_marks_each_then_reports_current_state() {
             "chat-1 tool_call_update",
             "chat-1 subagent_update",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 agent_message",
             "chat-1/agent/a1 agent_message",
             "chat-1/agent/a1 replay_complete",
@@ -117,6 +118,7 @@ fn an_extension_replay_announces_its_children_after_the_payload() {
         [
             "chat-1 subagent_update",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 replay_complete",
         ]
     );
@@ -174,13 +176,18 @@ fn a_child_request_goes_out_on_the_child_after_its_announcement() {
     let out = projection.project(root_state(running()));
     assert_eq!(
         tags(&out),
+        ["chat-1 state_update:running"],
+        "the root's state says nothing of the child's request"
+    );
+    assert_eq!(
+        tags(&projection.on_settled("gate-r1")),
         [
             "chat-1 subagent_update:running",
-            "chat-1/agent/a1 state_update:running",
-            "chat-1 state_update:running"
+            "chat-1/agent/a1 state_update:running"
         ],
-        "the child works again once the root resumes"
+        "the child works again once its request is settled"
     );
+    assert!(projection.on_settled("gate-r1").is_empty());
 }
 
 #[test]

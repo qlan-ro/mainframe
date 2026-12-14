@@ -1,8 +1,4 @@
-//! Whether a running turn waits on the user. A raised gate blocks it
-//! (`requires_action`) and the chat layer's `ForegroundResumed` frees it
-//! (`running`). A Stop, the turn's end or the session's exit settles its
-//! gates without freeing it, so such a turn goes straight to `idle`. A Stop
-//! that fails leaves the turn as it was, and its state is sent again.
+//! Only foreground requests block the turn. A refused Stop restates the same turn.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};

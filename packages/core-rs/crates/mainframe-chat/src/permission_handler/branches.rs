@@ -118,14 +118,15 @@ impl ChatPermissionHandler {
             .permissions
             .lock_recover()
             .shift(chat_id, &response.request_id);
+        let resumed = next_request
+            .as_ref()
+            .is_none_or(|next| self.shared.runs_apart(chat_id, next));
         if let Some(next_request) = next_request {
-            self.notify_surface(ChatSurfaceEvent::GateRaised {
-                chat_id: chat_id.to_string(),
-                request: next_request.clone(),
-            });
             self.shared
                 .permission_push(chat_id, &next_request.tool_name);
-        } else {
+            self.notify_surface(self.shared.gate_raised(chat_id, next_request));
+        }
+        if resumed {
             self.notify_surface(ChatSurfaceEvent::ForegroundResumed {
                 chat_id: chat_id.to_string(),
             });

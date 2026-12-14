@@ -14,6 +14,7 @@ use mainframe_types::time::now_ms;
 use crate::process::{OsProcesses, ProcessOps};
 
 mod changes;
+mod start;
 
 pub use changes::{TaskEvent, TaskSeed, TerminalUpdate};
 
@@ -74,53 +75,6 @@ impl BackgroundTaskTracker {
         self.emitter.subscribe()
     }
 
-    /// Record a task as running. A second start of a task that is still
-    /// running (the CLI re-registers tasks on resume) keeps its original
-    /// `started_at`, last output line and workflow run, and emits `Updated`
-    /// instead of `Started`.
-    pub fn start(&self, chat_id: &str, seed: TaskSeed, output_path: String) -> BackgroundTask {
-        let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
-        let mut task = BackgroundTask {
-            id: seed.id,
-            kind: seed.kind,
-            tool_name: seed.tool_name,
-            tool_use_id: seed.tool_use_id,
-            command: seed.command,
-            description: seed.description,
-            output_path: Some(output_path),
-            started_at: now_ms(),
-            ended_at: None,
-            status: BackgroundTaskStatus::Running,
-            last_output_line: None,
-            summary: None,
-            usage: None,
-            recovered: None,
-            workflow_name: seed.workflow_name,
-            run_id: None,
-        };
-        let running = chat
-            .get(&task.id)
-            .filter(|existing| existing.status == BackgroundTaskStatus::Running);
-        let resumed = running.is_some();
-        if let Some(existing) = running {
-            task.started_at = existing.started_at;
-            task.last_output_line.clone_from(&existing.last_output_line);
-            task.run_id.clone_from(&existing.run_id);
-            task.workflow_name = task
-                .workflow_name
-                .or_else(|| existing.workflow_name.clone());
-        }
-        chat.insert(task.id.clone(), task.clone());
-        let started = task.clone();
-        let chat_id = chat_id.to_string();
-        self.emit(if resumed {
-            TaskEvent::Updated { chat_id, task }
-        } else {
-            TaskEvent::Started { chat_id, task }
-        });
-        started
-    }
-
     /// Move a running task to a terminal status and emit `Ended`. Returns
     /// `None` for an unknown task. A task that is already terminal is
     /// returned unchanged and emits nothing, so concurrent ends (a CLI
@@ -130,6 +84,16 @@ impl BackgroundTaskTracker {
         chat_id: &str,
         task_id: &str,
         update: TerminalUpdate,
+    ) -> Option<BackgroundTask> {
+        self.finish(chat_id, task_id, update, false)
+    }
+
+    fn finish(
+        &self,
+        chat_id: &str,
+        task_id: &str,
+        update: TerminalUpdate,
+        abandoned: bool,
     ) -> Option<BackgroundTask> {
         let mut chat = self.by_chat.get_mut(chat_id)?;
         let task = chat.get_mut(task_id)?;
@@ -145,9 +109,11 @@ impl BackgroundTaskTracker {
         task.usage = update.usage;
         task.ended_at = Some(now_ms());
         let ended = task.clone();
-        self.emit(TaskEvent::Ended {
-            chat_id: chat_id.to_string(),
-            task: ended.clone(),
+        let (chat_id, task) = (chat_id.to_string(), ended.clone());
+        self.emit(if abandoned {
+            TaskEvent::Abandoned { chat_id, task }
+        } else {
+            TaskEvent::Ended { chat_id, task }
         });
         Some(ended)
     }
@@ -262,21 +228,13 @@ impl BackgroundTaskTracker {
         self.by_chat.remove(chat_id);
     }
 
-    /// Stop every running task of a chat whose CLI process ended: its agents
-    /// and workflows die with it, and orphaned entries must not pin the
-    /// working indicator. Emits `Ended` per task.
+    /// Record every running task of a chat whose CLI process ended as
+    /// stopped, so orphaned entries do not pin the working indicator. Nobody
+    /// reported how they ended, so each emits `Abandoned`.
     pub fn end_all_running(&self, chat_id: &str) {
+        let ended = TerminalUpdate::stopped("session ended");
         for task in self.list_live(chat_id) {
-            self.end(
-                chat_id,
-                &task.id,
-                TerminalUpdate {
-                    status: BackgroundTaskStatus::Stopped,
-                    output_path: String::new(),
-                    summary: "session ended".to_string(),
-                    usage: None,
-                },
-            );
+            self.finish(chat_id, &task.id, ended.clone(), true);
         }
     }
 

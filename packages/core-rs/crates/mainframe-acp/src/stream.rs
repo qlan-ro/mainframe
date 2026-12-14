@@ -7,14 +7,12 @@
 //! content-sensitive is decided here, behind unit tests, not in the socket
 //! shell.
 //!
-//! Lifecycle frames go through the same throttle FIFO as content so an
-//! `Idle` stop can never overtake the final buffered chunks of its own turn.
-//! Out-of-band notifications (gate-raised, queue-changed, transcript-cleared,
-//! compaction) ride the same FIFO as raw `ThrottledFrame::Raw` entries for
-//! the same reason — a gate can never precede the tool-call frame it answers.
-//! The one exception is `GateResolved`: it targets whichever connection is
-//! holding the gate, not every session subscriber, so it is sent directly
-//! rather than queued through this per-session throttle.
+//! Lifecycle frames, out-of-band notifications (`ThrottledFrame::Raw`) and
+//! background-work facts (`ThrottledFrame::Work`) share the throttle FIFO with
+//! content, so an `Idle` stop never overtakes its turn's last chunks and a
+//! gate never precedes the tool call it answers. `GateResolved` is the
+//! exception: it targets whichever connection holds the gate, so it is sent
+//! directly rather than queued through this per-session throttle.
 
 use std::collections::HashSet;
 
@@ -31,6 +29,7 @@ use crate::session_state::SessionState;
 use crate::throttle::{Throttle, ThrottledFrame};
 
 mod window;
+mod work;
 
 pub struct SessionStream {
     window: Option<Box<window::WindowStream>>,
@@ -189,7 +188,7 @@ impl SessionStream {
             now_ms,
             SessionUpdate::StateUpdate(WireSessionState::Idle(IdleStateUpdate {
                 stop_reason,
-                meta: None,
+                ..IdleStateUpdate::default()
             })),
         )
     }

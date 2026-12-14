@@ -2,12 +2,36 @@
 
 use std::sync::Arc;
 
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 use super::super::facade_conn::FacadeConnection;
 use super::FacadeHub;
 
 impl FacadeHub {
+    pub fn register(
+        &self,
+        profile: String,
+    ) -> (
+        String,
+        Arc<FacadeConnection>,
+        mpsc::UnboundedReceiver<String>,
+    ) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let connection = Arc::new(FacadeConnection::new(profile, tx));
+        let client_id = nanoid::nanoid!();
+        self.connections
+            .insert(client_id.clone(), Arc::clone(&connection));
+        (client_id, connection, rx)
+    }
+
+    pub(crate) fn unregister(&self, client_id: &str) {
+        self.connections.remove(client_id);
+    }
+
+    pub fn connection_count(&self) -> usize {
+        self.connections.len()
+    }
+
     pub(crate) fn attached_connections(&self, chat_id: &str) -> Vec<Arc<FacadeConnection>> {
         self.connections
             .iter()
