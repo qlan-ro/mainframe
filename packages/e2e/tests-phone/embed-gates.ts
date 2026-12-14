@@ -26,7 +26,7 @@ export function permissionFrame(sessionId: string, toolName: string, input: obje
     params: {
       sessionId,
       title: `Allow ${toolName} to run?`,
-      subject: { toolCall: { toolCallId: `tool:${controlRequest.toolUseId}` } },
+      subject: { type: 'tool_call', toolCall: { toolCallId: `tool:${controlRequest.toolUseId}` } },
       options: [
         { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
         { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
