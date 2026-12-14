@@ -118,6 +118,8 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
   } = context;
   const event = decodeEmbedEvent(data);
   if (!event) return;
+  // Parked behind the list, the page keeps its chat: what changes there is current when it comes back.
+  const followed = chatId ?? (opened.current || undefined);
   if (event.type === 'archive-outdated') setFailure('archive-outdated');
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
     console.info('[shared transcript]', event.load, event.runState);
@@ -128,7 +130,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     setFailure((current) => (current === 'startup-timeout' ? null : current));
   }
   if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
-  if (event.type === 'chat-state' && event.chatId === chatId) {
+  if (event.type === 'chat-state' && event.chatId === followed) {
     setState({
       chatId: event.chatId,
       load: event.load,
@@ -143,7 +145,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     });
   }
   if (event.type === 'message-actions' && ready) showActions(event);
-  receiveSessionLists(event, chatId);
+  receiveSessionLists(event, followed);
   if (event.type === 'open-session' && ready && event.chatId === chatId && chatId === opened.current) {
     if (event.targetChatId !== chatId)
       router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });

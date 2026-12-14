@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
+import { useSessionCommandsStore } from '../../../store/session-commands';
+import { useSessionConfigStore } from '../../../store/session-config';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
@@ -283,4 +285,54 @@ it('pushes only a distinct destination from the acknowledged active chat', async
   await act(async () => emit({ type: 'result', requestId: '2', ok: true }));
   open('second', 'forked', 'fork');
   expect(router.push).toHaveBeenCalledWith({ pathname: '/chat/[chatId]', params: { chatId: 'forked', kind: 'fork' } });
+});
+
+it('keeps the parked chat current, so reopening it shows what another device changed meanwhile', async () => {
+  const { result, rerender } = renderHook(
+    ({ chatId }: { chatId?: string }) =>
+      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+    { initialProps: { chatId: 'first' } as { chatId?: string } },
+  );
+  const injectJavaScript = vi.fn();
+  result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
+  const emit = (event: object) => result.current.receive(JSON.stringify({ version: 1, ...event }));
+  const chatState = (queueRows: object[]) => ({
+    type: 'chat-state',
+    chatId: 'first',
+    load: 'ready',
+    runState: 'running',
+    canSend: true,
+    hasMessages: true,
+    queuedCount: queueRows.length,
+    queueRows,
+  });
+  const model = (currentValue: string) => [
+    {
+      type: 'select',
+      configId: 'model',
+      name: 'Model',
+      currentValue,
+      options: [{ value: currentValue, name: currentValue }],
+    },
+  ];
+  await act(async () => emit({ type: 'ready' }));
+  await act(async () => {
+    emit(chatState([{ messageId: 'q1', content: 'Then the docs' }]));
+    emit({ type: 'config', chatId: 'first', adapterId: 'claude', configOptions: model('sonnet') });
+    emit({ type: 'result', requestId: '1', ok: true });
+  });
+
+  await act(async () => rerender({ chatId: undefined }));
+  await act(async () => {
+    emit(chatState([]));
+    emit({ type: 'config', chatId: 'first', adapterId: 'claude', configOptions: model('opus') });
+    emit({ type: 'commands', chatId: 'first', commands: [{ name: 'review', description: 'Review' }] });
+    emit({ ...chatState([]), chatId: 'elsewhere' });
+  });
+  await act(async () => rerender({ chatId: 'first' }));
+
+  expect(result.current.state).toMatchObject({ chatId: 'first', queuedCount: 0, queueRows: [] });
+  expect(useSessionConfigStore.getState()).toMatchObject({ chatId: 'first', options: model('opus') });
+  expect(useSessionCommandsStore.getState()).toMatchObject({ chatId: 'first', commands: [{ name: 'review' }] });
+  expect(injectJavaScript).toHaveBeenCalledOnce();
 });

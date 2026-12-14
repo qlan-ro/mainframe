@@ -1,0 +1,162 @@
+/** The phone opens chat A, sends, opens B and comes back to A while the send's outcome is still on its way. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
+
+vi.mock('@/lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
+vi.mock('@/lib/api/chats', () => ({
+  getChat: vi.fn(),
+  getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
+  resumeChat: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/lib/daemon/acp-clients', () => {
+  const none = { get: () => undefined, subscribe: () => () => {} };
+  return { getAcpFacadeClient: () => ({ commands: none, config: none }) };
+});
+
+import { uploadAttachments } from '@/lib/api/attachments';
+import { getChat } from '@/lib/api/chats';
+import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
+import { projectChatThreadMessages } from '@/features/chat/controller/project-messages';
+import {
+  PORT,
+  SESSION_CWD,
+  flushMicrotasks,
+  makeChat,
+  makeFakeAcpClient,
+  makeFakeWs,
+  userMessageUpdate,
+  type FakeAcpClient,
+} from '@/features/chat/controller/__tests__/acp-test-kit';
+import { embedChats } from './embed-chats';
+import { installBridge } from './native-bridge';
+
+const config = { version: 1, endpoint: 'http://localhost:3000', token: 'fixture', chatId: 'A' };
+const image = { name: 'plan.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
+let acp: FakeAcpClient;
+let shown: AcpChatController | undefined;
+let created: AcpChatController[];
+let sequence = 0;
+
+/** Like the page: one connection for every chat, and the open chat's view marks it active. */
+function startPage() {
+  acp = makeFakeAcpClient();
+  const ws = makeFakeWs();
+  created = [];
+  const chats = embedChats(
+    (chatId) => {
+      const controller = new AcpChatController(
+        chatId,
+        PORT,
+        ws.fakeClient,
+        () => acp,
+        async () => SESSION_CWD,
+      );
+      created.push(controller);
+      return controller;
+    },
+    (controller) => {
+      shown?.setActive(false);
+      controller.setActive(true);
+      shown = controller;
+    },
+  );
+  installBridge({ init: (initial) => chats.open(initial.chatId), openChat: chats.open });
+}
+
+async function command(fields: object) {
+  const results: Array<{ ok: boolean; code?: string }> = [];
+  window.ReactNativeWebView = {
+    postMessage: (json) => {
+      const event = JSON.parse(json);
+      if (event.type === 'result') results.push(event);
+    },
+  };
+  await window.mainframeTranscriptReceive!({ version: 1, requestId: String(++sequence), ...fields });
+  await flushMicrotasks();
+  return results[results.length - 1];
+}
+
+const open = (chatId: string) => command({ type: 'open-chat', chatId });
+const failedBubble = (controller: AcpChatController) =>
+  projectChatThreadMessages(controller.getState())
+    .map((message) => message.metadata?.custom?.mainframe as { error?: string } | undefined)
+    .find((mainframe) => mainframe?.error !== undefined);
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  vi.mocked(getChat).mockImplementation(async (_port, id) => makeChat({ id }));
+  vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
+  shown = undefined;
+  startPage();
+  expect(await command({ type: 'init', config })).toMatchObject({ ok: true });
+});
+afterEach(() => {
+  delete window.ReactNativeWebView;
+  delete window.mainframeTranscriptReceive;
+});
+
+it.each([
+  ['while B is open', false],
+  ['after A is open again', true],
+])('a refusal that comes %s shows on A with Retry, which sends the same prompt once', async (_name, backFirst) => {
+  expect(await command({ type: 'send', chatId: 'A', text: 'ship it', images: [image] })).toMatchObject({ ok: true });
+  const [chatA] = created;
+  expect(await open('B')).toMatchObject({ ok: true });
+  if (backFirst) await open('A');
+  acp.promptCalls[0]!.refuse({ code: PROMPT_REFUSED, message: 'Refused' });
+  await flushMicrotasks();
+  if (!backFirst) await open('A');
+
+  expect(shown).toBe(chatA);
+  expect(created).toHaveLength(2);
+  expect(failedBubble(chatA!)).toBeDefined();
+  const [failed] = Object.values(chatA!.getState().pendingUserMessages);
+  await chatA!.retryMessage(failed!.clientId);
+
+  const [first, retried] = acp.promptCalls.map(({ request }) => request);
+  expect(retried).toEqual(first);
+  expect(first).toMatchObject({ sessionId: 'A', _meta: { '_mainframe.dev': { attachmentIds: ['att-1'] } } });
+  expect(acp.promptCalls).toHaveLength(2);
+  expect(uploadAttachments).toHaveBeenCalledOnce();
+});
+
+it('a connection lost under the send keeps A, unconfirmed, until the user reopens it', async () => {
+  await command({ type: 'send', chatId: 'A', text: 'ship it' });
+  const [chatA] = created;
+  await open('B');
+  acp.promptCalls[0]!.refuse({ message: 'socket closed' });
+  await flushMicrotasks();
+
+  expect(acp.detachCalls).toEqual(['A']);
+  await open('A');
+  expect(shown).toBe(chatA);
+  expect(failedBubble(chatA!)).toMatchObject({ deliveryUnknown: true });
+});
+
+it('a success that comes while B is open reconciles A, which then goes', async () => {
+  await command({ type: 'send', chatId: 'A', text: 'ship it' });
+  const [chatA] = created;
+  await open('B');
+  expect(acp.detachCalls).toEqual([]);
+
+  acp.promptCalls[0]!.insert('m-1');
+  acp.emitUpdate('A', userMessageUpdate('m-1', 'ship it'));
+  await flushMicrotasks();
+
+  expect(chatA!.getState().pendingUserMessages).toEqual({});
+  expect(acp.detachCalls).toEqual(['A']);
+  await open('A');
+  expect(shown).not.toBe(chatA);
+  expect(created).toHaveLength(3);
+});
+
+it('a chat with nothing on its way goes as soon as another opens', async () => {
+  const [chatA] = created;
+  await open('B');
+  await open('A');
+
+  expect(acp.detachCalls).toEqual(['A', 'B']);
+  expect(shown).not.toBe(chatA);
+  expect(created).toHaveLength(3);
+});
