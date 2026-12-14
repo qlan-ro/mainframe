@@ -95,7 +95,7 @@ it('a quote is one line, says where it is from, and is whole in its tooltip', as
 
 it('sizes a committed box without shrinking the live field to measure it (#519)', async () => {
   show({ committed: [{ id: 's1', quote: 'Q1', text: 'one\ntwo' }] });
-  const input = (await segmentInput('s1')) as HTMLTextAreaElement;
+  const input = await segmentInput('s1');
   // Every height written to the live field, even within one task: a height of `auto` there shortens the footer for
   // any layout read before the next write, and the browser clamps the transcript the reader follows.
   const heights: string[] = [];
@@ -110,8 +110,9 @@ it('sizes a committed box without shrinking the live field to measure it (#519)'
     get: () => style.getPropertyValue('height'),
     set: (value: string) => style.setProperty('height', value),
   });
-  fireEvent.change(input, { target: { value: 'one\ntwo\nthree' } });
+  replaceText(input, 'one\ntwo\nthree');
   await act(async () => Promise.resolve());
+  expect(fieldText(input)).toBe('one\ntwo\nthree');
   expect(heights).not.toContain('auto');
 });
 

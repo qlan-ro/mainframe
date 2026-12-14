@@ -23,7 +23,8 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { splitHiddenPrefix } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { ComposerToolbar } from '../config-toolbar/ComposerToolbar';
-import { StopControl } from '../send/SendControls';
+import { StopShortcut } from '../send/SendControls';
+import { useComposerStop } from '../send/use-stop';
 import { LazyChipTextEditor } from '../lexical/lazy-fields';
 import type { QueuedEdit } from './composer-edit-context';
 
@@ -35,6 +36,7 @@ export function ComposerEditMode({ edit, onDone }: { edit: QueuedEdit; onDone: (
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const chips = useUiPrefs((s) => s.chipComposer);
+  const stop = useComposerStop();
   const changeText = useCallback((next: string) => {
     latestText.current = next;
     setText(next);
@@ -144,8 +146,8 @@ export function ComposerEditMode({ edit, onDone }: { edit: QueuedEdit; onDone: (
           <ComposerToolbar />
         </div>
         <div className="flex items-center gap-2">
-          {/* The turn keeps running while a queued message is edited. */}
-          <StopControl />
+          {/* The field holds a message, so no Stop button; ⌘. still stops the turn. */}
+          <StopShortcut stop={stop} />
           <Button
             variant="outline"
             size="sm"
