@@ -38,25 +38,27 @@ const area: CaptureArea = {
       states: [
         {
           id: 'queue',
-          caption: '**Queue** (the default): Enter sends when the agent finishes; ⌥↵ steers (C9).',
+          caption: '**Grouped steps by default.** Show steps while a turn runs is off. Enter queues a message and ⌥↵ steers.',
           crop: [0, 48, 1440, 484],
         },
         {
           id: 'steer',
-          caption: 'Steer sends input to the running turn. The transcript uses shadcn Message Scroller.',
+          caption: '**Separate steps (opt-in).** Turn on “Show steps while a turn runs” to see each call in the plain list. Steer sends input to the running turn.',
           crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-enter-running-steer').click();
-            await page.getByTestId('settings-chat-scroller-shadcn').click();
+            await page.getByTestId('settings-chat-show-running-steps').click();
             await parkPointer(page);
           },
         },
         {
           id: 'chips',
           caption:
-            '**Mentions and commands as chips** (preview, off by default): the composer shows `@` and `/` tokens as atomic chips; the sent text is unchanged.',
+            '**Mentions and commands as chips** (preview, off by default). Chips leave the sent text unchanged. The transcript uses shadcn Message Scroller.',
           crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
+            await page.getByTestId('settings-chat-show-running-steps').click();
+            await page.getByTestId('settings-chat-scroller-shadcn').click();
             await page.getByTestId('settings-chat-chip-composer').click();
             await parkPointer(page);
           },

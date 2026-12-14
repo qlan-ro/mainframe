@@ -3,15 +3,10 @@ import { parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
 import { sendMessage } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import type { CaptureContext, CaptureGroup, Crop } from '../../types.mts';
 
-async function plainList(page: Page, showRunningSteps = true): Promise<void> {
+async function separateSteps(page: Page): Promise<void> {
   await stubUsage(page);
-  await page.addInitScript(
-    (steps) =>
-      localStorage.setItem(
-        'mf:ui-prefs',
-        JSON.stringify({ state: { transcriptScroller: 'plain', showRunningSteps: steps }, version: 10 }),
-      ),
-    showRunningSteps,
+  await page.addInitScript(() =>
+    localStorage.setItem('mf:ui-prefs', JSON.stringify({ state: { showRunningSteps: true }, version: 10 })),
   );
 }
 
@@ -25,12 +20,12 @@ function live(
   id: string,
   caption: string,
   shown: (page: Page) => Promise<void>,
-  showRunningSteps = true,
+  before = stubUsage,
 ) {
   return {
     board: 'Chat-States-Live',
     launch: { recordingKey, mockMaxDelayMs: 3_600_000 },
-    before: (page: Page) => plainList(page, showRunningSteps),
+    before,
     seed: async ({ page }: CaptureContext) => {
       await seedWorkbench(page);
     },
@@ -39,8 +34,6 @@ function live(
         id,
         caption,
         crop: LIVE_COLUMN,
-        // A phase holds for a second before the next one shows.
-        wait: 1500,
         setup: async ({ page }: CaptureContext) => {
           await sendMessage(page, LIVE_PROMPT);
           await shown(page);
@@ -55,43 +48,45 @@ function live(
 const progress = (page: Page, phase: string) =>
   page.locator(`[data-testid="chat-turn-progress"][data-phase="${phase}"]`).waitFor({ state: phase === 'hidden' ? 'attached' : 'visible' });
 
-/** The last turn is off screen, so the virtualized list has no row for it, until the thread is scrolled to it. */
 export const liveGroups: CaptureGroup[] = [
   live(
     'transcript-live-sent',
     'sent',
-    '**Sent.** The progress indicator shows at once, below the message sent: Thinking.',
+    '**Sent.** Thinking appears below the message.',
     (page) => progress(page, 'label'),
-  ),
-  live(
-    'transcript-live-working',
-    'working',
-    '**Working.** Each call is its own row as it comes: two settled, the third running with its spinner. That row shows the turn works, so the indicator takes no space.',
-    async (page) => {
-      await page.getByTestId('chat-row-toolu_live_3').waitFor();
-      await progress(page, 'hidden');
-    },
   ),
   live(
     'transcript-live-working',
     'working-grouped',
-    '**Working, with “Show steps while a turn runs” off.** A run of calls is one row, live: the running command’s icon and words, sweeping. That row shows the turn works, so the indicator hides.',
+    '**Grouped steps (default).** One expandable row shows the command running now.',
     async (page) => {
-      await page.locator('[data-testid^="chat-step-group-"]').first().waitFor();
+      await page.getByTestId('chat-step-group-toolu_live_1-toggle').getByText('Run the quota tests').waitFor();
       await progress(page, 'hidden');
     },
-    false,
+  ),
+  live(
+    'transcript-live-working',
+    'working',
+    '**Separate steps (opt-in).** With “Show steps while a turn runs” on, two finished calls sit above the running command.',
+    async (page) => {
+      await page.getByTestId('chat-row-toolu_live_3').waitFor();
+      await progress(page, 'hidden');
+    },
+    separateSteps,
   ),
   live(
     'transcript-live-thinking',
     'thinking',
-    '**Thinking.** The calls are over and each row says what it did; after a quiet second the indicator says Thinking.',
-    (page) => progress(page, 'label'),
+    '**Thinking.** After five quiet seconds, the group row shows Thinking in place of the last command.',
+    (page) => page.getByRole('button', { name: 'Thinking', exact: true }).waitFor(),
   ),
   live(
     'transcript-live-writing',
     'writing',
-    '**Writing.** The text streams, so the indicator says nothing and takes no space; a running row hides it too, and a quiet second brings Thinking back.',
-    (page) => progress(page, 'hidden'),
+    '**Writing.** Thinking disappears as the reply streams in.',
+    async (page) => {
+      await page.getByText('The capsule now reads a past reset as 0%.').waitFor();
+      await progress(page, 'hidden');
+    },
   ),
 ];

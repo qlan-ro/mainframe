@@ -43,10 +43,6 @@ async function sendWhenReady(page: Page, text: string): Promise<void> {
 const header = (page: Page, index: number) => page.locator('[data-testid^="chat-work-toggle-"]').nth(index);
 const checks = (page: Page) => page.getByTestId('chat-step-group-toolu_row_6-toggle');
 
-/**
- * The plain list. `showRunningSteps` is Settings › Chat › "Show steps while a turn runs", on by default: a running
- * turn's calls are a row each; off, a run of them folds into one live row.
- */
 async function scrollBottom(page: Page): Promise<void> {
   await page.getByTestId('chat-thread-viewport').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.waitForTimeout(300);
@@ -88,7 +84,7 @@ const area: CaptureArea = {
     {
       file: 'Chat-States-Live',
       title: 'Chat — a turn at work',
-      subtitle: 'The plain list: the work row says what the turn is doing, and a run of calls is one row (T1h).',
+      subtitle: 'The plain transcript list groups consecutive calls by default. Open the group to inspect each step.',
       width: 1900,
     },
   ],
