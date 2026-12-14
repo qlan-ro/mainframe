@@ -165,10 +165,10 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 3380,
+      "h": 3116,
       "page": "composer",
       "title": "Chat — composer",
-      "w": 3680,
+      "w": 2772,
       "x": 0,
       "y": 0
     },
@@ -181,7 +181,7 @@
       "y": 2600
     },
     "Chat-ComposerFlow.dc.html": {
-      "h": 751,
+      "h": 793,
       "page": "composer",
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
@@ -189,7 +189,7 @@
       "y": 3460
     },
     "Chat-ComposerMenus.dc.html": {
-      "h": 3260,
+      "h": 3284,
       "page": "composer",
       "title": "Chat — composer menus",
       "w": 2772,
@@ -197,7 +197,7 @@
       "y": 4291
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
-      "h": 3064,
+      "h": 2800,
       "page": "session-panel",
       "title": "Session panel — Activity",
       "w": 1320,
@@ -537,7 +537,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1778,
+      "h": 1841,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -545,7 +545,7 @@
       "y": 7631
     },
     "Chat-States-Failures.dc.html": {
-      "h": 2150,
+      "h": 1040,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -649,7 +649,7 @@
       "y": 10211
     },
     "Chat-States-Live.dc.html": {
-      "h": 3812,
+      "h": 2942,
       "page": "transcript",
       "title": "Chat — a turn at work",
       "w": 1792,
@@ -722,7 +722,11 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
+  "noteOrder": [
+    "proposalsHowTo",
+    "sessionPanelTitle",
+    "sessionPanelGuide"
+  ],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
