@@ -133,7 +133,7 @@ async fn an_unidentified_result_stays_recoverable_without_blocking_a_prompt() {
                 .content
                 .trim_end_matches("</mainframe-task-result>")
                 .to_owned();
-            row.edit_content(&text);
+            row.edit_content(&text, None, None);
             deps.idle_queue_put("c", &row).unwrap();
         } else {
             deps.idle_call(move |d| {
@@ -176,7 +176,7 @@ async fn a_quoted_result_cannot_acknowledge_another_task() {
         Ok(())
     })
     .unwrap();
-    row.edit_content(&quoted);
+    row.edit_content(&quoted, None, None);
     deps.idle_queue_put("c", &row).unwrap();
     manager
         .enqueue_task_result("c", &block("task2"), "Review", &owe_second_task(&deps))
@@ -262,7 +262,7 @@ async fn missing_sibling_does_not_block_delivery_or_acknowledgement() {
         let mut unresolved = block("task2");
         if tail {
             unresolved.push_str(&format!("\n\n{}", block("task3")));
-            row.edit_content(&format!("{}\n\n{unresolved}", block("task")));
+            row.edit_content(&format!("{}\n\n{unresolved}", block("task")), None, None);
             deps.idle_queue_put("c", &row).unwrap();
         }
         deps.idle_call(|d| {

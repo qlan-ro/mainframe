@@ -2,6 +2,7 @@ use super::send_outgoing::Outgoing;
 use super::*;
 use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInput};
 use mainframe_types::orchestration::QueuedTaskResult;
+use mainframe_types::skill::SkillInvocation;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -65,11 +66,7 @@ impl ChatManager {
                 Some(metadata),
                 Some(uuid.clone()),
             );
-        let (command, skill) = match invocation {
-            Some(Invocation::Builtin(c)) => (Some(c), None),
-            Some(Invocation::Skill(skill)) => (None, Some(skill)),
-            None => (None, None),
-        };
+        let (command, skill) = queued_invocation(invocation);
         QueuedInput {
             delivery: Default::default(),
             uuid,
@@ -87,16 +84,27 @@ impl ChatManager {
                 .collect(),
             attachment_ids: attachment_ids.map(<[String]>::to_vec),
             message,
-            command: command.map(|c| QueuedCommand {
-                name: c.name,
-                source: MAINFRAME_SOURCE.into(),
-                args: c.args,
-            }),
+            command,
             skill,
             attempt: None,
             task_results: Vec::new(),
             parked: false,
         }
+    }
+}
+
+/// How a queued row stores what its text runs besides being read.
+pub(super) fn queued_invocation(
+    invocation: Option<Invocation>,
+) -> (Option<QueuedCommand>, Option<SkillInvocation>) {
+    match invocation {
+        Some(Invocation::Builtin(command)) => {
+            let source = MAINFRAME_SOURCE.into();
+            let (name, args) = (command.name, command.args);
+            (Some(QueuedCommand { name, source, args }), None)
+        }
+        Some(Invocation::Skill(skill)) => (None, Some(skill)),
+        None => (None, None),
     }
 }
 

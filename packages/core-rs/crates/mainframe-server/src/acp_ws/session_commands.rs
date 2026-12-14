@@ -94,6 +94,12 @@ pub(crate) async fn invocation(
     }
 }
 
+/// What a queued prompt edited to `text` runs in `chat_id`, looked up as a
+/// new prompt of that text would be.
+pub(crate) async fn edit_invocation(ctx: &AppCtx, chat_id: &str, text: &str) -> Option<Invocation> {
+    invocation(ctx, chat_id, &SlashInvocation::of_text(text)?).await
+}
+
 impl SlashResolver for AppCtx {
     fn invocation<'a>(
         &'a self,

@@ -17,20 +17,23 @@ pub(super) enum MaintenanceEdit {
 /// What [`ChatManager::edit_maintenance_input`] does to a queued input.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum QueueEdit<'a> {
-    Rewrite(&'a str),
+    /// New text, and what that text runs.
+    Rewrite(&'a str, Option<&'a Invocation>),
     Remove(Removal),
     /// A withdrawal, only while a Stop keeps the input parked.
     Reclaim,
 }
 
 impl ChatManager {
-    /// Stores `input` with `content` in place of its text, to be delivered
+    /// Stores `input` with `content` in place of its text, running
+    /// `invocation` instead of what its old text named, to be delivered
     /// again. An input whose delivery is uncertain is refused.
     fn rewrite_queued_input(
         &self,
         chat_id: &str,
         input: &mut mainframe_db::idle_compaction_queue::QueuedInput,
         content: &str,
+        invocation: Option<&Invocation>,
     ) -> Result<(), SendError> {
         if input.delivery == DeliveryState::Unconfirmed {
             return Err(AdapterError::Unavailable(
@@ -39,7 +42,9 @@ impl ChatManager {
             .into());
         }
         input.set_delivery(DeliveryState::Pending);
-        input.edit_content(content);
+        let (command, skill) =
+            super::maintenance_queue_payload::queued_invocation(invocation.cloned());
+        input.edit_content(content, command, skill);
         self.shared.deps.idle_queue_put(chat_id, input)?;
         self.show_rewritten_input(chat_id, input);
         Ok(())
@@ -97,8 +102,8 @@ impl ChatManager {
         };
         let retry = input.delivery == DeliveryState::Rejected;
         let removal = match edit {
-            QueueEdit::Rewrite(content) => {
-                self.rewrite_queued_input(chat_id, &mut input, content)?;
+            QueueEdit::Rewrite(content, invocation) => {
+                self.rewrite_queued_input(chat_id, &mut input, content, invocation)?;
                 None
             }
             QueueEdit::Reclaim if !input.parked => return Ok(MaintenanceEdit::NotQueued),

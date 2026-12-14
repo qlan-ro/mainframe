@@ -2,13 +2,20 @@
 
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
+use mainframe_types::skill::SkillInvocation;
 
-use super::QueuedInput;
+use super::{QueuedCommand, QueuedInput};
 
 impl QueuedInput {
-    /// A rewrite replaces everything the user typed. A resource link has no
-    /// text to rewrite, so it goes with the text around it.
-    pub fn edit_content(&mut self, content: &str) {
+    /// A rewrite replaces everything the user typed, and what that text ran:
+    /// `command` and `skill` are what the new text runs. A resource link has
+    /// no text to rewrite, so it goes with the text around it.
+    pub fn edit_content(
+        &mut self,
+        content: &str,
+        command: Option<QueuedCommand>,
+        skill: Option<SkillInvocation>,
+    ) {
         let blocks = &mut self.message.content;
         if blocks.iter().any(is_resource_link) {
             blocks.retain(|block| !is_typed(block));
@@ -32,7 +39,8 @@ impl QueuedInput {
             (false, false) => format!("{}\n\n{content}", self.text_prefix),
         };
         self.content = content.to_owned();
-        self.skill = self.skill.take().filter(|skill| skill.named_by(content));
+        self.command = command;
+        self.skill = skill;
     }
 }
 

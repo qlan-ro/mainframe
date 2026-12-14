@@ -33,7 +33,7 @@ async fn a_stop_returns_a_held_prompt_edited_elsewhere_as_its_owner_s_draft() {
     let queued = manager.get_queued_for_chat(&session.chat);
     let held = queued.iter().find(|q| q.content == "as sent").unwrap();
     manager
-        .edit_queued_message(&session.chat, &held.message_id, "edited elsewhere")
+        .edit_queued_message(&session.chat, &held.message_id, "edited elsewhere", None)
         .await
         .unwrap();
 

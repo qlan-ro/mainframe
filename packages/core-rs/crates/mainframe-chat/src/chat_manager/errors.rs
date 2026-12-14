@@ -35,6 +35,10 @@ pub enum SendError {
     SteerUnsupported(String),
     #[error("Chat {0} has no active turn")]
     NoActiveTurn(String),
+    /// A steer that must join a running turn named a built-in or a skill
+    /// selection, which only ever starts a turn of its own.
+    #[error("A command runs in a turn of its own, so it cannot join a running turn")]
+    CommandNotSteerable,
     /// The message plus the context handoff exceeds the target provider's
     /// budget. Carries the provider's display name.
     #[error(
@@ -61,6 +65,7 @@ impl SendError {
             | Self::NotRunning(_)
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
+            | Self::CommandNotSteerable
             | Self::HandoffTooLarge(_) => true,
             Self::Adapter(error) => matches!(
                 error,

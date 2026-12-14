@@ -20,7 +20,7 @@ pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> Prompt
     }
 }
 
-fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
+pub(super) fn phase(manager: &ChatManager, id: &str) -> Option<PromptPhase> {
     manager.shared.messages.lock_recover().prompt_phase("c", id)
 }
 
@@ -37,7 +37,7 @@ pub(super) fn held(admission: PromptAdmission) -> (String, PromptWatch) {
     }
 }
 
-fn codex() -> IdleTestSession {
+pub(super) fn codex() -> IdleTestSession {
     let mut session = IdleTestSession::new();
     session.inner.adapter = Some("codex".into());
     session
@@ -139,7 +139,7 @@ async fn removing_withdrawing_editing_or_ending_settles_held_prompts() {
     assert!(manager.cancel_queued_message("c", &removed).await.unwrap());
     assert_eq!(settle(removed_watch).await, PromptPhase::Removed);
     manager
-        .edit_queued_message("c", &withdrawn, "withdraw, edited")
+        .edit_queued_message("c", &withdrawn, "withdraw, edited", None)
         .await
         .unwrap();
     manager.withdraw_prompt("c", &withdrawn).await.unwrap();
@@ -151,7 +151,7 @@ async fn removing_withdrawing_editing_or_ending_settles_held_prompts() {
         (withdrawn.as_str(), "withdraw, edited")
     );
     manager
-        .edit_queued_message("c", &edited, "edited")
+        .edit_queued_message("c", &edited, "edited", None)
         .await
         .unwrap();
     finish_turn(&session, false);
@@ -277,7 +277,7 @@ async fn held_rows_keep_their_links_until_a_rewrite_replaces_them() {
     assert_eq!(rows[0].message.content, leaves(&kept), "restart");
 
     manager
-        .edit_queued_message("c", &edited, "rewritten")
+        .edit_queued_message("c", &edited, "rewritten", None)
         .await
         .unwrap();
     let rewritten = [text("rewritten")];

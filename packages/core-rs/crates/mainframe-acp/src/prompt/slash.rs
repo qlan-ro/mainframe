@@ -16,6 +16,14 @@ pub struct SlashInvocation {
     pub input: Option<String>,
 }
 
+impl SlashInvocation {
+    /// What a prompt whose only block is `text` names: a queued prompt's
+    /// edit, which replaces everything that prompt typed.
+    pub fn of_text(text: &str) -> Option<Self> {
+        invocation(&[serde_json::json!({ "type": "text", "text": text })])
+    }
+}
+
 /// Only called on blocks [`super::content::parse`] already accepted.
 pub(super) fn invocation(blocks: &[Value]) -> Option<SlashInvocation> {
     let index = blocks.iter().position(|block| block["type"] == "text")?;

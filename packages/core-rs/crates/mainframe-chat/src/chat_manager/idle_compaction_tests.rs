@@ -277,7 +277,7 @@ async fn enqueue_and_edit(
     let queue = deps.idle_queue_list("c").unwrap();
     assert_eq!(queue.len(), 3);
     manager
-        .edit_queued_message("c", &queue[1].message.id, "edited")
+        .edit_queued_message("c", &queue[1].message.id, "edited", None)
         .await
         .unwrap();
     manager

@@ -25,8 +25,9 @@ pub struct PromptSubmission {
     /// order. Nothing here is fetched.
     pub content: Vec<LeafContent>,
     pub attachment_ids: Option<Vec<String>>,
-    /// Always held: a built-in's text is replaced, and a runtime loads a
-    /// skill only when a turn starts.
+    /// Never joins a running turn: a built-in's reply is wrapped for a turn
+    /// of its own, and a runtime loads a skill only when a turn starts.
+    /// `Steer` holds it and `SteerOnly` refuses it.
     pub invocation: Option<Invocation>,
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
@@ -123,18 +124,20 @@ impl ChatManager {
             id: Some(id),
             blocks: Some(&submission.content),
         };
-        if submission.invocation.is_none() && submission.route != PromptRoute::Hold {
-            let delivery = Delivery::Steer(message);
-            match self.steer_with(chat_id, text, attachments, delivery).await {
-                Ok(()) => return Ok(()),
-                // Only a steer that never reached the agent may go out again.
-                Err(error)
-                    if submission.route == PromptRoute::SteerOnly || !error.never_delivered() =>
-                {
-                    return Err(error);
+        match (submission.route, &submission.invocation) {
+            (PromptRoute::Hold, _) | (PromptRoute::Steer, Some(_)) => {}
+            (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
+            (route, None) => {
+                let delivery = Delivery::Steer(message);
+                match self.steer_with(chat_id, text, attachments, delivery).await {
+                    Ok(()) => return Ok(()),
+                    // Only a steer that never reached the agent may go out again.
+                    Err(error) if route == PromptRoute::SteerOnly || !error.never_delivered() => {
+                        return Err(error);
+                    }
+                    // An exit while it was written may have settled the steer's watch.
+                    Err(_) => *watch = self.watch(chat_id, id),
                 }
-                // An exit while it was written may have settled the steer's watch.
-                Err(_) => *watch = self.watch(chat_id, id),
             }
         }
         let invocation = submission.invocation.clone();
