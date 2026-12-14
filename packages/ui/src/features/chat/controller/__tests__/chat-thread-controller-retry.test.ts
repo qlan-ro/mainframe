@@ -16,6 +16,7 @@ import { mfToast } from '@/lib/toast';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { unarchiveNativeSession } from '../../../../lib/api/chats';
 import { publishCommands } from '../../commands/command-registry';
+import { keyedMessageId } from '../keyed-message-id';
 import { withSteer } from '../steer';
 import { TranscriptProjector } from '../transcript-projector';
 import { onUserSent } from '../user-sent';
@@ -143,11 +144,12 @@ it('sends a steered image again under its first upload and key, and shows it onc
   expect(failed).toMatchObject({ attachmentIds: ['first-upload'], deliveryUnknown: true });
   await ctrl.retryMessage(failed.clientId);
   const row = { chatId: CHAT_ID, content: 'Check the rain plan', timestamp: '2026-12-08T10:00:00.000Z' };
+  const steered = await keyedMessageId(CHAT_ID, acpClient.promptCalls[1]!.request.idempotencyKey!);
   acpClient.emitQueueState(CHAT_ID, [
-    { ...row, messageId: 'steered', uuid: 'steered', steered: true, attachmentIds: ['first-upload'] },
+    { ...row, messageId: steered, uuid: steered, steered: true, attachmentIds: ['first-upload'] },
   ]);
 
-  expect(shown()).toEqual(['steered', starter]);
+  expect(shown()).toEqual([steered, starter]);
   expect(uploadAttachments).toHaveBeenCalledOnce();
   const [, first, retried] = acpClient.promptCalls.map(({ request }) => request);
   expect(retried).toEqual(first);

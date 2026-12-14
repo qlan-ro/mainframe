@@ -14,6 +14,7 @@ import { matchCommandInvocation } from '../commands/command-registry';
 import { parseSendInput, type SendInput } from './parse-send-input';
 import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
+import { keyedMessageId } from './keyed-message-id';
 import { wantsSteer } from './steer';
 import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
@@ -50,19 +51,26 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   return true;
 }
 
-/** A new send's optimistic message, under the key every attempt of it carries. */
+/** A new send's optimistic message, under the key every attempt of it carries. A command mid-turn is held like any other send. */
 function newPending(host: ChatActionHost, message: AppendMessage, { text, uploadItems }: SendInput): KeyedPending {
-  const command = matchCommandInvocation(text);
   const running = host.getState().runState.type === 'running';
-  const steer = running && wantsSteer(message) && !command;
+  const steer = running && wantsSteer(message) && !matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = steer ? { delivery: 'steer' } : {};
   const unsentId = unsentIdOf(message);
   return {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
     idempotencyKey: crypto.randomUUID(),
-    ...(running && !command && !steer && host.showsQueue() ? { queueing: true } : {}),
+    ...(running && !steer && host.showsQueue() ? { queueing: true } : {}),
     ...(unsentId ? { unsentId } : {}),
   };
+}
+
+/** A steer's queue row can list it before its prompt is answered: the bubble learns the row's id from its key. */
+function keyPending(host: ChatActionHost, { clientId, idempotencyKey, sendMeta }: KeyedPending): void {
+  if (sendMeta?.delivery !== 'steer') return;
+  void keyedMessageId(host.getDaemonId(), idempotencyKey).then((messageId) =>
+    host.dispatch({ type: 'local.message.keyed', clientId, messageId }),
+  );
 }
 
 export async function sendChatMessage(
@@ -88,6 +96,7 @@ export async function sendChatMessage(
     ...(retainAttachmentsForRetry && { retainAttachmentsForRetry: true as const }),
   };
   host.dispatch({ type: 'local.message.queued', pending });
+  keyPending(host, pending);
   host.dispatch({ type: 'run.started', optimistic: true });
   host.announceUserSend();
 
