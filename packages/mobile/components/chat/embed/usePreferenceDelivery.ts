@@ -14,6 +14,7 @@ export function usePreferenceDelivery(wanted: boolean, { ready, generation, chan
   useEffect(() => {
     sending.current = '';
     uncertain.current = false;
+    setApplied(null);
   }, [generation]);
   useEffect(() => {
     latest.current = wanted;

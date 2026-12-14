@@ -124,3 +124,16 @@ it('delivers another change made while the page confirms the restored choice', a
     { showRunningSteps: true },
   ]);
 });
+
+it('waits for a fresh init after visiting another server without opening a chat', async () => {
+  const view = await page(false);
+  await view.change({ generation: 'other', chatId: undefined });
+  await view.emit({ type: 'ready' });
+  await view.change({ generation: 'page', chatId: 'first' });
+  await view.emit({ type: 'ready' });
+  await view.choose(true);
+  expect(view.types()).toEqual(['init', 'init']);
+  await view.ack('init');
+  expect(view.types()).toEqual(['init', 'init', 'preferences']);
+  expect(view.written().at(-1)).toMatchObject({ showRunningSteps: true });
+});
