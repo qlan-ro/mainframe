@@ -8,6 +8,7 @@
 use mainframe_types::sync::LockExt as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput,
@@ -28,6 +29,7 @@ pub type InterruptLog = Arc<Mutex<Vec<bool>>>;
 
 pub struct BarrierAdapter {
     gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+    entered: Arc<Notify>,
     spawned: Arc<AtomicBool>,
     interrupts: InterruptLog,
 }
@@ -39,6 +41,7 @@ impl BarrierAdapter {
         (
             Self {
                 gate: Arc::new(Mutex::new(Some(rx))),
+                entered: Arc::new(Notify::new()),
                 spawned: Arc::new(AtomicBool::new(false)),
                 interrupts: Arc::new(Mutex::new(Vec::new())),
             },
@@ -49,6 +52,12 @@ impl BarrierAdapter {
     /// Share the interrupt log before the adapter is handed to the registry.
     pub fn interrupt_log(&self) -> InterruptLog {
         Arc::clone(&self.interrupts)
+    }
+
+    /// Notified once `spawn()` is blocked on the gate: the prompt that called
+    /// it is past admission, so a later cancel cannot withdraw it instead.
+    pub fn spawn_entered(&self) -> Arc<Notify> {
+        Arc::clone(&self.entered)
     }
 }
 
@@ -81,6 +90,7 @@ impl Adapter for BarrierAdapter {
             id: options.mainframe_chat_id,
             project_path: options.project_path,
             gate: Arc::clone(&self.gate),
+            entered: Arc::clone(&self.entered),
             spawned: Arc::clone(&self.spawned),
             interrupts: Arc::clone(&self.interrupts),
         })
@@ -92,6 +102,7 @@ struct BarrierSession {
     id: String,
     project_path: String,
     gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+    entered: Arc<Notify>,
     spawned: Arc<AtomicBool>,
     interrupts: InterruptLog,
 }
@@ -120,6 +131,7 @@ impl AdapterSession for BarrierSession {
         Box::pin(async move {
             let rx = self.gate.lock_recover().take();
             if let Some(rx) = rx {
+                self.entered.notify_one();
                 let _ = rx.await;
             }
             self.spawned.store(true, Ordering::SeqCst);
