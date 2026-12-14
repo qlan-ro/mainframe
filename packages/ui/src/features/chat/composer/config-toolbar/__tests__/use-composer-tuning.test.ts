@@ -172,12 +172,13 @@ describe('where a control writes', () => {
     ['an adapter with no catalog', 'gemini', {}, 'default'],
     ['Codex, on its CLI setting rather than the catalog default', 'codex', {}, 'default'],
     ['the target’s configured model', 'codex', { codex: { defaultModel: 'gpt-6-sol' } }, 'gpt-6-sol'],
-  ])('setAdapter replaces the model too: %s', (_name, adapterId, providers, model) => {
+  ])('setAdapter replaces the model too: %s', async (_name, adapterId, providers, model) => {
     loadProviders(providers);
     showChat({ model: 'opus' });
     const { result } = renderTuning();
-    act(() => result.current.setAdapter(adapterId));
+    await act(() => result.current.setAdapter(adapterId));
     expect(chats.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, { adapterId, model });
+    expect(chats.setChatTuning).not.toHaveBeenCalled();
   });
 
   it('setAdapter on a draft initializes it again, once while that is in flight', () => {
@@ -186,8 +187,8 @@ describe('where a control writes', () => {
     const adapters = [CLAUDE];
     const { result } = renderTuning(adapters);
     act(() => {
-      result.current.setAdapter('gemini');
-      result.current.setAdapter('gemini');
+      void result.current.setAdapter('gemini');
+      void result.current.setAdapter('gemini');
     });
     expect(reinitializeDraftAdapter).toHaveBeenCalledExactlyOnceWith({
       localId: LOCAL_ID,

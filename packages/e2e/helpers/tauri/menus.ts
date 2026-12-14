@@ -14,13 +14,14 @@ import { expect, type Page } from '@playwright/test';
  *     inside the dying menu still resolves, so the next menu's identical item
  *     trips strict mode with "resolved to 2 elements".
  *
- * `[role=menu]` covers dropdown, context and sub menus in both render trees, so
- * one Escape per nesting level plus the count assertion is the whole contract.
+ * `[role=menu]` covers dropdown, context and sub menus in both render trees, and
+ * the popover slot covers the composer's model and permission pickers, so one
+ * Escape per nesting level plus the count assertion is the whole contract.
  * Never substitute a `waitForTimeout` here: the wait is on state that Radix
  * actually reports.
  */
 export async function closeMenus(page: Page, maxLayers = 4): Promise<void> {
-  const menus = page.locator('[role="menu"]');
+  const menus = page.locator('[role="menu"], [data-slot="popover-content"]');
   for (let layer = 0; layer < maxLayers && (await menus.count()) > 0; layer++) {
     await page.keyboard.press('Escape');
     // Each press needs its own settle before the count is read again. Firing them

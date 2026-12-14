@@ -47,6 +47,7 @@
  *   quick-tunnel-toggle
  *   composer-model-select / composer-model-select-option-<id> /
  *   composer-model-<id>-effort-<level>   — packages/ui/src/features/chat/composer/config-toolbar
+ *     (the names under the effort slider: `data-state="checked"` marks the level shown)
  *
  * Deliberately deleted by the v2 pass (do not re-assert):
  *   - the `scheme` and `window-style` appearance axes. `store/theme.ts` keeps only
@@ -500,10 +501,10 @@ test.describe('§settings tuning inheritance', () => {
     // (chat override → provider default → model default). A fresh chat has no
     // override, so it inherits the provider default set above.
     const opusId = 'claude-opus-4-5-20251001';
-    // Every open of this menu goes through closeMenus: a modal Radix menu owns the
-    // page's pointer events while it lives, and a trigger click that lands inside a
-    // CLOSING menu's exit animation is swallowed outright (see composer.spec.ts's
-    // TODO(bug) on the same wart) — the menu simply never reopens.
+    // Every open of this picker goes through closeMenus: the picker stays open across
+    // picks, so a trigger click on an open one would close it, and a click that lands
+    // inside a CLOSING picker's exit animation is swallowed outright (see
+    // composer.spec.ts's TODO(bug) on the same wart).
     await closeMenus(page);
     const openOpusTuning = async () => {
       await closeMenus(page);
@@ -512,11 +513,11 @@ test.describe('§settings tuning inheritance', () => {
       await expect(page.getByTestId(`composer-model-${opusId}-tuning`)).toBeVisible({ timeout: 5_000 });
     };
     await openOpusTuning();
-    await expect(page.getByTestId(`composer-model-${opusId}-effort-high`)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId(`composer-model-${opusId}-effort-high`)).toHaveAttribute('data-state', 'checked');
 
     // Explicitly override the per-chat effort to 'low'.
     await page.getByTestId(`composer-model-${opusId}-effort-low`).click();
-    await expect(page.getByTestId(`composer-model-${opusId}-effort-low`)).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId(`composer-model-${opusId}-effort-low`)).toHaveAttribute('data-state', 'checked');
     await closeMenus(page);
 
     // The provider default in Settings must be unaffected by the chat-level override.

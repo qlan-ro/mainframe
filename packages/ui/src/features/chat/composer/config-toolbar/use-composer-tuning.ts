@@ -1,28 +1,15 @@
 'use client';
 
-import { mfToast } from '@/lib/toast';
 import { useProviderSwitch, type ProviderSwitchRequest } from './use-provider-switch';
 import { useSessionModel } from './use-session-model';
 
-import { useCallback, useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
-import type {
-  AdapterInfo,
-  AdapterModel,
-  Chat,
-  EffortLevel,
-  ExecutionMode,
-  FeatureKey,
-  SessionTuning,
-} from '@qlan-ro/mainframe-types';
-import { setChatTuning, setChatConfig, type ChatConfigPatch } from '@/lib/api/chats';
-import { useDraftConfig, patchDraftConfig } from '@/features/sessions/runtime/draft-config';
-import { reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
-import { useSettingsStore } from '@/store/settings';
-import { supportsCliModel } from '@/lib/cli-model';
+import type { AdapterInfo, AdapterModel, Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
+import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { synthesizeDraftChat } from './synthesize-draft-chat';
 import { useProviderDefaults, useTuningDefaults, type InheritedTuning } from './use-provider-defaults';
+import { useTuningSetters, type ModelPickOptions } from './use-tuning-setters';
 import { useTuningWarning, type TuningWarningHook } from './use-tuning-warning';
 
 // ---------------------------------------------------------------------------
@@ -47,11 +34,14 @@ export interface ComposerTuningHook {
   nextModel: AdapterModel | null;
   runningModel: AdapterModel | null;
   providerDefaults: InheritedTuning | undefined;
-  setEffort: (effort: EffortLevel) => void;
+  /** Null gives the chat's choice up, so it inherits again. */
+  setEffort: (effort: EffortLevel | null) => void;
   setFeature: (key: FeatureKey, on: boolean) => void;
-  setModel: (model: string, onSettled?: () => void) => boolean | void;
+  /** With `effort`, one change: the model first, then the effort once the model is in. */
+  setModel: (model: string, options?: ModelPickOptions) => void;
   switchProvider: (request: ProviderSwitchRequest, onSettled?: () => void) => void;
-  setAdapter: (adapterId: string) => void;
+  /** Before the first message: the provider, at `model` when given, else its starting model. */
+  setAdapter: (adapterId: string, model?: string, effort?: EffortLevel) => Promise<void>;
   setPermissionMode: (mode: ExecutionMode) => void;
   /** True while bound to a `__LOCALID_*` draft with no daemon chat yet. */
   draftMode: boolean;
@@ -87,7 +77,6 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   const isLocalDraft = chatId != null && chatId.startsWith('__LOCALID_') && realChat == null;
   const draft = useDraftConfig(isLocalDraft ? chatId : null);
   const draftMode = isLocalDraft && draft != null;
-  const adapterInitializations = useRef(new Set<string>());
   const reconcileModelResponse = extras?.reconcileModelResponse;
   const switchProvider = useProviderSwitch(realChat, port, reconcileModelResponse);
   const chat: Chat | null = realChat ?? (chatId != null && draft != null ? synthesizeDraftChat(chatId, draft) : null);
@@ -111,114 +100,17 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
 
   const contextTokens = extras?.state.contextUsage?.totalTokens ?? null;
   const tuningWarning = useTuningWarning({ chat, model, providerDefaults, hasMessages, contextTokens });
-  const guard = tuningWarning.guard;
 
-  const setEffort = useCallback(
-    (effort: EffortLevel) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { effort });
-        return;
-      }
-      if (port == null || !patchChatId) return;
-      guard({ kind: 'effort', to: effort }, () => {
-        const tuning: SessionTuning = { effort };
-        void setChatTuning(port, patchChatId, tuning).catch((err: unknown) =>
-          console.warn('[composer/useComposerTuning] setEffort failed', { err }),
-        );
-      });
-    },
-    [draftMode, chatId, patchChatId, port, guard],
-  );
+  const setters = useTuningSetters({
+    adapters,
+    port,
+    patchChatId,
+    draftId: draftMode ? chatId : null,
+    draft: draft ?? null,
+    guard: tuningWarning.guard,
+    reconcileModelResponse,
+  });
 
-  const setFeature = useCallback(
-    (key: FeatureKey, on: boolean) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { [key]: on });
-        return;
-      }
-      if (port == null || !patchChatId) return;
-      guard({ kind: 'feature', key, to: on }, () => {
-        // Write ONLY the touched field — ultracode→xhigh coercion is a daemon resolver invariant.
-        const patch: SessionTuning = { [key]: on };
-        void setChatTuning(port, patchChatId, patch).catch((err: unknown) =>
-          console.warn(`[composer/useComposerTuning] setFeature(${key}) failed`, { err }),
-        );
-      });
-    },
-    [draftMode, chatId, patchChatId, port, guard],
-  );
-
-  // adapter / model / permission all go through PATCH /config (or the draft).
-  const patchConfig = useCallback(
-    (patch: ChatConfigPatch, label: string, onSettled?: () => void) => {
-      if (port == null || !patchChatId) {
-        onSettled?.();
-        return;
-      }
-      const request = () => setChatConfig(port, patchChatId, patch);
-      void (label === 'setModel' && reconcileModelResponse ? reconcileModelResponse(patchChatId, request) : request())
-        .catch((err: unknown) => {
-          console.warn(`[composer/useComposerTuning] ${label} failed`, { err });
-          if (patch.model !== undefined) {
-            mfToast.error('Could not switch model', { description: err instanceof Error ? err.message : String(err) });
-          }
-        })
-        .finally(onSettled);
-    },
-    [patchChatId, port, reconcileModelResponse],
-  );
-
-  const setModel = useCallback(
-    (model: string, onSettled?: () => void) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { model });
-        return;
-      }
-      return guard({ kind: 'model', to: model }, () => {
-        patchConfig({ model }, 'setModel', onSettled);
-      });
-    },
-    [draftMode, chatId, patchConfig, guard],
-  );
-  const setAdapter = useCallback(
-    (id: string) => {
-      if (draftMode && chatId && draft && port != null) {
-        if (adapterInitializations.current.has(id)) return;
-        adapterInitializations.current.add(id);
-        void reinitializeDraftAdapter({
-          localId: chatId,
-          projectId: draft.projectId,
-          port,
-          defaultAdapterId: null,
-          adapters,
-          adapterId: id,
-        })
-          .catch((err: unknown) =>
-            console.warn('[composer/useComposerTuning] setAdapter draft initialization failed', { err }),
-          )
-          .finally(() => adapterInitializations.current.delete(id));
-        return;
-      }
-      const target = adapters.find((candidate) => candidate.id === id);
-      const configuredModel = useSettingsStore.getState().providers[id]?.defaultModel;
-      const defaultModel = supportsCliModel(id)
-        ? 'default'
-        : (target?.models.find((candidate) => candidate.isDefault)?.id ?? 'default');
-      const model = configuredModel && configuredModel !== 'default' ? configuredModel : defaultModel;
-      patchConfig({ adapterId: id, model }, 'setAdapter');
-    },
-    [adapters, draft, draftMode, chatId, patchConfig, port],
-  );
-  const setPermissionMode = useCallback(
-    (mode: ExecutionMode) => {
-      if (draftMode && chatId) {
-        patchDraftConfig(chatId, { permissionMode: mode });
-        return;
-      }
-      patchConfig({ permissionMode: mode }, 'setPermissionMode');
-    },
-    [draftMode, chatId, patchConfig],
-  );
   return {
     chat,
     adapter,
@@ -226,12 +118,8 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
     nextModel,
     runningModel,
     providerDefaults,
-    setEffort,
-    setFeature,
-    setModel,
+    ...setters,
     switchProvider,
-    setAdapter,
-    setPermissionMode,
     draftMode,
     disabled: isRunning,
     hasMessages,

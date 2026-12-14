@@ -3,16 +3,19 @@
 /**
  * The composer's model control: model name, effort as a dimmed suffix
  * ("Opus 4.5 High", C5), as plain text with no dot or chevron (#626); the
- * provider is in its label and the menu's tabs. While a turn runs the model is locked but the
+ * provider is in its label and the picker's strip. While a turn runs the model is locked but the
  * label stays readable: `aria-disabled`, not `disabled`, so the tooltip that
  * says why still opens.
  */
 
 import { useState } from 'react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
-import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
+import { activeModel } from './active-model';
+import { ModelPicker } from './model-picker/ModelPicker';
+import { PickerPopover } from './model-picker/PickerPopover';
+import type { ModelMenuProps } from './model-picker/picker-props';
 import { nextTurnNotes } from './model-report';
 import { toolbarButton } from './toolbar-button';
 
@@ -28,40 +31,35 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
   const active = activeModel(menu);
   const { modelLabel, effortLabel } = active;
   const { label, notes } = nextTurnNotes(active, disabled);
+  const shown = open && !disabled;
 
   return (
-    <DropdownMenu open={open && !disabled} onOpenChange={setOpen}>
+    <Popover open={shown} onOpenChange={setOpen}>
       <ComposerHint label={`${notes.join('. ')}.`}>
-        <DropdownMenuTrigger
-          asChild
-          onPointerDown={(e) => disabled && e.preventDefault()}
-          onKeyDown={(e) => disabled && e.key !== 'Tab' && e.preventDefault()}
-        >
+        <PopoverTrigger asChild onClick={(e) => disabled && e.preventDefault()}>
           <button
             type="button"
             data-testid="composer-model-select"
             aria-disabled={disabled || undefined}
+            aria-haspopup="dialog"
             aria-label={[`Provider and model: ${label}`, ...notes.slice(1)].join('. ')}
-            style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
-            className={toolbarButton(open && !disabled, cn('overflow-hidden text-foreground', className))}
+            className={toolbarButton(shown, cn('overflow-hidden text-foreground', className))}
           >
             <span className="min-w-0 truncate">
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>
           </button>
-        </DropdownMenuTrigger>
+        </PopoverTrigger>
       </ComposerHint>
-      <DropdownMenuContent
+      <PickerPopover
         data-testid="composer-provider-model-popover"
-        align="start"
-        side="top"
-        sideOffset={6}
-        collisionPadding={8}
-        className={cn('min-w-0 max-w-[calc(100dvw-1rem)]', menu.adapters.length >= 3 ? 'w-72.5' : 'w-62.5')}
+        align="end"
+        aria-label="Model and effort"
+        onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        {open && !disabled && <ModelMenu {...menu} />}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {shown && <ModelPicker {...menu} onClose={() => setOpen(false)} />}
+      </PickerPopover>
+    </Popover>
   );
 }

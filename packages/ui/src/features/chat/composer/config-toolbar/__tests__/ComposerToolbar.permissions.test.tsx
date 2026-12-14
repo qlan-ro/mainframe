@@ -8,7 +8,6 @@ import { useSettingsStore } from '@/store/settings';
 const trigger = () => screen.getByTestId('composer-permission-mode-select');
 const chip = () => screen.getByTestId('composer-model-permission-select');
 const option = (mode: string) => screen.getByTestId(`composer-permission-mode-select-option-${mode}`);
-const PLAN_NOTE = 'Plan mode is active. Your choice applies once the plan is approved.';
 const withAuto = (autoMode: boolean): AdapterInfo => ({ ...CLAUDE, capabilities: { planMode: true, autoMode } });
 
 const SLOTS = {
@@ -81,7 +80,10 @@ describe('what the controls say', () => {
   });
 });
 
-describe('the menu', () => {
+describe('the slider', () => {
+  const names = () => screen.getAllByTestId(/^composer-permission-mode-select-option-/).map((name) => name.textContent);
+  const hint = () => screen.getByTestId('composer-permission-section').querySelector('p');
+
   it.each([
     ['the adapter advertises it (#325)', [withAuto(true)], ['Interactive', 'Auto-Edits', 'Auto', 'Unattended']],
     ['the adapter does not', [withAuto(false)], ['Interactive', 'Auto-Edits', 'Unattended']],
@@ -91,23 +93,26 @@ describe('the menu', () => {
     renderToolbar();
     await openPermissions();
 
-    expect(screen.getAllByRole('menuitemradio').map((row) => row.querySelector('.font-medium')?.textContent)).toEqual(
-      labels,
-    );
-    expect(option('yolo')).toHaveTextContent('Runs without prompts');
-    expect(screen.queryByText(PLAN_NOTE)).toBeNull();
+    expect(names()).toEqual(labels);
+    expect(screen.getByRole('slider', { name: 'Permissions' })).toHaveAttribute('aria-valuetext', 'Interactive');
+    expect(hint()).toHaveTextContent('Approve every action.');
+    expect(screen.queryByTestId('composer-permission-planning-note')).toBeNull();
   });
 
-  it('keeps the requested mode checked and pickable while another is in effect, and notes a pending plan', async () => {
+  it.each<[string, Partial<Chat>, string, boolean]>([
+    ['another in effect', { effectivePermissionMode: 'default' }, 'This session is running as Interactive.', false],
+    ['a pending plan', { planMode: true }, 'The agent decides what needs approval, after the plan.', true],
+  ])('keeps the requested mode checked and says so with %s', async (_case, chat, line, planning) => {
     seedCatalog(withAuto(true));
-    renderToolbar({ permissionMode: 'auto', effectivePermissionMode: 'default', planMode: true });
+    renderToolbar({ permissionMode: 'auto', ...chat });
     await openPermissions();
 
-    expect(option('auto')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText(PLAN_NOTE).previousElementSibling).toHaveAttribute('role', 'separator');
-    fireEvent.click(option('auto'));
+    expect(option('auto')).toHaveAttribute('data-state', 'checked');
+    expect(hint()).toHaveTextContent(line);
+    expect(screen.queryByTestId('composer-permission-planning-note') != null).toBe(planning);
+    fireEvent.click(option('acceptEdits'));
 
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: 'auto' });
+    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, 'chat-a', { permissionMode: 'acceptEdits' });
   });
 });
 
@@ -141,22 +146,26 @@ describe('turning Unattended on', () => {
   it.each([
     ['the permissions control in a wide composer', 'composer-permission-mode-select'],
     ['the chip that stands in for it in a narrow one', 'composer-model-permission-select'],
-  ])('asks first; Cancel returns focus to %s, and only the confirmation applies it', async (_what, testId) => {
-    // The question is asked once per session, so each row has a session of its own.
-    renderToolbar({ id: `asked-from-${testId}` });
-    showOnly(testId);
-    await openPermissions();
-    fireEvent.click(option('yolo'));
-    expect(await screen.findByText('Run this session unattended?')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('composer-unattended-confirm-cancel'));
-    await waitFor(() => expect(screen.getByTestId(testId)).toHaveFocus());
+  ])(
+    'asks first from %s; Cancel returns focus to the slider, and only the confirmation applies it',
+    async (_what, testId) => {
+      // The question is asked once per session, so each row has a session of its own.
+      renderToolbar({ id: `asked-from-${testId}` });
+      showOnly(testId);
+      fireEvent.click(screen.getByTestId(testId));
+      fireEvent.click(await screen.findByTestId('composer-permission-mode-select-option-yolo'));
+      expect(await screen.findByText('Run this session unattended?')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('composer-unattended-confirm-cancel'));
+      await waitFor(() => expect(screen.getByTestId('composer-permission-slider-track')).toHaveFocus());
 
-    await openPermissions();
-    fireEvent.click(option('yolo'));
-    const confirm = await screen.findByTestId('composer-unattended-confirm-confirm');
-    expect(api.setChatConfig).not.toHaveBeenCalled();
-    fireEvent.click(confirm);
+      fireEvent.click(option('yolo'));
+      const confirm = await screen.findByTestId('composer-unattended-confirm-confirm');
+      expect(api.setChatConfig).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
 
-    expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, `asked-from-${testId}`, { permissionMode: 'yolo' });
-  });
+      expect(api.setChatConfig).toHaveBeenCalledExactlyOnceWith(PORT, `asked-from-${testId}`, {
+        permissionMode: 'yolo',
+      });
+    },
+  );
 });

@@ -1,7 +1,7 @@
 /** What the model control tunes for a chat that leaves its model to the CLI. */
 import { describe, expect, it } from 'vitest';
-import { api, CODEX, modelTrigger, openModelMenu, renderToolbar, seedCatalog } from './toolbar-rig';
-import { act, waitFor, within } from '@testing-library/react';
+import { api, CODEX, effortNames, modelTrigger, openModelMenu, renderToolbar, seedCatalog } from './toolbar-rig';
+import { act, waitFor } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
 
@@ -33,8 +33,8 @@ describe('a Codex chat that leaves its model and effort open', () => {
     const defaults = { defaultModel: 'small', defaultEffort: 'low' } as const;
     await act(async () => useSettingsStore.getState().loadProviders({ codex: defaults }));
     expect(label()).toBe('Provider and model: Codex · Big Extra-high');
-    const menu = within(await openModelMenu());
-    const efforts = () => menu.getAllByRole('menuitemradio').map((item) => item.textContent);
+    const menu = await openModelMenu();
+    const efforts = () => effortNames(menu);
     expect(efforts()).toEqual(['Low', 'Extra-high']);
 
     api.getEffectiveModel.mockResolvedValue(null);
@@ -65,8 +65,7 @@ describe('a Codex chat that leaves its model and effort open', () => {
       api.getCliDefaults.mockResolvedValue({ model: 'big', effort: 'low' });
       renderToolbar({ ...open, adapterId, model: 'default', processState: 'idle', sessionEffort: 'low' });
       await waitFor(() => expect(label()).toBe(`Provider and model: Codex · Big Low${note}`));
-      const menu = within(await openModelMenu());
-      expect(menu.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Low', 'Extra-high']);
+      expect(effortNames(await openModelMenu())).toEqual(['Low', 'Extra-high']);
     },
   );
 });

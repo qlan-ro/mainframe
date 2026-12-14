@@ -1,0 +1,120 @@
+'use client';
+
+/**
+ * The model list: a listbox of a fixed height (the rows it opened with), scrolling inside. The
+ * Older models fold sits below the current ones; a search lists hits from every provider.
+ */
+import { ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useModelFavourites } from '@/store/model-favourites';
+import { PickerRow } from './PickerRow';
+import { sourceOf, type PickerRow as Row } from './picker-catalog';
+import { rowEffort } from './picker-effort';
+import { FAVOURITE_CHORD } from './picker-keys';
+import type { ModelPickerProps } from './picker-props';
+import { OLDER_FOLD, type PickerView } from './use-picker-view';
+
+const ROW = 32;
+
+interface PickerListProps {
+  props: ModelPickerProps;
+  view: PickerView;
+  pending: string | null;
+  pick: (row: Row, level?: Parameters<ModelPickerProps['setEffort']>[0]) => void;
+  /** Lights a stop and gives it the focus when the list holds it. */
+  light: (key: string | null, focus?: boolean) => void;
+  listLabel: string;
+}
+
+export function PickerList({ props, view, pending, pick, light, listLabel }: PickerListProps) {
+  const toggleFavourite = useModelFavourites((s) => s.toggle);
+  const blocked = props.locked ? (props.switchBlockedReason ?? null) : null;
+  const tabStop = view.hi ?? (view.stops.includes(view.selectedKey) ? view.selectedKey : view.stops[0]);
+  const hover = (key: string) => {
+    if (pending || key === view.hi) return;
+    light(key, document.activeElement?.closest('[role=listbox]') != null);
+  };
+  const body = view.sections.map((section) => (
+    <div key={section.id} role="group" aria-label={section.label}>
+      {section.label && (
+        <div
+          role="button"
+          tabIndex={tabStop === OLDER_FOLD ? 0 : -1}
+          aria-expanded={view.olderOpen}
+          data-row-key={OLDER_FOLD}
+          data-testid="composer-model-older-header"
+          onPointerMove={() => hover(OLDER_FOLD)}
+          onClick={() => view.setOlderOpen(!view.olderOpen)}
+          className={cn(
+            'flex h-8 cursor-default items-center rounded-[7px] pr-2.5 pl-[15px] text-control font-medium text-picker-sub select-none focus-visible:focus-line-inset',
+            view.hi === OLDER_FOLD && 'bg-picker-lit',
+          )}
+        >
+          <span className="mr-[7.5px] flex w-4 justify-center">
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-[13px] transition-transform duration-100 motion-reduce:transition-none',
+                view.olderOpen && 'rotate-90',
+              )}
+            />
+          </span>
+          {section.label}
+          <span className="ml-auto font-normal tabular-nums">{section.rows.length}</span>
+        </div>
+      )}
+      {(section.id !== 'older' || view.olderOpen) &&
+        section.rows.map((row) => {
+          const other = row.adapterId !== view.activeId;
+          return (
+            <div key={row.key} onPointerMove={() => hover(row.key)}>
+              <PickerRow
+                row={row}
+                group={sourceOf(view.sources, row)?.group}
+                selected={row.key === view.selectedKey}
+                lit={view.hi === row.key}
+                tabbable={tabStop === row.key}
+                pending={pending === row.key}
+                inactive={pending != null || (other && blocked != null)}
+                effort={rowEffort(props.chat, row.model, props.providerDefaults)}
+                sweep={view.hi === row.key ? view.sweep : null}
+                favourite={view.favourites.includes(row.key)}
+                onPick={(level) => pick(row, level)}
+                onSweep={view.setSweep}
+                onFavourite={() => toggleFavourite(row.key)}
+              />
+            </div>
+          );
+        })}
+    </div>
+  ));
+  const empty = view.query.trim()
+    ? `No model matches “${view.query.trim()}”.`
+    : view.shownId === 'favourites'
+      ? `No favourites yet. Hover a model and click its star, or press ${FAVOURITE_CHORD}.`
+      : 'No models.';
+  return (
+    <div
+      role="listbox"
+      aria-label={listLabel}
+      aria-busy={pending != null || undefined}
+      data-testid="composer-model-list"
+      data-scrollbar="none"
+      style={{ height: view.rows * ROW }}
+      onPointerLeave={() => view.setSweep(null)}
+      className="mx-1 mb-[11px] shrink-0 overflow-auto overscroll-contain"
+    >
+      {view.stops.length > 0 || view.sections.some((section) => section.rows.length > 0) ? (
+        body
+      ) : (
+        <p
+          role="status"
+          data-testid="composer-model-none"
+          className="px-2.5 py-[18px] text-center text-control text-picker-sub"
+        >
+          {empty}
+        </p>
+      )}
+    </div>
+  );
+}

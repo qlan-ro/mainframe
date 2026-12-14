@@ -13,28 +13,20 @@
  */
 
 import { useState } from 'react';
-import type { AdapterInfo, Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import type { Chat, ExecutionMode, ProviderConfig } from '@qlan-ro/mainframe-types';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
+import { PermissionSection } from './model-picker/PermissionSection';
+import { PickerPopover } from './model-picker/PickerPopover';
+import type { PermissionControl } from './model-picker/picker-props';
 import { PERMISSION_MODES, permissionLabel, type ModeTone } from './permission-modes';
 import { toolbarButton } from './toolbar-button';
 
 export interface PermissionSelectProps {
   chat: Chat;
-  setPermissionMode: (mode: ExecutionMode) => void;
   providerDefaults?: ProviderConfig;
-  /** Resolved adapter for this chat; gates the Auto option. Null/absent while the catalog loads. */
-  adapter?: AdapterInfo | null;
+  control: PermissionControl;
   className?: string;
 }
 
@@ -74,79 +66,22 @@ export function permissionStatus(mode: ExecutionMode, planning: boolean): string
   return planning ? `Planning · then ${permissionLabel(mode)}` : permissionLabel(mode);
 }
 
-interface PermissionItemsProps {
-  mode: ExecutionMode;
-  planning: boolean;
-  autoAllowed: boolean;
-  onSelect: (mode: ExecutionMode) => void;
-}
-
-/** The mode list, shared by this menu and the combined chip's. */
-export function PermissionItems({ mode, planning, autoAllowed, onSelect }: PermissionItemsProps) {
-  const offered = PERMISSION_MODES.filter((m) => m.id !== 'auto' || autoAllowed);
-  return (
-    <DropdownMenuGroup>
-      <DropdownMenuRadioGroup value={mode}>
-        {offered.map((m) => (
-          <ComposerHint key={m.id} label={m.description}>
-            <DropdownMenuRadioItem
-              value={m.id}
-              onSelect={() => onSelect(m.id)}
-              data-testid={`composer-permission-mode-select-option-${m.id}`}
-              className="items-start"
-              title={m.description}
-              aria-description={m.description}
-            >
-              <span className="flex min-w-0 flex-col">
-                <span className={cn('font-medium', m.tone != null && 'text-warning')}>{m.label}</span>
-                <span className="text-meta/[1.35] font-normal text-muted-foreground">
-                  {m.id === 'acceptEdits'
-                    ? 'Edits applied, commands ask'
-                    : m.id === 'auto'
-                      ? 'The agent decides what needs approval'
-                      : m.description}
-                </span>
-              </span>
-            </DropdownMenuRadioItem>
-          </ComposerHint>
-        ))}
-      </DropdownMenuRadioGroup>
-      {planning && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel
-            data-testid="composer-permission-planning-note"
-            className="max-w-64 text-xs font-normal whitespace-normal"
-          >
-            Plan mode is active. Your choice applies once the plan is approved.
-          </DropdownMenuLabel>
-        </>
-      )}
-    </DropdownMenuGroup>
-  );
-}
-
-export function PermissionSelect({
-  chat,
-  setPermissionMode,
-  providerDefaults,
-  adapter,
-  className,
-}: PermissionSelectProps) {
+export function PermissionSelect({ chat, providerDefaults, control, className }: PermissionSelectProps) {
   const [open, setOpen] = useState(false);
-  const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(chat, providerDefaults);
+  const { mode, planning, requestHint } = permissionDisplay(chat, providerDefaults);
   const status = permissionStatus(mode, planning);
   const description = requestHint ? `${status} · ${requestHint}` : status;
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
       <ComposerHint label={`Permissions: ${description} · ⇧⇥ to switch`}>
-        <DropdownMenuTrigger asChild>
+        <PopoverTrigger asChild>
           <button
             type="button"
             data-testid="composer-permission-mode-select"
             data-permissions-control
             data-planning={planning || undefined}
+            aria-haspopup="dialog"
             aria-label={`Permission mode: ${description}`}
             title={description}
             className={toolbarButton(
@@ -171,22 +106,11 @@ export function PermissionSelect({
               />
             )}
           </button>
-        </DropdownMenuTrigger>
+        </PopoverTrigger>
       </ComposerHint>
-      <DropdownMenuContent
-        align="start"
-        side="top"
-        sideOffset={6}
-        collisionPadding={8}
-        className="w-72.5 min-w-0 max-w-[calc(100dvw-1rem)]"
-      >
-        <PermissionItems
-          mode={requested}
-          planning={requestedPlanning}
-          autoAllowed={adapter?.capabilities.autoMode === true}
-          onSelect={setPermissionMode}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      <PickerPopover align="start" aria-label="Permissions" data-testid="composer-permission-popover" className="w-80">
+        <PermissionSection control={control} />
+      </PickerPopover>
+    </Popover>
   );
 }

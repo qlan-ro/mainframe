@@ -37,6 +37,7 @@ it('a pick locks the menu until its own request settles, then the new model can 
   const { broadcast } = renderToolbar();
   await openModelMenu();
   act(() => {
+    modelRow('opus').focus();
     fireEvent.keyDown(modelRow('opus'), { key: 'Enter' });
     fireEvent.click(modelRow('default'));
   });
@@ -128,8 +129,10 @@ it.each([true, false])("another provider's model switches the chat in place (dae
   renderToolbar();
   await openModelMenu();
 
-  fireEvent.mouseDown(providerTab('codex'));
-  expect(screen.getByText('Codex models')).toBeInTheDocument();
+  fireEvent.click(providerTab('codex'));
+  expect(screen.getByTestId('composer-provider-note')).toHaveTextContent(
+    'Picking a model switches this chat to Codex. It gets the history with your next message.',
+  );
   expect(api.switchChatProvider).not.toHaveBeenCalled();
 
   fireEvent.click(modelRow('gpt'));
@@ -149,11 +152,12 @@ it.each([true, false])("another provider's model switches the chat in place (dae
   expect(providerTab('codex')).toBeEnabled();
 });
 
-it.each<[string, () => Promise<unknown> | void]>([
-  ['Escape', () => userEvent.keyboard('{Escape}')],
-  ['an outside click', () => void fireEvent.pointerDown(document.body, { button: 0 })],
-  ['the trigger', () => userEvent.click(modelTrigger())],
-])('a pick of the current model leaves the menu open until %s, which returns focus', async (_how, dismiss) => {
+it.each<[string, () => Promise<unknown> | void, boolean]>([
+  ['Escape', () => userEvent.keyboard('{Escape}'), true],
+  ['the trigger', () => userEvent.click(modelTrigger()), true],
+  // Non-modal: the focus stays where the click put it, such as the message field.
+  ['an outside click', () => userEvent.pointer({ keys: '[MouseLeft]', target: document.body }), false],
+])('a pick of the current model leaves the menu open until %s', async (_how, dismiss, returnsFocus) => {
   renderToolbar();
   await openModelMenu();
   fireEvent.click(modelRow('sonnet'));
@@ -163,18 +167,18 @@ it.each<[string, () => Promise<unknown> | void]>([
   await dismiss();
 
   expect(menu()).toBeNull();
-  await waitFor(() => expect(modelTrigger()).toHaveFocus());
+  if (returnsFocus) await waitFor(() => expect(modelTrigger()).toHaveFocus());
 });
 
-it('the combined menu stays open for a model pick and closes on a permission pick', async () => {
+it('the combined menu stays open for a model pick and a permission change', async () => {
   api.setChatConfig.mockResolvedValueOnce(makeChat({ model: 'opus' }));
   renderToolbar();
-  fireEvent.pointerDown(screen.getByTestId('composer-model-permission-select'), { button: 0 });
+  fireEvent.click(screen.getByTestId('composer-model-permission-select'));
   fireEvent.click(modelRow('opus'));
   expect(await screen.findByTestId('composer-model-opus-tuning')).toBeVisible();
 
   fireEvent.click(screen.getByTestId('composer-permission-mode-select-option-acceptEdits'));
 
-  expect(screen.queryByTestId('composer-model-opus-tuning')).toBeNull();
+  expect(screen.getByTestId('composer-model-opus-tuning')).toBeVisible();
   expect(api.setChatConfig).toHaveBeenLastCalledWith(PORT, 'chat-a', { permissionMode: 'acceptEdits' });
 });

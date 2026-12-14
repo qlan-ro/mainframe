@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e references
-(618). Unused: 626._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (1262) minus e2e references
+(619). Unused: 643._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -233,7 +233,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e ref
 - `automations-when-add-${…}`
 - `automations-when-add-menu`
 
-## composer (45)
+## composer (61)
 
 - `composer-activity-gate-toggle`
 - `composer-activity-open`
@@ -242,7 +242,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e ref
 - `composer-activity-stop`
 - `composer-activity-strip`
 - `composer-activity-toggle`
-- `composer-adapter-logo-${…}`
 - `composer-adapter-switch-blocked-${…}`
 - `composer-attachment-preview`
 - `composer-attachments`
@@ -256,16 +255,33 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e ref
 - `composer-context-breakdown-bar`
 - `composer-context-category-${…}`
 - `composer-context-compact`
+- `composer-context-header`
 - `composer-draft-strip`
 - `composer-dropzone`
 - `composer-mention-session-${…}`
+- `composer-model-add-provider`
+- `composer-model-announcement`
+- `composer-model-caption`
 - `composer-model-current`
-- `composer-model-group-header-${…}`
+- `composer-model-favourite-${…}`
+- `composer-model-footer`
+- `composer-model-group-${…}`
+- `composer-model-list`
+- `composer-model-locked`
+- `composer-model-none`
 - `composer-model-older-header`
+- `composer-model-permission-popover`
 - `composer-model-permission-select`
+- `composer-model-permissions`
+- `composer-model-permissions-chip`
+- `composer-model-picker`
+- `composer-model-search`
 - `composer-note-edit`
 - `composer-permission-announcement`
 - `composer-permission-planning-note`
+- `composer-permission-popover`
+- `composer-permission-section`
+- `composer-permission-slider`
 - `composer-provider-blocked`
 - `composer-quote-text`
 - `composer-segment`
@@ -792,6 +808,10 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e ref
 ## sidebar (1)
 
 - `sidebar-collapse`
+
+## step (1)
+
+- `step-slider-thumb`
 
 ## thread (1)
 

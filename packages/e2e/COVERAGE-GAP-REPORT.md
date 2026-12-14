@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 1244 |
-| Referenced | 618 |
-| Unused | 626 |
+| Defined | 1262 |
+| Referenced | 619 |
+| Unused | 643 |
 | Dead selectors | 23 |
 
 ## Dead selectors
@@ -55,7 +55,7 @@ read in both directions._
 | composer-advanced.spec.ts | 88 | 0 |
 | composer-catalog.spec.ts | 3 | 0 |
 | composer-providers.spec.ts | 15 | 2 |
-| composer.spec.ts | 66 | 2 |
+| composer.spec.ts | 70 | 2 |
 | daemon-picker.spec.ts | 66 | 0 |
 | daemon.ts | 0 | 0 |
 | directory-picker.spec.ts | 42 | 0 |
@@ -142,7 +142,7 @@ read in both directions._
 |---|---|---|
 | chat | 252 | 139 |
 | automations | 92 | 80 |
-| composer | 95 | 45 |
+| composer | 112 | 61 |
 | tasks | 91 | 43 |
 | sessions | 103 | 31 |
 | settings | 48 | 31 |
@@ -195,6 +195,7 @@ read in both directions._
 | permission | 1 | 1 |
 | setup | 1 | 1 |
 | sidebar | 6 | 1 |
+| step | 1 | 1 |
 | thread | 3 | 1 |
 | transcript | 1 | 1 |
 | trigger | 1 | 1 |
