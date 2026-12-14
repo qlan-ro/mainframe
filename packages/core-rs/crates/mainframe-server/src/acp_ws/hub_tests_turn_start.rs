@@ -79,3 +79,20 @@ async fn a_finished_turn_does_not_leak_its_start_into_the_idle_frame() {
         json!(STARTED_AT + 60_000)
     );
 }
+
+#[tokio::test]
+async fn a_late_stop_failure_cannot_reopen_a_finished_turn() {
+    let hub = hub();
+    let (_id, conn, mut rx) = hub.register("mock-cli".to_string());
+    hub.attach(&conn, "chat-1");
+    hub.on_chat_surface_event(turn_started(Some(STARTED_AT)));
+    let turn = hub.foreground_turn("chat-1");
+    hub.on_chat_surface_event(ChatSurfaceEvent::TurnFinished {
+        chat_id: "chat-1".to_string(),
+        stop_reason: TurnStopReason::Completed,
+    });
+    hub.report_failed_stop("chat-1", &turn);
+
+    let frames = drain(&mut rx);
+    assert_eq!(frames.last().unwrap()["params"]["update"]["state"], "idle");
+}

@@ -110,6 +110,36 @@ it('keeps the turn running when its Stop cannot be written, and sends one at the
   expectAcpOnly(rig);
 });
 
+it.each(['codex', 'claude'])(
+  're-enables Stop for %s when the daemon restates the active turn after a failed Stop',
+  async (adapter) => {
+    const rig = await loaded(adapter);
+    await rig.ctrl.cancel();
+    expect(runState(rig).type).toBe('cancelling');
+
+    const running = { sessionUpdate: 'state_update', state: 'running' } as const;
+    const background = adapter === 'claude' ? [{ type: 'terminal' as const, terminalId: 't1' }] : undefined;
+    if (background) {
+      rig.acpClient.emitUpdate(CHAT_ID, { ...running, background });
+      expect(runState(rig).type).toBe('cancelling');
+    }
+    const reason = 'The stop was not confirmed. The turn is still running.';
+    rig.acpClient.emitUpdate(CHAT_ID, {
+      sessionUpdate: 'notice',
+      severity: 'warning',
+      title: 'Stop failed',
+      description: reason,
+    });
+    expect(runState(rig).type).toBe('cancelling');
+    rig.acpClient.emitUpdate(CHAT_ID, { ...running, background });
+    await vi.waitFor(() => expect(runState(rig).type).toBe('running'));
+    await rig.ctrl.cancel();
+
+    expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID, CHAT_ID]);
+    expect(runState(rig).type).toBe('cancelling');
+  },
+);
+
 it('gives back the rows Send now has not sent', async () => {
   const store = useHeldQueue.getState();
   store.hold(CHAT_ID, ref('m1'));

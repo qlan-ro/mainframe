@@ -2,19 +2,18 @@
 //! for the turn to end and then closes the provider. The socket keeps
 //! dispatching meanwhile, and each cancel withdraws the prompts received
 //! before it. The cancelled turn's last updates and its `idle` come before
-//! the next prompt's turn. A forced Stop withdraws the open request, and the
-//! next prompt restarts the provider.
+//! the next prompt's turn. A forced Stop withdraws the open request and
+//! warns that it closed the provider, and the next prompt restarts it.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use mainframe_types::chat::MessageContent;
-use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
-use tokio::sync::broadcast::Receiver;
 
 use super::cancel_tests::{cancel, withdrawn};
-use super::interaction_tests::{PERMISSION, bash, method, select, withdraws};
-use super::stop_tests::{ended, idle};
+use super::interaction_tests::{PERMISSION, bash, forms_client, method, select, withdraws};
+use super::stop_tests::{ended, idle, in_state, notice, stop_failed, without_errors};
 use super::tests::{Client, Session, answered_with, prompt};
 use crate::chat_test_support::CODEX_STOP_WAIT;
 
@@ -24,20 +23,22 @@ async fn dispatch(session: &Session, client: &Client, frame: Value) {
     assert_eq!(sent.await.expect("the socket loop is blocked"), None);
 }
 
-/// How many errors were reported for `chat` since `events` subscribed.
-fn errors(events: &mut Receiver<DaemonEvent>, chat: &str) -> usize {
-    std::iter::from_fn(|| events.try_recv().ok())
-        .filter(|event| matches!(event, DaemonEvent::Error { chat_id: Some(id), .. } if id == chat))
-        .count()
-}
-
-fn running(frame: &Value) -> bool {
-    let update = &frame["params"]["update"];
-    update["sessionUpdate"] == "state_update" && update["state"] == "running"
-}
-
 fn said(text: &str) -> MessageContent {
     serde_json::from_value(json!({ "type": "text", "text": text })).unwrap()
+}
+
+fn compaction(status: &str) -> impl Fn(&Value) -> bool + '_ {
+    move |frame: &Value| {
+        let update = &frame["params"]["update"];
+        update["sessionUpdate"] == "compaction_update" && update["status"] == status
+    }
+}
+
+/// Lets Codex's wait for the cancelled turn to end run out.
+async fn outwait_codex() {
+    tokio::time::pause();
+    tokio::time::advance(CODEX_STOP_WAIT).await;
+    tokio::time::resume();
 }
 
 /// A prompt held from one device; the other cancels. While Codex waits for
@@ -79,9 +80,13 @@ async fn a_codex_cancel_frees_the_socket_and_its_idle_precedes_the_next_turn() {
     assert_eq!(ends.len(), 1);
     let words = owner.arrivals(|frame| frame.to_string().contains("last words"));
     assert!(!words.is_empty() && words.iter().all(|&at| at < ends[0]));
-    assert!(owner.arrivals(running).last() > Some(&ends[0]));
+    assert!(owner.arrivals(in_state("running")).last() > Some(&ends[0]));
     assert_eq!(session.agent_got(), ["work", "after"]);
-    assert_eq!(errors(&mut events, &session.chat), 0);
+    assert!(
+        !owner.got(notice) && !peer.got(notice),
+        "a normal Stop raised a notice"
+    );
+    without_errors(&mut events, &session.chat);
 }
 
 /// A turn Codex does not end within five seconds, cancelled twice: the
@@ -101,9 +106,7 @@ async fn a_codex_stop_that_times_out_closes_the_provider_and_the_next_prompt_res
     session.send(&owner, cancel(&session.chat)).await;
     session.live.stop_waits.notified().await;
     dispatch(&session, &owner, cancel(&session.chat)).await;
-    tokio::time::pause();
-    tokio::time::advance(CODEX_STOP_WAIT).await;
-    tokio::time::resume();
+    outwait_codex().await;
     withdraws(&mut owner, &gate).await;
     session
         .send(&owner, prompt(2, &session.chat, "again"))
@@ -133,7 +136,7 @@ async fn a_codex_stop_that_times_out_closes_the_provider_and_the_next_prompt_res
     assert_eq!(answered, ["perm-2"]);
     assert_eq!(session.agent_got(), ["work", "again"]);
     assert!(session.live.turn_running(&session.chat));
-    assert_eq!(errors(&mut events, &session.chat), 0);
+    without_errors(&mut events, &session.chat);
 }
 
 /// A run the daemon still counts as working after Codex ended it unseen: a
@@ -149,9 +152,68 @@ async fn a_cancel_on_a_stale_codex_run_reports_idle_without_a_stop_reason() {
     session.send(&owner, cancel(&session.chat)).await;
     let reconciled = owner.take(idle).await;
     assert_eq!(reconciled["params"]["update"].get("stopReason"), None);
+    assert!(!owner.got(notice), "nothing to stop raised a notice");
     session.send(&owner, prompt(2, &session.chat, "next")).await;
     owner.reply(2).await;
     session.finish_turn();
     owner.take(ended("end_turn")).await;
     assert_eq!(session.agent_got(), ["work", "next"]);
+}
+
+/// A Codex Stop that has to close the provider while it compacts: each
+/// device, plain or enhanced, is warned once that the provider process was
+/// stopped, and sees the compaction and the turn each end `cancelled` once.
+#[tokio::test]
+async fn a_forced_codex_stop_while_compacting_ends_each_once_and_warns_once() {
+    let session = Session::codex().await;
+    let (mut plain, mut enhanced) = (session.client(), forms_client(&session));
+    let mut events = session.ctx.core.broadcast.subscribe();
+    session.busy().await;
+    session.live.sink(&session.chat).on_compact_start();
+    plain.take(compaction("in_progress")).await;
+
+    session.send(&plain, cancel(&session.chat)).await;
+    session.live.stop_waits.notified().await;
+    outwait_codex().await;
+    session
+        .send(&plain, prompt(2, &session.chat, "again"))
+        .await;
+    plain.reply(2).await;
+    for client in [&mut plain, &mut enhanced] {
+        let warning = client.take(notice).await;
+        assert_eq!(warning["params"]["update"]["severity"], "warning");
+        assert_eq!(client.arrivals(notice).len(), 1, "one warning");
+        assert_eq!(client.arrivals(compaction("cancelled")).len(), 1);
+        assert_eq!(client.arrivals(compaction("failed")).len(), 0);
+        assert_eq!(client.arrivals(ended("cancelled")), client.arrivals(idle));
+        assert_eq!(client.arrivals(idle).len(), 1);
+    }
+    without_errors(&mut events, &session.chat);
+}
+
+/// A Codex Stop that closes the provider but cannot confirm it exited is not
+/// reported as a stop: the warning gives the reason and the turn stays
+/// running, with no idle. When the process does exit, the turn ends
+/// `cancelled` once and nothing more is raised.
+#[tokio::test]
+async fn an_unconfirmed_codex_stop_reports_the_turn_running_until_it_exits() {
+    let session = Session::codex().await;
+    let mut owner = session.client();
+    let mut events = session.ctx.core.broadcast.subscribe();
+    session.busy().await;
+    session.live.refuse_interrupt.store(true, Ordering::SeqCst);
+
+    session.send(&owner, cancel(&session.chat)).await;
+    session.live.stop_waits.notified().await;
+    outwait_codex().await;
+    let warning = stop_failed(&mut owner, "running").await;
+    let reason = warning["params"]["update"]["description"].as_str().unwrap();
+    assert!(reason.contains("not confirmed"), "{reason}");
+    without_errors(&mut events, &session.chat);
+
+    session.live.lose_turn(&session.chat);
+    session.live.sink(&session.chat).on_exit(None);
+    owner.take(ended("cancelled")).await;
+    assert_eq!(owner.arrivals(idle).len(), 1);
+    assert_eq!(owner.arrivals(notice).len(), 1);
 }

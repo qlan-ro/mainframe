@@ -11,6 +11,7 @@ export interface RunSnapshot {
 
 export class AcpRunState {
   private pending: RunSnapshot | null = null;
+  private applied: StateUpdate | null = null;
   private readonly stop: RunStopSettle;
 
   constructor(private readonly host: RunStopSettleHost & { sendRevision?: () => number }) {
@@ -24,6 +25,7 @@ export class AcpRunState {
 
   reset(): void {
     this.pending = null;
+    this.applied = null;
     this.cancelStop();
   }
 
@@ -43,6 +45,13 @@ export class AcpRunState {
   }
 
   private apply({ update, replayed, revision }: RunSnapshot): void {
+    const previous = this.applied;
+    this.applied = update;
+    if (previous && foregroundOf(previous) === foregroundOf(update)) {
+      // A refused Stop restates the active turn without changing its background work.
+      if (!isActiveTurnState(update) || JSON.stringify(previous.background) !== JSON.stringify(update.background))
+        return;
+    }
     if (isActiveTurnState(update) || !isKnownSessionState(update)) {
       this.cancelStop();
       const startedAtMs = isActiveTurnState(update) ? update._meta?.['_mainframe.dev']?.startedAtMs : undefined;
@@ -54,4 +63,8 @@ export class AcpRunState {
     }
     if (isIdleState(update) && revision === this.host.sendRevision?.()) this.stop.scheduleStop();
   }
+}
+
+function foregroundOf(update: StateUpdate): string {
+  return JSON.stringify({ ...update, background: undefined });
 }
