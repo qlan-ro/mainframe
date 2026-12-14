@@ -1,6 +1,5 @@
-/** What a facade frame becomes for this chat, and what goes back: gate answers, prompts, capabilities. */
+/** What a facade frame becomes for this chat, and what goes back: gate answers and capabilities. */
 import { expect, it, vi } from 'vitest';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { attachedRig, chunk, planeRig } from './acp-plane-kit';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
@@ -196,19 +195,6 @@ it('sends no answer for a gate that was withdrawn, or never shown', async () => 
   plane.replyToPermission(response, 'allow-once');
 
   expect(client.respondCalls).toEqual([]);
-});
-
-it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {
-  const { client, plane } = planeRig();
-  await expect(plane.sendPrompt('text', {})).rejects.toThrow(NotSentError);
-
-  await plane.bindClient(client);
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: false });
-  vi.spyOn(client, 'prompt').mockResolvedValue({
-    stopReason: 'end_turn',
-    _meta: { '_mainframe.dev': { position: 1, messageId: 'queued-1' } },
-  });
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: true, queuedMessageId: 'queued-1' });
 });
 
 /** A client whose capabilities can change under it. */

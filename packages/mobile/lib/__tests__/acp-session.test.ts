@@ -7,6 +7,7 @@ const facade = vi.hoisted(() => {
   const behaviour = {
     resume: async (_args: unknown): Promise<unknown> => ({}),
     set: async (_configId: string, _value: unknown): Promise<unknown> => [],
+    prompt: async (): Promise<unknown> => ({ messageId: 'm-1' }),
   };
   class FakeAcpFacadeClient {
     readonly url: string;
@@ -29,10 +30,13 @@ const facade = vi.hoisted(() => {
       calls.push(['session/set_config_option', sessionId, configId, value]);
       return behaviour.set(configId, value);
     }
-    async prompt(sessionId: string, text: string) {
-      calls.push(['session/prompt', sessionId, text]);
-      return {};
-    }
+    readonly prompts = {
+      extensions: { delivery: [], attachmentIds: true, command: true },
+      start: async (request: unknown) => {
+        calls.push(['session/prompt', request]);
+        return behaviour.prompt();
+      },
+    };
     disconnect() {
       calls.push(['disconnect']);
     }
@@ -63,9 +67,11 @@ vi.mock('../../store/servers', () => ({
   getActiveServerEpoch: () => 1,
 }));
 
-import { getChat, getProjects } from '../api';
+import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
+import { getChat, getProjects, uploadAttachments } from '../api';
 import { createSession } from '../acp-session';
 import { sendDraftPrompt } from '../send-draft-prompt';
+import { UnconfirmedSend } from '../unconfirmed-send';
 import { applyChatSettings, setChatOption } from '../acp-session-config';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 
@@ -77,6 +83,7 @@ beforeEach(() => {
   facade.calls.length = 0;
   facade.behaviour.resume = async () => ({});
   facade.behaviour.set = async () => [];
+  facade.behaviour.prompt = async () => ({ messageId: 'm-1' });
   projects.listed = [GARDEN];
   vi.clearAllMocks();
 });
@@ -105,10 +112,14 @@ it.each<[string, Partial<Chat>, string]>([
   ['its worktree', { worktreePath: '/wt/feat' }, '/wt/feat'],
 ])('makes the chat active with a state-only resume in %s before the first prompt', async (_name, home, cwd) => {
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false, ...home } as Chat;
-  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', []);
+  await sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, { key: 'key-1' });
 
   expect(methods()).toEqual(['connect', 'session/resume', 'session/prompt', 'disconnect']);
   expect(facade.calls[1]).toEqual(['session/resume', { sessionId: 'seedlings', cwd }]);
+  expect(facade.calls[2]).toEqual([
+    'session/prompt',
+    { sessionId: 'seedlings', prompt: [{ type: 'text', text: 'Label the seedlings' }], idempotencyKey: 'key-1' },
+  ]);
 });
 
 it('sends no prompt when the daemon refuses to make the chat active', async () => {
@@ -117,10 +128,37 @@ it('sends no prompt when the daemon refuses to make the chat active', async () =
   };
   const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
 
-  await expect(sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [])).rejects.toMatchObject({
+  await expect(
+    sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [], undefined, { key: 'key-1' }),
+  ).rejects.toMatchObject({
     code: -32602,
   });
   expect(methods()).toEqual(['connect', 'session/resume', 'disconnect']);
+});
+
+it('retries a first message whose reply was lost as the same prompt, with the files it uploaded', async () => {
+  vi.mocked(uploadAttachments).mockResolvedValueOnce([{ id: 'att-1' }] as Awaited<
+    ReturnType<typeof uploadAttachments>
+  >);
+  facade.behaviour.prompt = async () => {
+    throw new PromptConnectionLost();
+  };
+  const chat = { id: 'seedlings', projectId: 'garden', adapterId: 'codex', noProject: false } as Chat;
+  const image = { uri: 'file:///row.png', name: 'row.png', mediaType: 'image/png', base64: 'AAAA' };
+  const submission = { key: 'key-1' };
+  const send = () => sendDraftPrompt('server-a', active, chat, 'Label the seedlings', [image], undefined, submission);
+
+  await expect(send()).rejects.toBeInstanceOf(UnconfirmedSend);
+  facade.behaviour.prompt = async () => ({ messageId: 'm-1' });
+  await send();
+
+  const [lost, retried] = facade.calls.filter(([method]) => method === 'session/prompt');
+  expect(retried).toEqual(lost);
+  expect(lost?.[1]).toMatchObject({
+    idempotencyKey: 'key-1',
+    _meta: { '_mainframe.dev': { attachmentIds: ['att-1'] } },
+  });
+  expect(uploadAttachments).toHaveBeenCalledOnce();
 });
 
 describe('settings', () => {

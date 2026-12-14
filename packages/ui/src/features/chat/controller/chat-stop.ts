@@ -1,66 +1,43 @@
-import { getChat, interruptChat, interruptCodex } from '../../../lib/api/chats';
-import { mfToast } from '../../../lib/toast';
+import { getChat } from '../../../lib/api/chats';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
-import { holdQueuedMessages, type ChatActionHost } from './chat-actions';
+import type { ChatActionHost } from './chat-actions';
 
+/**
+ * Stop, for every provider: one `session/cancel`. It ends the turn and withdraws every prompt not yet
+ * inserted, from any device; each comes back to its sender. A press while a Stop is on its way, or while
+ * the turn winds down, sends nothing more.
+ */
 export class ChatStop {
   private request: Promise<void> | null = null;
   constructor(
     private readonly host: ChatActionHost,
-    private readonly notifyCancel: () => void,
+    private readonly cancelSession: () => Promise<void>,
     private readonly sendRevision: () => number,
   ) {}
 
-  async cancel(): Promise<void> {
-    const chatId = this.host.getDaemonId();
-    const port = this.host.getPort();
-    useHeldQueue.getState().releaseUnsent(chatId);
-    const { chatConfig, runState, run } = this.host.getState();
-    const adapter = chatConfig?.adapterId;
-    const version = this.sendRevision();
-    if (adapter === 'codex') {
-      this.request ??= interruptCodex(port, chatId)
-        .then(async ({ outcome }) => {
-          if (outcome === 'nothingToStop') {
-            if (version !== this.sendRevision()) return;
-            const { runState: current, run: currentRun } = this.host.getState();
-            if (
-              current.type === 'running' &&
-              (runState.type !== 'running' || currentRun !== run || runState.startedAtMs !== current.startedAtMs)
-            ) {
-              await this.confirmIdle(port, chatId, version);
-            } else {
-              this.settle(chatId, version);
-            }
-          }
-          if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
-        })
-        .finally(() => {
-          this.request = null;
-        });
-      return this.request;
-    }
-    if (runState.type !== 'running') {
-      if (adapter === 'claude') {
-        await interruptChat(port, chatId);
-        await this.confirmIdle(port, chatId, version);
-      }
-      return;
-    }
-    this.host.dispatch({ type: 'run.cancelling' });
-    if (adapter !== 'claude') await holdQueuedMessages(this.host);
-    try {
-      this.notifyCancel();
-    } catch (error) {
-      this.host.dispatch({ type: 'run.failed', error });
-      throw error;
-    }
-    if (adapter === 'claude') await this.confirmIdle(port, chatId, version);
+  cancel(): Promise<void> {
+    if (this.request) return this.request;
+    if (this.host.getState().runState.type === 'cancelling') return Promise.resolve();
+    this.request = this.stop().finally(() => {
+      this.request = null;
+    });
+    return this.request;
   }
 
-  private async confirmIdle(port: number, chatId: string, version: number): Promise<void> {
+  private async stop(): Promise<void> {
+    const chatId = this.host.getDaemonId();
+    useHeldQueue.getState().releaseUnsent(chatId);
+    const version = this.sendRevision();
+    await this.cancelSession();
+    if (this.host.getState().runState.type !== 'running') return;
+    this.host.dispatch({ type: 'run.cancelling' });
+    await this.confirmIdle(chatId, version);
+  }
+
+  /** A turn that had ended already sends no `state_update`: a run only this client saw settles here. */
+  private async confirmIdle(chatId: string, version: number): Promise<void> {
     const { run } = this.host.getState();
-    const chat = await getChat(port, chatId).catch(() => null);
+    const chat = await getChat(this.host.getPort(), chatId).catch(() => null);
     if (chat?.isRunning === false && chat.displayStatus !== 'waiting' && run === this.host.getState().run) {
       this.settle(chatId, version);
     }

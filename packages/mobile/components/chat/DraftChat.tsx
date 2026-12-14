@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
+import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { createSession } from '../../lib/acp-session';
-import { sendDraftPrompt } from '../../lib/send-draft-prompt';
+import { sendDraftPrompt, type DraftSubmission } from '../../lib/send-draft-prompt';
 import { useChatsStore } from '../../store/chats';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
 import { getActiveServerEpoch, useServersStore } from '../../store/servers';
@@ -14,6 +15,7 @@ import { persistDraftConfig } from './composer/config-api';
 
 export function DraftChat() {
   const created = useRef<{ serverEpoch: number; chat: Chat }>(undefined);
+  const submission = useRef<DraftSubmission & { identity: string }>(undefined);
   const projectId = useDraftSessionStore((s) => s.projectId);
   const adapterId = useDraftSessionStore((s) => s.config.adapterId);
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === projectId));
@@ -50,7 +52,11 @@ export function DraftChat() {
           useChatsStore.getState().addChat(chat);
           await persistDraftConfig(chat, draft.config, assertActiveServer);
           assertActiveServer();
-          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, metadata);
+          // A retry of the same message keeps its key and uploads: a first prompt that did arrive goes in once.
+          const identity = JSON.stringify([chat.id, text, images.map(({ uri }) => uri), metadata?.command ?? null]);
+          if (submission.current?.identity !== identity) submission.current = { identity, key: Crypto.randomUUID() };
+          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, metadata, submission.current);
+          submission.current = undefined;
           assertActiveServer();
           draft.clear();
           assertActiveServer();

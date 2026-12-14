@@ -1,5 +1,6 @@
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
+import { UnconfirmedSend } from '../../lib/unconfirmed-send';
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
 import { Alert, View, KeyboardAvoidingView, Keyboard, Platform } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
@@ -170,7 +171,7 @@ export const Composer = memo(function Composer({
         return;
       }
       Alert.alert(
-        isEditing ? 'Queued edit failed' : 'Send failed',
+        error instanceof UnconfirmedSend ? 'Not confirmed' : isEditing ? 'Queued edit failed' : 'Send failed',
         error instanceof Error ? error.message : 'Try again.',
       );
     } finally {

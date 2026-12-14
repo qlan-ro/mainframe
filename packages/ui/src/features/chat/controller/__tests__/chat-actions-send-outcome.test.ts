@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+/** What becomes of a written send once its prompt has an outcome other than insertion. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { AppendMessage } from '@assistant-ui/react';
+import type { PromptDraft } from '@qlan-ro/mainframe-types';
+import type { PromptOutcome } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
+
+vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
+
+import { uploadAttachments } from '../../../../lib/api/attachments';
+import { useHeldQueue } from '../../composer/queue/held-queue-store';
+import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
+import { sendChatMessage } from '../chat-actions';
+import { CHAT, makeHost } from './chat-action-kit';
+import { makeCompleteAttachment, makeMsg } from './acp-test-kit';
+
+const WRITTEN_AT = '2026-11-24T10:00:05.000Z';
+const QUEUED_AT = '2026-11-24T10:00:06.000Z';
+const withdrawn = (reason: string, draft?: PromptDraft): PromptOutcome => ({
+  kind: 'withdrawn',
+  reason,
+  ...(draft && { draft }),
+  error: { code: -32800 },
+});
+/** What the daemon last queued, after another device edited it. */
+const edited = (messageId: string, content: string): PromptDraft => ({
+  messageId,
+  content,
+  attachmentIds: ['att-1', 'att-2'],
+  timestamp: QUEUED_AT,
+});
+const held = () => useHeldQueue.getState().byChat[CHAT] ?? [];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
+  useHeldQueue.setState({ byChat: {} });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(WRITTEN_AT));
+});
+afterEach(() => void vi.useRealTimers());
+
+const own = { content: 'later', attachmentIds: ['att-1'], timestamp: WRITTEN_AT };
+it.each<[string, PromptOutcome, object | null]>([
+  ['a Stop withdrew comes back as a held row, where it stood', withdrawn('session_cancel'), own],
+  ['the session closed under comes back the same way', withdrawn('closed'), own],
+  ['the user removed goes for good', withdrawn('removed'), null],
+  [
+    'a Stop withdrew after an edit elsewhere comes back as the daemon last queued it',
+    withdrawn('session_cancel', edited('q-7', 'later, reworded')),
+    { messageId: 'q-7', content: 'later, reworded', attachmentIds: ['att-1', 'att-2'], timestamp: QUEUED_AT },
+  ],
+  ['the user removed after an edit elsewhere goes for good', withdrawn('removed', edited('q-7', 'reworded')), null],
+])('a send %s', async (_name, outcome, back) => {
+  const rig = makeHost({ running: true });
+  await sendChatMessage(rig.host, makeMsg('later', [makeCompleteAttachment('a.png')]));
+  vi.setSystemTime(new Date('2026-11-24T10:00:09.000Z'));
+
+  await rig.settle(0, outcome);
+
+  expect(rig.pending()).toBeUndefined();
+  expect(held()).toMatchObject(back ? [back] : []);
+});
+
+it.each([
+  ['as the daemon queued them', (index: number) => withdrawn('session_cancel', edited(`q-${index}`, 'again'))],
+  ['by a daemon that sends no copy', () => withdrawn('session_cancel')],
+])('gives back two sends of the same text, %s, as two rows', async (_name, outcome) => {
+  const rig = makeHost({ running: true });
+  await sendChatMessage(rig.host, makeMsg('again'));
+  await sendChatMessage(rig.host, makeMsg('again'));
+
+  for (const index of [0, 1]) await rig.settle(index, outcome(index));
+
+  expect(held().map((row) => row.content)).toEqual(['again', 'again']);
+  expect(new Set(held().map((row) => row.messageId)).size).toBe(2);
+});
+
+it.each([true, false])('writes a withdrawn send down unless the session is temporary (%s)', async (temporary) => {
+  localStorage.clear();
+  const rig = makeHost({ running: true, chat: { temporary } });
+  await sendChatMessage(rig.host, makeMsg('private words'));
+
+  await rig.settle(0, withdrawn('session_cancel'));
+
+  expect(held()).toMatchObject([{ content: 'private words' }]);
+  expect((localStorage.getItem('mf:held-queue') ?? '').includes('private words')).toBe(!temporary);
+});
+
+it.each<[string, PromptOutcome, string]>([
+  ['withdrawn by a Stop', withdrawn('session_cancel'), 'none'],
+  ['that may have arrived', { kind: 'uncertain', error: new Error('connection closed') }, 'unknown'],
+])(
+  'keeps a draft’s first message %s for its composer, with its files, and holds nothing',
+  async (_name, outcome, delivery) => {
+    const draft = { text: 'hi', items: [], attachments: [], references: {} };
+    const id = holdUnsent({ threadId: CHAT, draft, sent: [] });
+    const rig = makeHost();
+    const message = { ...makeMsg('hi', [makeCompleteAttachment('a.png')]), metadata: unsentMetadata(id) };
+    await sendChatMessage(rig.host, message as unknown as AppendMessage);
+
+    await rig.settle(0, outcome);
+
+    expect(rig.pending()).toMatchObject({ status: 'failed', stage: 'send', attachments: [{ name: 'a.png' }] });
+    expect(getUnsent(id)?.failure?.delivery).toBe(delivery);
+    expect(held()).toEqual([]);
+  },
+);
+
+it('holds a draft’s first message a Stop withdrew after an edit elsewhere, as edited, and nothing for its composer', async () => {
+  const draft = { text: 'hi', items: [], attachments: [], references: {} };
+  const id = holdUnsent({ threadId: CHAT, draft, sent: [] });
+  const rig = makeHost();
+  await sendChatMessage(rig.host, { ...makeMsg('hi'), metadata: unsentMetadata(id) } as unknown as AppendMessage);
+
+  await rig.settle(0, withdrawn('session_cancel', edited('q-1', 'hi there')));
+
+  expect(rig.pending()).toBeUndefined();
+  expect(getUnsent(id)).toBeUndefined();
+  expect(held()).toMatchObject([{ messageId: 'q-1', content: 'hi there' }]);
+});

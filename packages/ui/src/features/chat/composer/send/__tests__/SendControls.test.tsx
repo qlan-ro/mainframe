@@ -154,7 +154,7 @@ describe('Stop', () => {
 
     expect(cancel).not.toHaveBeenCalled();
     expect(tasks.cancelDelegatedTask).toHaveBeenCalledOnce();
-    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1')).toBe(false);
+    expect(useHeldQueue.getState().startSending('chat-1', 'm1', 'p1', 'key-m1')).toBe(false);
     await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Stopped 1 sub-agent'));
   });
 

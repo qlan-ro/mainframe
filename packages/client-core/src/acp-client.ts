@@ -21,9 +21,6 @@ import {
   type ListSessionsRequest,
   type MainframeCapabilities,
   type NewSessionRequest,
-  type PromptRequest,
-  type PromptResponse,
-  PromptResponseSchema,
   type ReplayCursor,
   type RequestPermissionResponse,
   type SessionCapabilitiesMeta,
@@ -43,6 +40,7 @@ import { AcpChildSessions } from './acp-child-sessions';
 import { AcpInboundRequests, type InboundMethod } from './acp-inbound-requests';
 import { RpcConnection } from './acp-rpc-connection';
 import { ReconnectBackoff } from './acp-reconnect-backoff';
+import { AcpPrompts } from './acp-prompt-client';
 export type { ReplayCursor };
 export type { ResumeArgs } from './acp-session-requests';
 export type GapListener = () => void;
@@ -67,6 +65,7 @@ export class AcpFacadeClient {
   private readonly children = new AcpChildSessions();
   private readonly gapListeners = new Set<GapListener>();
   private readonly backoff: ReconnectBackoff;
+  readonly prompts = new AcpPrompts(() => this.requireConnection());
   constructor(
     private readonly deps: AcpFacadeClientDeps,
     private readonly runtime: AcpRuntime,
@@ -151,11 +150,6 @@ export class AcpFacadeClient {
     this.connection?.close();
     this.connection = null;
     this.inbound.reset();
-  }
-  async prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse> {
-    const request: PromptRequest = { sessionId, prompt: [{ type: 'text', text }], ...extra };
-    const result = await this.requireConnection().sendRequest('session/prompt', request);
-    return PromptResponseSchema.parse(result);
   }
   cancel(sessionId: string): void {
     const notification: CancelSessionNotification = { sessionId };
@@ -253,6 +247,7 @@ export class AcpFacadeClient {
     this.connection = connection;
     this.inbound.reset();
     this.children.reset();
+    this.prompts.negotiate(response, negotiated.capabilities?.queuedPrompts === true);
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();

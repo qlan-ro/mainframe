@@ -76,11 +76,14 @@ export const JsonRpcResponseSchema = z
   });
 export type JsonRpcResponse = z.infer<typeof JsonRpcResponseSchema>;
 
-/** `$/cancel_request`: the sender withdraws a request it sent; the receiver answers it once if still open, else ignores this. */
-export const CancelRequestParamsSchema = z
+/**
+ * `$/cancel_request`, in either direction: the sender withdraws a request it sent, matched only against that
+ * sender's requests. The receiver answers it once if still open, else ignores this.
+ */
+export const CancelRequestNotificationSchema = z
   .object({
     requestId: JsonRpcRequestIdSchema,
     _meta: z.record(z.string(), z.unknown()).optional(),
   })
   .loose();
-export type CancelRequestParams = z.infer<typeof CancelRequestParamsSchema>;
+export type CancelRequestNotification = z.infer<typeof CancelRequestNotificationSchema>;

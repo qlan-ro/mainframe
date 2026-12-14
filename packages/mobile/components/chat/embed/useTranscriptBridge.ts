@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Linking } from 'react-native';
 import type { WebView } from 'react-native-webview';
 import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
+import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import {
   commandDiagnostic,
   decodeEmbedEvent,
@@ -137,6 +138,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
       contextPercent: event.contextPercent,
       stopping: event.runState === 'cancelling',
       queueRows: event.queueRows ?? [],
+      heldRows: event.heldRows ?? [],
     });
   }
   if (event.type === 'message-actions' && ready) showActions(event);
@@ -285,7 +287,7 @@ function useBridgeRequests(document: string, generation: string) {
       const outcome = await done;
       if (outcome === 'queued_message_gone') throw new ApiRequestError('Conflict', [], 409, outcome);
       if (outcome === 'page-reset' && command.type === 'send') {
-        throw new Error('Delivery could not be confirmed. Check the conversation before sending again.');
+        throw new UnconfirmedSend();
       }
       return commandDiagnostic(command.type, outcome, started);
     },

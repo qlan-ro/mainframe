@@ -6,6 +6,7 @@ import {
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { ApiRequestError } from '@/lib/api/http';
+import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
@@ -27,8 +28,31 @@ type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
 
 type Controller = Pick<
   AcpChatController,
-  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued'
+  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued' | 'sendHeld'
 >;
+type ChatState = ReturnType<Controller['getState']>;
+
+const queuedIds = (state: ChatState) => new Set(Object.values(state.interactions.queued).map((row) => row.messageId));
+
+/** What this window holds for the chat and can send again: not on its way, nor queued or sent after all. */
+function heldRows(state: ChatState) {
+  const shown = new Set([...queuedIds(state), ...state.messages.map((message) => message.id)]);
+  const now = Date.now();
+  return (useHeldQueue.getState().byChat[state.chatId] ?? [])
+    .map((row) => settled(row, now))
+    .filter((row) => !row.claim && !shown.has(row.messageId))
+    .map(({ messageId, content, attachmentIds, unconfirmed }) => ({
+      messageId,
+      content,
+      attachmentIds,
+      ...(unconfirmed && { unconfirmed }),
+    }));
+}
+
+/** A held row is this window's own: its edits and removal stay here. A queued one is the daemon's. */
+const isHeld = (state: ChatState, messageId: string) =>
+  !queuedIds(state).has(messageId) &&
+  (useHeldQueue.getState().byChat[state.chatId] ?? []).some((row) => row.messageId === messageId);
 
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
@@ -61,6 +85,7 @@ function observe(controller: Controller): () => void {
           pauseReason: delivery ? undefined : pauseReason,
           heldByWork,
         })),
+      heldRows: heldRows(state),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -70,8 +95,12 @@ function observe(controller: Controller): () => void {
     post(event);
   };
   const unsubscribe = controller.subscribeState(publish);
+  const unsubscribeHeld = useHeldQueue.subscribe(publish);
   publish();
-  return unsubscribe;
+  return () => {
+    unsubscribe();
+    unsubscribeHeld();
+  };
 }
 
 async function act(controller: Controller, command: EmbedComposerCommand) {
@@ -83,12 +112,24 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     return true;
   }
   if (!canSend(state)) return false;
+  if (command.type === 'send-held') {
+    await controller.sendHeld(command.messageId);
+    return true;
+  }
+  if (command.type !== 'send' && isHeld(state, command.messageId)) return actOnHeld(state.chatId, command);
   if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
   if (command.type === 'edit-queued') {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
   return submit(controller, command);
+}
+
+function actOnHeld(chatId: string, command: Extract<EmbedComposerCommand, { type: 'edit-queued' | 'remove-queued' }>) {
+  const held = useHeldQueue.getState();
+  if (command.type === 'edit-queued') return held.edit(chatId, command.messageId, command.text);
+  held.remove(chatId, command.messageId);
+  return true;
 }
 
 async function submit(controller: Controller, command: Extract<EmbedComposerCommand, { type: 'send' }>) {
