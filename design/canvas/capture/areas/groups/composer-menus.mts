@@ -104,15 +104,6 @@ export const groups: CaptureGroup[] = [
         },
         60,
       ),
-      menu(
-        'queue-steer',
-        '**Queue or Steer** (C9). ⌥↵ does the one Enter doesn’t.',
-        async ({ page }) => {
-          await field(page).fill('Also cover the DST case');
-          await page.getByTestId('chat-composer-send-options').click();
-        },
-        120,
-      ),
     ],
   },
   {
@@ -143,20 +134,18 @@ export const groups: CaptureGroup[] = [
     states: [
       {
         id: 'attachment-steer',
-        caption: '**Steer with an image.** Send it into the running turn.',
+        caption:
+          '**Steer with an image.** ↑ and Enter queue it; ⌥↵ sends it into the running turn. Stop steps back to an outline (C9).',
         setup: async ({ page }) => {
-          await page.getByTestId('chat-composer-send-options').click();
-          await page
-            .getByTestId('chat-composer-send-steer')
-            .getByText('Add to the running turn without stopping it')
-            .waitFor();
+          await field(page).focus();
+          await parkPointer(page);
         },
       },
       {
         id: 'attachment-steer-fallback',
         caption: '**Steer fell back to the queue.** The queue row and the toast appear together.',
         setup: async ({ page }) => {
-          await page.getByTestId('chat-composer-send-steer').click();
+          await field(page).press('Alt+Enter');
           await page.getByText('Message queued', { exact: true }).waitFor();
           await page.getByTestId('chat-queued-message').first().waitFor();
           await parkPointer(page);
@@ -190,7 +179,8 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'running-typed',
-        caption: '**2. Typing.** Queue ↵ with its chevron; Stop stays its own button (C9).',
+        caption:
+          '**2. Typing.** The hint gives way to one ↑ that does what Enter does; Stop stays its own button, as an outline (C9).',
         crop: around(40),
         setup: async ({ page }) => field(page).fill('Also cover the DST case'),
       },

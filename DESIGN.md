@@ -180,8 +180,8 @@ components:
     rounded: "{rounded.full}"
     size: "28px"
   send-ready:
-    backgroundColor: "{colors.accent}"
-    textColor: "{colors.tipink}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.card}"
     rounded: "{rounded.full}"
     size: "28px"
   stop:
@@ -189,16 +189,14 @@ components:
     textColor: "{colors.card}"
     rounded: "{rounded.full}"
     size: "28px"
-  queue-split:
-    backgroundColor: "{colors.accent-fill}"
-    textColor: "{colors.tipink}"
-    typography: "{typography.control}"
-    rounded: "{rounded.panel}"
-    height: "28px"
-  context-button:
+  stop-beside-send:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.full}"
+    size: "28px"
+  context-ring:
     textColor: "{colors.meta}"
-    typography: "{typography.label}"
-    height: "24px"
+    rounded: "{rounded.md}"
+    size: "28px"
   icon-button:
     textColor: "{colors.meta}"
     rounded: "{rounded.sm}"
@@ -385,9 +383,9 @@ The Foundations-Tokens board is generated from the colour, type, radius and spac
 Use neutrals for the work area. Give colour a specific meaning.
 
 ### Primary
-- **System Blue** (`accent`): the ready Send button, the caret, range accents and the gate-card outline tint. It is the "go" colour and appears only on things that can act.
+- **System Blue** (`accent`): the caret, range accents and the gate-card outline tint. It is the "go" colour and appears only on things that can act.
 - **Blue Ink** (`accent-ink`): blue as readable text and icons, such as the active Filter button, the Plan status ("Planning · then Auto-Edits"), gate tiles, "Recommended" tags, the pressed segmented control, and keywords in code views. Use it whenever blue must pass 4.5:1 as text.
-- **Deep Blue Fill** (`accent-fill`): solid filled buttons with white text (gate primary, confirm primary, the Queue split button, the selected radio). It is darker than System Blue so white text passes.
+- **Deep Blue Fill** (`accent-fill`): solid filled buttons with white text (gate primary, confirm primary, the selected radio). It is darker than System Blue so white text passes.
 - **Focus Blue** (`focus`): the 2 px focus line on every focusable element, the composer card's focused outline and the resize grip highlight. Its job is focus only.
 - **Live Blue** (`live`): running spinners and dots (session tab dot, sidebar spinner, activity strip, panel rows). It means "an agent is working right now".
 - **Selection** (`sel-bg`): text selection.
@@ -411,10 +409,10 @@ Use neutrals for the work area. Give colour a specific meaning.
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow, never for text.
 - **Tooltip** (`tipbg`, `tipink`) is the inverted palette shared by tooltips and toasts.
 - **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
-- **Provider dots** (`claude`, `codex`): 8 px dots beside a model or provider name.
+- **Provider dots** (`claude`, `codex`): 8 px dots beside a provider name, such as the model menu's provider tabs. The composer's closed model control has none; its accessible name and tooltip name the provider.
 
 ### Named Rules
-**The One Accent Rule.** Blue appears only where something can act or is acting: focus, a ready Send, the caret, live work, the plan status. It is never a background wash, a resting border or decoration.
+**The One Accent Rule.** Blue appears only where something can act or is acting: focus, the caret, live work, the plan status. It is never a background wash, a resting border or decoration.
 
 **The State-Earned Colour Rule.** Amber, rose and red appear only when a state earns them: amber for needs you, Auto and Unattended permissions and context at 80 %; rose for failed work; red for context at 95 %. A screen where every session is idle is entirely neutral apart from provider dots.
 
@@ -427,7 +425,7 @@ Design names and Tailwind utility names can differ. Check `packages/ui/src/style
 
 | Here | CSS variable | Utilities |
 | --- | --- | --- |
-| System Blue (`accent`) | `--primary` | `bg-primary` for ready Send. CSS `--accent` is neutral. |
+| System Blue (`accent`) | `--primary` | `bg-primary` for primary buttons. CSS `--accent` is neutral. |
 | Amber (`warn`) | `--warning` | `text-warning` |
 | `fail` | `--fail` | `text-fail`, `bg-fail`, `border-fail` |
 | `focus` | `--focus` (`--ring` and `--sidebar-ring` alias it) | `focus-line`, `focus-line-inset`, `*-focus` |
@@ -480,7 +478,7 @@ The window is a set of fixed columns that line up from the title bar to the comp
 - **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane without a scrollbar thumb. The reading column and composer share `--mf-transcript-width` (780 px by default with 740 px for content). The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
-- **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 320 px the merged chip shows only the permission status, and the context button, Stop and split wrap onto a second toolbar row.
+- **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 400 px the merged chip takes the model's place on the left. Between 320 and 400 px the model name in the chip truncates before anything wraps. Below 320 px the chip shows only the permission status, and the context ring, Stop and Send wrap onto a second toolbar row only when they no longer fit.
 - **Rhythm**: the default pitch is 28 px for sidebar rows, panel rows, activity rows, work rows and toolbar controls. Group headers are 24 px with 14 px above (4 px for the first), and panel section labels are 22 px with 12 px above, both bottom-aligned close to their rows. Panel sections end with 10 px, and their dividers are inset 16 px to line up with the text. Transcript turns are 16 px apart.
 - **Overflow**: the activity strip caps at 6 rows and the gate slot at 45 % of the height, both scrolling inside. Menus cap at the viewport height minus 16 px. Overflowing tab rows scroll with a 28 px fade at the right edge.
 
@@ -511,7 +509,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toast cards are 9 px and short notices use pills. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -533,24 +531,24 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 ### Send, Stop and Queue (signature)
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
 - **Idle** has a `hair2` outline and a `faint` arrow, and is disabled.
-- **Ready** is a System Blue fill with a white arrow.
-- **Stop** is an `ink` fill with a `card`-coloured square, shown while the turn or any sub-agent runs.
+- **Ready** is an `ink` fill with a `card`-coloured arrow, so it inverts in the dark theme. It is the same arrow idle and mid-run.
+- **Stop** is an `ink` fill with a `card`-coloured square, shown while the turn or any sub-agent runs. While the Ready arrow sits beside it, Stop steps back to a `hair` outline with an `ink` square, so the two never read as twin primaries. Hover changes only colour, never size or position.
 - **Stopping** is a spinner in `meta`.
 
-While the agent runs with text typed, a Deep Blue split button shows Queue or Steer according to Settings › Chat. The chevron offers the other delivery mode. Steer adds to a running turn without interrupting it. The Stop square stays to the left. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘.").
+While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter to queue · ⌥ Enter to steer” or “Enter to steer · ⌥ Enter to queue” (Alt+Enter on Windows and Linux). An agent that cannot steer shows “Enter to queue” alone. Once text is typed, the Ready arrow appears 6 px to the right of Stop and does what Enter does. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘.").
 
-### Context button
-An outlined “N% context” button beside Send uses tabular figures. An unsent draft shows 0%. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The button and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
+### Context ring
+A 16 px progress ring in a 28 px quiet button, immediately before the model name. A faint track fills clockwise from the top. Its accessible name is “Context N% used”. An unsent draft shows an empty track. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The ring and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
 
 ### Composer card
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
-- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, on the 6 % tint), attachment chips (40 px), the field, then the toolbar: `+`, model with a dimmed effort suffix and provider dot, permissions label (always visible, amber chip for Auto and Unattended), spacer, context button, Send/Stop.
+- **Composer layout.** Queued rows (32 px), attachment chips (40 px) and the message field sit above the toolbar. Leave two lines (52 px) for an empty field at widths of 400 px and up. Place `+` and the permissions label on the left. On the right, place the context ring, the model in `ink` with its effort in `meta`, then Stop and Send. Omit the provider dot and chevrons. Below 400 px, combine the model and permissions on the left.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
-- **Permissions chip:** neutral text at Interactive and Auto-Edits; at Auto and Unattended, `warn` text on `warn-bg` with a `warn-bd` outline. Plan status uses Blue Ink ("Planning · then Auto-Edits").
+- **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
 - **Sidebar Usage:** a footer disclosure with one row per provider, 12 px tabular figures, a progress track and a reset countdown. Selecting a provider reveals its individual limits.
 - **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
 
@@ -635,7 +633,7 @@ Motion is functional and short:
 `prefers-reduced-motion` removes every animation and transition.
 
 ### Named Rules
-**The One Slot Rule.** The composer's bottom-right slot holds the action that matters now: Send, Stop or Stopping. Only the Queue split may sit beside Stop, and only while the agent runs with text typed.
+**The One Slot Rule.** The composer's bottom-right slot holds the action that matters now: Send, Stop or Stopping. Only the Ready arrow may sit beside Stop, and only while the agent runs with text typed.
 
 **The No-Confirm Stop Rule.** Stopping is always one click or one keystroke (⌘.), in the composer and in the activity strip. The result is reported afterwards (a toast or a transcript line), never asked for before.
 

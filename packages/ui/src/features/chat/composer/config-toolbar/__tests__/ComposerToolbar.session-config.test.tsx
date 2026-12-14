@@ -39,11 +39,11 @@ afterEach(() => resetAcpFacadeClients());
 
 it('shows a peer’s settings and choices as soon as the session lists them, without reading the chat again', async () => {
   renderToolbar({ model: 'sonnet', effort: 'high', permissionMode: 'default' });
-  expect(chip()).toHaveAccessibleName('Model and permissions: Sonnet 4.5 High · Interactive');
+  expect(chip()).toHaveAccessibleName('Model and permissions: Claude · Sonnet 4.5 High · Interactive');
 
   sessionList(FROM_PEER);
 
-  expect(chip()).toHaveAccessibleName('Model and permissions: Opus 5 Maximum · Planning · then Auto-Edits');
+  expect(chip()).toHaveAccessibleName('Model and permissions: Claude · Opus 5 Maximum · Planning · then Auto-Edits');
   expect(api.rereadChat).not.toHaveBeenCalled();
   await openModelMenu();
   expect(modelRow('opus')).toBeInTheDocument();
@@ -56,5 +56,16 @@ it('returns to the chat record once the session leaves this connection', () => {
 
   sessionList(null);
 
-  expect(chip()).toHaveAccessibleName('Model and permissions: Sonnet 4.5 High · Interactive');
+  expect(chip()).toHaveAccessibleName('Model and permissions: Claude · Sonnet 4.5 High · Interactive');
+});
+
+it('offers only the efforts and features the session lists for the next turn’s model', async () => {
+  renderToolbar({ model: 'sonnet', effort: 'high', permissionMode: 'default' });
+  sessionList([select('model', 'opus', ['opus']), select('effort', 'max', ['max'])]);
+
+  await openModelMenu();
+
+  expect(screen.getByTestId('composer-model-opus-effort-max')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-model-opus-effort-high')).toBeNull();
+  expect(screen.queryByTestId('composer-model-opus-feature-ultracode')).toBeNull();
 });

@@ -57,6 +57,7 @@ export function useTuningDefaults(port: number | null, chat: Chat | null): Inher
     port,
     inheritsModel || inheritsEffort,
     { projectId: chat?.projectId, chatId: draft ? undefined : chat?.id, worktreePath: chat?.worktreePath },
+    model || null,
     JSON.stringify([chat?.model, chat?.processState, chat?.sessionEffort]),
   );
   const configuredModel = inheritsModel ? (cli?.model ?? null) : undefined;

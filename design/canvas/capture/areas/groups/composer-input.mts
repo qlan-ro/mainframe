@@ -63,7 +63,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'new-session-typed',
-        caption: '**Ready to send.** Send fills with the accent; the field draws the card’s focus line (C3, C8).',
+        caption: '**Ready to send.** Send turns into a filled ↑; the field draws the card’s focus line (C3, C8).',
         crop: around(40),
         setup: async ({ page }) => field(page).fill('Fix the quota reset after the machine sleeps'),
       },
@@ -164,7 +164,7 @@ export const groups: CaptureGroup[] = [
       {
         id: 'idle',
         caption:
-          '**Idle.** `+`, model with its effort, permissions, context ring, Send (C4). Where it runs below (K8).',
+          '**Idle.** `+` and permissions on the left; context ring, model with its effort, then Send on the right (C4). Where it runs below (K8).',
         crop: around(40),
         setup: async ({ page }) => parkPointer(page),
       },
@@ -217,7 +217,7 @@ export const groups: CaptureGroup[] = [
       },
       narrow(520, '**Under 560 px** the model truncates first.'),
       narrow(380, '**Under 400 px** model and permissions are one chip; only the model name truncates (C6).'),
-      narrow(300, '**Under 320 px** the chip is the permission alone; the controls wrap onto a second row.'),
+      narrow(300, '**Under 320 px** the chip is the permission alone; the controls wrap only when they no longer fit.'),
     ],
   },
   // ── The activity strip ───────────────────────────────────────────────────

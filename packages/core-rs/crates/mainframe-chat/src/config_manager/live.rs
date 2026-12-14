@@ -1,4 +1,5 @@
 use super::*;
+use crate::segments::switch_rules::is_default_model;
 
 impl ChatConfigManager {
     pub(crate) fn new(
@@ -173,7 +174,12 @@ async fn apply_model(
 ) -> Option<ConfigError> {
     let mut model_error = None;
     if let Some(model) = model {
-        match session.set_model(model.clone()).await {
+        let result = if runs_cli_model(cell, &model) {
+            Ok(())
+        } else {
+            session.set_model(model.clone()).await
+        };
+        match result {
             Ok(()) => {
                 updates.model = Some(model.clone());
                 cell.lock_recover().chat.model = Some(model);
@@ -185,4 +191,10 @@ async fn apply_model(
         }
     }
     model_error
+}
+
+/// An explicit default alias for a chat that started on the CLI's own model needs no switch.
+fn runs_cli_model(cell: &Mutex<ActiveChat>, model: &str) -> bool {
+    let active = cell.lock_recover();
+    is_default_model(Some(model)) && active.chat.model.is_none() && active.inherited_model.is_none()
 }

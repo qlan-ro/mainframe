@@ -1,10 +1,22 @@
-use mainframe_adapter_api::AdapterSession;
+use mainframe_adapter_api::test_support::NullSink;
+use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_adapter_codex::CodexSession;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
 use mainframe_types::adapter::{ForkSource, SessionOptions, SessionSpawnOptions};
 use serde_json::Value;
 use std::{fs, sync::Arc};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Start {
+    New,
+    Resume,
+    /// Opened through `spawn_on_open`, which resumes a saved thread eagerly.
+    Open {
+        saved: bool,
+    },
+    Fork,
+}
 
 pub struct Fixture {
     dir: tempfile::TempDir,
@@ -66,21 +78,22 @@ for line in sys.stdin:
             .collect()
     }
     pub async fn session(&self, model: &str, resume: bool) -> CodexSession {
-        self.start(model, resume, false, None).await
+        let start = if resume { Start::Resume } else { Start::New };
+        self.start(model, start, None).await.unwrap()
     }
     pub async fn fork_session(&self, model: &str) -> CodexSession {
-        self.start(model, false, true, None).await
+        self.start(model, Start::Fork, None).await.unwrap()
     }
     pub async fn session_with_hint(&self, model: &str, hint: &str) -> CodexSession {
-        self.start(model, false, false, Some(hint)).await
+        self.start(model, Start::New, Some(hint)).await.unwrap()
     }
-    async fn start(
+    pub async fn start(
         &self,
         model: &str,
-        resume: bool,
-        fork: bool,
+        start: Start,
         hint: Option<&str>,
-    ) -> CodexSession {
+    ) -> Result<CodexSession, AdapterError> {
+        let resume = matches!(start, Start::Resume | Start::Open { saved: true });
         let session = CodexSession::new(
             SessionOptions {
                 codex_home: None,
@@ -88,7 +101,7 @@ for line in sys.stdin:
                 chat_id: resume.then(|| "thread-1".into()),
                 mainframe_chat_id: "chat-1".into(),
                 session_file_path: None,
-                fork_source: fork.then(|| ForkSource {
+                fork_source: (start == Start::Fork).then(|| ForkSource {
                     source_session_id: "parent-thread".into(),
                     resume_path: None,
                     last_turn_id: None,
@@ -99,24 +112,23 @@ for line in sys.stdin:
             Arc::new(BackgroundTaskTracker::new()),
         );
         session.set_transcript_present_override(resume);
-        session
-            .spawn(
-                Some(SessionSpawnOptions {
-                    model: Some(model.into()),
-                    executable_path: Some(self.executable()),
-                    permission_mode: None,
-                    plan_mode: None,
-                    system_prompt: None,
-                    tuning: None,
-                    small_fast_model: None,
-                    default_model: hint.map(str::to_owned),
-                    no_persistence: None,
-                    orchestration_mcp: None,
-                }),
-                None,
-            )
-            .await
-            .unwrap();
-        session
+        let options = SessionSpawnOptions {
+            model: Some(model.into()),
+            executable_path: Some(self.executable()),
+            permission_mode: None,
+            plan_mode: None,
+            system_prompt: None,
+            tuning: None,
+            small_fast_model: None,
+            default_model: hint.map(str::to_owned),
+            no_persistence: None,
+            orchestration_mcp: None,
+        };
+        if let Start::Open { .. } = start {
+            session.spawn_on_open(options, Arc::new(NullSink)).await?;
+        } else {
+            session.spawn(Some(options), None).await?;
+        }
+        Ok(session)
     }
 }

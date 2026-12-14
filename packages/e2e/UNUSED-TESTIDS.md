@@ -1,33 +1,49 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e references
-(626). Unused: 562._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (1244) minus e2e references
+(618). Unused: 626._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (98)
+## chat (139)
 
+- `chat-agent-earlier-${…}`
+- `chat-agent-earlier-steps-${…}`
+- `chat-agent-history-retry-${…}`
+- `chat-agent-later-${…}`
+- `chat-agent-message-attribution`
 - `chat-agent-message-card-${…}`
 - `chat-agent-model`
+- `chat-agent-progress`
 - `chat-agent-steps`
 - `chat-ask-answer-notes`
 - `chat-ask-answer-preview`
-- `chat-ask-reply`
+- `chat-ask-next`
+- `chat-ask-pager`
+- `chat-ask-previous`
+- `chat-ask-progress`
+- `chat-ask-question`
+- `chat-ask-status`
 - `chat-background-output-${…}`
 - `chat-background-output-error`
 - `chat-background-output-truncated`
+- `chat-bash-copy`
 - `chat-bash-region`
+- `chat-bash-wrap`
 - `chat-capture-selector`
+- `chat-code-block`
+- `chat-code-wrap`
+- `chat-completed-${…}`
 - `chat-composer-agent-outbox-cancel-${…}`
 - `chat-composer-agent-outbox-chip`
 - `chat-composer-edit-cancel`
 - `chat-composer-edit-save`
 - `chat-composer-edit-toolbar`
 - `chat-composer-frame`
-- `chat-composer-send-running`
+- `chat-composer-lexical`
 - `chat-composer-toolbar`
 - `chat-context-not-preserved-${…}`
 - `chat-context-not-preserved-dismiss-${…}`
@@ -36,19 +52,24 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `chat-edit-raw`
 - `chat-edit-unavailable`
 - `chat-error-block`
-- `chat-explore-${…}`
 - `chat-fileref-${…}`
 - `chat-fileref-open-${…}`
+- `chat-finished-${…}`
+- `chat-finished-opener`
 - `chat-footnote-link`
-- `chat-header-title`
+- `chat-history-spinner`
 - `chat-image-${…}`
 - `chat-image-zoom-dialog`
 - `chat-image-zoom-image`
 - `chat-image-zoom-trigger`
+- `chat-later-boundary`
+- `chat-later-spinner`
 - `chat-link-copy`
-- `chat-link-note`
+- `chat-link-file-excerpt`
 - `chat-link-tunnel-state-${…}`
 - `chat-link-tunnel-stop-${…}`
+- `chat-load-earlier-retry`
+- `chat-load-later`
 - `chat-markdown-image-skeleton`
 - `chat-markdown-image-unavailable`
 - `chat-markdown-table-scroll`
@@ -56,45 +77,65 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `chat-message-footer`
 - `chat-message-quote`
 - `chat-message-session-chip-${…}`
+- `chat-native-message-actions`
+- `chat-pasted-text-preview`
 - `chat-plan-revise-cancel`
 - `chat-provider-keeps-transcript-${…}`
 - `chat-provider-switch-logo-${…}`
 - `chat-question-context`
+- `chat-question-skip-one`
 - `chat-question-text`
+- `chat-queue-resume`
+- `chat-queue-send-now`
 - `chat-queued-bubble`
+- `chat-queued-copy`
 - `chat-queued-retry`
 - `chat-read-only-note`
 - `chat-read-reminder`
 - `chat-reply-placeholder`
 - `chat-row-open-file-${…}`
+- `chat-step-repeat-${…}`
 - `chat-step-text`
 - `chat-task-stop-${…}`
 - `chat-thought-${…}`
 - `chat-thread-area`
+- `chat-thread-fade-bottom`
+- `chat-thread-fade-top`
 - `chat-thread-load-error`
 - `chat-thread-load-retry`
 - `chat-thread-running-elapsed`
 - `chat-thread-running-tasks`
 - `chat-thread-running-text`
 - `chat-thread-tasks-finished`
+- `chat-thread-waiting`
 - `chat-tool-delegate-task-body-${…}`
+- `chat-tool-delegate-task-earlier-${…}`
 - `chat-tool-delegate-task-empty-${…}`
 - `chat-tool-delegate-task-open-full-${…}`
 - `chat-tool-delegate-task-prompt`
+- `chat-tool-denied`
 - `chat-tool-error`
 - `chat-tool-images`
+- `chat-turn-bookmark`
+- `chat-turn-bookmark-menu`
+- `chat-turn-progress`
 - `chat-turn-status`
 - `chat-user-attachment-${…}`
 - `chat-user-attachments`
 - `chat-user-message-send-error`
 - `chat-user-message-unarchive`
+- `chat-user-snippet-${…}`
+- `chat-user-snippet-copy-${…}`
 - `chat-user-snippet-expand-${…}`
+- `chat-user-snippet-language-${…}`
+- `chat-user-snippet-open-${…}`
 - `chat-user-snippet-scroll-${…}`
-- `chat-user-steered`
+- `chat-user-snippet-wrap-${…}`
 - `chat-work-agents-${…}`
 - `chat-work-header-${…}`
 - `chat-workflow-agent-${…}`
 - `chat-workflow-agent-note-${…}`
+- `chat-workflow-agent-open-${…}`
 - `chat-workflow-agent-toggle-${…}`
 - `chat-workflow-launcher-${…}`
 - `chat-workflow-launcher-open-${…}`
@@ -192,6 +233,54 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `automations-when-add-${…}`
 - `automations-when-add-menu`
 
+## composer (45)
+
+- `composer-activity-gate-toggle`
+- `composer-activity-open`
+- `composer-activity-row-open`
+- `composer-activity-stalled`
+- `composer-activity-stop`
+- `composer-activity-strip`
+- `composer-activity-toggle`
+- `composer-adapter-logo-${…}`
+- `composer-adapter-switch-blocked-${…}`
+- `composer-attachment-preview`
+- `composer-attachments`
+- `composer-branch-manage`
+- `composer-branch-menu`
+- `composer-branch-worktree-${…}`
+- `composer-capture-tile`
+- `composer-changes-popover`
+- `composer-chip-${…}`
+- `composer-command-item-${…}`
+- `composer-context-breakdown-bar`
+- `composer-context-category-${…}`
+- `composer-context-compact`
+- `composer-draft-strip`
+- `composer-dropzone`
+- `composer-mention-session-${…}`
+- `composer-model-current`
+- `composer-model-group-header-${…}`
+- `composer-model-older-header`
+- `composer-model-permission-select`
+- `composer-note-edit`
+- `composer-permission-announcement`
+- `composer-permission-planning-note`
+- `composer-provider-blocked`
+- `composer-quote-text`
+- `composer-segment`
+- `composer-segment-input`
+- `composer-temporary`
+- `composer-tuning-warning`
+- `composer-unsent`
+- `composer-unsent-copy`
+- `composer-unsent-discard`
+- `composer-unsent-reason`
+- `composer-unsent-restore`
+- `composer-where`
+- `composer-worktree-busy`
+- `composer-worktree-open-folder`
+
 ## tasks (43)
 
 - `tasks-board-close`
@@ -238,50 +327,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## composer (41)
-
-- `composer-activity-gate-toggle`
-- `composer-activity-open`
-- `composer-activity-stop`
-- `composer-activity-strip`
-- `composer-activity-toggle`
-- `composer-adapter-logo-${…}`
-- `composer-adapter-switch-blocked-${…}`
-- `composer-attachment-preview`
-- `composer-attachments`
-- `composer-branch-manage`
-- `composer-branch-menu`
-- `composer-branch-worktree-${…}`
-- `composer-capture-tile`
-- `composer-changes-popover`
-- `composer-command-item-${…}`
-- `composer-context-compact`
-- `composer-draft-strip`
-- `composer-dropzone`
-- `composer-mention-session-${…}`
-- `composer-model-current`
-- `composer-model-group-header-${…}`
-- `composer-model-older-header`
-- `composer-model-permission-select`
-- `composer-model-provider-dot`
-- `composer-note-edit`
-- `composer-permission-announcement`
-- `composer-permission-planning-note`
-- `composer-provider-blocked`
-- `composer-quote-text`
-- `composer-segment`
-- `composer-segment-input`
-- `composer-temporary`
-- `composer-tuning-warning`
-- `composer-unsent`
-- `composer-unsent-copy`
-- `composer-unsent-discard`
-- `composer-unsent-reason`
-- `composer-unsent-restore`
-- `composer-where`
-- `composer-worktree-busy`
-- `composer-worktree-open-folder`
-
 ## sessions (31)
 
 - `sessions-archive-cancel`
@@ -316,9 +361,12 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `sessions-welcome-tasks-retry`
 - `sessions-welcome-tile`
 
-## settings (25)
+## settings (31)
 
 - `settings-about-homedir`
+- `settings-chat-chip-composer`
+- `settings-chat-history-turns`
+- `settings-chat-show-running-steps`
 - `settings-config-conflicts-warning`
 - `settings-default-provider-option-${…}`
 - `settings-default-provider-option-auto`
@@ -331,10 +379,12 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `settings-keybindings-group-${…}`
 - `settings-keybindings-reset-all`
 - `settings-notify-attention-request-toggle`
+- `settings-notify-delegated-chat-results-toggle`
 - `settings-notify-plan-approval-toggle`
 - `settings-notify-plugin-toggle`
 - `settings-notify-tool-request-toggle`
 - `settings-notify-user-question-toggle`
+- `settings-notify-worktree-offers-toggle`
 - `settings-pane-about`
 - `settings-pane-chat`
 - `settings-pane-external-clients`
@@ -343,6 +393,35 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `settings-pane-providers`
 - `settings-pane-remote-access`
 - `settings-remote-access-port-tunnels-section`
+- `settings-request-toast-${…}`
+
+## session (25)
+
+- `session-drop-workspace`
+- `session-panel-activity-jump-${…}`
+- `session-panel-activity-stop-${…}`
+- `session-panel-attachments-more`
+- `session-panel-bookmark-jump`
+- `session-panel-bookmark-remove`
+- `session-panel-bookmarks`
+- `session-panel-context-file-${…}`
+- `session-panel-launch-spinner-${…}`
+- `session-panel-mentions-all`
+- `session-panel-none`
+- `session-panel-section-prs`
+- `session-panel-sections`
+- `session-panel-summary-pr-${…}`
+- `session-panel-tasks-attachments`
+- `session-panel-tasks-attachments-clear`
+- `session-panel-workflow-phaseless`
+- `session-tab-controls-${…}`
+- `session-tab-ctx-close`
+- `session-tab-ctx-fork`
+- `session-tab-ctx-side-chat`
+- `session-tab-hint-${…}`
+- `session-tab-status-${…}`
+- `session-tab-waiting-${…}`
+- `session-tabs`
 
 ## skills (24)
 
@@ -371,30 +450,44 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `skills-section-source`
 - `skills-section-source-error`
 
-## session (22)
+## workspace (18)
 
-- `session-drop-workspace`
-- `session-panel-activity-jump-${…}`
-- `session-panel-activity-stop-${…}`
-- `session-panel-attachments-more`
-- `session-panel-context-file-${…}`
-- `session-panel-launch-spinner-${…}`
-- `session-panel-mentions-all`
-- `session-panel-none`
-- `session-panel-section-prs`
-- `session-panel-sections`
-- `session-panel-summary-pr-${…}`
-- `session-panel-tasks-attachments`
-- `session-panel-tasks-attachments-clear`
-- `session-panel-workflow-phaseless`
-- `session-tab-controls-${…}`
-- `session-tab-ctx-close`
-- `session-tab-ctx-fork`
-- `session-tab-ctx-side-chat`
-- `session-tab-hint-${…}`
-- `session-tab-status-${…}`
-- `session-tab-waiting-${…}`
-- `session-tabs`
+- `workspace-agent-export`
+- `workspace-agent-history-${…}`
+- `workspace-agent-report-${…}`
+- `workspace-agent-retry-${…}`
+- `workspace-agent-run-retry-${…}`
+- `workspace-agent-steps-omitted-${…}`
+- `workspace-agent-stop-${…}`
+- `workspace-chat-export`
+- `workspace-chat-retry-${…}`
+- `workspace-chat-unlisted-${…}`
+- `workspace-pane-close-${…}`
+- `workspace-pane-open-url-${…}`
+- `workspace-picker-recent-${…}`
+- `workspace-tab-state-${…}`
+- `workspace-tab-stop-${…}`
+- `workspace-tab-title-${…}`
+- `workspace-url-entry`
+- `workspace-url-entry-input`
+
+## preview (15)
+
+- `preview-annotation-backdrop`
+- `preview-annotation-cancel`
+- `preview-annotation-input-${…}`
+- `preview-annotation-item-${…}`
+- `preview-annotation-list`
+- `preview-annotation-popover`
+- `preview-annotation-submit`
+- `preview-body-tunnel-failed`
+- `preview-device-toggle`
+- `preview-instance-${…}`
+- `preview-toolbar-capture`
+- `preview-toolbar-region`
+- `preview-tunnel-pending`
+- `preview-url-back`
+- `preview-url-forward`
 
 ## external (14)
 
@@ -413,23 +506,7 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `external-session-branch`
 - `external-session-worktree`
 
-## preview (13)
-
-- `preview-annotation-backdrop`
-- `preview-annotation-cancel`
-- `preview-annotation-input-${…}`
-- `preview-annotation-item-${…}`
-- `preview-annotation-list`
-- `preview-annotation-popover`
-- `preview-annotation-submit`
-- `preview-body-tunnel-failed`
-- `preview-device-toggle`
-- `preview-instance-${…}`
-- `preview-toolbar-capture`
-- `preview-toolbar-region`
-- `preview-tunnel-pending`
-
-## url (12)
+## url (14)
 
 - `url-tab-annotation-backdrop`
 - `url-tab-body-blank`
@@ -439,25 +516,12 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `url-tab-body-pending`
 - `url-tab-body-rejected`
 - `url-tab-body-stopped`
+- `url-tab-dns-notice`
+- `url-tab-dns-retry`
 - `url-tab-inspect-active-indicator`
 - `url-tab-instance-${…}`
 - `url-tab-retry`
 - `url-tab-toolbar`
-
-## workspace (12)
-
-- `workspace-agent-report-${…}`
-- `workspace-agent-stop-${…}`
-- `workspace-chat-retry-${…}`
-- `workspace-chat-unlisted-${…}`
-- `workspace-pane-close-${…}`
-- `workspace-pane-open-url-${…}`
-- `workspace-picker-recent-${…}`
-- `workspace-tab-state-${…}`
-- `workspace-tab-stop-${…}`
-- `workspace-tab-title-${…}`
-- `workspace-url-entry`
-- `workspace-url-entry-input`
 
 ## daemon (9)
 
@@ -483,18 +547,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `shell-rail-update-menu`
 - `shell-rail-update-settings`
 
-## usage (9)
-
-- `usage-capsule-dots`
-- `usage-capsule-item-${…}`
-- `usage-capsule-popover`
-- `usage-popover`
-- `usage-popover-freshness-${…}`
-- `usage-popover-provider-${…}`
-- `usage-popover-refresh`
-- `usage-popover-unknown-${…}`
-- `usage-popover-window-${…}`
-
 ## viewer (9)
 
 - `viewer-csv-preview-toggle`
@@ -517,6 +569,16 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `editor-tab`
 - `editor-tab-readonly`
 
+## html (7)
+
+- `html-location`
+- `html-open-in-browser`
+- `html-open-source`
+- `html-preview-${…}`
+- `html-preview-frame`
+- `html-preview-result`
+- `html-reload`
+
 ## run (7)
 
 - `run-console-clear`
@@ -535,15 +597,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `image-lightbox-current`
 - `image-lightbox-next`
 - `image-lightbox-prev`
-
-## title (6)
-
-- `title-bar-actions`
-- `title-bar-chat-column`
-- `title-bar-separator-actions`
-- `title-bar-sidebar-segment`
-- `title-bar-trailing`
-- `title-bar-workspace`
 
 ## automation (5)
 
@@ -577,27 +630,12 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `toast-details-copy`
 - `toast-details-dialog`
 
-## worktree (5)
-
-- `worktree-switch-accept`
-- `worktree-switch-banner`
-- `worktree-switch-dismiss`
-- `worktree-switch-row`
-- `worktree-switch-status`
-
 ## error (4)
 
 - `error-state-copy`
 - `error-state-reload`
 - `error-state-retry`
 - `error-state-root`
-
-## html (4)
-
-- `html-mode-edit`
-- `html-mode-preview`
-- `html-open-in-browser`
-- `html-preview-frame`
 
 ## search (4)
 
@@ -611,6 +649,18 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `artifact-card-open`
 - `artifact-card-open-browser`
 - `artifact-card-result`
+
+## content (3)
+
+- `content-card`
+- `content-card-boot-cover`
+- `content-card-boot-spinner`
+
+## file (3)
+
+- `file-picker-loading`
+- `file-tree-collapse-all`
+- `file-tree-keep-open-${…}`
 
 ## gate (3)
 
@@ -651,10 +701,10 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `directory-picker-load-error-${…}`
 - `directory-picker-node-loading-${…}`
 
-## file (2)
+## history (2)
 
-- `file-picker-loading`
-- `file-tree-keep-open-${…}`
+- `history-release-${…}`
+- `history-release-group`
 
 ## idle (2)
 
@@ -671,6 +721,11 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `named-tunnel-clear-config`
 - `named-tunnel-toggle`
 
+## pasted (2)
+
+- `pasted-text-insert`
+- `pasted-text-preview`
+
 ## project (2)
 
 - `project-avatar`
@@ -681,15 +736,25 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 - `remote-access-device-remove-${…}`
 - `remote-access-port-tunnel-stop-${…}`
 
-## sidebar (2)
+## request (2)
 
-- `sidebar-collapse`
-- `sidebar-search`
+- `request-toast-${…}`
+- `request-toast-session-group`
 
 ## smart (2)
 
 - `smart-action-instruction-append`
 - `smart-action-instruction-new-session`
+
+## task (2)
+
+- `task-result-dismiss`
+- `task-result-retry`
+
+## title (2)
+
+- `title-bar-actions`
+- `title-bar-workspace`
 
 ## tool (2)
 
@@ -700,13 +765,13 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 
 - `confirm-dialog`
 
-## content (1)
-
-- `content-card`
-
 ## dialog (1)
 
 - `dialog-resize-grabber-${…}`
+
+## embed (1)
+
+- `embed-find`
 
 ## find (1)
 
@@ -716,9 +781,17 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 
 - `new-session-initialization-retry`
 
+## permission (1)
+
+- `permission-mode-mismatch`
+
 ## setup (1)
 
 - `setup-advisor-sidebar-section-${…}`
+
+## sidebar (1)
+
+- `sidebar-collapse`
 
 ## thread (1)
 
@@ -731,3 +804,15 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e ref
 ## trigger (1)
 
 - `trigger-field-popover`
+
+## usage (1)
+
+- `usage-provider-${…}`
+
+## web (1)
+
+- `web-search-sources`
+
+## welcome (1)
+
+- `welcome-project-picker-no-project`

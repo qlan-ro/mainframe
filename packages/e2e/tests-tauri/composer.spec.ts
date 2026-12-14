@@ -348,17 +348,16 @@ test.describe('§composer running turn', () => {
     await closeTauriApp(app);
   });
 
-  test('typing while a turn runs offers Queue and Steer, and keeps Stop', async () => {
+  test('typing while a turn runs offers one send arrow that queues, and keeps Stop', async () => {
     const { page } = app;
     await sendMessage(page, 'Fix the reset');
     await expect(page.getByTestId('chat-composer-cancel')).toHaveAttribute('aria-label', 'Stop the turn');
     await expect(page.getByTestId('composer-model-select')).toHaveAttribute('aria-disabled', 'true');
+    // The mock adapter cannot steer, so the empty field names only the queue.
+    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute('placeholder', 'Enter to queue');
     await page.getByTestId('chat-composer-input').fill('Also cover the DST case');
     await expect(page.getByTestId('chat-composer-cancel')).toBeVisible();
-    await page.getByTestId('chat-composer-send-options').click();
-    // The mock adapter cannot steer, and the menu says what happens instead.
-    await expect(page.getByTestId('chat-composer-send-steer')).toContainText('it will queue');
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
   });
 
   test('a queued message is a row in the card, not a transcript bubble', async () => {
