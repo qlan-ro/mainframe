@@ -80,7 +80,12 @@ The Shared transcript screen places the native composer below the embedded
 transcript. It uses a 17 pt input and scrollable model and permission controls.
 Attachment, send and stop targets are 44 pt. The queue sits above the composer
 in a capped scroll area with 44 pt Edit and Remove targets. During a run, an
-empty composer offers Stop. A draft can be queued or steered into the run. The model, effort and permission controls and the `/` picker follow the open chat's session, sent from the embedded page, and fall back to the catalog and REST lists in a draft or before the first update. A phone change shows at once and is reverted if the session refuses it. A send whose reply was lost shows a Not confirmed alert and keeps the text in the composer.
+empty composer offers Stop. A draft can be queued or steered into the run.
+While a send is pending, keep the draft visible and offer Stop as soon as the
+turn starts, including during image uploads. A failed send keeps the text
+and images. Saving a queued edit keeps the checkmark disabled until it finishes.
+
+The model, effort and permission controls and the `/` picker follow the open chat's session, sent from the embedded page, and fall back to the catalog and REST lists in a draft or before the first update. A phone change shows at once and is reverted if the session refuses it. A send whose reply was lost shows a Not confirmed alert and keeps the text in the composer.
 
 Quotes from the embedded transcript appear in the native draft. If a queued
 message leaves the queue before an edit is saved, the composer exits edit mode
