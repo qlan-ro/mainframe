@@ -6,6 +6,8 @@ const RESULT_A =
   '<mainframe-task-result task="task_a" chat="child_a" status="completed">\nAll good\n</mainframe-task-result>';
 const RESULT_B =
   '<mainframe-task-result task="task_b" chat="child_b" status="failed" effort="high">\nBoom\n</mainframe-task-result>';
+const SINGLE_A = '<mainframe-task-result task="task_a" chat="child_a" status="completed">OK</mainframe-task-result>';
+const SINGLE_B = '<mainframe-task-result task="task_b" chat="child_b" status="completed">Done</mainframe-task-result>';
 
 describe('parseAgentMessage', () => {
   it('reads the sender, the kind, and the body', () => {
@@ -64,6 +66,8 @@ describe('parseTaskResults', () => {
       'a whole block',
       'Before:\n<mainframe-task-result task="task_q" chat="child_q" status="completed">\nold\n</mainframe-task-result>\nAfter.',
     ],
+    ['a single-line block', `Before:\n${SINGLE_A}\nAfter.`],
+    ['single-line blocks within a line', `See ${SINGLE_A}${SINGLE_B}`],
   ])('reads a result whose body quotes %s', (_, quoted) => {
     const quoting = `<mainframe-task-result task="task_c" chat="child_c" status="completed" effort="medium">\n${quoted}\n</mainframe-task-result>`;
     expect(parseTaskResults(`${quoting}\n\n${RESULT_B}`)).toEqual([
@@ -91,6 +95,8 @@ describe('parseTaskResults', () => {
     ['prose quoting a closing tag', `${RESULT_A}\n\nWhy does this show </mainframe-task-result> raw?`],
     ['prose between results', `${RESULT_A}\nWhy are these different?\n${RESULT_B}`],
     ['prose between results on one line', `${RESULT_A} Why? ${RESULT_B}`],
+    ['prose between single-line results', `${SINGLE_A} Why? ${SINGLE_B}`],
+    ['prose after a single-line result', `${SINGLE_A} Why? ${RESULT_B.replace('failed', 'completed')}`],
     ['prose among several results', `${RESULT_A}\n\n${RESULT_B}\nAnd this one?\n\n${RESULT_A}`],
     ['prose before a stray closing tag', `${RESULT_A}\nWhy?\n</mainframe-task-result>`],
     [

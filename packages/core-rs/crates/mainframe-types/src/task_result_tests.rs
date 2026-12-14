@@ -4,6 +4,8 @@ const A: &str = "<mainframe-task-result task=\"task_a\" chat=\"child_a\" status=
 const B: &str = "<mainframe-task-result task=\"task_b\" chat=\"child_b\" status=\"failed\" effort=\"high\">\nBoom\n</mainframe-task-result>";
 
 const SINGLE: &str = "<mainframe-task-result task=\"t\" chat=\"c\" status=\"completed\">done</mainframe-task-result>";
+const SINGLE_A: &str = "<mainframe-task-result task=\"task_a\" chat=\"child_a\" status=\"completed\">OK</mainframe-task-result>";
+const SINGLE_B: &str = "<mainframe-task-result task=\"task_b\" chat=\"child_b\" status=\"completed\">Done</mainframe-task-result>";
 
 fn quoting(body: &str) -> String {
     format!(
@@ -44,6 +46,16 @@ fn reads_results_and_batches() {
             pairs(&[("task_c", "completed"), ("task_b", "failed")]),
         ),
         (
+            "quoted single-line block",
+            format!("{}\n\n{B}", quoting(&format!("Before:\n{SINGLE}\nAfter."))),
+            pairs(&[("task_c", "completed"), ("task_b", "failed")]),
+        ),
+        (
+            "quoted single-line blocks within a line",
+            quoting(&format!("See {SINGLE_A}{SINGLE_B}")),
+            pairs(&[("task_c", "completed")]),
+        ),
+        (
             "single-line results",
             format!("{SINGLE}\n\n{SINGLE}"),
             pairs(&[("t", "completed"), ("t", "completed")]),
@@ -73,6 +85,14 @@ fn rejects_text_that_is_not_only_results() {
             format!("{A}\nWhy are these different?\n{B}"),
         ),
         ("prose between results on one line", format!("{A} Why? {B}")),
+        (
+            "prose between single-line results",
+            format!("{SINGLE_A} Why? {SINGLE_B}"),
+        ),
+        (
+            "prose after a single-line result",
+            format!("{SINGLE_A} Why? {}", B.replace("failed", "completed")),
+        ),
         (
             "prose among several results",
             format!("{A}\n\n{B}\nAnd this one?\n\n{A}"),

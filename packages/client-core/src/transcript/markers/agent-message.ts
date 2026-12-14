@@ -48,8 +48,9 @@ export function parseAgentMessage(text: string): AgentMessage | null {
 
 /**
  * Every task-result block, or null unless the whole message is made of them. A result's text can quote the markers:
- * a nested block opens on its own line inside it, and a closing tag within a line is text. A closing tag that starts
- * its line ends the block, and anything but another block after it makes the message the user's own words.
+ * a nested block opens on its own line inside it, and a closing tag within a later line is text. A closing tag that
+ * starts its line, or shares the block's opening line, ends the block, and anything but another block after it makes
+ * the message the user's own words.
  */
 export function parseTaskResults(text: string): TaskResultMarker[] | null {
   const trimmed = text.trim();
@@ -71,27 +72,30 @@ function openingAt(text: string, index: number): RegExpExecArray | null {
   return TASK_RESULT_OPEN_RE.exec(text);
 }
 
-/** Where the block whose body starts at `from` closes, or null when it never does or prose follows its last line. */
+/** Where the block whose body starts at `from` closes, or null when it never does or prose follows its boundary. */
 function blockEnd(text: string, from: number): number | null {
   let depth = 1;
+  let scanned = from;
+  let openingLine = true;
   TASK_RESULT_TAG_RE.lastIndex = from;
   for (let tag = TASK_RESULT_TAG_RE.exec(text); tag; tag = TASK_RESULT_TAG_RE.exec(text)) {
-    const ownLine = startsLine(text, tag.index);
+    // Only the stretch since the previous tag is searched, so long lines stay linear.
+    const newline = text.slice(scanned, tag.index).lastIndexOf('\n');
+    const ownLine = newline >= 0 && text.slice(scanned + newline, tag.index).trim() === '';
+    if (newline >= 0) openingLine = false;
+    scanned = tag.index;
     if (tag[0] !== TASK_RESULT_CLOSE) {
       if (ownLine && openingAt(text, tag.index)) depth++;
       continue;
     }
     if (--depth > 0) continue;
+    const boundary = ownLine || openingLine;
     const rest = text.slice(tag.index + TASK_RESULT_CLOSE.length).trimStart();
-    if (!rest || openingAt(rest, 0)) return tag.index;
-    if (ownLine) return null;
+    if (!rest || (boundary && openingAt(rest, 0))) return tag.index;
+    if (boundary) return null;
     depth = 1;
   }
   return null;
-}
-
-function startsLine(text: string, index: number): boolean {
-  return text.slice(text.lastIndexOf('\n', index - 1) + 1, index).trim() === '';
 }
 
 export function parseAgentText(text: string): ParsedAgentText | null {

@@ -12,9 +12,10 @@ const CLOSE: &str = "</mainframe-task-result>";
 
 /// [`task_results`], with the status each result carries. A result's text
 /// can quote the markers: a nested block opens on its own line inside it, and
-/// a closing tag within a line is text. A closing tag that starts its line
-/// ends the block, and anything but another block after it makes the message
-/// the user's own words. The TypeScript client agrees.
+/// a closing tag within a later line is text. A closing tag that starts its
+/// line, or shares the block's opening line, ends the block, and anything but
+/// another block after it makes the message the user's own words. The
+/// TypeScript client agrees.
 pub fn task_result_statuses(text: &str) -> Vec<(String, String)> {
     let text = text.trim_matches(is_js_whitespace);
     let mut results = Vec::new();
@@ -36,13 +37,20 @@ pub fn task_result_statuses(text: &str) -> Vec<(String, String)> {
 }
 
 /// Where the block whose body starts at `from` closes, or `None` when it
-/// never does or prose follows its last line.
+/// never does or prose follows its boundary.
 fn block_end(text: &str, from: usize) -> Option<usize> {
     let mut depth = 1usize;
+    let mut scanned = from;
+    let mut opening_line = true;
     for (offset, _) in text[from..].match_indices('<') {
         let at = from + offset;
+        // Only the stretch since the previous '<' is searched, so long lines stay linear.
+        let own_line = text[scanned..at].rfind('\n').is_some_and(|newline| {
+            opening_line = false;
+            text[scanned + newline..at].chars().all(is_js_whitespace)
+        });
+        scanned = at;
         let tag = &text[at..];
-        let own_line = starts_line(text, at);
         if !tag.starts_with(CLOSE) {
             if own_line && opening(tag).is_some() {
                 depth += 1;
@@ -53,23 +61,17 @@ fn block_end(text: &str, from: usize) -> Option<usize> {
         if depth > 0 {
             continue;
         }
+        let boundary = own_line || opening_line;
         let rest = text[at + CLOSE.len()..].trim_start_matches(is_js_whitespace);
-        if rest.is_empty() || opening(rest).is_some() {
+        if rest.is_empty() || (boundary && opening(rest).is_some()) {
             return Some(at);
         }
-        if own_line {
+        if boundary {
             return None;
         }
         depth = 1;
     }
     None
-}
-
-fn starts_line(text: &str, at: usize) -> bool {
-    text[..at]
-        .rsplit('\n')
-        .next()
-        .is_some_and(|line| line.chars().all(is_js_whitespace))
 }
 
 /// The task and status of the valid opening tag `text` starts with, and the tag's length.
