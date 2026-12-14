@@ -14,9 +14,8 @@ import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
+import { nextTurnNotes } from './model-report';
 import { toolbarButton } from './toolbar-button';
-
-export const MODEL_LOCKED_HINT = 'Model changes apply after this turn';
 
 export interface ProviderModelSelectProps extends ModelMenuProps {
   /** True while a turn is running. */
@@ -27,14 +26,13 @@ export interface ProviderModelSelectProps extends ModelMenuProps {
 export function ProviderModelSelect({ disabled, className, ...menu }: ProviderModelSelectProps) {
   const [open, setOpen] = useState(false);
   if (menu.adapters.length === 0) return null;
-  const { activeId, modelLabel, effortLabel, report } = activeModel(menu);
-  const label = effortLabel != null ? `${modelLabel} ${effortLabel}` : modelLabel;
-  const notes = [disabled && MODEL_LOCKED_HINT, report].filter(Boolean);
-  const hint = `${[disabled ? MODEL_LOCKED_HINT : `Next turn: ${modelLabel}`, report].filter(Boolean).join('. ')}.`;
+  const active = activeModel(menu);
+  const { activeId, modelLabel, effortLabel } = active;
+  const { label, notes } = nextTurnNotes(active, disabled);
 
   return (
     <DropdownMenu open={open && !disabled} onOpenChange={setOpen}>
-      <ComposerHint label={hint}>
+      <ComposerHint label={`${notes.join('. ')}.`}>
         <DropdownMenuTrigger
           asChild
           onPointerDown={(e) => disabled && e.preventDefault()}
@@ -44,12 +42,12 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             type="button"
             data-testid="composer-model-select"
             aria-disabled={disabled || undefined}
-            aria-label={[`Provider and model: ${label}`, ...notes].join('. ')}
+            aria-label={[`Provider and model: ${label}`, ...notes.slice(1)].join('. ')}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(open && !disabled, cn('overflow-hidden', className))}
           >
             <ProviderDot adapterId={activeId} testId="composer-model-provider-dot" />
-            <span className="min-w-0 truncate" title={label}>
+            <span className="min-w-0 truncate">
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>

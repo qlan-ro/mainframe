@@ -21,7 +21,7 @@ import {
   permissionStatus,
   permissionTone,
 } from './PermissionSelect';
-import { MODEL_LOCKED_HINT } from './ProviderModelSelect';
+import { MODEL_LOCKED_HINT, nextTurnNotes } from './model-report';
 import { toolbarButton } from './toolbar-button';
 
 interface CombinedSelectProps extends ModelMenuProps {
@@ -33,26 +33,26 @@ interface CombinedSelectProps extends ModelMenuProps {
 
 export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
-  const { activeId, modelLabel, effortLabel, report } = activeModel(menu);
+  const active = activeModel(menu);
+  const { activeId, modelLabel } = active;
   const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
     menu.chat,
     menu.providerDefaults,
   );
   const status = permissionStatus(mode, planning);
-  const summary = [[modelLabel, effortLabel].filter(Boolean).join(' '), report, status, requestHint]
-    .filter(Boolean)
-    .join(' · ');
+  const { label, notes } = nextTurnNotes(active, disabled);
+  const rest = [status, requestHint].filter(Boolean);
+  const summary = [label, ...notes.slice(1), ...rest].join(' · ');
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <ComposerHint label={`${summary} · ⇧⇥ to switch permissions`}>
+      <ComposerHint label={`${[...notes, ...rest].join(' · ')} · ⇧⇥ to switch permissions`}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             data-testid="composer-model-permission-select"
             data-permissions-control
             aria-label={`Model and permissions: ${summary}`}
-            title={summary}
             style={open ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(
               open,

@@ -12,11 +12,12 @@ export function useSessionModel(
   provider?: InheritedTuning,
   draft?: { cliModel?: string },
 ) {
-  // A live session keeps the model it started with, whatever the provider default says since.
-  const selectedId =
-    chat?.model || (chat?.sessionEffort === undefined ? provider?.defaultModel : undefined) || undefined;
+  const live = !draft && chat?.sessionEffort !== undefined;
+  const configured = provider?.configuredModel;
+  // A live session keeps the named model it started with, whatever the provider default says since.
+  const selectedId = chat?.model || (live ? (configured ?? undefined) : provider?.defaultModel) || undefined;
   const inherited = !selectedId || selectedId === 'default';
-  const cliModel = useCliModel(
+  const reported = useCliModel(
     port,
     draft && (!inherited || draft.cliModel) ? undefined : catalog?.id,
     chat?.projectId,
@@ -30,11 +31,12 @@ export function useSessionModel(
       state?.loadState?.type,
     ]),
   );
-  const configured = provider?.configuredModel;
-  // A live session's next-turn model outranks the model its thread last reported.
-  const running = chat?.sessionEffort === undefined ? cliModel : (configured ?? cliModel);
-  const adapter = catalog ? withCliModel(catalog, inherited ? (draft?.cliModel ?? running ?? configured) : null) : null;
+  // Codex reads what its live session holds for the next turn; a CLI without that read reports it.
+  const held = live ? (configured !== undefined ? configured : reported) : null;
+  const cliSetting = draft ? (draft.cliModel ?? reported) : live ? held : (reported ?? configured);
+  const adapter = catalog ? withCliModel(catalog, inherited ? cliSetting : null) : null;
   const model = chat ? selectedModel(adapter, selectedId) : null;
-  const runningModel = !draft && running ? resolveModel(catalog, running) : null;
-  return { adapter, model, runningModel };
+  const nextModel = inherited && held ? resolveModel(catalog, held) : model;
+  const runningModel = !draft && reported ? resolveModel(catalog, reported) : null;
+  return { adapter, model, nextModel, runningModel };
 }

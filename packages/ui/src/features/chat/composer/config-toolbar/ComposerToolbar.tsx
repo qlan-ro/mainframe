@@ -58,7 +58,7 @@ export function ComposerToolbar({
 }) {
   const adapters = useAdapters();
   const tuning = useComposerTuning(adapters);
-  const { chat, adapter, model, runningModel, providerDefaults, setPermissionMode, disabled } = tuning;
+  const { chat, adapter, model, nextModel, runningModel, providerDefaults, setPermissionMode, disabled } = tuning;
   const extras = useChatExtras();
   const queuedCount = Object.values(extras?.queued ?? {}).filter((q) => q != null).length;
   const mode: ExecutionMode = chat ? currentPermission(chat, providerDefaults) : 'default';
@@ -95,6 +95,7 @@ export function ComposerToolbar({
     adapters,
     adapter,
     model,
+    nextModel,
     runningModel,
     showCurrentModel: chat.processState != null || disabled,
     locked: tuning.hasMessages,

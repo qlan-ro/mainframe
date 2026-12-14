@@ -27,6 +27,9 @@ export interface ModelMenuProps {
   /** The resolved active adapter (chat's adapter, else default). */
   adapter: AdapterInfo | null;
   model: AdapterModel | null;
+  /** The model the next prompt goes out with; `model` when the same. */
+  nextModel?: AdapterModel | null;
+  /** What the provider last reported running. */
   runningModel?: AdapterModel | null;
   showCurrentModel?: boolean;
   /** True once the chat has messages: a provider tab then browses its catalog,
@@ -64,16 +67,17 @@ export function activeModel({
   adapters,
   adapter,
   model,
+  nextModel = model,
   runningModel = null,
   showCurrentModel = false,
   providerDefaults,
 }: ModelMenuProps): ActiveModel {
   const active = adapter ?? adapters.find((a) => a.installed) ?? adapters[0] ?? null;
   const currentModelId = model?.id ?? chat.model ?? '';
-  const { next, report, reportDetail } = modelReport(model, runningModel, active?.name ?? 'The CLI', showCurrentModel);
-  const displayed = next ?? { id: '', label: '' };
+  const { report, reportDetail } = modelReport(nextModel, runningModel, active?.name ?? 'The CLI', showCurrentModel);
+  const displayed = nextModel ?? { id: '', label: '' };
   const modelLabel =
-    (next && next === runningModel ? next.label : undefined) ??
+    (nextModel && nextModel !== model ? nextModel.label : undefined) ??
     modelRows(active, currentModelId).find((m) => m.id === currentModelId)?.label ??
     (currentModelId || (active?.name ?? ''));
   const effort =
@@ -127,7 +131,7 @@ export function ModelMenu(props: ModelMenuProps) {
 }
 
 function ModelMenuBody(props: ModelMenuProps) {
-  const { chat, adapters, model, runningModel = null, locked, providerDefaults } = props;
+  const { chat, adapters, model, nextModel = model, locked, providerDefaults } = props;
   // Mid-session, a tab only browses: which provider's catalog the menu shows.
   const [browseId, setBrowseId] = useState<string | null>(null);
   const { activeId, active, currentModelId, modelLabel, reportDetail } = activeModel(props);
@@ -143,9 +147,7 @@ function ModelMenuBody(props: ModelMenuProps) {
   const browsingOther = shownId !== activeId;
   const shown = browsingOther ? (adapters.find((a) => a.id === shownId) ?? active) : active;
   const catalog = partitionModels(modelRows(shown, browsingOther ? '' : currentModelId));
-  // A chat that names no model keeps the one its live session holds, whatever the provider default says since.
-  const held = runningModel ?? (chat.sessionEffort === undefined ? model : null);
-  const tuned = browsingOther ? null : chat.model ? model : held;
+  const tuned = browsingOther ? null : nextModel;
 
   const onPickModel = (id: string): boolean => {
     if (pendingPick.current || (!browsingOther && id === currentModelId)) return true;

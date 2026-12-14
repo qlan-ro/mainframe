@@ -1,27 +1,35 @@
 import type { AdapterModel } from '@qlan-ro/mainframe-types';
 
+export const MODEL_LOCKED_HINT = 'Model changes apply after this turn';
+
 export interface ModelReport {
-  /** The model the next prompt goes out with. */
-  next: AdapterModel | null;
-  /** What the provider last reported, when that differs from `next`. */
+  /** What the provider last reported, when that differs from the next turn's model. */
   report: string | null;
   /** The menu's account of the report: `report`, or that a live session's could not be read. */
   reportDetail: string | null;
 }
 
 /**
- * A named model goes out with the next prompt, while the provider keeps reporting the model of its last
- * turn until one runs on the new choice. A chat that names none runs what the live session resolves.
- * Without a live session any report is stale.
+ * The provider keeps reporting the model of its last turn until one runs on the next turn's model.
+ * Without a live session any report is stale. An unresolved CLI setting never matches a report.
  */
 export function modelReport(
-  model: AdapterModel | null,
+  next: AdapterModel | null,
   reported: AdapterModel | null,
   provider: string,
   reportExpected: boolean,
 ): ModelReport {
-  const next = !model || model.id === 'default' ? (reported ?? model) : model;
-  if (!reportExpected) return { next, report: null, reportDetail: null };
-  const report = reported && reported.id !== next?.id ? `${provider} last reported: ${reported.label}` : null;
-  return { next, report, reportDetail: report ?? (reported ? null : `${provider} last reported: unavailable`) };
+  if (!reportExpected) return { report: null, reportDetail: null };
+  const nextId = next?.id === 'default' ? next.resolvedModel : next?.id;
+  const report = reported && reported.id !== nextId ? `${provider} last reported: ${reported.label}` : null;
+  return { report, reportDetail: report ?? (reported ? null : `${provider} last reported: unavailable`) };
+}
+
+/** The model control's account of the next turn, for its tooltip and accessible name. */
+export function nextTurnNotes(
+  { modelLabel, effortLabel, report }: { modelLabel: string; effortLabel: string | null; report: string | null },
+  locked: boolean,
+): { label: string; notes: string[] } {
+  const label = effortLabel != null ? `${modelLabel} ${effortLabel}` : modelLabel;
+  return { label, notes: [`Next turn: ${label}`, ...(locked ? [MODEL_LOCKED_HINT] : []), ...(report ? [report] : [])] };
 }
