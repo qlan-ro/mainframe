@@ -32,9 +32,9 @@ vi.mock('react-native-teleport', () => ({
 vi.mock('../../../store/chats', () => ({
   useChatsStore: () => undefined,
 }));
-vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => null }));
+vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => <p>Open tasks</p> }));
 vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
-vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
+vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
 vi.mock('../ChatHeader', () => ({
   ChatHeader: ({ onSearch }: { onSearch?: () => void }) =>
@@ -155,4 +155,22 @@ it('puts the find bar in the composer place while searching and gives the draft 
   fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
   view.unmount();
   expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
+});
+
+it.each([
+  { name: 'writable', readOnly: false, shown: ['Open tasks', 'Held messages'] },
+  { name: 'read-only', readOnly: true, shown: ['Open tasks'] },
+])('hides the $name chat activity with the composer while find is open', ({ readOnly, shown }) => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  render(<EmbeddedChat chatId="fictional-garden" readOnly={readOnly} />);
+  const hidden = (text: string) => screen.getByText(text).closest('[style*="display: none"]') !== null;
+  expect(shown.map(hidden)).toEqual(shown.map(() => false));
+  if (readOnly) expect(screen.queryByText('Held messages')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  expect(shown.map(hidden)).toEqual(shown.map(() => true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(shown.map(hidden)).toEqual(shown.map(() => false));
 });

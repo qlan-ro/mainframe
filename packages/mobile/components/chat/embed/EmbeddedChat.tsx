@@ -66,8 +66,6 @@ export function EmbeddedChat({
       />
       <ChatQuotaPill adapterId={chat?.adapterId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
-      <ActiveTasksStrip chatId={chatId} />
-      {!readOnly && <AgentOutboxChip chatId={chatId} />}
       <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
     </SafeAreaView>
   );
@@ -98,6 +96,8 @@ function ChatDock({
       )}
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
       <View style={search.searching ? styles.hidden : undefined}>
+        <ActiveTasksStrip chatId={chatId} />
+        {!readOnly && <AgentOutboxChip chatId={chatId} />}
         {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
       </View>
     </>
