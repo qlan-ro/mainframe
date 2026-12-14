@@ -7,6 +7,7 @@ import {
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { ApiRequestError } from '@/lib/api/http';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { settled, useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-batch';
 import { withSteer } from '@/features/chat/controller/steer';
@@ -197,6 +198,10 @@ export function installBridge({
     controller = next;
     unsubscribe = observe(next);
   };
+  const start = (config: z.output<typeof embedConfig>) => {
+    useUiPrefs.setState({ showRunningSteps: config.showRunningSteps });
+    attach(init(config));
+  };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
     if (routeFind(input, controller, find)) return;
@@ -213,14 +218,17 @@ export function installBridge({
     }
     post({ type: 'result', requestId: id.data, ...(await execute(command)) });
   };
-  if (initialConfig) attach(init(initialConfig));
+  if (initialConfig) start(initialConfig);
 
   async function execute(command: z.output<typeof embedCommand> | undefined): Promise<Result> {
     let ok = false;
     try {
       if (command) {
-        if (command.type === 'init' && !controller) {
-          attach(init(command.config));
+        if (command.type === 'preferences') {
+          useUiPrefs.setState({ showRunningSteps: command.showRunningSteps });
+          ok = true;
+        } else if (command.type === 'init' && !controller) {
+          start(command.config);
           ok = true;
         } else if (command.type === 'open-chat' && controller) {
           attach(openChat(command.chatId));

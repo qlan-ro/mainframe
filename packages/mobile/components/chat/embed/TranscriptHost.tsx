@@ -5,6 +5,7 @@ import { Portal, PortalProvider } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { useTokenRevisions } from '../../../lib/token-store';
 import { useServersStore } from '../../../store/servers';
+import { useSettingsStore } from '../../../store/settings';
 import { desktopPalette } from '../../../theme/desktop-palette.generated';
 import { useTranscriptBridge } from './useTranscriptBridge';
 import { useTranscriptDocument } from './useTranscriptDocument';
@@ -41,9 +42,15 @@ export function TranscriptContainer({ children }: { children: ReactNode }) {
   const { fontScale } = useWindowDimensions();
   const theme = colorScheme === 'dark' ? 'dark' : 'light';
   const scale = Math.min(2, Math.max(0.75, fontScale));
+  const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
   return (
     <PortalProvider>
-      <TranscriptHost connectionKey={JSON.stringify([server?.id, server?.host, revision])} theme={theme} scale={scale}>
+      <TranscriptHost
+        connectionKey={JSON.stringify([server?.id, server?.host, revision])}
+        theme={theme}
+        scale={scale}
+        showRunningSteps={showRunningSteps}
+      >
         {children}
       </TranscriptHost>
     </PortalProvider>
@@ -52,13 +59,13 @@ export function TranscriptContainer({ children }: { children: ReactNode }) {
 
 function TranscriptHost({
   children,
-  theme,
-  scale,
   connectionKey,
+  ...display
 }: {
   children: ReactNode;
   theme: string;
   scale: number;
+  showRunningSteps: boolean;
   connectionKey: string;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -78,7 +85,7 @@ function TranscriptHost({
   }, [reload]);
 
   return (
-    <TranscriptPage {...{ attempt, target, theme, scale, activate, retry, reload, connectionKey }}>
+    <TranscriptPage {...{ attempt, target, activate, retry, reload, connectionKey, ...display }}>
       {children}
     </TranscriptPage>
   );
@@ -92,6 +99,7 @@ type PageProps = Pick<Host, 'activate' | 'retry'> & {
   target: Target | null;
   theme: string;
   scale: number;
+  showRunningSteps: boolean;
 };
 
 function TranscriptPage({
@@ -100,6 +108,7 @@ function TranscriptPage({
   target,
   theme,
   scale,
+  showRunningSteps,
   activate,
   retry,
   reload,
@@ -107,7 +116,7 @@ function TranscriptPage({
 }: PageProps) {
   const { document, failed } = useTranscriptDocument(attempt);
   const generation = JSON.stringify([attempt, connectionKey]);
-  const bridge = useTranscriptBridge(document, target?.chatId, theme, scale, generation);
+  const bridge = useTranscriptBridge(document, target?.chatId, theme, scale, showRunningSteps, generation);
   const find = useTranscriptFind(bridge.web, document, generation);
   useEffect(() => {
     if (!bridge.state.chatId) return;

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { WebView } from 'react-native-webview';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { EmbedComposerCommand, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { commandDiagnostic, HeldBatchChanged, type CommandOutcome } from '../../../lib/transcript-bridge';
 
 export type BridgeCommand =
-  EmbedComposerCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
+  | EmbedComposerCommand
+  | { type: 'init'; config: object }
+  | { type: 'open-chat'; chatId: string }
+  | ({ type: 'preferences' } & ReturnType<typeof embedPreferences.parse>);
 
 type Pending = Map<string, (outcome: CommandOutcome) => void>;
 

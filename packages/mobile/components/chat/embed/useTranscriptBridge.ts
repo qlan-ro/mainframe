@@ -21,18 +21,19 @@ export function useTranscriptBridge(
   chatId: string | undefined,
   theme: string,
   fontScale: number,
+  showRunningSteps: boolean,
   generation: string,
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
   const { endpoint, opened } = useChatSelection({
     chatId: ready && !failure ? chatId : undefined,
-    theme,
-    fontScale,
+    display: { theme, fontScale, showRunningSteps },
     generation,
     request,
     setFailure,
   });
+  usePreferences(showRunningSteps, ready, request);
 
   useStartupTimeout(Boolean(document && !ready && !failure), generation, setFailure);
 
@@ -146,18 +147,27 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
 
 type Selection = {
   chatId?: string;
-  theme: string;
-  fontScale: number;
+  display: { theme: string; fontScale: number; showRunningSteps: boolean };
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
   setFailure: (failure: BridgeFailure) => void;
 };
 
-function useChatSelection({ chatId, theme, fontScale, generation, request, setFailure }: Selection) {
-  const appearance = useRef({ theme, fontScale });
+/** A changed choice goes to the page that is up; a page still loading takes it with its init. */
+function usePreferences(showRunningSteps: boolean, ready: boolean, request: Selection['request']) {
+  const delivered = useRef(showRunningSteps);
   useEffect(() => {
-    appearance.current = { theme, fontScale };
-  }, [theme, fontScale]);
+    if (delivered.current === showRunningSteps) return;
+    delivered.current = showRunningSteps;
+    if (ready) void request({ type: 'preferences', showRunningSteps }).catch(() => undefined);
+  }, [ready, showRunningSteps, request]);
+}
+
+function useChatSelection({ chatId, display, generation, request, setFailure }: Selection) {
+  const latest = useRef(display);
+  useEffect(() => {
+    latest.current = display;
+  });
   const page = useRef(generation);
   const opened = useRef('');
   const endpoint = useRef('');
@@ -184,7 +194,7 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
       if (config) endpoint.current = config.endpoint;
       const outcome = await request(
         config
-          ? { type: 'init', config: { version: 1, ...config, chatId, ...appearance.current } }
+          ? { type: 'init', config: { version: 1, ...config, chatId, ...latest.current } }
           : { type: 'open-chat', chatId },
         () => active,
       ).catch(() => 'unavailable' as const);

@@ -89,6 +89,7 @@ describe('SettingsScreen', () => {
       },
       liveActivity: true,
       appearance: 'dark',
+      showRunningSteps: false,
     });
     useServersStore.setState({
       servers: [{ id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 }],
@@ -118,6 +119,15 @@ describe('SettingsScreen', () => {
     const { getByTestId } = render(<SettingsScreen />);
     fireEvent.click(getByTestId('settings-notification-sessionStarted-toggle'));
     expect(useSettingsStore.getState().notifications.sessionStarted).toBe(true);
+  });
+
+  it('turns on steps while a turn runs, and off again', () => {
+    const { getByTestId } = render(<SettingsScreen />);
+    expect(getByTestId('settings-show-running-steps')).toHaveTextContent('Show steps while a turn runs');
+    for (const shown of [true, false]) {
+      fireEvent.click(getByTestId('settings-show-running-steps-toggle'));
+      expect(useSettingsStore.getState().showRunningSteps).toBe(shown);
+    }
   });
 
   it('shows the active server and server count in the Servers group', () => {

@@ -18,9 +18,9 @@ A single HTML document with inline assets and an HTTP loopback base URL is a can
 
 The contract lives in `@qlan-ro/mainframe-client-core/embed/bridge`. The embed sends versioned JSON through `window.ReactNativeWebView.postMessage`.
 
-- Start the WebView without config to prewarm it. Wait for `ready`, then send `{version: 1, requestId, type: 'init', config}` when the user opens a chat. Config is `{version: 1, endpoint, token, chatId, theme?, fontScale?}`, with a bare HTTP(S) daemon origin.
+- Start the WebView without config to prewarm it. Wait for `ready`, then send `{version: 1, requestId, type: 'init', config}` when the user opens a chat. Config is `{version: 1, endpoint, token, chatId, theme?, fontScale?, showRunningSteps?}`, with a bare HTTP(S) daemon origin. `showRunningSteps` defaults to `false`, which groups a running turn's calls into one row. The host's value replaces any value the page stored earlier.
 - A host can also inject the config before load as `window.mainframeTranscriptConfig`. The embed consumes and deletes that global. Wait for both `ready` and the matching `chat-state` before using the initialized transcript.
-- Send `{version: 1, requestId, type: 'open-chat', chatId}` to switch chat on the same connection. Reload to change the endpoint or token. The native host updates the root theme and font size for the current document when those preferences change.
+- Send `{version: 1, requestId, type: 'open-chat', chatId}` to switch chat on the same connection. Reload to change the endpoint or token. The native host updates the root theme and font size for the current document when those preferences change. Send `{version: 1, requestId, type: 'preferences', showRunningSteps}` when the viewer changes that setting. The open page applies it without reloading or opening the chat again.
 - Send `{version: 1, requestId, type: 'send', text}` when the matching state reports `canSend`. Send `{version: 1, requestId, type: 'stop'}` while `runState` is `running`, including when a gate is pending.
 - Use unique request IDs. `result.ok` reports whether a command resolved successfully. Refused or malformed commands with a valid request ID return `ok: false`. Use the transcript and state events for delivery and run status.
 

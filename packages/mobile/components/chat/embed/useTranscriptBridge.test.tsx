@@ -30,7 +30,8 @@ it('replays the same send after an ACK timeout and accepts a late result', async
   vi.useFakeTimers();
   try {
     const { result, rerender, unmount } = renderHook(
-      ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'dark', 1, 'generation'),
+      ({ chatId }) =>
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'dark', 1, false, 'generation'),
       { initialProps: { chatId: 'first' } },
     );
     const injectJavaScript = vi.fn();
@@ -95,7 +96,7 @@ it('initializes the same chat with the replacement token and sends through the n
   await setToken('paired-daemon', 'old-fixture-token');
   const { result } = renderHook(() => {
     const revision = useTokenRevisions((s) => s['paired-daemon'] ?? 0);
-    return useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'dark', 1, String(revision));
+    return useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'dark', 1, false, String(revision));
   });
   const injectJavaScript = vi.fn();
   result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
@@ -136,7 +137,7 @@ it.each([
   { code: undefined, handled: false },
 ])('settles a native send with handled=$handled for $code', async ({ code, handled }) => {
   const { result } = renderHook(() =>
-    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, false, 'page'),
   );
   const injectJavaScript = vi.fn();
   result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
@@ -155,7 +156,7 @@ it('gives up on a send the page reloaded under as unconfirmed, and never writes 
   try {
     const { result, rerender } = renderHook(
       ({ generation }) =>
-        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, generation),
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, false, generation),
       { initialProps: { generation: 'page' } },
     );
     const injectJavaScript = vi.fn();
@@ -182,7 +183,7 @@ it('reports when the transcript page does not start and clears the reason on ret
   try {
     const { result, rerender, unmount } = renderHook(
       ({ generation }) =>
-        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, generation),
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, false, generation),
       { initialProps: { generation: 'first-attempt' } },
     );
     await act(async () => vi.advanceTimersByTimeAsync(15000));
@@ -199,7 +200,7 @@ it('starts initialization when the page becomes ready after the startup timeout'
   vi.useFakeTimers();
   try {
     const { result } = renderHook(() =>
-      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, false, 'page'),
     );
     const injectJavaScript = vi.fn();
     result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
@@ -215,7 +216,7 @@ it('starts initialization when the page becomes ready after the startup timeout'
 
 it('reports when the ready page has no WebView to receive init', async () => {
   const { result } = renderHook(() =>
-    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, false, 'page'),
   );
   expect(result.current.web.current).toBeNull();
   await act(async () => result.current.receive(JSON.stringify({ version: 1, type: 'ready' })));
@@ -231,7 +232,7 @@ it.each([
   vi.useFakeTimers();
   try {
     const { result, rerender } = renderHook(
-      ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+      ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, false, 'page'),
       { initialProps: { chatId: 'first' } },
     );
     const injectJavaScript = vi.fn();
@@ -259,7 +260,7 @@ it.each([
 it('pushes only a distinct destination from the acknowledged active chat', async () => {
   vi.mocked(router.push).mockClear();
   const { result, rerender } = renderHook(
-    ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+    ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, false, 'page'),
     { initialProps: { chatId: 'first' } },
   );
   result.current.web.current = { injectJavaScript: vi.fn() } as unknown as NonNullable<
@@ -290,7 +291,7 @@ it('pushes only a distinct destination from the acknowledged active chat', async
 it('keeps the parked chat current, so reopening it shows what another device changed meanwhile', async () => {
   const { result, rerender } = renderHook(
     ({ chatId }: { chatId?: string }) =>
-      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, false, 'page'),
     { initialProps: { chatId: 'first' } as { chatId?: string } },
   );
   const injectJavaScript = vi.fn();

@@ -128,6 +128,27 @@ function appearanceLabel(appearance: Appearance): string {
   return APPEARANCE_OPTIONS.find(([, value]) => value === appearance)?.[0] ?? 'System';
 }
 
+function TranscriptGroup() {
+  const showRunningSteps = useSettingsStore((s) => s.showRunningSteps);
+  const setShowRunningSteps = useSettingsStore((s) => s.setShowRunningSteps);
+  return (
+    <Group
+      testID="settings-transcript-group"
+      header="Transcript"
+      footer="When off, the commands and tool calls of a running turn fold into one row. Tap the row to see each step."
+    >
+      <GroupRow
+        testID="settings-show-running-steps"
+        label="Show steps while a turn runs"
+        toggle
+        toggleValue={showRunningSteps}
+        onToggleChange={setShowRunningSteps}
+        last
+      />
+    </Group>
+  );
+}
+
 export function SettingsScreen() {
   const router = useRouter();
   const { notifications, liveActivity, appearance, setNotification, setLiveActivity, setAppearance } =
@@ -196,6 +217,8 @@ export function SettingsScreen() {
             />
           </View>
         </Group>
+
+        <TranscriptGroup />
 
         <ServersGroup />
 

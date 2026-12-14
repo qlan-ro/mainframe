@@ -22,7 +22,7 @@ afterEach(() => vi.useRealTimers());
 async function openPage() {
   const hook = renderHook(
     ({ chatId, generation }: { chatId: string; generation: string }) =>
-      useTranscriptBridge(DOCUMENT, chatId, 'light', 1, generation),
+      useTranscriptBridge(DOCUMENT, chatId, 'light', 1, false, generation),
     { initialProps: { chatId: 'first', generation: 'page' } },
   );
   const injectJavaScript = vi.fn();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SessionConfigOptionsSchema } from '@qlan-ro/mainframe-types';
+import { SHOW_RUNNING_STEPS_DEFAULT } from '../transcript/running-steps';
 
 export const EMBED_VERSION = 1;
 const version = z.literal(EMBED_VERSION);
@@ -35,7 +36,11 @@ export const embedConfig = z.object({
   token: z.string().min(1),
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
+  showRunningSteps: z.boolean().default(SHOW_RUNNING_STEPS_DEFAULT),
 });
+
+/** The host's viewer preferences, applied to the open page without reloading it. */
+export const embedPreferences = z.object({ showRunningSteps: z.boolean() });
 
 const image = z.object({
   name: z.string().min(1),
@@ -84,6 +89,7 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+    embedPreferences.extend({ version, requestId, type: z.literal('preferences') }),
   ])
   .refine((command) => command.type !== 'send' || command.text.trim().length > 0 || Boolean(command.images?.length), {
     message: 'Send requires text or an image',
@@ -93,7 +99,9 @@ export const embedCommand = z
 /** `held_changed`: the held rows a Send was bound to changed before it could claim them; nothing was sent. */
 export type EmbedResultCode = 'queued_message_gone' | 'send_failed' | 'held_changed';
 
-type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
+type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' | 'preferences' }
+  ? never
+  : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
 /** The longest find query the page accepts; native find fields cap their input here. */

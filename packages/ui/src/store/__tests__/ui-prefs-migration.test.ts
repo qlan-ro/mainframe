@@ -102,10 +102,18 @@ it('keeps a v1 tuning-warning opt-out and a v8 dragged transcript width', async 
   expect((await reloadStore()).getState().transcriptWidth).toBe(780);
 });
 
-it('opens running steps when the saved preferences predate the setting', async () => {
-  seed({}, 9);
-  expect((await reloadStore()).getState().showRunningSteps).toBe(true);
-  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: true } });
+it.each([
+  ['saved preferences that predate the setting', {}, 9, false],
+  ['current preferences without it', {}, 10, false],
+  ['a saved choice to show them, from before the setting moved', { showRunningSteps: true }, 9, true],
+  ['a saved choice to show them', { showRunningSteps: true }, 10, true],
+  ['a saved choice to group them', { showRunningSteps: false }, 10, false],
+])('groups running steps unless the viewer chose to show them: %s', async (_what, stored, version, shown) => {
+  seed(stored, version);
+  const store = await reloadStore();
+  expect(store.getState().showRunningSteps).toBe(shown);
+  store.getState().setSidebarWidth(330);
+  expect(written()).toMatchObject({ version: 10, state: { showRunningSteps: shown } });
 });
 
 it.each([
@@ -128,13 +136,16 @@ it.each([
 it.each(['invalid', '', null, { mode: 'open' }, ['open'], false, 0])(
   'sanitizes %j while retaining other preferences',
   async (value) => {
-    seed({ ...savedPreferences, transcriptMode: value, finishedWork: value, openLinksIn: value }, 8);
+    seed(
+      { ...savedPreferences, transcriptMode: value, finishedWork: value, openLinksIn: value, showRunningSteps: value },
+      8,
+    );
     const store = await reloadStore();
     store.getState().setSidebarWidth(330);
     expect(written().state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
-      showRunningSteps: true,
+      showRunningSteps: false,
       finishedWork: 'fold',
       openLinksIn: 'workspace',
     });
