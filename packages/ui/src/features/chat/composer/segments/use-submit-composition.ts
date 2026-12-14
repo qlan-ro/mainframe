@@ -142,7 +142,9 @@ export function useHasDraft(): boolean {
   const threadId = useActiveThreadId();
   const composed = useComposerSegments((s) => {
     const composition = threadId ? s.byThread[threadId] : undefined;
-    return (composition?.committed.length ?? 0) > 0 || composition?.liveQuote != null;
+    if (composition?.liveQuote != null) return true;
+    // Dismissing a quote and erasing its reply can leave an empty segment behind.
+    return composition?.committed.some((segment) => segment.quote != null || segment.text !== '') ?? false;
   });
   const typed = useAuiState((s) => (s.composer?.text ?? '') !== '');
   const attached = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);

@@ -95,37 +95,47 @@ it('sends the draft whole, as it was before the reset, and leaves nothing of it'
   expect(useSessionReferences.getState().byThread[THREAD_ID]).toEqual({});
 });
 
-it.each<[string, () => void, string | null]>([
-  ['nothing', () => {}, null],
-  ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), null],
-  ['text', () => (composer.text = 'typed'), 'typed'],
-  ['a committed segment', () => compose({ committed: [{ id: 's0', quote: 'Q1', text: 'prose' }] }), '> Q1\n\nprose'],
-  ['a file', () => (composer.attachments = [FILE]), ''],
-  ['a code annotation', () => addItem(CODE), expect.stringContaining('File: `a.ts`')],
-  ['a running upload', () => Object.assign(composer, { text: 'typed', attachments: [upload('running')] }), null],
-  ['a failed upload', () => Object.assign(composer, { text: 'typed', attachments: [upload('incomplete')] }), null],
-])('Send and submit() agree on a draft with %s', (_name, arrange, body) => {
+/** Type a reply, quote something, dismiss the quote, then erase the reply: an empty segment is left behind. */
+function quoteThenUndo() {
+  const segments = useComposerSegments.getState();
+  segments.append(THREAD_ID, { quote: 'Q1', liveText: 'reply' });
+  const { committed, liveQuote } = useComposerSegments.getState().byThread[THREAD_ID]!;
+  segments.dismiss(THREAD_ID, liveQuote!.id);
+  segments.updateText(THREAD_ID, committed[0]!.id, '');
+}
+
+// body null: Send is idle and submit() sends nothing. present false: the slot may show Stop.
+it.each<[string, () => void, string | null, boolean]>([
+  ['nothing', () => {}, null, false],
+  ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), null, false],
+  ['only an emptied segment', quoteThenUndo, null, false],
+  ['only spaces', () => (composer.text = '  '), null, true],
+  ['only a segment of spaces', () => compose({ committed: [{ id: 's0', quote: null, text: '  ' }] }), null, true],
+  ['text', () => (composer.text = 'typed'), 'typed', true],
+  ['a quote', () => compose({ liveQuote: { id: 'live', text: 'Q1' } }), '> Q1', true],
+  [
+    'a committed segment',
+    () => compose({ committed: [{ id: 's0', quote: 'Q1', text: 'prose' }] }),
+    '> Q1\n\nprose',
+    true,
+  ],
+  ['a file', () => (composer.attachments = [FILE]), '', true],
+  ['a capture', () => addItem(CAPTURE), expect.stringContaining('`element1`'), true],
+  ['a code annotation', () => addItem(CODE), expect.stringContaining('File: `a.ts`'), true],
+  ['a running upload', () => Object.assign(composer, { text: 'typed', attachments: [upload('running')] }), null, true],
+  [
+    'a failed upload',
+    () => Object.assign(composer, { text: 'typed', attachments: [upload('incomplete')] }),
+    null,
+    true,
+  ],
+  ['a running upload alone', () => (composer.attachments = [upload('running')]), null, true],
+])('a draft with %s: Send, submit() and the Stop slot agree', (_name, arrange, body, present) => {
   arrange();
-  expect(renderHook(() => useCanSubmit()).result.current).toBe(body !== null);
+  expect(renderHook(() => [useCanSubmit(), useHasDraft()]).result.current).toEqual([body !== null, present]);
   submit();
   expect(append.mock.calls.map(([message]) => message.content[0].text)).toEqual(body === null ? [] : [body]);
   expect(reset).toHaveBeenCalledTimes(body === null ? 0 : 1);
-});
-
-it.each<[string, () => void, boolean, boolean]>([
-  ['nothing', () => {}, false, false],
-  ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), false, false],
-  ['only spaces', () => (composer.text = '  '), true, false],
-  ['text', () => (composer.text = 'typed'), true, true],
-  ['a quote', () => compose({ liveQuote: { id: 'live', text: 'Q1' } }), true, true],
-  ['a committed segment', () => compose({ committed: [{ id: 's0', quote: 'Q1', text: '' }] }), true, true],
-  ['a file', () => (composer.attachments = [FILE]), true, true],
-  ['a capture', () => addItem(CAPTURE), true, true],
-  ['a running upload alone', () => (composer.attachments = [upload('running')]), true, false],
-  ['a failed upload alone', () => (composer.attachments = [upload('incomplete')]), true, false],
-])('a draft with %s is there (%s) and sendable (%s)', (_name, arrange, present, sendable) => {
-  arrange();
-  expect(renderHook(() => [useHasDraft(), useCanSubmit()]).result.current).toEqual([present, sendable]);
 });
 
 function upload(type: string) {

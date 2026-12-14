@@ -215,7 +215,7 @@ export function ComposerToolbar({
   ref?: Ref<ComposerToolbarHandle>;
   /** The context ring, placed right before the model (#625). */
   context?: ReactNode;
-  /** Stop and Send, at the right end. */
+  /** The one Send or Stop button, at the right end. */
   actions?: ReactNode;
 }) {
   const adapters = useAdapters();
