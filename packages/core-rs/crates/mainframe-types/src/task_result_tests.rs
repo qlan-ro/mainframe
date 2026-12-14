@@ -6,6 +6,7 @@ const B: &str = "<mainframe-task-result task=\"task_b\" chat=\"child_b\" status=
 const SINGLE: &str = "<mainframe-task-result task=\"t\" chat=\"c\" status=\"completed\">done</mainframe-task-result>";
 const SINGLE_A: &str = "<mainframe-task-result task=\"task_a\" chat=\"child_a\" status=\"completed\">OK</mainframe-task-result>";
 const SINGLE_B: &str = "<mainframe-task-result task=\"task_b\" chat=\"child_b\" status=\"completed\">Done</mainframe-task-result>";
+const TRAILING_CLOSE: &str = "<mainframe-task-result task=\"task_a\" chat=\"child_a\" status=\"completed\">\nOK</mainframe-task-result>";
 
 fn quoting(body: &str) -> String {
     format!(
@@ -56,6 +57,28 @@ fn reads_results_and_batches() {
             pairs(&[("task_c", "completed")]),
         ),
         (
+            "block after inline prose",
+            format!("{}\n\n{B}", quoting(&format!("Example: {A}\nAfter."))),
+            pairs(&[("task_c", "completed"), ("task_b", "failed")]),
+        ),
+        (
+            "adjacent blocks after inline prose",
+            quoting(&format!("Example: {A}{B}\nAfter.")),
+            pairs(&[("task_c", "completed")]),
+        ),
+        (
+            "indented block within punctuation",
+            quoting(&format!("Items:\n  - ({A}).")),
+            pairs(&[("task_c", "completed")]),
+        ),
+        (
+            "opening tag in a code span",
+            quoting(
+                "Emit `<mainframe-task-result task=\"t\" chat=\"c\" status=\"completed\">` first.",
+            ),
+            pairs(&[("task_c", "completed")]),
+        ),
+        (
             "single-line results",
             format!("{SINGLE}\n\n{SINGLE}"),
             pairs(&[("t", "completed"), ("t", "completed")]),
@@ -92,6 +115,18 @@ fn rejects_text_that_is_not_only_results() {
         (
             "prose after a single-line result",
             format!("{SINGLE_A} Why? {}", B.replace("failed", "completed")),
+        ),
+        (
+            "question after a closing tag that ends its line",
+            format!("{TRAILING_CLOSE}\nWhy?\n{B}"),
+        ),
+        (
+            "inline question after a closing tag that ends its line",
+            format!("{TRAILING_CLOSE}\nWhy? {B}"),
+        ),
+        (
+            "question between a mid-line closing tag and a single-line result",
+            format!("{TRAILING_CLOSE} Why? {SINGLE_B}"),
         ),
         (
             "prose among several results",

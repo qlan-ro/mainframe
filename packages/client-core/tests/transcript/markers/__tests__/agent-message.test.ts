@@ -8,6 +8,8 @@ const RESULT_B =
   '<mainframe-task-result task="task_b" chat="child_b" status="failed" effort="high">\nBoom\n</mainframe-task-result>';
 const SINGLE_A = '<mainframe-task-result task="task_a" chat="child_a" status="completed">OK</mainframe-task-result>';
 const SINGLE_B = '<mainframe-task-result task="task_b" chat="child_b" status="completed">Done</mainframe-task-result>';
+const TRAILING_CLOSE =
+  '<mainframe-task-result task="task_a" chat="child_a" status="completed">\nOK</mainframe-task-result>';
 
 describe('parseAgentMessage', () => {
   it('reads the sender, the kind, and the body', () => {
@@ -68,6 +70,10 @@ describe('parseTaskResults', () => {
     ],
     ['a single-line block', `Before:\n${SINGLE_A}\nAfter.`],
     ['single-line blocks within a line', `See ${SINGLE_A}${SINGLE_B}`],
+    ['a block after inline prose', `Example: ${RESULT_A}\nAfter.`],
+    ['adjacent blocks after inline prose', `Example: ${RESULT_A}${RESULT_B}\nAfter.`],
+    ['an indented block within punctuation', `Items:\n  - (${RESULT_A}).`],
+    ['an opening tag in a code span', 'Emit `<mainframe-task-result task="t" chat="c" status="completed">` first.'],
   ])('reads a result whose body quotes %s', (_, quoted) => {
     const quoting = `<mainframe-task-result task="task_c" chat="child_c" status="completed" effort="medium">\n${quoted}\n</mainframe-task-result>`;
     expect(parseTaskResults(`${quoting}\n\n${RESULT_B}`)).toEqual([
@@ -97,6 +103,9 @@ describe('parseTaskResults', () => {
     ['prose between results on one line', `${RESULT_A} Why? ${RESULT_B}`],
     ['prose between single-line results', `${SINGLE_A} Why? ${SINGLE_B}`],
     ['prose after a single-line result', `${SINGLE_A} Why? ${RESULT_B.replace('failed', 'completed')}`],
+    ['a question after a closing tag that ends its line', `${TRAILING_CLOSE}\nWhy?\n${RESULT_B}`],
+    ['an inline question after a closing tag that ends its line', `${TRAILING_CLOSE}\nWhy? ${RESULT_B}`],
+    ['a question between a mid-line closing tag and a single-line result', `${TRAILING_CLOSE} Why? ${SINGLE_B}`],
     ['prose among several results', `${RESULT_A}\n\n${RESULT_B}\nAnd this one?\n\n${RESULT_A}`],
     ['prose before a stray closing tag', `${RESULT_A}\nWhy?\n</mainframe-task-result>`],
     [
