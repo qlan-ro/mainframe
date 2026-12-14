@@ -9,7 +9,9 @@
  * prompt renders from the `_mainframe.dev/queue_state` snapshot alone and its
  * dequeue is a plain create at the tail — never a reorder, which the wire cannot
  * express. The regression this guards is the queued user message being encoded at
- * send time, which puts it ABOVE the output of the turn it is waiting on.
+ * send time, which puts it ABOVE the output of the turn it is waiting on. The
+ * held prompt's `session/prompt` reply waits for that dequeue and names the
+ * `user_message` it became. Queue snapshots are opt-in (`queuedPrompts`).
  *
  * The `queued-prompt` recording holds turn 1 open for 3s on its `onResult` (the
  * mock's release signal); `mockMaxDelayMs` widens the 120ms replay clamp so that
@@ -19,27 +21,20 @@
 import { test, expect } from '@playwright/test';
 import { startDaemon, stopDaemon, type DaemonHandle } from '../fixtures/daemon.js';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import {
-  createHeadlessProject,
-  createHeadlessChat,
-  cleanupHeadlessProject,
-  type HeadlessProject,
-} from '../helpers/tauri/headless-chat.js';
+import { createHeadlessProject, cleanupHeadlessProject, type HeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { chatThread } from '../helpers/tauri/page-objects.js';
+import { sendJson, replyTo, collectFrames, type FrameCollector, closeSocket } from '../helpers/tauri/raw-ws-client.js';
 import {
-  sendJson,
-  nextJsonMessage,
-  collectFrames,
-  collectUntilQuiet,
-  closeSocket,
-} from '../helpers/tauri/raw-ws-client.js';
-import {
+  START,
   promptRequest,
   resumeRequest,
+  insertedMessageId,
   connectAndInitialize,
-  expectReplayClosedAfterQueueState,
+  openSession,
+  expectReplayComplete,
+  queueStateAfterReply,
 } from '../helpers/tauri/facade-protocol-support.js';
 
 /** Turn 1 parks 3s on its `onResult`; the clamp must not collapse that window. */
@@ -50,6 +45,7 @@ const RUNNING_ANSWER = 'TURN-ONE-ANSWER: the running turn finished.';
 const QUEUED_ANSWER = 'TURN-TWO-ANSWER: the queued prompt ran second.';
 
 interface Frame {
+  id?: unknown;
   method?: string;
   params?: {
     refs?: { content?: string }[];
@@ -73,6 +69,10 @@ function refContents(frame: Frame | undefined): string[] {
   return (frame?.params?.refs ?? []).map((ref) => ref.content ?? '');
 }
 
+function indexOfReply(frames: Frame[], id: number): number {
+  return frames.findIndex((frame) => frame.id === id && frame.method === undefined);
+}
+
 /** Index of the first `session/update` creating a message item with exactly `text`. */
 function indexOfCreate(frames: Frame[], sessionUpdate: string, text: string): number {
   return frames.findIndex(
@@ -83,15 +83,22 @@ function indexOfCreate(frames: Frame[], sessionUpdate: string, text: string): nu
   );
 }
 
+async function readThrough(reader: FrameCollector, frames: Frame[], done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (!done()) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('Timed out waiting for queued prompt frames');
+    frames.push(await reader.next(() => true, remaining));
+  }
+}
+
 test.describe('§facade-queued-prompt (wire)', () => {
   let handle: DaemonHandle;
   let project: HeadlessProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     handle = await startDaemon({ recordingKey: 'queued-prompt', mockMaxDelayMs: MOCK_MAX_DELAY_MS });
     project = await createHeadlessProject();
-    chatId = await createHeadlessChat(project.projectId);
   });
 
   test.afterAll(async () => {
@@ -101,28 +108,34 @@ test.describe('§facade-queued-prompt (wire)', () => {
 
   test('the queued prompt is announced in queue_state while it waits, and created only after the running turn’s last item', async () => {
     test.setTimeout(90_000);
-    const ws = await connectAndInitialize();
-    sendJson(ws, promptRequest(2, chatId, RUNNING_PROMPT));
-    await nextJsonMessage(ws);
-    const collected = collectUntilQuiet(ws, 3_000, 40_000);
+    const { ws, sessionId: chatId } = await openSession(project.projectPath, { queuedPrompts: true });
+    const frames: Frame[] = [];
     const watch = collectFrames(ws);
-    sendJson(ws, promptRequest(3, chatId, QUEUED_PROMPT));
+    const running = replyTo(ws, 3);
+    sendJson(ws, promptRequest(3, chatId, RUNNING_PROMPT));
+    await running;
+    sendJson(ws, promptRequest(4, chatId, QUEUED_PROMPT));
 
     // A client reconnecting while the prompt waits (turn 1 parks for 3s) gets
-    // the queued prompt in the replay's closing snapshot, and spec Decision 38's
-    // replay_complete directly behind it.
-    await watch.next(
-      (f) => f['method'] === '_mainframe.dev/queue_state' && refContents(f as Frame).includes(QUEUED_PROMPT),
-    );
-    const reconnecting = await connectAndInitialize();
-    const resumed = collectUntilQuiet(reconnecting, 1_000, 10_000);
-    sendJson(reconnecting, resumeRequest(2, chatId));
-    const resumeFrames = (await resumed) as Frame[];
+    // the queued prompt in the snapshot that follows its replay's reply.
+    await readThrough(watch, frames, () => queueSnapshots(frames).some((f) => refContents(f).includes(QUEUED_PROMPT)));
+    const reconnecting = await connectAndInitialize({ queuedPrompts: true });
+    const resumeFrames: Frame[] = [];
+    const resumed = collectFrames(reconnecting);
+    sendJson(reconnecting, resumeRequest(2, chatId, project.projectPath, START));
+    await readThrough(resumed, resumeFrames, () => queueStateAfterReply(resumeFrames, chatId, 2) !== undefined);
     await closeSocket(reconnecting);
-    const markerIndex = expectReplayClosedAfterQueueState(resumeFrames, chatId, 2);
-    expect(refContents(resumeFrames[markerIndex - 1])).toEqual([QUEUED_PROMPT]);
+    expectReplayComplete(resumeFrames, chatId, 2);
+    expect(refContents(queueStateAfterReply(resumeFrames, chatId, 2) as Frame)).toEqual([QUEUED_PROMPT]);
 
-    const frames = (await collected) as Frame[];
+    await readThrough(
+      watch,
+      frames,
+      () =>
+        indexOfReply(frames, 4) !== -1 &&
+        indexOfCreate(frames, 'agent_message', QUEUED_ANSWER) !== -1 &&
+        refContents(queueSnapshots(frames).at(-1)).length === 0,
+    );
     await closeSocket(ws);
 
     // While turn 1 runs, the second prompt lives in the queue snapshot — with its
@@ -142,6 +155,12 @@ test.describe('§facade-queued-prompt (wire)', () => {
     expect(queuedCreate, 'the queued prompt must reach the transcript').toBeGreaterThanOrEqual(0);
     expect(queuedCreate).toBeGreaterThan(runningAnswer);
     expect(queuedCreate).toBeGreaterThan(queuedSnapshotIndex);
+
+    // The held prompt's reply waits for that insertion and names its item.
+    const heldReply = indexOfReply(frames, 4);
+    expect(heldReply, 'the held prompt must be answered once inserted').toBeGreaterThan(runningAnswer);
+    const reply = frames[heldReply] as Record<string, unknown>;
+    expect(insertedMessageId(reply)).toBe(frames[queuedCreate]!.params?.update?.messageId);
 
     // The dequeue closes the queue: the last snapshot is empty.
     const snapshots = queueSnapshots(frames);
