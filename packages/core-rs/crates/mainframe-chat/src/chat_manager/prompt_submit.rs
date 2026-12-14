@@ -50,12 +50,10 @@ impl ChatManager {
         submission: PromptSubmission,
     ) -> Result<PromptAdmission, SendError> {
         let id = (submission.message_id.clone()).unwrap_or_else(|| nanoid::nanoid!());
-        let watch = self
-            .shared
-            .messages
-            .lock_recover()
-            .watch_prompt(chat_id, &id);
-        let sent = self.route_prompt(chat_id, &submission, &id).await;
+        let mut watch = self.watch(chat_id, &id);
+        let sent = self
+            .route_prompt(chat_id, &submission, &id, &mut watch)
+            .await;
         match (watch.phase(), sent) {
             (PromptPhase::Inserted, _) => Ok(PromptAdmission::Inserted(id)),
             (_, Ok(())) => Ok(PromptAdmission::Held(id, watch)),
@@ -105,11 +103,19 @@ impl ChatManager {
         Ok(())
     }
 
+    fn watch(&self, chat_id: &str, id: &str) -> PromptWatch {
+        self.shared
+            .messages
+            .lock_recover()
+            .watch_prompt(chat_id, id)
+    }
+
     async fn route_prompt(
         &self,
         chat_id: &str,
         submission: &PromptSubmission,
         id: &str,
+        watch: &mut PromptWatch,
     ) -> Result<(), SendError> {
         let text = submission.text.as_str();
         let attachments = submission.attachment_ids.as_deref();
@@ -127,7 +133,8 @@ impl ChatManager {
                 {
                     return Err(error);
                 }
-                Err(_) => {}
+                // An exit while it was written may have settled the steer's watch.
+                Err(_) => *watch = self.watch(chat_id, id),
             }
         }
         let invocation = submission.invocation.clone();
@@ -144,3 +151,7 @@ mod tests;
 #[cfg(test)]
 #[path = "prompt_submit_command_tests.rs"]
 mod command_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_exit_tests.rs"]
+mod exit_tests;

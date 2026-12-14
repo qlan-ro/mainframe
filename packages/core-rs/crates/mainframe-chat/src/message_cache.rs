@@ -156,38 +156,10 @@ impl MessageCache {
         true
     }
 
-    /// Clear CLI-owned queue flags after exit, preserving daemon-owned prompts.
-    pub fn strip_queued_except(
-        &mut self,
-        chat_id: &str,
-        retained: &std::collections::HashSet<String>,
-    ) -> bool {
-        let Some(msgs) = self.cache.get_mut(chat_id) else {
-            return false;
-        };
-        let mut first_touched: Option<usize> = None;
-        for (idx, m) in msgs.iter_mut().enumerate() {
-            if !is_queued(m) || retained.contains(&m.id) {
-                continue;
-            }
-            if let Some(md) = m.metadata.as_mut() {
-                md.remove("queued");
-                md.remove("uuid");
-            }
-            first_touched.get_or_insert(idx);
-        }
-        let Some(from) = first_touched else {
-            return false;
-        };
-        self.record_change(chat_id, mainframe_display::RawChange::Structural(from));
-        true
-    }
-
     /// Run `edit` over every message of `chat_id` in place; `edit` reports
     /// whether it changed that message. Records one `Structural` entry at the
-    /// earliest changed index (the same journal shape `strip_queued_except` uses
-    /// for its in-place metadata edits), so the display projector re-folds from
-    /// there instead of dropping its slot. Returns whether any message changed.
+    /// earliest changed index, so the display projector re-folds from there
+    /// instead of dropping its slot. Returns whether any message changed.
     pub fn update_in_place(
         &mut self,
         chat_id: &str,
@@ -248,15 +220,6 @@ impl MessageCache {
             self.order.push(chat_id.to_string());
         }
     }
-}
-
-/// `metadata.queued === true` (`strip_queued_except`'s per-message test).
-fn is_queued(m: &ChatMessage) -> bool {
-    m.metadata
-        .as_ref()
-        .and_then(|md| md.get("queued"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
 }
 
 #[cfg(test)]

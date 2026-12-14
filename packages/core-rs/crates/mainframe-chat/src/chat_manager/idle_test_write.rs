@@ -1,5 +1,5 @@
-//! Drives a queued write's guard as an adapter's stdin writer would, for the
-//! idle-compaction and queue tests.
+//! Drives a queued write's guard as an adapter's stdin writer would, and
+//! answers a steer as its write does, for the idle-compaction and queue tests.
 
 use super::WriteGuard;
 
@@ -38,4 +38,15 @@ pub(in crate::chat_manager) fn attempt_write(
         guard.committed();
     }
     attempted
+}
+
+/// A steer's answer, once `during` ran inside its write.
+pub(super) async fn steered(
+    during: Option<mainframe_adapter_api::BoxFuture<'static, ()>>,
+    failure: Option<mainframe_adapter_api::AdapterError>,
+) -> Result<(), mainframe_adapter_api::AdapterError> {
+    if let Some(during) = during {
+        during.await;
+    }
+    failure.map_or(Ok(()), Err)
 }

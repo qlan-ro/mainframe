@@ -42,6 +42,8 @@ pub(super) struct IdleTestSession {
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
     /// Runs inside the next interrupt, before it answers.
     pub during_interrupt: Mutex<Option<BoxFuture<'static, ()>>>,
+    /// Runs inside the next steer, before it answers.
+    pub during_steer: Mutex<Option<BoxFuture<'static, ()>>>,
     pub interrupt_failure: Mutex<Option<AdapterError>>,
 }
 #[path = "idle_test_write.rs"]
@@ -83,6 +85,7 @@ impl IdleTestSession {
             send_started: tokio::sync::Notify::new(),
             quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
             during_interrupt: Mutex::new(None),
+            during_steer: Mutex::new(None),
             interrupt_failure: Mutex::new(None),
         }
     }
@@ -213,8 +216,9 @@ impl AdapterSession for IdleTestSession {
         _: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.steered.lock_recover().push(message);
+        let during = self.during_steer.lock_recover().take();
         let failure = self.steer_failure.lock_recover().take();
-        Box::pin(async move { failure.map_or(Ok(()), Err) })
+        Box::pin(write::steered(during, failure))
     }
     fn steer_task_result(
         &self,

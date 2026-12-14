@@ -223,14 +223,14 @@ The agent reads the blocks as one text, in order. Adjacent `text` blocks join wi
 - `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
 - `steer_only` folds the prompt into the running turn or refuses it.
 
-A prompt that runs a built-in or selects a skill is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+A prompt that runs a built-in or selects a skill is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. A steer Claude has not read yet keeps its reply waiting, and `queue_state` lists it with `"steered": true`. If Claude's process ends before reading it, the steer may be lost with the process: the prompt gets `-31001` without `neverDelivered`, or `-32800` when a cancel or close withdrew it first, and its message leaves the conversation. The daemon never sends it again by itself. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
 
 | Error | Meaning |
 |---|---|
 | `-32602` | Malformed params, a key outside 1 to 255 characters, a prompt with no text, unsupported content, or a malformed `_meta["_mainframe.dev"]`. |
 | `-32002` | The session does not exist or is not active on this connection; `data.sessionId` names it. |
 | `-32800` | The prompt was withdrawn before it was inserted. `data["_mainframe.dev"].withdrawn` says how: `session_cancel`, `request_cancel`, `removed` (taken out of the queue, from any device) or `closed` (the session or chat closed first). With `queuedPrompts`, a prompt the withdrawal took back out of the queue also carries `draft`; a `removed` one never does. |
-| `-31001` | The agent refused the prompt. `data["_mainframe.dev"]` holds `reason`, an optional `remedy`, and `neverDelivered: true` when the agent certainly did not get it. Without that flag, check the conversation before sending again. |
+| `-31001` | The agent refused the prompt, or its process ended before confirming it. `data["_mainframe.dev"]` holds `reason`, an optional `remedy`, and `neverDelivered: true` when the agent certainly did not get it. Without that flag, check the conversation before sending again. |
 | `-32603` | The daemon failed. |
 
 No error leaves the message in the conversation, so on any of them restore the text as a draft. When `-32800` carries a `draft`, restore that instead of the text you sent: it is the prompt as the queue last held it, so it keeps an edit made on another device.
@@ -489,7 +489,7 @@ Prompts that wait for a running turn sit in a queue the daemon owns, whichever c
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. An edit keeps the message id, so a `session/prompt` waiting on it is answered when the edited message is inserted. A delete answers the waiting request with `-32800` and `withdrawn: "removed"`, without a `draft`; its client restores the text as a draft.
+Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. If the agent's process ends first, the ref goes and no item follows. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. An edit keeps the message id, so a `session/prompt` waiting on it is answered when the edited message is inserted. A delete answers the waiting request with `-32800` and `withdrawn: "removed"`, without a `draft`; its client restores the text as a draft.
 
 ## Stay in sync
 
