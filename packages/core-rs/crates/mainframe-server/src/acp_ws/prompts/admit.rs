@@ -109,7 +109,7 @@ impl PromptDesk {
     }
 }
 
-/// How a held prompt left the queue.
+/// How a held prompt left the queue, or the agent holding it.
 fn settled(message_id: String, phase: PromptPhase) -> Outcome {
     let removed = PromptWithdrawal::Removed;
     match phase {
@@ -117,6 +117,7 @@ fn settled(message_id: String, phase: PromptPhase) -> Outcome {
         PromptPhase::Closed => Outcome::Withdrawn(PromptWithdrawal::Closed, None),
         PromptPhase::Withdrawn(queued) => Outcome::Withdrawn(removed, Some(draft(*queued))),
         PromptPhase::Held | PromptPhase::Removed => Outcome::Withdrawn(removed, None),
+        PromptPhase::Unconfirmed => Outcome::Failed(super::port::unconfirmed()),
     }
 }
 

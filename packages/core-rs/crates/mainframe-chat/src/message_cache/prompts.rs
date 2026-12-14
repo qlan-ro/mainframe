@@ -2,9 +2,10 @@
 //! visible in the transcript; every display emission settles the watches
 //! under the same cache lock that produced it, so a watcher learns of the
 //! insertion together with the update that shows it. A message taken out of
-//! the queue, or whose chat ends first, settles its watch the same way.
+//! the queue, one whose agent's process ended before reading it, or one whose
+//! chat ends first, settles its watch the same way.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mainframe_types::chat::{ChatMessage, QueuedMessageRef};
 use tokio::sync::watch;
@@ -24,6 +25,9 @@ pub enum PromptPhase {
     Withdrawn(Box<QueuedMessageRef>),
     /// Its chat ended before it was inserted.
     Closed,
+    /// Written to the agent, whose process ended before replaying it: it may
+    /// have been read, or lost with the process.
+    Unconfirmed,
 }
 
 /// One message's watch, from [`MessageCache::watch_prompt`].
@@ -162,6 +166,27 @@ impl MessageCache {
         }
     }
 
+    /// Drop the messages of `chat_id` its agent held unread when its process
+    /// ended, except `retained` (the daemon's own queue), settling their
+    /// watches. Never shown as sent: only the agent's transcript can tell
+    /// whether it read one first.
+    pub(crate) fn drop_unconfirmed(&mut self, chat_id: &str, retained: &HashSet<String>) -> bool {
+        let Some(messages) = self.cache.get_mut(chat_id) else {
+            return false;
+        };
+        let unread = |m: &ChatMessage| flagged(m, "queued") && !retained.contains(&m.id);
+        let Some(from) = messages.iter().position(unread) else {
+            return false;
+        };
+        let dropped: Vec<_> = messages.extract_if(.., |m| unread(m)).collect();
+        self.record_change(chat_id, mainframe_display::RawChange::Structural(from));
+        for message in dropped {
+            self.prompts
+                .end(chat_id, &message.id, PromptPhase::Unconfirmed);
+        }
+        true
+    }
+
     pub(crate) fn close_prompts(&mut self, chat_id: &str) {
         for (_, sender) in self.prompts.chats.remove(chat_id).into_iter().flatten() {
             sender.send_replace(PromptPhase::Closed);
@@ -172,9 +197,12 @@ impl MessageCache {
 /// Clients see neither a queued message nor a provisional send (the ACP
 /// encoder hides the same two).
 fn is_hidden(message: &ChatMessage) -> bool {
-    message.metadata.as_ref().is_some_and(|metadata| {
-        ["queued", "provisional"]
-            .iter()
-            .any(|key| metadata.get(*key).and_then(serde_json::Value::as_bool) == Some(true))
-    })
+    ["queued", "provisional"]
+        .iter()
+        .any(|key| flagged(message, key))
+}
+
+fn flagged(message: &ChatMessage, key: &str) -> bool {
+    let metadata = message.metadata.as_ref();
+    metadata.and_then(|metadata| metadata.get(key)?.as_bool()) == Some(true)
 }

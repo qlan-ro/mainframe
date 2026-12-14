@@ -269,3 +269,7 @@ mod stop_tests;
 #[cfg(test)]
 #[path = "prompts_tests_codex_stop.rs"]
 mod codex_stop_tests;
+
+#[cfg(test)]
+#[path = "prompts_tests_steer.rs"]
+mod steer_tests;

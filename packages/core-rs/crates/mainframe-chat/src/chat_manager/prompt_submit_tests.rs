@@ -6,7 +6,7 @@ use crate::chat_surface::ChatSurfaceEvent;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission {
+pub(super) fn prompt(text: &str, route: PromptRoute, id: Option<&str>) -> PromptSubmission {
     PromptSubmission {
         text: text.to_owned(),
         content: vec![LeafContent::Text {

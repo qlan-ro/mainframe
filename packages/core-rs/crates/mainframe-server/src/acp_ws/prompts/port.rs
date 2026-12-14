@@ -149,6 +149,12 @@ pub(super) fn refusal(error: &SendError) -> JsonRpcErrorObject {
     })
 }
 
+/// The refusal of a prompt the agent's process ended holding unread.
+pub(super) fn unconfirmed() -> JsonRpcErrorObject {
+    let ended = AdapterError::Message("the agent's process ended".into());
+    refusal(&SendError::Adapter(ended))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
