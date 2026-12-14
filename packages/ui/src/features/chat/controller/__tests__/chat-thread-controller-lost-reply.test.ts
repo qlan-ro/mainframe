@@ -155,3 +155,48 @@ it('settles a Retry sent while the reconnect’s idle is still settling, when th
   await vi.waitFor(() => expect(rig.ctrl.getState().runState.type).toBe('idle'));
   expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
 });
+
+it.each([
+  {
+    name: 'settles once the held idle lands',
+    idle: true,
+    read: { isRunning: false, processState: 'idle' },
+    run: 'idle',
+  },
+  {
+    name: 'settles when no idle comes at all',
+    idle: false,
+    read: { isRunning: false, processState: 'idle' },
+    run: 'idle',
+  },
+  {
+    name: 'keeps running while the daemon runs a turn',
+    idle: false,
+    read: { isRunning: true, processState: 'working' },
+    run: 'running',
+  },
+] as const)('a Retry pressed before the catch-up ends, on the run the daemon confirmed, $name', async (c) => {
+  const rig = makeController();
+  await rig.ctrl.sendMessage(makeMsg('ship it'));
+  rig.acpClient.holdReplay = true;
+  rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  rig.acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
+  rig.acpClient.promptCalls[0]!.refuse(new PromptConnectionLost());
+  await flushMicrotasks();
+  // The socket dropped the turn's idle; the catch-up holds what it replays until it ends.
+  rig.acpClient.emitReconnect();
+  await flushMicrotasks();
+  rig.acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
+  if (c.idle) rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'idle' });
+  vi.mocked(getChat).mockResolvedValue(makeChat(c.read));
+
+  const [failed] = Object.values(rig.ctrl.getState().pendingUserMessages);
+  const retrying = rig.ctrl.retryMessage(failed!.clientId);
+  rig.acpClient.emitReplayComplete(CHAT_ID);
+  await retrying;
+  rig.acpClient.promptCalls[1]!.insert('m-1');
+
+  await vi.waitFor(() => expect(rig.ctrl.getState().pendingUserMessages).toEqual({}));
+  await flushMicrotasks();
+  expect(rig.ctrl.getState().runState.type).toBe(c.run);
+});

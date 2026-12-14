@@ -59,7 +59,7 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   forgetSentCaptures([...sent.sentIds]);
   if (outcome.kind === 'inserted') {
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
-    if (sent.attempt) host.confirmInserted(sent.attempt);
+    if (sent.attempt) host.confirmInserted(sent.attempt, pending.deliveryUnknown === true);
     return dropUnsent(pending.unsentId);
   }
   if (outcome.kind === 'withdrawn') return withdraw(host, sent, outcome);

@@ -45,7 +45,7 @@ export interface ChatActionHost {
   /** Call once a send has started its run: what a Stop since then makes of it. */
   beginSend(): SendAttempt;
   /** The daemon answered `attempt` as inserted: its run settles against the daemon's own state. */
-  confirmInserted(attempt: SendAttempt): void;
+  confirmInserted(attempt: SendAttempt, uncertain?: boolean): void;
   promptExtensions(): PromptExtensions;
   /** Whether a send held behind a running turn shows as a queue row. */
   showsQueue(): boolean;

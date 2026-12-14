@@ -36,11 +36,13 @@ export class ChatStop {
 
   /**
    * The daemon answered the send as inserted. A retry of a message already in starts no turn, so no
-   * state follows: a run nothing but this send told of settles when it is the newest and the daemon runs nothing.
+   * state follows: its run settles when it is the newest and the daemon runs nothing. That run may be
+   * the confirmed one of the first attempt, whose idle a dropped socket or a catch-up still held can miss.
    */
-  async confirmInserted({ revision }: SendAttempt): Promise<void> {
+  async confirmInserted({ revision }: SendAttempt, uncertain = false): Promise<void> {
     const { run, runState } = this.host.getState();
-    if (run?.confirmed !== false || runState.type !== 'running' || revision !== this.sendRevision()) return;
+    if (!run || (run.confirmed && !uncertain) || runState.type !== 'running' || revision !== this.sendRevision())
+      return;
     await this.confirmIdle(this.host.getDaemonId(), revision);
   }
 
