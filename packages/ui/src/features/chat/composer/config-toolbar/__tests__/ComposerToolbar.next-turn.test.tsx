@@ -192,4 +192,27 @@ describe('a live Codex chat on Sol that inherits its effort and switches to the 
     await act(async () => again.resolve({ model: 'sol', effort: 'high' }));
     await waitFor(() => expect(label()).toBe('Provider and model: Codex · Sol High'));
   });
+
+  it('names no CLI model after a quick return from Sol until the new read answers, keeping the inherited effort', async () => {
+    seedCatalog(codex);
+    api.getEffectiveModel.mockResolvedValue('sol');
+    api.getCliDefaults.mockResolvedValue({ model: 'astra', effort: 'high' });
+    const { broadcast } = renderToolbar(toCli);
+    const astra = 'Provider and model: Codex · Astra High. Codex last reported: Sol';
+    await waitFor(() => expect(label()).toBe(astra));
+
+    const held = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(held.promise);
+    broadcast(sol);
+    await waitFor(() => expect(label()).toBe('Provider and model: Codex · Sol High'));
+    const back = deferred<CliDefaults>();
+    api.getCliDefaults.mockReturnValueOnce(back.promise);
+    broadcast(toCli);
+    const waiting = 'Provider and model: Codex · Use CLI setting High. Codex last reported: Sol';
+    await waitFor(() => expect(label()).toBe(waiting));
+    await act(async () => held.resolve({ model: 'astra', effort: 'high' }));
+    expect(label()).toBe(waiting);
+    await act(async () => back.resolve({ model: 'astra', effort: 'high' }));
+    await waitFor(() => expect(label()).toBe(astra));
+  });
 });

@@ -64,6 +64,8 @@ const at = (percentage: number): Partial<Scene> => ({
 const button = () => screen.getByTestId('composer-context-percent');
 const card = () => screen.queryByRole('dialog', { name: 'Context usage' });
 const used = () => screen.getByRole('progressbar', { name: 'Context used' }).getAttribute('aria-valuenow');
+/** The card's header as a reader sees it: the overall percentage, then the token counts. */
+const header = () => screen.getByTestId('composer-context-header');
 const breakdownRows = () =>
   within(screen.queryByRole('list', { name: 'Context breakdown' }) ?? document.createElement('ul'))
     .queryAllByRole('listitem')
@@ -126,7 +128,8 @@ it('opens the labelled card on focus and closes it on Escape', async () => {
   await open();
   expect(button()).toHaveFocus();
   expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
-  expect(card()).toHaveTextContent('168K / 200K tokens');
+  expect(header()).toBeVisible();
+  expect(header()).toHaveTextContent(/^Context84%168K \/ 200K tokens$/);
   expect(used()).toBe('84');
 
   close();
@@ -189,7 +192,7 @@ describe('what fills the window', () => {
       '',
       '3.3%',
     ]);
-    expect(card()).toHaveTextContent('44.4K / 1M tokens');
+    expect(header()).toHaveTextContent(/^Context4%44.4K \/ 1M tokens$/);
     expect(used()).toBe('4');
   });
 
@@ -202,7 +205,7 @@ describe('what fills the window', () => {
     await open();
 
     expect(breakdownRows()).toEqual([]);
-    expect(card()).toHaveTextContent('44.4K / 1M tokens');
+    expect(header()).toHaveTextContent(/^Context4%44.4K \/ 1M tokens$/);
     expect(used()).toBe('4');
   });
 
@@ -229,7 +232,7 @@ describe('what fills the window', () => {
     show({ id: '__LOCALID_draft', saved: null });
     await open();
 
-    expect(card()).not.toBeNull();
+    expect(header()).toHaveTextContent(/^Context0%$/);
     expect(getContextBreakdown).not.toHaveBeenCalled();
   });
 });

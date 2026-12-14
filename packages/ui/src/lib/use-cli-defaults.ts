@@ -10,14 +10,14 @@ interface Place {
 
 interface Answer {
   place: string;
-  choice: string | null;
+  change: number;
   cli: CliDefaults | null;
 }
 
 /**
  * What a Codex chat runs at when it leaves its model or effort to the CLI; null while that is
  * unknown. A changed `refresh` re-reads it. Meanwhile the last effort stays, and the last model
- * only while the chat's model `choice` is the one it was read for.
+ * only while no change of the chat's model `choice` came after its read, even one that returns.
  */
 export function useCliDefaults(
   port: number | null,
@@ -28,20 +28,23 @@ export function useCliDefaults(
 ): CliDefaults | null {
   const place = JSON.stringify([port, projectId, chatId, worktreePath]);
   const [answer, setAnswer] = useState<Answer>();
+  const [seen, setSeen] = useState({ choice, change: 0 });
+  const change = seen.choice === choice ? seen.change : seen.change + 1;
+  if (change !== seen.change) setSeen({ choice, change });
   if (!reads && answer) setAnswer(undefined);
   useEffect(() => {
     if (port == null || !reads) return;
     let active = true;
     getCliDefaults(port, 'codex', projectId, chatId)
-      .then((cli) => active && setAnswer({ place, choice, cli }))
+      .then((cli) => active && setAnswer({ place, change, cli }))
       .catch((error: unknown) => {
         console.warn('[model/useCliDefaults] read failed', error);
-        if (active) setAnswer({ place, choice, cli: null });
+        if (active) setAnswer({ place, change, cli: null });
       });
     return () => {
       active = false;
     };
-  }, [place, choice, refresh, port, reads, projectId, chatId]);
+  }, [place, change, refresh, port, reads, projectId, chatId]);
   if (answer?.place !== place || !answer.cli) return null;
-  return answer.choice === choice ? answer.cli : { model: null, effort: answer.cli.effort };
+  return answer.change === change ? answer.cli : { model: null, effort: answer.cli.effort };
 }

@@ -50,12 +50,15 @@ function useFlash<T>(ms: number): [T | null, (value: T) => void] {
   return [held, flash];
 }
 
-/** The right-hand group: in narrow composers it wraps onto its own row, so nothing truncates. */
+/**
+ * The right-hand group. From 400px it shrinks before the permissions do, and only the model gives up
+ * width; below that the model has moved into the chip, and below 321px the group wraps onto its own row.
+ */
 function TrailingGroup({ children }: { children: ReactNode }) {
   return (
     <>
       <span className="min-w-0 flex-1" aria-hidden />
-      <div className="flex min-w-0 shrink-0 items-center gap-0.5 @max-[321px]/composer:ml-auto @max-[321px]/composer:gap-0">
+      <div className="flex min-w-0 items-center gap-0.5 @max-[400px]/composer:shrink-0 @max-[321px]/composer:ml-auto @max-[321px]/composer:gap-0">
         {children}
       </div>
     </>
@@ -146,7 +149,7 @@ function LeadingGroup({ menu, tuning, announced, unattended, choosePermission }:
       (el) => el.offsetParent !== null,
     );
   return (
-    <div ref={controls} className="relative flex min-w-0 items-center gap-0.5">
+    <div ref={controls} className="relative flex min-w-0 shrink-0 items-center gap-0.5 @max-[400px]/composer:shrink">
       <PermissionAnnouncement announced={announced} planMode={menu.chat.planMode === true} />
       <PermissionSelect
         chat={menu.chat}
@@ -220,7 +223,7 @@ export function ComposerToolbar({
           <ProviderModelSelect
             {...menu}
             disabled={tuning.disabled}
-            className="@max-[560px]/composer:max-w-[150px] @max-[400px]/composer:hidden"
+            className="min-w-16 @max-[560px]/composer:max-w-[150px] @max-[400px]/composer:hidden"
           />
         )}
         {actions}

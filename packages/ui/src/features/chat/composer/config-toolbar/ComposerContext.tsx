@@ -18,6 +18,7 @@ import { useContextBreakdown } from './use-context-breakdown';
 const WARN_AT = 80;
 const COMPACT_AT = 95;
 const COMPACT_COMMAND = '/compact';
+const QUIET = 'text-muted-foreground!';
 
 function useContextDisclosure() {
   const [open, setOpen] = useState(false);
@@ -125,7 +126,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
   const canCompact = full && matchCommandInvocation(COMPACT_COMMAND) != null;
-  const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : 'text-muted-foreground!';
+  const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : QUIET;
 
   return (
     <Popover open={open} onOpenChange={setVisible}>
@@ -159,7 +160,7 @@ function ContextCard({ percent, tokens, descriptionId, compact, source }: Contex
         sideOffset={6}
         className={cn(
           'max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control',
-          breakdown ? 'w-72' : 'w-60',
+          breakdown ? 'w-72' : 'w-64',
         )}
         {...pointer}
         onOpenAutoFocus={(event) => event.preventDefault()}
@@ -204,8 +205,11 @@ type MeterProps = { percent: number; tokens?: string; tone: string; children?: R
 function ContextUsageMeter({ percent, tokens, tone, children }: MeterProps) {
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium">Context</span>
+      <div data-testid="composer-context-header" className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="flex items-baseline gap-1.5">
+          <span className="font-medium">Context</span>
+          <span className={cn('font-medium tabular-nums', tone !== QUIET && tone)}>{percent}%</span>
+        </span>
         {tokens && <span className="text-muted-foreground tabular-nums">{tokens}</span>}
       </div>
       {children ?? (
