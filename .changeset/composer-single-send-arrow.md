@@ -2,4 +2,6 @@
 "@qlan-ro/mainframe-ui": patch
 ---
 
-Rework the composer toolbar to follow one layout: `+` and permissions on the left, then a context ring, the model and the send controls on the right. While the agent works, one send arrow replaces the Queue/Steer split. The empty field's placeholder names which key queues and which steers. Context usage is a small ring whose details open on hover, focus or click. Send is a dark arrow that inverts in the dark theme, and Stop drops to an outline while the arrow sits beside it. The model control no longer shows a provider dot. With an agent that cannot steer, ⌥ Enter now queues instead of asking to steer.
+The composer now shows a small context ring next to the model. Hover, focus or click the ring for token counts and context details.
+
+While the agent works, the empty field shows what Enter does and how to switch between queueing and steering with ⌥ Enter on Mac or Alt+Enter on Windows and Linux. Once you type, a single send arrow does the same thing as Enter. Stop stays separate. If the agent only supports queueing, both shortcuts queue the message.

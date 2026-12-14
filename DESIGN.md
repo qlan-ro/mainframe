@@ -544,11 +544,11 @@ A 16 px progress ring in a 28 px quiet button, immediately before the model name
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
-- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, on the 6 % tint), attachment chips (40 px), the field, then the toolbar: `+` and the permissions label on the left (plain text, always visible, amber chip for Auto and Unattended), then a spacer, the context ring, the model in `ink` with a `meta` effort suffix, Stop and Send on the right. The model shows no provider dot. Neither label has a chevron or icon. The field keeps two lines (52 px) of room when empty, except below 400 px.
+- **Composer layout.** Queued rows (32 px), attachment chips (40 px) and the message field sit above the toolbar. Leave two lines (52 px) for an empty field at widths of 400 px and up. Place `+` and the permissions label on the left. On the right, place the context ring, the model in `ink` with its effort in `meta`, then Stop and Send. Omit the provider dot and chevrons. Below 400 px, combine the model and permissions on the left.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
-- **Permissions chip:** neutral text at Interactive and Auto-Edits; at Auto and Unattended, `warn` text on `warn-bg` with a `warn-bd` outline. Plan status uses Blue Ink ("Planning · then Auto-Edits").
+- **Permission modes.** Interactive and Auto-Edits use neutral text. Auto uses `warn` text. Unattended adds a `warn-bg` fill and `warn-bd` outline. Plan status uses Blue Ink (“Planning · then Auto-Edits”).
 - **Sidebar Usage:** a footer disclosure with one row per provider, 12 px tabular figures, a progress track and a reset countdown. Selecting a provider reveals its individual limits.
 - **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
 
