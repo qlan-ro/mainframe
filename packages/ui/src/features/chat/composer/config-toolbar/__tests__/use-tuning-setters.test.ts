@@ -47,7 +47,7 @@ function renderSetters({ draft = false, ctrl = liveController() } = {}) {
     draftId: draft ? DRAFT_ID : null,
     draft: draft ? ({ projectId: 'p1', adapterId: 'claude' } as DraftCfg) : null,
     guard: (_request, apply) => (apply(), true),
-    reconcileModelResponse: (chatId, request) => ctrl.reconcileModelResponse(chatId, request),
+    reconcileModelResponse: (chatId, request, onAccepted) => ctrl.reconcileModelResponse(chatId, request, onAccepted),
   };
   return { setters: renderHook(() => useTuningSetters(ctx)).result, ctrl };
 }
@@ -107,6 +107,23 @@ it.each([
   expect(chats.setChatConfig).not.toHaveBeenCalled();
   if (toastTitle) expect(toast.error).toHaveBeenCalledExactlyOnceWith(toastTitle, expect.anything());
   else expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('a model the session took sends its effort even when the chat fails to refresh', async () => {
+  chats.getChat.mockRejectedValue(new Error('daemon unreachable'));
+  const settled = vi.fn();
+  const { setters, ctrl } = renderSetters();
+  act(() => setters.current.setModel('opus', { effort: 'low', onSettled: settled }));
+  await waitFor(() => expect(settled).toHaveBeenCalledOnce());
+
+  expect(sent()).toEqual([
+    ['model', 'opus'],
+    ['effort', 'low'],
+  ]);
+  expect(ctrl.getState().chatConfig?.model).toBe('sonnet');
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('Model changed, but the chat did not refresh', {
+    description: 'daemon unreachable',
+  });
 });
 
 it.each([

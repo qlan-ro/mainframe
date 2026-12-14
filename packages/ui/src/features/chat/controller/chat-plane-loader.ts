@@ -205,7 +205,8 @@ export class ChatConfigReconciler {
     if (event.type === 'chat.config.updated') this.configVersion += 1;
   }
 
-  async reconcile(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
+  /** `onAccepted` runs once the session took the pick, unless the chat, daemon or a newer pick moved on; the re-read follows. */
+  async reconcile(chatId: string, request: () => Promise<Chat | undefined>, onAccepted?: () => void): Promise<void> {
     const matches = () =>
       !this.isDisposed() && this.host.getDaemonId() === chatId && getActiveDaemon().id === this.targetId;
     const usable = (chat: Chat | undefined): chat is Chat =>
@@ -217,6 +218,7 @@ export class ChatConfigReconciler {
     const requestId = ++this.modelRequests;
     const response = await request();
     if (!matches()) return;
+    if (requestId === this.modelRequests) onAccepted?.();
     // A response is only current when nothing else has changed or is changing the chat; otherwise ask the daemon.
     const current = this.configVersion === atStart && requestId === this.modelRequests && usable(response);
     const version = ++this.configVersion;

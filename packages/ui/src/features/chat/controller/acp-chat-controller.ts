@@ -273,8 +273,12 @@ export class AcpChatController {
   public clearWorktreeSwitch(): void {
     this.dispatch({ type: 'worktree.switch.cleared' });
   }
-  public reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
-    return this.config.reconcile(chatId, request);
+  public reconcileModelResponse(
+    chatId: string,
+    request: () => Promise<Chat | undefined>,
+    onAccepted?: () => void,
+  ): Promise<void> {
+    return this.config.reconcile(chatId, request, onAccepted);
   }
   /** A `chat.updated` heard outside this chat's side-band: a move to another adapter applies even unsubscribed. */
   public observeChat(chat: Chat): void {

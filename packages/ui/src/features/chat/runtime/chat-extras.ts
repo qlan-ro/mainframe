@@ -32,7 +32,11 @@ export interface ChatRuntimeExtras {
   readonly permissions: Readonly<Record<string, ChatPermissionEntry>>;
   readonly queued: Readonly<Record<string, QueuedMessageRef>>;
   readonly port: number;
-  readonly reconcileModelResponse: (chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>;
+  readonly reconcileModelResponse: (
+    chatId: string,
+    request: () => Promise<Chat | undefined>,
+    onAccepted?: () => void,
+  ) => Promise<void>;
   readonly loadEarlier?: (untilItemId?: string) => Promise<boolean>;
   /** Scrolling down from a window around a jump target. */
   readonly loadLater?: () => Promise<boolean>;
@@ -80,7 +84,8 @@ export function buildChatExtras(
     permissions: state.interactions.permissions,
     queued: state.interactions.queued,
     port,
-    reconcileModelResponse: (chatId, request) => controller.reconcileModelResponse(chatId, request),
+    reconcileModelResponse: (chatId, request, onAccepted) =>
+      controller.reconcileModelResponse(chatId, request, onAccepted),
     loadEarlier: (target) => controller.loadEarlier(target),
     loadLater: () => controller.loadLater(),
     returnToTail: () => controller.returnToTail(),

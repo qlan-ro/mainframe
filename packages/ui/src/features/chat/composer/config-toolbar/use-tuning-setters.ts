@@ -3,7 +3,7 @@
 /**
  * The composer's writes. A draft patches its in-memory config; a live chat sets its ACP session's
  * options, through the tuning warning once it has messages. A model picked with an effort is one
- * change: one question, the model first, and the effort only once the model is in.
+ * change: one question, the model first, and the effort only once the session took the model.
  */
 import { useCallback, useMemo } from 'react';
 import {
@@ -47,7 +47,11 @@ export interface TuningSetterContext {
   draftId: string | null;
   draft: DraftCfg | null;
   guard: (request: TuningChangeRequest, apply: () => void) => boolean;
-  reconcileModelResponse?: (chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>;
+  reconcileModelResponse?: (
+    chatId: string,
+    request: () => Promise<Chat | undefined>,
+    onAccepted?: () => void,
+  ) => Promise<void>;
 }
 
 type Reconcile = TuningSetterContext['reconcileModelResponse'];
@@ -68,33 +72,41 @@ function sendOption(chat: Chat, configId: string, value: SessionConfigValue, lab
   );
 }
 
-/** The reply lists options, not the chat record, so the controller reads the record again. */
-function sendModel(chat: Chat, model: string, reconcile: Reconcile): Promise<boolean> {
-  const request = () =>
-    setSessionOption(chat.adapterId, chat.id, SESSION_CONFIG_IDS.model, model).then(() => undefined);
-  return (reconcile ? reconcile(chat.id, request) : request()).then(
-    () => true,
-    (err: unknown) => {
-      warn('setModel', err);
-      mfToast.error('Could not switch model', { description: errorText(err) });
-      return false;
-    },
-  );
-}
-
 const sendEffort = (chat: Chat, level: EffortLevel) =>
   setSessionOption(chat.adapterId, chat.id, SESSION_CONFIG_IDS.effort, level);
 
 /** The effort that follows a model the session took; a refusal says the model changed without it. */
-async function followWithEffort(
-  took: boolean,
-  effort: EffortLevel | undefined,
-  send: (effort: EffortLevel) => Promise<unknown>,
-) {
-  if (!took || effort === undefined) return;
+async function followWithEffort(effort: EffortLevel | undefined, send: (effort: EffortLevel) => Promise<unknown>) {
+  if (effort === undefined) return;
   await send(effort).catch((err: unknown) =>
     mfToast.error('Model changed, but not its effort', { description: errorText(err) }),
   );
+}
+
+/**
+ * The reply lists options, not the chat record, so the controller reads the record again. The effort
+ * goes out as soon as the session takes the model, without waiting for that re-read.
+ */
+async function sendModel(chat: Chat, model: string, reconcile: Reconcile, effort?: EffortLevel): Promise<void> {
+  let accepted = false;
+  let follow: Promise<void> = Promise.resolve();
+  const request = () =>
+    setSessionOption(chat.adapterId, chat.id, SESSION_CONFIG_IDS.model, model).then(() => {
+      accepted = true;
+      return undefined;
+    });
+  const onAccepted = () => {
+    follow = followWithEffort(effort, (level) => sendEffort(chat, level));
+  };
+  try {
+    if (reconcile) await reconcile(chat.id, request, onAccepted);
+    else await request().then(onAccepted);
+  } catch (err) {
+    warn('setModel', err);
+    const title = accepted ? 'Model changed, but the chat did not refresh' : 'Could not switch model';
+    mfToast.error(title, { description: errorText(err) });
+  }
+  await follow;
 }
 
 /** Before the first message: a provider move stays on REST, since the session belongs to one provider's connection. */
@@ -103,7 +115,8 @@ async function moveProvider(port: number, chat: Chat, adapterId: string, model: 
     () => true,
     (err: unknown) => (warn('setAdapter', err), false),
   );
-  await followWithEffort(took, effort, (level) =>
+  if (!took) return;
+  await followWithEffort(effort, (level) =>
     applySetupConfig(port, adapterId, chat.id, [[SESSION_CONFIG_IDS.effort, level]]),
   );
 }
@@ -126,9 +139,7 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
       if (!chat) return;
       guard(effort ? { kind: 'both', model, effort } : { kind: 'model', to: model }, () => {
         onStart?.();
-        void sendModel(chat, model, reconcileModelResponse)
-          .then((took) => followWithEffort(took, effort, (level) => sendEffort(chat, level)))
-          .finally(onSettled);
+        void sendModel(chat, model, reconcileModelResponse, effort).finally(onSettled);
       });
     },
     [chat, guard, reconcileModelResponse],

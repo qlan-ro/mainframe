@@ -25,7 +25,8 @@ export const extras = {
     contextUsage: null as { percentage: number; totalTokens: number; maxTokens: number } | null,
     runState: { type: 'idle' },
   },
-  reconcileModelResponse: vi.fn<(chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>>(),
+  reconcileModelResponse:
+    vi.fn<(chatId: string, request: () => Promise<Chat | undefined>, onAccepted?: () => void) => Promise<void>>(),
 };
 
 vi.mock('@assistant-ui/react', () => ({
@@ -144,8 +145,10 @@ export function renderToolbar(
     view.rerender(ui());
   };
   const rendered = extras.state.chatId;
-  extras.reconcileModelResponse.mockImplementation(async (chatId, request) => {
-    const answer = (await request()) ?? api.rereadChat(chatId);
+  extras.reconcileModelResponse.mockImplementation(async (chatId, request, onAccepted) => {
+    const sent = await request();
+    onAccepted?.();
+    const answer = sent ?? api.rereadChat(chatId);
     if (answer && chatId === rendered && extras.state.chatId === rendered) broadcast(answer);
   });
   return { ...view, broadcast, cyclePermission: () => act(() => ref.current!.cyclePermission()) };
