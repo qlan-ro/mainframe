@@ -142,7 +142,7 @@ export const groups: CaptureGroup[] = [
       {
         id: 'attachment-steer',
         caption:
-          '**Steer with an image.** ↑ and Enter queue it; ⌥↵ sends it into the running turn. Stop steps back to an outline (C9).',
+          '**Steer with an image.** ↑ and Enter queue it; ⌥↵ sends it into the running turn. ⌘. still stops it (C9).',
         setup: async ({ page }) => {
           await field(page).focus();
           await parkPointer(page);
@@ -175,7 +175,8 @@ export const groups: CaptureGroup[] = [
     states: [
       {
         id: 'running',
-        caption: '**1. Running.** Stop takes Send’s place; the placeholder says what Enter does (C7, C8).',
+        caption:
+          '**1. Running.** With the field empty, Stop takes Send’s place; the placeholder says what Enter does (C7, C8).',
         crop: around(120),
         setup: async ({ page }) => {
           await sendMessage(page, 'Fix the reset');
@@ -186,8 +187,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'running-typed',
-        caption:
-          '**2. Typing.** The hint gives way to one ↑ that does what Enter does; Stop stays its own button, as an outline (C9).',
+        caption: '**2. Typing.** Stop gives way to one ↑ that does what Enter does; ⌘. still stops (C9).',
         crop: around(40),
         setup: async ({ page }) => field(page).fill('Also cover the DST case'),
       },
@@ -206,7 +206,7 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'editing',
-        caption: '**4. Editing a queued message** in the composer; it stays queued.',
+        caption: '**4. Editing a queued message** in the composer; it stays queued, and ⌘. still stops the turn.',
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-queued-edit').first().click();
@@ -215,7 +215,8 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'stopped',
-        caption: '**5. Stopped.** The first row says it was not sent, with Send now; the next waits behind it (C10).',
+        caption:
+          '**5. Stopped** from the empty field. The first row says it was not sent, with Send now; the next waits behind it (C10).',
         crop: around(40),
         setup: async ({ page }) => {
           await page.getByTestId('chat-composer-edit-cancel').click();

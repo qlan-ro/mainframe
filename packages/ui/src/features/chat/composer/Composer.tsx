@@ -7,8 +7,8 @@
  *
  * Native ~90%: Root/Input own the draft + submit. The card holds, top to
  * bottom, the queue (C10), the draft's attachments and quotes, the field, and
- * the toolbar: `+` and permissions on the left; the context ring, model, Stop
- * and Send on the right (C4).
+ * the toolbar: `+` and permissions on the left; the context ring, model and
+ * one Send or Stop button on the right (C4).
  *
  * Mounted in the thread's sticky footer, a plain div. It is deliberately not
  * `ThreadPrimitive.ViewportFooter`, whose height aui would count as "at bottom"

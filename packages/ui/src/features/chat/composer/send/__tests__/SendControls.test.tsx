@@ -1,6 +1,6 @@
 /**
- * The composer's right end (C8, C9): Send when idle; Stop while anything runs, naming and ending all of it;
- * Stop plus one send arrow once there is something to send into a running turn.
+ * The composer's right end (C8, C9): one button. Stop, naming and ending all that runs, while the draft is empty;
+ * otherwise the send action, one arrow into a running turn. ⌘. stops either way.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -10,8 +10,10 @@ import { resetAdapters, seedAdapters } from '@/store/adapters';
 
 interface World {
   running?: boolean;
-  /** There is something to send. */
+  /** The draft holds anything at all. */
   draft?: boolean;
+  /** What it holds can be sent; follows `draft` unless set. */
+  ready?: boolean;
   cancelling?: boolean;
   adapterId?: string;
   /** Background tasks, by kind. */
@@ -33,7 +35,13 @@ const { useWorld, cancel, tasks, toast, focusComposerOf, shortcut } = await vi.h
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) => select({ thread: { isRunning: useWorld().running ?? false } }),
 }));
-vi.mock('../../segments/use-submit-composition', () => ({ useCanSubmit: () => useWorld().draft ?? false }));
+vi.mock('../../segments/use-submit-composition', () => ({
+  useHasDraft: () => useWorld().draft ?? false,
+  useCanSubmit: () => {
+    const { ready, draft } = useWorld();
+    return ready ?? draft ?? false;
+  },
+}));
 vi.mock('@/lib/api/background-tasks', () => tasks);
 vi.mock('@/lib/toast', () => ({ mfToast: toast }));
 vi.mock('@/lib/daemon/acp-clients', () => import('@/features/session-panel/__tests__/task-stop-kit'));
@@ -100,10 +108,17 @@ describe('what it shows', () => {
     ['nothing to send', {}, ['(Send)']],
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Stop the turn', 'Queue message']],
-    ['a turn being stopped', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
+    ['a draft not ready to send', { draft: true, ready: false }, ['(Send)']],
+    ['a running turn and a draft', { running: true, draft: true }, ['Queue message']],
+    [
+      'a running turn and a draft not ready to send, such as an upload',
+      { running: true, draft: true, ready: false },
+      ['(Queue message)'],
+    ],
+    ['a turn being stopped', { running: true, cancelling: true }, ['(Stopping)']],
+    ['a turn being stopped and a draft', { running: true, draft: true, cancelling: true }, ['(Stopping)']],
     ['sub-agents alone', { delegated: TWO_AGENTS }, ['Stop 2 sub-agents']],
-    ['sub-agents alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Stop 2 sub-agents', 'Send']],
+    ['sub-agents alone and a draft', { delegated: TWO_AGENTS, draft: true }, ['Send']],
     [
       'every sub-agent, but no command or monitor',
       { running: true, tasks: ['agent', 'workflow', 'command', 'monitor'], delegated: TWO_AGENTS.slice(1) },
@@ -220,6 +235,13 @@ describe('Stop', () => {
     press();
     expect(cancel).toHaveBeenCalledOnce();
   });
+
+  it('⌘. stops the turn while the draft hides the Stop button', () => {
+    show({ running: true, draft: true });
+    expect(screen.queryByTestId('chat-composer-cancel')).not.toBeInTheDocument();
+    shortcut.mock.lastCall![1]();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });
 
 describe('the send arrow while a turn runs', () => {
@@ -236,7 +258,6 @@ describe('the send arrow while a turn runs', () => {
     expect(arrow()).toHaveAccessibleDescription(other);
     expect(arrow()).toHaveAttribute('aria-keyshortcuts', 'Enter');
     expect(arrow()).toHaveTextContent('');
-    expect(screen.getByTestId('chat-composer-cancel')).toBeEnabled();
     fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith(preferred);
   });
