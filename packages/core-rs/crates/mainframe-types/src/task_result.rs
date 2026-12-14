@@ -8,70 +8,63 @@ pub fn task_results(text: &str) -> Vec<String> {
         .collect()
 }
 
+const OPEN: &str = "<mainframe-task-result ";
 const CLOSE: &str = "</mainframe-task-result>";
 
 /// [`task_results`], with the status each result carries. A result's text
-/// can quote the markers: a nested block opens on its own line inside it, and
-/// a closing tag within a later line is text. A closing tag that starts its
-/// line, or shares the block's opening line, ends the block, and anything but
-/// another block after it makes the message the user's own words. The
-/// TypeScript client agrees.
+/// can quote the markers: valid blocks nest wherever they open, and a marker
+/// inside an inline code span is text. Only whitespace may sit between
+/// blocks, so prose beside a complete block makes the message the user's own
+/// words. The TypeScript client agrees.
 pub fn task_result_statuses(text: &str) -> Vec<(String, String)> {
     let text = text.trim_matches(is_js_whitespace);
     let mut results = Vec::new();
-    let mut at = 0;
-    while at < text.len() {
-        let Some((tag, len)) = opening(&text[at..]) else {
-            return Vec::new();
-        };
-        let Some(close) = block_end(text, at + len) else {
-            return Vec::new();
-        };
-        results.push(tag);
-        at = text.len()
-            - text[close + CLOSE.len()..]
-                .trim_start_matches(is_js_whitespace)
-                .len();
+    let mut block = None;
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut scanned = 0;
+    for (at, _) in text.match_indices('<') {
+        let tag = &text[at..];
+        let is_close = tag.starts_with(CLOSE);
+        if !is_close && !tag.starts_with(OPEN) {
+            continue;
+        }
+        let between = &text[scanned..at];
+        scanned = at;
+        if block.is_none() {
+            let blank = between.chars().all(is_js_whitespace);
+            let Some((open, len)) = opening(tag).filter(|_| blank) else {
+                return Vec::new();
+            };
+            block = Some(open);
+            (depth, quoted, scanned) = (1, false, at + len);
+            continue;
+        }
+        quoted = in_code_span(quoted, between);
+        if quoted {
+            continue;
+        }
+        if !is_close {
+            depth += usize::from(opening(tag).is_some());
+            continue;
+        }
+        depth -= 1;
+        if depth == 0 {
+            results.extend(block.take());
+            scanned = at + CLOSE.len();
+        }
+    }
+    if block.is_some() || !text[scanned..].chars().all(is_js_whitespace) {
+        return Vec::new();
     }
     results
 }
 
-/// Where the block whose body starts at `from` closes, or `None` when it
-/// never does or prose follows its boundary.
-fn block_end(text: &str, from: usize) -> Option<usize> {
-    let mut depth = 1usize;
-    let mut scanned = from;
-    let mut opening_line = true;
-    for (offset, _) in text[from..].match_indices('<') {
-        let at = from + offset;
-        // Only the stretch since the previous '<' is searched, so long lines stay linear.
-        let own_line = text[scanned..at].rfind('\n').is_some_and(|newline| {
-            opening_line = false;
-            text[scanned + newline..at].chars().all(is_js_whitespace)
-        });
-        scanned = at;
-        let tag = &text[at..];
-        if !tag.starts_with(CLOSE) {
-            if own_line && opening(tag).is_some() {
-                depth += 1;
-            }
-            continue;
-        }
-        depth -= 1;
-        if depth > 0 {
-            continue;
-        }
-        let boundary = own_line || opening_line;
-        let rest = text[at + CLOSE.len()..].trim_start_matches(is_js_whitespace);
-        if rest.is_empty() || (boundary && opening(rest).is_some()) {
-            return Some(at);
-        }
-        if boundary {
-            return None;
-        }
-        depth = 1;
-    }
-    None
+/// Whether an inline code span is open after `between`, given whether one was open before it.
+fn in_code_span(open: bool, between: &str) -> bool {
+    let line = between.rfind('\n');
+    let ticks = between[line.map_or(0, |n| n + 1)..].matches('`').count();
+    (line.is_none() && open) != (ticks % 2 == 1)
 }
 
 /// The task and status of the valid opening tag `text` starts with, and the tag's length.

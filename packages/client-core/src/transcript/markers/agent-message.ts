@@ -48,23 +48,45 @@ export function parseAgentMessage(text: string): AgentMessage | null {
 
 /**
  * Every task-result block, or null unless the whole message is made of them. A result's text can quote the markers:
- * a nested block opens on its own line inside it, and a closing tag within a later line is text. A closing tag that
- * starts its line, or shares the block's opening line, ends the block, and anything but another block after it makes
- * the message the user's own words.
+ * valid blocks nest wherever they open, and a marker inside an inline code span is text. Only whitespace may sit
+ * between blocks, so prose beside a complete block makes the message the user's own words.
  */
 export function parseTaskResults(text: string): TaskResultMarker[] | null {
   const trimmed = text.trim();
   const results: TaskResultMarker[] = [];
-  for (let at = 0; at < trimmed.length;) {
-    const open = openingAt(trimmed, at);
-    const close = open && blockEnd(trimmed, at + open[0].length);
-    if (!open || close === null) return null;
-    const body = trimmed.slice(at + open[0].length, close).trim();
-    results.push({ taskId: open[1]!, chatId: open[2]!, status: open[3]!, body });
-    const rest = trimmed.slice(close + TASK_RESULT_CLOSE.length).trimStart();
-    at = trimmed.length - rest.length;
+  let block: { open: RegExpExecArray; from: number } | null = null;
+  let depth = 0;
+  let quoted = false;
+  let scanned = 0;
+  TASK_RESULT_TAG_RE.lastIndex = 0;
+  for (let tag = TASK_RESULT_TAG_RE.exec(trimmed); tag; tag = TASK_RESULT_TAG_RE.exec(trimmed)) {
+    const between = trimmed.slice(scanned, tag.index);
+    scanned = tag.index;
+    if (!block) {
+      const open = between.trim() === '' ? openingAt(trimmed, tag.index) : null;
+      if (!open) return null;
+      block = { open, from: tag.index + open[0].length };
+      [depth, quoted, scanned] = [1, false, block.from];
+      continue;
+    }
+    quoted = inCodeSpan(quoted, between);
+    if (quoted) continue;
+    if (tag[0] !== TASK_RESULT_CLOSE) {
+      if (openingAt(trimmed, tag.index)) depth++;
+      continue;
+    }
+    if (--depth > 0) continue;
+    const [, taskId, chatId, status] = block.open;
+    results.push({
+      taskId: taskId!,
+      chatId: chatId!,
+      status: status!,
+      body: trimmed.slice(block.from, tag.index).trim(),
+    });
+    block = null;
+    scanned = tag.index + TASK_RESULT_CLOSE.length;
   }
-  return results.length ? results : null;
+  return !block && results.length && trimmed.slice(scanned).trim() === '' ? results : null;
 }
 
 function openingAt(text: string, index: number): RegExpExecArray | null {
@@ -72,30 +94,11 @@ function openingAt(text: string, index: number): RegExpExecArray | null {
   return TASK_RESULT_OPEN_RE.exec(text);
 }
 
-/** Where the block whose body starts at `from` closes, or null when it never does or prose follows its boundary. */
-function blockEnd(text: string, from: number): number | null {
-  let depth = 1;
-  let scanned = from;
-  let openingLine = true;
-  TASK_RESULT_TAG_RE.lastIndex = from;
-  for (let tag = TASK_RESULT_TAG_RE.exec(text); tag; tag = TASK_RESULT_TAG_RE.exec(text)) {
-    // Only the stretch since the previous tag is searched, so long lines stay linear.
-    const newline = text.slice(scanned, tag.index).lastIndexOf('\n');
-    const ownLine = newline >= 0 && text.slice(scanned + newline, tag.index).trim() === '';
-    if (newline >= 0) openingLine = false;
-    scanned = tag.index;
-    if (tag[0] !== TASK_RESULT_CLOSE) {
-      if (ownLine && openingAt(text, tag.index)) depth++;
-      continue;
-    }
-    if (--depth > 0) continue;
-    const boundary = ownLine || openingLine;
-    const rest = text.slice(tag.index + TASK_RESULT_CLOSE.length).trimStart();
-    if (!rest || (boundary && openingAt(rest, 0))) return tag.index;
-    if (boundary) return null;
-    depth = 1;
-  }
-  return null;
+/** Whether an inline code span is open after `between`, given whether one was open before it. */
+function inCodeSpan(open: boolean, between: string): boolean {
+  const newline = between.lastIndexOf('\n');
+  const ticks = between.slice(newline + 1).split('`').length - 1;
+  return (newline < 0 && open) !== (ticks % 2 === 1);
 }
 
 export function parseAgentText(text: string): ParsedAgentText | null {
