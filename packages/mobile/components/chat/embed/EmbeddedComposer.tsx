@@ -19,6 +19,8 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
   const [prefill, setPrefill] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState<QueuedDraft | null>(null);
   const current = state.chatId === chatId && !failure;
+  // What a Stop gave back comes first: the queue behind it is still the agent's.
+  const rows = [...state.heldRows.map((row) => ({ ...row, held: true })), ...state.queueRows];
 
   async function issue(command: EmbedComposerCommand) {
     if (!(await request(chatId, command))) throw new Error('The transcript could not confirm the command.');
@@ -26,13 +28,28 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
 
   return (
     <>
-      {current && state.queueRows.length > 0 && (
+      {current && rows.length > 0 && (
         <ScrollView style={{ maxHeight: 132, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
-          {state.queueRows.map((row, index) => (
+          {rows.map((row, index) => (
             <View key={row.messageId} className="mx-2 flex-row items-center rounded-lg bg-mv-content-2 px-2">
+              {'held' in row && <Text className="mr-2 text-xs text-mv-text-3">Not sent</Text>}
               <Text numberOfLines={1} className="flex-1 text-mv-text">
                 {row.content || 'Image attachment'}
               </Text>
+              {'held' in row && index === 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Send the messages that were not sent"
+                  className="min-h-11 min-w-11 items-center justify-center px-2"
+                  onPress={() => {
+                    void issue({ type: 'send-held', chatId, messageId: row.messageId }).catch(() =>
+                      Alert.alert('Could not send the message'),
+                    );
+                  }}
+                >
+                  <Text className="text-mv-text">Send</Text>
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Edit queued message ${index + 1}`}

@@ -2,6 +2,7 @@ import {
   EMBED_VERSION,
   embedMessageActions,
   embedOpenSession,
+  embedHeldRows,
   embedQueueRows,
   httpUrl,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -38,6 +39,7 @@ type BridgeEvent =
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: ReturnType<typeof embedQueueRows.parse>;
+      heldRows?: ReturnType<typeof embedHeldRows.parse>;
     };
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
@@ -75,7 +77,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           Number.isSafeInteger(event.queuedCount) &&
           event.queuedCount >= 0 &&
           (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
-          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success)
+          (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success) &&
+          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success)
           ? event
           : undefined;
     }
@@ -113,4 +116,5 @@ export const emptyTranscriptState = {
   stopping: false,
   contextPercent: undefined as number | undefined,
   queueRows: [] as ReturnType<typeof embedQueueRows.parse>,
+  heldRows: [] as ReturnType<typeof embedHeldRows.parse>,
 };

@@ -249,7 +249,7 @@ export class AcpFacadeClient {
     }
     const capabilities = parseCapabilities(response);
     this.connection = connection;
-    this.prompts.negotiate(response);
+    this.prompts.negotiate(response, capabilities?.queuedPrompts === true);
     this.generation += 1;
     this.backoff.reset();
     this.stopWatchdog();

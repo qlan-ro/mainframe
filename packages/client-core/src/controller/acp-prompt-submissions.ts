@@ -1,16 +1,22 @@
 /**
  * Logical prompt submissions under the ACP v2 prompt lifecycle. One idempotency key per submission,
  * a new JSON-RPC id per attempt. An attempt whose connection ends is sent again with the same key once
- * `resend()` runs on a resumed connection, unless a duplicate would matter and cannot be ruled out.
+ * `resend()` runs on a resumed connection, unless a duplicate would matter and cannot be ruled out,
+ * or a Stop came first.
  */
-import type { PromptRequest, PromptResponse, PromptWithdrawal } from '@qlan-ro/mainframe-types';
+import type { PromptDraft, PromptRequest, PromptResponse, PromptWithdrawal } from '@qlan-ro/mainframe-types';
 import { NotSentError } from '../not-sent-error';
-import { PromptConnectionLost, promptWithdrawal } from '../acp-prompt-client';
+import { PromptConnectionLost, promptCancellation } from '../acp-prompt-client';
 
 export type PromptOutcome =
   | { readonly kind: 'inserted'; readonly messageId: string }
-  /** Answered `-32800`: certainly not inserted. */
-  | { readonly kind: 'withdrawn'; readonly reason: PromptWithdrawal | 'unknown'; readonly error: unknown }
+  /** Answered `-32800`: certainly not inserted. `draft`: the daemon's last queued copy, edits included. */
+  | {
+      readonly kind: 'withdrawn';
+      readonly reason: PromptWithdrawal | 'unknown';
+      readonly draft?: PromptDraft;
+      readonly error: unknown;
+    }
   /** Any other error answer, or never written: certainly not inserted. */
   | { readonly kind: 'refused'; readonly error: unknown }
   /** Written, then its connection ended, and it is not sent again: it may be inserted. */
@@ -21,6 +27,8 @@ export type PromptProgress = 'waiting' | 'reconnecting' | 'settled';
 
 export interface PromptSender {
   start(request: PromptRequest): Promise<PromptResponse>;
+  /** The connection negotiated `queuedPrompts`: a withdrawal's draft is the daemon's. */
+  readonly drafts?: boolean;
 }
 
 export type KeyedPromptRequest = PromptRequest & { idempotencyKey: string };
@@ -58,11 +66,14 @@ class Submission implements PromptSubmission {
 }
 
 /** What one attempt's rejection says of its submission. */
-function failureOf(error: unknown): PromptOutcome | 'lost' | 'unsent' {
+function failureOf(error: unknown, drafts: boolean): PromptOutcome | 'lost' | 'unsent' {
   if (error instanceof PromptConnectionLost) return 'lost';
   if (error instanceof NotSentError) return 'unsent';
-  const reason = promptWithdrawal(error);
-  if (reason !== undefined) return { kind: 'withdrawn', reason, error };
+  const cancelled = promptCancellation(error);
+  if (cancelled !== undefined) {
+    const draft = drafts ? cancelled.draft : undefined;
+    return { kind: 'withdrawn', reason: cancelled.reason, ...(draft && { draft }), error };
+  }
   // An answer that is not an error object, such as a reply without `messageId`, says nothing certain.
   const answered = typeof (error as { code?: unknown } | null)?.code === 'number';
   return answered ? { kind: 'refused', error } : { kind: 'uncertain', error };
@@ -70,6 +81,8 @@ function failureOf(error: unknown): PromptOutcome | 'lost' | 'unsent' {
 
 export class PromptSubmissions {
   private readonly open = new Set<Submission>();
+  /** A Stop being written: nothing a dropped connection left goes out again before it. */
+  private stopping: Promise<void> | null = null;
 
   constructor(private readonly sender: () => PromptSender) {}
 
@@ -84,6 +97,7 @@ export class PromptSubmissions {
 
   /** Sends every attempt its connection lost again, with the same key. Call once the session is resumed on a new connection. */
   resend(): void {
+    if (this.stopping) return;
     for (const submission of this.open) {
       if (submission.progress !== 'reconnecting') continue;
       try {
@@ -92,6 +106,22 @@ export class PromptSubmissions {
         if (!(error instanceof NotSentError)) throw error;
       }
     }
+  }
+
+  /**
+   * Writes a Stop. What a dropped connection left is never sent again: the Stop withdrew it, unless it
+   * was in by then, and a key the daemon withdrew would be admitted afresh. A Stop that is not written
+   * settles nothing, so the next resume sends it again.
+   */
+  async stop(write: () => Promise<void>): Promise<void> {
+    const written = (this.stopping ??= write().finally(() => (this.stopping = null)));
+    await written;
+    this.dispose();
+  }
+
+  /** A send made while a Stop is being written goes out after it, so that Stop does not withdraw it. */
+  async afterStop(): Promise<void> {
+    await this.stopping?.catch(() => {});
   }
 
   /** Nothing will resume them: what waits for a connection may or may not be inserted. */
@@ -113,13 +143,13 @@ export class PromptSubmissions {
     attempt.then(
       (response) => submission.settle({ kind: 'inserted', messageId: response.messageId }),
       (error: unknown) => {
-        if (submission.attempt === attempt) this.fail(submission, error);
+        if (submission.attempt === attempt) this.fail(submission, error, sender.drafts === true);
       },
     );
   }
 
-  private fail(submission: Submission, error: unknown): void {
-    const failure = failureOf(error);
+  private fail(submission: Submission, error: unknown, drafts: boolean): void {
+    const failure = failureOf(error, drafts);
     if (typeof failure !== 'string') return submission.settle(failure);
     if (failure === 'lost') submission.reached = true;
     if (!submission.reached) return submission.settle({ kind: 'refused', error });

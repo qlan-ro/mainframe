@@ -1,10 +1,12 @@
 /**
  * What becomes of a send once its prompt is written. Inserted: the bubble goes when the transcript
  * shows the message. Withdrawn by the user (`removed`, `request_cancel`): it goes with nothing kept.
- * Withdrawn otherwise (a Stop, a closed session): its text comes back, a draft's to the draft, any
- * other as a held queue row. Refused or uncertain: the bubble fails and offers Retry.
+ * Withdrawn otherwise (a Stop, a closed session): it comes back once, as the daemon last queued it
+ * when the daemon says, edits from any device included. A draft's first message goes back to the
+ * draft unless it was edited meanwhile; any other becomes a held queue row. Refused or uncertain:
+ * the bubble fails and offers Retry.
  */
-import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
+import type { PromptDraft, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import { wireDelivery } from '@qlan-ro/mainframe-client-core';
 import type { PromptOutcome, PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import type { PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -56,16 +58,23 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
     return dropUnsent(pending.unsentId);
   }
-  const withdrawn = outcome.kind === 'withdrawn';
-  // A draft's first message goes back to the draft, through the failure its composer offers to restore.
-  if (withdrawn && (INTENDED.has(outcome.reason) || !pending.unsentId)) {
-    host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
-    if (INTENDED.has(outcome.reason)) return dropUnsent(pending.unsentId);
-    return giveBack(host, sent);
-  }
+  if (outcome.kind === 'withdrawn') return withdraw(host, sent, outcome);
   if (outcome.kind === 'refused' && steerOnly && sendRefusal(outcome.error) !== undefined)
     return queueInstead(host, sent);
   fail(host, pending, outcome.error);
+}
+
+function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<PromptOutcome, { kind: 'withdrawn' }>) {
+  const { pending } = sent;
+  const { reason, draft } = outcome;
+  const intended = INTENDED.has(reason);
+  // A draft's first message goes back to the draft, through the failure its composer offers to restore.
+  if (!intended && pending.unsentId && (draft === undefined || draft.content === pending.text)) {
+    return fail(host, pending, outcome.error);
+  }
+  host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
+  dropUnsent(pending.unsentId);
+  if (!intended) giveBack(host, sent, draft);
 }
 
 function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown): void {
@@ -82,29 +91,37 @@ function fail(host: ChatActionHost, pending: PendingUserMessage, error: unknown)
 }
 
 /** Not sent: back in the composer's queue, where it stood. */
-function giveBack(host: ChatActionHost, { pending, attachmentIds }: SentMessage): void {
+function giveBack(host: ChatActionHost, { pending, attachmentIds }: SentMessage, draft?: PromptDraft): void {
   const chat = host.getState().chatConfig;
-  const row = {
-    messageId: pending.clientId,
-    content: pending.text,
-    ...(attachmentIds?.length && { attachmentIds: [...attachmentIds] }),
-    timestamp: new Date(pending.createdAt).toISOString(),
-  };
+  const row = draft
+    ? heldRow(draft)
+    : {
+        messageId: pending.clientId,
+        content: pending.text,
+        ...(attachmentIds?.length && { attachmentIds: [...attachmentIds] }),
+        timestamp: new Date(pending.createdAt).toISOString(),
+      };
   useHeldQueue
     .getState()
     .hold(host.getDaemonId(), row, { temporary: chat?.temporary === true, projectId: chat?.projectId });
 }
 
+/** The daemon's copy, under its queue row's id: one withdrawn prompt is one held row, wherever it is given back. */
+function heldRow({ messageId, content, attachmentIds, timestamp }: PromptDraft) {
+  return { messageId, content, ...(attachmentIds?.length && { attachmentIds: [...attachmentIds] }), timestamp };
+}
+
 /** The agent could not take the steer: it is held for the next turn instead, under a new key. */
 function queueInstead(host: ChatActionHost, sent: SentMessage): void {
-  const { delivery: _steer, ...sendMeta } = sent.pending.sendMeta ?? {};
-  const { steerAttachmentIds: _uploaded, ...rest } = sent.pending;
+  const sendMeta: PromptSendMeta = { ...sent.pending.sendMeta };
+  delete sendMeta.delivery;
   const pending: KeyedPending = {
-    ...rest,
+    ...sent.pending,
     sendMeta,
     idempotencyKey: crypto.randomUUID(),
     ...(host.showsQueue() && { queueing: true }),
   };
+  delete pending.steerAttachmentIds;
   host.dispatch({ type: 'local.message.queued', pending });
   if (sent.attachmentIds?.length) {
     mfToast.info('Message queued', {
@@ -114,7 +131,7 @@ function queueInstead(host: ChatActionHost, sent: SentMessage): void {
   submitSend(host, { ...sent, pending }).catch((error: unknown) => fail(host, pending, error));
 }
 
-/** A held row whose prompt is written leaves the store; one that does not go in comes back where it stood. */
+/** A held row whose prompt is written leaves the store; one that does not go in comes back where it stood, as the daemon last queued it. */
 export function followHeld(chatId: string, row: HeldMessage, submission: PromptSubmission): void {
   void submission.outcome.then((outcome) => {
     if (outcome.kind === 'inserted' || (outcome.kind === 'withdrawn' && INTENDED.has(outcome.reason))) return;
@@ -126,7 +143,8 @@ export function followHeld(chatId: string, row: HeldMessage, submission: PromptS
         raw: sendErrorMessage(outcome.error),
       });
     }
-    useHeldQueue.getState().hold(chatId, row, {
+    const draft = outcome.kind === 'withdrawn' ? outcome.draft : undefined;
+    useHeldQueue.getState().hold(chatId, draft ? heldRow(draft) : row, {
       timestamp: row.timestamp,
       temporary: row.unsaved === true,
       projectId: row.projectId,

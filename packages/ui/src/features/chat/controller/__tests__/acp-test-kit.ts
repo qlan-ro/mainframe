@@ -138,7 +138,11 @@ export function makeFakeAcpClient(
     },
 
     ensureConnected: vi.fn().mockResolvedValue(undefined),
-    prompts: makeFakePrompts(promptCalls, options.promptExtensions),
+    prompts: makeFakePrompts(
+      promptCalls,
+      options.promptExtensions,
+      () => client.mainframeCapabilities?.queuedPrompts === true,
+    ),
     cancel: (sessionId) => void client.cancelCalls.push(sessionId),
     detach: (sessionId) => void client.detachCalls.push(sessionId),
     resume({ sessionId, cwd, replayFrom, onReply }) {

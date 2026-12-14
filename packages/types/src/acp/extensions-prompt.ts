@@ -50,8 +50,24 @@ export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema
 export const PROMPT_WITHDRAWALS = ['session_cancel', 'request_cancel', 'removed', 'closed'] as const;
 export type PromptWithdrawal = (typeof PROMPT_WITHDRAWALS)[number] | (string & {});
 
+/**
+ * The withdrawn prompt as the daemon last queued it, edits from any device included: what its sender
+ * gets back. `messageId` is its queue row's. Sent only to a connection that negotiated `queuedPrompts`.
+ */
+export const PromptDraftSchema = z
+  .object({
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    messageId: z.string(),
+    timestamp: z.string(),
+  })
+  .loose();
+export type PromptDraft = z.infer<typeof PromptDraftSchema>;
+
 /** A `-32800` answer's `data["_mainframe.dev"]`: the prompt was withdrawn, so the client keeps its text. */
-export const PromptCancelledSchema = z.object({ withdrawn: openString(PROMPT_WITHDRAWALS) }).loose();
+export const PromptCancelledSchema = z
+  .object({ withdrawn: openString(PROMPT_WITHDRAWALS), draft: PromptDraftSchema.optional().catch(undefined) })
+  .loose();
 export type PromptCancelled = z.infer<typeof PromptCancelledSchema>;
 
 /**

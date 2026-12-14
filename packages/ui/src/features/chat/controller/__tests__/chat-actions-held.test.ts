@@ -1,19 +1,14 @@
 // @vitest-environment jsdom
-/** The queue a Stop takes back from the agent, and sending it again row by row. */
+/** What a Stop gives back to the composer's queue, and sending it again row by row. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
-import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
-
-vi.mock('../../../../lib/api/chats', () => ({ cancelQueuedMessage: vi.fn() }));
-
-import { cancelQueuedMessage } from '../../../../lib/api/chats';
+import { PROMPT_REFUSED, type PromptDraft } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
-import { holdQueuedMessages, sendHeldMessages } from '../chat-actions';
-import { CHAT, makeHost, PORT, ref, type HostRig } from './chat-action-kit';
+import { sendHeldMessages } from '../chat-actions';
+import { CHAT, makeHost, ref, type HostRig } from './chat-action-kit';
 import { deferred } from './acp-plane-kit';
 
-const cancel = vi.mocked(cancelQueuedMessage);
 const rows = () => useHeldQueue.getState().byChat[CHAT] ?? [];
 const held = () => rows().map((row) => row.messageId);
 const hold = (id: string, second: number, overrides?: Parameters<typeof ref>[2]) =>
@@ -23,7 +18,6 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  cancel.mockResolvedValue('cancelled');
   localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -31,57 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-});
-
-it('holds, oldest first, every queued message the agent had not picked up', async () => {
-  cancel.mockImplementation(async (_port, _chat, id) => {
-    if (id === 'unreachable') throw new Error('gone');
-    return id === 'taken' ? 'sent' : 'cancelled';
-  });
-  const queued = [ref('m2', 5), ref('taken', 4), ref('unreachable', 3), ref('m1', 1)];
-  const { host } = makeHost({ running: true, queued: [...queued, ref('delivered', 2, { delivery: 'unconfirmed' })] });
-
-  await holdQueuedMessages(host);
-
-  expect(cancel.mock.calls.map((call) => call.slice(0, 3))).toEqual(
-    ['m2', 'taken', 'unreachable', 'm1'].map((id) => [PORT, CHAT, id]),
-  );
-  expect(held()).toEqual(['m1', 'm2']);
-});
-
-it.each([true, false])('writes a held message down unless the session is temporary (%s)', async (temporary) => {
-  const { host } = makeHost({ running: true, queued: [ref('m1', 1)], chat: { temporary } });
-
-  await holdQueuedMessages(host);
-
-  expect(held()).toEqual(['m1']);
-  expect((localStorage.getItem('mf:held-queue') ?? '').includes('text m1')).toBe(!temporary);
-});
-
-it('waits one second at most, so a slow daemon cannot hold a Stop up', async () => {
-  vi.useFakeTimers();
-  cancel.mockReturnValue(new Promise(() => {}));
-  const { host } = makeHost({ running: true, queued: [ref('m1', 1)] });
-  const settled = vi.fn();
-
-  void holdQueuedMessages(host).then(settled);
-  await vi.advanceTimersByTimeAsync(999);
-  expect(settled).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(1);
-
-  expect(settled).toHaveBeenCalledOnce();
-});
-
-it('with nothing queued, leaves what another window is sending alone', async () => {
-  const claim = { by: 'another', press: 'theirs', at: Date.now() };
-  const theirs = { messageId: 'm1', content: 'x', timestamp: 't', claim };
-  localStorage.setItem('mf:held-queue', JSON.stringify({ state: { byChat: { [CHAT]: [theirs] } }, version: 1 }));
-  window.dispatchEvent(new StorageEvent('storage', { key: 'mf:held-queue' }));
-
-  await holdQueuedMessages(makeHost().host);
-
-  expect(cancel).not.toHaveBeenCalled();
-  expect(rows()).toEqual([theirs]);
 });
 
 /** Runs `meanwhile` as each prompt is written, then writes it as the rig does. */
@@ -233,6 +176,34 @@ it.each([
   expect(texts(rig)).toEqual(back.length ? ['text m1', 'text m2', 'text m1', 'text m2'] : ['text m1', 'text m2']);
 });
 
+it('gives back a row a Stop withdrew as the daemon last queued it, where the row stood', async () => {
+  hold('m1', 1);
+  hold('m2', 2, { attachmentIds: ['a1'] });
+  const rig = makeHost();
+  await sendHeldMessages(rig.host, 'm1');
+  const draft = (id: string, content: string, attachmentIds?: string[]): PromptDraft => ({
+    messageId: id,
+    content,
+    ...(attachmentIds && { attachmentIds }),
+    timestamp: '2026-11-24T10:00:09.000Z',
+  });
+
+  await rig.settle(1, { kind: 'withdrawn', reason: 'session_cancel', draft: draft('q2', 'text m2'), error: {} });
+  const edited = draft('q1', 'text m1, reworded', ['a2']);
+  await rig.settle(0, { kind: 'withdrawn', reason: 'session_cancel', draft: edited, error: {} });
+
+  expect(rows()).toEqual([
+    {
+      messageId: 'q1',
+      content: 'text m1, reworded',
+      attachmentIds: ['a2'],
+      timestamp: ref('m1', 1).timestamp,
+      daemon: 'local',
+    },
+    { messageId: 'q2', content: 'text m2', timestamp: ref('m2', 2).timestamp, daemon: 'local' },
+  ]);
+});
+
 it('sends nothing more once the chat is gone', async () => {
   hold('m1', 1);
   hold('m2', 2);
@@ -244,15 +215,18 @@ it('sends nothing more once the chat is gone', async () => {
   expect(texts(rig)).toEqual(['text m1']);
 });
 
+/** What a Stop does to the held rows: a press that has not sent them yet gives them back. */
+const stop = ({ host }: HostRig) => useHeldQueue.getState().releaseUnsent(host.getDaemonId());
+
 it.each<[string, (rig: HostRig) => unknown, boolean, string[]]>([
-  ['a Stop and a second press', ({ host }) => holdQueuedMessages(host), true, ['text m1', 'text m2']],
+  ['a Stop and a second press', stop, true, ['text m1', 'text m2']],
   [
     'a second press, the first one’s claim having run out',
     () => vi.setSystemTime(Date.now() + CLAIM_MS),
     true,
     ['text m1', 'text m2'],
   ],
-  ['a Stop', ({ host }) => holdQueuedMessages(host), false, []],
+  ['a Stop', stop, false, []],
 ])('sends each row once at most when the session loads after %s', async (_name, meanwhile, pressAgain, sent) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   hold('m1', 1);

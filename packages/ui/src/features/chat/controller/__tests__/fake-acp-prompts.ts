@@ -24,13 +24,21 @@ export const MAINFRAME_PROMPTS: PromptExtensions = {
 
 export interface FakePrompts {
   extensions: PromptExtensions;
+  readonly drafts: boolean;
   start: Mock<(request: PromptRequest) => Promise<PromptResponse>>;
 }
 
-/** Records each attempt in `calls`, unanswered. */
-export function makeFakePrompts(calls: FakePromptCall[], extensions = MAINFRAME_PROMPTS): FakePrompts {
+/** Records each attempt in `calls`, unanswered. `drafts`: whether the connection negotiated `queuedPrompts`. */
+export function makeFakePrompts(
+  calls: FakePromptCall[],
+  extensions = MAINFRAME_PROMPTS,
+  drafts: () => boolean = () => false,
+): FakePrompts {
   return {
     extensions,
+    get drafts() {
+      return drafts();
+    },
     start: vi.fn((request: PromptRequest) => {
       const { sessionId, prompt, _meta } = request;
       const text = prompt.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');

@@ -60,7 +60,7 @@ export interface AcpSessionClientPort {
   /** The first `turn_rows` message of a resume snapshot — absent on a client that never opts into turn rows. */
   onSnapshotStart?(listener: SnapshotStartListener): () => void;
   onGap(listener: GapListener): () => void;
-  readonly prompts: Pick<AcpPrompts, 'start' | 'extensions'>;
+  readonly prompts: Pick<AcpPrompts, 'start' | 'extensions' | 'drafts'>;
   cancel(sessionId: string): void;
   /** `session/resume`: every frame the session receives before the reply belongs to that resume. */
   resume(args: ResumeArgs): Promise<ResumeSessionResponse>;

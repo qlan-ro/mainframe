@@ -32,13 +32,6 @@ export const {
   getChatSegments,
 } = createChatsApi(http, browserQuery, (url) => new URL(url).toString());
 
-export type { InterruptOutcome, QueueCancelOutcome } from '@qlan-ro/mainframe-client-core/api/chat-queue';
-export const {
-  resumeQueuedMessages,
-  sendHeldQueueNow,
-  confirmQueuedMessage,
-  interruptChat,
-  interruptCodex,
-  editQueuedMessage,
-  cancelQueuedMessage,
-} = createChatQueueApi(http);
+export type { QueueCancelOutcome } from '@qlan-ro/mainframe-client-core/api/chat-queue';
+export const { resumeQueuedMessages, sendHeldQueueNow, confirmQueuedMessage, editQueuedMessage, cancelQueuedMessage } =
+  createChatQueueApi(http);

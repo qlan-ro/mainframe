@@ -132,6 +132,7 @@ export class AcpSessionPlane {
 
   /** Writes one logical submission once the session is active here; rejects when it cannot be written. A command is never sent twice. */
   async sendPrompt(text: string, sendMeta: PromptSendMeta, key: string): Promise<PromptSubmission> {
+    await this.submissions.afterStop();
     // A prompt reaches only a session active on this connection; after a reconnect that is the catch-up resume.
     await this.attachment.ensureActive();
     const { extensions } = this.attachment.requireClient().prompts;
@@ -155,10 +156,12 @@ export class AcpSessionPlane {
     this.insertedSends.inserted(messageId, clientId);
   }
 
-  /** Re-sends what a dropped connection left first, so this cancel covers it. */
-  cancel(): void {
-    this.submissions.resend();
-    this.attachment.requireClient().cancel(this.host.getChatId());
+  /** Stops the session on every device once it is active here: the daemon ignores a cancel for an inactive one. */
+  cancel(): Promise<void> {
+    return this.submissions.stop(async () => {
+      await this.attachment.ensureActive();
+      this.attachment.requireClient().cancel(this.host.getChatId());
+    });
   }
 
   replyToPermission(response: ControlResponse, selectedOptionId?: string): void {

@@ -21,7 +21,7 @@ Do not look for an assistant-ui answer to transcript code.
 
 - The chat runtime is `useExternalStoreRuntime` fed by a per-chat controller. Not AssistantTransport.
 - No app-side message cache. The daemon is the single source of truth, and the controller holds only the per-chat projection. Drift is handled by the facade's resume replay, never by a client cache, a daemon `seq` or a REST refetch.
-- Optimistic sends reconcile against the server's user messages by count. Each server copy clears at most one pending send, oldest first. No time window and no empty-text wildcard.
+- An optimistic send reconciles by the `messageId` in its `session/prompt` answer, never by text, count or time.
 
 ## Architecture
 

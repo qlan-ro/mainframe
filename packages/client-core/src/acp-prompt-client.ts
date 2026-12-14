@@ -5,6 +5,7 @@ import {
   PromptResponseSchema,
   type InitializeResponse,
   type PromptCapabilitiesMeta,
+  type PromptDraft,
   type PromptRequest,
   type PromptResponse,
   type PromptWithdrawal,
@@ -38,11 +39,23 @@ export function parsePromptExtensions(response: InitializeResponse): PromptExten
   return parsed.success ? parsed.data : NO_PROMPT_EXTENSIONS;
 }
 
-/** Why a `-32800` answer withdrew the prompt; `undefined` for any other failure. */
-export function promptWithdrawal(error: unknown): PromptWithdrawal | 'unknown' | undefined {
+export interface PromptCancellation {
+  readonly reason: PromptWithdrawal | 'unknown';
+  readonly draft?: PromptDraft;
+}
+
+/** What a `-32800` answer says of the withdrawn prompt; `undefined` for any other failure. */
+export function promptCancellation(error: unknown): PromptCancellation | undefined {
   if (field(error, 'code') !== PROMPT_WITHDRAWN) return undefined;
   const parsed = PromptCancelledSchema.safeParse(field(field(error, 'data'), MAINFRAME_META_NAMESPACE));
-  return parsed.success ? parsed.data.withdrawn : 'unknown';
+  if (!parsed.success) return { reason: 'unknown' };
+  const { withdrawn, draft } = parsed.data;
+  return { reason: withdrawn, ...(draft && { draft }) };
+}
+
+/** Why a `-32800` answer withdrew the prompt; `undefined` for any other failure. */
+export function promptWithdrawal(error: unknown): PromptWithdrawal | 'unknown' | undefined {
+  return promptCancellation(error)?.reason;
 }
 
 /** One `session/prompt` attempt, under a new JSON-RPC id. Held prompts answer only at insertion, so it has no deadline. */
@@ -57,6 +70,7 @@ export async function startPrompt(connection: RpcConnection, request: PromptRequ
 /** The prompt half of a facade client: what the daemon honors in a prompt, and attempts on the live connection. */
 export class AcpPrompts {
   private negotiated: PromptExtensions = NO_PROMPT_EXTENSIONS;
+  private queueDrafts = false;
 
   constructor(private readonly connection: () => RpcConnection) {}
 
@@ -64,8 +78,14 @@ export class AcpPrompts {
     return this.negotiated;
   }
 
-  negotiate(response: InitializeResponse): void {
+  /** The connection negotiated `queuedPrompts`, so a withdrawal's draft is the daemon's to give. */
+  get drafts(): boolean {
+    return this.queueDrafts;
+  }
+
+  negotiate(response: InitializeResponse, queuedPrompts: boolean): void {
     this.negotiated = parsePromptExtensions(response);
+    this.queueDrafts = queuedPrompts;
   }
 
   /** Throws `NotSentError` when there is no connection; a write that fails rejects with it. */

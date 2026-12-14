@@ -65,12 +65,18 @@ export const embedQueueRows = z.array(
   }),
 );
 
+/** What a Stop gave back to this window: not with the agent until it is sent again. */
+export const embedHeldRows = z.array(
+  z.object({ messageId: z.string(), content: z.string(), attachmentIds: z.array(z.string()).optional() }),
+);
+
 export const embedCommand = z
   .discriminatedUnion('type', [
     send,
     z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
     z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
     z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('send-held'), chatId, messageId: z.string() }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
   ])
@@ -108,6 +114,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       hasMessages: boolean;
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
+      heldRows?: z.output<typeof embedHeldRows>;
       gatePending: boolean;
       canSend: boolean;
     }

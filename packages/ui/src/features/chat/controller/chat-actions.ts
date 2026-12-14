@@ -2,7 +2,7 @@ import type { AppendMessage } from '@assistant-ui/react';
 import type { PromptRemedy, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import type { PromptExtensions } from '@qlan-ro/mainframe-client-core';
 import type { PromptSubmission } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
-import { cancelQueuedMessage, unarchiveNativeSession } from '../../../lib/api/chats';
+import { unarchiveNativeSession } from '../../../lib/api/chats';
 import { uploadAttachments } from '../../../lib/api/attachments';
 import {
   acceptWorktreeOffer as postAcceptWorktreeOffer,
@@ -120,6 +120,8 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   const uploadItems = entry ? toUploadItems(entry.sent) : (pending.attachments ?? []);
   markRetrying(unsentId);
   host.dispatch({ type: 'local.message.retrying', clientId });
+  // The reducer took its failure off.
+  const retried = host.getState().pendingUserMessages[clientId] ?? pending;
   host.dispatch({ type: 'run.started', optimistic: true });
   host.announceUserSend();
 
@@ -132,7 +134,6 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
       host.dispatch({ type: 'local.steer.uploaded', clientId, attachmentIds });
     }
     markPrompted(unsentId);
-    const { error: _error, stage: _stage, attachmentsRestored: _restored, ...retried } = pending;
     // The same key: a send whose delivery was unknown is inserted once, however many times it is retried.
     const idempotencyKey = pending.idempotencyKey ?? crypto.randomUUID();
     await submitSend(host, {
@@ -153,34 +154,6 @@ export function dropFailedMessage(host: ChatActionHost, unsentId: string): void 
   for (const { clientId, status, unsentId: id } of Object.values(host.getState().pendingUserMessages)) {
     if (id === unsentId && status === 'failed') host.dispatch({ type: 'local.message.reconciled', clientId });
   }
-}
-
-/** How long Stop waits for the queue to be taken back before interrupting anyway. */
-const HOLD_QUEUE_BUDGET_MS = 1000;
-
-/**
- * Take the queue back from the agent before a Stop, so nothing queued starts a
- * new turn behind it (C10), and cancel what "Send now" has not sent yet. Each row is kept the moment its cancel wins; one the
- * agent had already picked up is part of the conversation and is not held.
- */
-export async function holdQueuedMessages(host: ChatActionHost): Promise<void> {
-  useHeldQueue.getState().releaseUnsent(host.getDaemonId());
-  const refs = Object.values(host.getState().interactions.queued).filter((ref) => ref.delivery == null);
-  if (refs.length === 0) return;
-  const chatId = host.getDaemonId();
-  const chat = host.getState().chatConfig;
-  const temporary = chat?.temporary === true;
-  const cancels = refs.map((ref) =>
-    cancelQueuedMessage(host.getPort(), chatId, ref.messageId).then(
-      (outcome) => {
-        // Not taken back: the agent had it, or it is out of reach. Not held.
-        if (outcome !== 'cancelled') return;
-        useHeldQueue.getState().hold(chatId, ref, { temporary, projectId: chat?.projectId });
-      },
-      (error: unknown) => console.warn('[chat] queued message could not be held', { error }),
-    ),
-  );
-  await Promise.race([Promise.all(cancels), new Promise((resolve) => setTimeout(resolve, HOLD_QUEUE_BUDGET_MS))]);
 }
 
 /**

@@ -137,6 +137,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
       contextPercent: event.contextPercent,
       stopping: event.runState === 'cancelling',
       queueRows: event.queueRows ?? [],
+      heldRows: event.heldRows ?? [],
     });
   }
   if (event.type === 'message-actions' && ready) showActions(event);
