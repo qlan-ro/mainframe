@@ -74,6 +74,8 @@ interface HeldQueueState {
    * not this press's to send any more, or has gone out already.
    */
   startSending: (chatId: string, messageId: string, press: string, key: string) => boolean;
+  /** A Stop overtook a started row before its prompt was written: it is again as `claimed` was. */
+  unstart: (chatId: string, claimed: HeldMessage, press: string) => void;
   /** A send that certainly did not reach the agent: the row comes back with the reason. */
   refuse: (chatId: string, messageId: string, press: string, reason: string) => void;
   /** Gives back the claimed rows this window has not sent: a Stop, while "Send now" is under way. */
@@ -192,6 +194,12 @@ export const useHeldQueue = create<HeldQueueState>()(
           });
           return started;
         },
+        unstart: (chatId, claimed, press) =>
+          update(chatId, (rows) =>
+            rows.map((row) =>
+              row.messageId === claimed.messageId && pressed(row, press) && row.claim?.started ? claimed : row,
+            ),
+          ),
         refuse: (chatId, messageId, press, reason) =>
           update(chatId, (rows) =>
             rows.map((row) => {

@@ -72,6 +72,8 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
 /** A Stop overtook the send before its prompt was written: it comes back once, as a written one the Stop withdrew. */
 export function recoverStopped(host: ChatActionHost, sent: SentMessage, error: StoppedBeforeWrite): void {
   forgetSentCaptures([...sent.sentIds]);
+  // Files not uploaded yet exist only in its bubble: a held row would lose them, so it fails there for Retry.
+  if (sent.uploadItems.length > 0 && !sent.pending.attachmentIds?.length) return fail(host, sent.pending, error);
   withdraw(host, sent, { kind: 'withdrawn', reason: 'session_cancel', error });
 }
 
