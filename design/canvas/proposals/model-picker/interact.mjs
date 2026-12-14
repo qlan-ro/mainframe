@@ -1,10 +1,10 @@
 import { EFFORTS, FEATURES, PERMISSIONS, permission } from './catalog.mjs';
-import { carried, current, find, provider, stopsOf } from './picker.mjs';
+import { byId, carried, current, listRows, provider, sameAdapter, stopsOf } from './picker.mjs';
 import { morph } from './morph.mjs';
 
-export const START = {
+/** A Claude chat with the proxy's 24 models: the boards' common case. */
+export const CHAT = {
   proxy: true,
-  adapter: 'claude',
   model: 'opus-5-5',
   effort: 'high',
   perm: 'acceptEdits',
@@ -12,6 +12,8 @@ export const START = {
   folds: {},
   log: [],
 };
+/** The owner's reference, as drawn: GPT-6.2-Astra at High, Fast on, Auto permissions. */
+export const START = { ...CHAT, model: 'gpt-6.2-astra', fast: true, perm: 'auto' };
 
 /** The proposal's behaviour on plain state. `draw(state)` returns the board's HTML. */
 export class Picker {
@@ -48,14 +50,15 @@ export class Picker {
     if (!question) return;
     const menu = this.host.querySelector('.pop').getBoundingClientRect();
     const frame = question.parentElement.getBoundingClientRect();
-    question.style.left = `${menu.left - frame.left}px`;
-    question.style.top = `${menu.top - frame.top - question.offsetHeight - 8}px`;
+    const above = menu.top - frame.top - question.offsetHeight - 8;
+    question.style.left = `${above >= 8 ? menu.left - frame.left : menu.left - frame.left - question.offsetWidth - 12}px`;
+    question.style.top = `${above >= 8 ? above : menu.bottom - frame.top - question.offsetHeight}px`;
   }
 
   focus(selector) {
     const target = this.host.querySelector(selector);
     target?.focus({ preventScroll: true });
-    target?.closest('.list') && target.scrollIntoView({ block: 'nearest' });
+    if (target?.closest('.list')) target.scrollIntoView({ block: 'nearest' });
   }
 
   light(id, extra = {}) {
@@ -65,26 +68,26 @@ export class Picker {
   open(which) {
     const { s } = this;
     if (s.open === which || (which === 'model' && s.turn)) return this.close();
-    const own = current(s);
-    const folds = { older: Boolean(own.older), group: Boolean(own.group) };
     this.set({
       open: which,
+      sub: null,
       browse: null,
       query: '',
-      folds,
-      hi: s.model,
+      folds: { older: Boolean(current(s).older) },
+      hi: null,
       sweep: null,
       ask: null,
       permAsk: null,
       rows: 0,
     });
+    this.s.rows = listRows(this.s);
     this.focus(which === 'perm' ? '.perm .track' : '.row[aria-selected=true]');
   }
 
   close() {
     const trigger = this.s.open;
     this.set(
-      { open: null, hi: null, sweep: null, ask: null, permAsk: null, confirm: null },
+      { open: null, sub: null, hi: null, sweep: null, ask: null, permAsk: null, confirm: null },
       trigger && `.tb[data-k=${trigger}]`,
     );
   }
@@ -92,16 +95,16 @@ export class Picker {
   // ── changes ──
   change(next, back) {
     const { s } = this;
-    const moved = next.model && (next.model !== s.model || next.adapter !== s.adapter);
-    const from = carried(s, s.adapter, current(s)).level;
-    const model = moved ? find(s, next.adapter, next.model) : current(s);
+    const moved = next.model && next.model !== s.model;
+    const from = carried(s, current(s)).level;
+    const model = moved ? byId(s, next.model) : current(s);
     const after = { ...s, ...next };
-    const to = carried(after, after.adapter, model).level;
+    const to = carried(after, model).level;
     const stepped = 'effort' in next && to !== from;
     const toggled = Object.keys(FEATURES).find((key) => key in next);
     if (!moved && !stepped && !toggled && next.effort === s.effort) return this.set({ ask: null, sweep: null });
     const kind = toggled ?? (moved && stepped ? 'both' : moved ? 'model' : 'effort');
-    const switching = moved && next.adapter !== s.adapter;
+    const switching = moved && !sameAdapter(s, model.src, current(s).src);
     if (s.mid && !s.quiet && !switching && (moved || stepped || toggled))
       return this.set({ confirm: { kind, next, back } }, '[data-act=cancel]');
     this.apply(next, back);
@@ -111,7 +114,7 @@ export class Picker {
     const { s } = this;
     const after = { ...s, ...next };
     const model = current(after);
-    const level = carried(after, after.adapter, model).level;
+    const level = carried(after, model).level;
     const toggled = Object.keys(FEATURES).find((key) => key in next);
     const said = toggled
       ? `${FEATURES[toggled].name} ${next[toggled] ? 'on' : 'off'}`
@@ -121,7 +124,7 @@ export class Picker {
         ]
           .filter(Boolean)
           .join(', ');
-    const moved = next.adapter && next.adapter !== s.adapter;
+    const moved = !sameAdapter(s, model.src, current(s).src);
     this.set(
       {
         ...next,
@@ -129,7 +132,7 @@ export class Picker {
         ask: null,
         sweep: null,
         browse: null,
-        log: [`${moved ? `Switch to ${provider(s, next.adapter).name}: ` : ''}${said}`, ...s.log],
+        log: [`${moved ? `Switch to ${provider(s, model.src).name}: ` : ''}${said}`, ...s.log],
       },
       back,
     );
@@ -137,8 +140,8 @@ export class Picker {
 
   pick(id, level) {
     const { s } = this;
-    if (s.browse && s.browse !== s.adapter && s.blocked) return;
-    const next = { adapter: s.browse ?? s.adapter, model: id, ...(level ? { effort: level } : {}) };
+    if (s.blocked && !sameAdapter(s, byId(s, id).src, current(s).src)) return;
+    const next = { model: id, ...(level ? { effort: level } : {}) };
     if (level) this.set({ hi: id, sweep: level });
     this.change(next, `.row[data-id="${CSS.escape(id)}"]`);
   }
@@ -220,7 +223,7 @@ export class Picker {
 
   // ── pointer and keys ──
   pointerover(event) {
-    if (this.drag || this.s.confirm || !this.s.open) return;
+    if (this.drag || this.s.confirm || !this.s.open || this.s.sub) return;
     const target = event.target.closest('.row,.fold');
     const id = target?.dataset.k ?? null;
     const sweep = event.target.closest('[data-act=bar]')?.dataset.level ?? null;
@@ -231,12 +234,15 @@ export class Picker {
   }
   click(event) {
     const hit = event.target.closest('[data-act],[data-set]');
+    if (this.s.sub && !this.s.confirm && !event.target.closest('.sub,[data-act=sub]'))
+      this.set({ sub: null, permAsk: null });
     if (!hit)
       return this.s.open && !this.s.confirm && !event.target.closest('.pop') ? this.set({ open: null }) : undefined;
     const { act, id, level, set } = hit.dataset;
     if (set) return this.setup(set);
     const { s } = this;
     if (act === 'open') this.open(id);
+    else if (act === 'sub') this.subMenu(id);
     else if (act === 'bar') this.pick(hit.closest('.row').dataset.id, level);
     else if (act === 'row') this.pick(id);
     else if (act === 'fold') this.fold(id);
@@ -246,17 +252,17 @@ export class Picker {
     else if (act === 'cancel') this.answer(false);
     else if (act === 'confirm') this.answer(true);
   }
+  subMenu(id) {
+    if (this.s.sub === id) return this.set({ sub: null, permAsk: null }, '[data-k=fperm]');
+    this.set({ sub: id, hi: null, sweep: null }, '.sub .track');
+  }
   fold(id, open = !this.s.folds[id]) {
     this.light(`fold:${id}`, { folds: { ...this.s.folds, [id]: open } });
   }
-  /** The list never shrinks while the menu is open, so the tabs stay under the pointer. */
+  /** The list keeps the height it opened with, so the glyphs stay under the pointer. */
   tab(id) {
-    this.set(
-      { browse: id, query: '', hi: null, sweep: null, rows: Math.max(this.s.rows, stopsOf(this.s).length) },
-      `.tabs [data-id=${id}]`,
-    );
-    const input = this.host.querySelector('.find input');
-    if (input) input.value = '';
+    this.set({ browse: id, query: '', hi: null, sweep: null }, `.tabs [data-id=${id}]`);
+    this.host.querySelector('.find input').value = '';
   }
   setup(key) {
     const { s } = this;
@@ -264,14 +270,13 @@ export class Picker {
       this.s = { ...START };
       return this.set({});
     }
-    const reset = key === 'proxy' ? { model: 'opus-5-5', adapter: 'claude' } : {};
+    const reset = key === 'proxy' && current(s).src === 'proxy' ? { model: START.model } : {};
     this.set({ [key]: !s[key], open: null, ...reset });
   }
   input(event) {
     if (!event.target.matches('.find input')) return;
     const query = event.target.value;
     this.s.query = query;
-    this.s.rows = Math.max(this.s.rows, this.host.querySelector('.list').offsetHeight / 28);
     this.set({ hi: query ? (stopsOf(this.s)[0] ?? null) : this.s.model, sweep: null });
   }
 }

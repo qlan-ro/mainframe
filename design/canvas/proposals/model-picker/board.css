@@ -63,16 +63,38 @@ body {
   left: 24px;
   bottom: 24px;
 }
+.mp.themed {
+  display: block;
+}
+.themed .ground {
+  padding: 24px;
+  border-radius: 12px;
+  background: #fff;
+}
+.themed[data-mode='light'] .ground {
+  background: #f8f8fa;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.mp .lede {
+  margin: -6px 0 14px;
+  color: var(--meta);
+}
 .snip {
-  width: 340px;
-  padding: 8px;
+  width: 412px;
   border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--hair);
+  background: var(--pop);
+  color: var(--pop-ink);
+  box-shadow: var(--pop-shadow);
 }
 .snip.tune {
   min-height: 0;
-  padding: 8px 14px 8px;
+  padding: 10px 12px 11px;
+}
+.snip hr {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--pop-hair);
 }
 .notes {
   display: flex;

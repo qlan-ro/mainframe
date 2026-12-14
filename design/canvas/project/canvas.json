@@ -3,7 +3,7 @@
   "attachments": {},
   "boards": {
     "Proposal-ModelPicker-Flow.dc.html": {
-      "h": 820,
+      "h": 840,
       "is_interactive": true,
       "page": "proposals",
       "title": "Model picker · try it",
@@ -12,7 +12,7 @@
       "y": 3200
     },
     "Proposal-ModelPicker-Compare.dc.html": {
-      "h": 2196,
+      "h": 3294,
       "page": "proposals",
       "title": "Model picker · today and proposed",
       "w": 1708,
@@ -20,27 +20,27 @@
       "y": 3200
     },
     "Proposal-ModelPicker-States.dc.html": {
-      "h": 3366,
+      "h": 4121,
       "page": "proposals",
       "title": "Model picker · model and effort states",
-      "w": 1576,
+      "w": 1836,
       "x": 7032,
       "y": 3200
     },
     "Proposal-ModelPicker-Permissions.dc.html": {
-      "h": 1594,
+      "h": 1612,
       "page": "proposals",
       "title": "Model picker · permission states",
       "w": 1576,
-      "x": 8768,
+      "x": 9028,
       "y": 3200
     },
     "Proposal-ModelPicker-Narrow.dc.html": {
-      "h": 1744,
+      "h": 1864,
       "page": "proposals",
       "title": "Model picker · narrow composer and mobile sheet",
       "w": 2084,
-      "x": 10504,
+      "x": 10764,
       "y": 3200
     },
     "Proposal-TranscriptMarkersDark.dc.html": {

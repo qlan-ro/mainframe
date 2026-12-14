@@ -5,7 +5,7 @@ export const EFFORTS = {
   low: 'Low',
   medium: 'Medium',
   high: 'High',
-  xhigh: 'Extra-high',
+  xhigh: 'Extra High',
   max: 'Max',
   ultra: 'Ultra',
 };
@@ -15,12 +15,28 @@ const TO_MAX = [...TO_HIGH, 'max'];
 const TO_XHIGH = [...TO_HIGH, 'xhigh', 'max'];
 const TO_ULTRA = [...TO_XHIGH, 'ultra'];
 
-const model = (id, label, efforts = [], more = {}) => ({ id, label, efforts, features: [], ...more });
+/** `short` is the name under the list, beside the effort slider. */
+const model = (id, label, efforts = [], more = {}) => ({
+  id,
+  label,
+  short: label
+    .replace(/^GPT-/, '')
+    .replace(/^.* - /, '')
+    .replaceAll('-', ' '),
+  efforts,
+  features: [],
+  ...more,
+});
 const claude = (id, label, efforts, more) => {
   const features = [...(efforts?.includes('xhigh') ? ['ultracode'] : []), ...(efforts ? ['adaptive'] : [])];
-  return model(id, label, efforts, { features: more?.fast ? ['fast', ...features] : features, older: more?.older });
+  return model(id, label, efforts, {
+    src: 'claude',
+    features: more?.fast ? ['fast', ...features] : features,
+    older: more?.older,
+  });
 };
-const codex = (id, label, efforts = TO_ULTRA) => model(id, label, efforts, { features: ['fast'] });
+const codex = (id, label, efforts = TO_ULTRA) =>
+  model(id, label, efforts, { src: 'codex', features: ['fast', 'cyber'] });
 
 const CLAUDE_MODELS = [
   claude('default', 'Use CLI setting · Opus 5.5', TO_XHIGH, { fast: true }),
@@ -42,7 +58,6 @@ const CLAUDE_MODELS = [
   claude('opus-4-1', 'Opus 4.1', undefined, { older: true }),
 ];
 
-export const PROXY_GROUP = 'CLIProxyAPI';
 const PROXY_LABELS = [
   ...['6.2 Astra', '6.2 Sol', '6.1 Terra', '6.1 Sol', '6 Astra', '6 Sol', '6 Luna', '5.6 Luna'].map(
     (name) => `OpenAI - GPT ${name}`,
@@ -54,28 +69,46 @@ const PROXY_LABELS = [
   ...['V4 Thinking', 'V4', 'V4 Flash'].map((name) => `DeepSeek - DeepSeek ${name}`),
 ];
 const PROXY_MODELS = PROXY_LABELS.map((label) =>
-  model(`proxy-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, [], { group: PROXY_GROUP }),
+  model(`proxy-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, [], { src: 'proxy' }),
 );
 
+// The six rows of the owner's reference, names as written there.
 const CODEX_MODELS = [
   codex('gpt-6.2-sol', 'GPT-6.2-Sol'),
   codex('gpt-6.2-astra', 'GPT-6.2-Astra'),
   codex('gpt-6.1-terra', 'GPT-6.1 Terra'),
   codex('gpt-6.1-sol', 'GPT-6.1-Sol'),
   codex('gpt-6-astra', 'GPT-6-Astra'),
-  codex('gpt-6-sol', 'GPT-6-Sol'),
   codex('gpt-6-luna', 'GPT-6-Luna', TO_XHIGH),
-  codex('gpt-5.6-luna', 'GPT-5.6-Luna', TO_XHIGH),
 ];
 
-/** `fallback`: the effort a chat gets while nobody chose one, and who set it. */
+/**
+ * The glyph strip, in the reference's order. The proxy runs on the Claude adapter, so moving
+ * between Claude and the proxy is a model change, not a provider switch.
+ * `fallback`: the effort a chat gets while nobody chose one, and who set it.
+ */
+const CLAUDE_FALLBACK = { level: 'high', from: 'Settings' };
 const PROVIDERS = {
-  claude: { id: 'claude', name: 'Claude', models: CLAUDE_MODELS, fallback: { level: 'high', from: 'Settings' } },
-  codex: { id: 'codex', name: 'Codex', models: CODEX_MODELS, fallback: { level: 'high', from: 'your Codex config' } },
+  codex: {
+    id: 'codex',
+    adapter: 'codex',
+    name: 'Codex',
+    models: CODEX_MODELS,
+    fallback: { level: 'high', from: 'your Codex config' },
+  },
+  claude: { id: 'claude', adapter: 'claude', name: 'Claude', models: CLAUDE_MODELS, fallback: CLAUDE_FALLBACK },
+  proxy: { id: 'proxy', adapter: 'claude', name: 'CLIProxyAPI', models: PROXY_MODELS, fallback: CLAUDE_FALLBACK },
 };
 
 export const FEATURES = {
   fast: { label: 'Fast', name: 'Fast mode', icon: 'zap', hint: 'Faster output; may draw on usage credits' },
+  cyber: {
+    label: 'Cyber',
+    name: 'Cyber',
+    icon: 'fingerprint',
+    hint: 'Prototype only: copied from the reference, no Mainframe or Codex setting behind it',
+    prototype: true,
+  },
   ultracode: {
     label: 'Ultracode',
     name: 'Ultracode',
@@ -83,7 +116,7 @@ export const FEATURES = {
     hint: 'Extra-high effort and dynamic workflows',
   },
   adaptive: {
-    label: 'Adaptive thinking',
+    label: 'Adaptive',
     name: 'Adaptive thinking',
     icon: 'brain',
     hint: 'Claude decides when and how much to think',
@@ -98,10 +131,7 @@ export const PERMISSIONS = [
 ];
 export const permission = (id) => PERMISSIONS.find((mode) => mode.id === id);
 
-export const providers = (proxy) => [
-  proxy ? { ...PROVIDERS.claude, models: [...CLAUDE_MODELS, ...PROXY_MODELS] } : PROVIDERS.claude,
-  PROVIDERS.codex,
-];
+export const providers = (proxy) => [PROVIDERS.codex, PROVIDERS.claude, ...(proxy ? [PROVIDERS.proxy] : [])];
 
 /** The daemon's clamp: the level itself, else the next one below that the model has. */
 export function clampEffort(level, efforts) {

@@ -28,6 +28,28 @@
   --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.04), 0 3px 10px rgba(0, 0, 0, 0.05);
   --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 30px rgba(0, 0, 0, 0.16);
   --seg: 0 1px 2px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  /* The proposed menu. Dark values are sampled from the owner's reference. */
+  --pop: #fff;
+  --pop-ink: #1f1f1f;
+  --pop-sub: #6b6b70;
+  --pop-hair: #ececee;
+  --pop-lit: #f4f4f5;
+  --pop-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.14);
+  --mark: #8e8e93;
+  --tile: #dfe5fa;
+  --tile-ink: #2a45a0;
+  --track: #f0f0f2;
+  --lav-from: #eceaf8;
+  --lav-to: #cfcaf0;
+  --dot: #b4b4bb;
+  --knob: #fff;
+  --knob-ink: #1f1f1f;
+  --knob-lift: 0 1px 3px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  --chip2: #f1f1f3;
+  --fast-bg: #fbefc6;
+  --fast-ring: #f1e0a6;
+  --fast-ic: #c88a00;
+  --lav: #6a5fd3;
   color: var(--ink);
   font:
     13px/18px -apple-system,
@@ -64,6 +86,28 @@
   --lift: inset 0 0 0 1px var(--hair), 0 1px 2px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.25);
   --float: 0 0 0 1px var(--hair), 0 2px 4px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.5);
   --seg: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --pop: #101010;
+  --pop-ink: #f5f5f5;
+  --pop-sub: #b1b1b1;
+  --pop-hair: #1f1f1f;
+  --pop-lit: #1b1b1b;
+  --pop-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.45);
+  --mark: #acacac;
+  --tile: #26315c;
+  --tile-ink: #f5f8ff;
+  --track: #212121;
+  --lav-from: #2b2b33;
+  --lav-to: #42425c;
+  --dot: #67676d;
+  --knob: #fefefe;
+  --knob-ink: #101010;
+  --knob-lift: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --chip2: #1d1d1d;
+  --fast-bg: #403717;
+  --fast-ring: #1f1c13;
+  --fast-ic: #f1c431;
+  --lav: #a39ae1;
 }
 .mp *,
 .mp {
@@ -101,6 +145,11 @@
 }
 .mp .dot[data-provider='codex'] {
   background: #19c37d;
+}
+.mp .mk {
+  flex: none;
+  display: block;
+  fill: currentColor;
 }
 .mp kbd {
   font:

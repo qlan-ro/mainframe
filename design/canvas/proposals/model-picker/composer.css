@@ -125,16 +125,6 @@
   border: 1px solid var(--hair2);
   color: var(--faint);
 }
-.mp .send.is-stop {
-  background: var(--ink);
-  border-color: var(--ink);
-}
-.send b {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--card);
-}
 .tip {
   position: absolute;
   bottom: calc(100% - 4px);
@@ -147,6 +137,10 @@
   white-space: nowrap;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
   z-index: 3;
+}
+.tip.is-end {
+  left: auto;
+  right: 72px;
 }
 .anchor {
   position: relative;
@@ -163,6 +157,39 @@
 .anchor > .pop {
   bottom: 34px;
   left: 0;
+}
+.anchor.end > .pop {
+  left: auto;
+  right: 0;
+  bottom: 38px;
+}
+.ring {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 4px;
+  border-radius: 50%;
+  background: conic-gradient(var(--meta) calc(var(--used) * 1turn), var(--hair2) 0);
+  -webkit-mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+  mask: radial-gradient(circle, transparent 5.5px, #000 6px);
+}
+.mp .voice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+}
+.voice b {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--card);
 }
 .mp .pop > .info:first-child {
   padding-top: 6px;
