@@ -5,8 +5,21 @@ import { AppState } from '../../vitest.rn-mock';
 
 const { theme } = vi.hoisted(() => ({ theme: { value: 'light' } }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: theme.value }) }));
+vi.mock('../ui/spin', () => ({ Spin: () => null }));
+vi.mock('../../hooks/useToolImage', () => ({
+  useToolImage: () => ({ status: 'ready', src: 'data:image/png;base64,' }),
+}));
 
 import { ThemedStatusBar } from '../ThemedStatusBar';
+import { ImageLightbox } from '../chat/ImageLightbox';
+
+const photo = [{ mediaType: 'image/png', data: 'iVBORw0KGgo=' }];
+const screen = (visible: boolean) => (
+  <>
+    <ThemedStatusBar />
+    <ImageLightbox images={photo} initialIndex={0} visible={visible} onClose={() => {}} />
+  </>
+);
 
 describe('ThemedStatusBar', () => {
   beforeEach(() => {
@@ -49,5 +62,19 @@ describe('ThemedStatusBar', () => {
     setBarStyle.mockClear();
     act(() => AppState.emit('active'));
     expect(setBarStyle).not.toHaveBeenCalled();
+  });
+
+  it('keeps light icons over the image viewer in the light theme, including after the app returns, and restores the theme on dismiss', () => {
+    const setBarStyle = vi.spyOn(StatusBar, 'setBarStyle');
+    const { rerender } = render(screen(false));
+    expect(setBarStyle).toHaveBeenLastCalledWith('dark-content', expect.any(Boolean));
+
+    rerender(screen(true));
+    expect(setBarStyle).toHaveBeenLastCalledWith('light-content', expect.any(Boolean));
+    act(() => AppState.emit('active'));
+    expect(setBarStyle).toHaveBeenLastCalledWith('light-content', false);
+
+    rerender(screen(false));
+    expect(setBarStyle).toHaveBeenLastCalledWith('dark-content', expect.any(Boolean));
   });
 });
