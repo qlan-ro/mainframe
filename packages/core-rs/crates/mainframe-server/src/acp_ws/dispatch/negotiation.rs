@@ -4,10 +4,9 @@
 //! replaces every opt-in of the one before it.
 
 use mainframe_acp::rpc::{self, InboundFrame};
-use mainframe_acp::{ClientOptions, DaemonInfo, dispatch_with_prompt};
+use mainframe_acp::{ClientOptions, DaemonInfo, dispatch_frame};
 
 use super::super::facade_conn::FacadeConnection;
-use super::super::ports::ManagerPorts;
 use super::wire;
 
 pub(super) enum Admission {
@@ -17,10 +16,9 @@ pub(super) enum Admission {
     Done(Option<String>),
 }
 
-pub(super) async fn admit(
+pub(super) fn admit(
     frame: InboundFrame,
     daemon: &DaemonInfo,
-    ports: &ManagerPorts,
     connection: &FacadeConnection,
 ) -> Admission {
     match frame {
@@ -34,8 +32,7 @@ pub(super) async fn admit(
                 .as_ref()
                 .map(ClientOptions::from_initialize)
                 .unwrap_or_default();
-            let frame = InboundFrame::Request(request);
-            let outcome = dispatch_with_prompt(frame, daemon, ports, false).await;
+            let outcome = dispatch_frame(InboundFrame::Request(request), daemon, false);
             if outcome.negotiated {
                 connection.negotiate(options);
             }

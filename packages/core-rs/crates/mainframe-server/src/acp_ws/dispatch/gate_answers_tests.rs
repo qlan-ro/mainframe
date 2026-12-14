@@ -61,7 +61,7 @@ impl GatePort for FlakyPort {
         &'a self,
         _chat_id: &'a str,
         response: ControlResponse,
-    ) -> mainframe_acp::prompt::BoxFuture<'a, Result<(), PermissionError>> {
+    ) -> mainframe_types::BoxFuture<'a, Result<(), PermissionError>> {
         self.calls.lock().unwrap().push(response);
         Box::pin(async move {
             let mut remaining = self.remaining_failures.lock().unwrap();

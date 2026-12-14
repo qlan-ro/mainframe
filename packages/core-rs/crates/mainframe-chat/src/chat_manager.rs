@@ -87,6 +87,8 @@ mod maintenance_queue_recovery;
 mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
+mod prompt_submit;
+pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
 mod queued_message_actions;
 mod reads;
 mod resume_history;

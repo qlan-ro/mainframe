@@ -4,7 +4,7 @@
 
 use mainframe_types::sync::LockExt as _;
 
-use super::{FacadeConnection, PendingGate};
+use super::{FacadeConnection, PendingGate, SessionSlot};
 
 impl FacadeConnection {
     /// The chats this connection holds a session on.
@@ -15,8 +15,27 @@ impl FacadeConnection {
     /// Drop the session's stream state, gates, prompt lock and membership.
     /// Pruning weak entries never replaces a lock held by a running prompt.
     pub fn forget_chat(&self, chat_id: &str) {
-        self.deactivate(chat_id);
         self.locked_sessions().remove(chat_id);
+        self.release_chat(chat_id);
+    }
+
+    /// [`Self::forget_chat`] for `session/close`, unless a `session/resume`
+    /// queued behind the close has claimed the session again.
+    pub(crate) fn forget_closed_chat(&self, chat_id: &str) {
+        let mut sessions = self.locked_sessions();
+        if matches!(
+            sessions.get(chat_id),
+            Some(SessionSlot::AwaitingSeed { .. })
+        ) {
+            return;
+        }
+        sessions.remove(chat_id);
+        drop(sessions);
+        self.release_chat(chat_id);
+    }
+
+    fn release_chat(&self, chat_id: &str) {
+        self.deactivate(chat_id);
         self.locked_gates()
             .retain(|_, gate| gate.chat_id != chat_id);
         self.prompt_locks.prune();
@@ -24,6 +43,15 @@ impl FacadeConnection {
 
     pub(crate) fn activate(&self, chat_id: &str) {
         self.active.lock_recover().insert(chat_id.to_string());
+    }
+
+    /// Makes a session active again after a close or delete that failed, so it
+    /// can be retried, unless this connection no longer holds the session.
+    pub(crate) fn reactivate(&self, chat_id: &str) {
+        let sessions = self.locked_sessions();
+        if sessions.contains_key(chat_id) {
+            self.activate(chat_id);
+        }
     }
 
     /// Whether the session was active.

@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 pub struct MainframeCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rich_permission_answers: Option<bool>,
+    /// Whether `_mainframe.dev/queue_state`, and the held draft on a
+    /// withdrawn prompt's `-32800`, are available to a connection that opts
+    /// in with [`QUEUED_PROMPTS_OPT_IN_KEY`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued_prompts: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,7 +122,8 @@ pub const LAZY_TOOL_IMAGES_OPT_IN_KEY: &str = "lazyToolImages";
 /// The `initialize` request `capabilities._meta["_mainframe.dev"]` keys for
 /// Mainframe's own notifications. Each notification reaches only a connection
 /// that set its key to `true`; a plain ACP client receives none of them.
-/// `_mainframe.dev/queue_state`.
+/// `_mainframe.dev/queue_state`, and the draft a withdrawn queued prompt's
+/// `-32800` carries.
 pub const QUEUED_PROMPTS_OPT_IN_KEY: &str = "queuedPrompts";
 /// `_mainframe.dev/retry_status`. The retry marker in item `_meta` needs no key.
 pub const RETRY_MARKERS_OPT_IN_KEY: &str = "retryMarkers";

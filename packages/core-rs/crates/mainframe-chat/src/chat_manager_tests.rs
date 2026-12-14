@@ -20,6 +20,9 @@ mod adapter_window;
 #[path = "chat_manager_audit_send_tests.rs"]
 mod chat_manager_audit_send_tests;
 
+#[path = "chat_manager_tests_prompt_withdrawal.rs"]
+mod prompt_withdrawal;
+
 fn seed_active(mgr: &ChatManager, chat_id: &str, chat: Chat, session: Arc<dyn AdapterSession>) {
     mgr.shared.active_chats.insert(
         chat_id.to_string(),

@@ -24,10 +24,11 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<Option<String>, SendError> {
-        self.send_turn(chat_id, content, attachment_ids, command, false)
+        self.send_turn(chat_id, content, attachment_ids, command, false, None)
             .await
     }
 
+    /// `message_id` is the id to store the message under, when the caller chose one.
     pub(super) async fn send_turn(
         &self,
         chat_id: &str,
@@ -35,6 +36,7 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
         plan_restart: bool,
+        message_id: Option<&str>,
     ) -> Result<Option<String>, SendError> {
         // Register before reading any registry/cache state; the guard drops on
         // every return path below, `?` included.
@@ -45,13 +47,19 @@ impl ChatManager {
             .await;
         self.refuse_if_closing(chat_id)?;
         if !plan_restart
-            && let Some(message_id) = self
-                .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
+            && let Some(queued_id) = self
+                .enqueue_when_reserved(
+                    chat_id,
+                    content,
+                    attachment_ids,
+                    command.as_ref(),
+                    message_id,
+                )
                 .await?
         {
-            return Ok(Some(message_id));
+            return Ok(Some(queued_id));
         }
-        let Some(((post, session), handoff)) = self
+        let Some((live, handoff)) = self
             .prepare_send(chat_id, content, attachment_ids, command.as_ref())
             .await?
         else {
@@ -60,27 +68,24 @@ impl ChatManager {
             }
             return Ok(None);
         };
+        let (post, session) = &live;
         info!(chat_id, "user message sent");
-        self.mark_turn_accepted(&post, chat_id)?;
+        self.mark_turn_accepted(post, chat_id)?;
         self.admit_results_past_pause(chat_id).await;
 
+        let handoff = handoff.as_deref();
         if let Some(cmd) = command {
             return self
-                .dispatch_command(cmd, &post, &session, chat_id, content, handoff.as_deref())
+                .dispatch_command(cmd, &live, chat_id, content, handoff, message_id)
                 .await
                 .map(|_| None);
         }
-        self.send_plain_text(
-            &post,
-            &session,
-            chat_id,
-            content,
-            attachment_ids,
-            Delivery::Turn {
-                handoff: handoff.as_deref(),
-            },
-        )
-        .await
+        let delivery = Delivery::Turn {
+            handoff,
+            id: message_id,
+        };
+        self.send_plain_text(post, session, chat_id, content, attachment_ids, delivery)
+            .await
     }
 
     async fn prepare_send(
@@ -275,8 +280,6 @@ impl ChatManager {
     }
 
     /// How many accepted prompts are queued behind this chat's running turn.
-    /// The ACP facade's prompt port reads this right after `send_message` to
-    /// fill the queued-state extension metadata.
     pub fn queued_message_count(&self, chat_id: &str) -> usize {
         self.shared
             .queued_refs

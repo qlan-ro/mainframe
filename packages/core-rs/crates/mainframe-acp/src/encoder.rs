@@ -125,16 +125,30 @@ fn wrap_meta(meta: ItemMeta) -> Option<Value> {
         .map(|value| json!({ MAINFRAME_META_NAMESPACE: value }))
 }
 
-/// Queued turns render from the `queue_state` snapshot, not the transcript —
-/// the encoder drops them so a dequeue is a plain create at the tail instead of
-/// a reorder the wire cannot express.
-pub(crate) fn is_queued(message: &DisplayMessage) -> bool {
-    message
-        .metadata
-        .as_ref()
-        .and_then(|meta| meta.get("queued"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+/// A message clients must not see yet: a queued turn (rendered from the
+/// `queue_state` snapshot, so a dequeue is a plain create at the tail instead
+/// of a reorder the wire cannot express), or a provisional send the agent has
+/// not taken. Either becomes visible at its ACP insertion.
+pub(crate) fn is_hidden(message: &DisplayMessage) -> bool {
+    let flag = |key| {
+        message
+            .metadata
+            .as_ref()
+            .and_then(|meta| meta.get(key))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    flag("queued") || flag("provisional")
+}
+
+/// The ACP `messageId` of the top-level user message encoded from the
+/// container `id`: a user turn never splits, so it is the first segment.
+pub fn user_message_id(id: &str) -> String {
+    item_id("message", 0, "top", id)
+}
+
+fn item_id(kind: &str, segment: usize, scope: &str, container: &str) -> String {
+    format!("{kind}:{segment}:{scope}:{container}")
 }
 
 /// Encode a `DisplayMessage[]` snapshot into the ACP item list.
@@ -163,7 +177,7 @@ pub fn encode_revision(
 thread_local! { pub(crate) static ENCODED_CONTAINERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
 /// Encode one top-level container (a single `DisplayMessage`) into its items —
-/// empty for a queued message. `streaming`, when `Some`, marks whichever leaf
+/// empty for a hidden message. `streaming`, when `Some`, marks whichever leaf
 /// accumulator segment is still open at `finish`, exactly as `encode_content`
 /// already does for a whole-snapshot call; the caller (`encode_containers`) is
 /// the one that decides WHICH container gets a non-`None` value here.
@@ -173,7 +187,7 @@ pub fn encode_container(
 ) -> Vec<EncodedItem> {
     #[cfg(test)]
     ENCODED_CONTAINERS.with(|count| count.set(count.get() + 1));
-    if is_queued(message) {
+    if is_hidden(message) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -214,7 +228,7 @@ pub fn encode_containers(
     messages: &[DisplayMessage],
     streaming: Option<StreamingLeafKind>,
 ) -> Vec<Vec<EncodedItem>> {
-    let last = messages.iter().rposition(|m| !is_queued(m));
+    let last = messages.iter().rposition(|m| !is_hidden(m));
     let mut containers: Vec<Vec<EncodedItem>> = messages
         .iter()
         .enumerate()

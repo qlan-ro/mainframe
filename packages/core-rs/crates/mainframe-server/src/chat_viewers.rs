@@ -87,6 +87,13 @@ pub(crate) fn detach_facade(ctx: &AppCtx, connection: &FacadeConnection, chat_id
     connection.forget_chat(chat_id);
 }
 
+/// A `session/close`: the connection stops showing the chat, unless a
+/// resume queued behind the close shows it again.
+pub(crate) fn close_facade_session(ctx: &AppCtx, connection: &FacadeConnection, chat_id: &str) {
+    note_view(ctx, chat_id);
+    connection.forget_closed_chat(chat_id);
+}
+
 /// An event socket closed: it stops showing every chat it subscribed to.
 pub(crate) fn forget_client(ctx: &AppCtx, client_id: &str) {
     let chats: Vec<String> = ctx

@@ -44,11 +44,13 @@ Send `initialize` first. Before it, a request gets `-32600 initialize required` 
     "protocolVersion": 2,
     "info": { "name": "mainframe-daemon", "version": "2.2.0" },
     "capabilities": {
-      "session": { "title": {}, "delete": {},
-                   "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
+      "session": {
+        "title": {}, "delete": {},
+        "prompt": { "_meta": { "_mainframe.dev": {
+          "delivery": ["hold", "steer", "steer_only"], "attachmentIds": true, "command": true } } },
+        "_meta": { "_mainframe.dev": { "scratchRoot": "/home/me/.mainframe/scratch" } } },
       "_meta": { "_mainframe.dev": {
-        "richPermissionAnswers": true, "queuedPrompts": true,
-        "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } } }
+        "richPermissionAnswers": true, "retryMarkers": true, "heartbeatIntervalMs": 15000 } } } } }
 ```
 
 `protocolVersion` must be an integer from 0 to 65535, or the request gets `-32602`. A version below 2 gets `-32022 Unsupported protocol version` with `data: { requested, supported: [2] }`, and the connection stays open so you can retry. A newer version is answered with 2; go on only if you speak version 2. `info.name` and `info.version` are required.
@@ -67,7 +69,7 @@ An extension that changes what the daemon sends stays off until you opt in under
 | `binaryHistoryFrames` | History pages as binary frames. |
 | `turnRows` | Turn rows in place of per-item replays. |
 | `lazyToolImages` | Tool images as references to fetch. |
-| `queuedPrompts` | `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)). |
+| `queuedPrompts` | `_mainframe.dev/queue_state`, and the `draft` on a withdrawn queued prompt's `-32800` (see [Queued prompts](#queued-prompts)). |
 | `retryMarkers` | `_mainframe.dev/retry_status` while a provider call is retried. The retry marker in item `_meta` needs no key. |
 | `gateResolved` | `_mainframe.dev/gate_resolved` in place of `$/cancel_request` for a gate resolved elsewhere. |
 | `compactionProgress` | `_mainframe.dev/compaction`. |
@@ -125,7 +127,7 @@ The list holds this adapter's chats, newest activity first, 50 to a page. Archiv
 { "jsonrpc": "2.0", "id": 4, "method": "session/close", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
-The session stops being active at once, so later prompts for it are refused. The close then waits behind the session's earlier prompts and cancels, withdraws each permission request this connection still holds for it with `$/cancel_request { requestId }`, stops its turn, delegated children and background tasks, and replies `{}` after the turn's last updates. Nothing arrives for the session after the reply. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds.
+The session stops being active at once, so your later prompts for it are refused. Like `session/cancel`, the close withdraws every prompt the session holds that is not inserted yet, from every device: yours get `-32800` with `withdrawn: "closed"`, other devices' get `withdrawn: "session_cancel"`. The close then waits for your earlier requests on the session and for prompts already being admitted, withdraws each permission request this connection still holds for it with `$/cancel_request { requestId }`, stops its turn, delegated children and background tasks, and replies `{}` after the turn's last updates. A withdrawn prompt's `-32800` can arrive before or after the close's reply. Nothing else arrives for the session after the reply. Prompts other devices send after the close wait for the stopped turn to end, then run. Closing a session that is not active on this connection, or does not exist, replies `{}` and does nothing. The chat itself stays, and `session/resume` makes it active again. `-32603` means the session would not stop, or did not stop within ten seconds. It then stays active on this connection, so you can close it again; the prompts the close withdrew stay withdrawn.
 
 `_mainframe.dev/session_detach` is the lighter step: it ends the session's membership and stream on this connection and leaves the turn running (see [Several sessions on one connection](#several-sessions-on-one-connection)).
 
@@ -150,9 +152,9 @@ Every connection where the session is active gets a `session/update` with `{ "se
 { "jsonrpc": "2.0", "id": 6, "method": "session/delete", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
-Any connection can delete a session of its adapter, whether the session is active there or not. The daemon first does on every connection what `session/close` does there. The session stops being active everywhere, a running turn is cancelled and its last updates go out, and each permission request a connection holds for it is withdrawn with `$/cancel_request`. Then the session leaves `session/list`, and `session/resume`, `session/prompt` and `session/set_title` for it get `-32002`. The reply is `{}`. Deleting the session again, or deleting an unknown session or one of another adapter, also replies `{}` and changes nothing. A side chat gets `-32602`, since it goes with its parent.
+Any connection can delete a session of its adapter, whether the session is active there or not. The daemon first does on every connection what `session/close` does there. The session stops being active everywhere, every prompt it holds that is not inserted yet, from any connection, gets `-32800` with `withdrawn: "closed"`, a running turn is cancelled and its last updates go out, and each permission request a connection holds for it is withdrawn with `$/cancel_request`. Then the session leaves `session/list`, and `session/resume`, `session/prompt` and `session/set_title` for it get `-32002`. The reply is `{}`. Deleting the session again, or deleting an unknown session or one of another adapter, also replies `{}` and changes nothing. A side chat gets `-32602`, since it goes with its parent.
 
-The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. A permission request is withdrawn only once its turn has stopped. Retry the delete.
+The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. The prompts the delete withdrew stay withdrawn, but a permission request is withdrawn only once its turn has stopped. Retry the delete.
 
 `session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The apps archive and discard over REST, and no app action sends `session/delete`.
 
@@ -163,32 +165,73 @@ The delete is soft. The chat stays in the database, marked deleted, and its work
   "params": { "sessionId": "chat_9f2a3b1c", "prompt": [ { "type": "text", "text": "Run the tests" } ] } }
 ```
 
-The daemon joins the text blocks with newlines. Image blocks in `prompt` are not read; attach files by uploading them to `POST /api/chats/{id}/attachments` first and naming the returned ids in the request's `_meta`:
+Prompts follow the ACP [prompt lifecycle](https://agentclientprotocol.com/protocol/v2/prompt-lifecycle). The daemon replies once your message is in the conversation, and the reply names it:
+
+```json
+{ "jsonrpc": "2.0", "id": 2, "result": { "messageId": "message:0:top:dmsg_0004" } }
+```
+
+The `user_message` update for that message carries the same `messageId`, and either may arrive first. The reply does not mean the turn finished; read run state from `state_update`.
+
+While a turn runs, a new prompt waits in the chat's queue and its reply waits with it. Prompts are inserted in the order they arrived, however long that takes, so give `session/prompt` a long timeout or none. A waiting prompt is listed in `_mainframe.dev/queue_state` (see [Queued prompts](#queued-prompts)), not in the transcript. The app's Stop pauses the queue, and waiting prompts stay pending until it resumes; `session/cancel` withdraws them instead.
+
+`idempotencyKey` (optional, 1 to 255 characters) makes a retry safe:
+
+```json
+"params": { "sessionId": "chat_9f2a3b1c", "idempotencyKey": "draft-7f3a-send-1",
+  "prompt": [ { "type": "text", "text": "Run the tests" } ] }
+```
+
+Send the same key after a lost reply or a reconnect. If the message was inserted, the reply names it at once. If it is still waiting, the retry waits with it and gets the same reply. An error leaves the key unused, so a retry after one runs again. Use a new key when the prompt changes. After a daemon restart, the daemon finds an inserted message by its key once it has loaded the chat's history. Keys are never sent back.
+
+The blocks become one text, in order. Adjacent `text` blocks join without a separator. A `resource_link` becomes a Markdown link, `[title](uri)` or `[name](uri)`, and is never fetched. `image`, `audio` and `resource` blocks get `-32602`, and nothing is stored. To attach files, upload them to `POST /api/chats/{id}/attachments` first and name the returned ids in the request's `_meta`:
 
 ```json
 "_meta": { "_mainframe.dev": {
   "attachmentIds": ["att_01HZY3A"],
-  "command": { "name": "review", "source": "project", "args": "HEAD~1" } } }
+  "command": { "name": "review", "source": "project", "args": "HEAD~1" },
+  "delivery": "hold" } }
 ```
 
 `command` records a slash-command invocation. `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty; `GET /api/commands` lists the built-ins.
 
-`"steer": true` asks the daemon to fold the prompt into the running turn instead of queueing it. Steering supports `attachmentIds` when the adapter can deliver those attachments. A prompt with `command` ignores `steer`. When the turn certainly cannot take the prompt (no turn is running, the adapter has no steer, the provider refused it, or maintenance owns the chat's input), the daemon sends it the ordinary way, so it queues or starts a turn with its attachments. When the daemon cannot tell whether the agent received it, the request fails instead, so the prompt is never delivered twice; tell the user to check before sending again. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+`delivery` says what happens while a turn runs:
 
-The reply means the prompt was accepted, not that the turn finished. If a turn is already running, the prompt is queued and the reply says where:
+- `hold`, the default, waits for the running turn to end and starts the next one.
+- `steer` folds the prompt into the running turn. With no turn running, or when the agent certainly did not take it, the prompt is held instead.
+- `steer_only` folds the prompt into the running turn or refuses it.
+
+A prompt with `command` is always held. `initialize` lists the modes in `capabilities.session.prompt._meta["_mainframe.dev"]`. When the daemon cannot tell whether the agent received a steer, it refuses the prompt instead of sending it twice. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+
+| Error | Meaning |
+|---|---|
+| `-32602` | Malformed params, a key outside 1 to 255 characters, a prompt with no text, unsupported content, or a malformed `_meta["_mainframe.dev"]`. |
+| `-32002` | The session does not exist or is not active on this connection; `data.sessionId` names it. |
+| `-32800` | The prompt was withdrawn before it was inserted. `data["_mainframe.dev"].withdrawn` says how: `session_cancel`, `request_cancel`, `removed` (taken out of the queue, from any device) or `closed` (the session or chat closed first). With `queuedPrompts`, a prompt the withdrawal took back out of the queue also carries `draft`; a `removed` one never does. |
+| `-31001` | The agent refused the prompt. `data["_mainframe.dev"]` holds `reason`, an optional `remedy`, and `neverDelivered: true` when the agent certainly did not get it. Without that flag, check the conversation before sending again. |
+| `-32603` | The daemon failed. |
+
+No error leaves the message in the conversation, so on any of them restore the text as a draft. When `-32800` carries a `draft`, restore that instead of the text you sent: it is the prompt as the queue last held it, so it keeps an edit made on another device.
 
 ```json
-{ "jsonrpc": "2.0", "id": 2, "result": { "_meta": { "_mainframe.dev": { "position": 2 } } } }
+{ "jsonrpc": "2.0", "id": 2, "error": { "code": -32800, "message": "Prompt cancelled before it was inserted",
+  "data": { "_mainframe.dev": { "withdrawn": "session_cancel", "draft": {
+    "content": "Run the tests again, then the linter", "attachmentIds": ["att_01HZY3A"],
+    "messageId": "4f0b6c1e-8a2d-8c3f-9e41-0d7a5b6c2f19", "timestamp": "2026-12-13T09:41:07.512Z" } } } } }
 ```
 
-An immediate prompt returns `{}`. Your own prompt comes back as a `user_message` item before the reply, and the reply may also trail the `state_update: running` frame it caused, because prompts run off the socket loop so a slow agent start does not stall other sessions. Read run state from the stream, never from reply order.
+`messageId` is the id the prompt's `queue_state` ref carried, and `attachmentIds` is left out when it had none. Only the connection that sent the prompt gets the draft, and only when it opted into `queuedPrompts`.
 
-Prompt errors are `-32602` for malformed params, `-32002 session not found` with `data.sessionId` when the session is not active on this connection, and `-32002 session unavailable: ...` when the chat cannot run or its adapter refused the send.
-
-To stop a running turn, send the `session/cancel` notification. It has no reply; the turn ends with a `cancelled` stop reason and every open gate on the session is cancelled.
+To stop a running turn, send the `session/cancel` notification. It has no reply. The turn ends with a `cancelled` stop reason and every open gate on the session is cancelled. Every device shares the session, so the cancel covers all of them: each prompt sent before it, from any connection, that is still waiting gets `-32800` with `withdrawn: "session_cancel"`. Inserted prompts keep their reply. A prompt sent after the cancel waits until the cancelled turn has ended, then runs; you don't need to resume anything. Input queued in the app rather than through `session/prompt` stays in the queue, paused the way the app's Stop leaves it. A cancel for a session that is not active on your connection is ignored.
 
 ```json
 { "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "chat_9f2a3b1c" } }
+```
+
+To withdraw one waiting prompt, send `$/cancel_request` with its request id. Every attempt waiting on that prompt's key gets `-32800`. An inserted prompt or an unknown id is left alone. Closing the connection withdraws nothing: waiting prompts stay queued, and a retry with the same key picks up the wait.
+
+```json
+{ "jsonrpc": "2.0", "method": "$/cancel_request", "params": { "requestId": 2 } }
 ```
 
 ## Read the stream
@@ -298,7 +341,7 @@ A late answer to a resolved gate is dropped without a reply. An open gate is red
 
 ## Queued prompts
 
-Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are not transcript items; a connection that opted into `queuedPrompts` learns about them from a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
+Prompts that wait for a running turn sit in a queue the daemon owns, whichever client sent them. Queued prompts are not transcript items; a connection that opted into `queuedPrompts` learns about them from a snapshot notification, sent on every change and at the end of every resume replay, even when empty:
 
 ```json
 { "jsonrpc": "2.0", "method": "_mainframe.dev/queue_state",
@@ -307,7 +350,7 @@ Prompts accepted mid-turn wait in a queue the daemon owns. Queued prompts are no
       "content": "Continue with the fix", "timestamp": "2026-07-08T10:15:30.000Z" } ] } }
 ```
 
-Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`.
+Replace your local queue with `refs` each time. A ref with `"steered": true` is a steered prompt the agent has not picked up yet: it belongs to the conversation, not to the queue, and its item carries `messageMeta.steered` once it does. That mark is live only; history rebuilt from the provider's transcript does not have it. Editing or cancelling a queued prompt is REST: `PATCH` or `DELETE /api/chats/{id}/queue/{messageId}`. An edit keeps the message id, so a `session/prompt` waiting on it is answered when the edited message is inserted. A delete answers the waiting request with `-32800` and `withdrawn: "removed"`, without a `draft`; its client restores the text as a draft.
 
 ## Stay in sync
 
