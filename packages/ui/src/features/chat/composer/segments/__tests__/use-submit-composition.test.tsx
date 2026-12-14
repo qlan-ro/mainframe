@@ -114,6 +114,12 @@ it.each<[string, () => void, string | null, boolean]>([
   ['text', () => (composer.text = 'typed'), 'typed', true],
   ['a quote', () => compose({ liveQuote: { id: 'live', text: 'Q1' } }), '> Q1', true],
   [
+    'a committed quote without prose',
+    () => compose({ committed: [{ id: 's0', quote: 'Q1', text: '' }] }),
+    '> Q1',
+    true,
+  ],
+  [
     'a committed segment',
     () => compose({ committed: [{ id: 's0', quote: 'Q1', text: 'prose' }] }),
     '> Q1\n\nprose',
@@ -130,6 +136,7 @@ it.each<[string, () => void, string | null, boolean]>([
     true,
   ],
   ['a running upload alone', () => (composer.attachments = [upload('running')]), null, true],
+  ['a failed upload alone', () => (composer.attachments = [upload('incomplete')]), null, true],
 ])('a draft with %s: Send, submit() and the Stop slot agree', (_name, arrange, body, present) => {
   arrange();
   expect(renderHook(() => [useCanSubmit(), useHasDraft()]).result.current).toEqual([body !== null, present]);
