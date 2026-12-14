@@ -28,7 +28,7 @@ export interface CommandInvocation {
  * `/launch-config for the api` runs it with that input and `/launch-configx`
  * does not. The draft is still sent as typed, since the daemon reads the
  * command from the prompt's text; the send path only needs to know that a
- * command bypasses the queue and is never steered.
+ * command is never steered.
  */
 export function matchCommandInvocation(
   text: string,

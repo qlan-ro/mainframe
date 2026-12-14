@@ -54,6 +54,8 @@ export interface PendingUserMessage {
   sendMeta?: PromptSendMeta;
   /** The `session/prompt` idempotency key: a Retry sends the same message under it, so the daemon inserts it once. */
   idempotencyKey?: string;
+  /** The id the daemon gives the message this key sends: its steered queue row or transcript message is this send. */
+  messageId?: string;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
   /** Its uploaded attachments: every attempt carries these ids, a Retry included, so the prompt stays the same. */

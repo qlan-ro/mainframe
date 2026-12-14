@@ -42,6 +42,7 @@ export function buildPendingMessage(
 export type LocalMessageEvent =
   | { type: 'local.message.queued'; pending: PendingUserMessage }
   | { type: 'local.message.uploaded'; clientId: string; attachmentIds: readonly string[] }
+  | { type: 'local.message.keyed'; clientId: string; messageId: string }
   | { type: 'local.message.reconciled'; clientId: string }
   | {
       type: 'local.message.failed';
@@ -59,6 +60,12 @@ export type LocalMessageEvent =
   | { type: 'local.message.retrying'; clientId: string }
   /** A queued send's previews, keyed by daemon attachment id, for its queue ref to render. */
   | { type: 'local.attachments.queued'; previews: Record<string, LocalAttachmentPreview> };
+
+function patchPending(state: ChatThreadState, clientId: string, patch: Partial<PendingUserMessage>): ChatThreadState {
+  const pending = state.pendingUserMessages[clientId];
+  if (!pending) return state;
+  return { ...state, pendingUserMessages: { ...state.pendingUserMessages, [clientId]: { ...pending, ...patch } } };
+}
 
 function removePending(state: ChatThreadState, clientId: string): ChatThreadState {
   if (!(clientId in state.pendingUserMessages)) return state;
@@ -78,17 +85,11 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
         },
       };
 
-    case 'local.message.uploaded': {
-      const pending = state.pendingUserMessages[event.clientId];
-      if (!pending) return state;
-      return {
-        ...state,
-        pendingUserMessages: {
-          ...state.pendingUserMessages,
-          [event.clientId]: { ...pending, attachmentIds: event.attachmentIds },
-        },
-      };
-    }
+    case 'local.message.uploaded':
+      return patchPending(state, event.clientId, { attachmentIds: event.attachmentIds });
+
+    case 'local.message.keyed':
+      return patchPending(state, event.clientId, { messageId: event.messageId });
 
     case 'local.message.reconciled':
       return removePending(state, event.clientId);
