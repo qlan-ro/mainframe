@@ -20,8 +20,12 @@ vi.mock('../../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: () => null,
 }));
 
+vi.mock('../../send/use-stop', () => ({ useComposerStop: () => ({ running: true }) }));
+
 vi.mock('../../send/SendControls', () => ({
-  StopControl: () => <button data-testid="chat-composer-cancel" />,
+  StopShortcut: ({ stop }: { stop: { running: boolean } }) => (
+    <span data-testid="stop-shortcut" data-running={stop.running} />
+  ),
 }));
 
 import { ApiRequestError } from '@/lib/api/http';
@@ -30,9 +34,10 @@ import { ComposerEditProvider, useComposerEdit, type QueuedEdit } from '../compo
 
 const EDIT: QueuedEdit = { messageId: 'm1', content: 'hello' };
 
-it('keeps Stop on screen, and says when the message will go', () => {
+it('shows no Stop beside its message but keeps ⌘., and says when the message will go', () => {
   const { rerender } = render(<ComposerEditMode edit={EDIT} onDone={vi.fn()} />);
-  expect(screen.getByTestId('chat-composer-cancel')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-composer-cancel')).not.toBeInTheDocument();
+  expect(screen.getByTestId('stop-shortcut')).toHaveAttribute('data-running', 'true');
   expect(screen.getByTestId('chat-composer-edit')).toHaveTextContent('stays queued until the run finishes');
 
   rerender(<ComposerEditMode edit={{ ...EDIT, save: vi.fn() }} onDone={vi.fn()} />);

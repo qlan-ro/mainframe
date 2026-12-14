@@ -533,10 +533,10 @@ Native and restrained throughout. Controls are quiet text until hovered, fills c
 The bottom-right slot of the composer always holds the action that matters now. Each is a 28 px circle:
 - **Idle** has a `hair2` outline and a `faint` arrow, and is disabled.
 - **Ready** is an `ink` fill with a `card`-coloured arrow, so it inverts in the dark theme. It is the same arrow idle and mid-run.
-- **Stop** is an `ink` fill with a `card`-coloured square, shown while the turn or any sub-agent runs. While the Ready arrow sits beside it, Stop steps back to a `hair` outline with an `ink` square, so the two never read as twin primaries. Hover changes only colour, never size or position.
+- **Stop** is an `ink` fill with a `card`-coloured square, shown while the turn or any sub-agent runs and the draft is empty. Anything in the draft (text, a quote, an attachment, a capture) puts Send or the Ready arrow in its place. Hover changes only colour, never size or position.
 - **Stopping** is a spinner in `meta`.
 
-While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter to queue · ⌥ Enter to steer” or “Enter to steer · ⌥ Enter to queue” (Alt+Enter on Windows and Linux). An agent that cannot steer shows “Enter to queue” alone. Once text is typed, the Ready arrow appears 6 px to the right of Stop and does what Enter does. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘.").
+While the agent runs with an empty field, the placeholder names both delivery keys in the order Settings › Chat sets: “Enter to queue · ⌥ Enter to steer” or “Enter to steer · ⌥ Enter to queue” (Alt+Enter on Windows and Linux). An agent that cannot steer shows “Enter to queue” alone. Once the draft holds anything, the Ready arrow takes Stop's place and does what Enter does; it stays idle until the draft can be sent, such as while an upload runs. It looks the same for either default, with no label, badge or menu. Its accessible name says what it does and its description names the other key. Steer adds to a running turn without interrupting it. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘."). ⌘. stops with a draft too, and while a queued message is edited.
 
 ### Context ring
 A 16 px progress ring in a 28 px quiet button, immediately before the model name. A faint track fills clockwise from the top. Its accessible name is “Context N% used”. An unsent draft shows an empty track. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The ring and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
@@ -635,7 +635,7 @@ Motion is functional and short:
 `prefers-reduced-motion` removes every animation and transition.
 
 ### Named Rules
-**The One Slot Rule.** The composer's bottom-right slot holds the action that matters now: Send, Stop or Stopping. Only the Ready arrow may sit beside Stop, and only while the agent runs with text typed.
+**The One Slot Rule.** The composer's bottom-right slot holds one button, the action that matters now: Send, Stop or Stopping. Stop needs an empty draft; anything in the draft makes it Send.
 
 **The No-Confirm Stop Rule.** Stopping is always one click or one keystroke (⌘.), in the composer and in the activity strip. The result is reported afterwards (a toast or a transcript line), never asked for before.
 

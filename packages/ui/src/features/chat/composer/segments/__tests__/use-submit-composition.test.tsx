@@ -20,7 +20,7 @@ vi.mock('@assistant-ui/react', () => ({
 
 import { useComposerSegments } from '../segment-store';
 import type { Composition } from '../segment-model';
-import { useCanSubmit, useSubmitComposition } from '../use-submit-composition';
+import { useCanSubmit, useHasDraft, useSubmitComposition } from '../use-submit-composition';
 import { useSessionReferences } from '../../sessions/session-reference-store';
 import {
   draftItemsOf,
@@ -110,6 +110,22 @@ it.each<[string, () => void, string | null]>([
   submit();
   expect(append.mock.calls.map(([message]) => message.content[0].text)).toEqual(body === null ? [] : [body]);
   expect(reset).toHaveBeenCalledTimes(body === null ? 0 : 1);
+});
+
+it.each<[string, () => void, boolean, boolean]>([
+  ['nothing', () => {}, false, false],
+  ['only the record of a deleted reference', () => refer('Foo', '/tmp/foo.jsonl'), false, false],
+  ['only spaces', () => (composer.text = '  '), true, false],
+  ['text', () => (composer.text = 'typed'), true, true],
+  ['a quote', () => compose({ liveQuote: { id: 'live', text: 'Q1' } }), true, true],
+  ['a committed segment', () => compose({ committed: [{ id: 's0', quote: 'Q1', text: '' }] }), true, true],
+  ['a file', () => (composer.attachments = [FILE]), true, true],
+  ['a capture', () => addItem(CAPTURE), true, true],
+  ['a running upload alone', () => (composer.attachments = [upload('running')]), true, false],
+  ['a failed upload alone', () => (composer.attachments = [upload('incomplete')]), true, false],
+])('a draft with %s is there (%s) and sendable (%s)', (_name, arrange, present, sendable) => {
+  arrange();
+  expect(renderHook(() => [useHasDraft(), useCanSubmit()]).result.current).toEqual([present, sendable]);
 });
 
 function upload(type: string) {

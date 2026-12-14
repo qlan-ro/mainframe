@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * The composer's right end (C8, C9): Send when idle; Stop while anything runs;
- * Stop plus one send arrow once there is something to send into a running
- * turn. Stop stays its own button, so it is always one click.
+ * The composer's right end (C8, C9): one button. Stop while something runs
+ * and the draft is empty; otherwise the send action, ↑ into a running turn.
+ * ⌘. stops either way.
  *
- * `useCanSubmit` is subscribed HERE, not in `Composer`: it reads the live
- * draft text, so hoisting it would re-render the whole composer on every
+ * The draft hooks are subscribed HERE, not in `Composer`: they read the live
+ * draft text, so hoisting them would re-render the whole composer on every
  * keystroke.
  */
 import { useRef } from 'react';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { ComposerHint } from '../composer-card-context';
-import { useCanSubmit, type SubmitComposition } from '../segments/use-submit-composition';
+import { useCanSubmit, useHasDraft, type SubmitComposition } from '../segments/use-submit-composition';
 import { alternateEnterLabel, otherDelivery } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
@@ -26,10 +26,9 @@ const ROUND =
   'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-[background-color,border-color,color,opacity] active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
 /** The action the composer offers: a foreground disc, so it inverts with the theme (#626). */
 const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
-/** Stop beside ↑: an outline, so the two never read as twin primaries. */
-const QUIET = 'border-border bg-transparent text-foreground hover:bg-sidebar-accent hover:text-foreground';
+const IDLE = 'border-input text-faint';
 
-function StopButton({ stop, quiet }: { stop: ComposerStop; quiet: boolean }) {
+function StopButton({ stop }: { stop: ComposerStop }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
   return (
     <ComposerHint label={stop.stopping ? 'Stopping…' : `${label} ⌘.`}>
@@ -41,7 +40,7 @@ function StopButton({ stop, quiet }: { stop: ComposerStop; quiet: boolean }) {
         aria-label={label}
         disabled={stop.stopping}
         onClick={(event) => stop.stop(event.currentTarget)}
-        className={cn(ROUND, stop.stopping ? 'border-input text-muted-foreground' : quiet ? QUIET : FILLED)}
+        className={cn(ROUND, stop.stopping ? 'border-input text-muted-foreground' : FILLED)}
       >
         {stop.stopping ? (
           <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" />
@@ -64,7 +63,7 @@ function SendButton({ ready }: { ready: boolean }) {
         data-testid="chat-composer-send"
         aria-label="Send"
         disabled={!ready}
-        className={cn(ROUND, ready ? FILLED : 'border-input text-faint')}
+        className={cn(ROUND, ready ? FILLED : IDLE)}
       >
         <ArrowUpIcon className="size-4" />
       </InputGroupButton>
@@ -78,7 +77,7 @@ const DELIVERY_LABEL = { queue: 'Queue message', steer: 'Steer: add to the runni
  * Mid-run send (C9, #626): one plain arrow, the same for either default. Click
  * does what Enter does; only the empty field's placeholder names the choice.
  */
-function DeliverButton({ submit }: { submit: SubmitComposition }) {
+function DeliverButton({ submit, ready }: { submit: SubmitComposition; ready: boolean }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
   const alternate = canSteer
@@ -94,8 +93,9 @@ function DeliverButton({ submit }: { submit: SubmitComposition }) {
         aria-label={DELIVERY_LABEL[preferred]}
         aria-keyshortcuts="Enter"
         aria-description={alternate}
+        disabled={!ready}
         onClick={() => submit(preferred)}
-        className={cn(ROUND, FILLED)}
+        className={cn(ROUND, ready ? FILLED : IDLE)}
       >
         <ArrowUpIcon className="size-4" />
       </InputGroupButton>
@@ -103,34 +103,31 @@ function DeliverButton({ submit }: { submit: SubmitComposition }) {
   );
 }
 
-/** Stop and its shortcut, wherever the composer shows them; `quiet` while ↑ sits beside it. */
-export function StopControl({ quiet = false }: { quiet?: boolean }) {
-  const stop = useComposerStop();
+/** ⌘. for the composer `stop` belongs to, whether or not its Stop button shows. */
+export function StopShortcut({ stop }: { stop: ComposerStop }) {
   const anchor = useRef<HTMLSpanElement>(null);
   useStopShortcut(anchor, () => stop.stop(anchor.current), stop.running);
-  return (
-    <>
-      <span ref={anchor} hidden />
-      {stop.available && <StopButton stop={stop} quiet={quiet} />}
-    </>
-  );
+  return <span ref={anchor} hidden />;
 }
 
 export function SendControls({ submit }: { submit: SubmitComposition }) {
   const isRunning = useAuiState((s) => s.thread.isRunning);
+  const hasDraft = useHasDraft();
   const canSubmit = useCanSubmit();
-  const { available, stopping } = useComposerStop();
+  const stop = useComposerStop();
 
-  // The mid-run arrow appears only while the turn runs: with sub-agents alone,
-  // a new message starts a turn, so plain Send sits beside Stop.
-  const deliver = isRunning && !stopping && canSubmit;
-  const send = !isRunning && (canSubmit || !available);
-  // The gap keeps a reach for ↑ from landing on Stop.
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <StopControl quiet={deliver || (send && canSubmit)} />
-      {deliver && <DeliverButton submit={submit} />}
-      {send && <SendButton ready={canSubmit} />}
+    <div className="flex shrink-0 items-center">
+      <StopShortcut stop={stop} />
+      {stop.stopping || (stop.available && !hasDraft) ? (
+        // Stopping shows until the turn ends, draft or not; Stop itself needs an empty draft.
+        <StopButton stop={stop} />
+      ) : isRunning ? (
+        <DeliverButton submit={submit} ready={canSubmit} />
+      ) : (
+        // With sub-agents alone, a new message starts a turn: plain Send.
+        <SendButton ready={canSubmit} />
+      )}
     </div>
   );
 }

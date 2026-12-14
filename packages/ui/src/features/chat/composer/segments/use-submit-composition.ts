@@ -133,3 +133,19 @@ export function useCanSubmit(): boolean {
   });
   return !blocked && (serialized !== '' || liveAttachmentCount > 0 || itemCount > 0);
 }
+
+/**
+ * Whether the draft holds anything at all, sendable or not: whitespace, a quote, a blocked upload.
+ * The composer offers Stop only when this is false.
+ */
+export function useHasDraft(): boolean {
+  const threadId = useActiveThreadId();
+  const composed = useComposerSegments((s) => {
+    const composition = threadId ? s.byThread[threadId] : undefined;
+    return (composition?.committed.length ?? 0) > 0 || composition?.liveQuote != null;
+  });
+  const typed = useAuiState((s) => (s.composer?.text ?? '') !== '');
+  const attached = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
+  const itemCount = useDraftItems(threadId).length;
+  return composed || typed || attached || itemCount > 0;
+}
