@@ -1,6 +1,6 @@
 #[tokio::test]
 async fn a_resume_that_succeeds_clears_the_failure_count() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_notifications_opted_in();
 
@@ -87,7 +87,7 @@ fn methods(frames: &[Value]) -> Vec<String> {
 
 #[tokio::test]
 async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_notifications_opted_in();
     connection.mark_compressed_replay_opted_in();
@@ -126,7 +126,7 @@ async fn an_opted_in_connection_takes_its_replay_as_one_compressed_batch() {
 
 #[tokio::test]
 async fn a_connection_that_did_not_opt_in_keeps_the_per_update_replay() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_notifications_opted_in();
 

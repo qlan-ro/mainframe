@@ -127,7 +127,7 @@ async fn settle_seed(ctx: &AppCtx) {
 
 #[tokio::test]
 async fn the_seed_describes_what_the_reply_sent_not_a_later_transcript() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (connection, mut rx) = windowed_connection(&ctx).await;
     // A message cached after the reply's snapshot, not yet emitted.
     let mut later = transcript("hello");
@@ -156,7 +156,7 @@ async fn the_seed_describes_what_the_reply_sent_not_a_later_transcript() {
 
 #[tokio::test]
 async fn a_live_revision_during_seeding_keeps_its_cursor_and_the_late_seed_changes_nothing() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (connection, mut rx) = windowed_connection(&ctx).await;
     let port = TwoStatePort::same(transcript("hello"));
     start_resume(
@@ -184,7 +184,7 @@ async fn a_live_revision_during_seeding_keeps_its_cursor_and_the_late_seed_chang
 
 #[tokio::test]
 async fn a_history_page_seeding_first_leaves_the_late_seed_a_no_op() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (connection, mut rx) = windowed_connection(&ctx).await;
     let messages = transcript("hello");
     let port = TwoStatePort::same(messages.clone());
@@ -217,7 +217,7 @@ async fn a_history_page_seeding_first_leaves_the_late_seed_a_no_op() {
 
 #[tokio::test]
 async fn a_reconnect_after_the_reply_carries_a_change_made_while_seeding() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (connection, mut rx) = windowed_connection(&ctx).await;
     let port = TwoStatePort::same(transcript("hello"));
     start_resume(

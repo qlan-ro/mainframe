@@ -40,6 +40,26 @@ impl ResumePort for EmptyPort {
     }
 }
 
+/// The chat most resumes here target: `chat-1`, stored on the `mock-cli`
+/// profile their connections register, so the post-claim recheck finds it.
+async fn mock_chat_ctx() -> Arc<AppCtx> {
+    let ctx = AppCtx::test_ctx();
+    ctx.core
+        .db
+        .call(|db| {
+            let project = db.projects.create("/tmp", None)?;
+            db.connection().execute(
+                "INSERT INTO chats (id, adapter_id, project_id, status, created_at, updated_at) \
+                 VALUES ('chat-1', 'mock-cli', ?, 'active', '', '')",
+                [&project.id],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("store chat-1");
+    ctx
+}
+
 /// A full-history resume, the shape Mainframe's own clients send.
 fn resume_request(id: i64, session_id: &str) -> JsonRpcRequest {
     JsonRpcRequest {
@@ -94,7 +114,7 @@ async fn next_frame(rx: &mut mpsc::UnboundedReceiver<String>) -> Value {
 /// resume returns early.
 #[tokio::test]
 async fn a_panicked_resume_settles_the_promise_and_asks_for_a_resync() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_notifications_opted_in();
 
@@ -176,7 +196,7 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
     ];
     for (cursor, history) in cases {
         for opted_in in [false, true] {
-            let ctx = AppCtx::test_ctx();
+            let ctx = mock_chat_ctx().await;
             let (_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
             if opted_in {
                 connection.mark_notifications_opted_in();
@@ -215,7 +235,7 @@ async fn a_resume_follows_acp_order_with_and_without_history() {
 /// `replay_complete`: there is no replay for it to close.
 #[tokio::test]
 async fn a_failure_before_the_reply_sends_no_replay_complete() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     start_resume(
         resume_request(7, "chat-1"),
@@ -239,7 +259,7 @@ async fn a_failure_before_the_reply_sends_no_replay_complete() {
 /// speed, reloading the transcript every iteration.
 #[tokio::test]
 async fn a_repeatedly_failing_resume_asks_for_one_resync_only() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let (_client_id, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_notifications_opted_in();
 

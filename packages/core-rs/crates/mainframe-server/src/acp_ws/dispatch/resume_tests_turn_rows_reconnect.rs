@@ -32,7 +32,7 @@ fn turn_updates(frames: &[Value]) -> Vec<Value> {
 /// then turn u3 starts. The reconnect re-stamps u2 as well as u3.
 #[tokio::test]
 async fn a_reconnect_restamps_a_turn_that_ended_while_the_client_was_gone() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (first_id, first, mut first_rx) = hub.register("mock-cli".to_string());
     first.mark_turn_rows_opted_in();
@@ -91,7 +91,7 @@ async fn a_reconnect_restamps_a_turn_that_ended_while_the_client_was_gone() {
 /// cut card it holds, so it never re-creates the steps the snapshot left out.
 #[tokio::test]
 async fn a_live_revision_keeps_the_card_cut_for_a_turn_rows_client() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (_, connection, mut rx) = hub.register("mock-cli".to_string());
     connection.mark_turn_rows_opted_in();
@@ -147,7 +147,7 @@ async fn a_live_revision_keeps_the_card_cut_for_a_turn_rows_client() {
 /// finishes binds its end to itself, and the next snapshot shows it.
 #[tokio::test]
 async fn a_turn_that_ends_with_no_listener_keeps_its_end() {
-    let ctx = AppCtx::test_ctx();
+    let ctx = mock_chat_ctx().await;
     let hub = &ctx.chat.facade_hub;
     let (first_id, first, mut first_rx) = hub.register("mock-cli".to_string());
     first.mark_turn_rows_opted_in();
