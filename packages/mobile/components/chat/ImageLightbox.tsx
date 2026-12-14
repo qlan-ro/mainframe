@@ -1,4 +1,4 @@
-import { MV_DARK, MV_IMAGE_VIEWER_BACKDROP, MV_LIGHT } from '../../theme/tokens';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useEffect, useState } from 'react';
 import { Modal, View, Image, Pressable, Dimensions } from 'react-native';
 import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react-native';
@@ -51,7 +51,7 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
   const [index, setIndex] = useState(initialIndex);
   const [presented, setPresented] = useState(false);
   const { width, height } = Dimensions.get('window');
-  // iOS keeps the pre-modal style while JS reports the style captured at presentation, so change it after.
+  // iOS gives a full-screen modal the status bar, but keeps the style it captured until JS changes it after onShow.
   useStatusBarOverride(visible && presented ? 'light-content' : null);
 
   // Callers that keep the lightbox mounted across opens would otherwise reuse the
@@ -70,13 +70,14 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
   return (
     <Modal
       visible={visible}
-      transparent
+      presentationStyle="fullScreen"
       animationType="fade"
       onShow={() => setPresented(true)}
       onRequestClose={onClose}
     >
       <View
-        style={{ flex: 1, backgroundColor: MV_IMAGE_VIEWER_BACKDROP, justifyContent: 'center', alignItems: 'center' }}
+        testID="mf-lightbox"
+        style={{ flex: 1, backgroundColor: MV_DARK.windowBg, justifyContent: 'center', alignItems: 'center' }}
       >
         {/* Close button */}
         <Pressable
