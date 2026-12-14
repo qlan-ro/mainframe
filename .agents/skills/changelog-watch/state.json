@@ -17,8 +17,8 @@
       "repo": "openai/codex",
       "mode": "releases",
       "includePrerelease": false,
-      "lastReviewedRef": "rust-v0.177.3",
-      "lastReviewedAt": "2026-12-12",
+      "lastReviewedRef": "rust-v0.177.4",
+      "lastReviewedAt": "2026-12-14",
       "checklist": "docs/research/adapters/codex/CONSUMED-SURFACE.md"
     }
   }
