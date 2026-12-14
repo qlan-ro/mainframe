@@ -21,7 +21,7 @@ import { parseOrWarn, type ParseableSchema } from './acp-update-fanout';
 
 export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
 export type ElicitationRequestListener = (id: JsonRpcRequestId, request: FormElicitationRequest) => void;
-/** The daemon withdrew a request this client had not answered; it was answered as cancelled already. */
+/** Dismiss an unanswered request when the daemon withdraws it or its connection no longer owns it. */
 export type RequestCancelledListener = (sessionId: string, id: JsonRpcRequestId) => void;
 
 export type InboundMethod = 'session/request_permission' | 'elicitation/create';
@@ -41,16 +41,13 @@ interface OpenRequest {
   sessionId: string;
 }
 
-// JSON keeps a numeric id apart from the same digits as a string, as JSON-RPC does.
-const keyOf = (id: JsonRpcRequestId) => JSON.stringify(id);
-
 function subscribe<L>(listeners: Set<L>, listener: L): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 }
 
 export class AcpInboundRequests {
-  private readonly open = new Map<string, OpenRequest>();
+  private readonly open = new Map<JsonRpcRequestId, OpenRequest>();
   private readonly permission = new Set<PermissionRequestListener>();
   private readonly elicitation = new Set<ElicitationRequestListener>();
   private readonly cancelled = new Set<RequestCancelledListener>();
@@ -89,26 +86,30 @@ export class AcpInboundRequests {
   /** `$/cancel_request`: an open request is answered as cancelled, an answered or unknown one ignored. */
   handleCancel(params: unknown): void {
     const parsed = parseOrWarn(CancelRequestNotificationSchema, params, '$/cancel_request', this.runtime);
-    const open = parsed && this.open.get(keyOf(parsed.requestId));
+    const open = parsed && this.open.get(parsed.requestId);
     if (!parsed || !open) return;
-    this.open.delete(keyOf(parsed.requestId));
+    this.open.delete(parsed.requestId);
     this.replies.result(parsed.requestId, WITHDRAWN[open.method]);
     this.cancelled.forEach((listener) => listener(open.sessionId, parsed.requestId));
   }
 
   /** Whether the user's answer to `id` may go out: false once it was answered or withdrawn. */
   take(id: JsonRpcRequestId, method: InboundMethod): boolean {
-    if (this.open.get(keyOf(id))?.method !== method) {
+    if (this.open.get(id)?.method !== method) {
       this.runtime.warn(`[acp-client] dropped an answer to a closed ${method}`);
       return false;
     }
-    this.open.delete(keyOf(id));
+    this.open.delete(id);
     return true;
   }
 
-  /** The connection that carried every open request is gone. */
-  reset(): void {
-    this.open.clear();
+  /** Losing the subscription dismisses the card locally without denying the request on other devices. */
+  dismiss(matches: (sessionId: string) => boolean = () => true): void {
+    for (const [id, { sessionId }] of this.open) {
+      if (!matches(sessionId)) continue;
+      this.open.delete(id);
+      this.cancelled.forEach((listener) => listener(sessionId, id));
+    }
   }
 
   private receive<T extends { sessionId: string }>(
@@ -121,7 +122,7 @@ export class AcpInboundRequests {
     const parsed = parseOrWarn(schema, request.params, method, this.runtime);
     // An unanswered request would leave the turn waiting; the daemon reads an error as a deny.
     if (!parsed) return this.replies.error(id, ErrorCodes.INVALID_PARAMS, `invalid params for ${method}`);
-    this.open.set(keyOf(id), { method, sessionId: parsed.sessionId });
+    this.open.set(id, { method, sessionId: parsed.sessionId });
     listeners.forEach((listener) => listener(id, parsed));
   }
 }

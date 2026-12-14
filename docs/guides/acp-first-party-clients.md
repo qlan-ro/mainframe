@@ -95,6 +95,7 @@ Each client shows the list where it holds the session:
 
 The desktop advertises `capabilities.elicitation.form`, so the agent's questions reach it as forms; mobile's short-lived native connections advertise none and show no gates, because its chat thread is the embedded desktop UI. `client-core` tracks each request the daemon sends until it is answered:
 
+- Disconnecting clears the cards on that device without sending answers. Detaching a chat clears only its cards and those of its children. On resume, the daemon sends any requests still awaiting an answer.
 - A `$/cancel_request` for a request still open gets its cancelled result (`cancelled`, or `cancel` for a form) and removes its card. An answer the user gives after that, or to a request of an earlier connection, is dropped.
 - Any request the client cannot take gets `-32601`; a malformed permission request or form gets `-32602`, which the daemon reads as a deny.
 

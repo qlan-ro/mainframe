@@ -157,6 +157,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   }
   /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
+    this.inbound.dismiss((id) => this.rootSessionOf(id) === sessionId);
     this.work.forget(sessionId);
     this.config.forget(sessionId);
     if (this.connected) this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
@@ -248,7 +249,7 @@ export class AcpFacadeClient extends AcpHistoryRequests {
   }
   /** What a connection's requests and announcements left behind ends with it. */
   private forgetConnection(): void {
-    this.inbound.reset();
+    this.inbound.dismiss();
     this.work.reset();
   }
   protected requireConnection(): RpcConnection {

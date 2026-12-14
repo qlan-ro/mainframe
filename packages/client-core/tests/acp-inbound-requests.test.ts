@@ -112,8 +112,16 @@ it('ignores the withdrawal of a request it already answered, and of one it never
 it('answers a request only on the connection that carried it', async () => {
   const { client, connect } = setup(true);
   const first = await connect();
+  const dismissed = vi.fn();
+  client.onRequestCancelled(dismissed);
   request(first, 'gate-1', 'session/request_permission', PERMISSION);
-  client.disconnect();
+  request(first, 'gate-2', 'elicitation/create', FORM);
+  first.close();
+  expect(first.sent).toEqual([]);
+  expect(dismissed.mock.calls).toEqual([
+    ['chat', 'gate-1'],
+    ['chat', 'gate-2'],
+  ]);
   const second = await connect();
   const answer = { outcome: { outcome: 'selected' as const, optionId: 'allow-once' } };
 
@@ -123,4 +131,30 @@ it('answers a request only on the connection that carried it', async () => {
   request(second, 'gate-1', 'session/request_permission', PERMISSION);
   client.respondPermission('gate-1', answer);
   expect(second.sent).toEqual([{ jsonrpc: '2.0', id: 'gate-1', result: answer }]);
+});
+
+it('dismisses the detached chat and its child without answering or discarding another chat’s form', async () => {
+  const { client, connect } = setup(true);
+  const socket = await connect();
+  const dismissed = vi.fn();
+  client.onRequestCancelled(dismissed);
+  socket.receive({
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: { sessionId: 'chat', update: { sessionUpdate: 'subagent_update', sessionId: 'child', cwd: '/repo' } },
+  });
+  request(socket, 'gate-1', 'session/request_permission', PERMISSION);
+  request(socket, 'gate-2', 'elicitation/create', { ...FORM, sessionId: 'child' });
+  request(socket, 'gate-3', 'elicitation/create', { ...FORM, sessionId: 'other' });
+
+  client.detach('chat');
+  expect(dismissed.mock.calls).toEqual([
+    ['chat', 'gate-1'],
+    ['child', 'gate-2'],
+  ]);
+  client.respondElicitation('gate-3', { action: 'decline' });
+  expect(socket.sent).toEqual([
+    expect.objectContaining({ method: '_mainframe.dev/session_detach' }),
+    { jsonrpc: '2.0', id: 'gate-3', result: { action: 'decline' } },
+  ]);
 });
