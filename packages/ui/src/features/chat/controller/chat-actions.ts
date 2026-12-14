@@ -20,7 +20,15 @@ import { restoreSentCapture } from '../composer/draft-content/draft-content-stor
 import { toUploadItems } from '../composer/attachment-adapter';
 import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
-import { followHeld, submitSend, withAttachments, type KeyedPending } from './send-outcome';
+import {
+  followHeld,
+  recoverStopped,
+  submitSend,
+  withAttachments,
+  type KeyedPending,
+  type SentMessage,
+} from './send-outcome';
+import { assertLive, StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatActionHost {
@@ -31,8 +39,12 @@ export interface ChatActionHost {
   dispatch(event: ChatStateEvent): void;
   /** The controller's deduped load — resolves instantly once seeded. */
   load(): Promise<void>;
-  /** Writes one logical send under `key` once the session is active; rejects when it cannot be written. */
-  sendPrompt(text: string, meta: PromptSendMeta, key: string): Promise<PromptSubmission>;
+  /** Writes one logical send under `key` once the session is active; rejects when it cannot be written, or `live` says a Stop came first. */
+  sendPrompt(text: string, meta: PromptSendMeta, key: string, live?: () => boolean): Promise<PromptSubmission>;
+  /** Call once a send has started its run: what a Stop since then makes of it. */
+  beginSend(): SendAttempt;
+  /** The daemon answered `attempt` as inserted: its run settles against the daemon's own state. */
+  confirmInserted(attempt: SendAttempt): void;
   promptExtensions(): PromptExtensions;
   /** Whether a send held behind a running turn shows as a queue row. */
   showsQueue(): boolean;
@@ -98,21 +110,26 @@ export async function sendChatMessage(
   host.dispatch({ type: 'local.message.queued', pending });
   keyPending(host, pending);
   host.dispatch({ type: 'run.started', optimistic: true });
+  const sent: SentMessage = { pending, uploadItems, sentIds, attempt: host.beginSend() };
   host.announceUserSend();
+  await deliver(host, sent, unsentId);
+}
 
+/** Uploads and writes a new send. A Stop before the write gives it back; any other failure fails it. */
+async function deliver(host: ChatActionHost, sent: SentMessage, unsentId: string | undefined): Promise<void> {
+  const { pending, uploadItems, sentIds, attempt } = sent;
   let attachmentIds: readonly string[] | undefined;
   try {
     // The prompt needs the facade client, which needs the config seed —
     // load() is deduped, so repeat sends resolve instantly.
     await host.load();
+    assertLive(attempt?.live);
     attachmentIds = await uploadOnce(host, pending.clientId, uploadItems);
+    assertLive(attempt?.live);
     markPrompted(unsentId);
-    await submitSend(host, {
-      pending: { ...pending, ...(attachmentIds?.length && { attachmentIds }) },
-      uploadItems,
-      sentIds,
-    });
+    await submitSend(host, withUploads(sent, attachmentIds));
   } catch (error) {
+    if (error instanceof StoppedBeforeWrite) return recoverStopped(host, withUploads(sent, attachmentIds), error);
     const stage = uploadItems.length > 0 && attachmentIds === undefined ? 'upload' : 'send';
     host.dispatch({ type: 'local.message.failed', clientId: pending.clientId, error, stage, pending });
     // Preview captures go back to the draft with their notes; with nothing else attached that is all of it.
@@ -122,6 +139,10 @@ export async function sendChatMessage(
     }
     throw error;
   }
+}
+
+function withUploads(sent: SentMessage, attachmentIds: readonly string[] | undefined): SentMessage {
+  return attachmentIds?.length ? { ...sent, pending: { ...sent.pending, attachmentIds } } : sent;
 }
 
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {
@@ -138,24 +159,29 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   // The reducer took its failure off.
   const retried = host.getState().pendingUserMessages[clientId] ?? pending;
   host.dispatch({ type: 'run.started', optimistic: true });
+  const attempt = host.beginSend();
   host.announceUserSend();
 
   try {
     if (remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
     await host.load();
+    assertLive(attempt.live);
     // The same key and prompt, uploads included: a daemon that has the key answers with its message.
     const attachmentIds = retried.attachmentIds ?? (await uploadOnce(host, clientId, uploadItems));
+    assertLive(attempt.live);
     markPrompted(unsentId);
     const idempotencyKey = pending.idempotencyKey ?? crypto.randomUUID();
     await submitSend(host, {
       pending: { ...retried, status: 'pending', idempotencyKey, ...(attachmentIds?.length && { attachmentIds }) },
       uploadItems,
       sentIds: [],
+      attempt,
     });
   } catch (error) {
+    // Stopped before it went out: the failed message and its Retry come back as they were.
     host.dispatch({ type: 'local.message.failed', clientId, error, stage: 'send', pending });
     failUnsent(unsentId, error);
-    throw error;
+    if (!(error instanceof StoppedBeforeWrite)) throw error;
   }
 }
 

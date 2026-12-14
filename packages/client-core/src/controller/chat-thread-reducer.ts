@@ -52,16 +52,22 @@ function reduceLifecycle(state: ChatThreadState, event: LifecycleEvent): ChatThr
         ? state
         : { ...state, messages: [], turnRows: new Map(), run: null, retry: null };
     case 'run.started': {
+      const known = state.runState.type === 'running' ? state.runState : undefined;
       // A later start frame without a time (a local send, a reconnect) keeps the known start of the same run.
-      const known = state.runState.type === 'running' ? state.runState.startedAtMs : undefined;
-      const startedAtMs = event.startedAtMs ?? known;
+      const startedAtMs = event.startedAtMs ?? known?.startedAtMs;
+      // A local send changes nothing of what the turn waits on: only the daemon's next state does.
+      const waiting = event.optimistic ? known?.waiting : event.waiting;
       // A retry belongs to its turn: only a start that continues a running turn keeps it.
-      const retry = state.runState.type === 'running' ? state.retry : null;
+      const retry = known ? state.retry : null;
       return {
         ...state,
         retry,
         run: runStarted(state, event),
-        runState: startedAtMs === undefined ? { type: 'running' } : { type: 'running', startedAtMs },
+        runState: {
+          type: 'running',
+          ...(startedAtMs !== undefined && { startedAtMs }),
+          ...(waiting && { waiting: true as const }),
+        },
       };
     }
     case 'run.cancelling': {

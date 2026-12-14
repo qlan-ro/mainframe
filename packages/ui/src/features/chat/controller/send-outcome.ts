@@ -17,6 +17,7 @@ import { useHeldQueue, type HeldMessage } from '../composer/queue/held-queue-sto
 import { reportUnsent } from '../composer/unsent/report-unsent';
 import { dropUnsent, failUnsent } from '../composer/unsent/unsent-store';
 import type { ChatActionHost } from './chat-actions';
+import { StoppedBeforeWrite, type SendAttempt } from './send-attempt';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 
 /** Withdrawals the user asked for: what they removed stays removed. */
@@ -30,6 +31,8 @@ export interface SentMessage {
   readonly uploadItems: readonly LocalAttachmentPreview[];
   /** The composer attachments it took, whose preview captures go once it is in. */
   readonly sentIds: readonly string[];
+  /** Its run, and whether a Stop came before its prompt was written. */
+  readonly attempt?: SendAttempt;
 }
 
 export function withAttachments(meta: PromptSendMeta, attachmentIds: readonly string[] | undefined): PromptSendMeta {
@@ -41,7 +44,7 @@ export async function submitSend(host: ChatActionHost, sent: SentMessage): Promi
   const { pending, uploadItems } = sent;
   const { attachmentIds } = pending;
   const meta = withAttachments(pending.sendMeta ?? {}, attachmentIds);
-  const submission = await host.sendPrompt(pending.text, meta, pending.idempotencyKey);
+  const submission = await host.sendPrompt(pending.text, meta, pending.idempotencyKey, sent.attempt?.live);
   const steerOnly = wireDelivery(meta.delivery, host.promptExtensions().delivery) === 'steer_only';
   // A queue row or a steered turn shows it from here on, with the previews only this window has.
   if (attachmentIds?.length && (pending.queueing || meta.delivery === 'steer')) {
@@ -56,6 +59,7 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   forgetSentCaptures([...sent.sentIds]);
   if (outcome.kind === 'inserted') {
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
+    if (sent.attempt) host.confirmInserted(sent.attempt);
     return dropUnsent(pending.unsentId);
   }
   if (outcome.kind === 'withdrawn') return withdraw(host, sent, outcome);
@@ -63,6 +67,12 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   if (refusal !== undefined && steerOnly) return queueInstead(host, sent);
   // Not sent again by itself: another device may have stopped or removed it meanwhile.
   fail(host, pending, outcome.error, refusal === undefined);
+}
+
+/** A Stop overtook the send before its prompt was written: it comes back once, as a written one the Stop withdrew. */
+export function recoverStopped(host: ChatActionHost, sent: SentMessage, error: StoppedBeforeWrite): void {
+  forgetSentCaptures([...sent.sentIds]);
+  withdraw(host, sent, { kind: 'withdrawn', reason: 'session_cancel', error });
 }
 
 function withdraw(host: ChatActionHost, sent: SentMessage, outcome: Extract<PromptOutcome, { kind: 'withdrawn' }>) {
@@ -130,7 +140,11 @@ function queueInstead(host: ChatActionHost, sent: SentMessage): void {
       description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
     });
   }
-  submitSend(host, { ...sent, pending }).catch((error: unknown) => fail(host, pending, error));
+  submitSend(host, { ...sent, pending }).catch((error: unknown) =>
+    error instanceof StoppedBeforeWrite
+      ? recoverStopped(host, { ...sent, pending }, error)
+      : fail(host, pending, error),
+  );
 }
 
 /** A held row whose prompt is written leaves the store; one that does not go in comes back where it stood, as the daemon last queued it. */

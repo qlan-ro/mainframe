@@ -12,12 +12,22 @@ vi.mock('../../../../lib/api/chats', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn() } }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
+import { getChat } from '../../../../lib/api/chats';
 import { projectChatThreadMessages } from '../project-messages';
-import { CHAT_ID, flushMicrotasks, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
+import {
+  CHAT_ID,
+  flushMicrotasks,
+  makeChat,
+  makeCompleteAttachment,
+  makeController,
+  makeMsg,
+  userMessageUpdate,
+} from './acp-test-kit';
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(uploadAttachments).mockResolvedValue(['att-1']);
+  vi.mocked(getChat).mockResolvedValue(null as never);
 });
 
 /** Sends each text, drops the connection under all of them, and brings the session back. */
@@ -68,4 +78,23 @@ it('retries only the one asked for of two identical messages, under its own key'
   expect(retried).toEqual(second);
   expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
   expect(pending().map(({ status }) => status)).toEqual(['failed', 'pending']);
+});
+
+it.each([
+  { name: 'settles once the daemon runs nothing', isRunning: false, newer: false, run: 'idle', left: [] },
+  { name: 'keeps running while the daemon runs a turn', isRunning: true, newer: false, run: 'running', left: [] },
+  { name: 'keeps a newer send running', isRunning: false, newer: true, run: 'running', left: ['next'] },
+])('a Retry the daemon answers with the message already in, and no turn, $name', async (c) => {
+  const { ctrl, acpClient, pending } = await afterLostReplies('ship it');
+  // The first attempt was inserted, and its turn ended while the reply was lost: the catch-up shows it.
+  acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
+  vi.mocked(getChat).mockResolvedValue(makeChat({ isRunning: c.isRunning }));
+
+  await ctrl.retryMessage(pending()[0]!.clientId);
+  if (c.newer) await ctrl.sendMessage(makeMsg('next'));
+  acpClient.promptCalls[1]!.insert('m-1');
+  await vi.waitFor(() => expect(pending().map(({ text }) => text)).toEqual(c.left));
+  await flushMicrotasks();
+
+  expect(ctrl.getState().runState.type).toBe(c.run);
 });

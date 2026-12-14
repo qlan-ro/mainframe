@@ -90,10 +90,13 @@ export interface ChatPermissionEntry {
 
 export type LoadState = { type: 'idle' } | { type: 'loading' } | { type: 'ready' } | { type: 'error'; error: unknown };
 
-/** `startedAtMs` is the daemon's start of the current turn, when it reports one (survives reload and reopen). */
+/**
+ * `startedAtMs` is the daemon's start of the current turn, when it reports one (survives reload and reopen).
+ * `waiting`: the turn itself waits on the user; a gate of background work leaves it running.
+ */
 export type RunState =
   | { type: 'idle' }
-  | { type: 'running'; startedAtMs?: number }
+  | { type: 'running'; startedAtMs?: number; waiting?: true }
   | { type: 'cancelling'; startedAtMs?: number }
   | { type: 'error'; error: unknown };
 
