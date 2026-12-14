@@ -19,7 +19,7 @@ import {
 } from './toolbar-rig';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 
 const menu = () => screen.queryByTestId('composer-provider-model-popover');
@@ -180,23 +180,64 @@ it('the combined menu stays open for a model pick and closes on a permission pic
   expect(api.setChatConfig).toHaveBeenLastCalledWith(PORT, 'chat-a', { permissionMode: 'acceptEdits' });
 });
 
-it('names the running model beside the saved one, and asks again after a switch or a new run', async () => {
-  const both = () => screen.queryByTestId('composer-model-current');
-  api.getEffectiveModel.mockResolvedValue('opus');
-  const { broadcast } = renderToolbar({ processState: 'idle' });
-  await waitFor(() => expect(modelTrigger()).toHaveTextContent('Opus 5'));
-  expect(api.getEffectiveModel).toHaveBeenCalledWith(PORT, 'claude', 'proj-1', 'chat-a');
-  await openModelMenu();
-  expect(both()).toHaveTextContent('Current: Opus 5Selected: Sonnet 4.5');
-  expect(modelRow('sonnet')).toHaveAccessibleName('Sonnet 4.5, selected');
+describe('a live Codex chat switched from Sol to Astra', () => {
+  const codex = {
+    ...CODEX,
+    models: [
+      { id: 'sol', label: 'Sol', supportedEfforts: ['low', 'high'] },
+      { id: 'astra', label: 'Astra', supportedEfforts: ['medium', 'xhigh'] },
+    ],
+  } as AdapterInfo;
+  const live: Partial<Chat> = {
+    adapterId: 'codex',
+    model: 'astra',
+    effort: undefined,
+    processState: 'idle',
+    sessionEffort: 'xhigh',
+  };
+  const label = () => modelTrigger().getAttribute('aria-label');
+  const report = () => screen.queryByTestId('composer-model-current');
 
-  api.getEffectiveModel.mockResolvedValue(null);
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toHaveTextContent('Current: unavailableSelected: private-model'));
+  it('names the next turn’s model and keeps Codex’s last report apart until a turn runs on it', async () => {
+    seedCatalog(codex);
+    api.getEffectiveModel.mockResolvedValue('sol');
+    const { broadcast } = renderToolbar(live);
+    await waitFor(() => expect(label()).toBe('Provider and model: Astra Extra-high. Codex last reported: Sol'));
+    expect(api.getEffectiveModel).toHaveBeenCalledWith(PORT, 'codex', 'proj-1', 'chat-a');
+    await openModelMenu();
+    expect(report()).toHaveTextContent('Next turn: AstraCodex last reported: Sol');
+    expect(modelRow('astra')).toHaveAccessibleName('Astra, selected');
+    await userEvent.keyboard('{Escape}');
 
-  api.getEffectiveModel.mockResolvedValue('private-model');
-  extras.state.runState = { type: 'running' };
-  broadcast({ processState: 'idle', model: 'private-model' });
-  await waitFor(() => expect(both()).toBeNull());
-  expect(modelTrigger()).toHaveTextContent('private-model');
+    thread.isRunning = true;
+    extras.state.runState = { type: 'running' };
+    broadcast(live);
+    await waitFor(() =>
+      expect(label()).toBe(
+        'Provider and model: Astra Extra-high. Model changes apply after this turn. Codex last reported: Sol',
+      ),
+    );
+
+    api.getEffectiveModel.mockResolvedValue('astra');
+    thread.isRunning = false;
+    extras.state.runState = { type: 'idle' };
+    broadcast(live);
+    await waitFor(() => expect(label()).toBe('Provider and model: Astra Extra-high'));
+    await openModelMenu();
+    expect(report()).toBeNull();
+  });
+
+  it('says when a live session’s model cannot be read, and drops a stale report once it stops', async () => {
+    seedCatalog(codex);
+    const { broadcast } = renderToolbar(live);
+    await openModelMenu();
+    await waitFor(() => expect(report()).toHaveTextContent('Next turn: AstraCodex last reported: unavailable'));
+    await userEvent.keyboard('{Escape}');
+
+    api.getEffectiveModel.mockResolvedValue('sol');
+    broadcast({ ...live, processState: null, sessionEffort: undefined });
+    await waitFor(() => expect(label()).toBe('Provider and model: Astra Medium'));
+    await openModelMenu();
+    expect(report()).toBeNull();
+  });
 });

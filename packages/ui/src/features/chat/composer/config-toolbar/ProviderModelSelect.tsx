@@ -11,7 +11,6 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ProviderDot } from '@/features/shared/ProviderDot';
-import { modelSelectionHint } from '@/lib/cli-model';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
@@ -28,11 +27,10 @@ export interface ProviderModelSelectProps extends ModelMenuProps {
 export function ProviderModelSelect({ disabled, className, ...menu }: ProviderModelSelectProps) {
   const [open, setOpen] = useState(false);
   if (menu.adapters.length === 0) return null;
-  const { activeId, modelLabel, effortLabel } = activeModel(menu);
+  const { activeId, modelLabel, effortLabel, report } = activeModel(menu);
   const label = effortLabel != null ? `${modelLabel} ${effortLabel}` : modelLabel;
-  const hint = disabled
-    ? MODEL_LOCKED_HINT
-    : modelSelectionHint(menu.model, menu.runningModel ?? null, menu.showCurrentModel ?? false);
+  const notes = [disabled && MODEL_LOCKED_HINT, report].filter(Boolean);
+  const hint = `${[disabled ? MODEL_LOCKED_HINT : `Next turn: ${modelLabel}`, report].filter(Boolean).join('. ')}.`;
 
   return (
     <DropdownMenu open={open && !disabled} onOpenChange={setOpen}>
@@ -46,7 +44,7 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             type="button"
             data-testid="composer-model-select"
             aria-disabled={disabled || undefined}
-            aria-label={`Provider and model: ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
+            aria-label={[`Provider and model: ${label}`, ...notes].join('. ')}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(open && !disabled, cn('overflow-hidden', className))}
           >

@@ -12,7 +12,9 @@ export function useSessionModel(
   provider?: InheritedTuning,
   draft?: { cliModel?: string },
 ) {
-  const selectedId = chat?.model || provider?.defaultModel || undefined;
+  // A live session keeps the model it started with, whatever the provider default says since.
+  const selectedId =
+    chat?.model || (chat?.sessionEffort === undefined ? provider?.defaultModel : undefined) || undefined;
   const inherited = !selectedId || selectedId === 'default';
   const cliModel = useCliModel(
     port,

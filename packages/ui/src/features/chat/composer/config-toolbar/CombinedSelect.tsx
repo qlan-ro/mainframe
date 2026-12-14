@@ -33,13 +33,15 @@ interface CombinedSelectProps extends ModelMenuProps {
 
 export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
-  const { activeId, modelLabel, effortLabel } = activeModel(menu);
+  const { activeId, modelLabel, effortLabel, report } = activeModel(menu);
   const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
     menu.chat,
     menu.providerDefaults,
   );
   const status = permissionStatus(mode, planning);
-  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
+  const summary = [[modelLabel, effortLabel].filter(Boolean).join(' '), report, status, requestHint]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
