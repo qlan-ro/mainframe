@@ -207,3 +207,69 @@ mod permissions;
 
 #[cfg(unix)]
 mod browse;
+
+#[tokio::test]
+async fn workspace_report_keeps_controls_and_bundles_only_permitted_assets() {
+    let server = spawn_test_server(None).await;
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().join("report");
+    fs::create_dir(&base).unwrap();
+    fs::write(dir.path().join("outside.js"), "unrelated").unwrap();
+    fs::write(base.join("chart.js"), "draw()").unwrap();
+    fs::write(base.join("theme.css"), "p{color:green}").unwrap();
+    fs::write(base.join("icon.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    let html = r#"<link rel="stylesheet" href="theme.css"><button>Next</button><svg viewBox="0 0 2 2"></svg>
+    <img src="icon.png"><script src="chart.js"></script><script src="../outside.js"></script>"#;
+    let path = base.join("guide.html");
+    fs::write(&path, html).unwrap();
+    let grant = data(post(&server, &json!({"purpose":"report","path":path})).await).await;
+    let response = redeem(&server, &grant).await;
+    assert_eq!(response.headers()["content-type"], "application/json");
+    let report = response.json::<Value>().await.unwrap();
+    assert_eq!(report["html"], html);
+    assert_eq!(report["scripts"]["chart.js"], "draw()");
+    assert_eq!(report["scripts"].as_object().unwrap().len(), 1);
+    assert!(
+        report["styles"]["theme.css"]
+            .as_str()
+            .unwrap()
+            .contains("color:green")
+    );
+    assert!(
+        report["images"]["icon.png"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/png")
+    );
+    assert_eq!(
+        redeem(&server, &grant).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn workspace_host_is_an_empty_sandbox_without_document_access() {
+    let server = spawn_test_server(None).await;
+    let host = server.http_url("/api/html-preview-document/workspace/host");
+    let response = Client::new().get(host).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let policy = response.headers()["content-security-policy"]
+        .to_str()
+        .unwrap();
+    let directives: Vec<_> = policy.split(';').map(str::trim).collect();
+    for rule in [
+        "sandbox allow-scripts",
+        "default-src 'none'",
+        "connect-src 'none'",
+        "frame-src 'none'",
+        "worker-src 'none'",
+        "form-action 'none'",
+        "base-uri 'none'",
+    ] {
+        assert!(directives.contains(&rule), "missing {rule}");
+    }
+    assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+    let body = response.text().await.unwrap();
+    assert!(body.contains("workspace-report"));
+    assert!(!body.contains("ticket"));
+}

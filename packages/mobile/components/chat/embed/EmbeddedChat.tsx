@@ -7,7 +7,7 @@ import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
-import { DelegatedTasksBar } from '../DelegatedTasksBar';
+import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
@@ -16,6 +16,7 @@ import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
+import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -46,6 +47,7 @@ export function EmbeddedChat({
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry, find } = useTranscriptHost();
   const search = useChatFind(chatId, find);
+  useTaskResultToasts(chatId);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
@@ -63,8 +65,8 @@ export function EmbeddedChat({
         onSearch={search.available && !search.searching ? search.open : undefined}
       />
       <ChatQuotaPill adapterId={chat?.adapterId} />
-      <DelegatedTasksBar chatId={chatId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
+      <ActiveTasksStrip chatId={chatId} />
       {!readOnly && <AgentOutboxChip chatId={chatId} />}
       <ChatDock {...{ chatId, chat, readOnly, search }} command={find.command} />
     </SafeAreaView>

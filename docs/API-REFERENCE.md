@@ -227,6 +227,9 @@ guard with a sensitive-path blocklist and a realpath check.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
+| `POST /api/workspace-html` | Select a saved HTML file | `{path, projectId?, chatId?, purpose}` | `source` returns the contents. `preview` (static) and `report` (automatic) return the resolved location, document ID and a single-use ticket valid for 60 seconds. |
+| `POST /api/workspace-html/{document_id}` | Redeem a ticket as the original caller | `{ticket}` | Static HTML or, for interactive reports, JSON with `html` and maps of referenced `scripts`, `styles` and `images`. The response limit is 32 MiB. |
+| `GET /api/html-preview-document/workspace/host` | Load the empty sandbox host | Optional `tunnels` (lowercase SHA-256 hex of space-separated, sorted, unique HTTPS origins) | HTML. Only an exact match to the daemon’s live, DNS-verified development tunnels enables those origins in `connect-src`. Missing or stale values keep connections blocked. Browser CORS still applies. A private message port supplies the report after loading. The host renders it in a second sandbox without file or daemon APIs. |
 | `GET /api/filesystem/browse` | Browse an arbitrary directory (project picker) | `?path=` (default `$HOME`, `~` expanded), `?includeFiles=`, `?includeHidden=` | Directory entries |
 | `GET /api/files/external` | Read a file by absolute path, outside any registered project | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` | Resolved absolute path |

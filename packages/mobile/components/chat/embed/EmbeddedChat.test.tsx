@@ -32,7 +32,8 @@ vi.mock('react-native-teleport', () => ({
 vi.mock('../../../store/chats', () => ({
   useChatsStore: () => undefined,
 }));
-vi.mock('../DelegatedTasksBar', () => ({ DelegatedTasksBar: () => null }));
+vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => null }));
+vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));
 vi.mock('../ChatHeader', () => ({
