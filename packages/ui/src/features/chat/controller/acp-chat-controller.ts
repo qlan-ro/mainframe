@@ -289,8 +289,10 @@ export class AcpChatController {
   }
   private dispatch(event: ChatStateEvent): void {
     if (event.type === 'chat.config.updated') void this.loader.follow(event.chat.adapterId);
-    if (event.type === 'run.started' && event.optimistic) this.sendRevision += 1;
-    if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
+    const send = event.type === 'run.started' && event.optimistic === true;
+    // The run the daemon's idle ended stops before a send's own starts: a Retry answered without a turn settles.
+    if (event.type === 'run.started' || event.type === 'run.failed') this.plane.endPendingStop(send);
+    if (send) this.sendRevision += 1;
     if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {
       this.plane.history.resnapshot();
     }
