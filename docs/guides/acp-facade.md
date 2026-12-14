@@ -198,7 +198,7 @@ Prompts follow the ACP [prompt lifecycle](https://agentclientprotocol.com/protoc
 
 The `user_message` update for that message carries the same `messageId`, and either may arrive first. The reply does not mean the turn finished; read run state from `state_update`.
 
-While a turn runs, a new prompt waits in the chat's queue. The daemon answers `session/prompt` when it inserts that message, so give the call a long timeout or none. Clients that opt into [queue updates](#queued-prompts) see waiting prompts in `_mainframe.dev/queue_state`. The desktop Stop button sends `session/cancel`. It withdraws waiting prompts and keeps a stopped copy of queued input whose sender disconnected.
+While a turn runs, a new prompt waits in the chat's queue. The daemon answers `session/prompt` when it inserts that message, so give the call a long timeout or none. Clients that opt into [queue updates](#queued-prompts) see waiting prompts in `_mainframe.dev/queue_state`. To stop a running turn, the desktop sends `session/cancel`. It withdraws waiting prompts and keeps a stopped copy of queued input whose sender disconnected. When only sub-agents are running, Stop targets those agents individually.
 
 `idempotencyKey` (optional, 1 to 255 characters) makes a retry safe:
 
