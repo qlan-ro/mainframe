@@ -59,14 +59,16 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   forgetSentCaptures([...sent.sentIds]);
   if (outcome.kind === 'inserted') {
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
-    if (sent.attempt) host.confirmInserted(sent.attempt, pending.deliveryUnknown === true);
-    return dropUnsent(pending.unsentId);
+    dropUnsent(pending.unsentId);
+  } else if (outcome.kind === 'withdrawn') {
+    withdraw(host, sent, outcome);
+  } else {
+    const refusal = outcome.kind === 'refused' ? sendRefusal(outcome.error) : undefined;
+    if (refusal !== undefined && steerOnly) return queueInstead(host, sent);
+    // Not sent again by itself: another device may have stopped or removed it meanwhile.
+    fail(host, pending, outcome.error, refusal === undefined);
   }
-  if (outcome.kind === 'withdrawn') return withdraw(host, sent, outcome);
-  const refusal = outcome.kind === 'refused' ? sendRefusal(outcome.error) : undefined;
-  if (refusal !== undefined && steerOnly) return queueInstead(host, sent);
-  // Not sent again by itself: another device may have stopped or removed it meanwhile.
-  fail(host, pending, outcome.error, refusal === undefined);
+  if (sent.attempt) host.settleAnswered(sent.attempt, pending.deliveryUnknown === true);
 }
 
 /** A Stop overtook the send before its prompt was written: it comes back once, as a written one the Stop withdrew. */

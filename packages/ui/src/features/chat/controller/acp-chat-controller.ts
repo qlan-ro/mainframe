@@ -74,7 +74,7 @@ export class AcpChatController {
       load: () => this.load(),
       sendPrompt: (text, meta, key, live) => this.plane.sendPrompt(text, meta, key, live),
       beginSend: () => this.stop.beginSend(),
-      confirmInserted: (attempt, uncertain) => void this.stop.confirmInserted(attempt, uncertain),
+      settleAnswered: (attempt, uncertain) => void this.stop.settleAnswered(attempt, uncertain),
       promptExtensions: () => this.plane.promptExtensions,
       showsQueue: () => this.plane.showsQueue,
       sendInserted: (messageId, clientId, steered) => this.plane.sendInserted(messageId, clientId, steered),

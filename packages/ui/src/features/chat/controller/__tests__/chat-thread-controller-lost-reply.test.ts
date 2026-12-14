@@ -1,6 +1,7 @@
 /** A written send whose reply a dropped connection lost: never sent again by itself; Retry sends the same prompt. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PromptConnectionLost } from '@qlan-ro/mainframe-client-core';
+import { PROMPT_REFUSED } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
 vi.mock('../../../../lib/api/chats', () => ({
@@ -156,28 +157,42 @@ it('settles a Retry sent while the reconnect’s idle is still settling, when th
   expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
 });
 
+const REFUSED = {
+  code: PROMPT_REFUSED,
+  message: 'Prompt refused',
+  data: { '_mainframe.dev': { reason: 'Could not confirm that the agent received this message (timed out)' } },
+};
+const WITHDRAWN = {
+  code: -32800,
+  message: 'Request cancelled',
+  data: { '_mainframe.dev': { withdrawn: 'session_cancel' } },
+};
+const IDLE = { isRunning: false, processState: 'idle' } as const;
+const WORKING = { isRunning: true, processState: 'working' } as const;
+
 it.each([
+  { name: 'inserted, settles once the held idle lands', idle: true, read: IDLE, answer: 'insert', run: 'idle' },
+  { name: 'inserted, settles when no idle comes at all', idle: false, read: IDLE, answer: 'insert', run: 'idle' },
   {
-    name: 'settles once the held idle lands',
-    idle: true,
-    read: { isRunning: false, processState: 'idle' },
-    run: 'idle',
-  },
-  {
-    name: 'settles when no idle comes at all',
+    name: 'inserted, keeps running while the daemon runs a turn',
     idle: false,
-    read: { isRunning: false, processState: 'idle' },
-    run: 'idle',
-  },
-  {
-    name: 'keeps running while the daemon runs a turn',
-    idle: false,
-    read: { isRunning: true, processState: 'working' },
+    read: WORKING,
+    answer: 'insert',
     run: 'running',
   },
+  { name: 'refused, settles when no idle comes at all', idle: false, read: IDLE, answer: 'refuse', run: 'idle' },
+  { name: 'refused, settles once the held idle lands', idle: true, read: IDLE, answer: 'refuse', run: 'idle' },
+  {
+    name: 'refused, keeps running while the daemon runs a turn',
+    idle: false,
+    read: WORKING,
+    answer: 'refuse',
+    run: 'running',
+  },
+  { name: 'withdrawn, settles when no idle comes at all', idle: false, read: IDLE, answer: 'withdraw', run: 'idle' },
 ] as const)('a Retry pressed before the catch-up ends, on the run the daemon confirmed, $name', async (c) => {
   const rig = makeController();
-  await rig.ctrl.sendMessage(makeMsg('ship it'));
+  await rig.ctrl.sendMessage(makeMsg('ship it', [makeCompleteAttachment('plan.png')]));
   rig.acpClient.holdReplay = true;
   rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
   rig.acpClient.emitUpdate(CHAT_ID, userMessageUpdate('m-1', 'ship it'));
@@ -194,9 +209,22 @@ it.each([
   const retrying = rig.ctrl.retryMessage(failed!.clientId);
   rig.acpClient.emitReplayComplete(CHAT_ID);
   await retrying;
-  rig.acpClient.promptCalls[1]!.insert('m-1');
+  const [lost, retried] = rig.acpClient.promptCalls;
+  if (c.answer === 'insert') retried!.insert('m-1');
+  else retried!.refuse(c.answer === 'refuse' ? REFUSED : WITHDRAWN);
 
-  await vi.waitFor(() => expect(rig.ctrl.getState().pendingUserMessages).toEqual({}));
+  await vi.waitFor(() => expect(rig.ctrl.getState().pendingUserMessages[failed!.clientId]?.status).not.toBe('pending'));
   await flushMicrotasks();
   expect(rig.ctrl.getState().runState.type).toBe(c.run);
+  if (c.answer === 'insert') expect(rig.ctrl.getState().pendingUserMessages).toEqual({});
+  if (c.answer !== 'refuse') return;
+  // Still recoverable: the same prompt, under the same key, with the files it uploaded.
+  expect(rig.ctrl.getState().pendingUserMessages[failed!.clientId]).toMatchObject({
+    status: 'failed',
+    deliveryUnknown: true,
+    attachmentIds: ['att-1'],
+  });
+  await rig.ctrl.retryMessage(failed!.clientId);
+  expect(rig.acpClient.promptCalls[2]!.request).toEqual(lost!.request);
+  expect(retried!.request).toEqual(lost!.request);
 });

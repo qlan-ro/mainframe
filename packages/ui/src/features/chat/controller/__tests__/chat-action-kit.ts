@@ -53,7 +53,7 @@ export function makeHost(
     sendInserted: vi.fn(),
     announceUserSend: vi.fn(),
     beginSend: () => ({ live: () => true, revision: 0 }),
-    confirmInserted: vi.fn(),
+    settleAnswered: vi.fn(),
   };
   return {
     host,
