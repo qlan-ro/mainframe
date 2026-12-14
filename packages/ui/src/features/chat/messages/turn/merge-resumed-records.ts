@@ -19,6 +19,7 @@ type Part = TranscriptMessage['content'][number];
 interface Entry {
   key: string;
   part: Part;
+  partKey: string | undefined;
   sources: readonly NativePartSource[] | undefined;
   turn: TurnItemMeta | undefined;
 }
@@ -40,21 +41,28 @@ function entriesOf(message: TranscriptMessage): Entry[] | null {
     const seen = counts.get(id) ?? 0;
     counts.set(id, seen + 1);
     const meta = metaOf(message);
-    entries.push({ key: `${id}#${seen}`, part, sources: meta?.partSources?.[index], turn: meta?.partTurns?.[index] });
+    entries.push({
+      key: `${id}#${seen}`,
+      part,
+      partKey: meta?.partKeys?.[index],
+      sources: meta?.partSources?.[index],
+      turn: meta?.partTurns?.[index],
+    });
   }
   return entries;
 }
 
-/** `entries` as `base`'s parts, the part-source and turn-stamp tables rebuilt for their new places. */
+/** `entries` as `base`'s parts, the part-key, part-source and turn-stamp tables rebuilt for their new places. */
 function withParts(base: TranscriptMessage, entries: readonly Entry[]): TranscriptMessage {
   const sources: Record<number, readonly NativePartSource[]> = {};
   entries.forEach(({ sources: found }, index) => {
     if (found) sources[index] = found;
   });
-  const { partSources: _stale, partTurns: _staleTurns, ...meta } = metaOf(base) ?? {};
-  void [_stale, _staleTurns];
+  const { partSources: _stale, partTurns: _staleTurns, partKeys: _staleKeys, ...meta } = metaOf(base) ?? {};
+  void [_stale, _staleTurns, _staleKeys];
   const mainframe = {
     ...meta,
+    ...(entries.every(({ partKey }) => partKey) && { partKeys: entries.map(({ partKey }) => partKey!) }),
     ...(Object.keys(sources).length > 0 && { partSources: sources as PartSources }),
     ...(entries.some(({ turn }) => turn) && { partTurns: entries.map(({ turn }) => turn) }),
   };

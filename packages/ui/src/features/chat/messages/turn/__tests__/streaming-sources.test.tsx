@@ -85,23 +85,17 @@ function stream() {
   return { apply, state: () => state };
 }
 
-/** The reply's text as drawn; a thought is opened first, as only an open one shows its words. */
+/** The reply's text as drawn; a thought shows its words only while open. */
 function drawn(kind: 'message' | 'thought'): Element | undefined {
   if (kind === 'message')
     return [...document.querySelectorAll('[data-text-part]')].find((el) => el.textContent?.startsWith('A'));
-  const toggle = screen.queryByTestId('chat-thought-c1-0-toggle');
-  if (toggle?.getAttribute('aria-expanded') === 'false' && !opened) {
-    opened = true;
-    fireEvent.click(toggle);
-  }
   return document.querySelector('[data-testid="chat-thought-c1-0-body"] p') ?? undefined;
 }
-let opened = false;
 
 it.each(['message', 'thought'] as const)(
   'keeps a streaming %s and its revealed text across a source gap',
   async (kind) => {
-    opened = false;
+    let opened = kind === 'message';
     const session = stream();
     const view = render(<RunThread state={session.state()} rootId="streaming-sources" />);
     await flush();
@@ -111,6 +105,11 @@ it.each(['message', 'thought'] as const)(
       const state = session.apply(batch);
       await act(async () => view.rerender(<RunThread state={state} rootId="streaming-sources" />));
       await flush();
+      const toggle = opened ? null : screen.queryByTestId('chat-thought-c1-0-toggle');
+      if (toggle) {
+        if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+        opened = true;
+      }
       for (let frame = 0; frame < 3; frame++) {
         tick(16);
         const current = drawn(kind);
