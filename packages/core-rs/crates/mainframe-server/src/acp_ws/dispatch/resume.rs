@@ -24,7 +24,7 @@ mod rows;
 #[path = "resume_seed.rs"]
 mod seed;
 use deliver::deliver_seed;
-use helpers::{ResumeFailure, fail_resume};
+use helpers::{ResumeFailure, fail_resume, refuse_moved};
 use prepare::prepare_resume;
 
 pub(super) fn start_resume(
@@ -207,6 +207,10 @@ async fn deliver_resume(
     log: DeliveryLog,
     progress: DeliveryProgress,
 ) {
+    if refuse_moved(ctx, connection, &request, session_id.as_deref()).await {
+        progress.replied.store(true, Ordering::Relaxed);
+        return;
+    }
     let options = resume_options(connection);
     let row_generation = rows::generation(ctx, connection, session_id.as_deref());
     let mut prepared = mainframe_adapter_api::transcript_lookup::scope(prepare_resume(
@@ -241,13 +245,25 @@ async fn deliver_resume(
     );
     drop((config_lock, commands_lock));
     connection.clear_resume_failures(session_id);
+    store_delivered(ctx, session_id, prepared, log.log, options);
+}
+
+/// What a delivered resume leaves for the next one: its completed history,
+/// the seeded revision log and the stored reply.
+fn store_delivered(
+    ctx: &Arc<AppCtx>,
+    session_id: &str,
+    mut prepared: prepare::PreparedResume,
+    log: Option<Arc<Mutex<RevisionLog>>>,
+    options: ResumeOptions,
+) {
     prepared.complete_history(ctx, session_id, options.windowed_history);
     // A cache hit leaves the log unseeded on purpose; only a resume that read
     // the transcript has the work to do.
     if !prepared.from_cache
-        && let (Some(log), Some(copy)) = (log.log, prepared.replay.seed_copy.take())
+        && let (Some(log), Some(copy)) = (log, prepared.replay.seed_copy.take())
     {
-        seed::seed_after_reply(log, copy, session_id.clone());
+        seed::seed_after_reply(log, copy, session_id.to_string());
     }
     if !prepared.from_cache {
         ctx.chat.facade_hub.persist_resume(

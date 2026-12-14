@@ -35,6 +35,7 @@ export interface AcpSessionPlaneHost {
   dispatch: (event: ChatStateEvent) => void;
   isDisposed: () => boolean;
   sendRevision?: () => number;
+  onSessionNotFound?: () => void;
 }
 
 export class AcpSessionPlane {
@@ -98,6 +99,7 @@ export class AcpSessionPlane {
       },
       onNotice: showNotice,
       onSubscriptionConfirmed: () => this.runState.confirm(),
+      onSessionNotFound: () => this.host.onSessionNotFound?.(),
       sendRevision: () => this.host.sendRevision?.(),
       onSessionUpdate: (update) => this.handleUpdate(update),
       onTurnRow: (info) => this.handleTurnRow(info),

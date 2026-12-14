@@ -178,6 +178,12 @@ pub enum ChatSurfaceEvent {
     CommandsChanged {
         chat_id: String,
     },
+    /// The chat now runs on `adapter_id`, already stored: from here on its
+    /// session belongs to that adapter's profile alone.
+    AdapterChanged {
+        chat_id: String,
+        adapter_id: String,
+    },
 }
 
 /// The observer trait itself. `Send + Sync` so it can be stored behind an
@@ -196,5 +202,7 @@ pub(crate) fn notify(surface: Option<&Arc<dyn ChatSurface>>, event: ChatSurfaceE
     }
 }
 
+#[path = "chat_surface_debug.rs"]
+mod debug;
 #[path = "chat_surface_format.rs"]
 mod format;

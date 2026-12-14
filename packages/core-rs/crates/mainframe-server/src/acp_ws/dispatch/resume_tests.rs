@@ -10,6 +10,9 @@ mod deferred_seed;
 #[path = "resume_tests_loaded_tail.rs"]
 mod loaded_tail;
 
+#[path = "resume_tests_moved.rs"]
+mod moved;
+
 #[path = "resume_tests_plans.rs"]
 mod plans;
 

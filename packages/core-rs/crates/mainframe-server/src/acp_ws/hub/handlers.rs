@@ -258,6 +258,10 @@ impl ChatSurface for FacadeHub {
             Event::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
             Event::TodosChanged { chat_id, todos } => self.handle_todos_changed(&chat_id, &todos),
             Event::CommandsChanged { chat_id } => self.handle_commands_changed(chat_id),
+            Event::AdapterChanged {
+                chat_id,
+                adapter_id,
+            } => self.handle_adapter_changed(&chat_id, &adapter_id),
         }
     }
 }

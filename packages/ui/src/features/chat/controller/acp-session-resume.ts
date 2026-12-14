@@ -16,6 +16,7 @@ import type {
   AcpSessionAttachmentHost,
   AcpSessionClientPort,
 } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
+import { rpcErrorCode, SESSION_NOT_FOUND } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import type { ReplayWindowCoordinator } from './acp-replay-coordinator';
 
 export interface ResumeSend {
@@ -23,6 +24,13 @@ export interface ResumeSend {
   cursor: ReplayCursor | undefined;
   historyWindow: HistoryWindow | undefined;
   opts: ResumeOptions;
+}
+
+type ResumeHost = Pick<AcpSessionAttachmentHost, 'getChatId' | 'onSessionNotFound'>;
+
+/** `-32002` tells the host the session left this connection's profile, or is gone. */
+function noteRefusal(host: ResumeHost, error: unknown): void {
+  if (rpcErrorCode(error) === SESSION_NOT_FOUND) host.onSessionNotFound?.();
 }
 
 /** A failure the RPC layer raised itself when the deadline passed: the daemon may still be streaming the replay. */
@@ -37,7 +45,7 @@ export function sendResume(
   replay: ReplayWindowCoordinator,
   window: ReplayWindow,
   send: ResumeSend,
-  chatId: () => string,
+  host: ResumeHost,
 ): Promise<ResumeReplyMeta | undefined> {
   const { cwd, cursor, historyWindow, opts } = send;
   const connectionGeneration = client.connectionGeneration;
@@ -48,7 +56,7 @@ export function sendResume(
   };
   return client
     .resume({
-      sessionId: chatId(),
+      sessionId: host.getChatId(),
       cwd,
       ...(cursor !== undefined && { replayFrom: cursor }),
       ...(historyWindow !== undefined && { window: historyWindow }),
@@ -61,6 +69,7 @@ export function sendResume(
         return meta;
       },
       (error: unknown) => {
+        noteRefusal(host, error);
         const live = client.connected !== false && client.connectionGeneration === connectionGeneration;
         replay.fail(window, error, live && isClientDeadline(error));
         return undefined;
@@ -71,5 +80,8 @@ export function sendResume(
 /** Membership without a subscription: no listener reads the session's frames, so no window is needed. */
 export async function resumeStateOnly(client: AcpSessionClientPort, host: AcpSessionAttachmentHost): Promise<void> {
   const cwd = await host.resolveSessionCwd();
-  await client.resume({ sessionId: host.getChatId(), cwd });
+  await client.resume({ sessionId: host.getChatId(), cwd }).catch((error: unknown) => {
+    noteRefusal(host, error);
+    throw error;
+  });
 }

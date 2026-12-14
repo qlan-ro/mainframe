@@ -42,8 +42,31 @@ pub(super) fn redelivered_gate_ids(replay: &mainframe_acp::ResumeReplay) -> Vec<
 
 use super::super::super::facade_conn::FacadeConnection;
 use mainframe_acp::rpc;
-use mainframe_types::acp::jsonrpc::RequestId;
+use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
 use tracing::error;
+
+/// `check_resume` read the chat before this resume claimed it, so a provider
+/// switch in between dropped no claim here. Read once the claim exists, a
+/// chat now on another adapter gives the claim up.
+pub(super) async fn refuse_moved(
+    ctx: &AppCtx,
+    connection: &FacadeConnection,
+    request: &JsonRpcRequest,
+    session_id: Option<&str>,
+) -> bool {
+    let Some(session_id) = session_id else {
+        return false;
+    };
+    let id = session_id.to_string();
+    let stored = ctx.core.db.call(move |db| db.chats.get(&id)).await;
+    if !matches!(stored, Ok(Some(chat)) if chat.adapter_id != connection.profile) {
+        return false;
+    }
+    let gone = rpc::session_not_found(session_id);
+    connection.send_json(&rpc::error_response(request.id.clone(), gone));
+    connection.forget_chat(session_id);
+    true
+}
 
 /// One `session/resume` delivery that never returned, as its failure path
 /// needs it.

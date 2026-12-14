@@ -280,9 +280,7 @@ export class AcpSessionAttachment {
         ? this.host.historyWindow?.(cursor)
         : undefined;
       const window = this.replay.open(cursor, { generation, connectionGeneration });
-      const reply = sendResume(client, this.replay, window, { cwd, cursor, historyWindow, opts }, () =>
-        this.host.getChatId(),
-      );
+      const reply = sendResume(client, this.replay, window, { cwd, cursor, historyWindow, opts }, this.host);
       await window.promise;
       assertCurrent(connectionGeneration);
       this.host.setHistory?.((await reply)?.history);

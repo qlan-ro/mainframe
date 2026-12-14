@@ -23,6 +23,7 @@ use crate::orchestration_hooks::OrchestrationSlot;
 use crate::types::ActiveChat;
 use crate::worktree_offer::WorktreeOfferRegistry;
 
+mod adapter_change;
 mod close;
 mod create;
 mod history;

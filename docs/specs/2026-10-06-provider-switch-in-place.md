@@ -325,7 +325,8 @@ markers, handoff ids and statuses). `FORMAT_VERSION` goes to 2, so every old sna
 **ACP replay.** No new ACP method. `get_resume_snapshot` → `get_messages` returns the composed
 list, so `session/resume` replays dividers like any system item. Revision-log cursors stay valid
 because ids are stable. The switch does not raise `Resync`; it is an ordinary append (or a removal
-when a pending segment is deleted).
+when a pending segment is deleted). Connections of the old adapter's profile lose the session once
+the switch is stored, and clients resume it on the new profile (wire-protocol Decision 44).
 
 **Idle offload and daemon restart.** Offload stores nothing new: it drops the cache and kills the
 CLI, and the next `load_chat` recomposes from rows and transcripts. `do_load_chat` composes
