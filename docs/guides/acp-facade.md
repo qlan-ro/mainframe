@@ -80,7 +80,7 @@ A client that sends none of these keys receives no `_mainframe.dev/*` notificati
 
 ## Sessions
 
-A session is a Mainframe chat, and its id is the chat id. A connection drives a session only while the session is active on it: from a successful `session/new` or `session/resume` reply until `session/close`, `session/delete`, `_mainframe.dev/session_detach` or the end of the connection. An active session streams its `session/update` frames and permission gates to the connection, and one connection can hold any number of them. A `session/prompt` for a session that is not active gets `-32002 session not found` with `data.sessionId`, and a `session/cancel` for one is ignored, so create or resume the session first. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
+A session is a Mainframe chat, and its id is the chat id. A connection drives a session only while the session is active on it: from a successful `session/new` or `session/resume` reply until `session/close`, `session/delete`, `_mainframe.dev/session_detach`, the end of the connection, or a provider switch that moves the chat to another adapter. An active session streams its `session/update` frames and permission gates to the connection, and one connection can hold any number of them. A `session/prompt` for a session that is not active gets `-32002 session not found` with `data.sessionId`, and a `session/cancel` for one is ignored, so create or resume the session first. The desktop first waits for [transcript readiness](transcript-readiness.md), allowing metadata scans and provider warmup to continue while ACP replay loads.
 
 ### Create
 
@@ -167,7 +167,7 @@ The chat's model, effort, speed and permission settings are standard ACP config 
   "params": { "sessionId": "chat_9f2a3b1c", "configId": "effort", "type": "id", "value": "high" } }
 ```
 
-The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every connection where the session is active gets the same list in a `config_option_update`, and the caller gets its copy before the reply. Changes made elsewhere reach active connections the same way: the REST config and tuning routes, a catalog refresh, or the CLI reporting the mode it actually runs in. The desktop and mobile apps change these settings through `session/set_config_option` too; only moving a chat to another provider stays on REST, because a session lives on one provider's connection.
+The reply is the full refreshed list, `{ "configOptions": [ … ] }`. Every connection where the session is active gets the same list in a `config_option_update`, and the caller gets its copy before the reply. Changes made elsewhere reach active connections the same way: the REST config and tuning routes, a catalog refresh, or the CLI reporting the mode it actually runs in. The desktop and mobile apps change these settings through `session/set_config_option` too; only moving a chat to another provider stays on REST, because a session lives on one provider's connection. Once the chat moves, every connection of the old profile drops it as a detach would and withdraws its open requests with `$/cancel_request`, and later requests there get `-32002`. ACP has no frame for this, so follow the side-band `chat.updated`, or read the chat again after a `-32002` resume, and resume it on the new adapter's socket.
 
 | `configId` | Type | Category | Values |
 |---|---|---|---|
@@ -669,7 +669,7 @@ A user-role item in the child's transcript is a message the child received. It a
 |---|---|
 | `-32700` | The frame was not JSON. |
 | `-32600` | The frame was JSON but not a JSON-RPC message, a request came before `initialize`, or `initialize` came after another request. |
-| `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services). |
+| `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services, except the `terminal/cancel` stop in [Stop one item](#stop-one-item)). |
 | `-32602` | Params failed validation; `message` says which field. Also any request other than a stop that names a child session, and a stop of an item that is unknown, has ended or offers no cancel. |
 | `-32603` | The daemon failed while handling the call. With the `resync` opt-in, a `_mainframe.dev/resync` may follow. |
 | `-32022` | Unsupported `protocolVersion`; `data` has `requested` and `supported`. |

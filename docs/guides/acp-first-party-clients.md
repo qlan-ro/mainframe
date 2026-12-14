@@ -145,7 +145,7 @@ A target goes when its item ends or withdraws `cancel`, when the client detaches
 
 The daemon tells only the client that asked how a stop went wrong. A `terminal/cancel` or `tool_call/cancel` that failed gets `-32603`, and its message says the work may still be running, which the control shows as an error. A child's failed `session/cancel` gets an `error` notice on the child, and a stop that left some process running gets a `warning` notice. Both clients show a notice from one of the chat's announced children as a toast, as they show the chat's own.
 
-The composer's Stop ends everything at once. The turn gets its `session/cancel`, each background agent and workflow gets its own stop, and each delegated task gets its REST `cancel`. A foreground agent ends with the turn. The toast counts only the agents seen to stop.
+The composer's Stop ends the turn and every sub-agent at once. The turn gets its `session/cancel`, each background agent and workflow gets its own stop on Claude, the only adapter that stops tasks one by one, and each delegated task gets its REST `cancel`. A foreground agent ends with the turn. Background shells and monitors keep running; each has its own Stop. The toast counts only the agents seen to stop.
 
 ## Leaving a session
 

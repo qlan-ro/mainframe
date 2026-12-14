@@ -24,6 +24,8 @@ Give the reader one record per finished turn, with the answer visible and the wo
 - Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Count failures and denials separately. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
+- A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and Retry reuses the send's key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
+- Show provider and Stop notices, including a sub-agent's, as toasts once per window. A Stop that fails returns the turn to running so Stop can be pressed again.
 - The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
 - Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
@@ -48,6 +50,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 - Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
 - Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
+- An agent card's Stop appears only while the daemon offers a stop for that task on this window's connection, and says Stopped only once the agent is seen to end. An unconfirmed stop after 10 seconds offers Stop again.
 - Keep Stop available during Codex inactivity. Show the ten-minute inactivity notice. Answer requests in the shared footer.
 - Preserve selection as Markdown streams. Reparse only the unfinished block, hold typing reveal during selection and reserve 240 px for images. Show alt text on failure or a 15-second timeout.
 
@@ -77,7 +80,7 @@ The Shared transcript screen places the native composer below the embedded
 transcript. It uses a 17 pt input and scrollable model and permission controls.
 Attachment, send and stop targets are 44 pt. The queue sits above the composer
 in a capped scroll area with 44 pt Edit and Remove targets. During a run, an
-empty composer offers Stop. A draft can be queued or steered into the run.
+empty composer offers Stop. A draft can be queued or steered into the run. The model, effort and permission controls and the `/` picker follow the open chat's session, sent from the embedded page, and fall back to the catalog and REST lists in a draft or before the first update. A phone change shows at once and is reverted if the session refuses it. A send whose reply was lost shows a Not confirmed alert and keeps the text in the composer.
 
 Quotes from the embedded transcript appear in the native draft. If a queued
 message leaves the queue before an edit is saved, the composer exits edit mode

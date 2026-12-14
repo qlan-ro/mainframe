@@ -14,4 +14,6 @@ Keep the virtualised list scannable by project and status. The Chats header is 4
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Wait for boot restore before showing the list, its empty state or the welcome screen. Use the composer’s selected project and branch for checkout, recent sessions and open tasks.
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.
+- Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
+- A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
