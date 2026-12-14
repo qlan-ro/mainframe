@@ -11,6 +11,7 @@ export function applyFindCommand(command: z.output<typeof embedFindCommand>) {
   if (command.action === 'close') find.close();
   else if (command.action === 'next') find.next();
   else if (command.action === 'prev') find.prev();
+  else if (command.query && command.current) find.replay(command.query, command.current);
   else {
     if (!find.isOpen) find.open();
     if (command.query !== undefined && command.query !== find.query) find.setQuery(command.query);

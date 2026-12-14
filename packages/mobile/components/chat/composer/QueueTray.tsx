@@ -58,7 +58,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
   };
 
   return (
-    <TrayCard testID="chat-queue-tray">
+    <TrayCard testID="chat-queue-tray" shrinking>
       <View className="flex-row items-center">
         <View style={{ flex: 1, minWidth: 0 }}>
           <TrayHeader
@@ -75,7 +75,11 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
       </View>
       {holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
-        <ScrollView style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          testID="chat-queue-list"
+          style={{ maxHeight: TRAY_ROW_HEIGHT * 4, flexShrink: 1 }}
+          keyboardShouldPersistTaps="handled"
+        >
           {editLocked && (
             <Text style={{ color: t.text3, fontSize: 12.5, paddingHorizontal: 12, paddingBottom: 8 }}>
               {EDIT_LOCKED_NOTE}

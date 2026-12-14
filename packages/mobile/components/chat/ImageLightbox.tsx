@@ -49,13 +49,16 @@ interface ImageLightboxProps {
 
 export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageLightboxProps) {
   const [index, setIndex] = useState(initialIndex);
+  const [presented, setPresented] = useState(false);
   const { width, height } = Dimensions.get('window');
-  useStatusBarOverride(visible && images.length > 0 ? 'light-content' : null);
+  // iOS keeps the pre-modal style while JS reports the style captured at presentation, so change it after.
+  useStatusBarOverride(visible && presented ? 'light-content' : null);
 
   // Callers that keep the lightbox mounted across opens would otherwise reuse the
   // index from the previous open, showing the wrong image.
   useEffect(() => {
     if (visible) setIndex(initialIndex);
+    else setPresented(false);
   }, [visible, initialIndex]);
 
   const image = images[index];
@@ -65,7 +68,13 @@ export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageL
   const hasNext = index < images.length - 1;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onShow={() => setPresented(true)}
+      onRequestClose={onClose}
+    >
       <View
         style={{ flex: 1, backgroundColor: MV_IMAGE_VIEWER_BACKDROP, justifyContent: 'center', alignItems: 'center' }}
       >

@@ -176,8 +176,31 @@ it('gives a restarted or reopened page the open search back once this screen is 
 
   focused.mockReturnValue(true);
   view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
-  expect(host.command).toHaveBeenCalledExactlyOnceWith('fictional-garden', 'query', 'lantern');
+  expect(host.command).toHaveBeenCalledExactlyOnceWith('fictional-garden', 'query', 'lantern', 1);
   expect(screen.getByLabelText('Find in chat')).toHaveValue('lantern');
+});
+
+it('replays the last settled match position, not one from a search still loading or for an older query', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  const report = (find: object) => {
+    host.find = { ...findState('fictional-garden'), ...find };
+    view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  };
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'apples' } });
+  report({ open: true, query: 'apples', current: 1, total: 2 });
+  report({ open: true, query: 'apples', current: 2, total: 2, loading: true });
+  host.command.mockClear();
+  report({});
+  expect(host.command).toHaveBeenCalledExactlyOnceWith('fictional-garden', 'query', 'apples', 1);
+
+  report({ open: true, query: 'apples', current: 2, total: 2 });
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'pears' } });
+  host.command.mockClear();
+  report({});
+  expect(host.command).toHaveBeenCalledExactlyOnceWith('fictional-garden', 'query', 'pears');
 });
 
 it('caps the find query at the length the page accepts', () => {
@@ -209,6 +232,9 @@ it.each([
     expect(docks()).toHaveLength(1);
     expect(docks()[0]?.parentElement).toBe(container.firstElementChild);
     if (field) expect(docks()[0]).toContainElement(screen.getByLabelText(field));
+    // Past the transcript's last point, the dock gives way instead of pushing the composer under the keyboard.
+    const dock = docks()[0] as HTMLElement;
+    expect([dock.style.flexShrink, (dock.firstElementChild as HTMLElement).style.flexShrink]).toEqual(['1', '1']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
     expect(docks()).toHaveLength(1);

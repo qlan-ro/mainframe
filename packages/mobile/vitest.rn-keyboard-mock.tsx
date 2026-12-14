@@ -1,8 +1,18 @@
 import React from 'react';
 
 // `data-keyboard-avoiding` lets tests find where the screen lifts above the keyboard.
-export const KeyboardAvoidingView = ({ children, behavior }: { children?: React.ReactNode; behavior?: string }) => (
-  <div data-keyboard-avoiding={behavior ?? 'none'}>{children}</div>
+export const KeyboardAvoidingView = ({
+  children,
+  behavior,
+  style,
+}: {
+  children?: React.ReactNode;
+  behavior?: string;
+  style?: React.CSSProperties;
+}) => (
+  <div data-keyboard-avoiding={behavior ?? 'none'} style={style}>
+    {children}
+  </div>
 );
 
 export type KeyboardEvent = { endCoordinates: { height: number; screenY: number } };

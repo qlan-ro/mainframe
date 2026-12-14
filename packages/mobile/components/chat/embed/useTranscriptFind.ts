@@ -11,8 +11,8 @@ export function useTranscriptFind(web: RefObject<WebView<unknown> | null>, docum
   const [state, setState] = useState<TranscriptFindState | null>(null);
   useEffect(() => setState(null), [generation]);
   const command = useCallback(
-    (chatId: string, action: FindAction, query?: string) => {
-      const message = JSON.stringify({ version: EMBED_VERSION, type: 'find', chatId, action, query });
+    (chatId: string, action: FindAction, query?: string, current?: number) => {
+      const message = JSON.stringify({ version: EMBED_VERSION, type: 'find', chatId, action, query, current });
       web.current?.injectJavaScript(
         `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
       );

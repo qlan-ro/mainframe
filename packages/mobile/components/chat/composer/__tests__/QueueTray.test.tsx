@@ -50,6 +50,22 @@ it('folds the queue to one line and opens it to the full text of every message w
   expect(screen.getByRole('button', { name: 'Show queued messages' })).toBeTruthy();
 });
 
+it('above the keyboard, gives up the open list height before the header or the composer', () => {
+  tray([
+    { messageId: 'm1', content: 'Red apples', attachmentIds: ['a1'] },
+    { messageId: 'm2', content: 'Green pears today', attachmentIds: ['a2'] },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  const list = screen.getByTestId('chat-queue-list');
+  expect(list).toContainElement(screen.getByRole('button', { name: 'Remove queued message 2' }));
+  // Inline values: an attached jsdom element computes the CSS default of 1 for any element.
+  const shrink = (element: HTMLElement | null) => element?.style.flexShrink;
+  const card = screen.getByTestId('chat-queue-tray');
+  const header = card.firstElementChild as HTMLElement;
+  expect(header).toContainElement(screen.getByRole('button', { name: 'Hide queued messages' }));
+  expect([shrink(card), shrink(list), shrink(header)]).toEqual(['1', '1', '']);
+});
+
 it.each([
   { name: 'no pause', head: {}, action: null },
   { name: 'a pause', head: { pauseReason: 'Stopped' }, action: 'Resume' },

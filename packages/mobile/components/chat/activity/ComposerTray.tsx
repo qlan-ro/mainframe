@@ -12,8 +12,19 @@ export function useTrayTheme(): MVTheme {
   return theme === 'dark' ? MV_DARK : MV_LIGHT;
 }
 
-/** The card that holds composer-adjacent activity: ongoing tasks, held messages. */
-export function TrayCard({ testID, children }: { testID: string; children: ReactNode }) {
+/**
+ * The card that holds composer-adjacent activity: ongoing tasks, held messages. A `shrinking`
+ * card gives up height above the keyboard; it needs a scrolling child that shrinks with it.
+ */
+export function TrayCard({
+  testID,
+  shrinking,
+  children,
+}: {
+  testID: string;
+  shrinking?: boolean;
+  children: ReactNode;
+}) {
   const t = useTrayTheme();
   return (
     <View
@@ -21,6 +32,7 @@ export function TrayCard({ testID, children }: { testID: string; children: React
       style={{
         marginHorizontal: 12,
         marginTop: 6,
+        flexShrink: shrinking ? 1 : 0,
         borderRadius: 13,
         overflow: 'hidden',
         backgroundColor: t.raised,

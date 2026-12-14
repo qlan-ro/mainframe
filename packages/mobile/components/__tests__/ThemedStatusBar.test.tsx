@@ -1,9 +1,22 @@
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { StatusBar } from 'react-native';
 import { AppState } from '../../vitest.rn-mock';
 
-const { theme } = vi.hoisted(() => ({ theme: { value: 'light' } }));
+const { theme, modal } = vi.hoisted(() => ({
+  theme: { value: 'light' },
+  modal: { show: undefined as (() => void) | undefined },
+}));
+// iOS reports a presented modal through onShow; the tests decide when presentation completes.
+vi.mock('react-native', async (importOriginal) => {
+  const native = await importOriginal<typeof import('react-native')>();
+  const Modal = ({ visible, onShow, children }: { visible?: boolean; onShow?: () => void; children?: ReactNode }) => {
+    modal.show = visible ? onShow : undefined;
+    return visible ? <div>{children}</div> : null;
+  };
+  return { ...native, Modal };
+});
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: theme.value }) }));
 vi.mock('../ui/spin', () => ({ Spin: () => null }));
 vi.mock('../../hooks/useToolImage', () => ({
@@ -64,17 +77,23 @@ describe('ThemedStatusBar', () => {
     expect(setBarStyle).not.toHaveBeenCalled();
   });
 
-  it('keeps light icons over the image viewer in the light theme, including after the app returns, and restores the theme on dismiss', () => {
+  it('turns the icons light over the image viewer only once it is presented, keeps them after the app returns, and restores the theme on dismiss', () => {
     const setBarStyle = vi.spyOn(StatusBar, 'setBarStyle');
     const { rerender } = render(screen(false));
     expect(setBarStyle).toHaveBeenLastCalledWith('dark-content', expect.any(Boolean));
 
-    rerender(screen(true));
-    expect(setBarStyle).toHaveBeenLastCalledWith('light-content', expect.any(Boolean));
-    act(() => AppState.emit('active'));
-    expect(setBarStyle).toHaveBeenLastCalledWith('light-content', false);
+    // iOS keeps the pre-modal style while JS still reports the style it captured at presentation.
+    for (let open = 0; open < 2; open++) {
+      setBarStyle.mockClear();
+      rerender(screen(true));
+      expect(setBarStyle).not.toHaveBeenCalledWith('light-content', expect.anything());
+      act(() => modal.show?.());
+      expect(setBarStyle).toHaveBeenLastCalledWith('light-content', expect.any(Boolean));
+      act(() => AppState.emit('active'));
+      expect(setBarStyle).toHaveBeenLastCalledWith('light-content', false);
 
-    rerender(screen(false));
-    expect(setBarStyle).toHaveBeenLastCalledWith('dark-content', expect.any(Boolean));
+      rerender(screen(false));
+      expect(setBarStyle).toHaveBeenLastCalledWith('dark-content', expect.any(Boolean));
+    }
   });
 });

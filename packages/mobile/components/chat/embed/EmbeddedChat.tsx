@@ -98,7 +98,7 @@ function ChatDock({
         />
       )}
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
-      <View style={search.searching ? styles.hidden : undefined}>
+      <View style={search.searching ? styles.hidden : styles.dockBody}>
         <ActiveTasksStrip chatId={chatId} />
         {!readOnly && <AgentOutboxChip chatId={chatId} />}
         {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
@@ -138,6 +138,8 @@ function TranscriptRouteSlot({
 
 const styles = StyleSheet.create({
   hidden: { display: 'none' },
+  // Only the open queue list inside gives way; the composer keeps its size.
+  dockBody: { flexShrink: 1 },
   // Leave the iOS edge recognizer room beside the WebView's scroll view.
   transcript: { position: 'absolute', top: 0, bottom: 0, start: Platform.OS === 'ios' ? 12 : 0, end: 0 },
 });
