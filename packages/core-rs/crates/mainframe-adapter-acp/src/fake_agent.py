@@ -52,6 +52,10 @@ def turn(params):
     if params["prompt"][0]["text"] == "exit":
         sys.exit(7)
     assert params["prompt"][1]["mimeType"] == "image/png"
+    update("plan", entries=[
+        {"content": "Read", "priority": "high", "status": "completed"},
+        {"content": "Edit", "priority": "_ranked", "status": "in_progress"},
+        {"content": "Skip", "priority": "low", "status": "_blocked"}])
     chunk("agent_message_chunk", "One")
     chunk("agent_message_chunk", " two")
     tool = {"title": "List files", "toolCallId": "t", "rawInput": {"command": "ls"}}
@@ -96,6 +100,7 @@ def handle(method, p):
             assert p["sessionId"] == "session-one"
         if method == "session/load":
             chunk("user_message_chunk", "Hi")
+            update("plan", entries=[{"content": "Old", "priority": "low", "status": "pending"}])
             chunk("agent_message_chunk", "Wel")
             chunk("agent_message_chunk", "come")
             return {}

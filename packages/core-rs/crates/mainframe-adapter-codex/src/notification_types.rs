@@ -159,7 +159,6 @@ pub struct PlanDeltaParams {
 pub(crate) fn handle_unmapped(method: &str) {
     match method {
         "turn/diff/updated"
-        | "turn/plan/updated"
         | "thread/closed"
         | "thread/status/changed"
         | "item/commandExecution/outputDelta"

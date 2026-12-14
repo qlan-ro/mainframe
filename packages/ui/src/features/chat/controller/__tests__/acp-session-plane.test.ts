@@ -22,6 +22,7 @@ const gate = (sessionId: string, requestId?: string) => ({
 const DISMISSED = { outcome: { outcome: 'cancelled' } };
 const usage = { sessionUpdate: 'usage_update' as const, used: 50_000, size: 200_000 };
 const queued = { messageId: 'm1', chatId: CHAT_ID, uuid: 'u1', content: 'queued', timestamp: 't' };
+const proposal = { type: 'markdown' as const, planId: 'plan-proposal-r1', content: '- a' };
 
 it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
   [
@@ -84,10 +85,15 @@ it.each<[string, (client: FakeAcpClient, id: string) => void, object[]]>([
     [{ type: 'context.usage', percentage: 25, totalTokens: 50_000, maxTokens: 200_000 }],
   ],
   [
-    'nothing for a plan, which is not transcript content',
-    (client, id) =>
-      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: { type: 'markdown', planId: 'p', content: '- a' } }),
-    [],
+    'each plan change, as the whole set the session now holds',
+    (client, id) => {
+      client.emitUpdate(id, { sessionUpdate: 'plan_update', plan: proposal });
+      client.emitUpdate(id, { sessionUpdate: 'plan_removed', planId: proposal.planId });
+    },
+    [
+      { type: 'plans.updated', plans: [proposal] },
+      { type: 'plans.updated', plans: [] },
+    ],
   ],
   [
     'a gate, with the carried request and the wire’s options',

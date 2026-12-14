@@ -113,7 +113,7 @@ impl SessionSinkImpl {
         if let Some(cell) = self.shared.active(&self.chat_id) {
             cell.lock_recover().chat.todos = Some(todos.clone());
         }
-        self.shared.emit(DaemonEvent::TodosUpdated {
+        self.notify_surface(ChatSurfaceEvent::TodosChanged {
             chat_id: self.chat_id.clone(),
             todos,
         });

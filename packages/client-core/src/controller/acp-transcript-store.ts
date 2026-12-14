@@ -17,7 +17,7 @@ import {
   type ApplyOutcome,
   type EntityKey,
 } from '../transcript/view-model/acp-item-accumulator';
-import type { SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { PlanContent, SessionUpdate } from '@qlan-ro/mainframe-types';
 import type { TurnRowInfo } from '../acp-turn-rows';
 import { ReplayStage } from './acp-replay-stage';
 import { newestPageStart } from './acp-window-trim';
@@ -53,6 +53,11 @@ export class AcpTranscriptStore {
   /** The published accumulator — what `refreshMessages()`/gates/reconcile read. */
   get accumulator(): AcpItemAccumulator {
     return this.visible;
+  }
+
+  /** The session's plans, as the published accumulator holds them. */
+  get plans(): PlanContent[] {
+    return [...this.visible.session.plans.values()];
   }
 
   /** What the transcript shows: the window around a jump target while one is open, else the live window. */
@@ -125,8 +130,12 @@ export class AcpTranscriptStore {
     (stage?.full ? stage.turnRows : this.visibleRows).apply(info);
   }
 
-  /** A new replay window opened — the window (via its coordinator) owns the returned stage from here on. */
+  /**
+   * A new replay window opened — the window (via its coordinator) owns the returned stage from here on.
+   * A resume resends every current plan, so a cursor window drops the plans it would otherwise keep.
+   */
   openStage(full: boolean): ReplayStage {
+    if (!full) this.visible.session.plans.clear();
     const accumulator = full ? new AcpItemAccumulator(this.resolveOptions()) : null;
     accumulator?.setReplaying(true);
     const stage = new ReplayStage(full, accumulator);

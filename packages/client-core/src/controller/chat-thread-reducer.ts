@@ -190,6 +190,11 @@ export function reduceChatThreadState(state: ChatThreadState, event: ChatStateEv
         : { ...state, authoritativeItemStreaming: event.authoritativeItemStreaming };
     case 'chat.id.adopted':
       return state.chatId === event.chatId ? state : { ...state, chatId: event.chatId };
+    case 'plans.updated': {
+      // Every replay reports its plans; an unchanged set must not move `extras`.
+      const same = state.plans.length === event.plans.length && state.plans.every((plan, i) => plan === event.plans[i]);
+      return same ? state : { ...state, plans: event.plans };
+    }
     case 'context.usage': {
       // The adapter repeats unchanged totals; a fresh slice would move `extras`
       // and re-render every consumer for nothing.

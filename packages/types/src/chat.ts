@@ -14,6 +14,8 @@ export interface TodoItem {
   content: string;
   status: 'pending' | 'in_progress' | 'completed';
   activeForm: string;
+  /** Only a provider that ranks its steps sets one. */
+  priority?: 'high' | 'medium' | 'low';
 }
 
 export type ChatEffort = EffortLevel; // back-compat alias for existing imports
