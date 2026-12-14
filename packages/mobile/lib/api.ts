@@ -56,6 +56,15 @@ export const createChat = (projectId: string, adapterId: string, assertActiveSer
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
 
+/** Ask the daemon to deliver a stalled task result again. 409 while it is still queued. */
+export const retryAgentOutboxEntry = (chatId: string, entryId: string) =>
+  withDaemon((http) =>
+    http.requestEmpty(
+      'POST',
+      `${http.apiBase(0)}/api/chats/${encodeURIComponent(chatId)}/agent-outbox/${encodeURIComponent(entryId)}`,
+    ),
+  );
+
 export const getChatSegments = (chatId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChatSegments(0, chatId));
 

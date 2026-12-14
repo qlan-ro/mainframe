@@ -1,0 +1,79 @@
+import type { ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { useUniwind } from 'uniwind';
+import { ChevronDown, ChevronUp } from 'lucide-react-native';
+import { Text } from '../../ui/text';
+import { MV_DARK, MV_LIGHT, type MVTheme } from '../../../theme/tokens';
+
+export const TRAY_ROW_HEIGHT = 44;
+
+export function useTrayTheme(): MVTheme {
+  const { theme } = useUniwind();
+  return theme === 'dark' ? MV_DARK : MV_LIGHT;
+}
+
+/** The card that holds composer-adjacent activity: ongoing tasks, held messages. */
+export function TrayCard({ testID, children }: { testID: string; children: ReactNode }) {
+  const t = useTrayTheme();
+  return (
+    <View
+      testID={testID}
+      style={{
+        marginHorizontal: 12,
+        marginTop: 6,
+        borderRadius: 13,
+        overflow: 'hidden',
+        backgroundColor: t.raised,
+        borderWidth: 0.5,
+        borderColor: t.border,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+interface TrayHeaderProps {
+  icon: ReactNode;
+  label: string;
+  labelTestID?: string;
+  expanded: boolean;
+  onToggle: () => void;
+  toggleTestID: string;
+  accessibilityLabel: string;
+}
+
+/** A one-line summary that folds and unfolds the tray's rows. */
+export function TrayHeader({
+  icon,
+  label,
+  labelTestID,
+  expanded,
+  onToggle,
+  toggleTestID,
+  accessibilityLabel,
+}: TrayHeaderProps) {
+  const t = useTrayTheme();
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  return (
+    <Pressable
+      testID={toggleTestID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ expanded }}
+      onPress={onToggle}
+      className="flex-row items-center"
+      style={{ gap: 7, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12 }}
+    >
+      {icon}
+      <Text testID={labelTestID} numberOfLines={1} style={{ flex: 1, color: t.text2, fontSize: 13, fontWeight: '600' }}>
+        {label}
+      </Text>
+      <Chevron size={15} color={t.text3} />
+    </Pressable>
+  );
+}
+
+export function TrayDivider() {
+  return <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 12 }} />;
+}

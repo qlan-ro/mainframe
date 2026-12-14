@@ -20,3 +20,5 @@ export const Plug = Icon;
 export const ChevronLeft = Icon;
 
 export default Icon;
+export const ListChecks = Icon;
+export const Bot = Icon;

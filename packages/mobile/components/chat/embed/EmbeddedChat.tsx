@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
-import { DelegatedTasksBar } from '../DelegatedTasksBar';
+import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
@@ -14,6 +14,7 @@ import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
+import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -43,6 +44,7 @@ export function EmbeddedChat({
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry } = useTranscriptHost();
+  useTaskResultToasts(chatId);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
@@ -55,8 +57,8 @@ export function EmbeddedChat({
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
       <ChatHeader openedTask={openedTask} chat={chat} isWorking={state.chatId === chatId && state.running} />
       <ChatQuotaPill adapterId={chat?.adapterId} />
-      <DelegatedTasksBar chatId={chatId} />
       <TranscriptRouteSlot {...{ hostName, focused, failure, retry }} />
+      <ActiveTasksStrip chatId={chatId} />
       {!readOnly && <AgentOutboxChip chatId={chatId} />}
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}
     </SafeAreaView>
