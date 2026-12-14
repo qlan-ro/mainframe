@@ -1,6 +1,7 @@
 {
   "about": "Observed on 2026-12-13: a mainframe-daemon debug build of main at 0a572cd47, run by `run` in mock mode with both fixture roots registered. A record to compare migration builds against, never a pass criterion: an integrated build passes only when `run` without --known-failures exits 0. `blockedBy` marks a scenario stopped by a missing prerequisite before its own checks; a change of kind fails a comparison run.",
   "baseline": "0a572cd47dceeb9afa439c9efcd03411577a60c6",
+  "groups": ["standard"],
   "failures": {
     "transport.pairing-boundary": {
       "reason": "The boundary held (401 without and with a bad token, 101 paired, 404 for an unknown profile); the closing session/list answered -32601.",

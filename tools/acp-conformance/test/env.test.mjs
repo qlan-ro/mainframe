@@ -57,17 +57,23 @@ describe('run root removal', () => {
 });
 
 describe('run against a stand-in daemon executable', () => {
-  test('starts it isolated, drives it, stops it and deletes the root', async () => {
+  test('starts one isolated daemon per fixture group, drives each, stops them and deletes the roots', async () => {
     process.env.ACP_CONFORMANCE_DISPOSABLE = '1';
     process.env.ACP_CONFORMANCE_FIXTURE_SECRET = 'fictional-value-that-must-not-leak';
     const lines = [];
     const only = ['transport.pairing-boundary', 'init.handshake', 'session.unregistered-cwd', 'prompt.insert-idle'];
+    only.push('permission.offered-option');
     const bin = mkdtempSync(join(realpathSync(tmpdir()), 'acp-conformance-bin-'));
     const code = await run({ daemon: fakeDaemon(bin), only, keep: true, turnMs: 200 }, (line) => lines.push(line));
     rmSync(bin, { recursive: true });
-    const root = /disposable daemon: (\S+)/.exec(lines.join('\n'))[1];
+    const roots = [...lines.join('\n').matchAll(/disposable daemon: (\S+) \(group (\S+),/g)];
+    const [root] = roots.map((match) => match[1]);
     try {
       assert.equal(code, 0, lines.join('\n'));
+      assert.deepEqual(
+        roots.map((match) => match[2]),
+        ['standard', 'permission'],
+      );
       const seen = JSON.parse(readFileSync(join(root, 'data', 'seen-env.json'), 'utf8'));
       for (const key of ['HOME', 'MAINFRAME_DATA_DIR', 'E2E_RECORDINGS_DIR']) {
         assert.ok(!relative(root, seen[key]).startsWith('..'), `${key} stays inside the run root`);
@@ -90,8 +96,8 @@ describe('run against a stand-in daemon executable', () => {
       );
     } finally {
       delete process.env.ACP_CONFORMANCE_FIXTURE_SECRET;
-      removeRoot(root);
+      roots.forEach((match) => removeRoot(match[1]));
     }
-    assert.ok(!existsSync(root));
+    assert.ok(roots.every((match) => !existsSync(match[1])));
   });
 });

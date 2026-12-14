@@ -1,5 +1,8 @@
 // Session state for the self-test mock agent: what a conformant ACP v2 agent
-// keeps across connections. Turns finish on a timer, like a slow model.
+// keeps across connections. Standard turns finish on a timer, like a slow
+// model; a fixture group's `flow` runs its own turn instead.
+
+import { MockGates } from './mock-gates.mjs';
 
 export const REPLY = 'Mock agent fixture reply.';
 
@@ -36,11 +39,17 @@ export function configOptions(config) {
   ];
 }
 
+const HISTORY = new Set(['user_message', 'agent_message', 'tool_call_update', 'session_message']);
+
 export class MockStore {
-  constructor({ turnMs = 150, reply = REPLY } = {}) {
+  constructor({ turnMs = 150, reply = REPLY, flow, defects = new Set() } = {}) {
     this.turnMs = turnMs;
-    this.reply = reply;
+    this.replyText = reply;
+    this.flow = flow;
+    this.defects = defects;
+    this.gates = new MockGates(defects);
     this.sessions = new Map();
+    this.children = new Map();
     this.projects = new Set();
     this.counter = 0;
   }
@@ -80,36 +89,64 @@ export class MockStore {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  broadcast(session, update) {
-    for (const viewer of session.viewers) viewer.notify(session.id, update);
+  /** Sends `update` to every viewer of `session`, as an update of `as` (the session itself or one of its children). */
+  broadcast(session, update, as = session.id) {
+    for (const viewer of session.viewers) {
+      if (viewer.active.has(session.id)) viewer.send({ method: 'session/update', params: { sessionId: as, update } });
+    }
+  }
+
+  /** Broadcasts `update` and keeps it in the replayable history when it is transcript content. */
+  emit(session, update, as = session.id) {
+    if (HISTORY.has(update.sessionUpdate)) session.history.push({ sessionId: as, update });
+    this.broadcast(session, update, as);
+  }
+
+  setState(session, state) {
+    session.state = state;
+    this.broadcast(session, { sessionUpdate: 'state_update', state });
+  }
+
+  /** Announces or patches child `childId` on its parent, mirroring a reported state on the child. */
+  announce(session, childId, fields) {
+    this.children.set(childId, session.id);
+    this.broadcast(session, { sessionUpdate: 'subagent_update', sessionId: childId, ...fields });
+    if (fields.state) this.broadcast(session, { sessionUpdate: 'state_update', ...fields.state }, childId);
+  }
+
+  reply(session) {
+    const content = [{ type: 'text', text: this.replyText }];
+    this.emit(session, { sessionUpdate: 'agent_message', messageId: this.id('msg_agent'), content });
+  }
+
+  endTurn(session, stopReason) {
+    session.flowActive = false;
+    session.state = 'idle';
+    this.broadcast(session, { sessionUpdate: 'state_update', state: 'idle', stopReason });
   }
 
   /** Inserts a user message, records its key, reports it and starts work if idle. */
   insert(session, prompt, key, respond) {
     const messageId = this.id('msg_user');
     if (key !== undefined && key !== null) session.keys.set(key, messageId);
-    const update = { sessionUpdate: 'user_message', messageId, content: prompt };
-    session.history.push(update);
-    this.broadcast(session, update);
+    this.emit(session, { sessionUpdate: 'user_message', messageId, content: prompt });
     respond({ messageId });
     this.startTurn(session);
   }
 
   startTurn(session) {
-    session.state = 'running';
-    this.broadcast(session, { sessionUpdate: 'state_update', state: 'running' });
-    session.timer = setTimeout(() => this.finishTurn(session), this.turnMs);
+    this.setState(session, 'running');
+    if (!this.flow) {
+      session.timer = setTimeout(() => this.finishTurn(session), this.turnMs);
+      return;
+    }
+    session.flowActive = true;
+    this.flow(this, session);
   }
 
   finishTurn(session) {
     session.timer = null;
-    const reply = {
-      sessionUpdate: 'agent_message',
-      messageId: this.id('msg_agent'),
-      content: [{ type: 'text', text: this.reply }],
-    };
-    session.history.push(reply);
-    this.broadcast(session, reply);
+    this.reply(session);
     const next = session.held.shift();
     if (next) {
       this.insertHeld(session, next);
@@ -122,9 +159,7 @@ export class MockStore {
   insertHeld(session, held) {
     const messageId = this.id('msg_user');
     if (held.key) session.keys.set(held.key, messageId);
-    const update = { sessionUpdate: 'user_message', messageId, content: held.prompt };
-    session.history.push(update);
-    this.broadcast(session, update);
+    this.emit(session, { sessionUpdate: 'user_message', messageId, content: held.prompt });
     held.respond({ messageId });
     session.timer = setTimeout(() => this.finishTurn(session), this.turnMs);
   }
@@ -132,6 +167,10 @@ export class MockStore {
   /** Stops foreground work and drops held prompts; returns whether work was running. */
   cancel(session) {
     for (const held of session.held.splice(0)) held.fail(-32800, 'Request cancelled');
+    if (session.flowActive) {
+      this.gates.withdraw(session);
+      return true;
+    }
     if (session.state !== 'running') return false;
     clearTimeout(session.timer);
     session.timer = null;

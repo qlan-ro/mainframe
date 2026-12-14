@@ -16,7 +16,7 @@ import {
   verifyVendored,
 } from '../lib/pin.mjs';
 import { EXAMPLES_FILE, exampleProblems } from '../lib/spec-commands.mjs';
-import { loadKnownFailures } from '../smoke/smoke-commands.mjs';
+import { readKnownFailures } from '../smoke/smoke-commands.mjs';
 import { SchemaValidator, UnsupportedSchemaError } from '../lib/validator.mjs';
 
 const spec = loadPinnedSpec();
@@ -85,24 +85,39 @@ describe('session update examples', () => {
 });
 
 describe('known failures', () => {
-  test('the recorded baseline loads: every id names a scenario and has a reason', () => {
-    const listed = loadKnownFailures(join(HARNESS_ROOT, 'baselines', 'main-0a572cd47.json'));
-    assert.ok(Object.keys(listed).length > 0);
+  test('the recorded baseline loads: every id names a scenario and has a reason, within the standard group', () => {
+    const { failures, groups } = readKnownFailures(join(HARNESS_ROOT, 'baselines', 'main-0a572cd47.json'));
+    assert.ok(Object.keys(failures).length > 0);
+    assert.deepEqual(groups, ['standard']);
   });
 
   const REFUSED = [
-    { name: 'a stale id', failures: { 'session.renamed': 'x' }, match: /unknown scenario ids session\.renamed/ },
+    {
+      name: 'a stale id',
+      file: { failures: { 'session.renamed': 'x' } },
+      match: /unknown scenario ids session\.renamed/,
+    },
     {
       name: 'an entry without a reason',
-      failures: { 'init.handshake': { blockedBy: 'session/new' } },
+      file: { failures: { 'init.handshake': { blockedBy: 'session/new' } } },
       match: /need a string reason: init\.handshake/,
     },
+    {
+      name: 'an id outside the fixture groups the record covers',
+      file: { groups: ['standard'], failures: { 'plan.proposal-gate': 'x' } },
+      match: /plan\.proposal-gate lie outside the groups it covers/,
+    },
+    {
+      name: 'an unknown fixture group',
+      file: { groups: ['standard', 'gates'] },
+      match: /groups must list fixture groups/,
+    },
   ];
-  for (const { name, failures, match } of REFUSED) {
+  for (const { name, file, match } of REFUSED) {
     test(`refuses ${name}`, () => {
       const path = join(scratch, 'refused.json');
-      writeFileSync(path, JSON.stringify({ failures }));
-      assert.throws(() => loadKnownFailures(path), match);
+      writeFileSync(path, JSON.stringify(file));
+      assert.throws(() => readKnownFailures(path), match);
     });
   }
 });

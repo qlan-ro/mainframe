@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { MARKER } from '../../smoke/guard.mjs';
 import { removeRoot } from '../../smoke/env.mjs';
 import { MockConnection } from './mock-agent.mjs';
+import { FLOWS } from './mock-flows.mjs';
 import { MockStore, REPLY } from './mock-store.mjs';
 import { startWsServer } from './ws-server.mjs';
 
@@ -24,12 +25,13 @@ export function makeRoot(port = 0) {
   return { root, cwd, otherCwd, unregisteredCwd, writeMarker };
 }
 
-/** A mock agent behind a real WebSocket on loopback; `defects` names rules it breaks. */
-export async function startMockTarget({ defects = [], turnMs = 150 } = {}) {
-  const store = new MockStore({ turnMs });
+/** A mock agent behind a real WebSocket on loopback, running fixture `group`; `defects` names rules it breaks. */
+export async function startMockTarget({ defects = [], turnMs = 150, group = 'standard' } = {}) {
+  const broken = new Set(defects);
+  const store = new MockStore({ turnMs, flow: FLOWS[group], defects: broken });
   const server = await startWsServer({
     profile: PROFILE,
-    onConnection: (conn) => new MockConnection(conn, store, new Set(defects)),
+    onConnection: (conn) => new MockConnection(conn, store, broken),
   });
   const { root, cwd, otherCwd, unregisteredCwd, writeMarker } = makeRoot();
   writeMarker(server.port);
