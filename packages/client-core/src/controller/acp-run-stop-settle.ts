@@ -8,10 +8,9 @@
  * `run.stopped` can race the new text part's own mount and pop it before it
  * has a chance to stream (Fable test 7). `scheduleStop()` waits
  * `RUN_STOP_SETTLE_MS` before dispatching, giving that race a window to
- * resolve in the right order; `cancel()` is called before forwarding a
- * daemon `run.started` (the facade's own `running` or a side-band backstop).
- * A local send calls `flush()` instead: the run the daemon ended stops first,
- * so the send starts its own run rather than adopting the ended one.
+ * resolve in the right order; `cancel()` is called before forwarding ANY
+ * `run.started`, from any source (the facade's own `running`, the
+ * optimistic dispatch on send, or a side-band backstop).
  */
 import type { ChatStateEvent } from './chat-thread-state';
 
@@ -31,13 +30,6 @@ export class RunStopSettle {
     if (this.timer === null) return;
     clearTimeout(this.timer);
     this.timer = null;
-  }
-
-  /** Dispatches an armed stop now, if any. */
-  flush(): void {
-    if (this.timer === null) return;
-    this.cancel();
-    this.host.dispatch({ type: 'run.stopped' });
   }
 
   /** Arms (replacing any existing) a deferred `run.stopped`. */

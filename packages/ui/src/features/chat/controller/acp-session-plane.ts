@@ -192,12 +192,12 @@ export class AcpSessionPlane {
   }
 
   dispose(): void {
-    this.endPendingStop();
+    this.cancelPendingStop();
     this.attachment.dispose();
   }
 
-  endPendingStop(land = false): void {
-    this.runState.endStop(land);
+  cancelPendingStop(): void {
+    this.runState.cancelStop();
   }
 
   private handleUpdate(update: SessionUpdate): void {

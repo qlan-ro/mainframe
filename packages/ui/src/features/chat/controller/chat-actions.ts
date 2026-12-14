@@ -44,8 +44,8 @@ export interface ChatActionHost {
   sendPrompt(text: string, meta: PromptSendMeta, key: string, live?: () => boolean): Promise<PromptSubmission>;
   /** Call once a send has started its run: what a Stop since then makes of it. */
   beginSend(): SendAttempt;
-  /** The daemon answered `attempt` as inserted: its run settles against the daemon's own state. */
-  confirmInserted(attempt: SendAttempt): void;
+  /** The daemon answered `attempt`, in or not: its run settles against the daemon's own state. */
+  settleAnswered(attempt: SendAttempt, uncertain?: boolean): void;
   promptExtensions(): PromptExtensions;
   /** Whether a send held behind a running turn shows as a queue row. */
   showsQueue(): boolean;
