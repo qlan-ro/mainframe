@@ -89,11 +89,8 @@ impl SessionSinkImpl {
     /// what `on_permission` emits for a freshly enqueued front request.
     pub(super) fn promote_next(&self, next: Option<ControlRequest>) {
         if let Some(next) = next {
-            self.notify_surface(ChatSurfaceEvent::GateRaised {
-                chat_id: self.chat_id.clone(),
-                request: next.clone(),
-            });
             self.shared.permission_push(&self.chat_id, &next.tool_name);
+            self.notify_surface(self.shared.gate_raised(&self.chat_id, next));
         }
         if let Some(cell) = self.shared.active(&self.chat_id) {
             let chat = cell.lock_recover().chat.clone();

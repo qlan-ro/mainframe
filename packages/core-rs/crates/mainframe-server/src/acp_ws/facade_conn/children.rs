@@ -30,6 +30,14 @@ impl FacadeConnection {
         });
     }
 
+    /// The gate `rpc_id` closed: the child that asked goes on, unless it
+    /// still waits on another.
+    pub(super) fn send_settled(&self, chat_id: &str, rpc_id: &str) {
+        self.with_children(chat_id, |children| {
+            self.send_scoped(children.on_settled(rpc_id));
+        });
+    }
+
     /// The task to stop for a client's cancel of `target` on `session_id`.
     pub(crate) fn cancel_target(
         &self,

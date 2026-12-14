@@ -45,7 +45,7 @@ fn prepare_replay(
     updates.push(running_state(
         port,
         &resume.session_id,
-        snapshot.pending.is_some(),
+        snapshot.pending.as_ref(),
     ));
 
     let response = success_response(

@@ -106,6 +106,7 @@ The activity bar still lists background work from the side-band `background.*` e
 - `toolCallResult` leaves a launching call's `terminal` and `session` entries out of its result.
 - `AcpSessionState.terminals` keeps the newest 64 KiB of each terminal's output.
 - A child's `terminal_update` and `state_update`, its own `background` list included, never reach the root.
+- A background agent's permission request keeps its card on the root chat when a Stop cancels the turn and when the turn ends, and the root never reads `requires_action` for it.
 
 Stop follows the same split. While a turn runs, the desktop's Stop sends `session/cancel`, which stops the turn and leaves background shells, agents and workflows running. While the chat is idle, the desktop's Stop on a Claude chat calls the REST `interrupt` route, which still stops everything.
 

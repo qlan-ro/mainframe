@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn request(request_id: &str) -> ControlRequest {
+pub(super) fn request(request_id: &str) -> ControlRequest {
     ControlRequest {
         request_id: request_id.to_string(),
         tool_name: "Bash".to_string(),

@@ -8,7 +8,7 @@ use mainframe_types::adapter::ControlBehavior;
 
 use super::*;
 use crate::chat_manager::construct::Collaborators;
-use crate::permission_manager::PermissionManager;
+use crate::permission_manager::{PermissionManager, Withdrawal};
 use crate::test_support::{FakeDeps, FakeSession, test_chat};
 
 /// A permission handler over the shared fake with "chat-1" stored but not
@@ -114,11 +114,13 @@ async fn only_an_answer_to_a_live_request_starts_the_chat() {
 /// decides whether the next answer counts.
 #[tokio::test]
 async fn a_stop_in_flight_refuses_an_answer_and_its_outcome_decides_the_next() {
-    type Outcome = fn(&mut PermissionManager, Vec<ControlRequest>);
+    type Outcome = fn(&mut PermissionManager, Withdrawal);
     let worked: Outcome = |perms, taken| {
         perms.settle("chat-1", taken);
     };
-    let failed: Outcome = |perms, taken| perms.restore("chat-1", taken);
+    let failed: Outcome = |perms, taken| {
+        perms.restore("chat-1", taken);
+    };
     let failed_after_a_cli_cancel: Outcome = |perms, taken| {
         perms.cancel("chat-1", "r1");
         perms.restore("chat-1", taken);
@@ -134,7 +136,11 @@ async fn a_stop_in_flight_refuses_an_answer_and_its_outcome_decides_the_next() {
     ] {
         let h = Harness::new();
         h.enqueue("r1");
-        let taken = h.shared.permissions.lock_recover().withdraw("chat-1");
+        let taken = h
+            .shared
+            .permissions
+            .lock_recover()
+            .withdraw("chat-1", |_| true);
 
         let early = h.handler.respond_to_permission("chat-1", allow("r1")).await;
         assert!(matches!(early, Err(PermissionError::Stopping(_))), "{case}");

@@ -123,8 +123,7 @@ impl ChildProjection {
     /// The root's state is about to go out. After a replay, each announced
     /// child's current state goes first. When the root's turn ends, a child
     /// still reported working whose end was never seen becomes `unknown`,
-    /// unless it runs in the background; once the root resumes after a
-    /// request, a child that waited on one is working again.
+    /// unless it runs in the background.
     pub(super) fn on_root_state(&mut self, state: &SessionState, out: &mut Vec<ScopedUpdate>) {
         self.root_running = matches!(
             state,
@@ -142,7 +141,6 @@ impl ChildProjection {
                 ) if !entry.launch.is_background() => {
                     SessionState::Unknown(UnknownStateUpdate::default())
                 }
-                (SessionState::Running(_), Some(SessionState::RequiresAction(_))) => running(),
                 _ => continue,
             };
             self.transition(child, next, out);

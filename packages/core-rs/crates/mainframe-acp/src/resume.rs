@@ -8,6 +8,7 @@ use mainframe_types::acp::session::{ResumeSessionRequest, ResumeSessionResponse}
 use mainframe_types::acp::update::{
     IdleStateUpdate, RunningStateUpdate, SessionState as WireSessionState, SessionUpdate,
 };
+use mainframe_types::adapter::ControlRequest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -147,8 +148,13 @@ fn parse_resume_params(request: JsonRpcRequest) -> Result<ResumeSessionRequest, 
 
 /// The replay's closing `state_update`: `running` carries the daemon's
 /// recorded turn start (never a per-connection `now`), `requires_action` the
-/// same while a gate holds the turn, `idle` clears it.
-fn running_state(port: &dyn ResumePort, session_id: &str, gated: bool) -> SessionUpdate {
+/// same while the `pending` gate holds the turn, `idle` clears it.
+fn running_state(
+    port: &dyn ResumePort,
+    session_id: &str,
+    pending: Option<&ControlRequest>,
+) -> SessionUpdate {
+    let gated = pending.is_some_and(|gate| !port.gate_runs_apart(session_id, gate));
     let running = port
         .is_running(session_id)
         .then(|| RunningStateUpdate::started_at(port.turn_started_at_ms(session_id)));

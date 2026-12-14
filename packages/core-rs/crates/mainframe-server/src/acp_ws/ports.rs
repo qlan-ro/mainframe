@@ -9,7 +9,7 @@ use mainframe_chat::chat_manager::ChatManager;
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::BoxFuture;
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
-use mainframe_types::adapter::ControlResponse;
+use mainframe_types::adapter::{ControlRequest, ControlResponse};
 
 #[derive(Clone)]
 pub struct ManagerPorts {
@@ -118,6 +118,12 @@ impl ResumePort for ManagerPorts {
         self.manager
             .as_ref()
             .is_some_and(|manager| manager.is_chat_working(session_id))
+    }
+
+    fn gate_runs_apart(&self, session_id: &str, request: &ControlRequest) -> bool {
+        self.manager
+            .as_ref()
+            .is_some_and(|manager| manager.gate_runs_apart(session_id, request))
     }
 
     fn turn_started_at_ms(&self, session_id: &str) -> Option<i64> {

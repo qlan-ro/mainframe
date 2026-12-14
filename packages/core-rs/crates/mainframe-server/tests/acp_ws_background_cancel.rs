@@ -7,7 +7,7 @@ use mainframe_types::chat::MessageContent;
 use serde_json::{Value, json};
 
 use crate::background_support::{
-    end, exited, has_state, kind, lists, reporting, shell, start, update,
+    background_child, end, exited, has_state, kind, lists, reporting, shell, start, update,
 };
 use crate::gate_support::{Turn, frames_until, initialize, position, quiet};
 use crate::support::facade::{interrupted, read_until, request};
@@ -92,36 +92,10 @@ async fn a_workflow_stops_through_the_tool_call_that_stands_for_it() {
     assert_eq!(ended["status"], "cancelled", "{ended}");
 }
 
-fn background_launch() -> MessageContent {
-    serde_json::from_value(json!({ "type": "tool_use", "id": "parent", "name": "Task",
-        "input": { "prompt": "Watch the build", "description": "Watch the build",
-            "subagent_type": "Explore", "run_in_background": true } }))
-    .unwrap()
-}
-
-fn child_call() -> MessageContent {
-    serde_json::from_value(json!({ "type": "tool_use", "id": "child", "name": "Read",
-        "input": { "file_path": "/tmp/build.log" }, "parentToolUseId": "parent" }))
-    .unwrap()
-}
-
 #[tokio::test]
 async fn a_child_that_offers_cancel_stops_alone_through_its_session() {
     let mut turn = reporting().await;
-    let child = format!("{}/agent/parent", turn.facade.chat_id);
-    turn.adapter
-        .sink()
-        .on_message(vec![background_launch()], None);
-    turn.adapter
-        .sink()
-        .on_subagent_child("parent", vec![child_call()]);
-    start(
-        &turn,
-        "a1",
-        BackgroundWorkKind::Agent,
-        "parent",
-        String::new(),
-    );
+    let child = background_child(&turn);
     read_until(&mut turn.owner, |f| {
         kind(f) == "subagent_update" && update(f)["capabilities"] == json!({ "cancel": {} })
     })

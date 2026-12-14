@@ -38,6 +38,8 @@ mod transcript;
 mod acp_ws_background;
 #[path = "acp_ws_background_cancel.rs"]
 mod acp_ws_background_cancel;
+#[path = "acp_ws_background_gates.rs"]
+mod acp_ws_background_gates;
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
 #[path = "acp_ws_gate_forms.rs"]

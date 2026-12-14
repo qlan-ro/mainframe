@@ -23,6 +23,8 @@ pub enum ThrottledFrame {
     Update(SessionUpdate),
     Raw(String),
     Work(WorkFact),
+    /// The gate with this JSON-RPC id closed, behind the raise it settles.
+    Settled(String),
     Cursor(RevisionCursor),
 }
 
@@ -60,6 +62,10 @@ impl Throttle {
 
     pub fn push_work(&mut self, now_ms: i64, fact: WorkFact) -> Vec<ThrottledFrame> {
         self.push_frame(now_ms, ThrottledFrame::Work(fact))
+    }
+
+    pub fn push_settled(&mut self, now_ms: i64, rpc_id: String) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Settled(rpc_id))
     }
 
     /// Feed one revision-cursor boundary in, through the same
@@ -142,7 +148,10 @@ fn coalesce(frames: Vec<ThrottledFrame>) -> Vec<ThrottledFrame> {
 fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> {
     match merged.last_mut()? {
         ThrottledFrame::Update(update) => Some(update),
-        ThrottledFrame::Raw(_) | ThrottledFrame::Work(_) | ThrottledFrame::Cursor(_) => None,
+        ThrottledFrame::Raw(_)
+        | ThrottledFrame::Work(_)
+        | ThrottledFrame::Settled(_)
+        | ThrottledFrame::Cursor(_) => None,
     }
 }
 

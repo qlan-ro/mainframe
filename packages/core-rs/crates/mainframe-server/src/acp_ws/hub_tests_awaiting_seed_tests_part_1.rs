@@ -107,6 +107,7 @@ async fn a_buffered_raw_drains_behind_the_buffered_revision() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-1"),
+        background: false,
     });
     assert!(drain(&mut rx).is_empty());
 
@@ -137,6 +138,7 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control.clone(),
+        background: false,
     });
 
     // The snapshot reports the same gate as still pending, so the replay
@@ -181,6 +183,7 @@ async fn a_gate_resolved_during_the_await_is_not_raised_by_the_drain() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: control_request("req-3"),
+        background: false,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
         chat_id: "chat-1".to_string(),

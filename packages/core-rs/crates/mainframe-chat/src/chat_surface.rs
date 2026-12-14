@@ -75,17 +75,21 @@ pub enum ChatSurfaceEvent {
         delta: DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     },
+    /// `background`: the request comes from work that runs apart from the
+    /// turn, so the turn does not wait on it.
     GateRaised {
         chat_id: String,
         request: ControlRequest,
+        background: bool,
     },
     GateResolved {
         chat_id: String,
         request_id: String,
     },
-    /// The last gate the running turn waited on was answered and the turn
-    /// goes on. A Stop, the turn's end or the session's exit settles gates
-    /// without it.
+    /// The running turn waits on no gate any more: the last one it waited on
+    /// was answered or withdrawn, and any request still open belongs to
+    /// background work. A Stop, the turn's end or the session's exit settles
+    /// gates without it.
     ForegroundResumed {
         chat_id: String,
     },

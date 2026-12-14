@@ -193,6 +193,7 @@ impl FacadeConnection {
             ThrottledFrame::Update(update) => self.send_update(chat_id, update),
             ThrottledFrame::Raw(payload) => self.send_request(chat_id, payload),
             ThrottledFrame::Work(fact) => self.send_work(chat_id, fact),
+            ThrottledFrame::Settled(rpc_id) => self.send_settled(chat_id, &rpc_id),
             ThrottledFrame::Cursor(cursor) => {
                 if self.is_revision_cursors_opted_in() {
                     self.send_json(&mainframe_acp::cursor_notification(chat_id, &cursor));

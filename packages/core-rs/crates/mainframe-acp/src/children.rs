@@ -54,6 +54,8 @@ pub struct ChildProjection {
     /// Report each announced child's current state before the next root state.
     resync: bool,
     work: work::Work,
+    /// The JSON-RPC id of each request still open on a child, and the child.
+    open: HashMap<String, usize>,
 }
 
 struct Seen {
@@ -83,6 +85,7 @@ impl ChildProjection {
             replayed: Vec::new(),
             resync: false,
             work: work::Work::default(),
+            open: HashMap::new(),
         }
     }
 

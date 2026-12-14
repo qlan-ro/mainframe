@@ -79,6 +79,8 @@ pub(crate) enum StreamOp {
     /// A fact about the chat's background work, for a connection whose
     /// provider reports it.
     Work(Box<mainframe_acp::children::WorkFact>),
+    /// The gate with this JSON-RPC id was answered or withdrawn.
+    GateSettled(String),
     /// The full history's encoding, once it loads behind a first window read
     /// from adapter pages: the stream is rebased onto its ordinals and held
     /// items whose turn stamp differs are re-sent

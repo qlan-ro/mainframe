@@ -2,9 +2,11 @@
 //! reports background work, the tasks it runs, and the frames that show them.
 
 use mainframe_background_tasks::tracker::{BackgroundTaskTracker, TaskSeed, TerminalUpdate};
+use mainframe_types::adapter::ControlRequest;
 use mainframe_types::background_task::{
     BackgroundTaskStatus, BackgroundTaskToolName, BackgroundWorkKind,
 };
+use mainframe_types::chat::MessageContent;
 use serde_json::{Value, json};
 
 use crate::gate_support::{Turn, running_on};
@@ -54,6 +56,35 @@ pub fn shell(turn: &Turn, id: &str) {
         &format!("use-{id}"),
         String::new(),
     );
+}
+
+/// A subagent the turn launched in the background, as task `a1`, with one
+/// tool call `child` of its own. Returns the child's session id.
+pub fn background_child(turn: &Turn) -> String {
+    let launch = json!({ "type": "tool_use", "id": "parent", "name": "Task",
+        "input": { "prompt": "Watch the build", "description": "Watch the build",
+            "subagent_type": "Explore", "run_in_background": true } });
+    let call = json!({ "type": "tool_use", "id": "child", "name": "Read",
+        "input": { "file_path": "/tmp/build.log" }, "parentToolUseId": "parent" });
+    let content = |block: Value| serde_json::from_value::<MessageContent>(block).unwrap();
+    let sink = turn.adapter.sink();
+    sink.on_message(vec![content(launch)], None);
+    sink.on_subagent_child("parent", vec![content(call)]);
+    start(
+        turn,
+        "a1",
+        BackgroundWorkKind::Agent,
+        "parent",
+        String::new(),
+    );
+    format!("{}/agent/parent", turn.facade.chat_id)
+}
+
+/// A permission request for the background child's own tool call.
+pub fn child_gate(request_id: &str) -> ControlRequest {
+    serde_json::from_value(json!({ "requestId": request_id, "toolName": "Read",
+        "toolUseId": "child", "input": { "file_path": "/tmp/build.log" }, "suggestions": [] }))
+    .unwrap()
 }
 
 /// The provider reports how task `id` ended.

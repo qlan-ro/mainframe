@@ -198,6 +198,7 @@ pub(super) fn run_op(
         StreamOp::Blocked { started_at_ms } => stream.on_blocked(now, started_at_ms),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),
         StreamOp::Work(fact) => stream.push_work(*fact, now),
+        StreamOp::GateSettled(rpc_id) => stream.push_settled(rpc_id, now),
         StreamOp::Retry(marker) => {
             stream.on_retry(marker);
             Vec::new()

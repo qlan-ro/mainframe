@@ -225,9 +225,12 @@ impl PermissionManager {
 }
 
 mod stop;
+pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]
 mod cancel_tests;
+#[cfg(test)]
+mod stop_tests;
 
 fn ends_permission_search(msg: &ChatMessage) -> bool {
     let has_user_text = msg.r#type == ChatMessageType::User

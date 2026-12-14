@@ -1,6 +1,7 @@
-use mainframe_types::adapter::InterruptOutcome;
+use mainframe_types::adapter::{ControlRequest, InterruptOutcome};
 
 use super::*;
+use crate::permission_manager::Withdrawal;
 
 /// What a Stop ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,10 +116,15 @@ impl ChatLifecycleManager {
             return Ok(self.stop_idle(chat_id, scope).await);
         }
         self.pause_interrupted_queue(chat_id, session.adapter_id());
+        let turn = (scope == StopScope::Turn).then(|| self.shared.turn_requests(chat_id));
+        let covers = |request: &ControlRequest| {
+            let id = &request.request_id;
+            turn.as_ref().is_none_or(|turn| turn.contains(id))
+        };
         // Taken before the interrupt so the CLI's own cancellations find nothing to promote.
         let (withdrawn, marked) = {
             let mut perms = self.shared.permissions.lock_recover();
-            let withdrawn = perms.withdraw(chat_id);
+            let withdrawn = perms.withdraw(chat_id, covers);
             let marked = !maintenance && perms.mark_interrupted(chat_id);
             if maintenance {
                 perms.clear_interrupted(chat_id);
@@ -179,17 +185,28 @@ impl ChatLifecycleManager {
         &self,
         chat_id: &str,
         outcome: Result<(), AdapterError>,
-        withdrawn: Vec<mainframe_types::adapter::ControlRequest>,
+        withdrawn: Withdrawal,
     ) -> Result<(), AdapterError> {
         let permissions = &self.shared.permissions;
         if let Err(err) = outcome {
             warn!(error = ?err, chat_id, "interrupt failed, its gates stay open");
-            permissions.lock_recover().restore(chat_id, withdrawn);
+            let exposed = permissions.lock_recover().restore(chat_id, withdrawn);
+            self.raise_exposed(chat_id, exposed);
             return Err(err);
         }
-        let settled = permissions.lock_recover().settle(chat_id, withdrawn);
+        let (settled, exposed) = permissions.lock_recover().settle(chat_id, withdrawn);
         self.settle_gates(chat_id, settled);
+        self.raise_exposed(chat_id, exposed);
         Ok(())
+    }
+
+    /// A kept request that the Stop moved to the front goes out as the gate.
+    fn raise_exposed(&self, chat_id: &str, exposed: Option<ControlRequest>) {
+        if let Some(request) = exposed {
+            self.shared.permission_push(chat_id, &request.tool_name);
+            let raised = self.shared.gate_raised(chat_id, request);
+            self.event_handler.notify_chat_surface(raised);
+        }
     }
 
     /// Gates the daemon stopped waiting on: every client still holding one is

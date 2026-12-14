@@ -10,10 +10,11 @@
 //! of order. Updates come from comparing the state before and after the
 //! change, never from what was sent before, so nothing assumes a delivery.
 //!
-//! Only the transcript's last turn can be running or hold a gate. The last
-//! turn is known while the hub encodes the chat's revisions (someone is
-//! attached, or a revision log records them); otherwise it is unknown until
-//! the next revision or a resume snapshot names it.
+//! Only the transcript's last turn can be running, and it carries every open
+//! gate, a background child's included, whichever turn started that child.
+//! The last turn is known while the hub encodes the chat's revisions (someone
+//! is attached, or a revision log records them); otherwise it is unknown
+//! until the next revision or a resume snapshot names it.
 //!
 //! A run's end is recorded against the turn it ran in, read when it ends
 //! from the chat's display (the live handle every revision carries, kept

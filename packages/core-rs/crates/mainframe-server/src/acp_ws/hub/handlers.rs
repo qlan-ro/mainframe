@@ -114,12 +114,21 @@ impl FacadeHub {
         self.rows_revised(chat_id, delta);
     }
 
-    pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
+    /// A gate of `background` work leaves the turn running: only the child
+    /// that asks reports the wait.
+    pub(super) fn handle_gate_raised(
+        &self,
+        chat_id: &str,
+        request: ControlRequest,
+        background: bool,
+    ) {
         self.propose_plan(chat_id, &request);
         self.rows_gate_raised(chat_id, &request.request_id, || {
             self.raise_gate(chat_id, &request);
         });
-        self.block_foreground(chat_id);
+        if !background {
+            self.block_foreground(chat_id);
+        }
     }
 
     /// A connection still holding the gate did not answer it (the answer path
@@ -129,6 +138,7 @@ impl FacadeHub {
         self.locked_registry().mark_resolved(chat_id, request_id);
         self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
+        self.apply_stream_op(chat_id, StreamOp::GateSettled(rpc_id.clone()));
         let withdrawal = rpc::cancel_request_notification(&gate_request_id(request_id));
         for entry in self.connections.iter() {
             let connection = entry.value();
@@ -206,56 +216,49 @@ impl FacadeHub {
 /// Dispatch only: every arm delegates to one of the handlers above.
 impl ChatSurface for FacadeHub {
     fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
+        use ChatSurfaceEvent as Event;
         match event {
             // Acceptance already rides the `session/prompt` response
             // (`PromptResponse` + queued `_meta`), not a stream frame.
-            ChatSurfaceEvent::TurnAccepted { .. } => {}
-            ChatSurfaceEvent::TurnStarted {
+            Event::TurnAccepted { .. } => {}
+            Event::TurnStarted {
                 chat_id,
                 started_at_ms,
             } => self.handle_turn_started(&chat_id, started_at_ms),
-            ChatSurfaceEvent::TurnFinished {
+            Event::TurnFinished {
                 chat_id,
                 stop_reason: reason,
             } => self.handle_turn_finished(&chat_id, reason),
-            ChatSurfaceEvent::DisplayRevision {
+            Event::DisplayRevision {
                 chat_id,
                 delta,
                 streaming,
             } => self.handle_display_revision(&chat_id, &delta, streaming),
-            ChatSurfaceEvent::GateRaised { chat_id, request } => {
-                self.handle_gate_raised(&chat_id, request);
-            }
-            ChatSurfaceEvent::GateResolved {
+            Event::GateRaised {
+                chat_id,
+                request,
+                background,
+            } => self.handle_gate_raised(&chat_id, request, background),
+            Event::GateResolved {
                 chat_id,
                 request_id,
             } => self.handle_gate_resolved(&chat_id, &request_id),
-            ChatSurfaceEvent::ForegroundResumed { chat_id } => self.resume_foreground(&chat_id),
-            ChatSurfaceEvent::Retry {
+            Event::ForegroundResumed { chat_id } => self.resume_foreground(&chat_id),
+            Event::Retry {
                 chat_id,
                 attempt,
                 reason,
             } => self.handle_retry(&chat_id, attempt, reason),
-            ChatSurfaceEvent::QueueChanged { chat_id, refs } => {
-                self.handle_queue_changed(&chat_id, refs);
-            }
-            ChatSurfaceEvent::TranscriptCleared { chat_id } => {
-                self.handle_transcript_cleared(&chat_id);
-            }
-            ChatSurfaceEvent::Resync { chat_id } => self.handle_resync(&chat_id),
-            ChatSurfaceEvent::Compaction { chat_id, phase } => {
-                self.handle_compaction(&chat_id, phase);
-            }
-            ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
-            ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
-            ChatSurfaceEvent::TitleChanged { chat_id, title } => {
-                self.handle_title_changed(&chat_id, title);
-            }
-            ChatSurfaceEvent::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
-            ChatSurfaceEvent::TodosChanged { chat_id, todos } => {
-                self.handle_todos_changed(&chat_id, &todos);
-            }
-            ChatSurfaceEvent::CommandsChanged { chat_id } => self.handle_commands_changed(chat_id),
+            Event::QueueChanged { chat_id, refs } => self.handle_queue_changed(&chat_id, refs),
+            Event::TranscriptCleared { chat_id } => self.handle_transcript_cleared(&chat_id),
+            Event::Resync { chat_id } => self.handle_resync(&chat_id),
+            Event::Compaction { chat_id, phase } => self.handle_compaction(&chat_id, phase),
+            Event::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
+            Event::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
+            Event::TitleChanged { chat_id, title } => self.handle_title_changed(&chat_id, title),
+            Event::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
+            Event::TodosChanged { chat_id, todos } => self.handle_todos_changed(&chat_id, &todos),
+            Event::CommandsChanged { chat_id } => self.handle_commands_changed(chat_id),
         }
     }
 }

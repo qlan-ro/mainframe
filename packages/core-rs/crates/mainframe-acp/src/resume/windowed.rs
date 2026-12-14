@@ -64,10 +64,8 @@ pub(super) async fn dispatch(
             );
         }
     };
-    let gated = replay.pending_gate.is_some();
-    replay
-        .updates
-        .push(super::running_state(port, &session_id, gated));
+    let state = super::running_state(port, &session_id, replay.pending_gate.as_ref());
+    replay.updates.push(state);
     (response, replay)
 }
 

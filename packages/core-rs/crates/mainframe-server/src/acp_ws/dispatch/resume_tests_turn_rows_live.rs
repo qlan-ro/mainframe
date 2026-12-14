@@ -37,6 +37,7 @@ async fn live_turn_updates_reach_only_a_turn_rows_client() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: chat_id.clone(),
         request: gate(),
+        background: false,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
         chat_id: chat_id.clone(),

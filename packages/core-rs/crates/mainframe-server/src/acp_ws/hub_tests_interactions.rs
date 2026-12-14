@@ -31,6 +31,7 @@ fn event(kind: &str, request_id: &str) -> ChatSurfaceEvent {
         "raised" => ChatSurfaceEvent::GateRaised {
             chat_id,
             request: control_request(request_id),
+            background: false,
         },
         "resolved" => ChatSurfaceEvent::GateResolved {
             chat_id,
@@ -59,6 +60,7 @@ async fn a_question_reaches_each_connection_in_the_form_it_renders() {
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".to_string(),
         request: question("req-q"),
+        background: false,
     });
 
     let form = &drain(&mut rx_forms)[0];

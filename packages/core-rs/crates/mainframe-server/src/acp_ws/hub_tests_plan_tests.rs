@@ -80,6 +80,7 @@ async fn a_proposal_precedes_its_gate_leaves_it_open_and_goes_when_it_settles() 
     hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
         chat_id: "chat-1".into(),
         request: plan_request("req-7"),
+        background: false,
     });
     let raised = drain(&mut rx);
     assert_eq!(raised.len(), 2);
