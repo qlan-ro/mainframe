@@ -6,7 +6,8 @@
 use std::time::Duration;
 
 use mainframe_chat::chat_manager::ChatManager;
-use tokio::sync::broadcast::{Receiver, error::RecvError};
+use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 use super::hub::FacadeHub;
 
@@ -33,6 +34,22 @@ impl TurnEnd {
     /// Whether a turn was running when the watch began.
     pub(crate) fn running(&self) -> bool {
         self.working
+    }
+
+    /// Whether the turn running when the watch began runs still: it has not
+    /// reported its end, so a later turn's work is not taken for it.
+    pub(crate) fn goes_on(mut self, manager: &ChatManager, chat_id: &str) -> bool {
+        if !self.working {
+            return false;
+        }
+        loop {
+            match self.finished.try_recv() {
+                Ok(id) if id == chat_id => return false,
+                Ok(_) | Err(TryRecvError::Lagged(_)) => {}
+                Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+            }
+        }
+        manager.is_chat_working(chat_id)
     }
 
     /// Whether that turn, if one was running, ended before [`TURN_END_TIMEOUT`].

@@ -250,6 +250,11 @@ To stop a running turn, send the `session/cancel` notification. It has no reply.
 { "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": "chat_9f2a3b1c" } }
 ```
 
+A cancel that stops the turn, or finds nothing to stop, raises no notice. Two outcomes add one `notice` with `severity: "warning"` for every connection that has the session active:
+
+- **The provider process had to be closed.** Codex closes its app-server when a turn does not stop within five seconds. The turn still ends `cancelled` once, and a compaction it was running ends `cancelled` once. The next prompt starts the provider again.
+- **The Stop failed and the turn goes on.** No `idle` is sent. Right after the notice, the turn's current `state_update` is sent again: `running`, or `requires_action` while it waits on a gate. If you showed the turn as stopping, show it running again and let the user send `session/cancel` again. Take the state from that `state_update`, not from the notice text. When Codex closed its app-server but could not confirm the process exited, the Stop counts as failed; if the process exits later, the turn ends `cancelled` then.
+
 To withdraw one waiting prompt, send `$/cancel_request` with its request id. Every attempt waiting on that prompt's key gets `-32800`. An inserted prompt or an unknown id is left alone. Closing the connection withdraws nothing: waiting prompts stay queued, and a retry with the same key picks up the wait.
 
 ```json
@@ -364,7 +369,7 @@ After a `session/resume` reply the daemon restates a compaction still running as
 
 ### Notices
 
-A standard `notice` carries transient information from the provider, such as Claude Code reporting that it found two config files. Notices are live only: never replayed, never stored, and never something the user must act on; those stay errors and gates. Show one as a toast or ignore it. `severity` is `info`, `warning` or `error`; treat a value you do not know as `info`.
+A standard `notice` carries transient information from the provider, such as Claude Code reporting that it found two config files, or from the daemon about a `session/cancel` (see [Send a prompt](#send-a-prompt)). Notices are live only: never replayed, never stored, and never something the user must act on; those stay errors and gates. Show one as a toast or ignore it. `severity` is `info`, `warning` or `error`; treat a value you do not know as `info`.
 
 ### Plans
 

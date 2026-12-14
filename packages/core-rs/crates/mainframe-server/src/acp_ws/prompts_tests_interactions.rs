@@ -9,13 +9,12 @@ use std::time::Instant;
 use mainframe_acp::ClientOptions;
 use mainframe_types::adapter::{ControlBehavior, ControlRequest};
 use mainframe_types::chat::MessageContent;
-use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
-use tokio::sync::broadcast::Receiver;
 
 use super::cancel_tests::{cancel, withdrawn};
 use super::close_tests::{close, inline_code};
 use super::delete_tests::delete;
+use super::stop_tests::{stop_failed, without_errors};
 use super::tests::{Client, Session, answered_with, prompt};
 use crate::acp_ws::turn_end::TURN_END_TIMEOUT;
 
@@ -56,7 +55,7 @@ pub(super) fn select(gate: &Value, wanted: impl Fn(&Value) -> bool) -> Value {
 }
 
 /// A device that renders forms and takes back the drafts of its prompts.
-fn forms_client(session: &Session) -> Client {
+pub(super) fn forms_client(session: &Session) -> Client {
     let client = session.client();
     client.connection.negotiate(ClientOptions {
         elicitation_form: true,
@@ -71,20 +70,6 @@ pub(super) async fn withdraws(client: &mut Client, gate: &Value) {
     let id = &gate["id"];
     let note = client.take(|f| method(WITHDRAWAL)(f) && &f["params"]["requestId"] == id);
     assert_eq!(note.await["params"], json!({ "requestId": id }));
-}
-
-pub(super) async fn stop_reported_failed(events: &mut Receiver<DaemonEvent>, chat: &str) {
-    let failed = async {
-        loop {
-            if let Ok(DaemonEvent::Error { chat_id, .. }) = events.recv().await
-                && chat_id.as_deref() == Some(chat)
-            {
-                return;
-            }
-        }
-    };
-    let waited = tokio::time::timeout(std::time::Duration::from_secs(10), failed).await;
-    waited.expect("the refused Stop is reported");
 }
 
 /// A question each device sees in its own form and a prompt held from one
@@ -129,8 +114,9 @@ async fn a_cancel_withdraws_held_prompts_and_open_questions_on_every_device() {
 }
 
 /// A Stop the agent refuses still withdraws the held prompts, leaves the
-/// question open on both devices and does not hold the session: a retried
-/// Stop withdraws the question without waiting for the turn to end.
+/// question open on both devices, tells both the turn still waits on it and
+/// does not hold the session: a retried Stop withdraws the question without
+/// waiting for the turn to end.
 #[tokio::test]
 async fn a_refused_cancel_leaves_questions_open_and_a_retry_runs_at_once() {
     let session = Session::new().await;
@@ -150,7 +136,9 @@ async fn a_refused_cancel_leaves_questions_open_and_a_retry_runs_at_once() {
     session.send(&owner, cancel(&session.chat)).await;
     let cancelled = (json!(-32800), json!("session_cancel"));
     assert_eq!(withdrawn(&peer.reply(2).await), cancelled);
-    stop_reported_failed(&mut events, &session.chat).await;
+    stop_failed(&mut owner, "requires_action").await;
+    stop_failed(&mut peer, "requires_action").await;
+    without_errors(&mut events, &session.chat);
     assert!(!owner.got(method(WITHDRAWAL)) && !peer.got(method(WITHDRAWAL)));
 
     session.live.refuse_interrupt.store(false, Ordering::SeqCst);

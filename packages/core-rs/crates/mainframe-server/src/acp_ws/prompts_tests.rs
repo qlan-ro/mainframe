@@ -70,11 +70,28 @@ impl Session {
 
     /// A connection the session is active on, as after its `session/resume`.
     pub(super) fn client(&self) -> Client {
+        self.client_of(&self.chat)
+    }
+
+    /// A connection `chat` is active on.
+    pub(super) fn client_of(&self, chat: &str) -> Client {
         let (_id, connection, rx) = self.ctx.chat.facade_hub.register("claude".into());
         connection.mark_negotiated();
-        crate::chat_viewers::attach_facade(&self.ctx, &connection, &self.chat);
-        connection.activate(&self.chat);
+        crate::chat_viewers::attach_facade(&self.ctx, &connection, chat);
+        connection.activate(chat);
         Client::new(&self.ctx.chat.facade_hub, connection, rx)
+    }
+
+    /// Another chat in the same project, on the same adapter.
+    pub(super) async fn another_chat(&self) -> String {
+        let manager = &self.ctx.chat.chat_manager;
+        let chat = manager.get_chat(&self.chat).unwrap();
+        let other = NewChat {
+            project_id: chat.project_id,
+            adapter_id: chat.adapter_id,
+            ..Default::default()
+        };
+        manager.create_chat(other).await.unwrap().id
     }
 
     /// Feeds `frame` to the connection's router; `Some` is an inline reply.

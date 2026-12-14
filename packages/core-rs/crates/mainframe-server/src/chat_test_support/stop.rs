@@ -3,7 +3,8 @@
 //! the Codex adapter does (`session_interrupt.rs`): with no turn running
 //! there is nothing to stop; otherwise it waits up to [`CODEX_STOP_WAIT`] for
 //! the turn to end, then closes the provider process and reports the Stop
-//! as forced.
+//! as forced. Told to refuse as well, it cannot confirm the process exited,
+//! and the turn runs on until the test ends it.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -58,6 +59,10 @@ async fn stop_like_codex(
     }
     let sink = live.sink(chat_id);
     sink.on_force_stopping();
+    if live.refuse_interrupt.load(Ordering::SeqCst) {
+        let unconfirmed = "Codex app-server termination was not confirmed";
+        return Err(AdapterError::Message(unconfirmed.into()));
+    }
     session.spawned.store(false, Ordering::SeqCst);
     live.running.lock().unwrap().remove(chat_id);
     sink.on_exit(None);

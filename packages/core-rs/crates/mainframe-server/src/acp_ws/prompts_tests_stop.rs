@@ -1,13 +1,17 @@
 //! What a `session/cancel` reports when it stops nothing: no turn it did not
-//! end is reported cancelled, and nothing queued behind it stalls.
+//! end is reported cancelled, a Stop that fails is reported as a warning with
+//! the turn's state restated, and nothing queued behind either stalls.
 
 use std::sync::atomic::Ordering;
 
+use mainframe_types::events::DaemonEvent;
 use serde_json::Value;
+use tokio::sync::broadcast::Receiver;
 
 use super::cancel_tests::cancel;
-use super::interaction_tests::stop_reported_failed;
-use super::tests::{Session, answered_with, prompt};
+use super::interaction_tests::forms_client;
+use super::tests::{Client, Session, answered_with, prompt};
+use crate::acp_ws::turn_end::TurnEnd;
 
 /// Whether `frame` is an idle `state_update`.
 pub(super) fn idle(frame: &Value) -> bool {
@@ -18,6 +22,43 @@ pub(super) fn idle(frame: &Value) -> bool {
 /// Whether `frame` is the idle `state_update` that ends a turn with `reason`.
 pub(super) fn ended(reason: &str) -> impl Fn(&Value) -> bool + '_ {
     move |frame: &Value| idle(frame) && frame["params"]["update"]["stopReason"] == reason
+}
+
+/// Whether `frame` is a `state_update` reporting `state`.
+pub(super) fn in_state(state: &str) -> impl Fn(&Value) -> bool + '_ {
+    move |frame: &Value| {
+        let update = &frame["params"]["update"];
+        update["sessionUpdate"] == "state_update" && update["state"] == state
+    }
+}
+
+pub(super) fn notice(frame: &Value) -> bool {
+    frame["params"]["update"]["sessionUpdate"] == "notice"
+}
+
+/// A Stop that failed, as `client` sees it: one warning, then the turn's
+/// state restated as `state` so a client showing the turn stopping can stop
+/// it again, and no idle.
+pub(super) async fn stop_failed(client: &mut Client, state: &str) -> Value {
+    let warning = client.take(notice).await;
+    assert_eq!(warning["params"]["update"]["severity"], "warning");
+    let warned = client.arrivals(notice);
+    assert_eq!(warned.len(), 1, "one warning");
+    let restated = client.arrivals(in_state(state));
+    assert!(
+        restated.last() > Some(&warned[0]),
+        "the turn's state follows"
+    );
+    assert!(!client.got(idle), "a failed Stop reported an idle");
+    warning
+}
+
+/// No legacy error went out for `chat` since `events` subscribed.
+pub(super) fn without_errors(events: &mut Receiver<DaemonEvent>, chat: &str) {
+    let errors = std::iter::from_fn(|| events.try_recv().ok()).filter(
+        |event| matches!(event, DaemonEvent::Error { chat_id: Some(id), .. } if id == chat),
+    );
+    assert_eq!(errors.count(), 0, "a legacy error went out");
 }
 
 /// A cancel with no turn running stops nothing: it reports no turn, and the
@@ -43,6 +84,7 @@ async fn a_cancel_with_nothing_running_reports_no_cancelled_turn() {
         answered_with(&session.inserted("second").await[0])
     );
     assert!(!client.got(idle), "the cancel reported a turn");
+    assert!(!client.got(notice), "the cancel raised a notice");
     session.finish_turn();
     let last = client.take(idle).await;
     assert_eq!(last["params"]["update"]["stopReason"], "end_turn");
@@ -64,10 +106,9 @@ async fn a_refused_cancel_reports_the_turn_s_own_end_and_holds_nothing_up() {
         .unwrap();
     session.wait_until_queued(1).await;
     session.live.refuse_interrupt.store(true, Ordering::SeqCst);
-    let mut events = session.ctx.core.broadcast.subscribe();
 
     session.send(&client, cancel(&session.chat)).await;
-    stop_reported_failed(&mut events, &session.chat).await;
+    stop_failed(&mut client, "running").await;
     session
         .send(&client, prompt(2, &session.chat, "later"))
         .await;
@@ -83,4 +124,67 @@ async fn a_refused_cancel_reports_the_turn_s_own_end_and_holds_nothing_up() {
         answered_with(&session.inserted("later").await[0])
     );
     assert_eq!(session.agent_got(), ["work", "queued in the app", "later"]);
+}
+
+/// A Stop the agent refuses reaches every device on the session, plain or
+/// enhanced, as one warning and the turn restated as running. Nothing goes
+/// to another chat, no legacy error goes out and the transcript is
+/// unchanged. Stop again ends the turn `cancelled` once, with no notice.
+#[tokio::test]
+async fn a_refused_cancel_warns_each_device_once_and_stop_again_ends_the_turn() {
+    let session = Session::new().await;
+    let (mut plain, mut enhanced) = (session.client(), forms_client(&session));
+    let mut elsewhere = session.client_of(&session.another_chat().await);
+    session.busy().await;
+    let manager = &session.ctx.chat.chat_manager;
+    let transcript = manager.get_messages(&session.chat).await.len();
+    session.live.refuse_interrupt.store(true, Ordering::SeqCst);
+    let mut events = session.ctx.core.broadcast.subscribe();
+
+    session.send(&plain, cancel(&session.chat)).await;
+    let warning = stop_failed(&mut plain, "running").await;
+    assert_eq!(warning["params"]["sessionId"], session.chat.as_str());
+    assert_eq!(stop_failed(&mut enhanced, "running").await, warning);
+    assert!(!elsewhere.got(notice), "another chat was warned");
+    without_errors(&mut events, &session.chat);
+    let after = manager.get_messages(&session.chat).await.len();
+    assert_eq!(after, transcript, "the failed Stop entered the transcript");
+
+    session.live.refuse_interrupt.store(false, Ordering::SeqCst);
+    session.send(&enhanced, cancel(&session.chat)).await;
+    session.live.end_turn(&session.chat, "interrupted");
+    for client in [&mut plain, &mut enhanced] {
+        client.take(ended("cancelled")).await;
+        assert_eq!(client.arrivals(idle).len(), 1);
+        assert_eq!(
+            client.arrivals(notice).len(),
+            1,
+            "the retry raised a notice"
+        );
+    }
+}
+
+/// A failed Stop is reported only while the turn it meant to end runs: a
+/// turn that ended meanwhile, even with the next one already running, or no
+/// turn at all, raises nothing.
+#[tokio::test]
+async fn only_the_turn_a_stop_was_for_counts_as_running_on() {
+    let session = Session::new().await;
+    let (hub, manager) = (&session.ctx.chat.facade_hub, &session.ctx.chat.chat_manager);
+    let idle_watch = TurnEnd::watch(hub, manager, &session.chat);
+    session.busy().await;
+    assert!(
+        !idle_watch.goes_on(manager, &session.chat),
+        "no turn was running"
+    );
+
+    assert!(TurnEnd::watch(hub, manager, &session.chat).goes_on(manager, &session.chat));
+    let ended_watch = TurnEnd::watch(hub, manager, &session.chat);
+    session.finish_turn();
+    session.busy().await;
+    assert!(manager.is_chat_working(&session.chat));
+    assert!(
+        !ended_watch.goes_on(manager, &session.chat),
+        "a later turn was taken for it"
+    );
 }

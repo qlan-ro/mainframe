@@ -126,6 +126,8 @@ async function cancel(ctx) {
   const next = await runTurn(ctx, peer, sessionId, 'ACP conformance: prompt after cancel');
   check(next.runningIndex > cancelledAt, 'New work starts only after the cancelled idle');
   expectEqual(next.idle.stopReason, 'end_turn', 'A prompt after cancel completes normally');
+  const notices = peer.updates(sessionId, turn.start).filter((update) => update.sessionUpdate === 'notice');
+  expectEqual(notices.length, 0, 'A cancel that stops the work raises no notice');
 }
 
 export default [

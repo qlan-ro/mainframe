@@ -11,6 +11,7 @@ use mainframe_chat::chat_manager::{
 use mainframe_types::BoxFuture;
 use mainframe_types::acp::extensions::{PromptFailure, PromptRemedy};
 use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
+use mainframe_types::adapter::InterruptOutcome;
 
 use super::super::hub::FacadeHub;
 use super::super::turn_end::TurnEnd;
@@ -37,7 +38,8 @@ pub trait PromptPort: Send + Sync {
 
     /// Stops the session's foreground work, as the user's Stop does, and
     /// returns once the stopped turn has ended, the wait for it ran out or
-    /// the Stop failed.
+    /// the Stop failed. A Stop that closed the provider, or failed with the
+    /// turn still running, is reported to the session's clients.
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()>;
 }
 
@@ -104,11 +106,25 @@ impl PromptPort for ChatPort {
     fn stop<'a>(&'a self, session: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let end = TurnEnd::watch(&self.hub, &self.manager, session);
-            // A failed Stop leaves the turn running: nothing to wait for.
-            if self.manager.interrupt_chat(session).await.is_ok()
-                && !end.ended(&self.manager, session).await
-            {
-                tracing::warn!(session_id = session, "a cancelled turn did not end in time");
+            // Not interrupt_chat: its side-band error toasts again and marks the running turn failed.
+            match self.manager.stop_chat(session).await {
+                Ok(outcome) => {
+                    if outcome == InterruptOutcome::ForceStopped {
+                        self.hub.report_forced_stop(session);
+                    }
+                    if !end.ended(&self.manager, session).await {
+                        tracing::warn!(
+                            session_id = session,
+                            "a cancelled turn did not end in time"
+                        );
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(session_id = session, %error, "a Stop failed");
+                    if end.goes_on(&self.manager, session) {
+                        self.hub.report_failed_stop(session, &error.to_string());
+                    }
+                }
             }
         })
     }

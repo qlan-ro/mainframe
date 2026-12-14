@@ -1,11 +1,13 @@
 //! Whether a running turn waits on the user. A raised gate blocks it
 //! (`requires_action`) and the chat layer's `ForegroundResumed` frees it
 //! (`running`). A Stop, the turn's end or the session's exit settles its
-//! gates without freeing it, so such a turn goes straight to `idle`.
+//! gates without freeing it, so such a turn goes straight to `idle`. A Stop
+//! that fails leaves the turn as it was, and its state is sent again.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use mainframe_types::acp::update::{Notice, NoticeSeverity};
 use mainframe_types::sync::LockExt as _;
 
 use super::super::facade_conn::StreamOp;
@@ -32,6 +34,13 @@ impl Foreground {
         });
         turn.started_at_ms = started_at_ms;
         turn.blocked
+    }
+
+    fn current(&self, chat_id: &str) -> Option<(Option<i64>, bool)> {
+        let turns = self.turns.lock_recover();
+        turns
+            .get(chat_id)
+            .map(|turn| (turn.started_at_ms, turn.blocked))
     }
 
     /// The running turn's start, when `blocked` changes it.
@@ -69,5 +78,30 @@ impl FacadeHub {
 
     pub(super) fn end_foreground(&self, chat_id: &str) {
         self.foreground.turns.lock_recover().remove(chat_id);
+    }
+
+    /// The Stop ended the turn by closing the provider process.
+    pub(crate) fn report_forced_stop(&self, chat_id: &str) {
+        let title = "Stopped the unresponsive provider process";
+        let notice = Notice::new(NoticeSeverity::Warning, title)
+            .with_description("The next message starts it again.");
+        self.handle_notice(chat_id, notice);
+    }
+
+    /// The Stop failed and the turn goes on. The repeated state lets a client
+    /// that shows the turn stopping show it running, and Stop it again.
+    pub(crate) fn report_failed_stop(&self, chat_id: &str, reason: &str) {
+        let reason = reason.trim_end_matches('.');
+        let notice = Notice::new(NoticeSeverity::Warning, "Stop failed")
+            .with_description(format!("{reason}. The turn is still running."));
+        self.handle_notice(chat_id, notice);
+        if let Some((started_at_ms, blocked)) = self.foreground.current(chat_id) {
+            let op = if blocked {
+                StreamOp::Blocked { started_at_ms }
+            } else {
+                StreamOp::TurnStarted { started_at_ms }
+            };
+            self.apply_stream_op(chat_id, op);
+        }
     }
 }

@@ -110,6 +110,27 @@ it('keeps the turn running when its Stop cannot be written, and sends one at the
   expectAcpOnly(rig);
 });
 
+it('after a failed Stop, reads the turn from its restated state, not the notice, so Stop works again', async () => {
+  const rig = await loaded('codex');
+  await rig.ctrl.cancel();
+  expect(runState(rig).type).toBe('cancelling');
+
+  const reason = 'Codex app-server termination was not confirmed. The turn is still running.';
+  rig.acpClient.emitUpdate(CHAT_ID, {
+    sessionUpdate: 'notice',
+    severity: 'warning',
+    title: 'Stop failed',
+    description: reason,
+  });
+  expect(runState(rig).type).toBe('cancelling');
+  rig.acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  await vi.waitFor(() => expect(runState(rig).type).toBe('running'));
+  await rig.ctrl.cancel();
+
+  expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID, CHAT_ID]);
+  expect(runState(rig).type).toBe('cancelling');
+});
+
 it('gives back the rows Send now has not sent', async () => {
   const store = useHeldQueue.getState();
   store.hold(CHAT_ID, ref('m1'));
