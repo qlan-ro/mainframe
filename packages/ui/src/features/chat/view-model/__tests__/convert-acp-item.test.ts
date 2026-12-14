@@ -39,7 +39,14 @@ it('folds the items of each container into one message, parts in item order', ()
     thought('th1', 'thinking', { containerId: 'c1' }),
     call('solo'),
   ];
-  expect(convertAcpItems(items, (key) => stamps[key]!)).toEqual([
+  const converted = convertAcpItems(items, (key) => stamps[key]!);
+  const keyed = (...partKeys: string[]) => custom({ partKeys }).metadata;
+  expect(converted.map(({ metadata }) => metadata)).toEqual([
+    keyed('m1#0', 't1#call', 'm1-1#0', 'th1#thought'),
+    keyed('m2#0', 't2#call'),
+    keyed('solo#call'),
+  ]);
+  expect(converted.map(({ metadata: _, ...message }) => message)).toEqual([
     {
       role: 'assistant',
       id: 'c1',
@@ -210,6 +217,7 @@ it.each([
           { ...textPart('m2', 'after the tool'), status: type && { type } },
         ],
         status: type === 'running' ? { type } : undefined,
+        ...custom({ partKeys: ['m1#0', 't1#call', 'm2#0'] }),
       },
     ]);
   },
