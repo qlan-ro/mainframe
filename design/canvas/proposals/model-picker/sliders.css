@@ -1,58 +1,3 @@
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 20px;
-  margin-bottom: 7px;
-  font-size: 12px;
-  color: var(--pop-sub);
-}
-.head .cap {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--pop-sub);
-}
-.head .cap .mk {
-  color: var(--mark);
-}
-.head .lbl {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-.perm .head .lbl {
-  flex: 1;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.head .from {
-  flex: none;
-}
-.mp .head .link {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  margin-right: -4px;
-  padding: 0 4px;
-  border-radius: 5px;
-  color: var(--pop-sub);
-  opacity: 0;
-}
-.mp .tune:is(:hover, :focus-within) .head .link {
-  opacity: 1;
-}
-.mp .head .link:hover {
-  color: var(--pop-ink);
-  background: var(--pop-lit);
-}
 .track {
   position: relative;
   height: 25px;
@@ -148,21 +93,11 @@
   border: 1.5px dashed var(--pop-sub);
   color: var(--pop-sub);
 }
-.step[data-look='locked'] .track,
-.step[data-look='off'] .track {
+.step[data-look='locked'] .track {
   cursor: default;
 }
 .step[data-look='locked'] .thumb {
   color: var(--mark);
-}
-.step .inside {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  color: var(--pop-sub);
 }
 .names {
   position: relative;
@@ -196,28 +131,31 @@
   color: var(--warn);
 }
 @container (max-width:310px) {
-  .names span:not(.is-on, .is-first, .is-last),
-  .perm .names span:not(.is-on) {
+  .names span:not(.is-on, .is-first, .is-last) {
     display: none;
   }
 }
-.perm {
-  padding: 10px 12px 10px;
+.bars {
+  display: flex;
+  height: 32px;
 }
-.mp .perm .hint {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--pop-sub);
+.bars i {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 9px;
+  height: 32px;
+  padding-bottom: 9px;
+  cursor: pointer;
 }
-.mp .perm .hint.is-warn {
-  color: var(--warn);
+.bars b {
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--rest);
 }
-.spin {
-  animation: mp-spin 1s linear infinite;
+.bars .is-on b {
+  background: var(--lav);
 }
-@keyframes mp-spin {
-  to {
-    transform: rotate(1turn);
-  }
+.bars[data-mode='inherited'] .is-on b {
+  background: var(--mark);
 }

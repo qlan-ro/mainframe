@@ -135,37 +135,15 @@
 .mp i {
   font-style: normal;
 }
-.mp .dot {
-  flex: none;
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #d97757;
-}
-.mp .dot[data-provider='codex'] {
-  background: #19c37d;
-}
 .mp .mk {
   flex: none;
   display: block;
   fill: currentColor;
 }
-.mp kbd {
-  font:
-    11px/15px ui-monospace,
-    'SF Mono',
-    Menlo,
-    monospace;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--code);
-  color: var(--meta);
-}
 .mp :is(button, input, [tabindex]):focus {
   outline: none;
 }
-.mp :is(button, .row, .fold):focus-visible,
+.mp button:focus-visible,
 .mp .is-focus {
   outline: 2px solid var(--focus);
   outline-offset: -2px;

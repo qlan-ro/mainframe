@@ -2,45 +2,12 @@
   "v": 3,
   "attachments": {},
   "boards": {
-    "Proposal-ModelPicker-Flow.dc.html": {
-      "h": 840,
-      "is_interactive": true,
+    "Proposal-ModelPicker-MobileSheet.dc.html": {
+      "h": 968,
       "page": "proposals",
-      "title": "Model picker · try it",
-      "w": 1240,
-      "x": 3764,
-      "y": 3200
-    },
-    "Proposal-ModelPicker-Compare.dc.html": {
-      "h": 3294,
-      "page": "proposals",
-      "title": "Model picker · today and proposed",
-      "w": 1708,
-      "x": 5164,
-      "y": 3200
-    },
-    "Proposal-ModelPicker-States.dc.html": {
-      "h": 4121,
-      "page": "proposals",
-      "title": "Model picker · model and effort states",
-      "w": 1836,
-      "x": 7032,
-      "y": 3200
-    },
-    "Proposal-ModelPicker-Permissions.dc.html": {
-      "h": 1612,
-      "page": "proposals",
-      "title": "Model picker · permission states",
-      "w": 1576,
-      "x": 9028,
-      "y": 3200
-    },
-    "Proposal-ModelPicker-Narrow.dc.html": {
-      "h": 1864,
-      "page": "proposals",
-      "title": "Model picker · narrow composer and mobile sheet",
+      "title": "Model picker · mobile sheet",
       "w": 2084,
-      "x": 10764,
+      "x": 3764,
       "y": 3200
     },
     "Proposal-TranscriptMarkersDark.dc.html": {
@@ -722,11 +689,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
@@ -839,11 +802,7 @@
     "Chat-RequestToastsGrouped.dc.html",
     "Shell-Graphite.dc.html",
     "Settings-RequestToasts.dc.html",
-    "Proposal-ModelPicker-Flow.dc.html",
-    "Proposal-ModelPicker-Compare.dc.html",
-    "Proposal-ModelPicker-States.dc.html",
-    "Proposal-ModelPicker-Permissions.dc.html",
-    "Proposal-ModelPicker-Narrow.dc.html"
+    "Proposal-ModelPicker-MobileSheet.dc.html"
   ],
   "pages": [
     {

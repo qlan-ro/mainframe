@@ -38,10 +38,6 @@ ${note ?? ''}
 </div>`;
 }
 
-/** The same box with nothing to slide: no levels, or a single one. */
-export const emptySlider = (text) =>
-  `<div class="step" data-k="effort" data-look="off"><div class="track" data-k="track"><span class="inside" data-k="inside">${text}</span></div><div class="names" data-k="names"></div></div>`;
-
 export const bars = (levels, level, mode) => {
   const index = levels.indexOf(level);
   return `<span class="bars" data-k="bars" data-mode="${mode}">${levels

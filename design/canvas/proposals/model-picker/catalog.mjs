@@ -15,33 +15,14 @@ const TO_MAX = [...TO_HIGH, 'max'];
 const TO_XHIGH = [...TO_HIGH, 'xhigh', 'max'];
 const TO_ULTRA = [...TO_XHIGH, 'ultra'];
 
-/** `short` is the name under the list, beside the effort slider. */
-const model = (id, label, efforts = [], more = {}) => ({
-  id,
-  label,
-  short: label
-    .replace(/^GPT-/, '')
-    .replace(/^.* - /, '')
-    .replaceAll('-', ' '),
-  efforts,
-  features: [],
-  ...more,
-});
-const claude = (id, label, efforts, more) => {
-  const features = [...(efforts?.includes('xhigh') ? ['ultracode'] : []), ...(efforts ? ['adaptive'] : [])];
-  return model(id, label, efforts, {
-    src: 'claude',
-    features: more?.fast ? ['fast', ...features] : features,
-    older: more?.older,
-  });
-};
-const codex = (id, label, efforts = TO_ULTRA) =>
-  model(id, label, efforts, { src: 'codex', features: ['fast', 'cyber'] });
+const model = (id, label, efforts = [], more = {}) => ({ id, label, efforts, ...more });
+const claude = (id, label, efforts, more) => model(id, label, efforts, { src: 'claude', older: more?.older });
+const codex = (id, label, efforts = TO_ULTRA) => model(id, label, efforts, { src: 'codex' });
 
 const CLAUDE_MODELS = [
-  claude('default', 'Use CLI setting · Opus 5.5', TO_XHIGH, { fast: true }),
-  claude('opus-5-5', 'Opus 5.5', TO_XHIGH, { fast: true }),
-  claude('opus-5', 'Opus 5', TO_XHIGH, { fast: true }),
+  claude('default', 'Use CLI setting · Opus 5.5', TO_XHIGH),
+  claude('opus-5-5', 'Opus 5.5', TO_XHIGH),
+  claude('opus-5', 'Opus 5', TO_XHIGH),
   claude('fable-5-2', 'Fable 5.2', TO_XHIGH),
   claude('fable-5-1', 'Fable 5.1', TO_XHIGH),
   claude('fable-5', 'Fable 5', TO_XHIGH),
@@ -82,45 +63,11 @@ const CODEX_MODELS = [
   codex('gpt-6-luna', 'GPT-6-Luna', TO_XHIGH),
 ];
 
-/**
- * The glyph strip, in the reference's order. The proxy runs on the Claude adapter, so moving
- * between Claude and the proxy is a model change, not a provider switch.
- * `fallback`: the effort a chat gets while nobody chose one, and who set it.
- */
-const CLAUDE_FALLBACK = { level: 'high', from: 'Settings' };
+/** The glyph strip, in the reference's order. `fallback`: the effort a chat gets while nobody chose one. */
 const PROVIDERS = {
-  codex: {
-    id: 'codex',
-    adapter: 'codex',
-    name: 'Codex',
-    models: CODEX_MODELS,
-    fallback: { level: 'high', from: 'your Codex config' },
-  },
-  claude: { id: 'claude', adapter: 'claude', name: 'Claude', models: CLAUDE_MODELS, fallback: CLAUDE_FALLBACK },
-  proxy: { id: 'proxy', adapter: 'claude', name: 'CLIProxyAPI', models: PROXY_MODELS, fallback: CLAUDE_FALLBACK },
-};
-
-export const FEATURES = {
-  fast: { label: 'Fast', name: 'Fast mode', icon: 'zap', hint: 'Faster output; may draw on usage credits' },
-  cyber: {
-    label: 'Cyber',
-    name: 'Cyber',
-    icon: 'fingerprint',
-    hint: 'Prototype only: copied from the reference, no Mainframe or Codex setting behind it',
-    prototype: true,
-  },
-  ultracode: {
-    label: 'Ultracode',
-    name: 'Ultracode',
-    icon: 'workflow',
-    hint: 'Extra-high effort and dynamic workflows',
-  },
-  adaptive: {
-    label: 'Adaptive',
-    name: 'Adaptive thinking',
-    icon: 'brain',
-    hint: 'Claude decides when and how much to think',
-  },
+  codex: { id: 'codex', models: CODEX_MODELS, fallback: 'high' },
+  claude: { id: 'claude', models: CLAUDE_MODELS, fallback: 'high' },
+  proxy: { id: 'proxy', models: PROXY_MODELS, fallback: 'high' },
 };
 
 export const PERMISSIONS = [

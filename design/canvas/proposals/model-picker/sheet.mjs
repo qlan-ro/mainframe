@@ -1,19 +1,11 @@
 import { EFFORTS, PERMISSIONS, permission, providers } from './catalog.mjs';
-import { composer } from './composer.mjs';
 import { icon } from './icons.mjs';
-import { CHAT } from './interact.mjs';
 import { mark } from './marks.mjs';
 import { bars, stepSlider } from './slider.mjs';
-import { byId, carried, current, permissionSection, provider } from './picker.mjs';
+import { byId, carried, current, provider } from './picker.mjs';
 
-const chat = { ...CHAT, proxy: false };
+const chat = { proxy: false, model: 'opus-5-5', effort: 'high', perm: 'acceptEdits' };
 const codex = { ...chat, model: 'gpt-6.2-sol' };
-
-const narrow = (title, text, width, height, s, menu) =>
-  `<div class="state"><p><b>${title}</b> ${text}</p><div class="frame" style="width:${width + 24}px;height:${height}px"><div class="tight">${composer({ ...chat, narrow: true, width, ...s }, menu)}</div></div></div>`;
-
-const locked = (s) =>
-  `<div class="pop model" data-k="model"><p class="info">Model changes apply after this turn</p><hr>${permissionSection(s)}</div>`;
 
 function phoneRow(s, id) {
   const model = byId(s, id);
@@ -61,13 +53,8 @@ const permissionSheet = (s) =>
 
 const ALERT = `<div class="m-scrim"><div class="m-alert"><h4>Run this session unattended?</h4><p>The agent will run commands, edit files and use the network without asking you. It stops only when the turn ends or you stop it.</p><div><span>Cancel</span><span class="is-warn">Run unattended</span></div></div></div>`;
 
-export const narrowBody = () => `<h1>Model picker: narrow composer and mobile sheet</h1>
-<h2>Below 400 px, one chip</h2>
-<div class="grid">
-${narrow('384 px.', 'The chip opens one menu: model, effort, then permissions.', 384, 820, { open: 'model', combined: true })}
-${narrow('280 px.', 'Below 320 px the chip is the mode alone, as today. The sliders name the ends and the choice.', 280, 820, { ...codex, open: 'model', combined: true, effort: 'xhigh' })}
-${narrow('While a turn runs.', 'Only permissions are left to change.', 384, 280, { turn: true, open: 'model' }, locked({ ...chat }))}
-</div>
+export const sheetBody = () => `<h1>Model picker: mobile sheet</h1>
+<p>Not built yet. The desktop picker has shipped, including the one-chip narrow composer. This board keeps the phone sheet that would bring the same rules to mobile.</p>
 <h2>Mobile sheet, light</h2>
 <div class="grid">
 ${phone('Open.', 'Tap a name: that model at the level on its right.', 'Select model', modelSheet({ ...codex }))}
