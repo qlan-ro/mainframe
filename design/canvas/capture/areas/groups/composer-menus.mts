@@ -10,8 +10,11 @@ export const groups: CaptureGroup[] = [
     before,
     seed,
     states: [
-      menu('project', '**Project** (⌘;): recent first, then “No project”.', async ({ page }) => {
+      menu('project', '**Project** (⌘;): recent first, then “No project”.', async ({ page, vars }) => {
         await page.getByTestId('sidebar-action-new-thread').click();
+        await page.getByTestId('sessions-welcome').waitFor();
+        await page.getByTestId('welcome-project').click();
+        await page.getByTestId(`welcome-project-${vars['project']}`).click();
         await page.getByTestId('composer-branch-picker').waitFor();
         await page.getByTestId('welcome-project').click();
       }),
