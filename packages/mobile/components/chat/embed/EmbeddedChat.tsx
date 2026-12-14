@@ -1,9 +1,9 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { EmbeddedComposer } from './EmbeddedComposer';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
@@ -18,6 +18,7 @@ import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
+import { useChatFind } from './useChatFind';
 
 const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
@@ -47,7 +48,7 @@ export function EmbeddedChat({
   const focused = useIsFocused();
   const deactivate = useRef<() => void>(undefined);
   const { activate, state, failure, retry, find } = useTranscriptHost();
-  const search = useChatFind(chatId, find);
+  const search = useChatFind(chatId, focused, find);
   useTaskResultToasts(chatId, focused);
   useFocusEffect(
     useCallback(() => {
@@ -90,7 +91,8 @@ function ChatDock({
       {search.searching && (
         <ChatFindBar
           state={search.state}
-          onQuery={(query) => command(chatId, 'query', query)}
+          query={search.query}
+          onQuery={search.search}
           onStep={(direction) => command(chatId, direction)}
           onClose={search.close}
         />
@@ -103,32 +105,6 @@ function ChatDock({
       </View>
     </KeyboardDock>
   );
-}
-
-function useChatFind(chatId: string, find: ReturnType<typeof useTranscriptHost>['find']) {
-  const [searching, setSearching] = useState(false);
-  const { command } = find;
-  const state = find.state?.chatId === chatId ? find.state : null;
-  const open = useCallback(() => {
-    setSearching(true);
-    command(chatId, 'query', '');
-  }, [chatId, command]);
-  const close = useCallback(() => {
-    Keyboard.dismiss();
-    setSearching(false);
-    command(chatId, 'close');
-  }, [chatId, command]);
-  const searchingRef = useRef(searching);
-  useEffect(() => {
-    searchingRef.current = searching;
-  }, [searching]);
-  useEffect(
-    () => () => {
-      if (searchingRef.current) command(chatId, 'close');
-    },
-    [chatId, command],
-  );
-  return { searching, state, available: state?.available === true, open, close };
 }
 
 function TranscriptRouteSlot({

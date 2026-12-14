@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { EmbeddedChat } from './EmbeddedChat';
 import { MV_LIGHT } from '../../../theme/tokens';
+import { embedFindCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 const { activate, focus, focused, release, retry, host } = vi.hoisted(() => ({
   host: { failure: 'startup-timeout' as string | null, find: null as object | null, command: vi.fn() },
@@ -63,6 +64,7 @@ vi.mock('./TranscriptHost', () => ({
 }));
 
 beforeEach(() => {
+  focused.mockReturnValue(true);
   host.failure = 'startup-timeout';
   host.find = null;
   host.command.mockReset();
@@ -157,22 +159,62 @@ it('puts the find bar in the composer place while searching and gives the draft 
   expect(host.command).toHaveBeenLastCalledWith('fictional-garden', 'close');
 });
 
+it('gives a restarted or reopened page the open search back once this screen is focused', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  const view = render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'lantern' } });
+  host.find = { ...findState('fictional-garden'), open: true, query: 'lantern', current: 1, total: 2 };
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  host.command.mockClear();
+
+  focused.mockReturnValue(false);
+  host.find = findState('fictional-garden');
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(host.command).not.toHaveBeenCalled();
+
+  focused.mockReturnValue(true);
+  view.rerender(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  expect(host.command).toHaveBeenCalledExactlyOnceWith('fictional-garden', 'query', 'lantern');
+  expect(screen.getByLabelText('Find in chat')).toHaveValue('lantern');
+});
+
+it('caps the find query at the length the page accepts', () => {
+  host.failure = null;
+  host.find = findState('fictional-garden');
+  render(<EmbeddedChat chatId="fictional-garden" readOnly={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+  fireEvent.change(screen.getByLabelText('Find in chat'), { target: { value: 'fern '.repeat(240) } });
+  const typed = 'fern '.repeat(240);
+  const sent = host.command.mock.lastCall?.[2] as string;
+  const accepts = (query: string) =>
+    embedFindCommand.safeParse({ version: 1, type: 'find', chatId: 'fictional-garden', action: 'query', query })
+      .success;
+  expect(sent).toBe(typed.slice(0, sent.length));
+  expect([accepts(sent), accepts(typed.slice(0, sent.length + 1))]).toEqual([true, false]);
+  expect(screen.getByLabelText('Find in chat')).toHaveValue(sent);
+});
+
 it.each([
   { name: 'writable', readOnly: false, field: 'Reply' },
   { name: 'read-only', readOnly: true, field: null },
-])('lifts the $name dock once, from directly under the screen, for the composer and for find', ({ readOnly, field }) => {
-  host.failure = null;
-  host.find = findState('fictional-garden');
-  const { container } = render(<EmbeddedChat chatId="fictional-garden" readOnly={readOnly} />);
-  const docks = () => container.querySelectorAll('[data-keyboard-avoiding="padding"]');
-  expect(docks()).toHaveLength(1);
-  expect(docks()[0]?.parentElement).toBe(container.firstElementChild);
-  if (field) expect(docks()[0]).toContainElement(screen.getByLabelText(field));
+])(
+  'lifts the $name dock once, from directly under the screen, for the composer and for find',
+  ({ readOnly, field }) => {
+    host.failure = null;
+    host.find = findState('fictional-garden');
+    const { container } = render(<EmbeddedChat chatId="fictional-garden" readOnly={readOnly} />);
+    const docks = () => container.querySelectorAll('[data-keyboard-avoiding="padding"]');
+    expect(docks()).toHaveLength(1);
+    expect(docks()[0]?.parentElement).toBe(container.firstElementChild);
+    if (field) expect(docks()[0]).toContainElement(screen.getByLabelText(field));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
-  expect(docks()).toHaveLength(1);
-  expect(docks()[0]).toContainElement(screen.getByLabelText('Find in chat', { selector: 'input' }));
-});
+    fireEvent.click(screen.getByRole('button', { name: 'Find in chat' }));
+    expect(docks()).toHaveLength(1);
+    expect(docks()[0]).toContainElement(screen.getByLabelText('Find in chat', { selector: 'input' }));
+  },
+);
 
 it.each([
   { name: 'writable', readOnly: false, shown: ['Open tasks', 'Held messages'] },

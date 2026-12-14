@@ -82,12 +82,15 @@ export const embedCommand = z
 type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
+/** The longest find query the page accepts; native find fields cap their input here. */
+export const FIND_QUERY_MAX_LENGTH = 1000;
+
 export const embedFindCommand = z.object({
   version,
   type: z.literal('find'),
   chatId,
   action: z.enum(['query', 'next', 'prev', 'close']),
-  query: z.string().max(1000).optional(),
+  query: z.string().max(FIND_QUERY_MAX_LENGTH).optional(),
 });
 
 export const embedFindState = z.object({

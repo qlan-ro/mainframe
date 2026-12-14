@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { TranscriptFindState } from '../embed/useTranscriptFind';
@@ -31,9 +32,16 @@ beforeEach(() => {
   onClose.mockReset();
 });
 
-const bar = (state: Partial<TranscriptFindState> = {}) => (
-  <ChatFindBar state={{ ...idle, ...state }} onQuery={onQuery} onStep={onStep} onClose={onClose} />
-);
+function Bar({ state }: { state: TranscriptFindState }) {
+  const [query, setQuery] = useState('');
+  const search = (value: string) => {
+    setQuery(value);
+    onQuery(value);
+  };
+  return <ChatFindBar state={state} query={query} onQuery={search} onStep={onStep} onClose={onClose} />;
+}
+
+const bar = (state: Partial<TranscriptFindState> = {}) => <Bar state={{ ...idle, ...state }} />;
 
 it('searches as the user types and steps to the next match from the return key', () => {
   render(bar());

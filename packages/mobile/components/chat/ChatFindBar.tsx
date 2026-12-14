@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUniwind } from 'uniwind';
 import { ChevronDown, ChevronUp, CircleX, Search } from 'lucide-react-native';
 import { Text, TextInput } from '../ui/text';
 import { Spin } from '../ui/spin';
+import { FIND_QUERY_MAX_LENGTH } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
 import { KeyboardDock } from './KeyboardDock';
@@ -12,22 +13,18 @@ import type { TranscriptFindState } from './embed/useTranscriptFind';
 
 interface ChatFindBarProps {
   state: TranscriptFindState | null;
+  query: string;
   onQuery: (query: string) => void;
   onStep: (direction: 'next' | 'prev') => void;
   onClose: () => void;
 }
 
 /** Find in chat, in the composer's place while it is open. The transcript searches and highlights. */
-export function ChatFindBar({ state, onQuery, onStep, onClose }: ChatFindBarProps) {
+export function ChatFindBar({ state, query, onQuery, onStep, onClose }: ChatFindBarProps) {
   const { theme } = useUniwind();
   const t = theme === 'dark' ? MV_DARK : MV_LIGHT;
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
-  const [query, setQuery] = useState('');
-  const change = (value: string) => {
-    setQuery(value);
-    onQuery(value);
-  };
   const current = query && state?.query === query ? state : null;
   const total = current?.total ?? 0;
   const settled = Boolean(current) && !(current?.loading && total === 0);
@@ -42,7 +39,7 @@ export function ChatFindBar({ state, onQuery, onStep, onClose }: ChatFindBarProp
         <View className="flex-row items-center">
           <FindField
             query={query}
-            onChange={change}
+            onChange={onQuery}
             onSubmit={() => onStep('next')}
             count={<FindCount query={query} settled={settled} state={current} color={t.text3} />}
           />
@@ -103,6 +100,7 @@ function FindField({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="search"
+        maxLength={FIND_QUERY_MAX_LENGTH}
         submitBehavior="submit"
         keyboardAppearance={t.name}
         className="flex-1 text-mv-text"
