@@ -23,6 +23,23 @@
     transparent 100%
   );
 }
+/* Touch: a solid band hides WebKit's subpixel seam at the WebView edge, then an ease-in-out (smoothstep) ramp. */
+:root[data-transcript-density='touch'] [data-transcript-edge-fade] {
+  background-image: linear-gradient(
+    var(--mf-edge-fade-to),
+    var(--mf-edge-fade) 12.5%,
+    color-mix(in srgb, var(--mf-edge-fade) 97%, transparent) 21.25%,
+    color-mix(in srgb, var(--mf-edge-fade) 90%, transparent) 30%,
+    color-mix(in srgb, var(--mf-edge-fade) 78%, transparent) 38.75%,
+    color-mix(in srgb, var(--mf-edge-fade) 65%, transparent) 47.5%,
+    color-mix(in srgb, var(--mf-edge-fade) 50%, transparent) 56.25%,
+    color-mix(in srgb, var(--mf-edge-fade) 35%, transparent) 65%,
+    color-mix(in srgb, var(--mf-edge-fade) 22%, transparent) 73.75%,
+    color-mix(in srgb, var(--mf-edge-fade) 10%, transparent) 82.5%,
+    color-mix(in srgb, var(--mf-edge-fade) 3%, transparent) 91.25%,
+    transparent 100%
+  );
+}
 [data-transcript-edge-fade='top'] {
   --mf-edge-fade-to: to bottom;
 }
