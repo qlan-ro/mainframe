@@ -30,7 +30,6 @@ import { ChatStop } from './chat-stop';
 import { ChatLiveSubscription } from './chat-live-subscription';
 import { resolveChatCwd } from '../../../lib/daemon/acp-sessions';
 
-/** What the controller needs from a facade client: the plane's port plus the connect handshake. */
 export type AcpClientHandle = AcpSessionClientPort & { ensureConnected(): Promise<unknown> };
 
 export class AcpChatController {
@@ -106,7 +105,7 @@ export class AcpChatController {
   private readonly loaderHost = {
     getPort: () => this.port,
     getDaemonId: () => this.daemonId,
-    isLocalOnly: () => this.isLocalOnly(),
+    isLocalOnly: () => this.daemonId.startsWith('__LOCALID_'),
     isDisposed: () => this.disposed,
     isReady: () => this.state.loadState.type === 'ready',
     isActive: () => this.activation.isActive,
@@ -161,9 +160,7 @@ export class AcpChatController {
     () => this.load().then(() => this.loader.getClient()),
     () => this.daemonId,
   );
-  searchHistory(query: string) {
-    return this.plane.history.search(query);
-  }
+  searchHistory = (query: string) => this.plane.history.search(query);
   get canSearchHistory(): boolean {
     return this.plane.canSearchHistory;
   }
@@ -178,7 +175,7 @@ export class AcpChatController {
     return this.daemonId;
   }
   public hasRemoteId(): boolean {
-    return this.remoteIdSet || !this.isLocalOnly();
+    return this.remoteIdSet || !this.loaderHost.isLocalOnly();
   }
   public subscribeState(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -187,9 +184,6 @@ export class AcpChatController {
   // StrictMode can overlap observers, while the facade plane is gated by setActive.
   public subscribeLive(warmTranscript = true): () => void {
     return this.liveSub.subscribe(warmTranscript);
-  }
-  private isLocalOnly(): boolean {
-    return this.daemonId.startsWith('__LOCALID_');
   }
   public setActive(active: boolean): void {
     this.activation.setActive(active);
@@ -282,15 +276,14 @@ export class AcpChatController {
   }
   /** A `chat.updated` heard outside this chat's side-band: a move to another adapter applies even unsubscribed. */
   public observeChat(chat: Chat): void {
-    if (chat.id !== this.daemonId || !this.state.chatConfig || chat.adapterId === this.state.chatConfig.adapterId)
-      return;
+    if (chat.id !== this.daemonId || chat.adapterId === (this.state.chatConfig?.adapterId ?? chat.adapterId)) return;
     this.config.observe({ type: 'chat.config.updated', chat });
     this.dispatch({ type: 'chat.config.updated', chat });
   }
   private dispatch(event: ChatStateEvent): void {
     if (event.type === 'chat.config.updated') void this.loader.follow(event.chat.adapterId);
     const send = event.type === 'run.started' && event.optimistic === true;
-    // The run the daemon's idle ended stops before a send's own starts: a Retry answered without a turn settles.
+    // A send lands an armed stop first, so a Retry answered without a turn still settles.
     if (event.type === 'run.started' || event.type === 'run.failed') this.plane.endPendingStop(send);
     if (send) this.sendRevision += 1;
     if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {
