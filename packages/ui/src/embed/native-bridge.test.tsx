@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 
@@ -35,6 +36,7 @@ function fixture(chatId: string, ready: boolean) {
     sendMessage: vi.fn(),
     editQueued: vi.fn(),
     cancelQueued: vi.fn().mockResolvedValue(true),
+    sendHeld: vi.fn(),
   };
 }
 
@@ -141,4 +143,33 @@ it('answers a refused send with `send_failed` only once the transcript owns the 
   expect(await command({ ...send, requestId: 'send' })).toEqual({ ok: false, code: 'send_failed' });
   sendMessage.mockRejectedValueOnce(error);
   expect(await command({ ...send, requestId: 'other' })).toEqual({ ok: false });
+});
+
+it('shows what a Stop gave back, keeps its edits and removal here, and sends it again on request', async () => {
+  localStorage.clear();
+  const held = useHeldQueue.getState();
+  const row = (id: string, second: number) => ({ messageId: id, content: id, timestamp: `t${second}` });
+  held.hold('first', row('back', 1));
+  held.hold('first', row('in-after-all', 2));
+  held.hold('first', row('on-its-way', 3));
+  held.claimFrom('first', 'on-its-way', 'press');
+  const controller = await openReadyChat();
+  controller.state.messages = [{ id: 'in-after-all' }];
+  held.edit('first', 'back', 'back, reworded');
+
+  expect(publish.mock.lastCall![0]).toMatchObject({ heldRows: [{ messageId: 'back', content: 'back, reworded' }] });
+  expect(await command({ type: 'edit-queued', chatId: 'first', messageId: 'back', text: 'again' })).toEqual({
+    ok: true,
+  });
+  expect(useHeldQueue.getState().byChat.first?.[0]).toMatchObject({ messageId: 'back', content: 'again' });
+  expect(await command({ type: 'send-held', chatId: 'first', messageId: 'back' })).toEqual({ ok: true });
+  expect(await command({ type: 'remove-queued', chatId: 'first', messageId: 'back' })).toEqual({ ok: true });
+
+  expect(controller.sendHeld).toHaveBeenCalledExactlyOnceWith('back');
+  expect(controller.editQueued).not.toHaveBeenCalled();
+  expect(controller.cancelQueued).not.toHaveBeenCalled();
+  expect(useHeldQueue.getState().byChat.first?.map(({ messageId }) => messageId)).toEqual([
+    'in-after-all',
+    'on-its-way',
+  ]);
 });

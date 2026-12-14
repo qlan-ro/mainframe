@@ -159,7 +159,7 @@ it('prompts over a new connection only once its catch-up made the session active
   rig.client.bumpConnectionGenerationSilently();
   rig.client.nextResumeMeta = undefined;
 
-  const sent = rig.plane.sendPrompt('hello', {});
+  const sent = rig.plane.sendPrompt('hello', {}, 'key-1');
   await flushMicrotasks();
   expect(rig.client.promptCalls).toEqual([]);
   expect(rig.cursors().slice(-1)).toEqual([{ type: '_mainframe.dev/item', itemId: 'base' }]);

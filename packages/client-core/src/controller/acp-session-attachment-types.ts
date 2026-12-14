@@ -9,8 +9,6 @@ import type {
   ReplayCursor,
   JsonRpcRequestId,
   MainframeCapabilities,
-  PromptRequest,
-  PromptResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
   ResumeSessionResponse,
@@ -38,6 +36,7 @@ import type {
 import type { TurnRowInfo } from '../acp-turn-rows';
 import type { CapabilitiesListener } from '../acp-capability-state';
 import type { AcpFacadeClient, GapListener, ResumeArgs } from '../acp-client';
+import type { AcpPrompts } from '../acp-prompt-client';
 import type { ReplayStage } from './acp-replay-stage';
 import type { ChatStateEvent } from './chat-thread-state';
 
@@ -69,7 +68,7 @@ export interface AcpSessionClientPort {
   /** The first `turn_rows` message of a resume snapshot — absent on a client that never opts into turn rows. */
   onSnapshotStart?(listener: SnapshotStartListener): () => void;
   onGap(listener: GapListener): () => void;
-  prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
+  readonly prompts: Pick<AcpPrompts, 'start' | 'extensions' | 'drafts'>;
   cancel(sessionId: string): void;
   /** `session/resume`: every frame the session receives before the reply belongs to that resume. */
   resume(args: ResumeArgs): Promise<ResumeSessionResponse>;

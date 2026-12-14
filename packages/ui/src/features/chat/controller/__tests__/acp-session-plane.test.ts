@@ -1,9 +1,14 @@
 /** What a facade frame becomes for this chat, and what goes back: gate answers, prompts, capabilities. */
 import { expect, it, vi } from 'vitest';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
-import type { ControlResponse, MainframeCapabilities } from '@qlan-ro/mainframe-types';
+import {
+  AttachmentsNotHonored,
+  NotSentError,
+  PromptConnectionLost,
+  type PromptExtensions,
+} from '@qlan-ro/mainframe-client-core';
+import type { ControlResponse, MainframeCapabilities, PromptSendMeta } from '@qlan-ro/mainframe-types';
 import { attachedRig, chunk, planeRig } from './acp-plane-kit';
-import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
+import { CHAT_ID, MAINFRAME_PROMPTS, flushMicrotasks, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 
 const OPTIONS = [{ optionId: 'allow-once', name: 'Allow', kind: 'allow_once' as const }];
 const control = (requestId: string) => ({
@@ -198,17 +203,52 @@ it('sends no answer for a gate that was withdrawn, or never shown', async () => 
   expect(client.respondCalls).toEqual([]);
 });
 
-it('says whether a prompt was queued and as what; one sent with no client certainly did not go out', async () => {
+const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false, command: false };
+const EVERYTHING: PromptSendMeta = {
+  attachmentIds: ['a1'],
+  command: { name: 'review', source: 'mainframe' },
+  delivery: 'steer',
+};
+it.each<[string, PromptExtensions, PromptSendMeta, object]>([
+  [
+    'all of it, a Steer as steer_only, to a Mainframe daemon',
+    MAINFRAME_PROMPTS,
+    EVERYTHING,
+    { ...EVERYTHING, delivery: 'steer_only' },
+  ],
+  [
+    'a Steer as steer where steer_only is not offered',
+    { ...PLAIN, delivery: ['hold', 'steer'] },
+    { delivery: 'steer' },
+    { delivery: 'steer' },
+  ],
+  ['text alone to a plain peer', PLAIN, { command: EVERYTHING.command, delivery: 'steer' }, {}],
+])('writes a prompt under its key with %s', async (_name, extensions, meta, sent) => {
   const { client, plane } = planeRig();
-  await expect(plane.sendPrompt('text', {})).rejects.toThrow(NotSentError);
-
+  client.prompts.extensions = extensions;
   await plane.bindClient(client);
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: false });
-  vi.spyOn(client, 'prompt').mockResolvedValue({
-    stopReason: 'end_turn',
-    _meta: { '_mainframe.dev': { position: 1, messageId: 'queued-1' } },
-  });
-  expect(await plane.sendPrompt('text', {})).toEqual({ queued: true, queuedMessageId: 'queued-1' });
+
+  const submission = await plane.sendPrompt('text', meta, 'key-1');
+
+  expect(submission).toMatchObject({ key: 'key-1', progress: 'waiting' });
+  expect(client.promptCalls.map(({ request }) => request)).toEqual([
+    {
+      sessionId: CHAT_ID,
+      prompt: [{ type: 'text', text: 'text' }],
+      idempotencyKey: 'key-1',
+      ...(Object.keys(sent).length > 0 && { _meta: { '_mainframe.dev': sent } }),
+    },
+  ]);
+});
+
+it('writes nothing, and says so, with no client or attachments a peer cannot take', async () => {
+  const { client, plane } = planeRig();
+  await expect(plane.sendPrompt('text', {}, 'key-1')).rejects.toThrow(NotSentError);
+
+  client.prompts.extensions = PLAIN;
+  await plane.bindClient(client);
+  await expect(plane.sendPrompt('text', { attachmentIds: ['a1'] }, 'key-2')).rejects.toThrow(AttachmentsNotHonored);
+  expect(client.promptCalls).toEqual([]);
 });
 
 /** A client whose capabilities can change under it. */
@@ -269,4 +309,22 @@ it('starts over on another client, and hears nothing more from one replaced or d
   last.replace(AUTHORITATIVE, false);
   last.everAdded[0]!(AUTHORITATIVE);
   expect(events).toHaveLength(2);
+});
+
+it('sends a prompt its connection dropped again, under its key, once the session is back', async () => {
+  const rig = await attachedRig();
+  await rig.plane.sendPrompt('hello', {}, 'key-1');
+  rig.client.promptCalls[0]!.refuse(new PromptConnectionLost());
+  await flushMicrotasks();
+
+  rig.client.nextResumeMeta = { fullReplay: true };
+  rig.client.emitReconnect();
+  await flushMicrotasks();
+  expect(rig.client.promptCalls).toHaveLength(1);
+  rig.complete();
+  await flushMicrotasks();
+
+  const [lost, resent] = rig.client.promptCalls.map(({ request }) => request);
+  expect(resent).toEqual(lost);
+  expect(lost).toMatchObject({ idempotencyKey: 'key-1' });
 });

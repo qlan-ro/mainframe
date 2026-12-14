@@ -8,7 +8,7 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 const { request, adapter, run } = vi.hoisted(() => ({
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
-  run: { stopping: false },
+  run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string }> },
 }));
 
 vi.mock('../../../store/adapters', () => ({
@@ -30,6 +30,7 @@ vi.mock('./TranscriptHost', () => ({
         { messageId: 'message-1', content: 'First draft' },
         { messageId: 'message-2', content: 'Second draft' },
       ],
+      heldRows: run.heldRows,
       queuedCount: 2,
       running: true,
       stopping: run.stopping,
@@ -54,6 +55,7 @@ vi.mock('../Composer', () => ({
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
   run.stopping = false;
+  run.heldRows = [];
 });
 
 it('prefills the selected queued message and submits its edit', async () => {
@@ -85,6 +87,24 @@ it('removes the selected queued message', () => {
     chatId: 'chat-1',
     messageId: 'message-1',
   });
+});
+
+it('lists what a Stop gave back before the queue, and sends it again or removes it', () => {
+  run.heldRows = [
+    { messageId: 'q-1', content: 'Withdrawn draft' },
+    { messageId: 'q-2', content: 'Withdrawn too' },
+  ];
+  const { getAllByRole, getAllByText, getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+
+  expect(getAllByText('Not sent')).toHaveLength(2);
+  expect(getAllByRole('button', { name: /Remove queued message/ })).toHaveLength(4);
+  fireEvent.click(getByRole('button', { name: 'Send the messages that were not sent' }));
+  fireEvent.click(getByRole('button', { name: 'Remove queued message 2' }));
+
+  expect(request.mock.calls).toEqual([
+    ['chat-1', { type: 'send-held', chatId: 'chat-1', messageId: 'q-1' }],
+    ['chat-1', { type: 'remove-queued', chatId: 'chat-1', messageId: 'q-2' }],
+  ]);
 });
 
 it('sends an explicit steer through the active chat bridge', () => {

@@ -1,0 +1,89 @@
+/**
+ * The `_mainframe.dev` parts of the ACP v2 prompt lifecycle: the send context a `session/prompt`
+ * may carry, what the daemon advertises it honors, and the error data of a prompt that was not
+ * inserted. Mirrors `mainframe-types/src/acp/extensions/prompt.rs` and `acp/prompt.rs`.
+ */
+import { z } from 'zod';
+import { lenientArray, openString } from './open-values.js';
+
+/** A prompt the daemon or its provider refused before inserting it: outside the JSON-RPC and ACP ranges. */
+export const PROMPT_REFUSED = -31001;
+
+/**
+ * How a prompt meets running foreground work. Absent means `hold`. An idle session inserts it right away
+ * under every value but `steer_only`. `steer` is held when the agent certainly did not take it;
+ * `steer_only` is refused instead, never held.
+ */
+export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
+export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
+
+/** A slash-command invocation riding the send context. */
+export const MessageSendCommandSchema = z
+  .object({ name: z.string(), source: z.string(), args: z.string().optional() })
+  .loose();
+export type MessageSendCommand = z.infer<typeof MessageSendCommandSchema>;
+
+/** A `session/prompt`'s `_meta["_mainframe.dev"]`. A plain ACP peer sends none of it. */
+export const PromptSendMetaSchema = z
+  .object({
+    attachmentIds: z.array(z.string()).optional(),
+    command: MessageSendCommandSchema.optional(),
+    delivery: PromptDeliverySchema.optional(),
+  })
+  .loose();
+export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;
+
+/**
+ * `capabilities.session.prompt._meta["_mainframe.dev"]`: the parts of the send context the daemon honors.
+ * A delivery value this client does not know is skipped; a missing or malformed field is not honored.
+ */
+export const PromptCapabilitiesMetaSchema = z
+  .object({
+    delivery: lenientArray(PromptDeliverySchema).catch([]),
+    attachmentIds: z.boolean().catch(false),
+    command: z.boolean().catch(false),
+  })
+  .loose();
+export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema>;
+
+/** Why a prompt was answered `-32800` before insertion. A future reason is kept as it came. */
+export const PROMPT_WITHDRAWALS = ['session_cancel', 'request_cancel', 'removed', 'closed'] as const;
+export type PromptWithdrawal = (typeof PROMPT_WITHDRAWALS)[number] | (string & {});
+
+/**
+ * The withdrawn prompt as the daemon last queued it, edits from any device included: what its sender
+ * gets back. `messageId` is its queue row's. Sent only to a connection that negotiated `queuedPrompts`.
+ */
+export const PromptDraftSchema = z
+  .object({
+    content: z.string(),
+    attachmentIds: z.array(z.string()).optional(),
+    messageId: z.string(),
+    timestamp: z.string(),
+  })
+  .loose();
+export type PromptDraft = z.infer<typeof PromptDraftSchema>;
+
+/** A `-32800` answer's `data["_mainframe.dev"]`: the prompt was withdrawn, so the client keeps its text. */
+export const PromptCancelledSchema = z
+  .object({ withdrawn: openString(PROMPT_WITHDRAWALS), draft: PromptDraftSchema.optional().catch(undefined) })
+  .loose();
+export type PromptCancelled = z.infer<typeof PromptCancelledSchema>;
+
+/**
+ * `unarchive_native_session`: the provider archived the chat's session outside Mainframe (a Codex thread
+ * archived in the Codex app); `POST /api/chats/:id/native-session/unarchive`, then retry.
+ */
+export const PromptRemedySchema = z.enum(['unarchive_native_session']);
+export type PromptRemedy = z.infer<typeof PromptRemedySchema>;
+
+/** A refused prompt's error `data["_mainframe.dev"]`: the refusal in the user's words and an action that clears it. */
+export const PromptFailureSchema = z
+  .object({
+    reason: z.string(),
+    remedy: PromptRemedySchema.optional().catch(undefined),
+    /** The agent certainly did not get the prompt. Absent, it may have. */
+    neverDelivered: z.boolean().optional().catch(undefined),
+  })
+  .loose();
+export type PromptFailure = z.infer<typeof PromptFailureSchema>;

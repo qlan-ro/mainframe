@@ -55,7 +55,7 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
         mainframe: {
           ...(local.attachmentPreviews && { attachmentPreviews: local.attachmentPreviews }),
           pending: true,
-          ...(pending.sendMeta?.steer === true && { steered: true }),
+          ...(pending.sendMeta?.delivery === 'steer' && { steered: true }),
           clientId: pending.clientId,
           ...(pending.status === 'failed'
             ? {
