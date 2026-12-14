@@ -27,6 +27,7 @@ mod close;
 mod create;
 mod history;
 mod interrupt;
+pub(crate) use interrupt::StopScope;
 mod load_history;
 mod release;
 mod spawn_prep;

@@ -14,7 +14,11 @@ impl ChildProjection {
     /// Forget what this connection was told and learn the seeded transcript,
     /// so a later frame for a seeded item finds its session.
     pub fn reset(&mut self, containers: &[Vec<EncodedItem>]) {
+        let reporting = self.reports_background();
         *self = Self::new(std::mem::take(&mut self.root));
+        if reporting {
+            self.report_background();
+        }
         for item in containers.iter().flatten() {
             let seen = self.observe(&View::of_item(item));
             for (child, end) in seen.ends {
@@ -33,12 +37,14 @@ impl ChildProjection {
     /// payload is out.
     pub fn note_replayed(&mut self, updates: &[SessionUpdate]) {
         for update in updates {
-            let Some(child) = View::of_update(update).and_then(|view| self.items.get(view.id))
-            else {
+            let Some(view) = View::of_update(update) else {
                 continue;
             };
-            if !self.replayed.contains(child) {
-                self.replayed.push(*child);
+            self.note_delivered(view.id);
+            if let Some(&child) = self.items.get(view.id)
+                && !self.replayed.contains(&child)
+            {
+                self.replayed.push(child);
             }
         }
     }

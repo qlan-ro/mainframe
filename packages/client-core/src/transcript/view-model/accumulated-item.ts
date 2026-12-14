@@ -3,6 +3,7 @@
  * immutable: a frame replaces the object it touches, so converters can cache by identity.
  */
 import {
+  BACKGROUND_TASK_META_KEY,
   ITEM_CREATED_META_KEY,
   MAINFRAME_META_NAMESPACE,
   type CompactionStatus,
@@ -74,7 +75,14 @@ export interface AccumulatedCompactionItem extends EntityBase {
 export type AccumulatedEntity = AccumulatedItem | AccumulatedSessionMessageItem | AccumulatedCompactionItem;
 
 export function isRenderedItem(entity: AccumulatedEntity): entity is AccumulatedItem {
-  return entity.kind === 'message' || entity.kind === 'thought' || entity.kind === 'tool-call';
+  if (entity.kind === 'tool-call') return !standsForBackgroundTask(entity);
+  return entity.kind === 'message' || entity.kind === 'thought';
+}
+
+/** The call the daemon starts for a background task, which the activity bar already shows. */
+function standsForBackgroundTask(item: AccumulatedToolCallItem): boolean {
+  const mainframe = item.meta?.[MAINFRAME_META_NAMESPACE];
+  return typeof mainframe === 'object' && mainframe !== null && BACKGROUND_TASK_META_KEY in mainframe;
 }
 
 export interface AcpItemAccumulatorOptions {

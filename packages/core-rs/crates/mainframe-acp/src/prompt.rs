@@ -52,7 +52,7 @@ impl PromptError {
 
 /// The chat-manager surface `session/prompt`/`session/cancel` dispatch needs.
 /// `mainframe-server` implements it over a live `ChatManager`
-/// (`send_message`/`interrupt_chat`).
+/// (`send_message`/`stop_turn`).
 pub trait PromptPort: Send + Sync {
     fn send_prompt<'a>(
         &'a self,
@@ -60,10 +60,11 @@ pub trait PromptPort: Send + Sync {
         text: &'a str,
         send_meta: PromptSendMeta,
     ) -> BoxFuture<'a, Result<PromptAcceptance, PromptError>>;
-    /// End the turn (cancelled stop reason) and cancel open gates —
-    /// `ChatManager::interrupt_chat` already does both (`lifecycle_manager.rs`:
-    /// `perms.clear` + `mark_interrupted`, which flows into `on_result`'s
-    /// stop-reason mapping via the chat-surface seam).
+    /// End the turn (cancelled stop reason) and cancel open gates, leaving
+    /// listed background work running — `ChatManager::stop_turn` does all
+    /// three (`lifecycle_manager.rs`: `perms.clear` + `mark_interrupted`,
+    /// which flows into `on_result`'s stop-reason mapping via the
+    /// chat-surface seam).
     fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>>;
 }
 

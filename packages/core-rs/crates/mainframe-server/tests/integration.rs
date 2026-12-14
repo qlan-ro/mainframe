@@ -6,6 +6,8 @@
     reason = "Test assertions and fixtures"
 )]
 
+#[path = "support/background.rs"]
+mod background_support;
 #[path = "turn_parity/claude_runs.rs"]
 mod claude_runs;
 #[path = "turn_parity/claude_scenarios.rs"]
@@ -32,6 +34,10 @@ mod temporary_chat_lifecycle_support;
 #[path = "image_wire/transcript.rs"]
 mod transcript;
 
+#[path = "acp_ws_background.rs"]
+mod acp_ws_background;
+#[path = "acp_ws_background_cancel.rs"]
+mod acp_ws_background_cancel;
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;
 #[path = "acp_ws_gate_forms.rs"]

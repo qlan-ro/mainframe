@@ -1,6 +1,7 @@
 //! Lifecycle and permission delegations off the `ChatManager` facade.
 use super::*;
 use crate::chat_teardown::TeardownMode;
+use crate::lifecycle_manager::StopScope;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -103,6 +104,23 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Everything).await
+    }
+
+    /// [`stop_chat`](Self::stop_chat) for the turn alone: tasks running apart
+    /// from it keep going.
+    pub async fn stop_turn(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
+        self.stop(chat_id, StopScope::Turn).await
+    }
+
+    async fn stop(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
@@ -120,7 +138,7 @@ impl ChatManager {
             self.cancel_maintenance_queue(chat_id).await?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
-        Ok(self.lifecycle.interrupt_chat(chat_id).await?)
+        Ok(self.lifecycle.interrupt_scoped(chat_id, scope).await?)
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then

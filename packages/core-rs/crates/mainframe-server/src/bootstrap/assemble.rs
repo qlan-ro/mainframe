@@ -12,6 +12,7 @@ pub(super) async fn assemble(
         crate::FacadeHub::default()
             .with_history_tails(bound.input.paths.data_dir.join("cache/transcript-tails")),
     );
+    crate::acp_ws::spawn_background_bridge(&facade, &resources.background_tasks);
     let chats = chats(&bound, &resources, &quota, &facade);
     facade.attach_history_refresh(&chats);
     let ws_clients = attach_viewers(&chats, &facade);

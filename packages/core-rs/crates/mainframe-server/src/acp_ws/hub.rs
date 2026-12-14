@@ -39,6 +39,9 @@ mod rows;
 mod session_info;
 pub use fanout::{AfterReply, ResumeSeed};
 mod adapter_window;
+mod background;
+mod background_bridge;
+pub use background_bridge::spawn_background_bridge;
 mod history;
 mod history_refresh;
 mod history_tail;
@@ -60,6 +63,7 @@ pub struct FacadeHub {
     live_turns: live_turns::LiveTurnsRegistry,
     row_states: row_states::RowStates,
     foreground: foreground::Foreground,
+    background: background::BackgroundRegistry,
     /// The chat id of every finished turn, for a `session/close` waiting on one.
     turn_finished: tokio::sync::broadcast::Sender<String>,
 }
@@ -83,6 +87,7 @@ impl FacadeHub {
             live_turns: live_turns::LiveTurnsRegistry::default(),
             row_states: row_states::RowStates::default(),
             foreground: foreground::Foreground::default(),
+            background: background::BackgroundRegistry::default(),
             turn_finished: tokio::sync::broadcast::channel(64).0,
         }
     }
@@ -216,7 +221,8 @@ impl FacadeHub {
         let mut stream = seed.stream(connection, chat_id, self.throttle_interval_ms);
         let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
-        connection.reset_children(chat_id, seed.containers);
+        let work = self.work_seed(connection, chat_id);
+        connection.reset_children(chat_id, seed.containers, work);
         replay(connection);
         connection.activate(chat_id);
         connection.send_json(seed.reply);

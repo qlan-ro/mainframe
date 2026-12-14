@@ -7,13 +7,21 @@ import type { ChatStateEvent } from '../../src/controller/chat-thread-state';
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function dispatched(fields: object): ChatStateEvent[] {
+function receiver() {
   const events: ChatStateEvent[] = [];
   const run = new AcpRunState({ dispatch: (event) => events.push(event) });
-  const update = SessionUpdateSchema.parse({ sessionUpdate: 'state_update', ...fields });
-  if (update.sessionUpdate !== 'state_update') throw new Error('not a state update');
-  run.receive(run.capture(update, false), true);
-  vi.runAllTimers();
+  const receive = (fields: object) => {
+    const update = SessionUpdateSchema.parse({ sessionUpdate: 'state_update', ...fields });
+    if (update.sessionUpdate !== 'state_update') throw new Error('not a state update');
+    run.receive(run.capture(update, false), true);
+    vi.runAllTimers();
+  };
+  return { events, run, receive };
+}
+
+function dispatched(fields: object): ChatStateEvent[] {
+  const { events, receive } = receiver();
+  receive(fields);
   return events;
 }
 
@@ -38,4 +46,18 @@ it.each<[string, object, ChatStateEvent[]]>([
   ],
 ])('%s', (_name, fields, events) => {
   expect(dispatched(fields)).toEqual(events);
+});
+
+it('a state repeated for its background work neither restarts nor stops the run again', () => {
+  const { events, run, receive } = receiver();
+  const shell = [{ type: 'terminal', terminalId: 't1' }];
+  receive({ state: 'running', background: [] });
+  receive({ state: 'running', background: shell });
+  receive({ state: 'idle', stopReason: 'end_turn', background: shell });
+  receive({ state: 'idle', stopReason: 'end_turn', background: [] });
+  receive({ state: 'idle', stopReason: 'end_turn' });
+  expect(events).toEqual([STARTED, STOPPED]);
+  run.reset();
+  receive({ state: 'idle', stopReason: 'end_turn' });
+  expect(events).toEqual([STARTED, STOPPED, STOPPED]);
 });

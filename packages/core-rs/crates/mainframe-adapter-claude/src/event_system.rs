@@ -240,6 +240,7 @@ fn task_started_payload(event: &Value, task_id: String) -> TaskStartedPayload {
             .get("workflow_name")
             .and_then(Value::as_str)
             .map(str::to_string),
+        is_backgrounded: event.get("is_backgrounded").and_then(Value::as_bool),
     }
 }
 

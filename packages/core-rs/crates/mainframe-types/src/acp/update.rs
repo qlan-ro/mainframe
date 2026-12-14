@@ -20,6 +20,10 @@ use super::extensions::MAINFRAME_META_NAMESPACE;
 use super::patch;
 use super::session::SessionId;
 use super::tool_call::{ToolCallContentChunk, ToolCallUpdate};
+pub use super::update_background::{
+    BackgroundWork, CancelCapabilities, CancelTerminalRequest, CancelToolCallRequest,
+    TerminalExitStatus, TerminalOutput, TerminalOutputChunk, TerminalUpdate,
+};
 pub use super::update_children::{SessionMessage, SubagentUpdate, UnknownStateUpdate};
 
 /// A user/agent message or agent-thought upsert (schema `AgentMessage` /
@@ -57,11 +61,14 @@ pub enum StopReason {
     Error,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IdleStateUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_reason: Option<StopReason>,
+    /// `None` reports nothing about background work; `Some(vec![])` says none runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Vec<BackgroundWork>>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }
@@ -72,6 +79,8 @@ pub struct IdleStateUpdate {
 /// connection and every emission of that turn (live frame and resume replay).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunningStateUpdate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<Vec<BackgroundWork>>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
     pub meta: Option<Value>,
 }
@@ -82,7 +91,10 @@ impl RunningStateUpdate {
     pub fn started_at(started_at_ms: Option<i64>) -> Self {
         let meta = started_at_ms
             .map(|ms| serde_json::json!({ MAINFRAME_META_NAMESPACE: { "startedAtMs": ms } }));
-        Self { meta }
+        Self {
+            background: None,
+            meta,
+        }
     }
 
     /// The `startedAtMs` this update carries, if any.
@@ -146,6 +158,8 @@ pub enum SessionUpdate {
     SubagentUpdate(SubagentUpdate),
     SessionMessage(SessionMessage),
     SessionMessageChunk(ContentChunk),
+    TerminalUpdate(TerminalUpdate),
+    TerminalOutputChunk(TerminalOutputChunk),
 }
 
 /// Session metadata that changed (schema `SessionInfoUpdate`): an omitted

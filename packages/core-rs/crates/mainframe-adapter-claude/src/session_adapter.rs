@@ -44,7 +44,6 @@ impl AdapterSession for ClaudeSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         self.permission_report.lock_recover().effective
     }
-
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }
@@ -126,15 +125,16 @@ impl AdapterSession for ClaudeSession {
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::interrupt(self)).instrument(self.span.clone()))
     }
+    fn interrupt_foreground(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin((ClaudeSession::interrupt_foreground(self)).instrument(self.span.clone()))
+    }
     fn model_requires_restart(&self, model: &str) -> bool {
         let current = self.chosen_model.lock_recover();
         cliproxy::requires_restart(self.is_endpoint_session(), current.as_deref(), model)
     }
-
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(self.read_effective_model().instrument(self.span.clone()))
     }
-
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_model(self, model)).instrument(self.span.clone()))
     }

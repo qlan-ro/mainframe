@@ -11,6 +11,8 @@ export interface RunSnapshot {
 
 export class AcpRunState {
   private pending: RunSnapshot | null = null;
+  /** The foreground of the last state applied; a repeat of it only reports changed background work. */
+  private applied: string | null = null;
   private readonly stop: RunStopSettle;
 
   constructor(private readonly host: RunStopSettleHost & { sendRevision?: () => number }) {
@@ -24,6 +26,7 @@ export class AcpRunState {
 
   reset(): void {
     this.pending = null;
+    this.applied = null;
     this.cancelStop();
   }
 
@@ -43,6 +46,9 @@ export class AcpRunState {
   }
 
   private apply({ update, replayed, revision }: RunSnapshot): void {
+    const foreground = foregroundOf(update);
+    if (foreground === this.applied) return;
+    this.applied = foreground;
     if (isActiveTurnState(update) || !isKnownSessionState(update)) {
       this.cancelStop();
       const startedAtMs = isActiveTurnState(update) ? update._meta?.['_mainframe.dev']?.startedAtMs : undefined;
@@ -54,4 +60,8 @@ export class AcpRunState {
     }
     if (isIdleState(update) && revision === this.host.sendRevision?.()) this.stop.scheduleStop();
   }
+}
+
+function foregroundOf(update: StateUpdate): string {
+  return JSON.stringify({ ...update, background: undefined });
 }

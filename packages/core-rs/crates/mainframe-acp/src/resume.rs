@@ -166,7 +166,7 @@ fn turn_state_update(running: Option<RunningStateUpdate>) -> SessionUpdate {
     } else {
         WireSessionState::Idle(IdleStateUpdate {
             stop_reason: None,
-            meta: None,
+            ..IdleStateUpdate::default()
         })
     })
 }

@@ -13,13 +13,15 @@ import { resultImageBlocks, withResultImages } from './tool-result-images';
  * AskUserQuestion answers; a `diff` entry's fidelity payload (spec Decision
  * 15) contributes the structured hunks and before/after file text the
  * Edit/Write cards consume; an `image` entry's data survives on `images` in
- * source order, on whichever shape below is returned (todo #363).
+ * source order, on whichever shape below is returned (todo #363). A
+ * `terminal` or `session` entry only links what the call started.
  */
 export function toolCallResult(item: Extract<AccumulatedItem, { kind: 'tool-call' }>): unknown {
-  if (item.content.length === 0) {
+  const content = item.content.filter((entry) => entry.type !== 'terminal' && entry.type !== 'session');
+  if (content.length === 0) {
     return item.status === 'completed' || item.status === 'failed' ? '' : undefined;
   }
-  const textBlocks = item.content.flatMap((entry) =>
+  const textBlocks = content.flatMap((entry) =>
     entry.type === 'content' && entry.content.type === 'text' ? [entry.content] : [],
   );
   const text = textBlocks.map((block) => block.text).join('');
@@ -32,9 +34,9 @@ export function toolCallResult(item: Extract<AccumulatedItem, { kind: 'tool-call
     const answers = (meta as { askUserQuestion?: unknown } | undefined)?.askUserQuestion;
     return Array.isArray(answers) ? [answers] : [];
   })[0];
-  const diff = item.content.find((entry) => entry.type === 'diff');
+  const diff = content.find((entry) => entry.type === 'diff');
   const fidelity = diff ? StructuredDiffSchema.safeParse(diff._meta?.[MAINFRAME_META_NAMESPACE]) : undefined;
-  const images = resultImageBlocks(item.content);
+  const images = resultImageBlocks(content);
   if (fidelity?.success) {
     return withResultImages(
       {

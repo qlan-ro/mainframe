@@ -41,6 +41,7 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 
 impl FacadeHub {
     pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
+        self.background.turn_started(chat_id);
         self.foreground_started(chat_id, started_at_ms);
         self.rows_turn_started(chat_id);
     }
@@ -191,6 +192,7 @@ impl FacadeHub {
             entry.value().forget_chat(chat_id);
         }
         self.drop_revision_log(chat_id);
+        self.background.forget(chat_id);
         self.forget_history_refresh(chat_id);
         self.live_turns.end(chat_id);
         self.rows_forget(chat_id);

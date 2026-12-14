@@ -8,17 +8,21 @@ use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::acp::update::SessionUpdate;
 use serde_json::Value;
 
+use crate::children::WorkFact;
+
 /// One frame in the throttle's FIFO: a diff-engine update, coalescible, an
 /// opaque out-of-band notification (a gate raise, a queue snapshot, …) that
 /// rides the same queue so it cannot overtake still-buffered content it depends
-/// on — never coalesced, since its meaning is not a delta — or a
-/// revision-cursor boundary, coalesced down to the last one per flushed batch
-/// (its meaning IS a delta, just not a content one: only the newest boundary
-/// matters once a batch is about to go out together).
+/// on — never coalesced, since its meaning is not a delta — a fact about
+/// background work, kept in place the same way, or a revision-cursor
+/// boundary, coalesced down to the last one per flushed batch (its meaning IS
+/// a delta, just not a content one: only the newest boundary matters once a
+/// batch is about to go out together).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ThrottledFrame {
     Update(SessionUpdate),
     Raw(String),
+    Work(WorkFact),
     Cursor(RevisionCursor),
 }
 
@@ -52,6 +56,10 @@ impl Throttle {
     /// already queued in front of it either.
     pub fn push_raw(&mut self, now_ms: i64, frame: String) -> Vec<ThrottledFrame> {
         self.push_frame(now_ms, ThrottledFrame::Raw(frame))
+    }
+
+    pub fn push_work(&mut self, now_ms: i64, fact: WorkFact) -> Vec<ThrottledFrame> {
+        self.push_frame(now_ms, ThrottledFrame::Work(fact))
     }
 
     /// Feed one revision-cursor boundary in, through the same
@@ -134,7 +142,7 @@ fn coalesce(frames: Vec<ThrottledFrame>) -> Vec<ThrottledFrame> {
 fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> {
     match merged.last_mut()? {
         ThrottledFrame::Update(update) => Some(update),
-        ThrottledFrame::Raw(_) | ThrottledFrame::Cursor(_) => None,
+        ThrottledFrame::Raw(_) | ThrottledFrame::Work(_) | ThrottledFrame::Cursor(_) => None,
     }
 }
 

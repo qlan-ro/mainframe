@@ -156,6 +156,7 @@ fn subject_for(request: &ControlRequest) -> Option<RequestPermissionSubject> {
                 locations: None,
                 raw_input: None,
                 raw_output: None,
+                capabilities: None,
                 meta: None,
             },
         },

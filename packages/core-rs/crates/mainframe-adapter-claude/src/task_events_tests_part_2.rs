@@ -21,6 +21,7 @@ async fn handle_task_updated_ignores_a_non_terminal_status() {
         TaskUpdatedPayload {
             task_id: "u2".to_string(),
             status: "running".to_string(),
+            is_backgrounded: None,
         },
         None,
     );
@@ -39,6 +40,7 @@ async fn handle_task_updated_ignores_an_unknown_task_id() {
         TaskUpdatedPayload {
             task_id: "ghost".to_string(),
             status: "completed".to_string(),
+            is_backgrounded: None,
         },
         None,
     );
@@ -57,6 +59,7 @@ async fn threads_deterministic_output_path_into_tracker_start() {
             description: Some("d".to_string()),
             task_type: None,
             workflow_name: None,
+            is_backgrounded: None,
         },
         ctx(),
     );

@@ -15,7 +15,7 @@ fn announcement_mirrors_state_and_omits_unset_fields() {
         title: Some(Some("Find the flaky test".into())),
         state: Some(Some(SessionState::Idle(IdleStateUpdate {
             stop_reason: Some(StopReason::EndTurn),
-            meta: None,
+            ..IdleStateUpdate::default()
         }))),
         ..SubagentUpdate::default()
     });

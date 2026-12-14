@@ -55,6 +55,7 @@ fn a_replay_announces_children_then_marks_each_then_reports_current_state() {
             "chat-1 tool_call_update",
             "chat-1 subagent_update",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 agent_message",
             "chat-1/agent/a1 agent_message",
             "chat-1/agent/a1 replay_complete",
@@ -117,6 +118,7 @@ fn an_extension_replay_announces_its_children_after_the_payload() {
         [
             "chat-1 subagent_update",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 replay_complete",
         ]
     );

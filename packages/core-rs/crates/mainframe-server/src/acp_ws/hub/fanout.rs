@@ -67,7 +67,7 @@ impl FacadeHub {
     }
 
     /// [`Self::apply_stream_op`] for only the attached connections `wanted` accepts.
-    fn apply_stream_op_where(
+    pub(super) fn apply_stream_op_where(
         &self,
         chat_id: &str,
         op: StreamOp,
@@ -176,11 +176,10 @@ pub(super) fn deliver_op(
 
 /// The one interpreter for a [`StreamOp`], used live and on the resume drain. A
 /// retry marker emits nothing of its own — it rides the next upsert the stream
-/// produces. `opted_in` gates whether a revision's cursor is threaded into the
-/// stream at all — a non-opted connection's `Throttle` FIFO never enqueues a
-/// `Cursor` frame (`facade_conn.rs::send_throttled` checks again). `full` is forced at most once per `StreamOp::Revision`, shared across
-/// however many attached streams call it, by the `Arc`-backed closure
-/// `handle_display_revision` built.
+/// produces. `opted_in` gates whether a revision's cursor reaches the stream:
+/// a non-opted connection's FIFO never holds a `Cursor` frame. `full` is
+/// forced at most once per `StreamOp::Revision`, shared across every attached
+/// stream by the `Arc`-backed closure `handle_display_revision` built.
 pub(super) fn run_op(
     stream: &mut SessionStream,
     op: StreamOp,
@@ -198,6 +197,7 @@ pub(super) fn run_op(
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
         StreamOp::Blocked { started_at_ms } => stream.on_blocked(now, started_at_ms),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),
+        StreamOp::Work(fact) => stream.push_work(*fact, now),
         StreamOp::Retry(marker) => {
             stream.on_retry(marker);
             Vec::new()

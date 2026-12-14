@@ -270,6 +270,25 @@ A subagent the daemon can identify runs in a child session of its own (see "Suba
 
 `state_update` has four states in the schema. The daemon emits `running` when a turn starts, `requires_action` while the turn waits for an answer to a gate, `running` again once it has one, and `idle` when the turn ends. `requires_action` carries the same `_meta["_mainframe.dev"].startedAtMs` as the turn's `running`. A `session/resume` reports `requires_action` when the session's turn is waiting on a gate. The daemon emits `unknown` only for a child session (see "Subagents"). `unknown` means the agent lost track of its own state: stop presenting the last state as confirmed, and read a state you do not recognise as busy. On `idle`, `stopReason` is `end_turn`, `cancelled`, or `error` (the schema also lists `max_tokens`, `max_turn_requests`, and `refusal`, which no adapter produces yet). A `state_update` without `stopReason` is the one a `session/resume` replay ends with; it reports the current state, not a transition. Treat any `idle` as the end of the turn, whatever its `stopReason`, including none or one you do not know. `state_update` is the only source of run state — while you are attached to a session, do not infer it from anything else (a `session/prompt` reply's ordering, a side-band chat summary, and so on).
 
+### Background work
+
+On a session whose provider reports background work (Claude Code today), every `state_update` carries `background`: the work that runs apart from the foreground turn, as `{ type: "terminal", terminalId }`, `{ type: "tool_call", toolCallId }` or `{ type: "subagent", sessionId }`. `[]` means nothing runs. A state without `background` means the daemon cannot tell, so keep the last known work as unconfirmed, not ended. Sessions of other providers never send `background`.
+
+- Each item is announced before a list names it and finalized before a list drops it. The current state goes out again whenever its list changes. A repeated state is not a transition: a second `idle` does not end another turn.
+- Work the launching call waits on, such as a foreground subagent or a long foreground shell, is part of the turn and is never listed. It becomes background work, and is announced, only when the CLI moves it to the background.
+- A background shell is a terminal. `terminal_update` brings its `command` and `capabilities.cancel`, `terminal_output_chunk`s follow, and its end sets `exitStatus`. The CLI reports no exit code, so `exitStatus._meta["_mainframe.dev"]` carries `status` (`completed`, `failed` or `stopped`) and the CLI's `summary`. The daemon keeps the newest 64 KiB of a shell's output and sends what it kept as an `output` replacement after a resume or when it missed bytes. The call that started the shell gets a `{ type: "terminal", terminalId }` content entry.
+- A background subagent is its child session. Its parent lists it while it is not idle or still has work of its own, and the child's states carry its own list. Once a child is announced, its launching call gets a `{ type: "session", sessionId }` content entry, on a connection that was sent that call.
+- Other work, such as a workflow, is a tool call the daemon starts for it: id `task:{taskId}`, `kind: "other"`, `_meta["_mainframe.dev"].backgroundTask: { taskId, kind }`. It ends `completed`, `failed` or `cancelled`, and it is not part of the chat's history.
+- When the provider exits without reporting how its work ended, the daemon sends no final status. It withdraws each item's `cancel`, a background child goes `unknown`, and states leave out `background` until the root runs again.
+
+### Stop one item
+
+`tool_call/cancel { sessionId, toolCallId }` and `terminal/cancel { sessionId, terminalId }` stop one item that advertises `capabilities.cancel`. A `session/cancel` naming a child that advertises `capabilities.cancel` stops that child; a child without it ignores the notification. Only work announced on a session that is active on this connection can be stopped.
+
+`{}` means the stop was asked for. The item's end arrives on its own, as its `exitStatus`, its final status or the child's `idle`. `-32602` means the item is unknown, has ended or offers no cancel, which includes a repeat after the end. `-32002` means the session is not active here. Stopping one item leaves the turn and the rest of the work running.
+
+`session/cancel` on the root stops the turn and the work it waits on. Listed work keeps running. `session/close` stops everything, and so do the daemon's REST `interrupt` route and its orchestration and automation stops.
+
 ### Display metadata
 
 Every item carries `_meta["_mainframe.dev"]` with what the core grammar has no field for: `timestamp`, `containerId` (the chat message the item belongs to, so you can group items back into messages), `kind: "system" | "error"` with `errorText`, `isCompacted`, `skillLoaded`, `groupId` (tool calls the daemon groups together share the first member's id), `subagent: true` on a task launch, `messageMeta` (the raw message metadata map: attachments, command, cost, turn duration), and `streaming: true` on exactly the one item the partial-message overlay currently backs. `streaming` rides the same diff as the committing text and clears there, or the item is cleared outright on abort; drive your own per-part "is this still generating" indicator from it, never from an item's position in the transcript. All of it is optional to consume.
@@ -518,9 +537,9 @@ A launching tool call becomes a child when its `_meta["_mainframe.dev"]` has `su
 
 A user-role item in the child's transcript is a message the child received. It arrives as `session_message` or `session_message_chunk` without `senderSessionId`, because the daemon cannot tell who sent it.
 
-**State.** Each change goes out twice, back to back: `subagent_update.state` on the parent, then `state_update` on the child. A child is `running` from its first frame and `requires_action` while one of its gates is open. It goes `idle` when its launch ends, with `end_turn` on success, `error` on failure and `cancelled` when stopped, and `running` again if a later round reopens it. A background launch stays `running` until its end is reported. If the parent's turn ends while a foreground child still reads as running, the child goes `unknown`: the daemon lost track of it, which says nothing about how it ended.
+**State.** Each change goes out twice, back to back: `subagent_update.state` on the parent, then `state_update` on the child. A child is `running` from its first frame and `requires_action` while one of its gates is open. It goes `idle` when its launch ends, with `end_turn` on success, `error` on failure and `cancelled` when stopped, and `running` again if a later round reopens it. A background launch stays `running` until its end is reported. If the parent's turn ends while a foreground child still reads as running, or the provider exits while a background child runs, the child goes `unknown`: the daemon lost track of it, which says nothing about how it ended.
 
-**Requests.** A permission request or question for a child's tool call carries the child's `sessionId`. Answer it by its JSON-RPC id as usual; `$/cancel_request` withdraws it as for any session. A child accepts nothing else from the client: any request that names a child fails with `-32602`, and a notification naming one, `session/cancel` included, is ignored. Children advertise no `capabilities`, and `session/list` never returns them. To stop a child, cancel or close its root.
+**Requests.** A permission request or question for a child's tool call carries the child's `sessionId`. Answer it by its JSON-RPC id as usual; `$/cancel_request` withdraws it as for any session. Apart from the stops in [Stop one item](#stop-one-item), a child accepts nothing from the client: any other request that names a child fails with `-32602`, and any other notification naming one is ignored. A background child advertises `capabilities.cancel` on its parent's `subagent_update` while its provider can stop it, and withdraws it with `capabilities: null`. `session/list` never returns children. To stop a child that offers no cancel, cancel or close its root.
 
 **Resume.** A `session/resume` with replay announces each child, without state, before its first replayed frame, then sends each announced child its own `replay_complete` before the root's. Child `state_update`s are not replayed. After the root's `replay_complete`, each child's current state follows on its parent: `idle` with its stop reason if it ended, `running` if the root is running and the child runs in the foreground, and nothing otherwise, which leaves it unconfirmed. Without replay, a child is announced again before anything names it, such as a redelivered gate.
 
@@ -533,7 +552,7 @@ A user-role item in the child's transcript is a message the child received. It a
 | `-32700` | The frame was not JSON. |
 | `-32600` | The frame was JSON but not a JSON-RPC message, a request came before `initialize`, or `initialize` came after another request. |
 | `-32601` | Unknown method (this includes `session/load` and the `fs/*` and `terminal/*` client services). |
-| `-32602` | Params failed validation; `message` says which field. Also any request that names a child session. |
+| `-32602` | Params failed validation; `message` says which field. Also any request other than a stop that names a child session, and a stop of an item that is unknown, has ended or offers no cancel. |
 | `-32603` | The daemon failed while handling the call. With the `resync` opt-in, a `_mainframe.dev/resync` may follow. |
 | `-32022` | Unsupported `protocolVersion`; `data` has `requested` and `supported`. |
 | `-32002` | `session not found` with `data.sessionId`: the session is unknown, belongs to another adapter, or is not active on this connection. `session unavailable: ...`: the chat cannot run or its adapter refused the send. |
@@ -549,7 +568,8 @@ If you already have an ACP client, expect these deviations:
 - Only `text` and `image` content blocks are used. `audio`, `resource`, and `resource_link` never appear.
 - A failed turn ends with stop reason `error` but carries no `error` object.
 - `session/delete` is soft: the deleted chat's record, worktree and provider transcript stay on disk.
-- Only subagents the daemon can identify become child sessions; the rest stay flat on the parent. A parent's state lists no child as `background` work, a launching tool call carries no `session` content item, and a `session_message` carries no `senderMessageId` or `recipientMessageId`.
+- Only subagents the daemon can identify become child sessions; the rest stay flat on the parent. A `session_message` carries no `senderMessageId` or `recipientMessageId`.
+- Only Claude Code sessions report `background` work. A background shell's `exitStatus` has no exit code, and work whose end went unreported gets no final status.
 - Everything under `_meta["_mainframe.dev"]` and every `_mainframe.dev/*` method is additive. Ignore what you do not understand.
 
 ## A minimal client

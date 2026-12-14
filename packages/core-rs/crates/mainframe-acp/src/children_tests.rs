@@ -26,6 +26,7 @@ fn announces_a_child_on_its_parent_before_anything_names_it() {
             "chat-1 subagent_update:running",
             "chat-1/agent/a1 state_update:running",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 agent_message",
             "chat-1/agent/a1 agent_message_chunk",
         ]
@@ -66,15 +67,17 @@ fn a_nested_child_is_announced_under_its_immediate_parent() {
             "chat-1 subagent_update:running",
             "chat-1/agent/a1 state_update:running",
             "chat-1/agent/a1 session_message",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 tool_call_update",
             "chat-1/agent/a1 subagent_update:running",
             "chat-1/agent/b2 state_update:running",
             "chat-1/agent/b2 session_message",
+            "chat-1/agent/a1 tool_call_content_chunk",
             "chat-1/agent/b2 agent_message",
         ]
     );
     assert_eq!(
-        serde_json::to_value(&out[5].update).unwrap()["sessionId"],
+        serde_json::to_value(&out[6].update).unwrap()["sessionId"],
         "chat-1/agent/b2"
     );
 }
@@ -258,12 +261,13 @@ fn a_user_role_child_item_is_a_message_the_child_received() {
         [
             "chat-1 subagent_update:running",
             "chat-1/agent/a1 state_update:running",
+            "chat-1 tool_call_content_chunk",
             "chat-1/agent/a1 session_message",
             "chat-1/agent/a1 session_message_chunk",
         ],
         "an empty launch prompt sends no message of its own"
     );
-    let message = serde_json::to_value(&out[2].update).unwrap();
+    let message = serde_json::to_value(&out[3].update).unwrap();
     assert_eq!(message["recipientSessionId"], CHILD);
     assert!(
         message.get("senderSessionId").is_none(),

@@ -83,6 +83,7 @@ pub async fn spawn_facade_server_with(
     adapter_registry.register(adapter);
     let tracker = Arc::new(BackgroundTaskTracker::new());
     let facade_hub = Arc::new(mainframe_server::FacadeHub::default());
+    mainframe_server::spawn_background_bridge(&facade_hub, &tracker);
     let quota_tx = broadcast.clone();
     let quota = Arc::new(QuotaManager::new(QuotaManagerDeps {
         settings: Arc::new(MemorySettings::default()),

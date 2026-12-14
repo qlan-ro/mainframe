@@ -59,6 +59,8 @@ pub struct FacadeConnection {
     config: ConfigFeed,
     /// Each root session's children as this connection was told of them.
     children: Mutex<HashMap<String, mainframe_acp::children::ChildProjection>>,
+    /// The profile's provider reports its background work.
+    reports_background: AtomicBool,
 }
 
 impl FacadeConnection {
@@ -79,6 +81,7 @@ impl FacadeConnection {
             resume_failures: Mutex::new(HashMap::new()),
             config: ConfigFeed::default(),
             children: Mutex::new(HashMap::new()),
+            reports_background: AtomicBool::new(false),
         }
     }
 
@@ -195,6 +198,7 @@ impl FacadeConnection {
         match frame {
             ThrottledFrame::Update(update) => self.send_update(chat_id, update),
             ThrottledFrame::Raw(payload) => self.send_request(chat_id, payload),
+            ThrottledFrame::Work(fact) => self.send_work(chat_id, fact),
             ThrottledFrame::Cursor(cursor) => {
                 if self.is_revision_cursors_opted_in() {
                     self.send_json(&mainframe_acp::cursor_notification(chat_id, &cursor));

@@ -29,6 +29,8 @@ export interface BackgroundTask {
   } | null;
   /** True when this entry was rehydrated by reconciliation, not produced by a live CLI session. */
   recovered?: true;
+  /** True while the call that launched the task waits on it: the task is part of the turn. */
+  foreground?: true;
   workflowName?: string;
   runId?: string;
 }

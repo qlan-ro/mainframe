@@ -2,8 +2,25 @@ use mainframe_types::adapter::InterruptOutcome;
 
 use super::*;
 
+/// What a Stop ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StopScope {
+    /// The turn and every task the chat runs.
+    Everything,
+    /// The turn and the tasks it waits on: work running apart from it goes on.
+    Turn,
+}
+
 impl ChatLifecycleManager {
     pub async fn interrupt_chat(&self, chat_id: &str) -> Result<InterruptOutcome, AdapterError> {
+        self.interrupt_scoped(chat_id, StopScope::Everything).await
+    }
+
+    pub(crate) async fn interrupt_scoped(
+        &self,
+        chat_id: &str,
+        scope: StopScope,
+    ) -> Result<InterruptOutcome, AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
             return Ok(InterruptOutcome::NothingToStop);
         };
@@ -18,7 +35,7 @@ impl ChatLifecycleManager {
         if adapter == "codex" {
             return self.interrupt_codex(chat_id, &cell, session).await;
         }
-        self.interrupt_legacy(chat_id).await;
+        self.interrupt_legacy(chat_id, scope).await;
         Ok(InterruptOutcome::Stopped)
     }
 
@@ -83,7 +100,7 @@ impl ChatLifecycleManager {
             });
     }
 
-    async fn interrupt_legacy(&self, chat_id: &str) {
+    async fn interrupt_legacy(&self, chat_id: &str, scope: StopScope) {
         let Some(cell) = self.get_active(chat_id) else {
             return;
         };
@@ -114,7 +131,10 @@ impl ChatLifecycleManager {
 
         // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
         self.track_interrupt_exit(chat_id, &cell);
-        let outcome = session.interrupt().await;
+        let outcome = match scope {
+            StopScope::Everything => session.interrupt().await,
+            StopScope::Turn => session.interrupt_foreground().await,
+        };
         self.conclude_stop(chat_id, outcome, withdrawn);
     }
 

@@ -107,6 +107,7 @@ impl Launch {
             session_id: child.to_string(),
             title: self.title.clone().map(Some),
             description: self.role.clone().map(Some),
+            capabilities: None,
             state: state.map(Some),
             cwd: self.cwd.clone().map(Some),
             meta: None,
@@ -137,7 +138,7 @@ impl Launch {
 pub(super) fn idle(reason: StopReason) -> SessionState {
     SessionState::Idle(IdleStateUpdate {
         stop_reason: Some(reason),
-        meta: None,
+        ..IdleStateUpdate::default()
     })
 }
 

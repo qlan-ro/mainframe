@@ -24,7 +24,10 @@ async fn reset_session_seeds_replayed_state_so_live_updates_continue_as_deltas()
     let frames = drain(&mut rx);
     assert_eq!(frames.len(), 2, "{frames:?}");
     assert_eq!(frames[1]["id"], json!(1));
-    assert!(conn.is_active("chat-1"), "the reply makes the session active");
+    assert!(
+        conn.is_active("chat-1"),
+        "the reply makes the session active"
+    );
 
     // A live revision after the seed emits only the suffix.
     hub.on_chat_surface_event(revision("chat-1", "Hello world"));
@@ -139,7 +142,10 @@ async fn the_reply_follows_the_replay_and_precedes_the_follow_up_and_catch_up() 
     let reply = reply(1);
     let mut seed = seed(&items, &reply);
     seed.after_reply = Some(Box::new(|c| {
-        c.send_json(&mainframe_acp::queue_state_notification("chat-1", Vec::new()));
+        c.send_json(&mainframe_acp::queue_state_notification(
+            "chat-1",
+            Vec::new(),
+        ));
     }));
     hub.reset_session(&conn, "chat-1", seed, |c| {
         c.send_update(
@@ -163,7 +169,7 @@ async fn the_reply_follows_the_replay_and_precedes_the_follow_up_and_catch_up() 
                 mainframe_types::acp::update::SessionState::Idle(
                     mainframe_types::acp::update::IdleStateUpdate {
                         stop_reason: None,
-                        meta: None,
+                        ..mainframe_types::acp::update::IdleStateUpdate::default()
                     },
                 ),
             ),

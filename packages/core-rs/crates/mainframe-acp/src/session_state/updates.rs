@@ -109,6 +109,7 @@ pub(crate) fn create_update(item: &EncodedItem) -> SessionUpdate {
             locations: None,
             raw_input: create_patch(Some(raw_input.clone())),
             raw_output: None,
+            capabilities: None,
             meta: created_meta(meta),
         }),
     }

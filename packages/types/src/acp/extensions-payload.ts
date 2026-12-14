@@ -110,6 +110,12 @@ export type StructuredDiff = z.infer<typeof StructuredDiffSchema>;
  */
 export const ITEM_CREATED_META_KEY = 'created';
 
+/**
+ * The `_meta["_mainframe.dev"]` key on the tool call Mainframe starts for a
+ * background task no terminal or child session shows: `{ taskId, kind }`.
+ */
+export const BACKGROUND_TASK_META_KEY = 'backgroundTask';
+
 /** `ItemMetaSchema.skillLoaded` — mirrors `LeafContent.SkillLoaded`. */
 export const SkillLoadedMetaSchema = z
   .object({

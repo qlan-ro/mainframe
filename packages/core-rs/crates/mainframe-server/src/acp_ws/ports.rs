@@ -1,6 +1,6 @@
 //! Production `PromptPort`/`ResumePort` over the live `ChatManager` — the impls
 //! the port traits' docs in `mainframe-acp` promise: `send_prompt` →
-//! `ChatManager::send_message`, `cancel` → `interrupt_chat` (which ends the
+//! `ChatManager::send_message`, `cancel` → `stop_turn` (which ends the
 //! turn cancelled and clears open gates), `resume_snapshot` →
 //! `get_resume_snapshot`.
 
@@ -78,7 +78,7 @@ impl PromptPort for ManagerPorts {
     fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>> {
         Box::pin(async move {
             self.require()?
-                .stop_chat(session_id)
+                .stop_turn(session_id)
                 .await
                 .map(|_| ())
                 .map_err(prompt_error)

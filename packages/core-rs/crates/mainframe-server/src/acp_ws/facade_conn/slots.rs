@@ -76,6 +76,9 @@ pub(crate) enum StreamOp {
     },
     Usage(mainframe_types::acp::update::UsageUpdate),
     Retry(mainframe_types::acp::extensions::RetryMarker),
+    /// A fact about the chat's background work, for a connection whose
+    /// provider reports it.
+    Work(Box<mainframe_acp::children::WorkFact>),
     /// The full history's encoding, once it loads behind a first window read
     /// from adapter pages: the stream is rebased onto its ordinals and held
     /// items whose turn stamp differs are re-sent

@@ -260,6 +260,10 @@ pub struct ResyncParams {
 /// complete first state".
 pub const ITEM_CREATED_META_KEY: &str = "created";
 
+/// The `_meta["_mainframe.dev"]` key on the tool call Mainframe starts for a
+/// background task no terminal or child session shows: `{ taskId, kind }`.
+pub const BACKGROUND_TASK_META_KEY: &str = "backgroundTask";
+
 /// [`CompactionParams::phase`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

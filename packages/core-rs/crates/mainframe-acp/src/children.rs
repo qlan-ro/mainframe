@@ -18,16 +18,25 @@ mod gate;
 mod launch;
 mod replay;
 mod state;
+mod work;
 
 pub use frame::ScopedUpdate;
 use frame::View;
 use launch::Launch;
+pub use work::{CancelTarget, SeededTask, WorkFact, WorkSeed};
 
 const CHILD_MARKER: &str = "/agent/";
 
 /// Whether `session_id` names a child session rather than a chat.
 pub fn is_child_session(session_id: &str) -> bool {
     session_id.contains(CHILD_MARKER)
+}
+
+/// The chat a session belongs to: itself, or a child's root.
+pub fn root_of(session_id: &str) -> &str {
+    session_id
+        .split_once(CHILD_MARKER)
+        .map_or(session_id, |(root, _)| root)
 }
 
 pub struct ChildProjection {
@@ -44,6 +53,7 @@ pub struct ChildProjection {
     replayed: Vec<usize>,
     /// Report each announced child's current state before the next root state.
     resync: bool,
+    work: work::Work,
 }
 
 struct Seen {
@@ -72,28 +82,38 @@ impl ChildProjection {
             replay: None,
             replayed: Vec::new(),
             resync: false,
+            work: work::Work::default(),
         }
     }
 
     /// One outbound update of the root, as the frames to send in its place.
-    pub fn project(&mut self, update: SessionUpdate) -> Vec<ScopedUpdate> {
+    pub fn project(&mut self, mut update: SessionUpdate) -> Vec<ScopedUpdate> {
         let mut out = Vec::new();
-        if let SessionUpdate::StateUpdate(state) = &update {
+        if let SessionUpdate::StateUpdate(state) = &mut update {
+            self.before_root_state(state, &mut out);
             self.on_root_state(state, &mut out);
+            *state = self.stamp(None, state.clone());
         }
+        self.route(update, &mut out);
+        self.refresh(&mut out);
+        out
+    }
+
+    fn route(&mut self, mut update: SessionUpdate, out: &mut Vec<ScopedUpdate>) {
         let Some(view) = View::of_update(&update) else {
             out.push(ScopedUpdate::new(&self.root, update));
-            return out;
+            return;
         };
         let seen = self.observe(&view);
+        self.note_delivered(view.id);
+        self.add_refs(&mut update);
         match seen.scope {
-            Some(child) => self.child_frame(child, seen.new_round, update, &mut out),
+            Some(child) => self.child_frame(child, seen.new_round, update, out),
             None => out.push(ScopedUpdate::new(&self.root, update)),
         }
         for (child, end) in seen.ends {
-            self.apply_end(child, end, &mut out);
+            self.apply_end(child, end, out);
         }
-        out
     }
 
     /// Learn what one item frame says: the session it belongs to, a launch
@@ -126,6 +146,7 @@ impl ChildProjection {
         {
             self.add_child(view.id, launch, scope);
         }
+        self.note_shell(view, scope);
         scope
     }
 
@@ -177,6 +198,7 @@ impl ChildProjection {
             None => Some(self.live_state(child)),
         };
         self.children[child].reported.clone_from(&state);
+        let state = state.map(|state| self.stamp(Some(child), state));
         let parent = self.session_of(self.children[child].parent).to_string();
         let entry = &self.children[child];
         out.push(ScopedUpdate::new(
@@ -192,6 +214,7 @@ impl ChildProjection {
         if let Some(prompt) = entry.launch.prompt_message(&parent, &entry.id) {
             out.push(ScopedUpdate::new(&entry.id, prompt));
         }
+        self.reference_child(child, out);
     }
 
     fn session_of(&self, child: Option<usize>) -> &str {
@@ -208,3 +231,12 @@ mod tests;
 #[cfg(test)]
 #[path = "children_tests_replay.rs"]
 mod tests_replay;
+#[cfg(test)]
+#[path = "children_tests_work.rs"]
+mod tests_work;
+#[cfg(test)]
+#[path = "children_tests_work_children.rs"]
+mod tests_work_children;
+#[cfg(test)]
+#[path = "children_tests_work_support.rs"]
+mod tests_work_support;
