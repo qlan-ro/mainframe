@@ -48,6 +48,9 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.bookmarks_changed")]
     ChatBookmarksChanged { chat_id: String },
+    /// The chat left the session lists: archived, deleted, discarded, or its
+    /// project removed. Connection-global (see `DaemonEvent::is_connection_global`)
+    /// so every window and phone drops it, not only one showing it.
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
     /// Idle whole-chat offload: the daemon released the chat's CLI process, cached history,

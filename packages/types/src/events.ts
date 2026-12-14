@@ -13,6 +13,8 @@ export type DaemonEvent =
   | { type: 'chat.created'; chat: Chat; source?: 'import' }
   | { type: 'chat.updated'; chat: Chat; reason?: 'completed' | 'error' | 'interrupted' }
   | { type: 'chat.bookmarks_changed'; chatId: string }
+  // The chat left the session lists: archived, deleted, discarded, or its
+  // project removed. Reaches every connection, subscribed to the chat or not.
   | { type: 'chat.ended'; chatId: string }
   // Idle whole-chat offload (#178): the daemon killed the CLI proc, dropped its
   // cached history, and removed the chat from the live registry. The chat row

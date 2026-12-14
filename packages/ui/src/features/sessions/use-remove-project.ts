@@ -43,7 +43,7 @@ export function useRemoveProject(
       const chatIds = chatIdsOf(project.id);
       try {
         await removeProject(port, project.id);
-        // The daemon's `chat.ended` reaches only the chats open here.
+        // Done here too: a socket that is down when the daemon sends `chat.ended` never gets it.
         useHeldQueue.getState().clearProject(project.id, chatIds);
         for (const chatId of chatIds) dropUnsentOf(chatId);
         removeProjectFromList(project.id);

@@ -391,9 +391,9 @@ does not re-enumerate them.
 On the WebSocket side, a client authenticates on upgrade (a token query
 param, unless connecting from loopback), receives a `connection.ready` first
 frame, and then explicitly subscribes/unsubscribes to individual chats and
-files. The server fans events out only to connections subscribed to the
-relevant chat (or, for connection-global events, to every connection) — a
-client never receives events for chats it hasn't subscribed to.
+files. The server fans a chat's events out only to connections subscribed to
+that chat, except connection-global events such as `chat.ended`, which reach
+every connection.
 
 ## Mobile (`packages/mobile`)
 
