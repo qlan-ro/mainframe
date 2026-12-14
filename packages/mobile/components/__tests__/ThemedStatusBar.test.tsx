@@ -1,18 +1,20 @@
 import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, render, screen as rendered } from '@testing-library/react';
 import { StatusBar } from 'react-native';
 import { AppState } from '../../vitest.rn-mock';
 
 const { theme, modal } = vi.hoisted(() => ({
   theme: { value: 'light' },
-  modal: { show: undefined as (() => void) | undefined },
+  modal: { show: undefined as (() => void) | undefined, props: {} as Record<string, unknown> },
 }));
 // iOS reports a presented modal through onShow; the tests decide when presentation completes.
 vi.mock('react-native', async (importOriginal) => {
   const native = await importOriginal<typeof import('react-native')>();
-  const Modal = ({ visible, onShow, children }: { visible?: boolean; onShow?: () => void; children?: ReactNode }) => {
+  type ModalProps = { visible?: boolean; onShow?: () => void; children?: ReactNode };
+  const Modal = ({ visible, onShow, children, ...props }: ModalProps & Record<string, unknown>) => {
     modal.show = visible ? onShow : undefined;
+    modal.props = props;
     return visible ? <div>{children}</div> : null;
   };
   return { ...native, Modal };
@@ -86,6 +88,10 @@ describe('ThemedStatusBar', () => {
     for (let open = 0; open < 2; open++) {
       setBarStyle.mockClear();
       rerender(screen(true));
+      // iOS asks only a full-screen modal for the status bar; an over-full-screen one leaves it to the screen beneath.
+      expect(modal.props).toMatchObject({ presentationStyle: 'fullScreen' });
+      expect(modal.props.transparent).toBeFalsy();
+      expect(getComputedStyle(rendered.getByTestId('mf-lightbox')).backgroundColor).toMatch(/^rgb\(/);
       expect(setBarStyle).not.toHaveBeenCalledWith('light-content', expect.anything());
       act(() => modal.show?.());
       expect(setBarStyle).toHaveBeenLastCalledWith('light-content', expect.any(Boolean));
