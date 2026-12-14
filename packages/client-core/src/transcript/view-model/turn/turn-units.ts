@@ -10,10 +10,13 @@ export { messageMeta };
 
 const isBlank = (part: TranscriptPartState) => (part.type === 'text' || part.type === 'reasoning') && !part.text.trim();
 
-/** Stable while the part is the same one: a tool call by its id, text by its item, else by its place. */
+/** Stable while the part is the same one: a tool call by its id, a part by its item's block, else by its place. */
 function identity(part: TranscriptPartState, message: TranscriptMessage, index: number): string {
   if (part.type === 'tool-call') return `tool:${part.toolCallId}`;
-  const source = messageMeta(message)?.partSources?.[index]?.[0];
+  const meta = messageMeta(message);
+  const key = meta?.partKeys?.[index];
+  if (key !== undefined) return `part:${key}`;
+  const source = meta?.partSources?.[index]?.[0];
   return source ? sourceIdentity(source) : `${part.type}:${index}`;
 }
 
